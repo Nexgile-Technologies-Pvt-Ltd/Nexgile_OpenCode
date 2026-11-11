@@ -22,6 +22,7 @@ import { protocol, nativeImage } from 'electron'
 import { stat } from 'fs/promises'
 import { isAbsolute } from 'path'
 import { mainLog } from './logger'
+import { BROWSER_MOCK_SCHEME_PRIVILEGES } from './browser-pane-manager/mock-protocol'
 
 /** Thumbnail output size in pixels (width and height) */
 const THUMBNAIL_SIZE = 64
@@ -118,6 +119,8 @@ export function registerThumbnailScheme(): void {
         stream: true,
       },
     },
+    // The browser pane's request mocks (BRW-14): Electron keeps only one list of privileged schemes
+    BROWSER_MOCK_SCHEME_PRIVILEGES,
   ])
 }
 

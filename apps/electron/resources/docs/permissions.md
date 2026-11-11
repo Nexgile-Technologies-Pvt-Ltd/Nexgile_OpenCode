@@ -1,21 +1,120 @@
 # Permissions Configuration Guide
 
-This guide explains how to configure custom permission rules for Explore mode.
+This guide explains how to configure custom permission rules for Explore.
+
+> **Wording (NAM-01):** in the app, **Mode** means the agent's role (Code, Plan, Chat, …; see the composer's Mode picker). How much the agent may do without asking is its **Permissions** level: Explore, Ask to Edit, Guarded or Execute. The composer chip, the `/` menu section and the settings are labelled "Permissions"; Shift+Tab still cycles through the levels.
 
 > **CLI-first workflow (recommended):** Use `craft-agent permission ...` commands instead of editing JSON directly.
 > - `craft-agent permission --help`
 > - Canonical command reference: [craft-cli.md](./craft-cli.md)
 
-## Permission modes
+## Permission levels
 
-| Mode | What happens |
+| Level | What happens |
 |------|--------------|
 | **Explore** | Read-only. Writes and commands that are not read-only are blocked; it never prompts. |
 | **Ask to Edit** | Prompts before every edit, command or mutation that is not read-only. |
-| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded mode" feature is on (Settings → AI), the model also checks the actions the rules let through. |
+| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded" feature is on (Settings → AI), the model also checks the actions the rules let through. |
 | **Execute** | Runs everything without prompts. |
 
+### Always ask: permanent deletion and protected paths
+
+Two kinds of action need an explicit **Allow** every time, at every permission level (Explore blocks them, since it never prompts):
+
+- **Permanent deletion of files**: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `git clean`, `git rm`, `rsync --delete`, Windows `del` / `rd` / `Remove-Item`, `rimraf`, inline code such as `python -c "shutil.rmtree(...)"`, and MCP tools that delete files or folders (`delete_file`, `remove_directory`, ...). Every command in a line counts, so `true && rm -rf x` and `sh -c 'rm x'` ask too.
+- **Writes to protected paths**: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`). Reading these paths is not affected.
+
+These prompts never offer "Always Allow", and earlier "Always Allow" answers do not skip them.
+
 Change the default mode and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask switched to Guarded once, when Guarded became the default; pick another mode there to change it back.
+
+## Permission rules: deny, ask, allow
+
+Rules say, per tool and per connector, what happens regardless of the permission mode. Each rule has a **capability**, a **match** and an **effect**, in the `rules` list of a `permissions.json` (app `default.json`, workspace, or source):
+
+```json
+{
+  "preset": "balanced",
+  "rules": [
+    { "capability": "shell", "match": "git push *", "effect": "ask" },
+    { "capability": "shell", "match": "npm publish *", "effect": "deny", "comment": "Publishing is done by CI" },
+    { "capability": "file_write", "match": "migrations/**", "effect": "ask" },
+    { "capability": "mcp", "source": "linear", "match": "delete_*", "effect": "deny" },
+    { "capability": "api", "source": "stripe", "match": "POST /v1/refunds*", "effect": "ask" },
+    { "capability": "tool", "match": "WebFetch", "effect": "deny" }
+  ]
+}
+```
+
+| Capability | Matches |
+|------------|---------|
+| `shell` | Each command of a shell line, as written (`git push origin main`). Deny and ask rules also see through `sudo`, `env`, `timeout` and `sh -c '...'`. |
+| `file_write` | The path a Write / Edit / MultiEdit / NotebookEdit call writes, relative to the working folder (`src/**`, `*.env`) or absolute (`/etc/**`, `~/.ssh/**`). |
+| `mcp` | A connector tool's name (`delete_issue`), or its full name (`mcp__linear__delete_issue`). `source` limits it to one connector. |
+| `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). |
+| `tool` | Any tool by name (`WebFetch`, `mcp__github__*`). |
+
+**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the Guarded-mode screen: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
+
+| Effect | What happens |
+|--------|--------------|
+| `deny` | Blocked in every mode, including Execute. The agent is told which rule blocked it. |
+| `ask` | Asks every time, in Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore never asks, so it blocks. |
+| `allow` | Runs without a prompt in Ask mode and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; Explore still never runs shell commands or writes that its own lists do not allow. |
+
+**Precedence:** deny beats ask beats allow. Your own rules (app, workspace and active sources together) are checked first; the preset's only when none of yours match, so an explicit `allow` for `git push origin *` overrides a preset that asks before `git push`. For a line with several commands (`npm test && git push`), deny and ask apply when any command matches, allow only when every command does. The always-ask class above (deletion, protected paths) still asks even when an allow rule matches.
+
+Rules in a source's `permissions.json` that are `mcp` or `api` rules are scoped to that source automatically, like `allowedMcpPatterns`.
+
+### Presets
+
+`"preset"` (workspace or app default) adds a built-in rule set after your own rules. Pick it in **Settings → Permissions → Preset**.
+
+| Preset | Rules |
+|--------|-------|
+| `strict` | Never force-push (`git push --force` / `-f` is denied). Asks before anything `@risky` (irreversible, external or outside the project) for shell, connector tools and API calls, and before file writes outside the project, in every mode. |
+| `balanced` | Asks before `@irreversible` and `@external` actions (shell, connector tools, API calls), even in Execute. |
+| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (Ask and Guarded modes too); still asks before `@irreversible` actions. |
+
+### Per-tool connector permissions
+
+**Settings → Permissions → Connector Tools** lists every tool of each MCP connector with **Always allow**, **Needs approval** or **Blocked** (or **Mode default**). A choice is saved as an `mcp` rule in that connector's `permissions.json`, for example `{ "capability": "mcp", "match": "create_issue", "effect": "ask" }`. When another rule or the preset decides a tool, the list says which.
+
+### "Always Deny"
+
+Permission prompts for commands, file writes and connector tools offer **Always Deny** next to **Deny**. It denies the call and saves a deny rule to the workspace `permissions.json`, so later attempts are blocked in every mode:
+
+| Prompt | Saved rule |
+|--------|------------|
+| Shell | The command and, for CLIs with subcommands, the subcommand: `git push *`, `npm publish *`, `rm *` |
+| File write | That file: `{ "capability": "file_write", "match": "src/config.ts" }` |
+| MCP tool | That tool of that connector |
+| API call | That method and path |
+
+Remove the rule from `permissions.json` (or the Permissions settings) to undo it.
+
+### blockedTools
+
+`blockedTools` entries are deny rules: a tool name blocks that tool in every mode. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.
+
+## Trusted folders
+
+A folder you open is **untrusted** until you trust it. In an untrusted folder:
+
+- shell commands that change something ask first in every mode, including Guarded and Execute (read-only commands such as `ls` or `git status` still run);
+- project skills (`.agents/skills`), project context files (`AGENTS.md`, `CLAUDE.md`) and the project's `.nexgile/` steering, hooks and agents are not loaded;
+- the chat shows a banner with **Trust folder**.
+
+Trust a folder from the banner, or under **Settings → Permissions → Trusted folders** (add or remove). The list is saved in `trusted-folders.json` in the config folder (`~/.nexgile`). The agent can never edit that file; changing it always asks.
+
+## Folder confinement
+
+The agent works in the folders connected to the session: its working directory, the trusted folders, the workspace and config folders, and the system temp folder. In every mode:
+
+- **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
+- **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
+
+Explore never asks, so it blocks these calls instead. **Always Allow** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 
 ## Overview
 
@@ -141,7 +240,7 @@ Regex patterns for bash commands to allow.
 
 ### blockedTools
 
-Additional tools to block (rarely needed).
+Tools to block in every mode (each entry is a `deny` rule; see "Permission rules" above).
 
 ```json
 {
@@ -198,7 +297,7 @@ Fields:
 - `example` (optional): Example command
 - `whenNotMatching` (optional): Regex condition; hint applies only when command does **not** match this pattern
 
-## Default Behavior in Explore Mode
+## Default Behavior in Explore
 
 **Blocked by default:**
 - Bash commands (except read-only commands listed below), and Monitor running such a command
@@ -270,7 +369,7 @@ These constructs are always blocked, even if the base command is allowed:
 
 Example: `git status > file.txt` is blocked because `>` could overwrite files.
 
-## Ask Mode: "Always Allow"
+## Ask to Edit: "Always Allow"
 
 "Always Allow" remembers, for the rest of the session, exactly the key the permission check computed for that prompt:
 
@@ -294,7 +393,7 @@ Rules cascade from workspace → source → agent:
 2. Source rules extend workspace rules for that source
 3. Agent rules extend both for that agent's session
 
-Rules are additive - they can only allow more operations, not restrict further.
+The Explore-mode lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
 
 ## Best Practices
 
@@ -333,7 +432,7 @@ Rules are additive - they can only allow more operations, not restrict further.
 }
 ```
 
-## Planning in Explore Mode
+## Planning in Explore
 
 In Explore mode, you can create implementation plans that the user can accept to transition to execution.
 

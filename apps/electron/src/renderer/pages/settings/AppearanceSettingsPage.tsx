@@ -38,6 +38,8 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { workspaceAvatarColorsAtom } from '@/atoms/workspace-avatar-colors'
 import { kanbanColumnColorsAtom, kanbanColumnStatusAtom, kanbanLivePulseAtom } from '@/atoms/kanban'
 import { showBackgroundFinishedChipAtom } from '@/atoms/background-finished'
+import { editorPositionAtom, sidebarPositionAtom } from '@/atoms/layout'
+import type { ShellSide } from '@/components/app-shell/shell-layout'
 import { KANBAN_COLUMNS } from '@/components/app-shell/kanban/status-column'
 import { DEFAULT_KANBAN_COLUMN_COLORS } from '@/components/app-shell/kanban/kanban-colors'
 import type { KanbanColumnId } from '@/components/app-shell/kanban/types'
@@ -159,6 +161,10 @@ export default function AppearanceSettingsPage() {
     setShowConnectionIcons(checked)
     storage.set(storage.KEYS.showConnectionIcons, checked)
   }, [])
+
+  // Desktop layout: which window edge the sidebar sits on, which side of the chat the editor opens on
+  const [sidebarPosition, setSidebarPosition] = useAtom(sidebarPositionAtom)
+  const [editorPosition, setEditorPosition] = useAtom(editorPositionAtom)
 
   // Project color treatment in the SessionList
   const projectColorTreatment = useProjectColorTreatment()
@@ -451,6 +457,34 @@ export default function AppearanceSettingsPage() {
                 { value: 'system', label: t("settings.appearance.system") },
                 { value: 'reduced', label: t("settings.appearance.motionReduced") },
                 { value: 'full', label: t("settings.appearance.motionFull") },
+              ]}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={t("settings.appearance.sidebarPosition")}
+            description={t("settings.appearance.sidebarPositionDesc")}
+          >
+            <SettingsSegmentedControl<ShellSide>
+              value={sidebarPosition}
+              onValueChange={setSidebarPosition}
+              aria-label={t("settings.appearance.sidebarPosition")}
+              options={[
+                { value: 'left', label: t("settings.appearance.positionLeft") },
+                { value: 'right', label: t("settings.appearance.positionRight") },
+              ]}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={t("settings.appearance.editorPosition")}
+            description={t("settings.appearance.editorPositionDesc")}
+          >
+            <SettingsSegmentedControl<ShellSide>
+              value={editorPosition}
+              onValueChange={setEditorPosition}
+              aria-label={t("settings.appearance.editorPosition")}
+              options={[
+                { value: 'left', label: t("settings.appearance.positionLeft") },
+                { value: 'right', label: t("settings.appearance.positionRight") },
               ]}
             />
           </SettingsRow>

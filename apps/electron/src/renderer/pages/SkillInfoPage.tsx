@@ -15,7 +15,6 @@ import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { routes, navigate } from '@/lib/navigate'
-import { useActiveWorkspace } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import {
   Info_Page,
@@ -25,6 +24,7 @@ import {
   Info_HeaderMenu,
 } from '@/components/info'
 import type { LoadedSkill } from '../../shared/types'
+import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 
 interface SkillInfoPageProps {
   skillSlug: string
@@ -37,8 +37,6 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const [skill, setSkill] = useState<LoadedSkill | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const activeWorkspace = useActiveWorkspace()
-  const canRevealLocally = !activeWorkspace?.remoteServer
 
   // Load skill data
   useEffect(() => {
@@ -86,7 +84,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
 
   // Handle open in finder
   const handleOpenInFinder = useCallback(async () => {
-    if (!skill || !canRevealLocally) return
+    if (!skill) return
     try {
       await window.electronAPI.showInFolder(skill.path)
     } catch (err) {
@@ -95,7 +93,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
         description: message,
       })
     }
-  }, [canRevealLocally, skill, t])
+  }, [skill, t])
 
   // Handle delete
   const handleDelete = useCallback(async () => {
@@ -133,7 +131,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
 
   // Open the skill folder in Finder
   const handleLocationClick = async () => {
-    if (!skill || !canRevealLocally) return
+    if (!skill) return
     try {
       await window.electronAPI.showInFolder(skill.path)
     } catch (err) {
@@ -159,7 +157,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               skillName={skillName}
               onOpenInNewWindow={handleOpenInNewWindow}
               onShowInFinder={handleOpenInFinder}
-              canShowInFinder={canRevealLocally}
+              canShowInFinder
               onDelete={canDeleteSkill ? handleDelete : undefined}
               canDelete={canDeleteSkill}
               deleteLabel={canDeleteSkill ? t('skillInfo.deleteSkill') : t('skillInfo.managedByProject')}
@@ -203,6 +201,8 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               <Info_Table.Row label={t('common.source')}>
                 {skill.source === 'project' ? t('skillInfo.sourceProject') :
                  skill.source === 'global' ? t('skillInfo.sourceGlobal') :
+                 skill.source === 'builtin' ? t('skillInfo.sourceBuiltin') :
+                 skill.source === 'org' && skill.org ? t('skillInfo.sourceOrg', { repository: skill.org.repository, sha: skill.org.sha.slice(0, 7) }) :
                  t('skillInfo.sourceWorkspace')}
               </Info_Table.Row>
               <Info_Table.Row label={t('common.location')}>
@@ -221,7 +221,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
             </Info_Table>
           </Info_Section>
 
-          {/* Permission Modes */}
+          {/* Permissions (COW-05): the levels by the names the Permissions control uses */}
           {skill.metadata.alwaysAllow && skill.metadata.alwaysAllow.length > 0 && (
             <Info_Section title={t('skillInfo.permissionModes')}>
               <div className="space-y-2 px-3.5 py-3">
@@ -232,28 +232,28 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
                   <table className="w-full text-label">
                     <tbody>
                       <tr className="border-b border-subtle">
-                        <td className="w-[140px] px-3 py-2 font-medium text-secondary">{t('skillInfo.explore')}</td>
+                        <td className="w-[140px] px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.safe)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <X className="size-3.5 shrink-0 text-destructive" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.exploreDesc')}</span>
                         </td>
                       </tr>
                       <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t('skillInfo.askToEdit')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.ask)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Check className="size-3.5 shrink-0 text-success" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.askToEditDesc')}</span>
                         </td>
                       </tr>
                       <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t('mode.guarded')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.guarded)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.guardedDesc')}</span>
                         </td>
                       </tr>
                       <tr>
-                        <td className="px-3 py-2 font-medium text-secondary">{t('skillInfo.auto')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS['allow-all'])}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.autoDesc')}</span>

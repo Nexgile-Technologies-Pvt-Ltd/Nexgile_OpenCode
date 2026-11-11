@@ -53,6 +53,8 @@ export async function* chatImpl(
       onPlanSubmitted: (planPath) => this.onPlanSubmitted?.(planPath),
       onAuthRequest: (request) => this.onAuthRequest?.(request),
       queryFn: (request) => this.queryLlm(request),
+      browserModelVision: () => this.browserModelVision(),
+      onBrowserTextOnly: (model) => this.onBrowserTextOnly?.(model),
     });
   }
 
@@ -107,11 +109,15 @@ export async function* chatImpl(
     // Build system prompt from a pinned session snapshot. Pi folds stable
     // blocks into its cached system prefix, so changing these mid-session
     // would silently churn cache and diverge from Claude's behavior.
-    const currentPreferencesPrompt = formatPreferencesForPrompt();
+    // The memory policy decides what memory the prompt carries; it is pinned with the
+    // prompt, and a later change is announced per turn (memoryPolicyNotice) instead.
+    const pinnedOrCurrentMemoryPolicy = this.pinnedMemoryPolicy ?? this.currentMemoryPolicy();
+    const currentPreferencesPrompt = formatPreferencesForPrompt({ includeAccountMemory: pinnedOrCurrentMemoryPolicy.accountMemory });
     const currentIncludeCoAuthoredBy = getCoAuthorPreference();
-    const currentProjectContext = this.resolveProjectContext();
+    const currentProjectContext = this.resolveProjectContext(pinnedOrCurrentMemoryPolicy);
 
     if (this.pinnedPreferencesPrompt === null) {
+      this.pinnedMemoryPolicy = pinnedOrCurrentMemoryPolicy;
       this.pinnedPreferencesPrompt = currentPreferencesPrompt;
       this.pinnedIncludeCoAuthoredBy = currentIncludeCoAuthoredBy;
       this.pinnedProjectContext = currentProjectContext;
@@ -138,10 +144,20 @@ export async function* chatImpl(
       this.pinnedIncludeCoAuthoredBy ?? undefined,
       this.pinnedProjectContext ?? undefined,
       this._agentProfile,
+      this.pinnedMemoryPolicy ?? undefined,
+      this._agentId,
+      this.shellProfile,
+      this._modeSlug,
+      this.modeBrowserContext(),
     );
 
     // Build context from sources
-    const sourceContext = this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' });
+    // Volatile: the source state plus, when the memory settings changed since the prompt was
+    // pinned, the memory policy update.
+    const sourceContext = [
+      this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' }),
+      this.memoryPolicyNotice(),
+    ].filter(Boolean).join('\n\n');
 
     const promptModeDiagnostics = getPermissionModeDiagnostics(this._sessionId)
     this.debug(

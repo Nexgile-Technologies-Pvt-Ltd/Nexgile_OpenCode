@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./transport": "./src/transport/index.ts",
+    "./transport/client": "./src/transport/client-entry.ts",
     "./runtime": "./src/runtime/index.ts",
     "./handlers": "./src/handlers/index.ts",
     "./bootstrap": "./src/bootstrap/index.ts",
@@ -19,8 +20,9 @@
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
     "./sessions": "./src/sessions/index.ts",
     "./tasks": "./src/tasks/index.ts",
-    "./webui": "./src/webui/index.ts",
-    "./telemetry": "./src/telemetry/index.ts"
+    "./telemetry": "./src/telemetry/index.ts",
+    "./account": "./src/account/index.ts",
+    "./office": "./src/office/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -30,6 +32,7 @@
     "@nexgile/shared": "workspace:*",
     "heic-convert": "^2.1.0",
     "jose": "^6.0.0",
+    "node-html-parser": "^6.1.0",
     "ws": "^8.19.0",
     "sharp": "0.34.5",
     "@earendil-works/pi-ai": "1.1.0"

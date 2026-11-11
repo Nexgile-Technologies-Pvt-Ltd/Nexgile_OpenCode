@@ -79,6 +79,7 @@ export async function resolveToolDisplayMeta(
           'call_llm': 'LLM Query',
           'config_validate': 'Validate Config',
           'skill_validate': 'Validate Skill',
+          'plugin_validate': 'Validate Plugin',
           'mermaid_validate': 'Validate Mermaid',
           'source_test': 'Test Source',
           'source_oauth_trigger': 'OAuth',
@@ -91,6 +92,11 @@ export async function resolveToolDisplayMeta(
           'update_user_preferences': 'Update Preferences',
           'send_developer_feedback': 'Send Feedback',
           'browser_tool': 'Browser',
+          'browser_request_takeover': 'Browser',
+          'browser_handle_dialog': 'Browser',
+          'computer_use': 'Computer',
+          'dev_server': 'Dev server',
+          'run_journeys': 'Journeys',
         },
       }
 

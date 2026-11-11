@@ -13,6 +13,7 @@
 
 /// <reference path="../types/incr-regex-package.d.ts" />
 
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from './tool-script/names.ts';
 import { homedir } from 'os';
 import { existsSync, realpathSync } from 'fs';
 import { debug } from '../utils/debug.ts';
@@ -21,6 +22,8 @@ import { dirname, isAbsolute, relative, resolve } from 'path';
 import { getSessionSafeAllowedToolNames } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { isBrowserToolNameOrAlias } from './browser-tool-names.ts';
+import { isComputerUseToolName } from '../computer-use/types.ts';
+import { isReadOnlyComputerUseInput } from '../computer-use/tool.ts';
 import type { PermissionsContext, MergedPermissionsConfig } from './permissions-config.ts';
 import {
   validateBashCommand,
@@ -428,6 +431,55 @@ export function consumeUserModeSignal(sessionId: string): void {
   modeManager.consumeUserModeSignal(sessionId);
 }
 
+// ============================================================
+// Turn permission ceiling (smart intent detection)
+// ============================================================
+
+/**
+ * A ceiling on the permission mode for one turn, e.g. `ask` while the agent answers
+ * a question (`agent/intent.ts`): in Execute or Guarded mode a change then asks first.
+ * It only ever tightens, it is never persisted or shown as a mode change, and it lapses
+ * as soon as the session's mode changes (the user picked a mode: that choice wins).
+ */
+interface TurnPermissionCeiling {
+  ceiling: PermissionMode;
+  /** The session's modeVersion when the ceiling was set. */
+  modeVersion: number;
+}
+
+const turnPermissionCeilings = new Map<string, TurnPermissionCeiling>();
+
+/** Set (or clear with `null`) the ceiling for the session's current turn. */
+export function setTurnPermissionCeiling(sessionId: string, ceiling: PermissionMode | null): void {
+  if (!ceiling) {
+    turnPermissionCeilings.delete(sessionId);
+    return;
+  }
+  turnPermissionCeilings.set(sessionId, { ceiling, modeVersion: modeManager.getState(sessionId).modeVersion });
+}
+
+/** The ceiling in force for the session's turn, or `null` (none, or the mode changed since). */
+export function getTurnPermissionCeiling(sessionId: string): PermissionMode | null {
+  const entry = turnPermissionCeilings.get(sessionId);
+  if (!entry) return null;
+  if (modeManager.getState(sessionId).modeVersion !== entry.modeVersion) {
+    turnPermissionCeilings.delete(sessionId);
+    return null;
+  }
+  return entry.ceiling;
+}
+
+/** `mode` lowered to the session's turn ceiling, if any. */
+export function applyTurnPermissionCeiling(sessionId: string, mode: PermissionMode): PermissionMode {
+  const ceiling = getTurnPermissionCeiling(sessionId);
+  return ceiling ? clampPermissionMode(mode, ceiling) : mode;
+}
+
+/** The mode permission checks apply to the session right now: its mode, lowered to the turn ceiling. */
+export function resolveSessionPermissionMode(sessionId: string, mode: PermissionMode = getPermissionMode(sessionId)): PermissionMode {
+  return applyTurnPermissionCeiling(sessionId, mode);
+}
+
 /**
  * Cycle to the next permission mode (for SHIFT+TAB)
  * @param sessionId - The session to cycle mode for
@@ -543,6 +595,7 @@ export function initializeModeState(
  */
 export function cleanupModeState(sessionId: string): void {
   modeManager.cleanupSession(sessionId);
+  turnPermissionCeilings.delete(sessionId);
 }
 
 // ============================================================
@@ -1811,8 +1864,13 @@ const ALWAYS_ALLOWED_TOOLS = new Set([
   'TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'CronList',  // Task tracking
   'ReportFindings', 'StructuredOutput',           // Answers in a set shape
   'SubmitPlan',                                   // Plan submission
-  // Browser automation tool (canonical wrapper)
+  // Browser automation tool (canonical wrapper), handing the browser to the user (BRW-03) and
+  // answering the page's dialogs (BRW-11)
   'browser_tool',
+  'browser_request_takeover',
+  'browser_handle_dialog',
+  // Call MCP tools as code (MCP-09): each MCP call inside the script is checked on its own
+  RUN_TOOL_SCRIPT_TOOL_NAME,
 ]);
 
 /** Always-allowed tools that also come as an MCP tool of any server (mcp__plan__SubmitPlan). */
@@ -1884,6 +1942,15 @@ export function shouldAllowToolInMode(
   // are normalized centrally to avoid drift across permission checks.
   if (isBrowserToolNameOrAlias(toolName)) {
     return { allowed: true };
+  }
+
+  // Computer use: Explore mode may look (screenshots, app list) but never sends input.
+  if (isComputerUseToolName(toolName)) {
+    if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
+    return {
+      allowed: false,
+      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Ask or Allow All mode (${config.shortcutHint}) to let the agent use apps.`,
+    };
   }
 
   // A subagent's own calls get these checks too, but not in a git worktree (a write to the repository)
@@ -2065,6 +2132,12 @@ export function shouldAllowToolInMode(
         // Classification, not visibility: `decide` is read-only and Explore-safe
         // whenever the backend advertised it.
         includeDecide: true,
+        // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
+        includeOffice: true,
+        // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
+        includeThreadReport: true,
+        // A sub-task's attempt_completion (MSH-07) only hands its result back.
+        includeAttemptCompletion: true,
       });
 
       if (safeAllowedSessionTools.has(toolName)) {

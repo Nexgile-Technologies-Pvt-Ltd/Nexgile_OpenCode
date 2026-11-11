@@ -31,9 +31,13 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
+  isSteeringNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isHooksNavigation,
+  isWorkflowsNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -41,6 +45,9 @@ import { extractLabelId } from '@nexgile/shared/labels'
 import type { SessionStatusId } from '@/config/session-status-config'
 import { SourceInfoPage, ChatPage } from '@/pages'
 import SkillInfoPage from '@/pages/SkillInfoPage'
+import HookInfoPage from '@/pages/HookInfoPage'
+import SpecInfoPage from '@/pages/SpecInfoPage'
+import SteeringInfoPage from '@/pages/SteeringInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
@@ -48,6 +55,7 @@ import { ProjectsHome } from '@/components/projects/ProjectsHome'
 import { KanbanBoardContainer } from './kanban/KanbanBoardContainer'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
+import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
@@ -89,6 +97,7 @@ export function MainContentPanel({
     automationTestResults,
     getAutomationHistory,
     activeSessionWorkingDirectory,
+    specsWorkingDirectory,
     isCompactMode,
   } = useAppShellContext()
 
@@ -285,6 +294,26 @@ export function MainContentPanel({
     )
   }
 
+  // Specs navigator - show the spec's documents, or an empty state
+  if (isSpecsNavigation(navState)) {
+    if (navState.details?.type === 'spec') {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <SpecInfoPage
+            specName={navState.details.specName}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={specsWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("specs.selectSpec")} />
+      </Panel>
+    )
+  }
+
   // Skills navigator - show skill info, multi-select panel, or empty state
   if (isSkillsNavigation(navState)) {
     if (isSkillMultiSelectActive) {
@@ -314,6 +343,28 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <DetailEmptyState message={t("skillsList.noSkillsConfigured")} />
+      </Panel>
+    )
+  }
+
+  // Steering navigator - one steering file, or a hint to pick one
+  if (isSteeringNavigation(navState)) {
+    if (navState.details) {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <SteeringInfoPage
+            key={`${navState.details.scope}/${navState.details.name}`}
+            scope={navState.details.scope}
+            name={navState.details.name}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={activeSessionWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("steering.selectFile")} />
       </Panel>
     )
   }
@@ -368,6 +419,37 @@ export function MainContentPanel({
         ) : (
           <PagesHome />
         )}
+      </Panel>
+    )
+  }
+
+  // Hooks navigator - show hook detail page or empty state
+  if (isHooksNavigation(navState)) {
+    if (navState.details?.type === 'hook') {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <HookInfoPage
+            key={`${navState.details.scope}/${navState.details.hookId}`}
+            scope={navState.details.scope}
+            hookId={navState.details.hookId}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={activeSessionWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("hooks.selectHook")} />
+      </Panel>
+    )
+  }
+
+  // Workflows view - full width: workflows + runs (search, recipes) and the selected run's step tree
+  if (isWorkflowsNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <WorkflowsPage selected={navState.details ? { workflowSlug: navState.details.workflowSlug, runId: navState.details.runId } : null} />
       </Panel>
     )
   }

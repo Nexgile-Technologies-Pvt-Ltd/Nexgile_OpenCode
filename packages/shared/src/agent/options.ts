@@ -1,4 +1,6 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { getMcpToolSettings } from '../mcp-config/tool-settings.ts';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { join } from "path";
 import { homedir } from "os";
 import { existsSync, readFileSync, writeFileSync, unlinkSync, readdirSync } from "fs";
@@ -207,7 +209,16 @@ export function buildClaudeSubprocessEnv(
     // `tool_reference` blocks. A gateway that refuses that costs three refused requests per CLI process
     // before it retries without (measured on 2.1.316); one that passes the fields on without supporting
     // them may never give the model those tools. Keep it off there, as before. An explicit value wins.
-    if (env.ENABLE_TOOL_SEARCH === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
+    //
+    // Load tools when needed (Settings → MCP Servers, MCP-09): Always and Never set it, also behind a
+    // third-party endpoint (the user chose it); Auto keeps Claude Code's own choice there and the
+    // rule above. Read when the CLI process starts, so a change applies to the next query.
+    const toolSearch = getMcpToolSettings().toolSearch;
+    if (toolSearch === 'on') {
+        env.ENABLE_TOOL_SEARCH = 'true';
+    } else if (toolSearch === 'off') {
+        env.ENABLE_TOOL_SEARCH = 'false';
+    } else if (env.ENABLE_TOOL_SEARCH === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
         env.ENABLE_TOOL_SEARCH = 'false';
     }
 
@@ -216,7 +227,14 @@ export function buildClaudeSubprocessEnv(
     // `ANTHROPIC_DEFAULT_OPUS_MODEL` or else `claude-opus-4-8` (Claude Code 2.1.316), whatever the
     // connection's own model is called, and the endpoint may not serve it: every turn after the switch
     // would fail. There the refusal ends the turn with its explanation instead. An explicit value wins.
-    if (env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
+    // On Microsoft Foundry (COW-03) models are deployment names, so that model is no deployment either.
+    if (env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK === undefined
+        && (isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL) || env.CLAUDE_CODE_USE_FOUNDRY === '1')) {
+        env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = '1';
+    }
+    // An organization model allow-list (managed settings, issue #79) must hold for that fallback
+    // too: it is a model nobody picked, so the refusal ends the turn instead. Always, not only when unset.
+    if (getRuntimeManagedSettings().allowedModels) {
         env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = '1';
     }
 

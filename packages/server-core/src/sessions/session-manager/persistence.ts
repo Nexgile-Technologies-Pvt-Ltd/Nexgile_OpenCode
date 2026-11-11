@@ -29,6 +29,8 @@ import {
 import { messageToStored, storedToMessage } from '@nexgile/core/types'
 import { setLargeResultFilter } from '@nexgile/shared/utils'
 import { buildLargeResultFilter } from '../../decisions/large-results'
+import { setHookProfileAsker } from '@nexgile/shared/hooks/profile-asker'
+import { askHookProfile } from './mini-completion'
 import { listLabels } from '@nexgile/shared/labels/storage'
 import { canonicalizeSessionLabels, type LabelConfig } from '@nexgile/shared/labels'
 import type { BranchParent } from '../turn-usage'
@@ -41,6 +43,8 @@ export async function initialize(this: SessionManager): Promise<void> {
   // Large tool results (decision model, toggle `largeResults`): the process-wide filter keeps the
   // parts the agent's intent needs instead of a summary; it no-ops while the toggle is off.
   setLargeResultFilter(buildLargeResultFilter({ log: (line) => sessionLog.info(line) }))
+  // Prompt and verifier hooks that ask a profile other than the session's (MSH-17, Settings → Hooks)
+  setHookProfileAsker(askHookProfile)
 
   try {
     // Backfill missing `models` arrays on existing LLM connections
@@ -63,6 +67,14 @@ export async function initialize(this: SessionManager): Promise<void> {
     const workspaces = getWorkspaces()
     for (const workspace of workspaces) {
       this.setupConfigWatcher(workspace.rootPath, workspace.id)
+      // File hooks (E7-3): the workspace's default project root
+      this.fileHookWatchers?.watchProjectRoot(workspace.id, workspace.rootPath)
+      // Project MCP files (MCP-03) of the workspace's default folder
+      try {
+        this.watchProjectMcp(workspace.id, workspace.rootPath)
+      } catch (error) {
+        sessionLog.warn(`Project MCP: cannot watch ${workspace.rootPath}:`, error)
+      }
     }
 
     // Signal fast-path readiness so the first window can open immediately.

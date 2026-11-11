@@ -1,0 +1,278 @@
+/**
+ * Sandbox backends (issue #11): how a command is wrapped on each platform.
+ *
+ * - Linux: bubblewrap. The host filesystem is read-only; the working directory,
+ *   the session folder and a private /tmp are writable; credential folders are
+ *   hidden; the command gets its own PID namespace and, unless the network is
+ *   open, its own empty network namespace.
+ * - macOS: sandbox-exec (Seatbelt) with the same file rules and network rules.
+ * - Windows: WSL2. The command runs in the Linux VM under bubblewrap inside the
+ *   default distro, with the Windows drive paths translated to /mnt/<drive>.
+ *
+ * Building a plan is pure (tested on every platform). Detection runs probes.
+ */
+
+import { spawn } from 'child_process';
+import { posix } from 'path';
+
+export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
+
+export interface SandboxBackendInfo {
+  kind: SandboxBackendKind | null;
+  /** Why no backend is available (shown in Settings). */
+  reason?: string;
+  /** Network modes the backend can enforce. */
+  supportsLimitedNetwork: boolean;
+  /**
+   * Whether the Claude Agent SDK can sandbox its Bash tool here. It brings its
+   * own sandbox, which on Linux needs socat besides bubblewrap and has no WSL2
+   * mode on Windows. When false, Claude sessions get no Bash tool while the
+   * sandbox is on, instead of running commands outside it.
+   */
+  claudeSdk?: { supported: boolean; reason?: string };
+}
+
+/** How a limited-network command reaches the session's egress proxy. */
+export type EgressRoute =
+  | { kind: 'unix'; socketPath: string; bridgeScript: string; runtime: string; runtimeEnv: Record<string, string> }
+  | { kind: 'tcp'; port: number };
+
+export interface SandboxPlanInput {
+  backend: SandboxBackendKind;
+  /** The program to run inside, and its arguments. */
+  file: string;
+  args: string[];
+  cwd: string;
+  /** Writable paths (they must exist). */
+  writable: string[];
+  /** Extra read-only paths that would otherwise be hidden (e.g. the workspace inside the config folder). */
+  readable: string[];
+  /** Paths to hide: folders become empty, files read as empty. Only existing paths. */
+  hidden: Array<{ path: string; isDirectory: boolean }>;
+  /** Private temp folder for this session, mounted as /tmp. */
+  tmpDir: string;
+  network: 'blocked' | 'limited' | 'open';
+  egress?: EgressRoute;
+  /** Paths that must stay visible because the runtime or bridge lives there (Linux /tmp AppImage mounts). */
+  runtimeDirs?: string[];
+}
+
+export interface SandboxPlan {
+  file: string;
+  args: string[];
+  /** Variables to add to the command's environment. */
+  env: Record<string, string>;
+}
+
+/** Port the bridge listens on inside the Linux network namespace. */
+export const SANDBOX_PROXY_PORT = 3128;
+/** Where the private bridge folder appears inside the Linux sandbox. */
+export const SANDBOX_BRIDGE_DIR = '/tmp/.nexgile-sandbox';
+
+const PROXY_VARS = [
+  'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy',
+  'npm_config_proxy', 'npm_config_https_proxy', 'YARN_HTTP_PROXY', 'YARN_HTTPS_PROXY',
+  'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY',
+];
+
+export function proxyEnv(url: string): Record<string, string> {
+  const noProxy = 'localhost,127.0.0.1,::1';
+  return {
+    HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url,
+    ALL_PROXY: url, all_proxy: url,
+    npm_config_proxy: url, npm_config_https_proxy: url, YARN_HTTP_PROXY: url, YARN_HTTPS_PROXY: url,
+    GLOBAL_AGENT_HTTP_PROXY: url, GLOBAL_AGENT_HTTPS_PROXY: url,
+    NO_PROXY: noProxy, no_proxy: noProxy,
+    // Node 24+ fetch and https follow HTTP(S)_PROXY with this set
+    NODE_USE_ENV_PROXY: '1',
+    // Lets tools and the agent see that they are sandboxed
+    NEXGILE_SANDBOX_NETWORK: 'limited',
+  };
+}
+
+function depth(path: string): number {
+  return path.split('/').filter(Boolean).length;
+}
+
+function under(path: string, root: string): boolean {
+  return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`);
+}
+
+function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string = p => p): { args: string[]; env: Record<string, string> } {
+  const args = [
+    '--die-with-parent',
+    '--new-session',
+    '--unshare-pid',
+    '--ro-bind', '/', '/',
+    '--dev', '/dev',
+    '--proc', '/proc',
+    '--bind', mapPath(input.tmpDir), '/tmp',
+  ];
+  for (const dir of input.runtimeDirs ?? []) {
+    const p = mapPath(dir);
+    if (under(p, '/tmp')) args.push('--ro-bind-try', p, p);
+  }
+  // Mounts apply in order, so go from shallow to deep: hiding ~/.nexgile and then
+  // binding the session folder inside it works, and so does binding the home
+  // folder as the working directory and then hiding ~/.ssh inside it.
+  type Mount = { path: string; rank: number; args: string[] };
+  const mounts: Mount[] = [];
+  for (const item of input.hidden) {
+    const p = mapPath(item.path);
+    mounts.push({ path: p, rank: 0, args: item.isDirectory ? ['--tmpfs', p] : ['--ro-bind', '/dev/null', p] });
+  }
+  for (const p of new Set(input.readable.map(mapPath))) mounts.push({ path: p, rank: 1, args: ['--ro-bind', p, p] });
+  for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
+  mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
+  for (const mount of mounts) args.push(...mount.args);
+
+  const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };
+  let inner = [input.file, ...input.args];
+  if (input.network !== 'open') args.push('--unshare-net');
+  // No network: drop any proxy the app inherited, so tools fail fast instead of trying to reach it
+  if (input.network === 'blocked') for (const key of PROXY_VARS) args.push('--unsetenv', key);
+  if (input.network === 'limited' && input.egress?.kind === 'unix') {
+    const { socketPath, bridgeScript, runtime, runtimeEnv } = input.egress;
+    const bridgeDir = posix.dirname(mapPath(bridgeScript));
+    args.push('--bind', bridgeDir, SANDBOX_BRIDGE_DIR);
+    inner = [
+      runtime,
+      `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(bridgeScript))}`,
+      `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(socketPath))}`,
+      String(SANDBOX_PROXY_PORT),
+      ...inner,
+    ];
+    Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
+  }
+  args.push('--chdir', mapPath(input.cwd), '--', ...inner);
+  return { args, env };
+}
+
+/** Seatbelt profiles take string literals; escape quotes and backslashes. */
+function sbString(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+export function buildSeatbeltProfile(input: SandboxPlanInput): string {
+  const writable = [...input.writable, input.tmpDir];
+  const lines = [
+    '(version 1)',
+    '(allow default)',
+    '(deny file-write*)',
+    `(allow file-write* ${writable.map(p => `(subpath ${sbString(p)})`).join(' ')})`,
+    '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))',
+  ];
+  const hidden = input.hidden.map(h => h.isDirectory ? `(subpath ${sbString(h.path)})` : `(literal ${sbString(h.path)})`);
+  if (hidden.length) {
+    lines.push(`(deny file-read* file-write* ${hidden.join(' ')})`);
+    // Folders the user chose as working directory or session stay reachable even inside a hidden folder
+    const reopen = [...input.readable, ...input.writable].filter(p => input.hidden.some(h => under(p, h.path)));
+    if (reopen.length) lines.push(`(allow file-read* ${reopen.map(p => `(subpath ${sbString(p)})`).join(' ')})`);
+    const reopenWrite = input.writable.filter(p => input.hidden.some(h => under(p, h.path)));
+    if (reopenWrite.length) lines.push(`(allow file-write* ${reopenWrite.map(p => `(subpath ${sbString(p)})`).join(' ')})`);
+  }
+  if (input.network !== 'open') {
+    lines.push('(deny network-outbound (remote ip "*:*"))');
+    if (input.network === 'limited' && input.egress?.kind === 'tcp') {
+      lines.push(`(allow network-outbound (remote ip "localhost:${input.egress.port}"))`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** C:\Users\me → /mnt/c/Users/me (WSL's default automount). */
+export function toWslPath(windowsPath: string): string {
+  const match = windowsPath.match(/^([A-Za-z]):[\\/]?(.*)$/);
+  if (!match) return windowsPath.replace(/\\/g, '/');
+  const rest = match[2]!.replace(/\\/g, '/').replace(/\/+$/, '');
+  return `/mnt/${match[1]!.toLowerCase()}${rest ? `/${rest}` : ''}`;
+}
+
+export function buildSandboxPlan(input: SandboxPlanInput): SandboxPlan {
+  if (input.backend === 'bwrap') {
+    const { args, env } = buildBwrapArgs(input);
+    return { file: 'bwrap', args, env };
+  }
+  if (input.backend === 'sandbox-exec') {
+    const env: Record<string, string> = { TMPDIR: input.tmpDir, NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network };
+    if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
+    return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input), input.file, ...input.args], env };
+  }
+  // WSL2: Linux VM; limited network falls back to blocked (the Windows-side proxy is not reachable from a private namespace)
+  const network = input.network === 'limited' ? 'blocked' : input.network;
+  const { args, env } = buildBwrapArgs({ ...input, network, egress: undefined, runtimeDirs: [] }, toWslPath);
+  // WSLENV forwards these variables into the VM
+  const wslEnv = Object.keys(env).map(k => `${k}/u`).join(':');
+  return {
+    file: 'wsl.exe',
+    args: ['--cd', toWslPath(input.cwd), '--exec', 'bwrap', ...args],
+    env: { ...env, WSLENV: wslEnv },
+  };
+}
+
+function probe(file: string, args: string[], timeoutMs = 8000): Promise<{ ok: boolean; output: string }> {
+  return new Promise((resolve) => {
+    let output = '';
+    let child;
+    try {
+      child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (error) {
+      resolve({ ok: false, output: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ ok: false, output: 'timed out' }); }, timeoutMs);
+    child.stdout?.on('data', (d: Buffer) => { output += d.toString(); });
+    child.stderr?.on('data', (d: Buffer) => { output += d.toString(); });
+    child.on('error', (error) => { clearTimeout(timer); resolve({ ok: false, output: error.message }); });
+    child.on('exit', (code) => { clearTimeout(timer); resolve({ ok: code === 0, output: output.trim() }); });
+  });
+}
+
+/** Find a working sandbox on this machine. Probes actually start a sandbox, so a blocked bwrap is caught. */
+export async function detectSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
+  if (platform === 'linux') {
+    const result = await probe('bwrap', ['--die-with-parent', '--unshare-pid', '--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true']);
+    if (result.ok) {
+      const socat = await probe('socat', ['-V']);
+      return {
+        kind: 'bwrap',
+        supportsLimitedNetwork: true,
+        claudeSdk: socat.ok
+          ? { supported: true }
+          : { supported: false, reason: 'The Claude backend\'s Bash tool also needs socat (for example: sudo apt install socat). Until it is installed, Claude sessions have no Bash tool while the sandbox is on.' },
+      };
+    }
+    const missing = /ENOENT|not found/i.test(result.output);
+    return {
+      kind: null,
+      supportsLimitedNetwork: false,
+      reason: missing
+        ? 'bubblewrap is not installed. Install the "bubblewrap" package (for example: sudo apt install bubblewrap).'
+        : `bubblewrap could not start a sandbox: ${result.output || 'unknown error'}. User namespaces may be disabled on this system.`,
+    };
+  }
+  if (platform === 'darwin') {
+    const result = await probe('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true']);
+    if (result.ok) return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true } };
+    return { kind: null, supportsLimitedNetwork: false, reason: `sandbox-exec is not available: ${result.output || 'unknown error'}` };
+  }
+  if (platform === 'win32') {
+    const result = await probe('wsl.exe', ['--exec', 'bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true'], 30000);
+    if (result.ok) {
+      return {
+        kind: 'wsl',
+        supportsLimitedNetwork: false,
+        claudeSdk: { supported: false, reason: 'The Claude backend cannot sandbox its Bash tool on Windows yet, so Claude sessions have no Bash tool while the sandbox is on. Pi sessions run their commands in WSL2.' },
+      };
+    }
+    const noWsl = /ENOENT|not recognized|not found|no installed distributions/i.test(result.output);
+    return {
+      kind: null,
+      supportsLimitedNetwork: false,
+      reason: noWsl
+        ? 'The sandbox on Windows needs WSL2 with a Linux distribution (run "wsl --install"), and bubblewrap inside it ("sudo apt install bubblewrap").'
+        : `WSL2 is installed but bubblewrap could not start inside it ("sudo apt install bubblewrap" in your distribution): ${result.output || 'unknown error'}`,
+    };
+  }
+  return { kind: null, supportsLimitedNetwork: false, reason: `No sandbox is available on ${platform}.` };
+}

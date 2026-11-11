@@ -1,0 +1,430 @@
+/**
+ * THR-04 (#145): running a project's threads. With a limit of 3 the 4th thread is Queued and
+ * starts when one stops; each report shows under its card with Finished / Blocked / Failed /
+ * Stopped; a thread started in Chat mode runs in Chat.
+ *
+ * THR-06 (#147): Verify threads sends back a thread whose "Done when" line is not met, and a pass
+ * shows Verified; Second opinion's findings go back once.
+ *
+ * THR-07 (#148): the pane's message box, Offer insights when a thread had trouble, and a thread's own profile.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getThreadReportCallbacks, isThreadSession } from '@nexgile/shared/agent'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { fallbackReport, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
+import type { ThreadCheckAsk } from './verify'
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent = new Map<string, string>()
+  readonly cancelled: string[] = []
+  waiting = new Set<string>()
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly activity = new Map<string, () => void>()
+  private readonly turns = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    // As the session manager's: the send resolves once the turn it starts has ended.
+    sendMessage: (sessionId: string, message: string) => {
+      this.sent.set(sessionId, message)
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: (sessionId: string, listener: () => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
+    cancelProcessing: async (sessionId: string) => {
+      this.cancelled.push(sessionId)
+      this.end(sessionId, 'interrupted')
+    },
+    isWaitingForPerson: (sessionId: string) => this.waiting.has(sessionId),
+  } as unknown as ThreadRunnerSessions
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+
+  poke(sessionId: string) { this.activity.get(sessionId)?.() }
+}
+
+let dir: string
+let root: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let trusted: boolean
+let runner: ThreadRunner
+const reports: Array<{ title: string; outcome: string }> = []
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'runner-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }
+  trusted = true
+  reports.length = 0
+  runner = new ThreadRunner(
+    {
+      sessions: sessions.api,
+      settings: () => settings,
+      changed: () => {},
+      isFolderTrusted: () => trusted,
+      retries: false,
+      onReport: (_ws, _p, thread, report) => { reports.push({ title: thread.title, outcome: report.outcome }) },
+    },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+let clock = 0
+function addThreads(slug: string, titles: string[], over: Partial<ThreadRecord> = {}): ThreadRecord[] {
+  const made = titles.map(title => ({
+    id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date(Date.UTC(2026, 10, 10, 0, 0, clock++)).toISOString(),
+    folder, isolation: 'worktree' as const, waitsFor: [], doneWhen: [], labels: [], ...over,
+  }))
+  updateThreads(root, slug, threads => { threads.push(...made) })
+  for (const th of made) appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title: th.title })
+  return made
+}
+
+const states = (slug: string) => Object.fromEntries(readThreadsIndex(root, slug).threads.map(th => [th.title, threadState(th)]))
+const thread = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!
+
+describe('ThreadRunner', () => {
+  it('with limit 3, the 4th thread is Queued and starts when one stops', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['One', 'Two', 'Three', 'Four'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'queued' })
+    expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three'])
+    expect(sessions.created[0]).toMatchObject({ modeSlug: 'code', projectId: project.id, workingDirectory: folder })
+    expect(sessions.sent.get('s1')).toContain('<task>\nDo One\n</task>')
+    expect(isThreadSession('s1')).toBe(true)
+
+    await runner.stop('ws', project.id, thread(project.slug, 'One').id)
+    await runner.schedule('ws', project.id)
+    expect(sessions.cancelled).toEqual(['s1'])
+    expect(states(project.slug)).toEqual({ One: 'stopped', Two: 'working', Three: 'working', Four: 'working' })
+    expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three', 'Four'])
+    expect(thread(project.slug, 'One').stopped?.reason).toBe('person')
+  })
+
+  it('puts each report under its card: Finished, Blocked, Failed and Stopped', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Done', 'Stuck', 'Broken', 'Halted'])
+    settings = { ...settings, maxAtOnce: 4 }
+    await runner.schedule('ws', project.id)
+    const [done, stuck, broken, halted] = sessions.created.map(s => s.id)
+
+    // No report: the turn's last message is the result.
+    sessions.end(done!, 'complete', 'Added GET /health; the test passes.')
+    // report_to_project
+    await getThreadReportCallbacks(stuck!)!.report({ outcome: 'blocked', summary: 'Needs the API key.', did: 'Read the client.', waits_on: 'The STRIPE_KEY secret' })
+    sessions.end(stuck!, 'complete', 'Blocked.')
+    sessions.end(broken!, 'error')
+    await runner.stop('ws', project.id, thread(project.slug, 'Halted').id)
+    await runner.schedule('ws', project.id)
+
+    expect(states(project.slug)).toEqual({ Done: 'finished', Stuck: 'blocked', Broken: 'failed', Halted: 'stopped' })
+    expect(thread(project.slug, 'Done').lastReport?.report.summary).toBe('Added GET /health; the test passes.')
+    expect(thread(project.slug, 'Stuck').lastReport?.report).toMatchObject({ outcome: 'blocked', waitsOn: 'The STRIPE_KEY secret', asked: 'Do Stuck' })
+    expect(halted).toBeDefined()
+
+    // Each report right under its card.
+    const chat = orderProjectChat(readProjectChat(root, project.slug))
+    for (const title of ['Done', 'Stuck', 'Broken', 'Halted']) {
+      const id = thread(project.slug, title).id
+      const at = chat.findIndex(e => e.kind === 'thread_card' && e.threadId === id)
+      expect(chat[at + 1]).toMatchObject({ kind: 'thread_report', threadId: id })
+    }
+    expect(reports.map(r => `${r.title}:${r.outcome}`).sort()).toEqual(['Broken:failed', 'Done:finished', 'Halted:stopped', 'Stuck:blocked'])
+  })
+
+  it('runs a thread started in Chat mode in Chat, and an unknown mode in Code', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Answer'], { mode: 'chat' })
+    addThreads(project.slug, ['Odd'], { mode: 'nonsense' })
+    await runner.schedule('ws', project.id)
+    expect(sessions.created.map(s => [s.name, s.modeSlug])).toEqual([['Answer', 'chat'], ['Odd', 'code']])
+    expect(sessions.sent.get('s1')).toContain('You run in Chat mode')
+    expect(threadModeSlug('coordinator')).toBe('code')
+  })
+
+  it('keeps threads Queued while the folder is not trusted, and starts them once it is', async () => {
+    trusted = false
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Wait'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Wait: 'queued' })
+    trusted = true
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Wait: 'working' })
+  })
+
+  it('frees the place of a thread that waits on the person', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Asks', 'Next'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Asks: 'working', Next: 'queued' })
+    sessions.waiting.add('s1')
+    sessions.poke('s1')
+    await Bun.sleep(200)
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Asks: 'needs_you', Next: 'working' })
+  })
+
+  it('takes a Queued thread out of the queue when stopped, and marks threads a closed app cut off', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Was running'], { sessionId: 'old', running: true })
+    addThreads(project.slug, ['Queued one', 'Last'])
+    await runner.schedule('ws', project.id)
+    expect(thread(project.slug, 'Was running').stopped?.reason).toBe('app_closed')
+    expect(states(project.slug)).toMatchObject({ 'Queued one': 'working', Last: 'queued' })
+    await runner.stop('ws', project.id, thread(project.slug, 'Last').id)
+    expect(states(project.slug).Last).toBe('stopped')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report')).toHaveLength(2)
+  })
+
+  it('marks a thread that reported unread (THR-18)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Reports'])
+    await runner.schedule('ws', project.id)
+    expect(thread(project.slug, 'Reports').unread).toBeUndefined()
+    sessions.end('s1', 'complete', 'Done.')
+    expect(thread(project.slug, 'Reports').unread).toBe(true)
+  })
+})
+
+describe('reports', () => {
+  const th = { task: 'Add GET /health' }
+  it('reads report_to_project', () => {
+    const report: ThreadReport = reportFromTool(th, {
+      outcome: 'finished', summary: ' Done. ', did: 'Added it.', assumed: ['bun', ''], could_not_reach: [], done_when: [{ line: 'GET /health returns 200', met: true, how: 'curl' }],
+    })
+    expect(report).toEqual({ outcome: 'finished', summary: 'Done.', asked: 'Add GET /health', did: 'Added it.', assumed: ['bun'], couldNotReach: [], doneWhen: [{ line: 'GET /health returns 200', met: true, how: 'curl' }] })
+    expect(() => reportFromTool(th, { outcome: 'finished', summary: ' ', did: '' })).toThrow('summary')
+    // THR-22: a blocked report can put a question to the person, with up to four suggested answers.
+    const asking = reportFromTool(th, {
+      outcome: 'blocked', summary: 'Needs a provider.', did: '', question: { text: ' Which provider? ', suggestions: ['Stripe', 'Stripe', 'PayPal', ' ', 'Adyen', 'Square', 'Mollie'] },
+    })
+    expect(asking.question).toEqual({ text: 'Which provider?', suggestions: ['Stripe', 'PayPal', 'Adyen', 'Square'] })
+    expect(reportFromTool(th, { outcome: 'finished', summary: 'Done.', did: '', question: { text: 'Anything else?' } }).question).toBeUndefined()
+    expect(() => reportFromTool(th, { outcome: 'stopped' as never, summary: 'x', did: '' })).toThrow('outcome')
+  })
+
+  it('falls back by how the turn ended', () => {
+    expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'finished', summary: 'All done.' })
+    expect(fallbackReport(th, { reason: 'interrupted' }, false).outcome).toBe('stopped')
+    expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
+    expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
+    expect(fallbackReport(th, { reason: 'timeout' }, false).outcome).toBe('failed')
+  })
+})
+
+describe('checks (THR-06)', () => {
+  /** A runner whose project has Verify (and Second opinion) on, asking `ask`. */
+  function checkedRunner(ask: ThreadCheckAsk, opts: { secondOpinion?: boolean; base?: string } = {}): ThreadRunner {
+    return new ThreadRunner(
+      {
+        sessions: sessions.api,
+        settings: () => settings,
+        changed: () => {},
+        isFolderTrusted: () => true,
+        checks: () => ({ verify: true, secondOpinion: !!opts.secondOpinion }),
+        ...(opts.base ? { workBase: () => ({ folder, base: opts.base! }) } : {}),
+        ask: () => ask,
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+  }
+  // These tests wait for checks that spawn git and read files: a loaded machine (a full test run
+  // beside an app build) slowed them past bun's 5 s default once, so they get 20 s.
+  const checkIt = (name: string, fn: () => Promise<void>) => it(name, fn, 20_000)
+  // Up to 10 s: the check spawns git and reads files, which a loaded machine can slow well past 2 s.
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 1_000 && !done(); i++) await Bun.sleep(10)
+    expect(done()).toBe(true)
+  }
+  const verdicts = (...answers: string[]) => {
+    const asked: string[] = []
+    const ask: ThreadCheckAsk = async ({ prompt }) => {
+      asked.push(prompt)
+      return answers.shift() ?? '{"tool": "verdict", "ok": true}'
+    }
+    return { ask, asked }
+  }
+
+  checkIt('sends back a thread whose "npm test passes" line is not met, then shows Verified once it is', async () => {
+    const { ask, asked } = verdicts(
+      '{"tool": "glob", "pattern": "**/*.test.js"}',
+      '{"tool": "verdict", "ok": false, "reason": "npm test passes: sum.test.js still expects 3."}',
+      '{"tool": "verdict", "ok": true}',
+    )
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Fix tests'], { doneWhen: ['npm test passes'] })
+    await runner.schedule('ws', project.id)
+    expect(sessions.sent.get('s1')).toContain('a separate check')
+
+    sessions.end('s1', 'complete', 'Fixed the tests.')
+    await until(() => sessions.sent.get('s1')?.includes('sent it back (1 of 2)') ?? false)
+    expect(sessions.sent.get('s1')).toContain('sum.test.js still expects 3.')
+    expect(asked[0]).toContain('1. npm test passes')
+    expect(asked[1]).toContain('<turn n="1"')
+    expect(thread(project.slug, 'Fix tests')).toMatchObject({ running: true, verification: { state: 'failed', rounds: 1 } })
+    expect(threadState(thread(project.slug, 'Fix tests'))).toBe('working')
+    expect(thread(project.slug, 'Fix tests').lastReport).toBeUndefined()
+
+    sessions.end('s1', 'complete', 'Fixed sum.test.js too.')
+    await until(() => thread(project.slug, 'Fix tests').lastReport !== undefined)
+    expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed', rounds: 1 })
+    expect(verificationLine(thread(project.slug, 'Fix tests'))?.key).toBe('threads.verify.verified')
+    expect(threadState(thread(project.slug, 'Fix tests'))).toBe('finished')
+  })
+
+  checkIt('sends a thread back at most twice, then lets it finish as Not verified', async () => {
+    const no = '{"tool": "verdict", "ok": false, "reason": "npm test fails."}'
+    const { ask } = verdicts(no, no, no)
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Stubborn'], { doneWhen: ['npm test passes'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Done.')
+    await until(() => sessions.sent.get('s1')?.includes('(1 of 2)') ?? false)
+    sessions.end('s1', 'complete', 'Done again.')
+    await until(() => sessions.sent.get('s1')?.includes('(2 of 2)') ?? false)
+    sessions.end('s1', 'complete', 'Done a third time.')
+    await until(() => thread(project.slug, 'Stubborn').lastReport !== undefined)
+    expect(thread(project.slug, 'Stubborn').verification).toMatchObject({ state: 'failed', rounds: 2 })
+    expect(verificationLine(thread(project.slug, 'Stubborn'))).toEqual({ key: 'threads.verify.notVerified', values: { note: 'npm test fails.' } })
+  })
+
+  checkIt('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
+    const { ask, asked } = verdicts('not json', 'still not json', 'nope', 'no', 'no', 'no', 'no')
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['No lines'])
+    addThreads(project.slug, ['Mute check'], { doneWhen: ['GET /health returns 200'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Done.')
+    expect(thread(project.slug, 'No lines').verification).toBeUndefined()
+    expect(threadState(thread(project.slug, 'No lines'))).toBe('finished')
+    sessions.end('s2', 'complete', 'Done.')
+    await until(() => thread(project.slug, 'Mute check').lastReport !== undefined)
+    expect(asked).toHaveLength(7)
+    expect(verificationLine(thread(project.slug, 'Mute check'))).toEqual({ key: 'threads.verify.unchecked', values: { note: 'the check reached no verdict.' } })
+  })
+
+  checkIt('sends second-opinion findings back once, then counts those addressed', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: folder })
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base'], { cwd: folder })
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf-8' }).trim()
+    writeFileSync(join(folder, 'health.ts'), 'export const health = () => 500\n')
+    const { ask, asked } = verdicts(
+      '{"tool": "verdict", "ok": true}',
+      '{"tool": "verdict", "findings": [{"file": "health.ts", "line": 1, "problem": "Returns 500, not 200.", "severity": "high"}]}',
+      '{"tool": "verdict", "ok": true}',
+    )
+    runner = checkedRunner(ask, { secondOpinion: true, base })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Health'], { doneWhen: ['GET /health returns 200'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Added it.')
+    await until(() => sessions.sent.get('s1')?.includes('Returns 500, not 200.') ?? false)
+    expect(asked[1]).toContain('health.ts')
+    expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'sent', findings: [{ file: 'health.ts', severity: 'high' }] })
+
+    writeFileSync(join(folder, 'health.ts'), 'export const health = () => 200\n')
+    sessions.end('s1', 'complete', 'Fixed it.')
+    await until(() => thread(project.slug, 'Health').lastReport !== undefined)
+    expect(asked).toHaveLength(3) // verified again; not reviewed a second time
+    expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'settled', addressed: 1 })
+    expect(secondOpinionLine(thread(project.slug, 'Health').secondOpinion)).toEqual({ key: 'threads.secondOpinion.addressed', values: { count: 1, addressed: 1 } })
+  })
+})
+
+describe('the thread pane (THR-07)', () => {
+  it('adds the person\'s words to a Queued thread\'s task, steers a Working one, and a finished one carries on', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Busy', 'Waiting'])
+    await runner.schedule('ws', project.id)
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Waiting').id, ' Use pnpm. ')).toBe('added')
+    expect(thread(project.slug, 'Waiting').task).toBe('Do Waiting\n\nThe person added:\nUse pnpm.')
+
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'Also update the README.')).toBe('steered')
+    expect(sessions.sent.get('s1')).toBe('Also update the README.')
+
+    sessions.end('s1', 'complete', 'Done.')
+    expect(states(project.slug).Busy).toBe('finished')
+    updateThreads(root, project.slug, threads => { threads[0]!.verification = { state: 'passed', rounds: 0, at: new Date().toISOString() } })
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'One more thing: the footer.')).toBe('resumed')
+    expect(states(project.slug).Busy).toBe('working')
+    expect(thread(project.slug, 'Busy').verification).toBeUndefined()
+    expect(sessions.sent.get('s1')).toBe('One more thing: the footer.')
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Footer done.', did: 'Edited it.' })
+    sessions.end('s1', 'complete', 'Reported.')
+    expect(thread(project.slug, 'Busy').lastReport?.report.summary).toBe('Footer done.')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report' && e.threadId === thread(project.slug, 'Busy').id)).toHaveLength(2)
+
+    updateThreads(root, project.slug, threads => { threads[0]!.resolvedAt = new Date().toISOString() })
+    await expect(runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'x')).rejects.toThrow('Reopen this thread')
+  })
+
+  it('offers What went wrong? under a thread that failed, only with Offer insights on', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Broken', 'Fine'])
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'error')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'event')).toHaveLength(0)
+
+    updateProject(root, project.slug, { threadSettings: { offerInsights: true } })
+    addThreads(project.slug, ['Broken again'])
+    await runner.schedule('ws', project.id)
+    const broken = sessions.created.find(s => s.name === 'Broken again')!.id
+    sessions.end(broken, 'error')
+    sessions.end('s2', 'complete', 'Done.')
+    const offers = readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'insights_offer')
+    expect(offers).toEqual([expect.objectContaining({ threadId: thread(project.slug, 'Broken again').id, reason: 'failed' })])
+    // Under its card, after its report.
+    const chat = orderProjectChat(readProjectChat(root, project.slug))
+    const card = chat.findIndex(e => e.kind === 'thread_card' && e.threadId === thread(project.slug, 'Broken again').id)
+    expect(chat.slice(card + 1, card + 3).map(e => e.kind)).toEqual(['thread_report', 'event'])
+  })
+
+  it('starts a thread on its own profile and effort', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Own'], { profile: { connection: 'cheap', effort: 'high' } })
+    await runner.schedule('ws', project.id)
+    expect(sessions.created[0]).toMatchObject({ llmConnection: 'cheap', thinkingLevel: 'high' })
+  })
+})

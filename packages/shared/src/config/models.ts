@@ -108,6 +108,12 @@ export function normalizeDeprecatedModelId(modelId: string): string {
   return DEPRECATED_MODEL_REPLACEMENTS[modelId] ?? modelId;
 }
 
+/**
+ * Session model id for the "Auto" model choice (see agent/model-router.ts): the model is picked
+ * per turn from the connection's models. Never sent to a provider.
+ */
+export const AUTO_MODEL_ID = 'nexgile-auto';
+
 // ============================================
 // TYPES
 // ============================================
@@ -139,6 +145,8 @@ export interface ModelDefinition {
   contextWindow: number;
   /** Whether this model supports thinking/reasoning effort. Defaults to true when undefined. */
   supportsThinking?: boolean;
+  /** Whether the model takes the `minimal` reasoning effort (PRV-04). Unknown = by model id. */
+  supportsMinimalReasoning?: boolean;
   /** Explicit per-model image input capability hint, primarily for custom endpoints. */
   supportsImages?: boolean;
   /**
@@ -147,6 +155,18 @@ export interface ModelDefinition {
    * steered with `effort` only; see isAdaptiveThinkingAlwaysOnModel().
    */
   thinkingAlwaysOn?: boolean;
+  /** Output-token cap, when known (PRV-01 catalog models). */
+  maxOutputTokens?: number;
+  /** USD per million tokens, when known (PRV-01 catalog models). */
+  pricing?: ModelPricing;
+}
+
+/** USD per million tokens. */
+export interface ModelPricing {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 // ============================================
@@ -383,7 +403,8 @@ export function getDefaultSummarizationModel(): string {
  * by reverse-mapping to the bare Anthropic ID for lookup.
  */
 export function getModelById(modelId: string): ModelDefinition | undefined {
-  const normalized = normalizeDeprecatedModelId(modelId);
+  // A picker's 1M context entry (`<model>[1m]`, COW-04) is the same model
+  const normalized = normalizeDeprecatedModelId(modelId.endsWith('[1m]') ? modelId.slice(0, -4) : modelId);
   return MODEL_REGISTRY.find(m => m.id === normalized)
     ?? MODEL_REGISTRY.find(m => m.id === bedrockToBareId(normalized));
 }
@@ -392,6 +413,7 @@ export function getModelById(modelId: string): ModelDefinition | undefined {
  * Get display name for a model ID (full name with version).
  */
 export function getModelDisplayName(modelId: string): string {
+  if (modelId === AUTO_MODEL_ID) return 'Auto';
   const model = getModelById(modelId);
   if (model) return model.name;
   // Fallback: normalize deprecated/Bedrock-native IDs, then strip prefix and date suffix
@@ -413,6 +435,7 @@ export function getModelDisplayName(modelId: string): string {
  * Get short display name for a model ID (without version number).
  */
 export function getModelShortName(modelId: string): string {
+  if (modelId === AUTO_MODEL_ID) return 'Auto';
   const model = getModelById(modelId);
   if (model) return model.shortName;
   // For provider-prefixed IDs (e.g. "openai/gpt-5"), show just the model part
@@ -434,6 +457,8 @@ export function getModelShortName(modelId: string): string {
  * Get known context window size for a model ID.
  */
 export function getModelContextWindow(modelId: string): number | undefined {
+  // The 1M context entry (COW-04) runs with the 1M window
+  if (modelId.endsWith('[1m]')) return 1_000_000;
   return getModelById(modelId)?.contextWindow;
 }
 

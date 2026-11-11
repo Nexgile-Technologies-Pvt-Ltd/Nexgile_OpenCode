@@ -11,6 +11,7 @@ const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { setTransferableHandler } from './transfer'
+import { rememberSessionChoice } from './session-choice'
 
 interface ClientSessionWatchState {
   watcher: import('fs').FSWatcher
@@ -68,7 +69,8 @@ async function scanSessionDirectory(dirPath: string): Promise<import('@nexgile/s
 
   for (const entry of entries) {
     // Skip internal and hidden files
-    if (entry.name === 'session.jsonl' || entry.name.startsWith('.')) continue
+    // `checkpoints` holds file snapshots for Restore/Revert (KR-107/108), not session output.
+    if (entry.name === 'session.jsonl' || entry.name.startsWith('.') || entry.name === 'checkpoints') continue
 
     const fullPath = join(dirPath, entry.name)
 
@@ -116,6 +118,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.STOP_BACKGROUND_TASK,
   RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION,
   RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL,
+  RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION,
   RPC_CHANNELS.sessions.COMMAND,
   RPC_CHANNELS.sessions.GET_PENDING_PLAN_EXECUTION,
   RPC_CHANNELS.sessions.GET_PERMISSION_MODE_STATE,
@@ -279,14 +282,19 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Respond to a permission request (bash command approval)
   // Returns true if the response was delivered, false if agent/session is gone
-  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION, async (_ctx, sessionId: string, requestId: string, allowed: boolean, alwaysAllow: boolean) => {
-    return sessionManager.respondToPermission(sessionId, requestId, allowed, alwaysAllow)
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION, async (_ctx, sessionId: string, requestId: string, allowed: boolean, alwaysAllow: boolean, options?: import('@nexgile/shared/protocol').PermissionResponseOptions) => {
+    return sessionManager.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
   })
 
   // Respond to a credential request (secure auth input)
   // Returns true if the response was delivered, false if agent/session is gone
   server.handle(RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL, async (_ctx, sessionId: string, requestId: string, response: import('@nexgile/shared/protocol').CredentialResponse) => {
     return sessionManager.respondToCredential(sessionId, requestId, response)
+  })
+
+  // Answer an MCP server's request for input (MCP-07). False when it is no longer waiting
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer) => {
+    return sessionManager.respondToMcpElicitation(sessionId, requestId, answer)
   })
 
   // ==========================================================================
@@ -330,16 +338,66 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!isValidThinkingLevel(command.level)) {
           throw new Error(`Invalid thinking level: ${command.level}. Valid values: ${VALID_THINKING_LEVELS_LIST}`)
         }
-        return sessionManager.setSessionThinkingLevel(sessionId, command.level)
+        sessionManager.setSessionThinkingLevel(sessionId, command.level)
+        // COW-04: the next new chat starts on it
+        rememberSessionChoice(await sessionManager.getSession(sessionId), 'thinkingLevel')
+        return
       case 'setCodingMode':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid coding mode value: ${String(command.enabled)}. Expected a boolean`)
         }
         return sessionManager.setSessionCodingMode(sessionId, command.enabled)
+      case 'setMemoryEnabled':
+        if (typeof command.enabled !== 'boolean') {
+          throw new Error(`Invalid memory value: ${String(command.enabled)}. Expected a boolean`)
+        }
+        return sessionManager.setSessionMemoryEnabled(sessionId, command.enabled)
+      case 'setAgent':
+        if (command.agentId !== null && typeof command.agentId !== 'string') {
+          throw new Error(`Invalid agent id: ${String(command.agentId)}. Expected a string or null`)
+        }
+        return sessionManager.setSessionAgent(sessionId, command.agentId)
+      case 'setMode':
+        if (typeof command.modeSlug !== 'string' || !command.modeSlug.trim()) {
+          throw new Error(`Invalid mode: ${String(command.modeSlug)}. Expected a mode slug`)
+        }
+        return sessionManager.setSessionMode(sessionId, command.modeSlug)
+      case 'planExitChoice':
+        if (typeof command.messageId !== 'string' || !command.messageId) throw new Error('planExitChoice needs the plan message id')
+        if (command.choice !== 'implement' && command.choice !== 'refine' && command.choice !== 'fresh') {
+          throw new Error(`Invalid plan choice: ${String(command.choice)}`)
+        }
+        return sessionManager.choosePlanExit(sessionId, command.messageId, command.choice)
+      case 'setSupervised':
+        if (typeof command.enabled !== 'boolean') {
+          throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)
+        }
+        return sessionManager.setSessionSupervised(sessionId, command.enabled)
+      case 'respondHookConfirm':
+        if (typeof command.messageId !== 'string' || !command.messageId) {
+          throw new Error('respondHookConfirm needs the card message id')
+        }
+        if (command.value !== null && typeof command.value !== 'string') {
+          throw new Error(`Invalid hook confirm answer: ${String(command.value)}. Expected an option value or null`)
+        }
+        return sessionManager.respondHookConfirm(sessionId, command.messageId, command.value)
+      case 'skillProposalAction':
+        if (typeof command.messageId !== 'string' || !command.messageId) {
+          throw new Error('skillProposalAction needs the card message id')
+        }
+        if (!['review', 'save', 'dismiss', 'turnOff'].includes(command.action)) {
+          throw new Error(`Invalid skill suggestion action: ${String(command.action)}`)
+        }
+        if (command.scope !== undefined && !['project', 'workspace', 'global'].includes(command.scope)) {
+          throw new Error(`Invalid place to save a skill: ${String(command.scope)}`)
+        }
+        return sessionManager.respondSkillProposal(sessionId, command.messageId, command.action, command.scope)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':
         return sessionManager.updateWorkingDirectory(sessionId, command.dir)
+      case 'setAdditionalDirectories':
+        return { dirs: sessionManager.setSessionAdditionalDirectories(sessionId, command.dirs) }
       case 'setSources':
         return sessionManager.setSessionSources(sessionId, command.sourceSlugs)
       case 'setLabels':
@@ -360,19 +418,32 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const sessionPath = sessionManager.getSessionPath(sessionId)
         return sessionPath ? { success: true, path: sessionPath } : { success: false }
       }
-      case 'shareToViewer':
-        return sessionManager.shareToViewer(sessionId)
-      case 'updateShare':
-        return sessionManager.updateShare(sessionId)
-      case 'revokeShare':
-        return sessionManager.revokeShare(sessionId)
+      case 'exportMarkdown': {
+        // The chat as a Markdown document; the client decides where to save it
+        const session = await sessionManager.getSession(sessionId)
+        if (!session) return { success: false, error: `Session ${sessionId} not found` }
+        const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
+        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false })
+        return { success: true, markdown, fileName }
+      }
+      case 'exportHtml': {
+        // The chat as an offline HTML document (issue #4); the desktop app saves it or prints it to PDF
+        const session = await sessionManager.getSession(sessionId)
+        if (!session) return { success: false, error: `Session ${sessionId} not found` }
+        const { sessionToHtml } = await import('@nexgile/shared/export')
+        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false })
+        return { success: true, html, baseName }
+      }
       case 'refreshTitle':
         log.info(`IPC: refreshTitle received for session ${sessionId}`)
         return sessionManager.refreshTitle(sessionId)
       // Connection selection (locked after first message)
       case 'setConnection':
         log.info(`IPC: setConnection received for session ${sessionId}, connection: ${command.connectionSlug}`)
-        return sessionManager.setSessionConnection(sessionId, command.connectionSlug)
+        await sessionManager.setSessionConnection(sessionId, command.connectionSlug)
+        // COW-04: the next new chat starts on it
+        rememberSessionChoice(await sessionManager.getSession(sessionId), 'connection')
+        return
       // Pending plan execution (Accept & Compact flow)
       case 'setPendingPlanExecution':
         return sessionManager.setPendingPlanExecution(sessionId, command.planPath, command.draftInputSnapshot)
@@ -388,6 +459,19 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.removeMessageAnnotation(sessionId, command.messageId, command.annotationId)
       case 'updateAnnotation':
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
+      case 'listCheckpoints':
+        return sessionManager.listSessionCheckpoints(sessionId)
+      case 'previewCheckpointRestore':
+        return sessionManager.previewCheckpointRestore(sessionId, command.messageId)
+      case 'restoreCheckpoint':
+        return sessionManager.restoreCheckpoint(sessionId, command.messageId)
+      case 'revertLatestTurn':
+        return sessionManager.revertLatestTurn(sessionId)
+      case 'editorCommand':
+        if (!command.request || typeof command.request.kind !== 'string') {
+          throw new Error('editorCommand needs a request')
+        }
+        return sessionManager.runEditorCommand(sessionId, command.request)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

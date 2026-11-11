@@ -26,6 +26,94 @@ Use browser workflows when creating a source would add unnecessary overhead for 
 
 ---
 
+## Sites the user has blocked
+
+The user can limit which sites the built-in browser opens (Settings → Browser → Sites: an allow-list and a block-list). A refused site never loads: `navigate` fails with an error such as `Navigation to https://x.example was refused: x.example is blocked by the browser's site block-list (entry "x.example")`, and a link, redirect or pop-up to it shows a "Site blocked" page instead. Do not try to get around the policy (other URLs for the same site, mirrors, caches, `curl`); tell the user which site was refused and that they can change the lists in Settings → Browser → Sites.
+
+---
+
+## Browser sessions
+
+A task can use several browser sessions at once with the optional `session` argument (a letter, then up to 31 letters, digits, `-` or `_`; default `main`). Each session has its own cookies, storage and tabs, so two of them can be signed in as different users:
+
+```text
+browser_tool({ command: "navigate https://app.example/login", session: "admin" })
+browser_tool({ command: "navigate https://app.example/login", session: "guest" })
+```
+
+- `main` shares the browser's saved sign-ins and imported cookies with the user's own browsing; any other session starts empty and its cookies are gone when it closes.
+- The user sees the sessions in the Browser panel ("Your browsing", "Task", "Task · admin", …) and can close one. The next call on a closed session starts it again and its result begins with a note such as `The user closed session "admin" in the Browser panel; this call starts it again, empty.`
+- If the browser closes unexpectedly during a call, the call fails with `The browser session "admin" was lost (…). Call the tool again to start a new one.` The next call starts over and says so: sign in or set things up again before you check anything that needs them.
+- Named sessions need the built-in browser. With the user's Chrome as the agent's browser, leave `session` out.
+
+## When the user takes over
+
+The user can take a session over (Take over in the Browser panel) to sign in, solve a check or look around. While they have it, your browser calls on that session wait until they press Give back or send you a message (up to 30 minutes); the next result starts with a note that the page may have changed, so take a fresh `snapshot` before you use earlier refs.
+
+The user can also **Pause** your browser actions on a session (Browser panel). The call under way finishes; your next call waits in front of the browser, and the panel names what it would do. **Step** runs exactly that one call and holds the next, **Resume** lets them all go. A call that waited starts with a note saying it ran because of Step or Resume. After 30 minutes without either it fails: ask the user in the chat to press Step or Resume. Do not try to work around a pause.
+
+When you need the user to do something only they can (sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, judge something), call `browser_request_takeover` with a `reason` (shown to them as written), an optional `timeoutMinutes` (1 to 30, default 10) and the `session`. The Browser panel shows your reason with **Done** and **Skip**:
+
+- **Done**: the result says so and includes a fresh snapshot and the page-health line (what went wrong while they had the page). Continue from that snapshot.
+- **Skip**: do not ask again for the same thing; mark what needed it as NOT VERIFIED.
+- No answer in time: the session comes back to you (or stays theirs if they are still working in it, and your next call waits).
+
+Never ask the user to type a password or a code into the chat. A detected security check (CAPTCHA, Cloudflare) is handed to the user the same way: your next call waits until they press Done.
+
+## Dialogs, file choosers and pickers
+
+The page's own dialogs and pickers never block you: each one becomes a card in the Browser panel, and a `browser_tool` result tells you about it.
+
+- **`alert`, `confirm`, `prompt` and "Leave this page?"** hold the page until they are answered. A call whose action opens one (a click whose handler calls `confirm()`) returns at once with what the page asks: `The page opened a dialog while running "click @e5": … "Delete the draft?" … call browser_handle_dialog with accept true (OK) or false (Cancel).` While a dialog is open, every other call that needs the page returns `Nothing was done: the page is waiting for an answer to its … dialog` instead of running. Answer with `browser_handle_dialog`:
+  - `{ "accept": true }` presses OK (an alert has only OK); `{ "accept": false }` presses Cancel.
+  - A prompt takes your answer in `promptText` (`{ "accept": true, "promptText": "Ada" }`); without it, the default answer the page gave is used.
+  - "Leave this page?" (`beforeunload`): `true` leaves, `false` stays.
+  - The result says what was answered, then the page, the next card if the page opened another one, and the page-health line. The user can also answer from the card when they have taken over.
+- **`print()`** opens a card instead of the print dialog; the page does not wait. `browser_handle_dialog` with `accept: true` saves the page as a PDF, laid out as it would print, and says where; `false` closes the request. The user's card offers the same (Save as PDF, Close).
+- **A file field** (a click on `<input type="file">`, or its `showPicker()`) opens a file chooser card, and the result ends with `The page asks for a file for "Invoice" … It takes: .pdf, image/*`. Answer with `upload <path> [path2…]` (no ref: absolute paths inside the project folder, the workspace, home or temp; one file unless the field takes several, a folder only when it asks for one) or `upload --cancel`. `upload <ref> <path>` still sets a field's files directly, without a card.
+- **A date, week, month, time, date-and-time or colour field, or a list (`<select>`)** opens a picker card instead of the browser's own; the result says which picker, the field's current value and its limits. Answer with `pick <value>`, in the field's format: `pick 2026-11-10` (date), `pick 2026-W46` (week), `pick 2026-11` (month), `pick 13:05` (time), `pick 2026-11-10T13:05` (date and time), `pick #ff8800` (colour), or an option's value or label for a list (`pick "United Kingdom"`; several for a multiple list). `pick --clear` empties the field when it may be empty, `pick --cancel` closes the card. A value outside the field's limits, or a disabled option, fails with the reason.
+
+The user sees the same cards; while you have the page they show that you answer them, and the user can take over to answer themselves.
+
+## Test accounts and saved sign-ins
+
+A project's approved `.nexgile/browser.json` can declare environments (local, dev, staging, preview, production) with test accounts. The file names where each value lives (`secret:staging/admin` in the keychain, `env:STAGING_ADMIN_PASSWORD` from the environment or the project's `.env`, `op://…`, `vault:<name>/<key>`, `seed`/`generate`), never the value.
+
+- **Sign in by name.** Your first `navigate` result lists the names, `<ENVIRONMENT>_<ACCOUNT>_<FIELD>`: `STAGING_ADMIN_EMAIL`, `STAGING_ADMIN_PASSWORD`, `STAGING_ADMIN_OTP` (an authenticator's current code). Pass the NAME as the text: `type STAGING_ADMIN_PASSWORD` into the focused field, or `fill @e3 STAGING_ADMIN_PASSWORD`. The browser types the value, only on that environment's pages (elsewhere nothing is typed and the call fails), and every later result shows `[STAGING_ADMIN_PASSWORD]` wherever the page echoes it. An email or user name written in the file is shown as it is.
+- **Never ask the user for a password or a code** that a name covers. A name of a file the user has not approved fills nothing: the error says so, and they approve it in Settings > Browser.
+- **Saved sign-ins.** After a sign-in goes through, the user may keep it (cookies and site storage in the keychain for 30 days; never for production). The next browser session of that name on that environment opens with it, and its `navigate` result says so. If the site asks you to sign in anyway, the saved one no longer works: sign in as usual, and the user is offered to save the new one.
+
+## Journeys: Record test and `run_journeys`
+
+A journey is a Playwright test saved in the chat's `e2e` folder (`e2e/<name>.spec.ts`). The user records one with **Record test** in the Browser panel (Record workflow, next to it, saves a skill instead), or you write one. Write it with relative addresses (`page.goto('/login')`) and read accounts from `process.env.E2E_<ACCOUNT>_<FIELD>` (`E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`, `E2E_ADMIN_OTP_KEY`): never a password, a code or a fill name such as `STAGING_ADMIN_PASSWORD`. Tag a journey `@smoke` to let it run in production, `@seed` when it needs seed data (local and dev only).
+
+To have the user show you a journey once and keep it, call `browser_request_takeover` with `record: true`, a `reason` saying what to do in the page ("Sign in as the admin and open Billing, then press Done") and a `name` (the file becomes `e2e/<name>.spec.ts`). The Browser panel shows your reason and records what they do, as Record test does; Done saves the test in the chat's folder and your result names the file and gives its code, Skip drops it. A recording they are still making when your time runs out is waited for, up to 30 minutes. Rerun it with `run_journeys` before you call it passing.
+
+A journey passes only when `run_journeys` reruns it: it runs the files with the project's own Playwright Test (in Chromium, or each of `browsers`: chromium, firefox, webkit; on each of `devices`) in each environment of `.nexgile/browser.json` (each one's address as `baseURL`, its test accounts as the `E2E_` variables), with no retries, and returns the grid with each failure, page health per journey, and what was not checked. A `toHaveScreenshot` without a baseline yet is "not checked", never failed; pass `update_baselines: true` only to make a baseline you were asked for. If `@playwright/test` is not installed in the folder, tell the user; never install it or a browser yourself.
+
+Every journey keeps its proof: the final screenshot, a trace and a video, in the run folder the result names (failures list theirs). An environment's `network` settings (basic-auth gate, untrusted certificates, client certificates, proxy) apply to its reruns as they do to the browser. A rerun in a production environment runs only `@smoke` journeys and asks the user first, in every permission mode. In Tester mode the final screenshots of passing journeys come back with the result (as text for a model that cannot see images), so you can check each page looks right.
+
+## Page health
+
+Every `browser_tool` result that reaches a page ends with one line saying what went wrong on the session's page since the previous result, so you see an error an action caused without asking for `console` or `network`:
+
+```
+Page health since the last step: no errors.
+Page health since the last step: 1 console error, 1 page error, 2 failed requests (GET /missing.js 404, GET /api/items?fail=1 500).
+Page health since the last step: no errors, 1 request blocked by the site rules (https://ads.example.com/x.js).
+```
+
+- **What it counts:** console lines at level error (warnings do not count), uncaught page errors, and failed requests: a response of 400 or more, or a request that got no response (`net::ERR_CONNECTION_REFUSED`). A failed request is counted once, never again as the console error Chrome logs for it.
+- **What it names apart:** a request the site rules refused is listed as blocked, never as a failed request. A failed response your own mock gave, or one that failed because the session was offline, is listed as not counted, marked `(mocked)` or `(offline)`.
+- **What it leaves out:** the icon a browser asks a page's server for on its own (`/favicon.ico`).
+- **Its shape:** at most five requests are named per list, then `and N more`; a request on the page's own origin is named by path and query; the line is at most 600 characters.
+- **Each session has its own count**, and each result starts it again. An error thrown after a result returned is told in the next result. `browser_request_takeover`'s answer ends with the same line: what happened while the user had the page. Results that reach no page (`--help`, `windows`, `release`, `close`, `hide`) have no line.
+- **Page speed:** when the page's Largest Contentful Paint, Cumulative Layout Shift or Interaction to Next Paint is not good (web-vitals' thresholds: LCP 2.5 s / 4 s, CLS 0.1 / 0.25, INP 200 ms / 500 ms), the line ends with a sentence such as `Page speed of /slow (measured in this browser, not a real device or network): LCP 4.5 s (poor), CLS 0.27 (poor).`, once per page load when a metric first leaves "good" and again only when its rating changes. All good says nothing.
+
+An uncaught page error, or a failed request to the app's own address, on a screen you are checking means that screen does not work as it should, unless the task expects that error. Use `console` and `network` for the full lists. The user sees the same issues in the Browser panel's issues list, and can send them to you from there.
+
+---
+
 ## Core workflow
 
 If you're unsure which window to use, run:
@@ -148,13 +236,16 @@ Useful flags:
 - `--assert-value <value>`: verify selected control reflects expected value
 - `--timeout <ms>`: verification timeout (default 2000ms)
 
-### `upload <ref> <path> [path2...]`
-Attach local file(s) to a file input (`<input type="file">`) using a ref from `snapshot`.
+### `upload <ref> <path> [path2...]` / `upload <path> [path2...]` / `upload --cancel`
+Attach local file(s) to a file input (`<input type="file">`) using a ref from `snapshot`. Without a ref, answers the file chooser card the page opened (see "Dialogs, file choosers and pickers"); `--cancel` cancels it.
 
 Notes:
 - Use absolute file paths.
 - Multiple files are supported: `upload @e3 /path/a.pdf /path/b.jpg`
 - Files must exist and pass safety validation (sensitive paths are blocked).
+
+### `pick <value> [value2...]` / `pick --clear` / `pick --cancel`
+Answers the picker card a date, week, month, time, date-and-time, colour or list field opened, in the field's own format (`pick 2026-11-10`, `pick "United Kingdom"`). See "Dialogs, file choosers and pickers".
 
 ### `type <text>`
 Type text character-by-character into the **currently focused element** without needing a ref. Use this when:
@@ -180,6 +271,15 @@ Convenience command: writes text to clipboard then triggers Ctrl+V (or Cmd+V on 
 ### `screenshot` / `screenshot --annotated` / `screenshot-region ...`
 Capture full-window or targeted screenshots. `--annotated` overlays `@eN` labels on interactive elements for easier ref debugging.
 
+- `screenshot --full` takes the whole scrollable page. A page over 2000 px tall or wide comes back as several images, in order (each at most 2000 px a side, so you see it at full size); the result says which part of the page each shows, and what a very long page left out (at most 8 parts). A phone or tablet stays one while it is taken: its page is scrolled and taken a screen at a time.
+- `--scale device` keeps the device's own pixels (sharper, larger); the default, `css`, gives CSS pixels, the same as `click-at` coordinates.
+- `--name <name>` (such as `--name checkout-page`) keeps the picture as `<time>-<name>.<ext>` with the browser's step files, outside the project; the result gives its path and the step opens it.
+
+A model that cannot see images (a custom endpoint's model with image input off) never gets the picture: the screenshot is saved in the session's folder for the person (the result names the file), and the result says it was not shown to you. Judge the page from `snapshot` and its page-health line then, and never say what a screenshot shows. The chat says once that screens are checked as text only.
+
+### Checking a page you changed (Code, Debug, Dev and UI Designer modes)
+With **Settings → Browser → Check UI changes in the browser** on, these modes open each page they changed before they finish: they reuse a running dev server (else the `local` environment of `.nexgile/browser.json`, else the project's dev script), read each result's page-health line, look at a viewport screenshot of each changed page (as a phone too when it has a phone layout) when the model sees images, fix what a screenshot shows and look again, and end the completion with a "Checked in the browser:" list of the pages they opened and what they saw.
+
 ### `console`, `network`, `wait`, `downloads`
 Debug runtime issues, requests, synchronization points, and download progress.
 
@@ -187,6 +287,56 @@ Debug runtime issues, requests, synchronization points, and download progress.
 
 ### `focus [windowId]` / `windows`
 Manage and inspect browser window ownership and visibility.
+
+### Devices, media and offline: `navigate --device`, `device`, `emulate-media`, `network-state`
+Check how a page looks and works on a phone, in dark mode or offline.
+
+- `navigate <url> --device phone` opens the page as a phone: a Pixel 7's mobile browser, 412×839 CSS pixels at 2.625 pixel density, touch (`(pointer: coarse)` matches) and its Android user agent. `--device tablet` is a Galaxy Tab S9 (640×1024, 2.5, touch). `--device desktop` gives the session the panel's size again. Use a session of its own for the phone (`browser_tool` with `session: "phone"`) when you compare it with the desktop.
+- `device <phone|tablet|desktop>` moves the session to another device and reloads the page. Cookies, storage and sign-ins are kept, so a signed-in user stays signed in. The Browser panel shows the device ("Phone · Pixel 7") and draws its screen at the device's size, scaled down when the panel is smaller; screenshots are the device's whole screen.
+- `window-resize` is refused while the session is a phone or tablet: run `device desktop` first.
+- `emulate-media --color-scheme dark` emulates CSS media features: `--color-scheme light|dark`, `--reduced-motion reduce|no-preference`, `--forced-colors active|none`, `--contrast more|no-preference`, `--media screen|print`. A value of `default` gives one back to the page; `emulate-media reset` gives back all.
+- `network-state offline` makes every request of the session fail and `navigator.onLine` false. Set it back with `network-state online` when the check is done.
+
+### Recording: `start-video`, `video-chapter`, `stop-video`, `start-tracing`, `stop-tracing`
+Record what you do when the user asks for a demo, a bug reproduction or proof that a flow works.
+
+- `start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]` starts a recording of the page, a GIF by default. A GIF draws each step's caption ("Click “Sign in”") under the picture. Size defaults to at most 1280 × 800 (GIF 800 × 600), frames to 10 per second (GIF 4).
+- `video-chapter <title> [--description <text>] [--duration <ms>]` holds a chapter card over the page (2 s by default, at most 10 s). Add one per stage of a video.
+- `stop-video` saves the file and a `<file>.json` beside it with the chapters, captions and page. The result gives the path, and the step in the Browser panel links the file.
+- While the user has taken over the browser (or you asked them to), nothing is recorded: the recording goes on when they give it back. The user can stop your recording from the Browser panel; `stop-video` then tells you where it was saved.
+- `start-tracing` keeps every later step with a picture of the page, with the network requests and console messages. `stop-tracing` writes a folder with `index.html` (a viewer that replays the steps), `trace.har` (HAR 1.2), `steps.json`, `console.json` and the pictures. This is OpenCode's equivalent of a Playwright trace: there is no Playwright trace zip.
+
+Recordings and traces are saved under `~/.nexgile/browser/artifacts/<session>/`.
+
+### Mocks: `route`, `route-list`, `unroute`
+Check an error, empty or offline state the requirement describes without changing the app.
+
+- `route <pattern> [--status <n>] [--body <text>] [--content-type <type>]` answers matching requests with that response. The pattern is for one site: give it in full (`http://127.0.0.1:4780/api/**`) or start it with `**` or `/` for the current page's site (`**/api/items`). Playwright's globs: `*` within a path part, `**` across parts, `{a,b}` either. The status is 200 to 599 (default 200). A route answers the page's own requests (`fetch`, XHR, scripts, images, styles), not page or frame loads and not CORS preflights. It only answers requests the site rules allow; it never changes a request's headers and never sends one on, so `--header` is refused. The page gets the route's status, body and type (readable by the page's site, with credentials); a mocked `fetch` reports a `nexgile-mock://` address as its `response.url`.
+- From then on the session bar shows **Mocked**, and every result ends with `Mocked in this session: …` before the page-health line. The page-health line lists mocked answers as `GET /api/items 500 (mocked)` and never counts them.
+- `route-list` lists the routes and whether the network is offline; `unroute [pattern]` removes one pattern's routes, or all.
+- With `network-state offline` (above) every request fails as with no network, and a route still answers its own; such failures are listed as `(offline)` and never counted.
+- Do not use `evaluate` to replace `fetch`, `XMLHttpRequest` or `WebSocket`: it is refused, because the page would show an answer the app never gave. Use `route`.
+
+### `check-accessibility [selector]`
+Runs axe-core's WCAG 2.2 A and AA rules on the page, or on the part a CSS selector names (`main`, `#checkout`). axe-core ships with the app, so it works offline. Each failed rule is listed worst first (critical, serious, moderate, minor) with its WCAG level, success criteria and up to five elements. Frames inside the page are not checked.
+
+### Verifying and locators: `verify-element`, `verify-text`, `verify-list`, `verify-value`, `generate-locator`
+- `verify-element <role> <name>` checks an element is visible, by its role and name as `snapshot` shows them (`verify-element button "Sign in"`).
+- `verify-text <text>` checks the text is visible on the page.
+- `verify-list <ref> <item> [item…]` checks a list shows every item; `verify-value <ref> <textbox|checkbox|radio|combobox|slider> <value>` checks a field's value (`true`/`false` for a checkbox or radio).
+- A failed check is an error that says what the page shows instead.
+- `generate-locator <ref>` gives a Playwright locator for a test: a test id, then role and name, label, placeholder, alt text or text (`page.getByRole('button', { name: 'Sign in' })`).
+
+### Forms, the mouse and drops: `fill-form`, `hover`, `mouse-*`, `drop`
+- `fill-form @e1=alice @e2=true @e3=France` fills several fields at once: a checkbox or radio takes `true` or `false`, a combobox an option, anything else text. In array mode it also takes the fields as JSON: `["fill-form", "[{\"target\":\"@e1\",\"type\":\"textbox\",\"value\":\"alice\"}]"]`.
+- `hover <ref>` moves the mouse over an element (menus, tooltips).
+- `mouse-move <x> <y>`, `mouse-click <x> <y> [left|right|middle] [--count n] [--delay ms]`, `mouse-down [button]`, `mouse-up [button]` and `mouse-wheel <deltaX> <deltaY>` use the mouse at a point of the viewport, in CSS pixels as in a screenshot of the viewport: for a canvas, a map or a custom widget the snapshot cannot name. Prefer `click <ref>` everywhere else.
+- `drop <ref> --path <file> [--data <mime>=<value>]` drops files from the workspace, or data, on an element as if dragged in from outside the page.
+
+### `network-request <n> [part]` / `tabs`
+`network` numbers each request (`#12`); `network-request 12` gives that request in full (request and response headers and bodies), or one part: `request-headers`, `request-body`, `response-headers`, `response-body`. A response body is kept only while the browser is driven by you and the page still holds it.
+
+`tabs` lists the browser pages of this chat (one per browser session), `tabs select <n>` shows one and `tabs close <n>` closes one. A new page is a new browser session: pass another `session` name.
 
 ### Lifecycle commands
 - `release` — dismiss agent overlay, keep window visible for user

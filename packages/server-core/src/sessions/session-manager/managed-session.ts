@@ -4,6 +4,7 @@
  * Split out of SessionManager.ts (issue #90); SessionManager.ts re-exports the public names.
  */
 
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { basename } from 'path'
 import type { PermissionMode, AuthRequest } from '@nexgile/shared/agent'
 import type { AgentBackend } from '@nexgile/shared/agent/backend'
@@ -18,10 +19,11 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
-import type { Message, StoredAttachment } from '@nexgile/core/types'
+import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
+import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -165,8 +167,12 @@ export interface ManagedSession {
   taskDraft?: boolean
   // Tasks Conductor: fingerprint of the task context last sent to this task session's agent
   taskContextFingerprint?: string
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): said once, never cleared */
+  browserTextOnly?: { model: string }
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
+  /** More folders the session works in besides workingDirectory (multi-root, E2-10) */
+  additionalDirectories?: string[]
   // SDK cwd for session storage - set once at creation, never changes.
   // Ensures SDK can find session transcripts regardless of workingDirectory changes.
   sdkCwd?: string
@@ -184,6 +190,33 @@ export interface ManagedSession {
   thinkingLevel?: ThinkingLevel
   // Coding mode: lean coding prompt + session-tool profile (fixed once the session has messages)
   codingMode?: boolean
+  // Memory switch for this session (false = off here; stored only when off)
+  memoryEnabled?: boolean
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
+  supervised?: boolean
+  /** `/goal` (MSH-09): loaded from the session folder's goal.json on first use (null = none) */
+  goal?: import('@nexgile/shared/slash-commands/goal').SessionGoal | null
+  // Sub-agent spawned by another session: reads the parent's memory, never writes it
+  memoryReadOnly?: boolean
+  // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
+  agentId?: string
+  // Runtime: the agent changed after the conversation started; the next turn carries a one-time
+  // notice with the new agent's instructions (the system prompt is pinned per session)
+  pendingAgentSwitch?: boolean
+  // Mode the session works in (MSH-01, modes/builtin.ts). Always set once loaded ('code' by default).
+  modeSlug?: string
+  // Runtime: the mode changed after the conversation started; the next turn carries a one-time
+  // notice with the new mode's role and instructions
+  pendingModeSwitch?: boolean
+  /**
+   * The agent switched the mode with `switch_mode` (MSH-02): once this turn completes, the
+   * app continues the task in the new mode (a hidden message), since the new mode's tools
+   * reach the model only with a new message. Not persisted.
+   */
+  pendingModeContinuation?: { slug: string; name: string }
+  // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
+  specRequestName?: string
+  specRequestType?: import('@nexgile/shared/specs').SpecType
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind)
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -301,6 +334,8 @@ export interface ManagedSession {
   // Per-session env overrides for SDK subprocess (e.g., ANTHROPIC_BASE_URL).
   // Stored on managed session so it persists across agent recreations (auth-retry, etc.)
   envOverrides?: Record<string, string>
+  /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
+  projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.
   backendRuntimeSignature?: string
   /**
@@ -312,6 +347,8 @@ export interface ManagedSession {
   // Whether the previous turn was interrupted (for context injection on next message).
   // Ephemeral — not persisted to disk. Cleared after one-shot injection.
   wasInterrupted?: boolean
+  /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
+  consecutiveToolErrors?: number
   /**
    * Runtime-only: Pi SDK message id → Craft assistant message id.
    * Populated when a `text_complete` arrives carrying `sdkMessageId`, and read
@@ -341,11 +378,15 @@ export interface ManagedSession {
   turnSteers?: string[]
   /** Thinking level adaptive thinking chose for the current request; an auto-retry keeps it. */
   turnThinkingOverride?: ThinkingLevel | null
+  /** Model the "Auto" model choice picked for the current request; its retries keep it. */
+  turnModelRoute?: TurnModelRoute | null
   /**
    * The current request began with a message the user sent, not an app-generated hidden one (a
    * background-task wake-up). Source-activation and auth retries keep it.
    */
   turnFromUser?: boolean
+  /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
+  turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */
   turnSuggestionHint?: string | null
   /** Task context sent with the current request; an auth retry sends it again. */
@@ -402,6 +443,10 @@ export function createManagedSession(
       delete sourceFields.thinkingLevel
     }
   }
+
+  // Modes (MSH-01): sessions saved before modes existed open in Code; legacy slugs (`ask`) get
+  // their new name
+  sourceFields.modeSlug = normalizeSessionModeSlug(sourceFields.modeSlug)
 
   const managed = {
     // Spread all session-like fields from source (id, name, permissionMode, labels, model, etc.)

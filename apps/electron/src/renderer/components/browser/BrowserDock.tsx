@@ -1,31 +1,109 @@
 /**
- * BrowserDock — the session's browser pane, docked beside the transcript (desktop).
+ * BrowserDock — the session's Browser panel, docked beside the transcript (desktop).
  *
  * Tab row: the pane's tabs (the first is the session's own browser — the one its agent drives —
- * "+" opens another), then ··· (reload, copy link, open in the default browser), open in a
- * separate window, expand over the panel, close the pane. Under it, the active tab's native views
+ * "+" opens another; a browser session the agent named gets a tab too), then ··· (reload, copy link, open in the default browser), open in a
+ * separate window, expand over the panel, close the pane. The record button records what the user
+ * does in the active tab as a workflow the agent can repeat (issue #76). Under it, the active tab's native views
  * (address bar, page) are placed by the main process over this pane's browser area. The area
- * reports its position as it moves or resizes and steps aside (zero size) while a modal or one of
- * the tab row's menus is open — native views always draw above the page's own content.
+ * reports its position as it moves or resizes and steps aside (zero size) while a modal, a
+ * full-screen view or one of the tab row's menus is open — native views always draw above the
+ * page's own content. Under the tab row, the session bar (BRW-02) picks between the user's own
+ * browsing and the agent's sessions, says who drives the one on screen, and closes one.
+ * Select an element and Annotate (BRW-07) put a part of the page into the chat composer under
+ * "Browser Feedback": a picked element with a picture cropped to it, or a picture of the page with
+ * numbered marks and notes (the native page view steps aside while the user draws on the picture).
  */
 
 import * as React from 'react'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Globe, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { AppWindow, Circle, Cookie, FlaskConical, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
+import { navigate, routes } from '@/lib/navigate'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   StyledDropdownMenuContent,
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
-import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
-import type { BrowserInstanceInfo } from '../../../shared/types'
+import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
+import type { BrowserInstanceInfo, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
+import { WorkflowSaveDialog } from './WorkflowSaveDialog'
+import { JourneySaveDialog } from './JourneySaveDialog'
+import { defaultJourneyName } from '../../../shared/browser-journey-test'
+import { useBrowserSettings } from '@/hooks/useBrowserSettings'
+import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, useInWindowStatusText, type BrowserPanelSession } from './BrowserSessionBar'
+import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
+import { BrowserIssuesList } from './BrowserIssuesList'
+import { BrowserStepRail } from './BrowserStepRail'
+import { BrowserPageCard } from './BrowserPageCard'
+import { BrowserSignInBar } from './BrowserSignInBar'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { BrowserRecordButton } from './BrowserRecordButton'
+import { openFileInWorkbench } from '@/atoms/workbench'
+import {
+  annotationProbePoint,
+  annotationsFull,
+  formatBrowserAnnotations,
+  formatBrowserFeedback,
+  DEFAULT_BROWSER_SESSION,
+  type BrowserAnnotateCapture,
+  type BrowserAnnotation,
+  type BrowserDiagnostic,
+  type BrowserPageCardAnswer,
+  type BrowserStep,
+  type BrowserPickResult,
+} from '@nexgile/shared/protocol'
+import type { FileAttachment } from '../../../shared/types'
+import { AnnotateBar, AnnotateCanvas, composeAnnotatedImage, type AnnotationDraft } from './BrowserAnnotate'
+
+/** An annotation in progress: the picture, its page and the marks so far. */
+interface AnnotateState {
+  instanceId: string
+  capture: BrowserAnnotateCapture
+  items: AnnotationDraft[]
+  active?: number
+  sending: boolean
+}
+
+/** A PNG for the chat composer, with the thumbnail the composer shows. */
+async function pngAttachment(name: string, base64: string): Promise<FileAttachment> {
+  let thumbnailBase64: string | undefined
+  try {
+    thumbnailBase64 = (await window.electronAPI.generateThumbnail(base64, 'image/png')) ?? undefined
+  } catch {
+    // Optional, as for a pasted picture
+  }
+  return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
+}
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
+
+/** Open dialogs (full-screen views among them) and menus — Radix marks them from their first render */
+const OPEN_LAYER_SELECTOR = '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]'
+
+/**
+ * An open layer drawn over the middle of the browser area — a full-screen view (tool and document
+ * views, setup screens: modal, but without a backdrop) or a menu. Found by geometry, not
+ * hit-testing: a modal layer turns its own pointer events on only a render after it mounts.
+ */
+function isAreaCovered(area: HTMLElement): boolean {
+  const r = area.getBoundingClientRect()
+  if (r.width === 0 || r.height === 0) return false
+  const x = r.x + r.width / 2
+  const y = r.y + r.height / 2
+  for (const layer of Array.from(document.querySelectorAll(OPEN_LAYER_SELECTOR))) {
+    if (layer.contains(area)) continue
+    const l = layer.getBoundingClientRect()
+    if (x >= l.left && x <= l.right && y >= l.top && y <= l.bottom) return true
+  }
+  return false
+}
 
 interface BrowserDockProps {
   sessionId: string
@@ -51,13 +129,22 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
   const [boundId, setBoundId] = React.useState<string | null>(null)
+  const boundIdRef = React.useRef<string | null>(null)
+  boundIdRef.current = boundId
   const [infos, setInfos] = React.useState<Record<string, BrowserInstanceInfo>>({})
   const [menuOpen, setMenuOpen] = React.useState(false)
   const areaRef = React.useRef<HTMLDivElement>(null)
   const onCloseRef = React.useRef(onClose)
   onCloseRef.current = onClose
   const suspendedRef = React.useRef(false)
+  /** Annotate is open: the page view steps aside for the picture being marked up (BRW-07). */
+  const annotatingRef = React.useRef(false)
   const resyncRef = React.useRef<(() => void) | null>(null)
+  const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
+  const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
+  const [recordedName, setRecordedName] = React.useState('')
+  /** Record test (BRW-09): the steps to save as a journey */
+  const [recordedTestSteps, setRecordedTestSteps] = React.useState<RecordedStep[] | null>(null)
 
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
     setAllDocks(prev => ({ ...prev, [sessionId]: fn(prev[sessionId] ?? EMPTY_DOCK_TABS) }))
@@ -71,6 +158,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         if (cancelled) return
         setBoundId(id)
         updateDock(d => {
+          // Moved to its own window (BRW-13): it stays there until Bring back
+          if (isTabInWindow(d, id)) return d
           const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
           return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
         })
@@ -82,11 +171,16 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     return () => { cancelled = true }
   }, [sessionId, updateDock])
 
-  // Tab titles and icons; tabs whose browser is gone leave the row
+  // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
+  // is not open (the agent closed it, or its window went away), so the saved row is checked
+  // against the browsers that exist: a dead tab left active made Record do nothing (QA item 10).
   React.useEffect(() => {
     let cancelled = false
     void window.electronAPI.browserPane.list().then((list) => {
-      if (!cancelled) setInfos(Object.fromEntries(list.map(info => [info.id, info])))
+      if (cancelled) return
+      setInfos(Object.fromEntries(list.map(info => [info.id, info])))
+      const alive = new Set(list.map(info => info.id))
+      updateDock(d => d.tabs.reduce((next, id) => (alive.has(id) || id === boundIdRef.current ? next : withoutTab(next, id)), d))
     })
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
@@ -98,14 +192,19 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         return next
       })
       updateDock(d => withoutTab(d, id))
+      // The session's own browser was closed (Close this session, or it was lost)
+      if (id === boundIdRef.current) setBoundId(null)
     })
     return () => { cancelled = true; offState(); offRemoved() }
   }, [updateDock])
 
-  // No tabs left: the pane closes
+  // No tabs left and nothing in its own window (BRW-13): the pane closes
+  const hadBrowserRef = React.useRef(false)
+  if (boundId) hadBrowserRef.current = true
+  const windowedAlive = (dock.windowed ?? []).filter(id => !!infos[id]).length
   React.useEffect(() => {
-    if (boundId && dock.tabs.length === 0) onCloseRef.current()
-  }, [boundId, dock.tabs.length])
+    if (hadBrowserRef.current && dock.tabs.length === 0 && windowedAlive === 0) onCloseRef.current()
+  }, [boundId, dock.tabs.length, windowedAlive])
 
   // Keep the active tab's native views on the browser area; hand them back when it changes
   React.useLayoutEffect(() => {
@@ -116,7 +215,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     let frame = 0
     const sync = () => {
       frame = 0
-      const covered = suspendedRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR)
+      const covered = suspendedRef.current || annotatingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
       const r = area.getBoundingClientRect()
       const rect = covered
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
@@ -144,6 +243,61 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     }
   }, [dock.active])
 
+  // A workflow recording: picked up if one is running, followed while it runs
+  const isRecording = !!recording?.recording && !!recording.instanceId && dock.tabs.includes(recording.instanceId)
+  React.useEffect(() => {
+    let cancelled = false
+    void window.electronAPI.browserWorkflow.status().then((status) => { if (!cancelled) setRecording(status) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  React.useEffect(() => {
+    if (!isRecording) return
+    const timer = setInterval(() => {
+      void window.electronAPI.browserWorkflow.status().then(setRecording).catch(() => {})
+    }, 600)
+    return () => clearInterval(timer)
+  }, [isRecording])
+
+  const startRecording = async (mode: RecordingMode = 'workflow') => {
+    const instanceId = dock.active
+    if (!instanceId) return
+    try {
+      setRecording(await window.electronAPI.browserWorkflow.start(instanceId, mode))
+    } catch (error) {
+      console.error('[BrowserDock] Failed to start recording:', error)
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(t('browser.workflow.recordFailed'), { description: message })
+      // The tab's browser is gone: take it off the row so the next Record uses a live tab
+      const alive = await window.electronAPI.browserPane.list().catch(() => null)
+      if (alive && !alive.some(info => info.id === instanceId)) updateDock(d => withoutTab(d, instanceId))
+    }
+  }
+
+  const stopRecording = async () => {
+    const instanceId = recording?.instanceId
+    const mode = recording?.mode ?? 'workflow'
+    // A recording the agent asked for ends with Done: the agent saves it and reads the test
+    if (instanceId && infos[instanceId]?.takeover?.record) {
+      void window.electronAPI.browserPane.takeover(instanceId, 'done')
+      setRecording({ recording: false, instanceId: null, steps: [] })
+      return
+    }
+    const steps = await window.electronAPI.browserWorkflow.stop()
+    setRecording({ recording: false, instanceId: null, steps: [] })
+    const info = instanceId ? infos[instanceId] : undefined
+    if (mode === 'test') {
+      // A journey is named after where it starts: /visits/new → "visits new"
+      const start = steps.find(step => step.type === 'navigate')
+      setRecordedName(defaultJourneyName(start?.type === 'navigate' ? start.url : info?.url))
+      setRecordedTestSteps(steps)
+      return
+    }
+    let name = info?.title?.trim() ?? ''
+    if (!name && info?.url) { try { name = new URL(info.url).hostname } catch { /* keep empty */ } }
+    setRecordedName(name)
+    setRecordedSteps(steps)
+  }
+
   // The tab row's menu opens over the browser area: the native views step aside meanwhile
   const handleMenuOpenChange = React.useCallback((open: boolean) => {
     setMenuOpen(open)
@@ -152,6 +306,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   }, [])
 
   const activeInfo = dock.active ? infos[dock.active] : undefined
+
+  // The agent asked the user to record a test (BRW-09): its recording shows here like Record test's
+  const agentRecordingSince = activeInfo?.takeover?.record ? activeInfo.takeover.since : undefined
+  React.useEffect(() => {
+    if (agentRecordingSince === undefined) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void window.electronAPI.browserWorkflow.status().then((status) => { if (!cancelled) setRecording(status) }).catch(() => {})
+    }, 100)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [agentRecordingSince])
+
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
 
   const tabLabel = (id: string) => {
@@ -179,15 +345,276 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     }
   }
 
+  const { state: browserSettings } = useBrowserSettings()
+
+  // Open window (BRW-13): the session moves to its own window, cookies and sign-ins included; the
+  // panel keeps it as "In a browser window" with Show window and Bring back
   const popOut = async () => {
     const id = dock.active
     if (!id) return
-    updateDock(d => withoutTab(d, id))
+    updateDock(d => moveTabToWindow(d, id))
     await window.electronAPI.browserPane.undock(id)
     await window.electronAPI.browserPane.focus(id)
   }
+  const showWindow = (id: string) => { void window.electronAPI.browserPane.focus(id) }
+  // Docking the active tab takes the views out of the window and hides it
+  const bringBack = (id: string) => updateDock(d => bringTabBack(d, id))
 
   const multipleTabs = dock.tabs.length > 1
+
+  // Browser sessions (BRW-02): the user's own browsing, and each of the agent's sessions
+  const appShell = useOptionalAppShellContext()
+  const waitingForUser = !!(appShell?.pendingPermissions.get(sessionId)?.length || appShell?.pendingCredentials.get(sessionId)?.length)
+  const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
+  const currentSession = currentBrowserPanelSession(panelSessions, dock.active)
+  const inWindowStatus = useInWindowStatusText()
+
+  // In a browser window (BRW-13): what this panel sent to its own window, and the chat's agent
+  // sessions showing in a window of their own (Settings > Browser can open them there)
+  const inWindow = React.useMemo(() => {
+    const ids = new Set<string>()
+    for (const id of dock.windowed ?? []) if (infos[id]) ids.add(id)
+    for (const session of panelSessions) {
+      const info = session.instanceId ? infos[session.instanceId] : undefined
+      if (session.name !== null && info && info.docked === false && info.isVisible) ids.add(info.id)
+    }
+    return [...ids].filter(id => !dock.tabs.includes(id)).map(id => {
+      const session = panelSessions.find(s => s.instanceId === id && s.name !== null)
+      return { id, isTask: !!session, label: session?.name && session.name !== DEFAULT_BROWSER_SESSION ? session.name : tabLabel(id) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dock.windowed, dock.tabs, infos, panelSessions])
+
+  const selectSession = (session: BrowserPanelSession) => {
+    const id = session.instanceId
+    if (!id) {
+      // Your browsing has no tab yet: open one
+      void newTab()
+      return
+    }
+    // A session in its own window comes back into the panel (BRW-13)
+    updateDock(d => bringTabBack(d, id))
+  }
+
+  const takeoverAction = (session: BrowserPanelSession, action: 'take-over' | 'give-back' | 'done' | 'skip' | 'pause' | 'step' | 'resume') => {
+    if (session.instanceId) void window.electronAPI.browserPane.takeover(session.instanceId, action)
+  }
+
+  // Closing the panel hands back every session of this chat the user has (BRW-03), and ends a
+  // pause (BRW-04): with the panel gone nobody could press Step or Resume
+  const closePane = () => {
+    for (const session of panelSessions) {
+      if (session.instanceId && infos[session.instanceId]?.takeover) {
+        void window.electronAPI.browserPane.takeover(session.instanceId, 'panel-closed')
+      }
+      if (session.instanceId && infos[session.instanceId]?.pause?.paused) {
+        void window.electronAPI.browserPane.takeover(session.instanceId, 'resume')
+      }
+    }
+    onClose()
+  }
+
+  // The page on screen's issues (BRW-06), read again whenever the main process says they changed
+  const activeIssuesRevision = activeInfo?.diagnosticsRevision ?? 0
+  const [issues, setIssues] = React.useState<{ id: string | null; list: BrowserDiagnostic[] }>({ id: null, list: [] })
+  React.useEffect(() => {
+    const id = dock.active
+    if (!id) { setIssues({ id: null, list: [] }); return }
+    let cancelled = false
+    void window.electronAPI.browserPane.diagnostics(id).then(
+      (list) => { if (!cancelled) setIssues({ id, list }) },
+      () => { if (!cancelled) setIssues({ id, list: [] }) },
+    )
+    return () => { cancelled = true }
+  }, [dock.active, activeIssuesRevision])
+  const activeIssues = issues.id === dock.active ? issues.list : []
+
+  // The step rail (BRW-05): what the agent did in the browser on screen, read again as it changes
+  const [stepsOpen, setStepsOpen] = React.useState(false)
+  const activeStepsRevision = activeInfo?.stepsRevision ?? 0
+  const [steps, setSteps] = React.useState<{ id: string | null; list: BrowserStep[] }>({ id: null, list: [] })
+  React.useEffect(() => {
+    const id = dock.active
+    if (!id || !stepsOpen) { setSteps({ id: null, list: [] }); return }
+    let cancelled = false
+    void window.electronAPI.browserPane.steps(id).then(
+      (list) => { if (!cancelled) setSteps({ id, list }) },
+      () => { if (!cancelled) setSteps({ id, list: [] }) },
+    )
+    return () => { cancelled = true }
+  }, [dock.active, activeStepsRevision, stepsOpen])
+  const activeSteps = steps.id === dock.active ? steps.list : []
+
+  const openStepArtifact = (filePath: string) => {
+    const id = dock.active
+    if (!id) return
+    window.electronAPI.browserPane.openStepArtifact(id, filePath).catch((error: unknown) => {
+      toast.error(t('browser.steps.openFailed'), { description: error instanceof Error ? error.message : String(error) })
+    })
+  }
+
+  // GIF recording from the toolbar (BRW-08); Stop also ends the agent's GIF or video
+  const [gifBusy, setGifBusy] = React.useState(false)
+  const recordGif = async (op: 'start' | 'stop') => {
+    const id = dock.active
+    if (!id || gifBusy) return
+    setGifBusy(true)
+    try {
+      const summary = await window.electronAPI.browserPane.record(id, op)
+      if (summary) {
+        toast.success(t('browser.recording.saved'), {
+          description: summary.path,
+          action: { label: t('browser.recording.open'), onClick: () => openStepArtifact(summary.path) },
+        })
+      }
+    } catch (error) {
+      toast.error(t(op === 'start' ? 'browser.recording.startFailed' : 'browser.recording.saveFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setGifBusy(false)
+    }
+  }
+
+  const sendIssuesToChat = (text: string) => {
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+  }
+
+  // Select an element (BRW-07): the picker runs in the page until the user clicks or cancels
+  const [picking, setPicking] = React.useState<string | null>(null)
+  const sendToComposer = (text: string, attachments: FileAttachment[]) => {
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+    if (attachments.length > 0) window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments, sessionId } }))
+    toast.success(t('browser.feedback.sent'))
+  }
+  const sendPickToChat = async (picked: BrowserPickResult) => {
+    const attachments = picked.imageBase64 ? [await pngAttachment('browser-element.png', picked.imageBase64)] : []
+    sendToComposer(formatBrowserFeedback(t('browser.feedback.heading'), { element: picked.element, url: picked.url, hasImage: !!picked.imageBase64 }), attachments)
+  }
+  const startPicking = async () => {
+    const id = dock.active
+    if (!id || picking) return
+    setPicking(id)
+    try {
+      const picked = await window.electronAPI.browserPane.pickElement(id)
+      if (picked) await sendPickToChat(picked)
+    } catch (error) {
+      toast.error(t('browser.picker.failed', { error: error instanceof Error ? error.message : String(error) }))
+    } finally {
+      setPicking(null)
+    }
+  }
+  const cancelPicking = () => { if (picking) void window.electronAPI.browserPane.cancelPick(picking) }
+  // A picker left running on a tab the panel no longer shows stops
+  React.useEffect(() => {
+    if (picking && picking !== dock.active) void window.electronAPI.browserPane.cancelPick(picking)
+  }, [picking, dock.active])
+
+  // Annotate (BRW-07): mark up a picture of the page, then send it with the notes
+  const [annotate, setAnnotate] = React.useState<AnnotateState | null>(null)
+  const nextMarkId = React.useRef(1)
+  const setAnnotating = (on: boolean) => {
+    annotatingRef.current = on
+    resyncRef.current?.()
+  }
+  const startAnnotate = async () => {
+    const id = dock.active
+    if (!id || annotate) return
+    if (picking) cancelPicking()
+    try {
+      const capture = await window.electronAPI.browserPane.captureForAnnotate(id)
+      setAnnotate({ instanceId: id, capture, items: [], sending: false })
+      setAnnotating(true)
+    } catch (error) {
+      toast.error(t('browser.annotate.failed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+  const closeAnnotate = () => {
+    setAnnotate(null)
+    setAnnotating(false)
+  }
+  // The tab changed under the picture: Annotate closes
+  React.useEffect(() => {
+    if (annotate && annotate.instanceId !== dock.active) closeAnnotate()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dock.active])
+  const annotateStale = !!annotate && (infos[annotate.instanceId]?.url ?? annotate.capture.url) !== annotate.capture.url
+  const updateItems = (fn: (items: AnnotationDraft[]) => AnnotationDraft[], active?: number) =>
+    setAnnotate(a => (a ? { ...a, items: fn(a.items), ...(active !== undefined ? { active } : {}) } : a))
+  const addMark = (mark: Omit<BrowserAnnotation, 'note'>) => {
+    if (!annotate || annotationsFull(annotate.items)) return
+    const id = nextMarkId.current++
+    updateItems(items => [...items, { ...mark, note: '', id }], id)
+  }
+  const addPageNote = () => {
+    if (!annotate || annotationsFull(annotate.items)) return
+    const id = nextMarkId.current++
+    updateItems(items => [...items, { kind: 'page', x: 0, y: 0, width: 0, height: 0, note: '', id }], id)
+  }
+  const sendAnnotate = async () => {
+    if (!annotate || annotate.items.length === 0) return
+    setAnnotate(a => (a ? { ...a, sending: true } : a))
+    try {
+      const marks: BrowserAnnotation[] = annotate.items.map(({ id: _id, ...mark }) => mark)
+      // What is under each mark, while the page still shows the picture
+      if (!annotateStale) {
+        await Promise.all(marks.map(async (mark) => {
+          if (mark.kind === 'page') return
+          const point = annotationProbePoint(mark)
+          const element = await window.electronAPI.browserPane.elementAt(annotate.instanceId, point.x, point.y).catch(() => null)
+          if (element) mark.element = element
+        }))
+      }
+      const picture = await composeAnnotatedImage(annotate.capture.imageBase64, marks)
+      sendToComposer(
+        formatBrowserAnnotations(t('browser.feedback.heading'), marks, annotate.capture.url),
+        [await pngAttachment('browser-annotated.png', picture)],
+      )
+      closeAnnotate()
+    } catch (error) {
+      setAnnotate(a => (a ? { ...a, sending: false } : a))
+      toast.error(t('browser.annotate.failed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+
+  const currentTakeover = currentSession?.name !== null && currentSession?.instanceId ? infos[currentSession.instanceId]?.takeover : undefined
+
+  // The page's dialog, file chooser or picker (BRW-11): the user answers it here. A dialog in a
+  // session the agent drives is the agent's to answer, unless the user takes over.
+  const projectFolder = useAtomValue(sessionMetaMapAtom).get(sessionId)?.workingDirectory
+  const activeCard = activeInfo?.pageCard
+  const canAnswerCard = !!activeInfo && (activeInfo.ownerType === 'manual' || !!activeInfo.takeover || !activeInfo.agentControlActive)
+  const answerPageCard = async (answer: BrowserPageCardAnswer) => {
+    const id = dock.active
+    if (!id) return { ok: false }
+    try {
+      return await window.electronAPI.browserPane.answerPageCard(id, answer)
+    } catch (error) {
+      toast.error(t('browser.pageCard.answerFailed'), { description: error instanceof Error ? error.message : String(error) })
+      return { ok: false }
+    }
+  }
+
+  // The sign-in bar (BRW-12): keep, skip or forget the sign-in of the page's environment
+  const signInAction = async (action: 'save' | 'dismiss' | 'forget') => {
+    const id = dock.active
+    if (!id) return
+    try {
+      const result = await window.electronAPI.browserPane.signIn(id, action)
+      if (!result.ok) toast.error(t('browser.signIn.failed'), { description: result.error })
+      else if (action === 'save') toast.success(t('browser.signIn.savedToast', { environment: activeInfo?.signIn?.environment ?? '' }))
+    } catch (error) {
+      toast.error(t('browser.signIn.failed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const closeSession = async (session: BrowserPanelSession) => {
+    const id = session.instanceId
+    if (!id) return
+    updateDock(d => withoutTab(d, id))
+    await window.electronAPI.browserPane.undock(id)
+    await window.electronAPI.browserPane.closeSession(id)
+  }
 
   return (
     <div
@@ -198,7 +625,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     >
       {/* Tab row */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
-        <div role="tablist" aria-label={t('browser.togglePane')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -244,6 +671,60 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
         <span className="flex-1" />
 
+        <PaneButton
+          label={t('browser.toolbar.selectElement')}
+          onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
+          disabled={!dock.active || !!annotate}
+          pressed={!!picking}
+        >
+          <MousePointerClick className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+        <PaneButton label={t('browser.toolbar.annotate')} onClick={() => { void startAnnotate() }} disabled={!dock.active || !!annotate} pressed={!!annotate}>
+          <PenLine className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+
+        {isRecording ? (
+          <div role="status" aria-label={recording?.mode === 'test' ? t('browser.journey.recording') : t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
+            <span className="size-2 shrink-0 animate-pulse rounded-full bg-destructive-solid" aria-hidden="true" />
+            <span className="whitespace-nowrap">{t('browser.workflow.recordingSteps', { count: recording?.steps.length ?? 0 })}</span>
+            <button
+              type="button"
+              onClick={() => { void stopRecording() }}
+              className="flex h-6 items-center gap-1 rounded px-1.5 font-medium hover:bg-fill-hover"
+            >
+              <Square className="size-3 fill-current" aria-hidden="true" />
+              {t('browser.workflow.stop')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording('workflow') }} disabled={!dock.active}>
+              <Circle className="size-[16px]" strokeWidth={2} />
+            </PaneButton>
+            <PaneButton label={t('browser.journey.record')} tooltip={t('browser.journey.recordHint')} onClick={() => { void startRecording('test') }} disabled={!dock.active}>
+              <FlaskConical className="size-[16px]" strokeWidth={1.75} />
+            </PaneButton>
+          </>
+        )}
+
+        <BrowserRecordButton
+          recording={activeInfo?.recording}
+          disabled={!dock.active}
+          busy={gifBusy}
+          onStart={() => { void recordGif('start') }}
+          onStop={() => { void recordGif('stop') }}
+          withTooltip={(label, button) => (
+            <Tooltip>
+              <TooltipTrigger asChild>{button}</TooltipTrigger>
+              <TooltipContent side="top">{label}</TooltipContent>
+            </Tooltip>
+          )}
+        />
+
+        <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
+          <ListOrdered className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+
         <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
           <DropdownMenuTrigger asChild>
             <button
@@ -267,11 +748,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
               <ExternalLink />
               <span className="flex-1">{t('browser.openExternal')}</span>
             </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => navigate(routes.view.settings('browser'))}>
+              <Cookie />
+              <span className="flex-1">{t('browser.importCookies')}</span>
+            </StyledDropdownMenuItem>
           </StyledDropdownMenuContent>
         </DropdownMenu>
-        <PaneButton label={t('browser.popOut')} onClick={() => { void popOut() }} disabled={!dock.active}>
-          <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
-        </PaneButton>
+        {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
+        {browserSettings?.settings.window !== false && (
+          <PaneButton label={t('browser.popOut')} tooltip={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>
+            <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
+          </PaneButton>
+        )}
         <PaneButton
           label={dock.expanded ? t('browser.collapse') : t('browser.expand')}
           onClick={() => updateDock(d => ({ ...d, expanded: !d.expanded }))}
@@ -280,18 +768,137 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             ? <Minimize2 className="size-[18px]" strokeWidth={1.75} />
             : <Maximize2 className="size-[18px]" strokeWidth={1.75} />}
         </PaneButton>
-        <PaneButton label={t('browser.closePane')} onClick={onClose}>
+        <PaneButton label={t('browser.closePane')} onClick={closePane}>
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
       </div>
 
-      {/* The active tab's address bar and page (native views placed here) */}
-      <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
+      <BrowserSessionBar
+        sessions={panelSessions}
+        current={currentSession}
+        infos={infos}
+        waitingForUser={waitingForUser}
+        onSelect={selectSession}
+        onClose={(session) => { void closeSession(session) }}
+        onTakeOver={(session) => takeoverAction(session, 'take-over')}
+        onGiveBack={(session) => takeoverAction(session, 'give-back')}
+        onPause={(session) => takeoverAction(session, 'pause')}
+        onStep={(session) => takeoverAction(session, 'step')}
+        onResume={(session) => takeoverAction(session, 'resume')}
+      />
+
+      {inWindow.map(({ id, isTask, label }) => {
+        const status = inWindowStatus({ isTask, info: infos[id], waitingForUser })
+        return (
+        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-background px-3 text-[13px]">
+          <AppWindow className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate" title={status.text}>
+            <span className="text-foreground">{label}</span>
+            <span className="text-secondary" data-browser-in-window-status=""> · {status.text}</span>
+          </span>
+          <button type="button" title={t('browser.showWindowHint')} onClick={() => showWindow(id)} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('browser.showWindow')}
+          </button>
+          <button type="button" title={t('browser.bringBackHint')} onClick={() => bringBack(id)} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('browser.bringBack')}
+          </button>
+        </div>
+        )
+      })}
+
+      {currentSession && currentTakeover && currentTakeover.kind !== 'user' && (
+        <BrowserTakeoverBanner
+          takeover={currentTakeover}
+          onDone={() => takeoverAction(currentSession, 'done')}
+          onSkip={() => takeoverAction(currentSession, 'skip')}
+        />
+      )}
+
+      {activeInfo?.signIn && (
+        <BrowserSignInBar signIn={activeInfo.signIn} onAction={signInAction} />
+      )}
+
+      {activeCard && (
+        <BrowserPageCard
+          card={activeCard}
+          canAnswer={canAnswerCard}
+          projectFolder={projectFolder}
+          onAnswer={answerPageCard}
+          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover ? () => takeoverAction(currentSession, 'take-over') : undefined}
+        />
+      )}
+
+      {picking && (
+        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-accent-tint px-3 text-[13px] text-foreground">
+          <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
+          <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('common.cancel')}
+          </button>
+        </div>
+      )}
+
+      {annotate && (
+        <AnnotateBar
+          items={annotate.items}
+          active={annotate.active}
+          full={annotationsFull(annotate.items)}
+          stale={annotateStale}
+          sending={annotate.sending}
+          onNote={(id, note) => updateItems(items => items.map(item => (item.id === id ? { ...item, note } : item)))}
+          onRemove={(id) => updateItems(items => items.filter(item => item.id !== id))}
+          onSelect={(id) => setAnnotate(a => (a ? { ...a, active: id } : a))}
+          onAddPageNote={addPageNote}
+          onSend={() => { void sendAnnotate() }}
+          onCancel={closeAnnotate}
+        />
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        {/* The active tab's address bar and page (native views placed here); Annotate's picture over it */}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <div ref={areaRef} data-browser-dock="" className="absolute inset-0" aria-hidden="true" />
+          {annotate && (
+            <AnnotateCanvas
+              imageSrc={`data:image/png;base64,${annotate.capture.imageBase64}`}
+              items={annotate.items}
+              active={annotate.active}
+              full={annotationsFull(annotate.items)}
+              onAdd={addMark}
+              onSelect={(id) => setAnnotate(a => (a ? { ...a, active: id } : a))}
+            />
+          )}
+        </div>
+        {stepsOpen && dock.active && (
+          <BrowserStepRail steps={activeSteps} onOpenArtifact={openStepArtifact} onClose={() => setStepsOpen(false)} />
+        )}
+      </div>
+
+      <BrowserIssuesList
+        issues={activeIssues}
+        onSendToChat={sendIssuesToChat}
+        onClear={() => { if (dock.active) void window.electronAPI.browserPane.clearDiagnostics(dock.active) }}
+        onOpenSource={(filePath, line) => openFileInWorkbench(filePath, line ? { line, column: 1 } : undefined)}
+      />
+
+      <WorkflowSaveDialog
+        steps={recordedSteps}
+        defaultName={recordedName}
+        sessionId={sessionId}
+        onClose={() => setRecordedSteps(null)}
+      />
+
+      <JourneySaveDialog
+        steps={recordedTestSteps}
+        defaultName={recordedName}
+        sessionId={sessionId}
+        onClose={() => setRecordedTestSteps(null)}
+      />
     </div>
   )
 }
 
-function PaneButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { label: string; tooltip?: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -300,13 +907,17 @@ function PaneButton({ label, onClick, disabled, children }: { label: string; onC
           onClick={onClick}
           disabled={disabled}
           aria-label={label}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled"
+          aria-pressed={pressed}
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled',
+            pressed && 'bg-fill-selected text-foreground',
+          )}
         >
           {children}
         </button>
       </TooltipTrigger>
       {/* Above: below the row, the native browser views would cover it */}
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side="top" className={tooltip ? 'max-w-[280px]' : undefined}>{tooltip ? <span className="flex flex-col"><span className="font-medium">{label}</span><span>{tooltip}</span></span> : label}</TooltipContent>
     </Tooltip>
   )
 }

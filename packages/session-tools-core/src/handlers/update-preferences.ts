@@ -11,6 +11,7 @@
 import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
+import { checkMemoryWrite } from '../memory.ts';
 
 export interface UpdatePreferencesArgs {
   name?: string;
@@ -79,6 +80,17 @@ export async function handleUpdatePreferences(
 
     if (fields.length === 0) {
       return successResponse('No preferences were updated (no valid fields provided)');
+    }
+
+    // Everything but the co-author switch is account memory: check the session's memory
+    // policy (mode, the project's "Use account memory" switch, sensitive topics, secrets).
+    const policy = ctx.getMemoryPolicy?.();
+    const memoryText = [args.name, args.timezone, args.city, args.region, args.country, args.notes]
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .join('\n');
+    if (policy && memoryText) {
+      const check = checkMemoryWrite(memoryText, policy, 'account');
+      if (!check.allowed) return errorResponse(check.message);
     }
 
     ctx.updatePreferences(updates);

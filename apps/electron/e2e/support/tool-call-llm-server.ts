@@ -18,7 +18,7 @@ import { lastUserText } from './fake-llm-server'
 export interface ToolCallRule {
   /** Text the last user message must contain. */
   match: string
-  /** Pi tool name: `bash`, `write`, `edit`, `read`, ... */
+  /** Pi tool name: `bash`, `write`, `edit`, `read`, ... or a session tool such as `office_excel` */
   tool: string
   arguments: Record<string, unknown>
 }
@@ -85,9 +85,11 @@ export async function startToolCallLlmServer(options: { rules: ToolCallRule[]; m
       } else {
         const userText = lastUserText(body)
         // Only a request that offers the tool gets the call (title and other side requests offer none).
-        const offered = new Set((Array.isArray(body.tools) ? body.tools : []).map((t: any) => t?.function?.name ?? t?.name))
-        const rule = options.rules.find(r => userText.includes(r.match) && offered.has(r.tool))
-        if (rule) toolCall = { name: rule.tool, arguments: JSON.stringify(rule.arguments) }
+        const offered: string[] = (Array.isArray(body.tools) ? body.tools : []).map((t: any) => t?.function?.name ?? t?.name)
+        // A rule's tool matches the offered name exactly, or a prefixed session tool (`…__office_excel`).
+        const offeredName = (tool: string) => offered.find(name => name === tool || name?.endsWith(`__${tool}`))
+        const rule = options.rules.find(r => userText.includes(r.match) && offeredName(r.tool))
+        if (rule) toolCall = { name: offeredName(rule.tool)!, arguments: JSON.stringify(rule.arguments) }
         else text = fallbackReply
       }
 

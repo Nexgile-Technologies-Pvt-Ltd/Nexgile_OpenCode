@@ -63,6 +63,13 @@ export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkT
     return { kind: 'file', path: decodeFilePath(trimmed) }
   }
 
+  // react-markdown percent-encodes a destination: `C:\proj\README.md` arrives as
+  // `C:%5Cproj%5CREADME.md` (Windows QA run, F12)
+  const decoded = decodeFilePath(trimmed)
+  if (decoded !== trimmed && isFilePathTarget(decoded)) {
+    return { kind: 'file', path: decoded }
+  }
+
   return { kind: 'url', url: trimmed }
 }
 

@@ -1,37 +1,70 @@
 /**
  * ProjectInfoPage
  *
- * Workspace-project detail page with three tabs: Sessions, Assets, Settings.
- * v1 scope only — no memory tab, no provider selection, no plugin marketplace.
+ * Workspace-project detail page. Its sections follow Cowork's (PRJ-02): Sessions,
+ * Instructions, Context (folder, files, links), Scheduled tasks, Memory, Settings. An
+ * optional Goal shows in the header. No provider selection, no plugin marketplace.
+ *
+ * While Threads is on (`threads.enabled`, THR-01) the page also has Chat (the project chat with
+ * its coordinator), Threads and Overview; turned off, they are gone and the rest works as before.
+ *
+ * Settings (THR-21) holds the Coding Agent's Project settings pages as sections, with a row of
+ * links to each: General, Instructions, Folders, Memory, Environment, Tools, Thread approvals,
+ * Usage and Notifications (the thread-only ones while Threads is on).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useAtomValue } from 'jotai'
-import { FolderKanban, FolderOpen, Plus, Trash2, Upload } from 'lucide-react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useAtom, useAtomValue } from 'jotai'
+import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
+  Info_Alert,
+  Info_Badge,
   Info_Page,
   Info_Section,
   Info_Table,
 } from '@/components/info'
-import { Button, IconButton, buttonVariants } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
-import type { LoadedProject, ProjectAsset } from '@nexgile/shared/projects/types'
+import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
+import { PROJECT_ICONS, ProjectIcon } from '@/components/projects/ProjectIcon'
+import { PROJECT_ICON_IDS } from '@nexgile/shared/projects/icons'
+import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
+import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
+import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
+import { ProjectToolsSection } from '@/components/projects/ProjectTools'
+import { ProjectSessionDefaultsSetting } from '@/components/projects/ProjectSessionDefaults'
+import {
+  ProjectFoldersSection,
+  ProjectNotificationsSection,
+  ProjectSettingsAnchor,
+  ProjectSettingsNav,
+  ProjectSettingsTabLink,
+  ProjectThreadApprovalsSection,
+  ProjectThreadGeneralSettings,
+} from '@/components/projects/ProjectThreadSettings'
+import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
+import { useProjectActions } from '@/components/projects/ProjectActions'
+import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
+import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
+import { ProjectChatTab, ProjectOverviewTab, ProjectThreadsTab } from '@/components/projects/threads/ProjectThreadsTabs'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { THREADS_PROJECT_TABS, projectPageOpenTabsAtom, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
 
 interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'assets' | 'settings'
+type TabKey = ProjectPageTab
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -43,34 +76,88 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [project, setProject] = useState<LoadedProject | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<TabKey>('sessions')
-  const [assets, setAssets] = useState<ProjectAsset[]>([])
+  const threadsEnabled = useThreadsEnabled()
+  const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
+  // The open tab is kept per project outside the page: the page can be mounted again while the
+  // app moves to a project (a new project with a folder is, after it loads), and the tab stays.
+  const [openTabs, setOpenTabs] = useAtom(projectPageOpenTabsAtom)
+  const tab: TabKey = openTabs[projectSlug] ?? 'sessions'
+  const setTab = useCallback((next: TabKey) => {
+    setOpenTabs(prev => (prev[projectSlug] === next ? prev : { ...prev, [projectSlug]: next }))
+  }, [projectSlug, setOpenTabs])
+
+  // A Threads command, or Create in New project (THR-02), asked for one of this project's tabs.
+  useEffect(() => {
+    if (!tabRequest || tabRequest.projectSlug !== projectSlug) return
+    setTab(tabRequest.tab)
+    setTabRequest(null)
+  }, [tabRequest, projectSlug, setTabRequest, setTab])
+
+  // The project page opened (THR-03): a project made while Threads was on may take its first look.
+  useEffect(() => {
+    if (!threadsEnabled || !workspaceId) return
+    window.electronAPI.threads.openProject(workspaceId, projectSlug).catch((err: unknown) => {
+      console.warn('[ProjectInfoPage] threads.openProject failed:', err)
+    })
+    // THR-23: while this page is open the project's notifications stay quiet (in a focused window).
+    void window.electronAPI.threads.setViewing(workspaceId, projectSlug).catch(() => {})
+    return () => { void window.electronAPI.threads.setViewing(workspaceId, null).catch(() => {}) }
+  }, [threadsEnabled, workspaceId, projectSlug])
+
+  // Threads turned off while one of its tabs was open: back to Sessions.
+  useEffect(() => {
+    if (!threadsEnabled && THREADS_PROJECT_TABS.includes(tab)) setTab('sessions')
+  }, [threadsEnabled, tab, setTab])
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editWorkingDir, setEditWorkingDir] = useState('')
-  const [editDetails, setEditDetails] = useState('')
+  const [editGoal, setEditGoal] = useState('')
   const [editColor, setEditColor] = useState<string>('')
+  const [editIcon, setEditIcon] = useState<string>('')
   const [saving, setSaving] = useState(false)
+  const [newUrl, setNewUrl] = useState('')
+  const [newUrlTitle, setNewUrlTitle] = useState('')
+  const [addingUrl, setAddingUrl] = useState(false)
 
-  // Load project (and re-load on broadcast)
+  // Load project (and re-load on broadcast). Only the first load shows the spinner: a reload
+  // after a save (any projects:changed broadcast) refreshes in place, so the page keeps its
+  // scroll position and the section being edited stays mounted (THR-21).
+  const shownRef = useRef<{ slug: string; fields: Record<'name' | 'description' | 'workingDirectory' | 'goal' | 'color' | 'icon', string> } | null>(null)
   const loadProject = useCallback(async () => {
     if (!workspaceId) return
-    setLoading(true)
+    if (shownRef.current?.slug !== projectSlug) {
+      shownRef.current = null
+      setLoading(true)
+    }
     setError(null)
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
       if (!result) {
         setError(t('projectInfo.notFound'))
         setProject(null)
+        shownRef.current = null
         return
       }
       const loaded = result as LoadedProject
       setProject(loaded)
-      setEditName(loaded.config.name)
-      setEditDescription(loaded.config.description ?? '')
-      setEditWorkingDir(loaded.config.workingDirectory ?? '')
-      setEditDetails(loaded.config.details ?? '')
-      setEditColor(loaded.config.color ?? '')
+      const fields = {
+        name: loaded.config.name,
+        description: loaded.config.description ?? '',
+        workingDirectory: loaded.config.workingDirectory ?? '',
+        goal: loaded.config.goal ?? '',
+        color: loaded.config.color ?? '',
+        icon: loaded.config.icon ?? '',
+      }
+      // A field the person is editing (changed from what was last shown) keeps their text.
+      const before = shownRef.current?.fields
+      const take = (key: keyof typeof fields) => (current: string) => (!before || current === before[key] ? fields[key] : current)
+      setEditName(take('name'))
+      setEditDescription(take('description'))
+      setEditWorkingDir(take('workingDirectory'))
+      setEditGoal(take('goal'))
+      setEditColor(take('color'))
+      setEditIcon(take('icon'))
+      shownRef.current = { slug: projectSlug, fields }
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
       setError(err instanceof Error ? err.message : String(err))
@@ -93,20 +180,41 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
   }, [workspaceId, loadProject])
 
-  // Load assets when entering Assets tab
-  const refreshAssets = useCallback(async () => {
-    if (!workspaceId) return
-    try {
-      const list = await window.electronAPI.listProjectAssets(workspaceId, projectSlug)
-      setAssets(Array.isArray(list) ? (list as ProjectAsset[]) : [])
-    } catch (err) {
-      console.error('[ProjectInfoPage] Failed to load assets:', err)
-    }
-  }, [workspaceId, projectSlug])
 
-  useEffect(() => {
-    if (tab === 'assets') refreshAssets()
-  }, [tab, refreshAssets])
+  // Saved context URLs live in config.json, so they arrive with the project (and its change broadcasts).
+  const contextUrls: ProjectContextUrl[] = project?.config.contextUrls ?? []
+
+  const handleAddUrl = useCallback(async () => {
+    if (!workspaceId || !project || !newUrl.trim()) return
+    setAddingUrl(true)
+    try {
+      await window.electronAPI.addProjectUrl(workspaceId, project.config.slug, {
+        url: newUrl,
+        title: newUrlTitle.trim() || undefined,
+      })
+      setNewUrl('')
+      setNewUrlTitle('')
+      await loadProject()
+      toast.success(t('projectInfo.linkAdded'))
+    } catch (err) {
+      console.error('[ProjectInfoPage] Add URL failed:', err)
+      const message = err instanceof Error ? err.message : String(err)
+      toast.error(t('projectInfo.linkAddFailed', { error: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+    } finally {
+      setAddingUrl(false)
+    }
+  }, [workspaceId, project, newUrl, newUrlTitle, loadProject, t])
+
+  const handleRemoveUrl = useCallback(async (entry: ProjectContextUrl) => {
+    if (!workspaceId || !project) return
+    try {
+      await window.electronAPI.removeProjectUrl(workspaceId, project.config.slug, entry.id)
+      await loadProject()
+    } catch (err) {
+      console.error('[ProjectInfoPage] Remove URL failed:', err)
+      toast.error(t('projectInfo.linkRemoveFailed'))
+    }
+  }, [workspaceId, project, loadProject, t])
 
   const projectSessions = useMemo(() => {
     if (!project) return []
@@ -143,6 +251,21 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
   }, [])
 
+  // Context → Folder: a picked folder is saved at once (Settings keeps the typed field).
+  const handleChooseFolder = useCallback(async () => {
+    if (!workspaceId || !project) return
+    try {
+      const picked = await window.electronAPI.openFolderDialog?.()
+      if (typeof picked !== 'string' || !picked.trim()) return
+      await window.electronAPI.updateProject(workspaceId, project.config.slug, { workingDirectory: picked })
+      setEditWorkingDir(picked)
+      toast.success(t('projectInfo.folderSaved'))
+    } catch (err) {
+      console.error('[ProjectInfoPage] Choose folder failed:', err)
+      toast.error(t('projectInfo.saveFailed'))
+    }
+  }, [workspaceId, project, t])
+
   const handleSaveSettings = useCallback(async () => {
     if (!workspaceId || !project) return
     setSaving(true)
@@ -150,9 +273,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, {
         name: editName.trim() || project.config.name,
         description: editDescription.trim() || undefined,
+        goal: editGoal.trim() || undefined,
         workingDirectory: editWorkingDir.trim() || undefined,
-        details: editDetails.trim() || undefined,
-        color: editColor.trim() || undefined,
+        // null clears a choice that was saved before (PRJ-11)
+        color: editColor.trim() || null,
+        icon: editIcon || null,
       })
       toast.success(t('projectInfo.saved'))
     } catch (err) {
@@ -161,50 +286,17 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     } finally {
       setSaving(false)
     }
-  }, [workspaceId, project, editName, editDescription, editWorkingDir, editDetails, editColor, t])
+  }, [workspaceId, project, editName, editDescription, editGoal, editWorkingDir, editColor, editIcon, t])
 
-  const handleDeleteProject = useCallback(async () => {
-    if (!workspaceId || !project) return
-    if (!window.confirm(t('projectInfo.deleteConfirm', { name: project.config.name }))) return
-    try {
-      await window.electronAPI.deleteProject(workspaceId, project.config.slug)
-      navigate(routes.view.projects())
-    } catch (err) {
-      console.error('[ProjectInfoPage] Delete failed:', err)
-      toast.error(t('projectInfo.deleteFailed'))
-    }
-  }, [workspaceId, project, t])
+  // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
+  const projectActions = useProjectActions(workspaceId, {
+    onDeleted: () => navigate(routes.view.projects()),
+  })
+  const archived = project ? isProjectArchived(project) : false
 
-  const handleUpload = useCallback(async (file: File) => {
-    if (!workspaceId || !project) return
-    try {
-      const arrayBuffer = await file.arrayBuffer()
-      const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
-      await window.electronAPI.uploadProjectAsset(workspaceId, project.config.slug, {
-        filename: file.name,
-        base64,
-      })
-      await refreshAssets()
-      toast.success(t('projectInfo.assetUploaded', { name: file.name }))
-    } catch (err) {
-      console.error('[ProjectInfoPage] Upload failed:', err)
-      toast.error(t('projectInfo.uploadFailed'))
-    }
-  }, [workspaceId, project, refreshAssets, t])
-
-  const handleDeleteAsset = useCallback(async (asset: ProjectAsset) => {
-    if (!workspaceId || !project) return
-    if (!window.confirm(t('projectInfo.deleteAssetConfirm', { name: asset.filename }))) return
-    try {
-      await window.electronAPI.deleteProjectAsset(workspaceId, project.config.slug, asset.filename)
-      await refreshAssets()
-    } catch (err) {
-      console.error('[ProjectInfoPage] Asset delete failed:', err)
-      toast.error(t('projectInfo.deleteAssetFailed'))
-    }
-  }, [workspaceId, project, refreshAssets, t])
 
   return (
+    <>
     <Info_Page
       loading={loading}
       error={error ?? undefined}
@@ -219,36 +311,106 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         >
           <Info_Page.Hero
             avatar={
-              <div className="grid size-full place-items-center bg-fill-hover">
-                <FolderKanban className="size-5 text-secondary" aria-hidden />
+              <div className="grid size-full place-items-center bg-fill-hover" data-testid="project-header-icon">
+                <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-5" />
               </div>
             }
             title={project.config.name}
-            tagline={project.config.description ?? t('projectInfo.taglineFallback')}
+            tagline={project.config.description ?? (project.config.goal ? null : t('projectInfo.taglineFallback'))}
+            meta={archived || project.config.goal ? (
+              <>
+                {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
+                {project.config.goal && (
+                  <span className="inline-flex min-w-0 items-center gap-1 text-foreground" data-testid="project-goal">
+                    <Target className="size-3.5 shrink-0 text-tertiary" aria-hidden />
+                    <span className="sr-only">{t('projectInfo.goal')}: </span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{project.config.goal}</span>
+                  </span>
+                )}
+              </>
+            ) : undefined}
+            actions={
+              archived ? (
+                <Button size="md" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                  <ArchiveRestore className="size-3.5" />
+                  {t('projectArchive.unarchive')}
+                </Button>
+              ) : (
+                <Button size="md" variant="ghost" onClick={() => void projectActions.archive(project)}>
+                  <Archive className="size-3.5" />
+                  {t('projectArchive.archive')}
+                </Button>
+              )
+            }
           />
 
+          {archived && (
+            <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
+              <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
+            </Info_Alert>
+          )}
+
+          {/* Run / Run setup (PRJ-07): only when the project has a run or setup command */}
+          {workspaceId && !archived && <ProjectRunBar workspaceId={workspaceId} project={project} />}
+
           {/* Tab bar */}
-          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
+          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" data-testid="project-tabs">
             <TabButton active={tab === 'sessions'} onClick={() => setTab('sessions')}>
               {t('projectInfo.tabSessions')}
             </TabButton>
-            <TabButton active={tab === 'assets'} onClick={() => setTab('assets')}>
-              {t('projectInfo.tabAssets')}
+            {threadsEnabled && (
+              <>
+                <TabButton active={tab === 'chat'} onClick={() => setTab('chat')}>
+                  {t('threads.tab.chat')}
+                </TabButton>
+                <TabButton active={tab === 'threads'} onClick={() => setTab('threads')}>
+                  {t('threads.tab.threads')}
+                </TabButton>
+                <TabButton active={tab === 'overview'} onClick={() => setTab('overview')}>
+                  {t('threads.tab.overview')}
+                </TabButton>
+              </>
+            )}
+            <TabButton active={tab === 'instructions'} onClick={() => setTab('instructions')}>
+              {t('projectInstructions.tab')}
+            </TabButton>
+            <TabButton active={tab === 'context'} onClick={() => setTab('context')}>
+              {t('projectInfo.tabContext')}
+            </TabButton>
+            <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
+              {t('projectSchedules.tab')}
+            </TabButton>
+            <TabButton active={tab === 'memory'} onClick={() => setTab('memory')}>
+              {t('projectMemory.tab')}
             </TabButton>
             <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
               {t('projectInfo.tabSettings')}
             </TabButton>
           </div>
 
+          {/* Threads (THR-01): the project chat, its threads and their Overview */}
+          {threadsEnabled && workspaceId && tab === 'chat' && (
+            <ProjectChatTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+          )}
+          {threadsEnabled && workspaceId && tab === 'threads' && (
+            <ProjectThreadsTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+          )}
+          {threadsEnabled && workspaceId && tab === 'overview' && (
+            <ProjectOverviewTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} projectName={project.config.name} />
+          )}
+
           {/* Sessions tab */}
           {tab === 'sessions' && (
             <Info_Section
               title={t('projectInfo.tabSessions')}
               actions={
-                <Button size="md" variant="secondary" onClick={handleStartSession}>
-                  <Plus className="size-3.5" />
-                  {t('projectInfo.newSessionButton', { name: project.config.name })}
-                </Button>
+                archived ? undefined : (
+                  <Button size="md" variant="secondary" onClick={handleStartSession}>
+                    <Plus className="size-3.5" />
+                    {t('projectInfo.newSessionButton', { name: project.config.name })}
+                  </Button>
+                )
               }
             >
               {projectSessions.length === 0 ? (
@@ -273,48 +435,117 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             </Info_Section>
           )}
 
-          {/* Assets tab */}
-          {tab === 'assets' && (
+          {/* Scheduled tab: tasks that run on a schedule inside this project (issue #78) */}
+          {tab === 'schedules' && workspaceId && (
+            <ProjectSchedulesSection
+              workspaceId={workspaceId}
+              projectId={project.config.id}
+              projectName={project.config.name}
+              projectSlug={project.config.slug}
+              threadsEnabled={threadsEnabled && !!project.config.workingDirectory?.trim()}
+            />
+          )}
+
+          {/* Instructions tab (PRJ-02): stored as `details`, at most 16,000 characters */}
+          {tab === 'instructions' && workspaceId && (
+            <ProjectInstructionsSection
+              workspaceId={workspaceId}
+              projectSlug={project.config.slug}
+              saved={project.config.details ?? ''}
+              readOnly={archived}
+            />
+          )}
+
+          {/* Context tab: the Folder, Files (the project's Library, PRJ-05) and Links */}
+          {tab === 'context' && workspaceId && (
+            <>
             <Info_Section
-              title={t('projectInfo.tabAssets')}
+              title={t('projectInfo.folderTitle')}
+              description={t('newProject.folderHint')}
               actions={
-                <label
-                  className={cn(buttonVariants({ variant: 'secondary', size: 'md' }), 'cursor-pointer')}
-                >
-                  <Upload className="size-3.5" />
-                  {t('projectInfo.uploadAssets')}
-                  <input
-                    type="file"
-                    className="hidden"
-                    multiple
-                    onChange={async (e) => {
-                      const files = Array.from(e.target.files ?? [])
-                      for (const f of files) await handleUpload(f)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                <Button size="md" variant="secondary" onClick={() => { void handleChooseFolder() }} disabled={archived}>
+                  <FolderOpen className="size-3.5" />
+                  {t('newProject.chooseFolder')}
+                </Button>
               }
             >
-              {assets.length === 0 ? (
-                <div className="px-3.5 py-6 text-label text-tertiary">
-                  {t('projectInfo.noAssets')}
+              {project.config.workingDirectory ? (
+                <div className="flex min-h-11 items-center gap-3 px-3.5 py-2">
+                  <span className="min-w-0 flex-1 truncate font-mono text-mono-ui text-foreground" data-testid="project-folder">
+                    {project.config.workingDirectory}
+                  </span>
+                  <IconButton
+                    size="sm"
+                    aria-label={t('projectInfo.openFolder')}
+                    tooltip
+                    icon={<ExternalLink className="size-3.5" />}
+                    // eslint-disable-next-line craft-links/no-direct-file-open -- a folder: opens in the file manager, nothing to preview in-app
+                    onClick={() => window.electronAPI.openFile(project.config.workingDirectory!)}
+                  />
                 </div>
               ) : (
-                <ul className="divide-y divide-separator">
-                  {assets.map((a) => (
-                    <li key={a.filename} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
+                <div className="px-3.5 py-4 text-label text-tertiary">{t('projectInfo.noFolder')}</div>
+              )}
+            </Info_Section>
+
+            <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} threadsEnabled={threadsEnabled} />
+
+            {/* Saved web pages, next to the files (issue #60, CW-58) */}
+            <Info_Section title={t('projectInfo.linksTitle')} description={t('projectInfo.linksHint')}>
+              <form
+                className="flex flex-wrap gap-2 px-3.5 py-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleAddUrl()
+                }}
+              >
+                <Input
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  placeholder={t('projectInfo.linkUrlPlaceholder')}
+                  aria-label={t('projectInfo.linkUrlLabel')}
+                  className="min-w-48 flex-[2]"
+                  inputMode="url"
+                />
+                <Input
+                  value={newUrlTitle}
+                  onChange={(e) => setNewUrlTitle(e.target.value)}
+                  placeholder={t('projectInfo.linkTitlePlaceholder')}
+                  aria-label={t('projectInfo.linkTitleLabel')}
+                  className="min-w-32 flex-1"
+                />
+                <Button type="submit" size="lg" variant="secondary" disabled={addingUrl || !newUrl.trim()}>
+                  <Plus className="size-3.5" />
+                  {t('projectInfo.addLink')}
+                </Button>
+              </form>
+              {contextUrls.length === 0 ? (
+                <div className="px-3.5 pb-6 pt-1 text-label text-tertiary">
+                  {t('projectInfo.noLinks')}
+                </div>
+              ) : (
+                <ul className="divide-y divide-separator border-t border-separator" aria-label={t('projectInfo.linksTitle')}>
+                  {contextUrls.map((entry) => (
+                    <li key={entry.id} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
+                      <Link2 className="size-3.5 shrink-0 text-tertiary" aria-hidden />
                       <div className="flex-1 min-w-0">
-                        <div className="truncate text-label text-foreground">{a.filename}</div>
-                        <div className="text-label-sm text-tertiary tabular-nums">
-                          {(a.sizeBytes / 1024).toFixed(1)} KB · {a.mimeType}
-                        </div>
+                        <div className="truncate text-label text-foreground">{entry.title ?? entry.url}</div>
+                        {entry.title && (
+                          <div className="truncate font-mono text-label-sm text-tertiary">{entry.url}</div>
+                        )}
                       </div>
                       <IconButton
                         size="sm"
-                        aria-label={t('common.delete')}
+                        aria-label={t('projectInfo.openLink')}
+                        tooltip
+                        icon={<ExternalLink className="size-3.5" />}
+                        onClick={() => window.electronAPI.openUrl(entry.url)}
+                      />
+                      <IconButton
+                        size="sm"
+                        aria-label={t('projectInfo.removeLink', { name: entry.title ?? entry.url })}
                         icon={<Trash2 className="size-3.5" />}
-                        onClick={() => handleDeleteAsset(a)}
+                        onClick={() => handleRemoveUrl(entry)}
                         className="text-destructive hover:bg-destructive-tint hover:text-destructive"
                       />
                     </li>
@@ -322,17 +553,40 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 </ul>
               )}
             </Info_Section>
+            </>
           )}
 
-          {/* Settings tab */}
+          {/* Memory tab: Use account memory, the project's memories, clear (PRJ-03) */}
+          {tab === 'memory' && workspaceId && (
+            <ProjectMemorySection
+              workspaceId={workspaceId}
+              projectId={project.config.id}
+              projectSlug={project.config.slug}
+              projectName={project.config.name}
+            />
+          )}
+
+          {/* Settings tab (THR-21): the reference's Project settings pages as sections, in its
+              order: General, Instructions, Folders, Memory, Environment, Tools, Thread approvals,
+              Usage, Notifications. The thread-only ones show while Threads is on. */}
           {tab === 'settings' && (
-            <Info_Section title={t('projectInfo.tabSettings')}>
+            <>
+            <ProjectSettingsNav threadsEnabled={threadsEnabled} />
+            <ProjectSettingsAnchor id="general">
+            <Info_Section title={t('projectSettings.general.tab')}>
               <div className="space-y-4 px-3.5 py-3.5">
                 <Field label={t('projectInfo.title')}>
                   <Input
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder={project.config.name}
+                  />
+                </Field>
+                <Field label={t('projectInfo.goal')} hint={t('projectInfo.goalHint')}>
+                  <Input
+                    value={editGoal}
+                    onChange={(e) => setEditGoal(e.target.value)}
+                    placeholder={t('projectInfo.goalPlaceholder')}
                   />
                 </Field>
                 <Field label={t('projectInfo.description')}>
@@ -369,28 +623,123 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     customAriaLabel={t('projectInfo.colorCustom')}
                   />
                 </Field>
-                <Field
-                  label={t('projectInfo.details')}
-                  hint={t('projectInfo.detailsHelpText')}
-                >
-                  <Textarea
-                    value={editDetails}
-                    onChange={(e) => setEditDetails(e.target.value)}
-                    rows={6}
-                    placeholder={t('projectInfo.detailsPlaceholder')}
-                  />
-                </Field>
-                <div className="flex justify-between pt-2">
-                  <Button variant="danger" onClick={handleDeleteProject}>
-                    <Trash2 className="size-3.5" />
-                    {t('projectInfo.deleteProject')}
-                  </Button>
+                {/* Not a <Field>: its <label> would pass clicks on the hint to the first button */}
+                <div>
+                  <div className="mb-1.5 text-label font-medium text-foreground">{t('projectInfo.icon')}</div>
+                  <div role="radiogroup" aria-label={t('projectInfo.icon')} className="flex flex-wrap gap-1" data-testid="project-icon-picker">
+                    <IconChoice
+                      label={t('projectInfo.iconNone')}
+                      selected={!editIcon}
+                      color={editColor}
+                      onSelect={() => setEditIcon('')}
+                    />
+                    {PROJECT_ICON_IDS.map(id => (
+                      <IconChoice
+                        key={id}
+                        id={id}
+                        label={t(`projectIcon.${id}`)}
+                        selected={editIcon === id}
+                        color={editColor}
+                        onSelect={() => setEditIcon(id)}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-1 text-label-sm text-tertiary">{t('projectInfo.iconHint')}</div>
+                </div>
+                <div className="flex items-center justify-end gap-3 pt-2">
                   <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
                     {saving ? t('common.saving') : t('common.save')}
                   </Button>
                 </div>
               </div>
+              {/* PRJ-09: what "New session in {project}" starts with */}
+              {workspaceId && !archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
+              {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
+              {threadsEnabled && workspaceId && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
+              {/* Archive or delete (PRJ-04) */}
+              <div className="space-y-2 border-t border-separator px-3.5 py-3.5" data-testid="project-settings-archive">
+                <div className="text-label font-medium text-foreground">{t('projectSettings.archive.heading')}</div>
+                <div className="text-label-sm text-tertiary">{t('projectSettings.archive.hint')}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {archived ? (
+                    <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                      <ArchiveRestore className="size-3.5" />
+                      {t('projectArchive.unarchive')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
+                      <Archive className="size-3.5" />
+                      {t('projectSettings.archive.archive')}
+                    </Button>
+                  )}
+                  {canDeleteProject(project) ? (
+                    <Button size="sm" variant="danger" onClick={() => projectActions.requestDelete(project)}>
+                      <Trash2 className="size-3.5" />
+                      {t('projectInfo.deleteProject')}
+                    </Button>
+                  ) : (
+                    <span className="text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</span>
+                  )}
+                </div>
+              </div>
             </Info_Section>
+            </ProjectSettingsAnchor>
+            <ProjectSettingsAnchor id="instructions">
+              <ProjectSettingsTabLink
+                title={t('projectInstructions.tab')}
+                hint={t('projectSettings.instructions.hint')}
+                onOpen={() => setTab('instructions')}
+                testId="project-settings-instructions"
+              />
+            </ProjectSettingsAnchor>
+            {workspaceId && (
+              <ProjectSettingsAnchor id="folders">
+                <ProjectFoldersSection
+                  workspaceId={workspaceId}
+                  project={project}
+                  threadsEnabled={threadsEnabled}
+                  readOnly={archived}
+                  onChooseFolder={() => { void handleChooseFolder() }}
+                />
+              </ProjectSettingsAnchor>
+            )}
+            <ProjectSettingsAnchor id="memory">
+              <ProjectSettingsTabLink
+                title={t('projectMemory.tab')}
+                hint={t('projectSettings.memory.hint')}
+                onOpen={() => setTab('memory')}
+                testId="project-settings-memory"
+              />
+            </ProjectSettingsAnchor>
+            {/* Environment (PRJ-07): variables, secrets in the credential store, setup and run commands */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="environment">
+                <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {/* Tools (PRJ-08): a change reaches new threads only (THR-21) */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="tools">
+                <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />
+              </ProjectSettingsAnchor>
+            )}
+            {threadsEnabled && workspaceId && (
+              <ProjectSettingsAnchor id="approvals">
+                <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {/* Usage and the cost limit (PRJ-10) */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="usage">
+                <ProjectUsageSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {threadsEnabled && workspaceId && (
+              <ProjectSettingsAnchor id="notifications">
+                <ProjectNotificationsSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            </>
           )}
 
           {/* Metadata read-out for quick reference */}
@@ -407,6 +756,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     aria-label={t('projectInfo.openLocation')}
                     tooltip
                     icon={<FolderOpen className="size-3.5" />}
+                    // eslint-disable-next-line craft-links/no-direct-file-open -- a folder: opens in the file manager, nothing to preview in-app
                     onClick={() => window.electronAPI.openFile(project.folderPath)}
                   />
                 </div>
@@ -416,6 +766,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         </Info_Page.Content>
       )}
     </Info_Page>
+    {projectActions.deleteDialog}
+    </>
   )
 }
 
@@ -441,6 +793,45 @@ function TabButton({
       )}
     >
       {children}
+    </button>
+  )
+}
+
+/** One choice of the icon picker (PRJ-11): the glyph in the colour being edited. */
+function IconChoice({
+  id,
+  label,
+  selected,
+  color,
+  onSelect,
+}: {
+  /** Undefined for the default icon */
+  id?: string
+  label: string
+  selected: boolean
+  color: string
+  onSelect: () => void
+}) {
+  const Glyph = id ? PROJECT_ICONS[id as keyof typeof PROJECT_ICONS] : undefined
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      title={label}
+      data-icon-choice={id ?? 'default'}
+      onClick={onSelect}
+      className={cn(
+        'motion-press grid size-8 place-items-center rounded-sm border',
+        selected ? 'border-accent bg-fill-hover' : 'border-transparent hover:bg-fill-hover'
+      )}
+    >
+      {Glyph ? (
+        <Glyph className="size-4" style={{ color: color.trim() || 'var(--text-secondary)' }} aria-hidden="true" />
+      ) : (
+        <ProjectIcon color={color.trim() || null} className="size-4" />
+      )}
     </button>
   )
 }

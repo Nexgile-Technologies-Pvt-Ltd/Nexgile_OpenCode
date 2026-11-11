@@ -5,6 +5,13 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { runSlashCommandForAgent } from './slash-command-files'
+import { runSecurityScanForAgent } from './security-scan-tool'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { createGoalHandler } from './editor-commands'
+import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
+import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
+import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
 import { readFile, writeFile, mkdir } from 'fs/promises'
@@ -17,6 +24,9 @@ import {
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
   mergeSessionScopedToolCallbacks,
+  getSessionScopedToolCallbacks,
+  getThreadCommandEnv,
+  getThreadReportCallbacks,
   AbortReason,
   type BrowserPaneFns,
 } from '@nexgile/shared/agent'
@@ -28,7 +38,10 @@ import {
   sessionPersistenceQueue,
   type SessionStatus,
 } from '@nexgile/shared/sessions'
-import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shared/sources'
+import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable, loadSourceConfig } from '@nexgile/shared/sources'
+import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
+import { skillMcpRefusal } from '@nexgile/shared/skills/skill-mcp'
+import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
 import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
 import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
@@ -38,11 +51,11 @@ import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
 import { buildMcpSourceToolCallbacks } from '../../sources/mcp-source-tool-callbacks'
 import { toolMetadataStore } from '@nexgile/shared/interceptor'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
-import { type FileAttachment, generateMessageId } from '@nexgile/shared/protocol'
+import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
-import { getMiniModel } from '@nexgile/shared/config'
+import { getUtilityModel } from '@nexgile/shared/config'
 import { buildGuardedModeCheck } from '../../decisions/guarded-mode'
 import { buildSubagentModelPicker } from '../../decisions/subagent-models'
 import { assessPermissionRisks } from '../../decisions/permission-risks'
@@ -52,14 +65,17 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
+import { delegateNewParallelTasks, delegateNewTask } from './delegation'
 import { branchStartTotals } from '../turn-usage'
 import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
-import { buildServersFromSources } from './source-servers'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
+import { noteBrowserTextOnly } from './browser-text-only'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -136,16 +152,36 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
     const sessionPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
     const enabledSlugs = managed.enabledSourceSlugs || []
-    const allSources = loadAllSources(managed.workspace.rootPath)
-    const enabledSources = allSources.filter(s =>
+    // Project tools (PRJ-08): the agent is told only of sources the project has on
+    const allSources = sourcesOnForSession(managed, loadAllSources(managed.workspace.rootPath))
+    const enabledSources = sourcesForSession(managed, allSources.filter(s =>
       enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-    )
+    ))
 
     // Build server configs for enabled sources
     const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
 
     // Create centralized MCP client pool (all backends use it)
-    managed.mcpPool = new McpClientPool({ debug: (msg) => sessionLog.debug(msg), workspaceRootPath: managed.workspace.rootPath, sessionPath })
+    managed.mcpPool = new McpClientPool({
+      debug: (msg) => sessionLog.debug(msg),
+      workspaceRootPath: managed.workspace.rootPath,
+      sessionPath,
+      // Local MCP servers run in the session sandbox when Settings > Sandbox says so (issue #11)
+      sandbox: { sessionId: managed.id, workingDirectory: () => managed.workingDirectory },
+    })
+    // An MCP server's request for input (MCP-07): hooks, then a form in the chat
+    managed.mcpPool.onElicitation = (request, signal) => this.answerMcpElicitation(managed, request, signal)
+    // Withdrawn project MCP approval (MCP-03): the server stops at its next call.
+    managed.mcpPool.callGuard = (slug) => {
+      // A server a skill started (MCP-11): the skills policy or Enable MCP Servers may have turned it off since
+      if (managed.mcpPool?.isSkillServer(slug)) return skillMcpRefusal()
+      const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)
+      // Enable MCP Servers off (MCP-04): a call that reaches the pool anyway is refused
+      if (sourceConfig?.type === 'mcp' && !isMcpServersEnabled()) return MCP_SERVERS_DISABLED_MESSAGE
+      const projectMcp = sourceConfig?.projectMcp
+      if (!projectMcp || isProjectMcpApproved(projectMcp.projectRoot)) return null
+      return `The MCP servers of ${projectMcp.projectRoot} are not approved (${projectMcp.file} changed, or approval was withdrawn). Review them in Sources to use "${projectMcp.name}" again.`
+    }
 
     // Backends that run as external subprocesses need an HTTP pool server
     let poolServerUrl: string | undefined
@@ -157,8 +193,32 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     }
 
     // Per-session env overrides
-    const miniModel = connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined
+    const miniModel = connection ? getUtilityModel(connection, managed.model) : undefined
+    // A project's variables and secrets (PRJ-07) reach every command its sessions run
+    // (Bash, scripts, dev servers): the agent's subprocess inherits them. Reserved names
+    // can't be set by a project, so the app's own entries below always win. Values are
+    // never logged.
+    let projectEnv: Record<string, string> = {}
+    if (managed.projectId) {
+      try {
+        const { loadProjectById, loadProjectEnv } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (project?.config.environment) {
+          const { getCredentialManager } = await import('@nexgile/shared/credentials')
+          projectEnv = await loadProjectEnv(getCredentialManager(), managed.workspace.id, project.config)
+          sessionLog.info(`Project environment for ${managed.id}: ${Object.keys(projectEnv).length} variable(s)`)
+        }
+      } catch (error) {
+        sessionLog.warn(`Could not load the project environment for ${managed.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    managed.projectEnv = projectEnv
+    // THR-05: a thread's commands run with its git hooks folder, so every commit it makes ends
+    // with its `Nexgile-Thread:` trailer (the repository's own hooks still run first).
+    const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
+      ...projectEnv,
+      ...threadEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch
       // use the correct model for summarization (instead of hardcoded Haiku)
@@ -182,12 +242,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       createdAt: managed.lastMessageAt,
       lastUsedAt: managed.lastMessageAt,
       workingDirectory: managed.workingDirectory,
+      additionalDirectories: managed.additionalDirectories,
       sdkCwd: managed.sdkCwd,
       model: managed.model,
       llmConnection: managed.llmConnection,
       permissionMode: managed.permissionMode,
       previousPermissionMode: managed.previousPermissionMode,
       projectId: managed.projectId,
+      memoryEnabled: managed.memoryEnabled,
+      memoryReadOnly: managed.memoryReadOnly,
     }
 
     const onSdkSessionIdUpdate = (sdkSessionId: string) => {
@@ -250,7 +313,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       if (managed.branchContextStrategy !== 'seeded-fresh-session') return []
       if (managed.branchSeedApplied) return []
 
-      const seedMessages = managed.messages
+      // Only the transcript up to the branch point: the prompt being sent now (already in
+      // managed.messages) reaches the model as the message itself, not again inside the seed.
+      const cutoff = managed.branchFromMessageId
+        ? managed.messages.findIndex(m => m.id === managed.branchFromMessageId)
+        : -1
+      const seedMessages = (cutoff >= 0 ? managed.messages.slice(0, cutoff + 1) : managed.messages)
         .filter(m => m.role === 'user' || m.role === 'assistant')
         .filter(m => !m.isIntermediate)
 
@@ -315,6 +383,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       automationSystem: this.automationSystems.get(managed.workspace.rootPath),
       systemPromptPreset: managed.systemPromptPreset,
       agentProfile: managed.codingMode ? 'coding' : undefined,
+      agentId: managed.agentId,
+      modeSlug: managed.modeSlug,
+      // Project tools (PRJ-08): skills switched off for the session's project, read live
+      isSkillAllowed: skillCheckForSession(managed),
+      // Mode availability (SKL-09): a skill limited to other modes says so when refused
+      skillRefusal: skillRefusalForSession(managed),
       debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getLogFilePath?.() } : undefined,
       enable1MContext: await (async () => { const { getEnable1MContext } = await import('@nexgile/shared/config/storage'); return getEnable1MContext(); })(),
       autoCompactWindow: await (async () => { const { getAutoCompactWindow } = await import('@nexgile/shared/config/storage'); return getAutoCompactWindow(); })(),
@@ -408,6 +482,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       managed.mcpPool.setSummarizeCallback(managed.agent.getSummarizeCallback())
     }
 
+    // Computer use (desktop apps by screen): the tool is offered only while the setting is on,
+    // but the callbacks are registered whenever the desktop host exists so turning it on mid-session works.
+    this.registerComputerUseFns(managed)
+    // Dev servers in named terminals (issue #30)
+    this.registerDevServerFns(managed)
+
     // Wire up browser pane tools — merge BrowserPaneFns into session callbacks
     // so browser_* tools can delegate to BrowserPaneManager.
     //
@@ -433,13 +513,26 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       })
 
       const workspaceId = managed.workspace.id
+      // One set of functions per browser session the agent names (BRW-02; "main" by default), each
+      // driving that session's own browser.
+      const builtInFnsBySession = new Map<string, BrowserPaneFns>()
+      const builtInBrowserFnsFor = (browserSession: string): BrowserPaneFns => {
+        const cached = builtInFnsBySession.get(browserSession)
+        if (cached) return cached
+        const fns = createBuiltInBrowserFns(browserSession)
+        builtInFnsBySession.set(browserSession, fns)
+        return fns
+      }
+      const createBuiltInBrowserFns = (browserSession: string): BrowserPaneFns => {
+      const inThisSession = (w: { browserSession?: string }) => (w.browserSession ?? DEFAULT_BROWSER_SESSION) === browserSession
       const resolveSessionBrowserInstance = async (toolName: string, options?: { show?: boolean }): Promise<string> => {
         const instanceId = await bpm.createForSessionAsync(sid, {
           show: options?.show ?? false,
           workspaceId,
+          browserSession,
         })
         const info = await bpm.getInstanceAsync(instanceId)
-        sessionLog.info(`[browser-pane] tool target resolved: ${toolName} session=${sid} instance=${instanceId} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
+        sessionLog.info(`[browser-pane] tool target resolved: ${toolName} session=${sid} browserSession=${browserSession} instance=${instanceId} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
         return instanceId
       }
 
@@ -474,8 +567,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           return { windows, target: validated.target }
         }
 
-        const fallbackTarget = windows.find((w) => w.boundSessionId === sid)
-          ?? windows.find((w) => w.ownerSessionId === sid)
+        const fallbackTarget = windows.find((w) => w.boundSessionId === sid && inThisSession(w))
+          ?? windows.find((w) => w.ownerSessionId === sid && inThisSession(w))
 
         if (!fallbackTarget) {
           return { windows, reason: `No ${command} target is currently associated with this session. Use "windows", then "${command} <id>".` }
@@ -489,13 +582,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         return { windows, target: validated.target }
       }
 
-      sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
-      mergeSessionScopedToolCallbacks(sid, {
-        browserPaneFns: {
+      return {
           openPanel: async (options) => {
             const instanceId = options?.background
-              ? await bpm.createForSessionAsync(sid, { show: false, workspaceId })
-              : await bpm.focusBoundForSessionAsync(sid, { workspaceId })
+              ? await bpm.createForSessionAsync(sid, { show: false, workspaceId, browserSession })
+              : await bpm.focusBoundForSessionAsync(sid, { workspaceId, browserSession })
             const info = await bpm.getInstanceAsync(instanceId)
             sessionLog.info(`[browser-pane] route decision: browser_open session=${sid} instance=${instanceId} background=${options?.background ?? false} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
             return { instanceId }
@@ -600,7 +691,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
             const target = targetInstanceId
               ? windows.find(w => w.id === targetInstanceId)
-              : windows.find(w => w.boundSessionId === sid || w.ownerSessionId === sid)
+              : windows.find(w => (w.boundSessionId === sid || w.ownerSessionId === sid) && inThisSession(w))
 
             if (!target) {
               if (targetInstanceId) {
@@ -719,8 +810,26 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const instanceId = await resolveSessionBrowserInstance('browser_detect_challenge')
             return bpm.detectSecurityChallenge(instanceId)
           },
-        } satisfies BrowserPaneFns,
+          forSession: (name) => builtInBrowserFnsFor(name),
+          takeSessionEnd: (options) => bpm.takeBrowserSessionEndAsync(sid, browserSession, options),
+          takeover: (action) => bpm.browserTakeoverAsync(sid, browserSession, action),
+          takePageHealth: () => bpm.takePageHealthAsync(sid, browserSession),
+          recordStep: (action) => bpm.browserStepAsync(sid, browserSession, action),
+          pageCards: (action) => bpm.pageCardsAsync(sid, browserSession, action),
+          recording: (action) => bpm.browserRecordingAsync(sid, browserSession, action),
+          emulation: (action) => bpm.browserEmulationAsync(sid, browserSession, action),
+          redactSecrets: (text) => bpm.redactBrowserSecretsAsync(sid, text),
+          pageTool: (request) => bpm.browserPageToolAsync(sid, browserSession, request),
+        }
+      }
+      sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
+      const builtInBrowserFns = builtInBrowserFnsFor(DEFAULT_BROWSER_SESSION)
+      // Each command asks the host which browser to use, so a switch in Settings (built-in browser
+      // or the user's Chrome through the extension, issue #75) applies to running sessions too.
+      const routedBrowserFns = new Proxy(builtInBrowserFns, {
+        get: (target, prop) => Reflect.get(this.browserPaneFnsOverride?.(sid) ?? target, prop),
       })
+      mergeSessionScopedToolCallbacks(sid, { browserPaneFns: routedBrowserFns })
     }
 
     // Signal that the agent instance is ready (unblocks title generation)
@@ -748,7 +857,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       toolName: string;
       command?: string;
       description: string;
-      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands';
       appName?: string;
       reason?: string;
       impact?: string;
@@ -757,8 +866,20 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       commandHash?: string;
       approvalTtlSeconds?: number;
       canRemember?: boolean;
+      alwaysAsk?: 'deletion' | 'protected_path';
+      denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
+      reviewToolCallIds?: string[];
+      reviewFiles?: string[];
+      skillCommands?: string[];
+      skillCommandsOf?: 'skill' | 'command';
+      skillName?: string;
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
+      // hooks.json PermissionRequest / Notification hooks (MSH-12) run beside the card
+      // A folder's skill commands card (SKL-07) is the person's alone: no hook answers it
+      if (request.type !== 'supervised_review' && request.type !== 'skill_commands') {
+        managed.agent?.notePermissionRequest?.({ requestId: request.requestId, toolName: request.toolName, ...(request.command ? { command: request.command } : {}), ...(request.type ? { type: request.type } : {}) })
+      }
       let brokerMetadata: {
         commandHash?: string
         approvalTtlSeconds?: number
@@ -787,6 +908,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         type: request.type,
         commandHash: effectiveCommandHash,
         toolName: request.toolName,
+        denyRule: request.denyRule,
+        command: request.command,
+        description: request.description,
+        alwaysAsk: request.alwaysAsk,
+        at: new Date().toISOString(),
       })
 
       if (request.type === 'admin_approval' && effectiveCommandHash && this.hasActiveAdminRememberApproval(managed.id, effectiveCommandHash)) {
@@ -830,7 +956,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // background deadline). It is dropped if, meanwhile, the request was answered, the session
       // was stopped or deleted, or the agent was rebuilt; the agent side is then denied so nothing
       // waits on it. A new turn alone does not drop it: keep-alive background agents still wait.
-      if (request.type === 'admin_approval' || !this.decisionFeatureActive('riskBadges')) {
+      // A Supervised-mode review (#35) is not a tool call: no risk badges.
+      if (request.type === 'admin_approval' || request.type === 'supervised_review' || request.type === 'skill_commands' || !this.decisionFeatureActive('riskBadges')) {
         emitPrompt()
       } else {
         const askedIn = { agent: managed.agent, stopEpoch: managed.stopEpoch ?? 0 }
@@ -889,6 +1016,25 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }, managed.workspace.id)
     }
 
+    // A browser screenshot the model could not see (BRW-15): the chat says so once
+    managed.agent.onBrowserTextOnly = (model) => {
+      noteBrowserTextOnly.call(this, managed, model)
+    }
+
+    // A skill's or command's `!` commands (SKL-07): the "Ran 2 commands for git-context" row
+    managed.agent.onSkillCommandsRan = (ran) => {
+      const message: Message = {
+        id: `skillcommands-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        role: 'info',
+        content: `Ran ${ran.entries.filter(entry => entry.notRun === undefined).length} of ${ran.entries.length} commands for ${ran.of === 'command' ? '/' : ''}${ran.name}`,
+        timestamp: this.monotonic(),
+        skillCommandsRan: ran,
+      }
+      managed.messages.push(message)
+      this.persistSession(managed)
+      this.sendEvent({ type: 'skill_commands_ran', sessionId: managed.id, message }, managed.workspace.id)
+    }
+
     // Wire up onPlanSubmitted to add plan message to conversation
     managed.agent.onPlanSubmitted = async (planPath) => {
       sessionLog.info(`Plan submitted for session ${managed.id}:`, planPath)
@@ -898,7 +1044,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
         // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
         const submitPlanMsg = managed.messages.find(
-          m => m.toolName?.includes('SubmitPlan') && m.toolStatus === 'executing'
+          m => (m.toolName?.includes('SubmitPlan') || m.toolName?.includes('plan_exit')) && m.toolStatus === 'executing'
         )
         if (submitPlanMsg) {
           submitPlanMsg.toolStatus = 'completed'
@@ -913,6 +1059,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           content: planContent,
           timestamp: this.monotonic(),
           planPath,
+          // A planning mode's plan (MSH-02 plan_exit) asks Implement here / Keep refining / Start fresh
+          ...(isPlanningModeSlug(managed.modeSlug) ? { planExit: true } : {}),
         }
 
         // Add to session messages
@@ -1021,6 +1169,24 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // The UI calls window.electronAPI.performOAuth() when user clicks "Sign in".
     }
 
+    // hooks.json agent hooks with `newChat` (OpenCode extension, MSH-20) start a chat,
+    // as the older file hooks' agent action did (prompt automation path)
+    managed.agent.onHookStartChat = async (request) => {
+      const { parsePromptReferences } = await import('@nexgile/shared/automations')
+      const workingDirectory = managed.workingDirectory
+      return this.executePromptAutomation({
+        workspaceId: managed.workspace.id,
+        workspaceRootPath: managed.workspace.rootPath,
+        prompt: request.prompt,
+        mentions: parsePromptReferences(request.prompt).mentions,
+        automationName: request.name,
+        automationId: `hook:${request.scope}:${request.hookId}`,
+        triggerEvent: `hook:${request.event}`,
+        ...(workingDirectory && workingDirectory !== managed.workspace.rootPath ? { workingDirectory } : {}),
+        waitForCompletion: false,
+      })
+    }
+
     // Wire up onSpawnSession to create independent sessions from agent tool calls
     managed.agent.onSpawnSession = async (request) => {
       sessionLog.info(`Spawn session request from session ${managed.id}:`, request.name || '(unnamed)')
@@ -1032,6 +1198,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       const permissionMode = clampPermissionMode(request.permissionMode, parentMode)
       if (request.permissionMode && permissionMode !== request.permissionMode) {
         sessionLog.warn(`Spawn session: lowered requested mode ${request.permissionMode} to ${permissionMode} (parent ${managed.id} runs in ${parentMode})`)
+      }
+
+      // A delegated mode (MSH-02): any listed mode, or the Explore helper; never the
+      // coordinator or Greenfield, which only the app starts
+      if (request.modeSlug) {
+        const mode = getModeBySlug(request.modeSlug, loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }))
+        if (!mode) throw new Error(`Unknown mode: ${request.modeSlug}`)
+        if (mode.hidden && mode.slug !== EXPLORE_MODE_SLUG) throw new Error(`The ${mode.name} mode cannot be delegated to`)
       }
 
       const session = await this.createSession(managed.workspace.id, {
@@ -1088,6 +1262,46 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       setSessionStatusFn: async (sessionId: string | undefined, status: string) => {
         await this.setSessionStatus(sessionId ?? managed.id, status as SessionStatus)
+      },
+      // switch_mode (MSH-02): this session only; hidden modes are refused
+      switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
+      // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes
+      delegation: {
+        newTask: (task) => delegateNewTask.call(this, managed.id, task),
+        newParallelTasks: (input) => delegateNewParallelTasks.call(this, managed.id, input),
+      },
+      runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
+      // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
+      securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>
+        runSecurityScanForAgent(managed.id, resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }), args),
+      // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
+      // reports and traces go in the session's folder, never the project
+      runJourneysFn: async (args) => {
+        const cwd = managed.workingDirectory
+        if (!cwd) return { ok: false as const, error: 'This chat has no folder: journeys are rerun from the e2e folder of the chat\'s folder.' }
+        const { attachJourneyPictures, JOURNEY_PICTURE_MODES, runJourneys } = await import('@nexgile/shared/journeys')
+        const outcome = await runJourneys(args, {
+          cwd,
+          runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
+        })
+        if (!outcome.ok) return { ok: false as const, error: outcome.error }
+        // THR-14: a thread's own reruns are its recordings (the journeys that passed, with video and trace)
+        try {
+          const thread = getThreadReportCallbacks(managed.id)
+          thread?.journeysRan?.(outcome.result)
+          // A thread keeps its newest runs, and every run an open report of it still shows.
+          if (thread) {
+            const { pruneJourneyRuns } = await import('@nexgile/shared/journeys')
+            pruneJourneyRuns(join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'), { keep: thread.shownRecordings?.() ?? [] })
+          }
+        } catch {
+          // A thread's recordings never fail the rerun.
+        }
+        // The Tester's second look: the final screenshot of each passing journey
+        if (!managed.modeSlug || !JOURNEY_PICTURE_MODES.has(managed.modeSlug)) return { ok: true as const, text: outcome.text }
+        const vision = getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()
+        const answer = attachJourneyPictures(outcome, { seesImages: vision ? vision.seesImages : undefined })
+        return { ok: true as const, text: answer.text, ...(answer.images ? { images: answer.images } : {}) }
       },
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in
@@ -1162,13 +1376,71 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // project_memory_append — one O_APPEND write per note, so sessions sharing a
       // project never drop each other's notes (rewriting MEMORY.md from a
       // session-start snapshot did). The project is read at call time.
+      // The note's type (decision, convention, …) goes in the heading so the memory view shows it.
       appendProjectMemoryFn: async (input) => {
         if (!managed.projectId) throw new Error('This session is not bound to a project.')
         const { loadProjectById, appendProjectMemoryEntry } = await import('@nexgile/shared/projects')
+        const { formatProjectMemoryHeading } = await import('@nexgile/shared/memory')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)
-        const who = (managed.name || managed.id).replace(/\s+/g, ' ').trim()
-        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, `${new Date().toISOString()} — ${who}`, input.note)
+        const heading = formatProjectMemoryHeading(new Date(), managed.name || managed.id, input.type)
+        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+      },
+      // project_library_save (PRJ-05) — a file the session made, copied into its project's
+      // Library with the session's name. Only from where the session works or its own folder.
+      saveToProjectLibraryFn: async (input) => {
+        if (!managed.projectId) throw new Error('This session is not bound to a project.')
+        const { loadProjectById, saveSessionOutputToLibrary } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (!project) throw new Error(`Project ${managed.projectId} not found.`)
+        const sessionDir = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+        const baseDir = managed.workingDirectory || sessionDir
+        const { entry, replaced } = saveSessionOutputToLibrary(managed.workspace.rootPath, project.config.slug, {
+          path: input.path,
+          baseDir,
+          allowedRoots: [managed.workingDirectory ?? '', sessionDir],
+          sessionId: managed.id,
+          sessionName: managed.name || managed.id,
+        })
+        return { name: entry.name, path: entry.absolutePath, replaced }
+      },
+      // Memory policy, read live: the app memory mode, this session's memory switch, the
+      // project's "Use account memory" switch, and sub-agent read-only (KR-105, CW-44, CW-59, KR-106).
+      getMemoryPolicyFn: () => resolveMemoryPolicyForSession(managed.workspace.rootPath, {
+        projectId: managed.projectId,
+        memoryEnabled: managed.memoryEnabled,
+        memoryReadOnly: managed.memoryReadOnly,
+      }),
+      // memory_read — fresh from disk, as far as the policy allows. A sub-agent shares its
+      // parent's project (spawn_session inherits it), so it reads the parent's memory.
+      readMemoryFn: async (input) => {
+        const policy = resolveMemoryPolicyForSession(managed.workspace.rootPath, {
+          projectId: managed.projectId,
+          memoryEnabled: managed.memoryEnabled,
+          memoryReadOnly: managed.memoryReadOnly,
+        })
+        return {
+          text: formatMemoryForAgent({
+            policy,
+            workspaceRootPath: managed.workspace.rootPath,
+            projectId: managed.projectId,
+            scope: input.scope,
+          }),
+        }
+      },
+      // update_folder_instructions — the folder instructions steering file in the
+      // session's project root (working directory → workspace default → workspace
+      // folder), resolved at call time so a working-directory change applies.
+      updateFolderInstructionsFn: async (input) => {
+        const { resolveNexgileProjectRoot } = await import('@nexgile/shared/nexgile-project')
+        const { updateFolderInstructions } = await import('@nexgile/shared/steering')
+        const projectRoot = resolveNexgileProjectRoot({
+          workspaceRootPath: managed.workspace.rootPath,
+          workingDirectory: managed.workingDirectory,
+        })
+        const result = updateFolderInstructions(projectRoot, input)
+        this.broadcastSteeringChanged(managed.workspace.id)
+        return result
       },
       // Pages tools (list_pages/get_page/create_page/update_page/
       // write_page_data/delete_page) — grouped callbacks bound to the
@@ -1189,6 +1461,65 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
       }),
+      // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
+      // call: only a session the coordinator is running has them (Coordinator mode offers them).
+      threads: {
+        startThread: async (input) => (await coordinatorToolsFor(managed.id)).startThread(input),
+        listThreads: async (input) => (await coordinatorToolsFor(managed.id)).listThreads(input),
+        // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
+        proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
+        planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
+        askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
+        // THR-17: several attempts at one task.
+        startAttempts: async (input) => (await coordinatorToolsFor(managed.id)).startAttempts!(input),
+        // THR-03: what the coordinator can change when asked: the instructions and the folder.
+        changeInstructions: async (input) => (await coordinatorToolsFor(managed.id)).changeInstructions!(input),
+        addFolder: async (input) => (await coordinatorToolsFor(managed.id)).addFolder!(input),
+        removeFolder: async (input) => (await coordinatorToolsFor(managed.id)).removeFolder!(input),
+        // THR-20: the project's scheduled tasks.
+        scheduleTask: async (input) => (await coordinatorToolsFor(managed.id)).scheduleTask!(input),
+        // THR-24: Setup recommendations for a new or continued project.
+        recommendSetup: async (input) => (await coordinatorToolsFor(managed.id)).recommendSetup!(input),
+      },
+      // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
+      // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.
+      plugins: {
+        register: async (name: string) => {
+          const plugins = await import('@nexgile/shared/plugins')
+          const { loadAllSkills } = await import('@nexgile/shared/skills')
+          const { loadWorkspaceSources } = await import('@nexgile/shared/sources')
+          const root = managed.workspace.rootPath
+          const path = plugins.getPluginPath(root, name)
+          const result = plugins.registerPlugin(root, name)
+          if (result.success) {
+            this.broadcastPluginsChanged(managed.workspace.id, plugins.loadInstalledPlugins(root))
+            this.broadcastSkillsChanged(managed.workspace.id, loadAllSkills(root))
+            this.broadcastSourcesChanged(managed.workspace.id, loadWorkspaceSources(root))
+          }
+          const plugin = result.plugin
+          return {
+            success: result.success,
+            path,
+            issues: result.issues,
+            error: result.error,
+            summary: plugin ? {
+              skills: plugin.skills.map(s => s.invocationName),
+              commands: plugin.commands.map(c => c.invocationName),
+              agents: plugin.agents.map(a => a.invocationName),
+              sources: plugin.sources.map(src => src.workspaceSlug ?? src.name),
+              keywords: plugin.activation.keywords,
+            } : undefined,
+            security: result.scan ? {
+              verdict: result.scan.verdict,
+              findings: result.scan.findings
+                .filter(f => f.severity !== 'info')
+                .map(f => ({ severity: f.severity, file: f.file, line: f.line, message: f.message })),
+              pendingReview: !!result.needsReview,
+              blockedByPolicy: result.blockedByPolicy,
+            } : undefined,
+          }
+        },
+      },
       // MCP source resources & prompts (source_list_resources/source_read_resource/
       // source_list_prompts/source_get_prompt). Pool and enabled sources are read
       // at call time: getOrCreateAgent replaces the pool when it recreates the agent.
@@ -1419,6 +1750,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // Source is in the list but server might not be active (e.g., build failed previously)
       }
 
+      // A source switched off for the session's project is not turned on (PRJ-08)
+      if (!isSourceOnForSession(managed, sourceSlug)) {
+        sessionLog.warn(`Source ${sourceSlug} is switched off for this session's project`)
+        return false
+      }
+
       // Load the source to check if it exists and is ready
       const sources = getSourcesBySlugs(workspaceRootPath, [sourceSlug])
       if (sources.length === 0) {
@@ -1446,7 +1783,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       // Build server configs for all enabled sources
-      const allEnabledSources = getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || [])
+      const allEnabledSources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || []))
       // Pass session path so large API responses can be saved to session folder
       const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
       const { mcpServers, apiServers, errors } = await buildServersFromSources(allEnabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())
@@ -1510,9 +1847,22 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         changedAt: diagnostics.lastChangedAt,
       })
     }
+    // Supervised mode (#35) lives on the agent; a rebuilt agent gets it back.
+    managed.agent!.setSupervised(managed.supervised === true)
+    // `/goal` (MSH-09): the judge reads the session's goal at each completion
+    managed.agent!.setGoalHandler(createGoalHandler(managed))
     managed.backendRuntimeSignature = runtimeSignature
     managed.backendRestartSignature = restartSignature
     end()
   }
   return managed.agent
 }
+
+/** The Threads tools of a project's coordinator session (THR-03); throws for any other session. */
+async function coordinatorToolsFor(sessionId: string): Promise<import('@nexgile/session-tools-core').ThreadsToolCallbacks> {
+  const { getThreadsService, threadsServiceStarted } = await import('../../threads/service')
+  const tools = threadsServiceStarted() ? getThreadsService().coordinatorIfStarted?.toolCallbacksFor(sessionId) : null
+  if (!tools) throw new Error('This chat is not a project\'s coordinator')
+  return tools
+}
+

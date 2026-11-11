@@ -1,0 +1,236 @@
+name: Release
+
+# Builds, signs and publishes Nexgile Code (issue #5).
+#
+# - Push a tag vX.Y.Z (bun run release X.Y.Z prints the commands): builds macOS
+#   (arm64 + x64, Developer ID signed and notarized), Windows (x64 + arm64,
+#   Authenticode signed) and Linux (x64 + arm64: AppImage, .deb, .rpm, .pacman; the
+#   .rpm and SHA256SUMS OpenPGP-signed), checks every signature, then publishes to
+#   the Nexgile update feed (https://code.nexgile.com/releases) and checks the
+#   site serves it. Installers for every platform and architecture: issue #88.
+# - Run it by hand (Actions > Release > Run workflow) with "dry run" on to build
+#   without signing secrets and get the would-be release folder as an artifact.
+#
+# Secrets live in the "release" environment; docs/release.md lists them.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: unsigned builds allowed, nothing is uploaded to the site"
+        type: boolean
+        default: true
+      notes:
+        description: "Release notes (one line, shown in Settings > install a different version)"
+        type: string
+        default: ""
+      edition:
+        description: "Edition (PRV-07): standard, or taa for the TAA edition, which has its own update feed (releases/taa)"
+        type: choice
+        options:
+          - standard
+          - taa
+        default: standard
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # A real release unless this is a manual dry run.
+  RELEASE: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+  # A tag push builds the standard edition; the TAA edition is released by hand.
+  EDITION: ${{ inputs.edition || 'standard' }}
+
+jobs:
+  prepare:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+      - name: Check the tag matches the app version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            bun scripts/check-version.ts --tag "${GITHUB_REF_NAME}"
+          else
+            bun scripts/check-version.ts
+          fi
+          echo "version=$(node -p "require('./apps/electron/package.json').version")" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    environment: release
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # Native runners for each architecture: bun install fetches the
+          # matching native modules, ripgrep and Agent SDK binary.
+          - { os: macos-15, platform: darwin, arch: arm64 }
+          - { os: macos-15-intel, platform: darwin, arch: x64 }
+          - { os: windows-latest, platform: win32, arch: x64 }
+          - { os: windows-11-arm, platform: win32, arch: arm64 }
+          - { os: ubuntu-latest, platform: linux, arch: x64 }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Linux packaging tools (rpmbuild for the .rpm, bsdtar for the .pacman)
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
+
+      - name: Build${{ env.RELEASE == 'true' && ' and sign' || '' }}
+        shell: bash
+        run: |
+          args=(--platform=${{ matrix.platform }} --arch=${{ matrix.arch }})
+          if [ "$RELEASE" = "true" ]; then args+=(--release); fi
+          if [ "$EDITION" = "taa" ]; then args+=(--taa); fi
+          bun run scripts/build.ts "${args[@]}"
+        env:
+          # Baked into the app at build time
+          NEXGILE_SENTRY_DSN: ${{ secrets.NEXGILE_SENTRY_DSN }}
+          SLACK_OAUTH_CLIENT_ID: ${{ secrets.SLACK_OAUTH_CLIENT_ID }}
+          SLACK_OAUTH_CLIENT_SECRET: ${{ secrets.SLACK_OAUTH_CLIENT_SECRET }}
+          MICROSOFT_OAUTH_CLIENT_ID: ${{ secrets.MICROSOFT_OAUTH_CLIENT_ID }}
+          MICROSOFT_OAUTH_CLIENT_SECRET: ${{ secrets.MICROSOFT_OAUTH_CLIENT_SECRET }}
+          # macOS: Developer ID certificate and notarization
+          CSC_LINK: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_API_KEY: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_P8 || '' }}
+          APPLE_API_KEY_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_ISSUER || '' }}
+          # Windows: Authenticode (Azure Trusted Signing, or a .pfx)
+          NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
+          NEXGILE_AZURE_SIGNING_ENDPOINT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ENDPOINT || '' }}
+          NEXGILE_AZURE_SIGNING_ACCOUNT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ACCOUNT || '' }}
+          NEXGILE_AZURE_SIGNING_PROFILE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_PROFILE || '' }}
+          AZURE_TENANT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_SECRET || '' }}
+          WIN_CSC_LINK: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          # Linux: OpenPGP key that signs the .rpm
+          NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || '' }}
+          NEXGILE_LINUX_GPG_PASSPHRASE: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PASSPHRASE || '' }}
+
+      - name: Check signatures
+        shell: bash
+        run: |
+          args=(--platform=${{ matrix.platform }})
+          if [ "$RELEASE" = "true" ]; then args+=(--require-signed); fi
+          bun run scripts/release/verify-signature.ts "${args[@]}"
+        env:
+          APPLE_TEAM_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_TEAM_ID || '' }}
+          NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
+          NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || '' }}
+          NEXGILE_LINUX_GPG_PASSPHRASE: ${{ matrix.platform == 'linux' && secrets.NEXGILE_LINUX_GPG_PASSPHRASE || '' }}
+
+      - name: Keep the build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            apps/electron/release/*.dmg
+            apps/electron/release/*.zip
+            apps/electron/release/*.exe
+            apps/electron/release/*.AppImage
+            apps/electron/release/*.deb
+            apps/electron/release/*.rpm
+            apps/electron/release/*.pacman
+            apps/electron/release/*.blockmap
+            apps/electron/release/latest*.yml
+
+  publish:
+    name: Publish ${{ needs.prepare.outputs.version }} (${{ inputs.edition || 'standard' }})
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: dist/release-artifacts
+
+      - name: Build the site (docs, sign-in relay page, install scripts)
+        run: bun run site:build
+
+      - name: Publish to the update feed
+        shell: bash
+        run: |
+          args=(--artifacts dist/release-artifacts --version "${{ needs.prepare.outputs.version }}" \
+                --require "$REQUIRED_BUILDS" --edition "$EDITION")
+          # The site (docs, relay page, install scripts) is the standard edition's; a TAA release only adds releases/taa.
+          if [ "$EDITION" = "standard" ]; then args+=(--site dist/nexgile-site); fi
+          if [ -n "$NOTES" ]; then args+=(--notes "$NOTES"); fi
+          if [ "$RELEASE" = "true" ]; then
+            args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}")
+          else
+            args+=(--dry-run dist/release-site)
+          fi
+          bun run scripts/release/publish.ts "${args[@]}"
+        env:
+          NOTES: ${{ inputs.notes }}
+          # Every platform, architecture and Linux package format (manifest.json keys)
+          REQUIRED_BUILDS: darwin-arm64,darwin-x64,win32-x64,win32-arm64,linux-x64,linux-x64-deb,linux-x64-rpm,linux-x64-pacman,linux-arm64,linux-arm64-deb,linux-arm64-rpm,linux-arm64-pacman
+          NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
+          NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
+          NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
+          NEXGILE_RELEASES_S3_BUCKET: ${{ secrets.NEXGILE_RELEASES_S3_BUCKET }}
+          NEXGILE_RELEASES_S3_ENDPOINT: ${{ secrets.NEXGILE_RELEASES_S3_ENDPOINT }}
+          NEXGILE_RELEASES_S3_REGION: ${{ secrets.NEXGILE_RELEASES_S3_REGION }}
+          NEXGILE_RELEASES_S3_PREFIX: ${{ secrets.NEXGILE_RELEASES_S3_PREFIX }}
+          NEXGILE_RELEASES_S3_ACCESS_KEY_ID: ${{ secrets.NEXGILE_RELEASES_S3_ACCESS_KEY_ID }}
+          NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY: ${{ secrets.NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY }}
+
+      - name: Keep the dry-run release folder
+        if: env.RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-site-dry-run
+          path: dist/release-site
+          retention-days: 7

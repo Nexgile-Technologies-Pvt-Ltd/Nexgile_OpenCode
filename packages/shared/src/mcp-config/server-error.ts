@@ -1,0 +1,146 @@
+/**
+ * Plain-language MCP server errors (MCP-06, #171), ported from the Coding Agent's
+ * `serverErrorMessage.ts`. Browser-safe: Settings → MCP Servers uses it in the renderer.
+ *
+ * What the transport reports is written for whoever is debugging the server:
+ * `Error POSTing to endpoint (HTTP 401): {"error":"invalid_token",...}` says nothing to
+ * someone who just wants their tools back, and buries the one thing that matters: press
+ * Authenticate. This maps a failure onto a plain sentence (an i18n key under
+ * `mcpServers.serverError.`) and keeps the original text for the row's Show details toggle.
+ */
+
+/** i18n key under `mcpServers.serverError.`, with the raw text kept alongside. */
+export interface ServerErrorSummary {
+  /** Key of the sentence to show. */
+  key: ServerErrorKey
+  /** The transport's own message, for the details toggle. */
+  detail: string
+}
+
+export type ServerErrorKey =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'rateLimited'
+  | 'notFound'
+  | 'unreachable'
+  | 'refused'
+  | 'timedOut'
+  | 'certificate'
+  | 'commandMissing'
+  | 'serverProblem'
+  | 'unknown'
+
+/**
+ * Keys whose sentence points at "your MCP configuration": a plugin's server has the plugin's
+ * config, so it gets the `plugin.` variant, which leaves that advice out.
+ */
+export const PLUGIN_SERVER_ERROR_KEYS: ReadonlySet<ServerErrorKey> = new Set(['notFound', 'unreachable'])
+
+/**
+ * Ordered because failures overlap: a 401 body often also carries the word "error", and a DNS
+ * failure mentions the port. The first match wins, so the most specific and most actionable
+ * causes are tested first.
+ */
+const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = [
+  {
+    // The one with a button attached, so it is worth naming precisely.
+    key: 'unauthorized',
+    matches: (text) =>
+      text.includes('401') ||
+      text.includes('invalid_token') ||
+      text.includes('unauthorized') ||
+      text.includes('unauthenticated') ||
+      text.includes('authentication required') ||
+      text.includes('missing authorization'),
+  },
+  {
+    key: 'forbidden',
+    matches: (text) => text.includes('403') || text.includes('forbidden'),
+  },
+  {
+    key: 'rateLimited',
+    matches: (text) => text.includes('429') || text.includes('rate limit') || text.includes('too many requests'),
+  },
+  {
+    // OpenCode: Bun words a missing command "Executable not found in $PATH", which would
+    // otherwise read as an address that could not be found.
+    key: 'commandMissing',
+    matches: (text) => text.includes('executable not found'),
+  },
+  {
+    key: 'notFound',
+    matches: (text) => text.includes('404') || text.includes('not found'),
+  },
+  {
+    key: 'unreachable',
+    matches: (text) =>
+      text.includes('enotfound') ||
+      text.includes('eai_again') ||
+      text.includes('getaddrinfo') ||
+      text.includes('dns'),
+  },
+  {
+    key: 'refused',
+    matches: (text) => text.includes('econnrefused') || text.includes('connection refused'),
+  },
+  {
+    key: 'timedOut',
+    matches: (text) => text.includes('etimedout') || text.includes('timed out') || text.includes('timeout'),
+  },
+  {
+    key: 'certificate',
+    matches: (text) =>
+      text.includes('self signed') ||
+      text.includes('self-signed') ||
+      text.includes('unable to verify') ||
+      text.includes('cert_') ||
+      text.includes('certificate'),
+  },
+  {
+    // stdio servers: the command itself could not be started.
+    key: 'commandMissing',
+    matches: (text) =>
+      text.includes('enoent') ||
+      text.includes('is not recognized') ||
+      text.includes('command not found') ||
+      text.includes('spawn'),
+  },
+  {
+    key: 'serverProblem',
+    matches: (text) =>
+      text.includes('500') ||
+      text.includes('502') ||
+      text.includes('503') ||
+      text.includes('504') ||
+      text.includes('internal server error') ||
+      text.includes('bad gateway'),
+  },
+]
+
+/**
+ * Summarise a connection failure.
+ *
+ * Returns undefined for an empty message rather than inventing a cause: a server can be
+ * disconnected without having reported anything, and claiming to know why would be worse
+ * than saying nothing.
+ */
+export function summariseServerError(error: string | undefined): ServerErrorSummary | undefined {
+  const detail = error?.trim()
+  if (!detail) return undefined
+  const text = detail.toLowerCase()
+  const matched = PATTERNS.find((pattern) => pattern.matches(text))
+  // An unrecognised failure still gets a plain sentence; the transport's own words stay one
+  // click away for whoever needs them.
+  return { key: matched?.key ?? 'unknown', detail }
+}
+
+/**
+ * Only a 401-shaped failure is something signing in can fix; offering Authenticate on every
+ * error would send people to a browser that cannot help them.
+ */
+const SIGN_IN_MARKERS = ['401', 'unauthorized', 'unauthenticated', 'invalid_token', 'authentication required']
+
+export function isSignInError(error: string | undefined): boolean {
+  const text = (error ?? '').toLowerCase()
+  return SIGN_IN_MARKERS.some((marker) => text.includes(marker))
+}

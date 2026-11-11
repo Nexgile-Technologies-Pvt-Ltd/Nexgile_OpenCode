@@ -62,6 +62,13 @@ describe('resolveMarkdownLinkTarget', () => {
     })
   })
 
+  it('resolves Windows absolute paths as file targets', () => {
+    expect(resolveMarkdownLinkTarget('C:\\Users\\Tester\\project\\spec.md')).toEqual({
+      kind: 'file',
+      path: 'C:\\Users\\Tester\\project\\spec.md',
+    })
+  })
+
   it('resolves https links as url targets', () => {
     expect(resolveMarkdownLinkTarget('https://example.com/image.jpg')).toEqual({
       kind: 'url',
@@ -142,5 +149,32 @@ describe('classifyMarkdownLinkTarget', () => {
 
   it('classifies mailto links as url', () => {
     expect(classifyMarkdownLinkTarget('mailto:test@example.com')).toBe('url')
+  })
+})
+
+describe('Windows paths as link destinations (QA run F12)', () => {
+  const hrefOf = (markdown: string): string => {
+    let captured = ''
+    renderToStaticMarkup(
+      React.createElement(ReactMarkdown, {
+        urlTransform: (url: string) => url,
+        components: { a: ({ href }: { href?: string }) => { captured = href ?? ''; return null } },
+      }, markdown),
+    )
+    return captured
+  }
+
+  it('routes a percent-encoded C:\\ destination to the file', () => {
+    const href = hrefOf('[README.md](C:\\NexgileQA\\project\\README.md)')
+    expect(href).toBe('C:%5CNexgileQA%5Cproject%5CREADME.md')
+    expect(resolveMarkdownLinkTarget(href)).toEqual({ kind: 'file', path: 'C:\\NexgileQA\\project\\README.md' })
+  })
+
+  it('routes a file:///C:/ link to the file', () => {
+    expect(resolveMarkdownLinkTarget('file:///C:/NexgileQA/project/notes.md')).toEqual({ kind: 'file', path: 'C:/NexgileQA/project/notes.md' })
+  })
+
+  it('keeps percent-encoded web addresses as URLs', () => {
+    expect(resolveMarkdownLinkTarget('https://example.com/a%5Cb.md')).toEqual({ kind: 'url', url: 'https://example.com/a%5Cb.md' })
   })
 })

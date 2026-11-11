@@ -80,3 +80,18 @@ def run_tool(tool_name: str, *args: str, env: dict[str, str] | None = None) -> s
         text=True,
         check=False,
     )
+
+
+def run_python_with(packages: list[str], code: str, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    """Run a Python snippet in a uv-managed environment that has `packages` installed.
+
+    Lets tests inspect tool output with real libraries (e.g. openpyxl) without
+    depending on what the system Python has installed.
+    """
+    if env is None:
+        env = build_env()
+    cmd = [env["NEXGILE_UV"], "run", "--quiet", "--no-project", "--python", "3.12"]
+    for package in packages:
+        cmd += ["--with", package]
+    cmd += ["python", "-c", code, *args]
+    return subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False)

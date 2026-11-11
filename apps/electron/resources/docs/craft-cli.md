@@ -216,7 +216,7 @@ Manage workspace automations stored in `automations.json`.
 | `--llm-connection "<slug>"` | LLM connection slug for the created session |
 | `--model "<model-id>"` | Model ID for the created session |
 
-Fields without a flag of their own — `conditions`, `semanticCondition` (decision-model yes/no gate) and `telegramTopic` — go in `--json`; the whole config is validated before it is written.
+Fields without a flag of their own — `conditions` and `semanticCondition` (decision-model yes/no gate) — go in `--json`; the whole config is validated before it is written.
 
 ### Examples
 

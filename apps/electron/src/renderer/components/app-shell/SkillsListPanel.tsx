@@ -10,8 +10,9 @@ import { skillSelection } from '@/hooks/useEntitySelection'
 import { SkillMenu } from './SkillMenu'
 import { SendResourceToWorkspaceDialog } from './SendResourceToWorkspaceDialog'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
-import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
+import { navigate, routes } from '@/lib/navigate'
 import type { LoadedSkill } from '../../../shared/types'
 
 export interface SkillsListPanelProps {
@@ -34,8 +35,6 @@ export function SkillsListPanel({
   className,
 }: SkillsListPanelProps) {
   const { t } = useTranslation()
-  const activeWorkspace = useActiveWorkspace()
-  const canRevealLocally = !activeWorkspace?.remoteServer
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
 
@@ -72,12 +71,16 @@ export function SkillsListPanel({
               {...getEditConfig('add-skill', workspaceRootPath)}
             />
           )}
+          {/* Skills Marketplace (SKL-01) */}
+          <Button variant="ghost" onClick={() => navigate(routes.view.settings('skills-marketplace'))}>
+            {t('skillsMarketplace.browseButton')}
+          </Button>
         </EntityListEmptyScreen>
       }
       mapItem={(skill) => ({
         icon: <SkillAvatar skill={skill} size="sm" workspaceId={workspaceId} />,
         title: skill.metadata.name,
-        titleTrailing: skill.source === 'project' ? t('skillsList.projectBadge') : undefined,
+        titleTrailing: skill.source === 'project' ? t('skillsList.projectBadge') : skill.source === 'plugin' ? skill.pluginName : undefined,
         subtitle: skill.metadata.description || undefined,
         menu: (
           <SkillMenu
@@ -85,7 +88,6 @@ export function SkillsListPanel({
             skillName={skill.metadata.name}
             onOpenInNewWindow={() => window.electronAPI.openUrl(`nexgilecode://skills/skill/${skill.slug}?window=focused`)}
             onShowInFinder={async () => {
-              if (!canRevealLocally) return
               try {
                 await window.electronAPI.showInFolder(skill.path)
               } catch (err) {
@@ -95,7 +97,7 @@ export function SkillsListPanel({
                 })
               }
             }}
-            canShowInFinder={canRevealLocally}
+            canShowInFinder
             onDelete={skill.source === 'workspace' ? () => onDeleteSkill(skill.slug) : undefined}
             canDelete={skill.source === 'workspace'}
             deleteLabel={skill.source === 'workspace' ? t('skillsList.deleteSkill') : t('skillsList.managedByProject')}

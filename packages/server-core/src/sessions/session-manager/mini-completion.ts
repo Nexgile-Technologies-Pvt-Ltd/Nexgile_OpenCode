@@ -1,0 +1,198 @@
+/**
+ * One-off completions with a session's model connection (titles, AI commit messages).
+ *
+ * Part of SessionManager. Uses the session's running agent when it has one; otherwise a
+ * temporary headless agent on the session's connection (or the workspace's default connection
+ * for a session that has not chosen one yet), destroyed afterwards. (Title generation in
+ * titles.ts predates this and keeps its own copy of the temporary-agent setup.)
+ */
+
+import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
+import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
+import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
+import type { AgentInstance, ManagedSession } from './managed-session'
+import type { SessionManager } from '../SessionManager'
+
+export interface SessionMiniAgent {
+  agent: AgentInstance
+  /** Destroys a temporary agent; a no-op for the session's own agent */
+  release(): void
+}
+
+/**
+ * The session's agent, or a temporary one on its connection. Returns null when no model
+ * connection is set up; throws when creating the temporary agent fails.
+ */
+export async function acquireSessionMiniAgent(managed: ManagedSession, purpose: string): Promise<SessionMiniAgent | null> {
+  if (managed.agent) return { agent: managed.agent, release: () => {} }
+
+  const workspaceDefault = loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection
+  const slug = resolveSessionConnection(managed.llmConnection, workspaceDefault)?.slug
+  if (!slug) return null
+
+  const connection = getLlmConnection(slug)
+  const agent = createBackendFromConnection(slug, {
+    workspace: managed.workspace,
+    model: managed.model,
+    miniModel: connection ? getUtilityModel(connection, managed.model) : undefined,
+    session: {
+      id: `${purpose}-${managed.id}`,
+      workspaceRootPath: managed.workspace.rootPath,
+      llmConnection: slug,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+  } catch (error) {
+    agent.destroy()
+    throw error
+  }
+  sessionLog.info(`[${purpose}] Created temporary agent for session ${managed.id}`)
+  return { agent, release: () => agent.destroy() }
+}
+
+/**
+ * Runs `prompt` as a one-off completion with the session's model connection (its mini model).
+ * Throws when the session is unknown or no model connection is set up.
+ */
+export async function runSessionMiniCompletion(
+  this: SessionManager,
+  sessionId: string,
+  prompt: string,
+  purpose: string,
+): Promise<string | null> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error('Session not found')
+  const mini = await acquireSessionMiniAgent(managed, purpose)
+  if (!mini) throw new Error('No model connection is set up for this session')
+  try {
+    return await mini.agent.runMiniCompletion(prompt)
+  } finally {
+    mini.release()
+  }
+}
+
+/**
+ * THR-06: one plain request on the session's model connection, for a check of the session's work
+ * (Verify threads, Second opinion). The model is the one chosen for prompt hooks in Settings → AI:
+ * the connection's fast model (the default) or the session's own.
+ */
+export async function askSessionModel(
+  this: SessionManager,
+  sessionId: string,
+  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string },
+): Promise<string> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error('Session not found')
+  // Settings → Hooks → Model for prompt hooks (MSH-17): a chosen profile is asked instead
+  const profile = getHookProfile()
+  if (profile && profile !== managed.llmConnection) {
+    return askHookProfile({
+      profile,
+      systemPrompt: request.systemPrompt,
+      prompt: request.prompt,
+      fast: getHookModel() !== 'session',
+      maxTokens: 2048,
+      workspaceRootPath: managed.workspace.rootPath,
+      ...(request.signal ? { signal: request.signal } : {}),
+    })
+  }
+  const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')
+  if (!mini) throw new Error('No model connection is set up for this session')
+  try {
+    const model = getHookModel() === 'session' ? managed.model : undefined
+    const result = await mini.agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: 2048 },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result.text
+  } finally {
+    mini.release()
+  }
+}
+
+/**
+ * MSH-17: one plain request to a profile (LLM connection) other than the
+ * session's, for prompt and verifier hooks (Settings → Hooks → Model for prompt
+ * hooks) and THR-06 checks. A temporary headless agent on that connection, on
+ * its fast model unless the user chose the main one, destroyed afterwards.
+ */
+export async function askHookProfile(request: HookProfileRequest): Promise<string> {
+  const connection = getLlmConnection(request.profile)
+  if (!connection) throw new Error(`The profile "${request.profile}" no longer exists`)
+  const workspace = (request.workspaceRootPath ? getWorkspaces().find(w => w.rootPath === request.workspaceRootPath) : undefined) ?? getActiveWorkspace()
+  if (!workspace) throw new Error('No workspace to ask the hook profile from')
+  const mainModel = connection.defaultModel
+  const model = request.fast ? getUtilityModel(connection, mainModel) ?? mainModel : mainModel
+  const agent = createBackendFromConnection(request.profile, {
+    workspace,
+    ...(mainModel ? { model: mainModel } : {}),
+    ...(model ? { miniModel: model } : {}),
+    session: {
+      id: `hook-profile-${Date.now().toString(36)}`,
+      workspaceRootPath: workspace.rootPath,
+      llmConnection: request.profile,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+    const result = await agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? 1024 },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result.text
+  } finally {
+    agent.destroy()
+  }
+}
+
+/**
+ * THR-09: one plain request on the workspace's default connection and its main model (the
+ * "window's provider and model"), with no session: a project's `/btw` side question. A temporary
+ * headless agent, destroyed afterwards.
+ */
+export async function askWorkspaceModel(request: {
+  workspaceRootPath: string
+  systemPrompt: string
+  prompt: string
+  signal?: AbortSignal
+  purpose?: string
+}): Promise<{ text: string; model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number }> {
+  const workspace = getWorkspaces().find(w => w.rootPath === request.workspaceRootPath)
+  if (!workspace) throw new Error('The project\'s workspace was not found')
+  const workspaceDefault = loadWorkspaceConfig(workspace.rootPath)?.defaults?.defaultLlmConnection
+  const connection = resolveSessionConnection(undefined, workspaceDefault)
+  if (!connection) throw new Error('No model connection is set up')
+  const model = connection.defaultModel
+  const agent = createBackendFromConnection(connection.slug, {
+    workspace,
+    ...(model ? { model } : {}),
+    ...(model ? { miniModel: getUtilityModel(connection, model) ?? model } : {}),
+    session: {
+      id: `${request.purpose ?? 'workspace-model'}-${Date.now().toString(36)}`,
+      workspaceRootPath: workspace.rootPath,
+      llmConnection: connection.slug,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+    const result = await agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}) },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result
+  } finally {
+    agent.destroy()
+  }
+}

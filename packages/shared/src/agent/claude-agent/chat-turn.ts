@@ -11,22 +11,34 @@ import { getSystemPrompt } from '../../prompts/system.ts'
 import { parseError } from '../errors.ts'
 import { runErrorDiagnostics } from '../diagnostics.ts'
 import { type AuthType, getDefaultLlmConnection, getLlmConnection } from '../../config/storage.ts'
-import { getModelContextWindow } from '../../config/models.ts'
+import { applyContext1MEnv, context1MModelId, isContext1MModelId, offersContext1M, withoutContext1M } from '../../config/context-1m.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import type { FileAttachment } from '../../utils/files.ts'
 import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import type { SdkAutomationCallbackMatcher } from '../../automations/index.ts'
+import { isDelegatedTaskSession, isThreadSession } from '../session-scoped-tool-callback-registry.ts'
+import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
+import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
+import type { ToolServer } from '../backend/claude/live-mcp-servers.ts'
+import { mcpServerNamesLookup } from '../../sources/server-names.ts'
+import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
+import { runSupervisedReview } from '../core/supervised-review.ts'
+import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
+import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
-import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel } from '../../config/storage.ts'
+import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
+import { isModelAllowed } from '../../managed-settings/match.ts'
+import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
 import { existsSync } from 'node:fs'
@@ -44,8 +56,13 @@ import { keepPasswordEntryLines } from '../browser-tool-redaction.ts'
 import { AbortReason } from '../core/index.ts'
 import { IMAGE_READ_EXTENSIONS, CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
-import { createSourceProxyServers } from './source-proxy-servers.ts'
+import { createSourceProxyServers, createToolScriptServer } from './source-proxy-servers.ts'
+import { getMcpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { RUN_TOOL_SCRIPT_TOOL_NAME, TOOL_SCRIPT_SERVER } from '../tool-script/names.ts'
+import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
+import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -66,17 +83,22 @@ export async function* chatTurn(
 
     // Pin system prompt components on first chat() call for consistency after compaction
     // The SDK's resume mechanism expects system prompt consistency within a session
-    const currentPreferencesPrompt = formatPreferencesForPrompt();
+    // The memory policy decides what memory the prompt carries and which memory tools exist.
+    // It is pinned with the prompt; a later change is announced per turn (memoryPolicyNotice)
+    // and applied to the tool list right away.
+    const currentMemoryPolicy = this.currentMemoryPolicy();
     const currentCoAuthorPref = getCoAuthorPreference();
 
     if (this.pinnedPreferencesPrompt === null) {
       // First chat in this session - pin current values
-      this.pinnedPreferencesPrompt = currentPreferencesPrompt;
+      this.pinnedMemoryPolicy = currentMemoryPolicy;
+      this.pinnedPreferencesPrompt = formatPreferencesForPrompt({ includeAccountMemory: currentMemoryPolicy.accountMemory });
       this.pinnedIncludeCoAuthoredBy = currentCoAuthorPref;
-      this.pinnedProjectContext = this.resolveProjectContext();
+      this.pinnedProjectContext = this.resolveProjectContext(currentMemoryPolicy);
       debug('[chat] Pinned system prompt components for session consistency');
     } else {
       // Detect drift: warn user if context has changed since session started
+      const currentPreferencesPrompt = formatPreferencesForPrompt({ includeAccountMemory: this.pinnedMemoryPolicy?.accountMemory ?? true });
       const preferencesDrifted = currentPreferencesPrompt !== this.pinnedPreferencesPrompt;
 
       if (preferencesDrifted && !this.preferencesDriftNotified) {
@@ -125,13 +147,39 @@ export async function* chatTurn(
     // - AskUserQuestion: Requires interactive UI to show question options to user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
     const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
+    // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
+    // query (the PreToolUse mode check refuses a call the model makes anyway).
+    const sessionMode = this.getMode();
+    if (!miniConfig.enabled) {
+      for (const name of claudeDisallowedToolsForMode(sessionMode)) {
+        if (!disallowedTools.includes(name)) disallowedTools.push(name);
+      }
+    }
 
     // Build MCP servers config
     // Mini agents: only session tools (config_validate) to minimize token usage
     // Regular agents: full set including preferences, docs, and user sources
 
     // Build per-source proxy servers from centralized MCP pool (if available)
-    const sourceProxies = this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool) : {};
+    // A mode without the mcp group gets no source servers; one with `allowedMcpServers` only those
+    // (by slug, mcp.json name or display name: MCP-10).
+    // Call MCP tools as code (MCP-09): the MCP sources' tools are replaced by one run_tool_script
+    // tool, read per turn so a change reaches the session at its next turn.
+    const toolScripting = !miniConfig.enabled && getMcpToolSettings().toolScripting;
+    const serverNames = mcpServerNamesLookup(this.workspaceRootPath);
+    const sourceProxies: Record<string, ToolServer> = Object.fromEntries(
+      Object.entries(this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool, { skipMcpSources: toolScripting }) : {})
+        .filter(([slug]) => isMcpServerAllowedInMode(sessionMode, slug, serverNames(slug))),
+    );
+    if (toolScripting && isToolOfferedInMode(sessionMode, RUN_TOOL_SCRIPT_TOOL_NAME)) {
+      const scriptTools = this.toolScriptTools();
+      if (scriptTools.length > 0) {
+        sourceProxies[TOOL_SCRIPT_SERVER] = createToolScriptServer(describeRunToolScript(scriptTools), (args, signal) => {
+          const signals = [signal, this.currentQueryAbortController?.signal].filter((item): item is AbortSignal => !!item);
+          return this.runToolScriptCall(args, signals.length > 1 ? AbortSignal.any(signals) : signals[0]);
+        });
+      }
+    }
     const sourceProxyCount = Object.keys(sourceProxies).length;
     if (sourceProxyCount > 0) {
       debug('[chat] Source proxy servers created for', sourceProxyCount, 'sources');
@@ -144,6 +192,11 @@ export async function* chatTurn(
         profile: this._agentProfile,
         hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
         hasProject: !!this.config.session?.projectId,
+        memory: currentMemoryPolicy,
+        // A project's thread reports with report_to_project (THR-04)
+        includeThreadReport: isThreadSession(sessionId),
+        // A sub-task started by new_task hands its result back with attempt_completion (MSH-07)
+        includeAttemptCompletion: isDelegatedTaskSession(sessionId),
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')
@@ -158,8 +211,10 @@ export async function* chatTurn(
       : fullMcpServers;
     
     // Configure SDK options
-    // Model is always set by caller via connection config
-    const model = this._model;
+    // Model is always set by caller via connection config. The picker's 1M entry
+    // (`<model>[1m]`, COW-04) is the same model run with the 1M context window.
+    const model = withoutContext1M(this._model);
+    const wants1M = isContext1MModelId(this._model);
 
     // Log provider context for diagnostics (custom base URL = third-party provider)
     const defaultConnSlug = getDefaultLlmConnection();
@@ -203,29 +258,115 @@ export async function* chatTurn(
       });
     }
 
-    // Enable 1M context window for models that support it.
-    // Despite Anthropic docs claiming 1M is GA, the API still defaults to 200k
-    // without an explicit opt-in. The betas header only works for API key users;
-    // for OAuth the [1m] model suffix is the way. Use the suffix unconditionally
-    // since it works for both auth paths. See: anthropics/claude-agent-sdk-typescript#238
-    // Gated by enable1MContext in global config (~/.nexgile/config.json).
-    // The interceptor also reads this to strip the SDK-injected beta header.
-    const use1M = this.config.enable1MContext !== false;
-    const effectiveModel = use1M && getModelContextWindow(model) === 1_000_000
-      ? `${model}[1m]`
-      : model;
+    // The 1M context window (COW-04): only the picker's 1M entry asks for it, and only where the
+    // connection offers it (Settings → AI → Extended Context (1M) for Claude models with a 1M window;
+    // Claude on Vertex AI: the connection's "Enable 1M context window (Beta)"). The `[1m]` model
+    // suffix works for API key and OAuth sign-in alike (anthropics/claude-agent-sdk-typescript#238).
+    // Every other entry runs with 1M turned off (CLAUDE_CODE_DISABLE_1M_CONTEXT below): the CLI
+    // would otherwise run first-party Opus with 1M by itself.
+    const connectionFor1M = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+    const use1M = wants1M && offersContext1M(
+      connectionFor1M ?? { providerType: 'anthropic' },
+      model,
+      this.config.enable1MContext !== false,
+    );
+    const effectiveModel = use1M ? context1MModelId(model) : model;
 
     // Capture the resolved spawn cwd here (rather than via an instance
     // field) so the catch handler reads the value passed to *this*
     // chatImpl invocation, not state left over from an earlier call.
     const resolvedCwd = this.resolveSpawnCwd({ isRetry: _isRetry, sessionId });
 
+    // Run Bash in the SDK sandbox under Settings > Sandbox (issue #11). While the sandbox is on,
+    // Bash never runs outside it: where the SDK cannot sandbox here, the session gets no Bash tool.
+    // Multi-root (E2-10): the session's extra folders are writable in the sandbox like its working directory.
+    const additionalDirectories = this.getAdditionalDirectories();
+    const sandboxPlan = await planClaudeSdkSandbox(
+      this.getSessionSandbox(sessionId),
+      [resolvedCwd, this.config.session?.workingDirectory ?? '', ...additionalDirectories],
+    ).catch((error) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      debug(`[ClaudeAgent] Sandbox setup failed, Bash is off for this turn: ${reason}`);
+      return { disableBash: true, reason, sandbox: undefined };
+    });
+    const sdkSandbox = sandboxPlan.sandbox;
+    if (sandboxPlan.disableBash) {
+      debug(`[ClaudeAgent] Sandbox is on but the SDK cannot sandbox Bash here; Bash is disabled: ${sandboxPlan.reason ?? ''}`);
+      disallowedTools.push('Bash', 'BashOutput', 'KillShell');
+    }
+
+    // Pre Tool Use hooks (E7-2, KR-84): after the permission pipeline allows a call, the
+    // user's hooks run on the final input; a failing shell hook blocks the call, other
+    // output reaches the model as the call's additional context.
+    const withAgentPreToolUseHooks = (inner: SdkAutomationCallback): SdkAutomationCallback =>
+      async (hookInput, toolUseId, hookOptions) => {
+        const result = await inner(hookInput, toolUseId, hookOptions);
+        if (hookInput.hook_event_name !== 'PreToolUse' || !hookInput.tool_name || (result as { continue?: boolean })?.continue !== true) {
+          return result;
+        }
+        const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown>; additionalContext?: string } }).hookSpecificOutput;
+        const finalInput = specific?.updatedInput ?? (hookInput.tool_input as Record<string, unknown> | undefined) ?? {};
+        const { blockReason, context } = await this.runPreToolUseHooks(hookInput.tool_name, finalInput, hookOptions?.signal);
+        if (blockReason) return blockWithReason(blockReason);
+        // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
+        const skillRead = await this.expandSkillFileRead(hookInput.tool_name, finalInput, hookOptions?.signal);
+        if (!context && !skillRead) return result;
+        const withContext = {
+          ...result,
+          hookSpecificOutput: {
+            ...(specific ?? {}),
+            hookEventName: 'PreToolUse' as const,
+            ...(skillRead ? { updatedInput: skillRead } : {}),
+            ...(context ? { additionalContext: [specific?.additionalContext, context].filter(Boolean).join('\n') } : {}),
+          },
+        };
+        return withContext;
+      };
+
+    // hooks.json PreToolUse (MSH-12): runs BEFORE the permission pipeline, so a refusal stops
+    // the call before any approval card; its context joins the call's additional context.
+    // MSH-14: a hook's `updatedInput` replaces the arguments and the pipeline judges the rewritten
+    // call (mode, guards, approval card); `ask` shows the card whatever the permission mode.
+    const withHooksJsonPreToolUse = (inner: SdkAutomationCallback): SdkAutomationCallback =>
+      async (hookInput, toolUseId, hookOptions) => {
+        if (hookInput.hook_event_name !== 'PreToolUse' || !hookInput.tool_name) return inner(hookInput, toolUseId, hookOptions);
+        const callId = (hookInput as { tool_use_id?: string }).tool_use_id;
+        const hooksJson = await this.runHooksJsonPreToolUse(
+          hookInput.tool_name,
+          (hookInput.tool_input as Record<string, unknown> | undefined) ?? {},
+          callId,
+          hookOptions?.signal,
+        );
+        if (hooksJson.blockReason) return blockWithReason(hooksJson.blockReason);
+        if (hooksJson.ask && callId) this.hooksJsonAsks.set(callId, hooksJson.ask.reason);
+        const judged = hooksJson.updatedInput ? ({ ...hookInput, tool_input: hooksJson.updatedInput } as typeof hookInput) : hookInput;
+        let result: Awaited<ReturnType<SdkAutomationCallback>>;
+        try {
+          result = await inner(judged, toolUseId, hookOptions);
+        } finally {
+          if (callId) this.hooksJsonAsks.delete(callId);
+        }
+        if ((result as { continue?: boolean })?.continue !== true) return result;
+        const specific = (result as { hookSpecificOutput?: Record<string, unknown> & { additionalContext?: string; updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+        if (!hooksJson.context && !(hooksJson.updatedInput && !specific?.updatedInput)) return result;
+        return {
+          ...result,
+          hookSpecificOutput: {
+            ...(specific ?? {}),
+            hookEventName: 'PreToolUse' as const,
+            // The SDK still holds the model's arguments: the rewrite goes back unless the pipeline changed it further
+            ...(hooksJson.updatedInput && !specific?.updatedInput ? { updatedInput: hooksJson.updatedInput } : {}),
+            ...(hooksJson.context ? { additionalContext: [specific?.additionalContext, hooksJson.context].filter(Boolean).join('\n') } : {}),
+          },
+        } as Awaited<ReturnType<SdkAutomationCallback>>;
+      };
+
     const options: Options = {
       ...getDefaultOptions(this.config.envOverrides),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
-      ...(this.config.autoCompactWindow ? { settings: { autoCompactWindow: this.config.autoCompactWindow } } : {}),
+      settings: claudeFlagSettings(this.config.autoCompactWindow),
       // Capture stderr from SDK subprocess for error diagnostics
       // This helps identify why sessions fail with "process exited with code 1"
       stderr: (data: string) => {
@@ -293,6 +434,11 @@ export async function* chatTurn(
               this.pinnedIncludeCoAuthoredBy ?? undefined,
               this.pinnedProjectContext ?? undefined,
               this._agentProfile,
+              this.pinnedMemoryPolicy ?? undefined,
+              this._agentId,
+              this.shellProfile,
+              this._modeSlug,
+              this.modeBrowserContext(),
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
@@ -302,6 +448,9 @@ export async function* chatTurn(
       // session file (stored under ~/.claude/projects/{cwd-hash}/). Without this, cross-CWD
       // branches (e.g., worktree ↔ main repo) fail with "No conversation found".
       cwd: resolvedCwd,
+      // Multi-root (E2-10): the session's other folders (as `--add-dir`). Our PreToolUse hook is
+      // what allows or asks for file access; this tells the CLI the folders belong to the session.
+      ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
       includePartialMessages: true,
       // Tools configuration:
       // - Mini agents: minimal set for quick config edits (reduces token count ~70%)
@@ -328,7 +477,7 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -338,6 +487,13 @@ export async function* chatTurn(
               return { continue: true };
             }
             const input = _hookInput as Required<Pick<typeof _hookInput, 'tool_name' | 'tool_use_id'>> & typeof _hookInput;
+
+            // Sub-agents (the SDK's Agent tool workers) read the parent's memory but never change
+            // it (KR-106): they share this session's tools, so memory writes are refused here.
+            const subagentMemoryBlock = memoryWriteBlockedForSubagent(input.tool_name, (_hookInput as { agent_id?: string }).agent_id);
+            if (subagentMemoryBlock) {
+              return blockWithReason(subagentMemoryBlock);
+            }
 
             // Track Read tool calls for prerequisite checking
             if (input.tool_name === 'Read') {
@@ -393,6 +549,34 @@ export async function* chatTurn(
 
             const toolInput = input.tool_input as Record<string, unknown>;
 
+            // Supervised mode (#35): before a later step runs any tool, the user reviews the
+            // earlier steps' file edits. Sub-agent calls run inside the parent's step.
+            const isSubagentCall = !!(_hookInput as { agent_id?: string }).agent_id;
+            const step = isSubagentCall || !this.supervisedReview.isEnabled()
+              ? this.supervisedLatestStep
+              : await this.supervisedStepFor(input.tool_use_id);
+            if (!isSubagentCall) {
+              const supervised = await runSupervisedReview({
+                gate: this.supervisedReview,
+                step,
+                sessionPath: sessionId ? getSessionPath(this.workspaceRootPath, sessionId) : undefined,
+                ask: (prompt) => this.askSupervisedReview(prompt),
+                onDebug: (msg) => this.onDebug?.(msg),
+              });
+              if (supervised.type === 'block') return blockWithReason(supervised.reason);
+            }
+
+            // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
+            const baseline = await captureFileBaselineForTool({
+              workspaceRootPath: this.workspaceRootPath,
+              sessionId,
+              toolName: input.tool_name,
+              toolCallId: input.tool_use_id,
+              input: toolInput,
+              workingDirectory: resolvedCwd,
+              onDebug: (msg) => this.onDebug?.(msg),
+            });
+
             // Build RTK context fresh per call so toggling the preference
             // takes effect without restart. `getRtkPath()` is cached per
             // process; only the storage read happens each time.
@@ -411,16 +595,28 @@ export async function* chatTurn(
               plansFolderPath: sessionId ? getSessionPlansPath(this.workspaceRootPath, sessionId) : undefined,
               dataFolderPath: sessionId ? getSessionDataPath(this.workspaceRootPath, sessionId) : undefined,
               workingDirectory: this.config.session?.workingDirectory,
-              activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
+              additionalDirectories: this.config.session?.additionalDirectories,
+              activeSourceSlugs: this.activeToolServerSlugs(),
               allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
               hasSourceActivation: !!this.onSourceActivationRequest,
+              isSkillAllowed: this.config.isSkillAllowed,
+              skillRefusal: this.config.skillRefusal,
               permissionManager: this.permissionManager,
               prerequisiteManager: this.prerequisiteManager,
               keepSourceToolIntent: true,
               rtkContext,
+              // Read per call, like rtk, so a Settings change reaches running sessions. Claude's Bash takes ms.
+              commandTimeout: commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'ms'),
+              // Default terminal profile (#32): Bash runs in the profile's shell.
+              shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
+              // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
+              hookEnvDir: this.hooksJson.envFileDir(),
               onDebug: (msg) => this.onDebug?.(msg),
             };
-            const baseResult = runPreToolUseChecks(preToolUseInput);
+            let baseResult = runPreToolUseChecks(preToolUseInput);
+            // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
+            const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
+            if (hookAsk) baseResult = forceHookPermissionPrompt(baseResult, input.tool_name, toolInput, hookAsk);
             // Guarded-mode risk check (decision model): skipped without any await outside Guarded mode.
             let checkResult = baseResult;
             if (needsGuardedModeCheck(baseResult, preToolUseInput, this.guardedModeCheck)) {
@@ -433,18 +629,45 @@ export async function* chatTurn(
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).
+            // With an organization model allow-list (managed settings, issue #79) subagents run on the
+            // session's (allowed) model: no model is filled in, and one the call names that the list does
+            // not allow (aliases such as "haiku" included) is removed.
+            const managedModels = getRuntimeManagedSettings()
+            const isAgentCall = input.tool_name === 'Agent' || input.tool_name === 'Task'
+            const agentCallInput = checkResult.type === 'modify' ? checkResult.input : toolInput
+            const stripSubagentModel = isAgentCall && !!managedModels.allowedModels
+              && typeof agentCallInput?.model === 'string' && !isModelAllowed(managedModels, agentCallInput.model)
             const subagentModel = (checkResult.type === 'allow' || checkResult.type === 'modify')
-              && (input.tool_name === 'Agent' || input.tool_name === 'Task') && this.usesFirstPartyClaude()
+              && isAgentCall && !managedModels.allowedModels && this.usesFirstPartyClaude()
               ? await chooseSubagentModel(checkResult.type === 'modify' ? checkResult.input : toolInput, this._model, {
                   configured: getSubagentModel(),
                   picker: this.subagentModelPicker,
                 })
               : undefined;
 
+            // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change,
+            // before the SDK runs the tool.
+            // Called for every allowed call: also records the edit for Supervised mode's next review.
+            const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+              if (baseline) this.supervisedReview.recordEdit(input.tool_use_id, step);
+              return captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+            };
+
             // Translate result to SDK format. The wrapper drains steers only
             // after this hook returns an emitting allow/modify result.
             switch (checkResult.type) {
               case 'allow':
+                await captureCheckpoint(toolInput);
+                if (stripSubagentModel) {
+                  const { model: _blockedModel, ...withoutModel } = toolInput;
+                  return {
+                    continue: true,
+                    hookSpecificOutput: {
+                      hookEventName: 'PreToolUse' as const,
+                      updatedInput: withoutModel,
+                    },
+                  };
+                }
                 if (subagentModel) {
                   return {
                     continue: true,
@@ -457,11 +680,14 @@ export async function* chatTurn(
                 return { continue: true };
 
               case 'modify':
+                await captureCheckpoint(checkResult.input);
                 return {
                   continue: true,
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse' as const,
-                    updatedInput: subagentModel ? { ...checkResult.input, model: subagentModel } : checkResult.input,
+                    updatedInput: stripSubagentModel
+                      ? (({ model: _blockedModel, ...withoutModel }) => withoutModel)(checkResult.input)
+                      : subagentModel ? { ...checkResult.input, model: subagentModel } : checkResult.input,
                   },
                 };
 
@@ -515,6 +741,8 @@ export async function* chatTurn(
                     requiresSystemPrompt: checkResult.requiresSystemPrompt,
                     // "Always Allow" only has something to remember when the check produced a key.
                     canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember,
+                    alwaysAsk: checkResult.alwaysAsk,
+                    denyRule: checkResult.denyRule,
                     rememberForMinutes: checkResult.rememberForMinutes,
                     commandHash: checkResult.commandHash,
                     approvalTtlSeconds: checkResult.approvalTtlSeconds,
@@ -538,6 +766,7 @@ export async function* chatTurn(
                 }
 
                 // User approved — return with modified input if transforms were applied
+                await captureCheckpoint(checkResult.modifiedInput ?? toolInput);
                 if (checkResult.modifiedInput) {
                   return {
                     continue: true,
@@ -550,7 +779,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })],
+          })))],
         }],
         // Large MCP tool results (external servers, session tools) are saved to a file and
         // summarized or previewed BEFORE the model sees them. API tools (api_*) are guarded in
@@ -560,13 +789,33 @@ export async function* chatTurn(
         // mid-turn. Craft never sees a detached call's late result (it reaches the model as a
         // queued task notification), so keep every tool attached. The event adapter still
         // renders a detached placeholder sensibly (`isDetachedToolCallResult`).
-        // Coding mode: a Bash `gh pr create` pins the PR it opened (pinCreatedPrHook). Hooks
-        // run in parallel on the original output; the two act on different tools.
+        // Coding mode: a Bash `gh pr create` pins the PR it opened (pinCreatedPrHook). A Bash
+        // command that ran past the terminal command timeout is stopped if the CLI moved it to the
+        // background, and the model is told (enforceCommandTimeoutHook). Glob / Grep results drop
+        // paths excluded by the agent ignore files (filterIgnoredSearchOutput). Hooks run in
+        // parallel on the original output; they act on different tools.
         PostToolUse: [{
           hooks: [
             async (input) => this.guardLargeMcpToolOutput(input),
             async (input) => this.pinCreatedPrHook(input),
+            async (input) => this.enforceCommandTimeoutHook(input),
+            // Agent ignore files (E6-4): Glob / Grep results without excluded paths
+            async (input) => this.filterIgnoredSearchOutput(input),
+            // Post Tool Use hooks (E7-2): their output reaches the model with the result
+            async (input) => this.agentPostToolUseHook(input),
+            // The profile's rate limit (PRV-04): the next request waits for its slot
+            async () => this.waitForRequestSlot(),
           ],
+        }],
+        PostToolUseFailure: [{
+          hooks: [
+            async (input) => this.agentPostToolUseHook(input),
+            async () => this.waitForRequestSlot(),
+          ],
+        }],
+        // The profile's rate limit (PRV-04) for a turn's first request
+        UserPromptSubmit: [{
+          hooks: [async () => this.waitForRequestSlot()],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -601,10 +850,18 @@ export async function* chatTurn(
         }],
         };
 
+        // hooks.json events the SDK reports itself (MSH-12): sub-agents, tool batches, teams,
+        // MCP elicitation, an automatic condense, worktrees. Only events with hooks register.
+        const hooksJsonSdkHooks = buildHooksJsonSdkHooks({
+          emitHookEvent: (event, hookInput) => this.emitHookEvent(event, hookInput),
+          hasHookEvent: event => this.hasHooksJsonEvent(event),
+          sessionId: this.config.session?.id ?? '',
+        });
+
         // Merge internal hooks with user hooks from automations.json
         // Internal hooks run first (permissions), then user hooks
         const mergedHooks: Record<string, SdkAutomationCallbackMatcher[]> = { ...internalHooks };
-        for (const [event, matchers] of Object.entries(userHooks) as [string, SdkAutomationCallbackMatcher[]][]) {
+        for (const [event, matchers] of [...Object.entries(hooksJsonSdkHooks), ...Object.entries(userHooks)] as [string, SdkAutomationCallbackMatcher[]][]) {
           if (!matchers) continue;
           if (mergedHooks[event]) {
             // Append user hooks after internal hooks
@@ -632,6 +889,10 @@ export async function* chatTurn(
             }
           : {}),
       mcpServers,
+      // With an organization MCP allow-list (managed settings, issue #79) the CLI starts only the servers
+      // the app passes (already checked), never ones from .mcp.json or ~/.claude.json.
+      ...(getRuntimeManagedSettings().allowedMcpServers ? { strictMcpConfig: true } : {}),
+      ...(sdkSandbox ? { sandbox: sdkSandbox } : {}),
       // No `canUseTool`: `permissionMode: 'bypassPermissions'` shadows it (SDK never calls it,
       // and since SDK 0.3.198 the combination triggers a runtime warning on every query).
       // All permission logic is handled via the PreToolUse hook instead (see hooks.PreToolUse above).
@@ -641,7 +902,21 @@ export async function* chatTurn(
       // No plugins — skills are handled by BaseAgent.chat() via read-before-execute
       // (the model reads SKILL.md files directly, enforced by PrerequisiteManager)
       plugins: [],
+      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
+      ...(() => {
+        try {
+          const agents = loadPluginAgentDefinitions(this.workspaceRootPath);
+          return Object.keys(agents).length > 0 ? { agents } : {};
+        } catch (e) {
+          debug('[chat] Failed to load plugin agents:', e);
+          return {};
+        }
+      })(),
     };
+
+    // Only the 1M entry runs with the 1M window (COW-04): every other entry turns it off in the CLI.
+    // Read when the CLI process starts, so a switch between the two starts a new query (persistent-query.ts).
+    options.env = applyContext1MEnv(options.env, effectiveModel);
 
     // Capture the binary path the SDK will actually use (Electron-bundled custom
     // path, CLI/dev-runtime path from getDefaultOptions, or undefined for SDK
@@ -770,9 +1045,13 @@ This is a branched conversation. All prior messages in this conversation are par
       for await (const message of turnMessageSource) {
         // Track if we got any text content from assistant
         if ('type' in message && message.type === 'assistant' && 'message' in message) {
-          const assistantMsg = message.message as { content?: unknown[] };
+          const assistantMsg = message.message as { id?: string; content?: unknown[] };
           if (assistantMsg.content && Array.isArray(assistantMsg.content) && assistantMsg.content.length > 0) {
             receivedAssistantContent = true;
+          }
+          // Supervised mode (#35): a step is one model response; remember which one each tool call is in.
+          if (!(message as { parent_tool_use_id?: string | null }).parent_tool_use_id) {
+            this.noteSupervisedStep(assistantMsg);
           }
         }
         // Also track text_delta events as assistant content (nested in stream_event)
@@ -780,6 +1059,12 @@ This is a branched conversation. All prior messages in this conversation are par
           const event = (message as { event: { type: string } }).event;
           if (event.type === 'content_block_delta' || event.type === 'message_start') {
             receivedAssistantContent = true;
+          }
+          // A new model response of the main agent: the hooks' per-turn budgets start again (MSH-12)
+          if (event.type === 'message_start' && !(message as { parent_tool_use_id?: string | null }).parent_tool_use_id) {
+            this.noteModelTurnStart();
+            // The profile's rate limit (PRV-04) counts from here
+            this.noteRequestStarted();
           }
         }
 

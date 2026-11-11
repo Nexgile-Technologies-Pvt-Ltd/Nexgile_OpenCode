@@ -175,6 +175,37 @@ const BlockedCommandHintSchema = z.object({
 
 export type BlockedCommandHintRule = z.infer<typeof BlockedCommandHintSchema>;
 
+// ============================================================
+// Permission rules (issue #13: capability, match, effect)
+// ============================================================
+
+/** What a rule is about: a shell command, a file write, a connector (MCP or API) tool, or any tool by name. */
+export const PERMISSION_RULE_CAPABILITIES = ['shell', 'file_write', 'mcp', 'api', 'tool'] as const;
+export type PermissionRuleCapability = typeof PERMISSION_RULE_CAPABILITIES[number];
+
+/** `deny` blocks in every mode, `ask` always asks (never remembered), `allow` runs without asking. */
+export const PERMISSION_RULE_EFFECTS = ['allow', 'ask', 'deny'] as const;
+export type PermissionRuleEffect = typeof PERMISSION_RULE_EFFECTS[number];
+
+/** Built-in rule sets a workspace can start from (see `core/permission-rules.ts`). */
+export const PERMISSION_PRESETS = ['strict', 'balanced', 'trusted'] as const;
+export type PermissionPreset = typeof PERMISSION_PRESETS[number];
+
+export const PermissionRuleSchema = z.object({
+  capability: z.enum(PERMISSION_RULE_CAPABILITIES),
+  /**
+   * What to match. A glob (`git push *`, `delete_*`, `src/**`), a regex with a `re:` prefix,
+   * or a risk class: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of them).
+   */
+  match: z.string().min(1),
+  /** Connector slug, for `mcp` and `api` rules. Rules in a source's permissions.json get it automatically. */
+  source: z.string().optional(),
+  effect: z.enum(PERMISSION_RULE_EFFECTS),
+  comment: z.string().optional(),
+});
+
+export type PermissionRule = z.infer<typeof PermissionRuleSchema>;
+
 /**
  * Permissions JSON configuration schema
  *
@@ -193,8 +224,12 @@ export const PermissionsConfigSchema = z.object({
   allowedApiEndpoints: z.array(ApiEndpointRuleSchema).optional(),
   /** File paths to allow writes in Explore mode (glob patterns) */
   allowedWritePaths: z.array(PatternSchema).optional(),
-  /** Additional tools to block (extends the hardcoded defaults) */
+  /** Tools to block in every mode (each becomes a `deny` rule; in a source's file, scoped to that source) */
   blockedTools: z.array(PatternSchema).optional(),
+  /** Built-in rule set applied after `rules` (workspace or app default level) */
+  preset: z.enum(PERMISSION_PRESETS).optional(),
+  /** Permission rules: capability + match + effect (deny > ask > allow) */
+  rules: z.array(PermissionRuleSchema).optional(),
   /** Command-specific hint messages for blocked Bash commands */
   blockedCommandHints: z.array(BlockedCommandHintSchema).optional(),
 });

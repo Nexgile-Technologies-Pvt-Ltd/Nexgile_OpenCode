@@ -1,8 +1,10 @@
 /**
  * Thinking Level Configuration
  *
- * Six-tier thinking system for extended reasoning:
- * - OFF: No extended thinking (disabled)
+ * Seven-tier thinking system for extended reasoning:
+ * - OFF: No extended thinking (disabled), labelled "None" like the reference app (PRV-04)
+ * - Minimal: the least reasoning, offered only for models that accept `minimal`
+ *   (GPT-5 / -mini / -nano, Gemini Flash; see supportsMinimalReasoning)
  * - Low: Light reasoning, faster responses
  * - Medium: Balanced speed and reasoning (default)
  * - High: Deep reasoning for complex tasks
@@ -28,6 +30,7 @@
  */
 export const THINKING_LEVEL_IDS = [
   'off',
+  'minimal',
   'low',
   'medium',
   'high',
@@ -53,6 +56,7 @@ export interface ThinkingLevelDefinition {
  */
 export const THINKING_LEVELS: readonly ThinkingLevelDefinition[] = [
   { id: 'off', nameKey: 'thinking.off', descriptionKey: 'thinking.offDesc' },
+  { id: 'minimal', nameKey: 'thinking.minimal', descriptionKey: 'thinking.minimalDesc' },
   { id: 'low', nameKey: 'thinking.low', descriptionKey: 'thinking.lowDesc' },
   { id: 'medium', nameKey: 'thinking.medium', descriptionKey: 'thinking.mediumDesc' },
   { id: 'high', nameKey: 'thinking.high', descriptionKey: 'thinking.highDesc' },
@@ -70,6 +74,8 @@ export const DEFAULT_THINKING_LEVEL: ThinkingLevel = 'medium';
  */
 export const THINKING_TO_EFFORT: Record<ThinkingLevel, 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null> = {
   off: null,
+  // Claude has no minimal effort: the lowest it takes
+  minimal: 'low',
   low: 'low',
   medium: 'medium',
   high: 'high',
@@ -89,6 +95,7 @@ export const THINKING_TO_EFFORT: Record<ThinkingLevel, 'low' | 'medium' | 'high'
 const TOKEN_BUDGETS = {
   haiku: {
     off: 0,
+    minimal: 1_024,
     low: 2_000,
     medium: 4_000,
     high: 6_000,
@@ -97,6 +104,7 @@ const TOKEN_BUDGETS = {
   },
   default: {
     off: 0,
+    minimal: 1_024,
     low: 4_000,
     medium: 10_000,
     high: 20_000,
@@ -148,4 +156,60 @@ export function normalizeThinkingLevel(value: unknown): ThinkingLevel | undefine
   if (value === 'think') return 'medium';
   if (isValidThinkingLevel(value)) return value;
   return undefined;
+}
+
+// ============================================================
+// Minimal reasoning (PRV-04)
+// ============================================================
+
+/**
+ * Model ids that take `minimal` as their reasoning effort when the catalog entry
+ * does not say (connection models saved as plain ids or before the flag existed).
+ * Matches the Pi catalog: GPT-5 / -mini / -nano (not 5.1 and later, which dropped
+ * it) and the Gemini Flash family. Provider prefixes (`pi/`, `openai/`, …) are ignored.
+ */
+const MINIMAL_REASONING_PATTERNS: readonly RegExp[] = [
+  /^gpt-5(?:-mini|-nano)?(?:-\d{4}-\d{2}-\d{2})?(?::batch)?$/,
+  /^gemini-(?:3(?:\.\d+)?-)?flash(?:-lite)?(?:-[a-z0-9.-]+)?(?::batch)?$/,
+]
+
+/**
+ * Whether a model accepts the `minimal` reasoning effort (sent as `minimal`). Uses
+ * the catalog's `supportsMinimalReasoning` when the model carries it, else the
+ * known model ids.
+ */
+export function supportsMinimalReasoning(
+  model: string | { id: string; supportsMinimalReasoning?: boolean; supportsThinking?: boolean } | null | undefined,
+): boolean {
+  if (!model) return false
+  if (typeof model !== 'string') {
+    if (typeof model.supportsMinimalReasoning === 'boolean') return model.supportsMinimalReasoning
+    if (model.supportsThinking === false) return false
+  }
+  const id = (typeof model === 'string' ? model : model.id).toLowerCase()
+  const bare = id.split('/').pop() ?? id
+  return MINIMAL_REASONING_PATTERNS.some(pattern => pattern.test(bare))
+}
+
+/** The thinking levels the pickers offer for a model: Minimal only where it is accepted. */
+export function thinkingLevelsForModel(
+  model: Parameters<typeof supportsMinimalReasoning>[0],
+): readonly ThinkingLevelDefinition[] {
+  return supportsMinimalReasoning(model) ? THINKING_LEVELS : THINKING_LEVELS.filter(level => level.id !== 'minimal')
+}
+
+/** Current Opus models (4.7 and later): they take `xhigh`, Anthropic's recommended effort for agentic work there. */
+const XHIGH_RECOMMENDED_PATTERN = /claude-opus-(?:4[-.][7-9]|[5-9])(?![0-9])/
+
+/**
+ * The level the effort control marks "Default" for a model (COW-04): `xhigh` on current Opus
+ * models, where Anthropic recommends it for agentic and coding work, else the app's default level.
+ */
+export function recommendedThinkingLevel(
+  model: string | { id: string } | null | undefined,
+): ThinkingLevel {
+  if (!model) return DEFAULT_THINKING_LEVEL
+  const id = (typeof model === 'string' ? model : model.id).toLowerCase().replace(/\[1m\]$/, '')
+  const bare = id.split('/').pop() ?? id
+  return XHIGH_RECOMMENDED_PATTERN.test(bare) ? 'xhigh' : DEFAULT_THINKING_LEVEL
 }

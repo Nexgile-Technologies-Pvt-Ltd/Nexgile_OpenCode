@@ -9,6 +9,8 @@ import {
   setPermissionMode,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
+  addPermissionRule,
+  describePermissionRule,
   type PermissionMode,
 } from '@nexgile/shared/agent'
 import { sessionLog } from './runtime'
@@ -112,9 +114,21 @@ export function respondToPermission(
       }
     }
 
+    // "Always Deny" (issue #13): save the prompt's deny rule; later runs are blocked in every mode.
+    if (!allowed && options?.alwaysDeny && requestMeta?.denyRule) {
+      try {
+        const added = addPermissionRule(managed.workspace.rootPath, requestMeta.denyRule)
+        sessionLog.info(`Always Deny saved rule ${describePermissionRule(requestMeta.denyRule)} (new=${added})`)
+      } catch (error) {
+        sessionLog.warn(`Always Deny could not save its rule for ${requestId}:`, error)
+      }
+    }
+
     sessionLog.info(`Permission response for ${requestId}: allowed=${allowed}, alwaysAllow=${alwaysAllow}`)
     agentTelemetry().toolDecision(telemetryContext(managed), requestMeta?.toolName, allowed ? 'accept' : 'reject', alwaysAllow ? 'user_always' : 'user')
     managed.agent.respondToPermission(requestId, allowed, alwaysAllow)
+    // THR-22: wherever it was answered, every window drops its card.
+    this.sendEvent({ type: 'permission_answered', sessionId, requestId }, managed.workspace.id)
     return true
   } else {
     sessionLog.warn(`Cannot respond to permission - no agent for session ${sessionId}`)

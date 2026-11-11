@@ -6,8 +6,7 @@
  */
 
 import type { BrowserInstanceInfo } from '../../shared/types'
-import { getAllowRemoteEvaluate } from '@nexgile/shared/config'
-import { CodedError } from '@nexgile/shared/protocol'
+import { CodedError, type BrowserRecordingAction, type BrowserStepAction, type BrowserTakeoverAction } from '@nexgile/shared/protocol'
 import type { BrowserInstanceSnapshot } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import type {
@@ -76,11 +75,15 @@ export function toSnapshot(this: BrowserPaneManager, instance: BrowserInstance):
 }
 
 export function toScreenshotWire(this: BrowserPaneManager, result: BrowserScreenshotResult): ScreenshotResultWire {
-  const buf = result.imageBuffer
+  const bytes = (buf: Buffer) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
   return {
     imageFormat: result.imageFormat,
-    imageBytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+    imageBytes: bytes(result.imageBuffer),
     metadata: result.metadata,
+    ...(result.parts ? { parts: result.parts.map(part => ({ imageFormat: part.imageFormat, imageBytes: bytes(part.imageBuffer), area: part.area })) } : {}),
+    ...(result.pageSize ? { pageSize: result.pageSize } : {}),
+    ...(result.totalParts !== undefined ? { totalParts: result.totalParts } : {}),
+    ...(result.savedPaths ? { savedPaths: result.savedPaths } : {}),
   }
 }
 
@@ -96,11 +99,12 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
   switch (req.method) {
     // -- Session-scoped (no instanceId arg, takes a sessionId) ----------------
     case 'createForSession': {
-      const [, options] = args as [string, { show?: boolean } | undefined]
+      const [, options] = args as [string, { show?: boolean; browserSession?: string } | undefined]
       return this.createForSession(ownerKey, {
         show: options?.show ?? false,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
     }
     // Remote agents must NEVER reuse an existing manual / unbound window —
@@ -109,17 +113,61 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     // legacy windows stamped with workspaceId=null), so we belt-and-brace
     // by disabling manual reuse on every remote lifecycle path. Each remote
     // session-id namespace gets a fresh window unless it already owns one.
-    case 'getOrCreateForSession':
+    case 'getOrCreateForSession': {
+      const [, options] = args as [string, { browserSession?: string } | undefined]
       return this.createForSession(ownerKey, {
         show: false,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
+    }
+    case 'browserTakeover': {
+      const [, browserSession, action] = args as [string, string | undefined, BrowserTakeoverAction]
+      return this.browserTakeover(ownerKey, browserSession, action)
+    }
+    case 'handBackBrowserForSession':
+      this.handBackBrowserForSession(ownerKey)
+      return undefined
+    case 'browserPageTool': {
+      const [, browserSession, request] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageToolRequest]
+      return this.browserPageTool(ownerKey, browserSession, request)
+    }
+    case 'browserRecording': {
+      const [, browserSession, action] = args as [string, string | undefined, BrowserRecordingAction]
+      return this.browserRecording(ownerKey, browserSession, action)
+    }
+    case 'browserEmulation': {
+      const [, browserSession, action] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserEmulationAction]
+      return this.browserEmulation(ownerKey, browserSession, action)
+    }
+    case 'browserStep': {
+      const [, browserSession, action] = args as [string, string | undefined, BrowserStepAction]
+      return this.browserStep(ownerKey, browserSession, action)
+    }
+    case 'redactSecrets': {
+      const [, text] = args as [string, string]
+      return this.redactBrowserSecrets(typeof text === 'string' ? text : '')
+    }
+    case 'pageCards': {
+      const [, browserSession, action] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageCardAction]
+      return this.pageCards(ownerKey, browserSession, action)
+    }
+    case 'takePageHealth': {
+      const [, browserSession] = args as [string, string | undefined]
+      return this.takePageHealth(ownerKey, browserSession)
+    }
+    case 'takeBrowserSessionEnd': {
+      const [, browserSession, options] = args as [string, string | undefined, { consume?: boolean } | undefined]
+      return this.takeBrowserSessionEnd(ownerKey, browserSession, options)
+    }
     case 'focusBoundForSession': {
+      const [, options] = args as [string, { browserSession?: string } | undefined]
       const id = this.createForSession(ownerKey, {
         show: true,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
       this.focus(id)
       return id
@@ -134,8 +182,8 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       this.unbindAllForSession(ownerKey)
       return undefined
     case 'setAgentControl': {
-      const [, meta] = args as [string, { displayName?: string; intent?: string }]
-      this.setAgentControl(ownerKey, meta, { workspaceId: req.workspaceId })
+      const [, meta, options] = args as [string, { displayName?: string; intent?: string }, { browserSession?: string } | undefined]
+      this.setAgentControl(ownerKey, meta, { workspaceId: req.workspaceId, browserSession: options?.browserSession })
       return undefined
     }
     case 'clearAgentControl':
@@ -266,11 +314,11 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     case 'evaluate': {
       const [instanceId, expression] = args as [string, string]
       this.requireOwnedInstance(instanceId, ownerKey)
-      if (!getAllowRemoteEvaluate()) {
-        throw new CodedError('BROWSER_REMOTE_EVALUATE_BLOCKED',
-          'JavaScript evaluation from remote agents is disabled in this client.')
-      }
-      return this.evaluate(instanceId, expression)
+      // Nexgile Code is desktop-only (issue #7): local agents use the in-process browser
+      // manager, so nothing legitimate reaches this path. Page scripts are never run here.
+      void expression
+      throw new CodedError('BROWSER_REMOTE_EVALUATE_BLOCKED',
+        'JavaScript evaluation from remote agents is not supported.')
     }
 
     // -- Clipboard -----------------------------------------------------------

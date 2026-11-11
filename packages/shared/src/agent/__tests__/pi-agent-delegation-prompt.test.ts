@@ -1,0 +1,58 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { PiAgent } from '../pi-agent.ts'
+import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
+import type { BackendConfig } from '../backend/types.ts'
+
+// MSH-07: Pi checks a proxy tool twice (its wrapper, then the proxy); the person is asked once.
+const SESSION = 'pi-delegation-prompt'
+
+function createAgent() {
+  const config = {
+    provider: 'pi',
+    workspace: { id: 'ws-test', name: 'Test Workspace', rootPath: '/tmp/pi-delegation-ws' },
+    session: { id: SESSION, workspaceRootPath: '/tmp/pi-delegation-ws', createdAt: Date.now(), lastUsedAt: Date.now(), workingDirectory: '/tmp/pi-delegation-project' },
+    isHeadless: true,
+  } as unknown as BackendConfig
+  const agent = new PiAgent(config)
+  const sent: Array<Record<string, unknown>> = []
+  ;(agent as any).send = (message: Record<string, unknown>) => { sent.push(message) }
+  ;(agent as any).emitAutomationEvent = async () => {}
+  return { agent, sent }
+}
+
+const call = (requestId: string, toolCallId: string) => ({
+  requestId,
+  toolName: 'mcp__session__switch_mode',
+  toolCallId,
+  input: { mode_slug: 'code', reason: 'Edit app.ts' },
+})
+
+describe('PiAgent approval of a proxy tool call', () => {
+  beforeEach(() => initializeModeState(SESSION, 'ask'))
+  afterEach(() => cleanupModeState(SESSION))
+
+  it('asks once for the two checks of one call, and again for the next call', async () => {
+    const { agent, sent } = createAgent()
+    const prompts: string[] = []
+    agent.onPermissionRequest = (request) => {
+      prompts.push(request.description)
+      agent.respondToPermission(request.requestId, true, false)
+    }
+    await (agent as any).handlePreToolUseRequest(call('r1', 'tc-1'))
+    await (agent as any).handlePreToolUseRequest(call('r2', 'tc-1'))
+    expect(prompts).toEqual(['Switch to Code mode: Edit app.ts'])
+    expect(sent.filter(m => m.type === 'pre_tool_use_response').map(m => m.action)).not.toContain('block')
+    await (agent as any).handlePreToolUseRequest(call('r3', 'tc-2'))
+    expect(prompts).toHaveLength(2)
+  })
+
+  it('asks again after a denial', async () => {
+    const { agent, sent } = createAgent()
+    let prompts = 0
+    agent.onPermissionRequest = (request) => { prompts++; agent.respondToPermission(request.requestId, false, false) }
+    await (agent as any).handlePreToolUseRequest(call('r1', 'tc-1'))
+    expect(sent.at(-1)).toMatchObject({ requestId: 'r1', action: 'block' })
+    await (agent as any).handlePreToolUseRequest(call('r2', 'tc-1'))
+    expect(prompts).toBe(2)
+  })
+})

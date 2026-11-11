@@ -121,6 +121,9 @@ mock.module('@nexgile/shared/workspaces', () => ({
       defaultLlmConnection: undefined,
     },
   }),
+  areWorkflowsEnabled: () => true,
+  // MSH-04's mode profiles (session-manager/mode-profiles.ts) import it too
+  saveWorkspaceConfig: () => {},
 }))
 
 mock.module('@nexgile/shared/agent', () => ({

@@ -7,6 +7,7 @@ import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { applyGuardedModeCheck, getGuardedModeCall, needsGuardedModeCheck, type GuardedModeCheck, type GuardedModeCall } from '../guarded-mode.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
+import { addTrustedFolder } from '../../../config/trusted-folders.ts';
 
 const SESSION = 'guarded-mode-test';
 const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
@@ -25,6 +26,7 @@ beforeEach(() => {
     allowedWritePaths: [],
   }));
   process.env.NEXGILE_CONFIG_DIR = configDir;
+  addTrustedFolder('/repo'); // untrusted folders ask before every command (#15)
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
   initializeModeState(SESSION, 'guarded');
@@ -80,6 +82,12 @@ describe('getGuardedModeCall', () => {
     expect(getGuardedModeCall('mcp__session__set_session_labels', {}, ctx('mcp__session__set_session_labels', {}))).toBeNull();
   });
 
+  it('leaves computer use to its own per-app prompt', () => {
+    const input = { action: 'click', app: 'TextEdit', x: 1, y: 2 };
+    expect(getGuardedModeCall('mcp__session__computer_use', input, ctx('mcp__session__computer_use', input))).toBeNull();
+    expect(getGuardedModeCall('computer_use', input, ctx('computer_use', input))).toBeNull();
+  });
+
   it('describes writes, MCP mutations and non-GET API calls', () => {
     expect(getGuardedModeCall('Bash', { command: 'git push --force' }, ctx('Bash', {}))).toMatchObject({
       promptType: 'bash', command: 'git push --force', workingDirectory: '/repo',
@@ -113,7 +121,7 @@ describe('applyGuardedModeCheck', () => {
   it('screens without the AI model: the built-in rules flag unsafe calls with no host check at all (#14)', async () => {
     const result = await applyGuardedModeCheck(allow, pushCtx(), undefined);
     expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'git push --force' });
-    expect((result as { description: string }).description).toContain('Guarded mode (hard to undo, reaches other people or services)');
+    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
     expect((result as { remember?: unknown }).remember).toBeUndefined();
     // Safe calls the rules let through run as in Execute.
     expect(await applyGuardedModeCheck(allow, buildCtx(), undefined)).toBe(allow);
@@ -133,7 +141,7 @@ describe('applyGuardedModeCheck', () => {
     const unattended = guardOf(async () => ({ risks: [] }), false, false);
     const result = await applyGuardedModeCheck(allow, pushCtx(), unattended);
     expect(result.type).toBe('block');
-    expect((result as { reason: string }).reason).toContain('Guarded mode blocked this action');
+    expect((result as { reason: string }).reason).toContain('The Guarded permission level blocked this action');
     expect(await applyGuardedModeCheck(allow, buildCtx(), unattended)).toBe(allow);
   });
 
@@ -177,7 +185,7 @@ describe('applyGuardedModeCheck', () => {
     }));
     expect(seen[0]?.command).toBe('make release');
     expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-    expect((result as { description: string }).description).toContain('Guarded mode (hard to undo, reaches other people or services)');
+    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
     expect((result as { remember?: unknown }).remember).toBeUndefined();
   });
 
@@ -232,7 +240,7 @@ describe('applyGuardedModeCheck', () => {
     for (const check of [async () => null, async () => { throw new Error('down'); }, async () => ({ risks: 'external' }) as never]) {
       const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(check));
       expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-      expect((result as { description: string }).description).toBe('Guarded mode (could not be checked) · Execute: make release');
+      expect((result as { description: string }).description).toBe('Guarded (could not be checked) · Execute: make release');
       expect((result as { remember?: unknown }).remember).toBeUndefined();
     }
   });

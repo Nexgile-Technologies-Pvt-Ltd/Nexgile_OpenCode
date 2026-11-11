@@ -8,6 +8,8 @@
  * NOT a workspace slug. The `LoadedSource.workspaceId` is derived via basename().
  */
 
+import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
+import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
 import { randomUUID } from 'crypto';
@@ -19,7 +21,7 @@ import type {
 } from './types.ts';
 import { validateSourceConfig } from '../config/validators.ts';
 import { debug } from '../utils/debug.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // Circular import (credential-manager imports from this file) is safe here:
@@ -138,7 +140,9 @@ export function saveSourceConfig(
     };
   }
 
-  writeFileSync(join(dir, 'config.json'), JSON.stringify(storageConfig, null, 2));
+  // Atomic: the app's own watchers (and mcp.json sync) read this file while it is being saved,
+  // and a half-written file would read as broken JSON.
+  atomicWriteFileSync(join(dir, 'config.json'), JSON.stringify(storageConfig, null, 2));
 
   // Orphan-credential cleanup: when an API source is set to authType:'none',
   // any credential previously stored for this slug (e.g. from authType:'header')
@@ -398,6 +402,13 @@ export function getEnabledSources(workspaceRootPath: string): LoadedSource[] {
  */
 export function isSourceUsable(source: LoadedSource): boolean {
   if (!source.config.enabled) return false;
+
+  // Enable MCP Servers off (MCP-04): no MCP server runs, in either backend.
+  if (source.config.type === 'mcp' && !isMcpServersEnabled()) return false;
+
+  // A server a project folder declares runs only once the user approved that folder's
+  // MCP files as they are now (MCP-03).
+  if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) return false;
 
   // Get auth type from MCP or API config
   const authType = source.config.mcp?.authType || source.config.api?.authType;

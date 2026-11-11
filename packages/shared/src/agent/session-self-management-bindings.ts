@@ -20,7 +20,7 @@
  */
 
 import type { SessionToolContext } from '@nexgile/session-tools-core';
-import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { getDelegatedCompletionCallbacks, getOfficeToolCallbacks, getSessionScopedToolCallbacks, getThreadReportCallbacks } from './session-scoped-tool-callback-registry.ts';
 
 /**
  * Attach session self-management bindings to a SessionToolContext.
@@ -50,6 +50,54 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'setSessionStatus', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.setSessionStatusFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'switchMode', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.switchModeFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'delegation', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.delegation;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'delegatedCompletion', {
+    get() {
+      return getDelegatedCompletionCallbacks(sessionId);
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'runSlashCommand', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.runSlashCommandFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'securityScan', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.securityScanFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'runJourneys', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.runJourneysFn;
     },
     configurable: true,
     enumerable: true,
@@ -114,27 +162,6 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
-  // Messaging gateway bindings
-  Object.defineProperty(context, 'getMessagingBindings', {
-    get() {
-      const fn = getSessionScopedToolCallbacks(sessionId)?.getMessagingBindingsFn;
-      if (!fn) return undefined;
-      return (sid: string) => fn(sid ?? sessionId);
-    },
-    configurable: true,
-    enumerable: true,
-  });
-
-  Object.defineProperty(context, 'unbindMessagingChannel', {
-    get() {
-      const fn = getSessionScopedToolCallbacks(sessionId)?.unbindMessagingChannelFn;
-      if (!fn) return undefined;
-      return (sid: string, platform?: string) => fn(sid ?? sessionId, platform);
-    },
-    configurable: true,
-    enumerable: true,
-  });
-
   Object.defineProperty(context, 'createTask', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.createTaskFn;
@@ -146,6 +173,38 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'appendProjectMemory', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.appendProjectMemoryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'saveToProjectLibrary', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.saveToProjectLibraryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'getMemoryPolicy', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.getMemoryPolicyFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'readMemory', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.readMemoryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'updateFolderInstructions', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.updateFolderInstructionsFn;
     },
     configurable: true,
     enumerable: true,
@@ -175,9 +234,41 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'plugins', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.plugins;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'prWatch', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.prWatch;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'threads', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.threads;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'threadReport', {
+    get() {
+      return getThreadReportCallbacks(sessionId);
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'office', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.office ?? getOfficeToolCallbacks();
     },
     configurable: true,
     enumerable: true,

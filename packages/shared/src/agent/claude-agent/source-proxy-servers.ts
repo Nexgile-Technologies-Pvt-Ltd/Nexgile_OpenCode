@@ -9,6 +9,8 @@ import { z } from 'zod'
 import type { McpClientPool } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { createToolServer, type ToolServer } from '../backend/claude/live-mcp-servers.ts'
+import { RUN_TOOL_SCRIPT, TOOL_SCRIPT_SERVER } from '../tool-script/names.ts'
+import { RUN_TOOL_SCRIPT_INPUT_SCHEMA } from '../tool-script/run-tool-script.ts'
 
 /**
  * Create an in-process MCP server that proxies source tool calls through the McpClientPool.
@@ -117,15 +119,19 @@ export const SOURCE_TOOL_INTENT = z.string().describe('REQUIRED: What you are tr
 
 /**
  * Create one SDK MCP server per connected source, using original tool names.
+ * With `skipMcpSources` (Call MCP tools as code), only API sources get one.
  * The SDK adds its own `mcp__{serverKey}__` prefix, so we use the source slug
  * as the server key and original tool names to get the correct final names
  * (e.g., `mcp__linear__createIssue`).
  */
-export function createSourceProxyServers(pool: McpClientPool): Record<string, ToolServer> {
+export function createSourceProxyServers(pool: McpClientPool, options: { skipMcpSources?: boolean } = {}): Record<string, ToolServer> {
   const servers: Record<string, ToolServer> = {};
 
   for (const slug of pool.getConnectedSlugs()) {
-    const mcpTools = pool.getTools(slug);
+    // Call MCP tools as code (MCP-09): MCP servers' tools are reached through run_tool_script only
+    if (options.skipMcpSources && pool.isMcpSource(slug)) continue;
+    // Tools left out of the prompt on the MCP Servers page are not offered (MCP-05)
+    const mcpTools = pool.getOfferedTools(slug);
     if (mcpTools.length === 0) continue;
 
     const proxyTools = mcpTools.map(mcpTool => {
@@ -160,4 +166,29 @@ export function createSourceProxyServers(pool: McpClientPool): Record<string, To
   }
 
   return servers;
+}
+
+/**
+ * Call MCP tools as code (MCP-09): the in-process server of the one `run_tool_script` tool the
+ * model gets instead of the MCP sources' tools (`mcp__tool_script__run_tool_script`).
+ */
+export function createToolScriptServer(
+  description: string,
+  run: (args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ content: string; isError: boolean }>,
+): ToolServer {
+  const runTool = tool(
+    RUN_TOOL_SCRIPT,
+    description,
+    { code: z.string().describe(RUN_TOOL_SCRIPT_INPUT_SCHEMA.properties.code.description) },
+    async (args: { code: string }, extra: unknown) => {
+      const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
+      const result = await run(args, signal);
+      return {
+        content: [{ type: 'text' as const, text: result.content }],
+        ...(result.isError ? { isError: true } : {}),
+      };
+    },
+  );
+  // Never deferred behind tool search: it is how the model reaches the MCP tools at all
+  return createToolServer({ name: TOOL_SCRIPT_SERVER, version: '1.0.0', tools: [runTool], alwaysLoad: true });
 }

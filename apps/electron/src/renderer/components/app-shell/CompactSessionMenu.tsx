@@ -4,7 +4,7 @@
  * Bottom-sheet replacement for the desktop `SessionMenu` dropdowns (the chat
  * header's ⋯ and the session row's ⋯) when
  * `AppShellContext.isCompactMode === true`. Mirrors the same actions but
- * routes Status / Labels / Share / Connect Messaging submenus through
+ * routes Status / Labels submenus through
  * an internal view stack instead of nested Radix popovers — Radix submenus
  * get clipped by the panel container query on narrow viewports, and the
  * Status submenu in particular falls off the right edge.
@@ -13,7 +13,7 @@
  * `CompactWorkspaceSwitcher`, `CompactPermissionModeSelector`) and also
  * follows the iOS-style drill-in behaviour established by `MobileAppMenu`.
  *
- * Side-effect handlers (share / refresh title / copy path / share submenu /
+ * Side-effect handlers (export / refresh title / copy path /
  * label toggle with optimistic state) come from `useSessionMenuActions`,
  * shared with the desktop `SessionMenu` so a new session action only has to
  * be wired through one place.
@@ -28,19 +28,20 @@ import { useTranslation } from 'react-i18next'
 import {
   Archive,
   ArchiveRestore,
+  Brain,
   AppWindow,
   Check,
   ChevronLeft,
   ChevronRight,
-  CloudUpload,
   Columns2,
   Copy,
+  FileCode,
+  FileDown,
+  FileText,
   Flag,
   FlagOff,
   FolderOpen,
-  Globe,
   Info,
-  Link2Off,
   MailOpen,
   MessageSquare,
   Pencil,
@@ -75,11 +76,9 @@ import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { getFileManagerName } from '@/lib/platform'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
-import { useMessagingConnect, type MessagingPlatform } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 
-type View = 'root' | 'status' | 'labels' | 'share' | 'messaging'
+type View = 'root' | 'status' | 'labels'
 
 export interface CompactSessionMenuProps {
   /** Title shown in the drawer header's root pane. */
@@ -179,14 +178,11 @@ export function CompactSessionMenu({
 
   const isFlagged = item.isFlagged ?? false
   const isArchived = item.isArchived ?? false
-  const sharedUrl = item.sharedUrl
   const currentSessionStatus = getSessionStatus(item)
   const _hasMessages = hasMessagesMeta(item)
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
-  // New shares upload the session to the viewer; off until it is one Nexgile hosts
-  const { sessionSharingEnabled } = useShareCapabilities()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -207,12 +203,6 @@ export function CompactSessionMenu({
     [setOpen],
   )
 
-  const connectMessaging = useMessagingConnect({ sessionId: item.id })
-  const handleConnectMessaging = (platform: MessagingPlatform) => {
-    setOpen(false)
-    void connectMessaging(platform)
-  }
-
   // ---------------------------------------------------------------------------
   // Drawer header — shared between root + sub-panes. Sub-panes show a back
   // chevron; the root pane shows the session title.
@@ -221,8 +211,6 @@ export function CompactSessionMenu({
     switch (view) {
       case 'status':    return t('sessionMenu.status')
       case 'labels':    return t('sessionMenu.labels')
-      case 'share':     return t('sessionMenu.shared')
-      case 'messaging': return t('sessionMenu.connectMessaging')
       default:          return title ?? ''
     }
   })()
@@ -251,7 +239,6 @@ export function CompactSessionMenu({
         <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-6">
           {view === 'root' && (
             <RootPane
-              sharedUrl={sharedUrl}
               sessionStatuses={sessionStatuses}
               currentSessionStatus={currentSessionStatus}
               labelsCount={actions.appliedLabelIds.size}
@@ -262,12 +249,11 @@ export function CompactSessionMenu({
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
-              onShare={sessionSharingEnabled ? closeAfter(actions.share) : undefined}
-              onOpenShareSub={() => setView('share')}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
-              onOpenMessagingSub={() => setView('messaging')}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
+              memoryEnabled={actions.memoryEnabled}
+              onToggleMemory={closeAfter(actions.toggleMemory)}
               onFlag={closeAfter(onFlag)}
               onUnflag={closeAfter(onUnflag)}
               onArchive={closeAfter(onArchive)}
@@ -279,6 +265,9 @@ export function CompactSessionMenu({
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
+              onExportMarkdown={closeAfter(actions.exportMarkdown)}
+              onExportHtml={closeAfter(actions.exportHtml)}
+              onExportPdf={closeAfter(actions.exportPdf)}
               onDelete={closeAfter(onDelete)}
             />
           )}
@@ -301,19 +290,6 @@ export function CompactSessionMenu({
               onToggle={actions.toggleLabel}
             />
           )}
-
-          {view === 'share' && sharedUrl && (
-            <SharePane
-              onOpenInBrowser={closeAfter(actions.openSharedInBrowser)!}
-              onCopyLink={closeAfter(actions.copySharedLink)!}
-              onUpdateShare={sessionSharingEnabled ? closeAfter(actions.updateShare)! : undefined}
-              onRevokeShare={closeAfter(actions.revokeShare)!}
-            />
-          )}
-
-          {view === 'messaging' && (
-            <MessagingPane onConnect={handleConnectMessaging} />
-          )}
         </div>
       </DrawerContent>
     </Drawer>
@@ -325,7 +301,6 @@ export function CompactSessionMenu({
 // ---------------------------------------------------------------------------
 
 interface RootPaneProps {
-  sharedUrl?: string
   sessionStatuses: SessionStatus[]
   currentSessionStatus: SessionStatusId
   labelsCount: number
@@ -336,12 +311,11 @@ interface RootPaneProps {
   hasUnread: boolean
   hasTransferTargets?: boolean
   onShowInfo?: () => void
-  onShare?: () => void
-  onOpenShareSub: () => void
   onSendToWorkspace?: () => void
-  onOpenMessagingSub: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
+  memoryEnabled: boolean
+  onToggleMemory?: () => void
   onFlag?: () => void
   onUnflag?: () => void
   onArchive?: () => void
@@ -353,11 +327,13 @@ interface RootPaneProps {
   onOpenInNewWindow?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
+  onExportMarkdown?: () => void
+  onExportHtml?: () => void
+  onExportPdf?: () => void
   onDelete?: () => void
 }
 
 function RootPane({
-  sharedUrl,
   sessionStatuses,
   currentSessionStatus,
   labelsCount,
@@ -368,12 +344,11 @@ function RootPane({
   hasUnread,
   hasTransferTargets,
   onShowInfo,
-  onShare,
-  onOpenShareSub,
   onSendToWorkspace,
-  onOpenMessagingSub,
   onOpenStatusSub,
   onOpenLabelsSub,
+  memoryEnabled,
+  onToggleMemory,
   onFlag,
   onUnflag,
   onArchive,
@@ -385,6 +360,9 @@ function RootPane({
   onOpenInNewWindow,
   onShowInFinder,
   onCopyPath,
+  onExportMarkdown,
+  onExportHtml,
+  onExportPdf,
   onDelete,
 }: RootPaneProps) {
   const { t } = useTranslation()
@@ -401,28 +379,9 @@ function RootPane({
     <div className="flex flex-col">
       <Row icon={<Info className="h-4 w-4" />} label={t('chat.sessionInfo')} onTap={onShowInfo} />
 
-      {/* Share / Shared */}
-      {!sharedUrl ? (
-        onShare && <Row icon={<CloudUpload className="h-4 w-4" />} label={t('sessionMenu.share')} onTap={onShare} />
-      ) : (
-        <Row
-          icon={<CloudUpload className="h-4 w-4" />}
-          label={t('sessionMenu.shared')}
-          chevron
-          onTap={onOpenShareSub}
-        />
-      )}
-
       {hasTransferTargets && onSendToWorkspace && (
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
       )}
-
-      <Row
-        icon={<MessageSquare className="h-4 w-4" />}
-        label={t('sessionMenu.connectMessaging')}
-        chevron
-        onTap={onOpenMessagingSub}
-      />
 
       <Separator />
 
@@ -442,6 +401,13 @@ function RootPane({
           onTap={onOpenLabelsSub}
         />
       )}
+
+      <Row
+        icon={<Brain className="h-4 w-4" />}
+        label={t('sessionMenu.memory')}
+        trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
+        onTap={onToggleMemory}
+      />
 
       {!isFlagged ? (
         <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />
@@ -476,6 +442,9 @@ function RootPane({
         onTap={onShowInFinder}
       />
       <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyPath')} onTap={onCopyPath} />
+      <Row icon={<FileDown className="h-4 w-4" />} label={t('sessionMenu.exportMarkdown')} onTap={onExportMarkdown} />
+      <Row icon={<FileCode className="h-4 w-4" />} label={t('sessionMenu.exportHtml')} onTap={onExportHtml} />
+      <Row icon={<FileText className="h-4 w-4" />} label={t('sessionMenu.exportPdf')} onTap={onExportPdf} />
 
       <Separator />
 
@@ -549,39 +518,6 @@ function LabelsPane({
           />
         )
       })}
-    </div>
-  )
-}
-
-function SharePane({
-  onOpenInBrowser,
-  onCopyLink,
-  onUpdateShare,
-  onRevokeShare,
-}: {
-  onOpenInBrowser: () => void
-  onCopyLink: () => void
-  onUpdateShare?: () => void
-  onRevokeShare: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-col">
-      <Row icon={<Globe className="h-4 w-4" />} label={t('sessionMenu.openInBrowser')} onTap={onOpenInBrowser} />
-      <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyLink')} onTap={onCopyLink} />
-      {onUpdateShare && <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.updateShare')} onTap={onUpdateShare} />}
-      <Separator />
-      <Row icon={<Link2Off className="h-4 w-4" />} label={t('sessionMenu.stopSharing')} destructive onTap={onRevokeShare} />
-    </div>
-  )
-}
-
-function MessagingPane({ onConnect }: { onConnect: (platform: MessagingPlatform) => void }) {
-  return (
-    <div className="flex flex-col">
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="Telegram" onTap={() => onConnect('telegram')} />
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="WhatsApp" onTap={() => onConnect('whatsapp')} />
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="Lark / Feishu" onTap={() => onConnect('lark')} />
     </div>
   )
 }

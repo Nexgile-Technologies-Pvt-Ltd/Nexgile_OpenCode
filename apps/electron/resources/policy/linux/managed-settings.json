@@ -1,0 +1,13 @@
+{
+  "defaultPermissionMode": "ask",
+  "allowedModels": ["claude-sonnet-*", "claude-haiku-*"],
+  "allowedMcpServers": ["github", "url:https://mcp.example.com/*"],
+  "teamSteering": [
+    {
+      "name": "security",
+      "content": "---\ninclusion: always\n---\nNever commit secrets. Use the company secret store for credentials."
+    }
+  ],
+  "teamSteeringPaths": ["/etc/nexgile/steering"],
+  "updateChannel": "stable"
+}

@@ -26,7 +26,15 @@ describe('spawnedSessionOptions', () => {
       projectId: 'app',
       codingMode: true,
       parentSessionId: 'parent',
+      memoryReadOnly: true,
     })
+  })
+
+  // KR-106: a sub-agent reads its parent's memory (it shares the parent's project) but never writes it.
+  it("makes the child a read-only reader of its parent's memory, and passes a parent's memory-off switch on", () => {
+    expect(spawnedSessionOptions({}, parent)).toMatchObject({ memoryReadOnly: true, projectId: 'app' })
+    expect(spawnedSessionOptions({}, parent).memoryEnabled).toBeUndefined()
+    expect(spawnedSessionOptions({}, { ...parent, memoryEnabled: false }).memoryEnabled).toBe(false)
   })
 
   it('lets the request override what it names', () => {
@@ -44,5 +52,10 @@ describe('spawnedSessionOptions', () => {
     // false (not undefined) so createSession doesn't fall back to the workspace default
     expect(spawnedSessionOptions({}, { ...parent, codingMode: undefined }).codingMode).toBe(false)
     expect(spawnedSessionOptions({}, { ...parent, codingMode: false }).codingMode).toBe(false)
+  })
+
+  it('passes the delegated mode on (MSH-02)', () => {
+    expect(spawnedSessionOptions({ modeSlug: 'tester' }, parent).modeSlug).toBe('tester')
+    expect('modeSlug' in spawnedSessionOptions({}, parent)).toBe(false)
   })
 })

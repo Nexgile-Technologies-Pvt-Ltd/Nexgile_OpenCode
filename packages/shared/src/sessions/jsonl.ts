@@ -169,6 +169,7 @@ export function readSessionJsonl(sessionFile: string): StoredSession | null {
       // Path expansion for portable paths
       workspaceRootPath: expandPath(header.workspaceRootPath),
       workingDirectory: workingDir,
+      additionalDirectories: header.additionalDirectories?.length ? header.additionalDirectories.map(dir => expandPath(dir)) : undefined,
       sdkCwd,
       // Runtime fields
       messages,

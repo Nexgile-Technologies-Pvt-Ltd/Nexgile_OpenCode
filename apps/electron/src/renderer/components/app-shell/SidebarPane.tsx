@@ -9,7 +9,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Settings } from "lucide-react"
+import { MessageSquareHeart, Settings } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import {
@@ -63,6 +63,8 @@ interface SidebarPaneProps {
   workspaceSwitcher: React.ReactNode
   onOpenSettings: () => void
   settingsActive: boolean
+  /** Footer: opens the "Send feedback" dialog */
+  onSendFeedback?: () => void
   getItemProps?: (id: string) => Record<string, unknown>
 }
 
@@ -87,6 +89,7 @@ export function SidebarPane({
   workspaceSwitcher,
   onOpenSettings,
   settingsActive,
+  onSendFeedback,
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
@@ -175,10 +178,28 @@ export function SidebarPane({
           {history}
         </div>
 
-        {/* Footer: workspace (avatar · name ⌄) and Settings */}
+        {/* Footer: workspace (avatar · name ⌄), Send feedback and Settings */}
         <div className="shrink-0 border-t border-border-subtle px-2 py-2">
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">{workspaceSwitcher}</div>
+            {onSendFeedback && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={onSendFeedback}
+                    aria-label={t("feedback.button")}
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg text-secondary",
+                      "transition-[background-color,color] duration-micro ease-out-subtle hover:bg-fill-hover hover:text-foreground hover:duration-instant",
+                    )}
+                  >
+                    <MessageSquareHeart className="size-[18px]" strokeWidth={1.75} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top">{t("feedback.button")}</TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

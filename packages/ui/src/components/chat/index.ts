@@ -19,3 +19,5 @@ export { FileTypeIcon, getFileTypeLabel, type FileTypeIconProps } from './attach
 
 // Accept plan dropdown (for plan cards)
 export { AcceptPlanDropdown } from './AcceptPlanDropdown'
+export { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
+export { uiPreviewFiles, uiPreviewName, UI_PREVIEW_FILE_PATTERN } from './ui-preview-files'

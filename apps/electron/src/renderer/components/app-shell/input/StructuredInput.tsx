@@ -1,7 +1,11 @@
 import type { PermissionRequest as PermissionRequestType, CredentialRequest as CredentialRequestType } from '../../../../shared/types'
 import { PermissionRequest } from './structured/PermissionRequest'
+import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
+import { SkillCommandsRequest } from './structured/SkillCommandsRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
+import { ElicitationRequest } from './structured/ElicitationRequest'
+import type { McpElicitationRequest } from '@nexgile/shared/protocol'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
 
 interface StructuredInputProps {
@@ -17,10 +21,31 @@ interface StructuredInputProps {
  * Routes to the appropriate component based on the input type:
  * - permission: PermissionRequest (bash command approval)
  * - credential: CredentialRequest (secure auth input)
+ * - elicitation: ElicitationRequest (an MCP server asks for input, MCP-07)
  */
 export function StructuredInput({ state, onResponse, unstyled = false }: StructuredInputProps) {
   switch (state.type) {
     case 'permission':
+      // Supervised mode (#35): the agent paused for a review of its file edits.
+      if ((state.data as PermissionRequestType).type === 'supervised_review') {
+        return (
+          <SupervisedReviewRequest
+            request={state.data as PermissionRequestType}
+            onResponse={onResponse}
+            unstyled={unstyled}
+          />
+        )
+      }
+      // A folder's skill or command asks to run its `!` commands (SKL-07)
+      if ((state.data as PermissionRequestType).type === 'skill_commands') {
+        return (
+          <SkillCommandsRequest
+            request={state.data as PermissionRequestType}
+            onResponse={onResponse}
+            unstyled={unstyled}
+          />
+        )
+      }
       return (
         <PermissionRequest
           request={state.data as PermissionRequestType}
@@ -42,6 +67,15 @@ export function StructuredInput({ state, onResponse, unstyled = false }: Structu
           request={state.data as import('./structured/AdminApprovalRequest').AdminApprovalRequestData}
           onApprove={({ rememberForMinutes }) => onResponse({ type: 'admin_approval', approved: true, rememberForMinutes })}
           onCancel={() => onResponse({ type: 'admin_approval', approved: false })}
+          unstyled={unstyled}
+        />
+      )
+    case 'elicitation':
+      return (
+        <ElicitationRequest
+          key={(state.data as McpElicitationRequest).requestId}
+          request={state.data as McpElicitationRequest}
+          onResponse={(answer) => onResponse({ type: 'elicitation', ...answer })}
           unstyled={unstyled}
         />
       )

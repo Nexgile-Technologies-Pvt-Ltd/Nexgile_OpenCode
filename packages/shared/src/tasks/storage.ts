@@ -28,12 +28,25 @@ const NODES_DIR = 'nodes';
 // Run-state types
 // ---------------------------------------------------------------------------
 
-/** Per-node lifecycle state recorded in the run log. Richer than the board's SubtaskRunState. */
-export type NodeRunState = 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'skipped';
+/**
+ * Per-node lifecycle state recorded in the run log. Richer than the board's SubtaskRunState.
+ * `waiting` = an approval gate waiting for a person (see schema.ts).
+ */
+export type NodeRunState = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled' | 'skipped';
 
 /** Append-only run-log event. `t` is an ISO-8601 timestamp. */
 export type RunLogEntry =
-  | { t: string; kind: 'run-started'; taskId: string; runId: string; orchestratorSessionId?: string }
+  | {
+      t: string;
+      kind: 'run-started';
+      taskId: string;
+      runId: string;
+      orchestratorSessionId?: string;
+      /** Resolved param values the run started with (shown and searched in the Workflows view). */
+      params?: Record<string, unknown>;
+      /** Whether the run asks the orchestrator for a verdict when every node finished. */
+      verify?: boolean;
+    }
   | { t: string; kind: 'node-scheduled'; nodeId: string }
   | { t: string; kind: 'node-spawned'; nodeId: string; sessionId: string }
   | { t: string; kind: 'node-finished'; nodeId: string; sessionId: string; state: NodeRunState; reason?: string }
@@ -52,7 +65,22 @@ export type RunLogEntry =
       /** Decision-model classifications only: confidence of the winning option. */
       confidence?: number;
     }
-  | { t: string; kind: 'budget-breach'; metric: 'tokens' | 'parallel' | 'iterations'; value: number; limit: number };
+  | { t: string; kind: 'budget-breach'; metric: 'tokens' | 'parallel' | 'iterations'; value: number; limit: number }
+  // --- control flow (schema.ts header) ---
+  /** A route node picked its branch(es); the other targets were skipped. */
+  | { t: string; kind: 'node-routed'; nodeId: string; chosen: string[] }
+  /** An approval gate is waiting for a person. */
+  | { t: string; kind: 'node-approval-requested'; nodeId: string }
+  /** A person decided an approval gate. */
+  | { t: string; kind: 'node-approval'; nodeId: string; decision: 'approved' | 'rejected'; note?: string }
+  /** A map node dispatched one item. */
+  | { t: string; kind: 'node-item-spawned'; nodeId: string; index: number; item: string; sessionId: string }
+  /** A map item settled. */
+  | { t: string; kind: 'node-item-finished'; nodeId: string; index: number; state: NodeRunState; reason?: string }
+  /** A loop node dispatched one iteration. */
+  | { t: string; kind: 'node-iteration'; nodeId: string; iteration: number; sessionId: string }
+  /** A loop iteration settled: `until` held (satisfied), another iteration follows (continue), or `max` ran out (exhausted). */
+  | { t: string; kind: 'node-iteration-finished'; nodeId: string; iteration: number; result: 'satisfied' | 'continue' | 'exhausted' | 'failed'; reason?: string };
 
 // ---------------------------------------------------------------------------
 // Path helpers
@@ -212,6 +240,16 @@ export function writeNodeOutput(
 ): void {
   ensureDir(join(runDir(workspaceRoot, slug, runId), NODES_DIR));
   atomicWriteFileSync(nodeOutputPath(workspaceRoot, slug, runId, nodeId), JSON.stringify(output, null, 2));
+}
+
+/** Output id of one map item (stored next to the node outputs). */
+export function mapItemOutputId(nodeId: string, index: number): string {
+  return `${nodeId}.item-${index}`;
+}
+
+/** Output id of one loop iteration (stored next to the node outputs). */
+export function loopIterationOutputId(nodeId: string, iteration: number): string {
+  return `${nodeId}.iteration-${iteration}`;
 }
 
 export function readNodeOutput(

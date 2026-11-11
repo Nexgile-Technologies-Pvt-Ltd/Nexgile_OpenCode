@@ -266,3 +266,28 @@ describe('call_llm tool — warning prefix rendering', () => {
     expect((resp.content[0] as { text: string }).text).toBe('(Model returned empty response)');
   });
 });
+
+describe('consumeLlmQueryMessages — streaming and usage (MSH-19)', () => {
+  const streamEvent = (text: string): SDKMessage => ({
+    type: 'stream_event',
+    event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+  } as unknown as SDKMessage);
+
+  it('passes text deltas to onTextDelta and reports usage and cost from the result', async () => {
+    const deltas: string[] = [];
+    const result = await consumeLlmQueryMessages(scriptIterator([
+      streamEvent('Hel'),
+      streamEvent('lo'),
+      assistantMsg('Hello'),
+      { type: 'result', subtype: 'success', usage: { input_tokens: 12, output_tokens: 3 }, total_cost_usd: 0.0021 } as unknown as SDKMessage,
+    ]), undefined, { onTextDelta: d => deltas.push(d) });
+    expect(deltas).toEqual(['Hel', 'lo']);
+    // The full text still comes from the assistant message (deltas are not counted twice)
+    expect(result).toMatchObject({ text: 'Hello', inputTokens: 12, outputTokens: 3, costUsd: 0.0021 });
+  });
+
+  it('ignores stream events without onTextDelta', async () => {
+    const result = await consumeLlmQueryMessages(scriptIterator([streamEvent('x'), assistantMsg('Done')]));
+    expect(result.text).toBe('Done');
+  });
+});

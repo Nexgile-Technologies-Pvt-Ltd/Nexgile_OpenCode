@@ -14,12 +14,16 @@ import {
 import { loadWorkspaceSources, loadAllSources, isSourceUsable, type LoadedSource } from '@nexgile/shared/sources'
 import { ConfigWatcher, type ConfigWatcherCallbacks } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { loadAllSkills } from '@nexgile/shared/skills'
+import { annotateSkillOverrides, loadAllSkills } from '@nexgile/shared/skills'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
+import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
-import { buildServersFromSources } from './source-servers'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { sourcesOnForSession } from './project-tools'
 
 /**
  * Apply external session header metadata to in-memory state and emit UI events.
@@ -102,7 +106,33 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
 
   sessionLog.info(`Setting up ConfigWatcher for workspace: ${workspaceId} (${workspaceRootPath})`)
 
+  // User and workspace mcp.json (#69): their servers are workspace sources; sync now and on change.
+  const syncMcpJson = () => {
+    try {
+      const result = syncMcpJsonSources(workspaceRootPath)
+      for (const error of result.errors) sessionLog.warn(`mcp.json: ${error}`)
+      if (result.changed) {
+        sessionLog.info(`mcp.json sources synced in ${workspaceId}: +${result.created.length} ~${result.updated.length} -${result.removed.length}`)
+        this.broadcastSourcesChanged(workspaceId, loadWorkspaceSources(workspaceRootPath))
+        void this.reloadSourcesForWorkspace(workspaceRootPath)
+      }
+    } catch (error) {
+      sessionLog.error(`mcp.json sync failed in ${workspaceId}:`, error)
+    }
+  }
+
   const callbacks: ConfigWatcherCallbacks = {
+    // hooks.json ConfigChange (MSH-12): every open session of the workspace is asked; one refusal holds the change
+    confirmConfigChange: async (source, file) => {
+      const asks: Promise<boolean>[] = []
+      for (const [, managed] of this.sessions) {
+        if (managed.workspace.rootPath !== workspaceRootPath || !managed.agent?.confirmConfigChange) continue
+        asks.push(managed.agent.confirmConfigChange(source, file).catch(() => true))
+      }
+      const answers = await Promise.all(asks)
+      return answers.every(Boolean)
+    },
+    onMcpConfigChange: () => syncMcpJson(),
     onSourcesListChange: async (sources: LoadedSource[]) => {
       sessionLog.info(`Sources list changed in ${workspaceRootPath} (${sources.length} sources)`)
       this.broadcastSourcesChanged(workspaceId, sources)
@@ -177,6 +207,14 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       sessionLog.info('Default permissions changed')
       this.broadcastDefaultPermissionsChanged()
     },
+    onWorkspacePermissionsChange: () => {
+      sessionLog.info(`Workspace permissions changed in ${workspaceId}`)
+      this.broadcastWorkspacePermissionsChanged(workspaceId)
+    },
+    onPluginsChange: () => {
+      sessionLog.info(`Plugins changed in ${workspaceRootPath}`)
+      this.broadcastPluginsChanged(workspaceId, loadInstalledPlugins(workspaceRootPath))
+    },
     onSkillsListChange: async (skills) => {
       sessionLog.info(`Skills list changed in ${workspaceRootPath} (${skills.length} skills)`)
       this.broadcastSkillsChanged(workspaceId, skills)
@@ -244,6 +282,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
   const watcher = new ConfigWatcher(workspaceRootPath, callbacks)
   watcher.start()
   this.configWatchers.set(workspaceRootPath, watcher)
+  syncMcpJson()
 
   // Initialize AutomationSystem for this workspace (includes scheduler, handlers, and event logging)
   if (!this.automationSystems.has(workspaceRootPath)) {
@@ -323,13 +362,31 @@ export function broadcastLlmConnectionsChanged(this: SessionManager): void {
 export function broadcastSkillsChanged(this: SessionManager, workspaceId: string, skills: import('@nexgile/shared/skills').LoadedSkill[]): void {
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting skills changed (${skills.length} skills)`)
-  this.eventSink(RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, skills)
+  // With each skill's Settings → Skills choice (SKL-05), so the composer leaves Off skills out
+  const rootPath = getWorkspaceByNameOrId(workspaceId)?.rootPath
+  this.eventSink(RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, annotateSkillOverrides(skills, rootPath))
+}
+
+export function broadcastPluginsChanged(this: SessionManager, workspaceId: string, plugins: LoadedPlugin[]): void {
+  if (!this.eventSink) return
+  sessionLog.info(`Broadcasting plugins changed (${plugins.length} plugins)`)
+  this.eventSink(RPC_CHANNELS.plugins.CHANGED, { to: 'workspace', workspaceId }, workspaceId, plugins)
+}
+export function broadcastSteeringChanged(this: SessionManager, workspaceId: string): void {
+  if (!this.eventSink) return
+  sessionLog.info(`Broadcasting steering changed for ${workspaceId}`)
+  this.eventSink(RPC_CHANNELS.steering.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
 }
 
 export function broadcastPagesChanged(this: SessionManager, workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting pages changed (${pages.length} pages)`)
   this.eventSink(RPC_CHANNELS.pages.CHANGED, { to: 'workspace', workspaceId }, workspaceId, pages)
+}
+
+export function broadcastWorkspacePermissionsChanged(this: SessionManager, workspaceId: string): void {
+  if (!this.eventSink) return
+  this.eventSink(RPC_CHANNELS.permissions.WORKSPACE_CHANGED, { to: 'workspace', workspaceId }, workspaceId)
 }
 
 export function broadcastDefaultPermissionsChanged(this: SessionManager): void {
@@ -350,14 +407,14 @@ export async function reloadSessionSources(this: SessionManager, managed: Manage
   sessionLog.info(`Reloading sources for session ${managed.id}`)
 
   // Reload all sources from disk
-  const allSources = loadAllSources(workspaceRootPath)
+  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
   managed.agent.setAllSources(allSources)
 
   // Rebuild MCP and API servers for session's enabled sources
   const enabledSlugs = managed.enabledSourceSlugs || []
-  const enabledSources = allSources.filter(s =>
+  const enabledSources = sourcesForSession(managed, allSources.filter(s =>
     enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-  )
+  ))
   // Pass session path so large API responses can be saved to session folder
   const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
   const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())

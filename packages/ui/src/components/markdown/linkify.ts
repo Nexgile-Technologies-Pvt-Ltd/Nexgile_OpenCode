@@ -12,9 +12,10 @@ import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-classification'
 const linkify = new LinkifyIt()
 
 // File path regex - detects absolute/home/explicit-relative/bare-relative paths with common extensions
-// Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts
+// Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts,
+// and Windows drive paths C:/proj/server.js, C:\proj\server.js (Windows QA run, F12)
 // Extensions derived from file-classification.ts to stay in sync with preview support
-const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*\\.(?:${FILE_EXTENSIONS_PATTERN}))(?=[\\s)\\]}\\.,:;!?>]|$)`
+const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN}))(?=[\\s)\\]}\\.,:;!?>]|$)`
 const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'gi')
 const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'i')
 
@@ -25,12 +26,21 @@ const FILE_PATH_TARGET_REGEX = new RegExp(
   'i'
 )
 
+// Windows absolute paths as anchor targets: `C:\Users\me\spec.md`, `C:/Users/me/spec.md`,
+// `\\server\share\notes.md` (any characters Windows allows in a name, spaces included).
+const WINDOWS_FILE_PATH_TARGET_REGEX = new RegExp(
+  `^(?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\/]+[\\\\/])[^<>"|?*\\n]*\\.(?:${FILE_EXTENSIONS_PATTERN})$`,
+  'i'
+)
+
 interface DetectedLink {
   type: 'url' | 'email' | 'file'
   text: string
   url: string
   start: number
   end: number
+  /** A URL found without a scheme (`example.com`) */
+  fuzzy?: boolean
 }
 
 interface CodeRange {
@@ -130,6 +140,11 @@ export function detectLinks(text: string): DetectedLink[] {
   // Note: _ and ~ are valid URL chars so we only strip *
   const trailingMarkdownRe = /\*+$/
   for (const match of urlMatches) {
+    // A bare file name such as `spec.md` or `notes.sh` is not a web address, even
+    // though .md and .sh are country domains: leave it to the file-path pass below.
+    const isFuzzy = match.schema === ''
+    if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(match.text)) continue
+
     let matchText = match.text
     let matchUrl = match.url
     let matchEnd = match.lastIndex
@@ -147,7 +162,8 @@ export function detectLinks(text: string): DetectedLink[] {
       text: matchText,
       url: matchUrl,
       start: match.index,
-      end: matchEnd
+      end: matchEnd,
+      fuzzy: isFuzzy,
     })
   }
 
@@ -164,10 +180,13 @@ export function detectLinks(text: string): DetectedLink[] {
     const pathOffset = fullMatch.indexOf(path)
     const start = fileMatch.index + pathOffset
 
-    // Check for overlaps with URL matches (URLs take precedence)
+    // Check for overlaps with URL matches (URLs take precedence), except a
+    // schemeless URL inside a Windows path (`C:\proj\README.md` holds `README.md`)
     const pathRange = { start, end: start + path.length }
-    const overlapsUrl = links.some(link => rangesOverlap(pathRange, link))
-    if (overlapsUrl) continue
+    const isDrivePath = /^[A-Za-z]:[\\/]/.test(path)
+    const overlapping = links.filter(link => rangesOverlap(pathRange, link))
+    if (overlapping.some(link => !(isDrivePath && link.fuzzy && link.start >= pathRange.start && link.end <= pathRange.end))) continue
+    for (const link of overlapping) links.splice(links.indexOf(link), 1)
 
     links.push({
       type: 'file',
@@ -280,5 +299,6 @@ export function hasLinks(text: string): boolean {
  * Used by click handlers to route local paths to onFileClick instead of onUrlClick.
  */
 export function isFilePathTarget(target: string): boolean {
-  return FILE_PATH_TARGET_REGEX.test(target.trim())
+  const trimmed = target.trim()
+  return FILE_PATH_TARGET_REGEX.test(trimmed) || WINDOWS_FILE_PATH_TARGET_REGEX.test(trimmed)
 }

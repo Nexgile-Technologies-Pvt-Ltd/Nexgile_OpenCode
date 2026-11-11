@@ -1,11 +1,25 @@
 import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '../../shared/types'
 import type { BrowserScreenshotOptions, DockRect } from '../browser-pane-manager'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { BrowserPageCardAnswer, BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
 import type { HandlerDeps } from './handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CREATE,
   RPC_CHANNELS.browserPane.DESTROY,
+  RPC_CHANNELS.browserPane.CLOSE_SESSION,
+  RPC_CHANNELS.browserPane.TAKEOVER,
+  RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD,
+  RPC_CHANNELS.browserPane.SIGN_IN,
+  RPC_CHANNELS.browserPane.DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.STEPS,
+  RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
+  RPC_CHANNELS.browserPane.RECORD,
+  RPC_CHANNELS.browserPane.PICK_ELEMENT,
+  RPC_CHANNELS.browserPane.CANCEL_PICK,
+  RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -52,6 +66,67 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.DESTROY, (_ctx, id: string) => {
     browserPaneManager.destroyInstance(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CLOSE_SESSION, (_ctx, id: string) => {
+    browserPaneManager.closeBrowserSession(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.TAKEOVER, (_ctx, id: string, action: BrowserTakeoverPanelAction) => {
+    const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed', 'pause', 'step', 'resume']
+    if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
+    browserPaneManager.takeoverPanelAction(id, action)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD, async (_ctx, id: string, answer: BrowserPageCardAnswer) => {
+    const types = ['dialog', 'print', 'file', 'field']
+    if (!answer || typeof answer !== 'object' || !types.includes(answer.type) || typeof answer.id !== 'string') {
+      throw new Error('Unknown page card answer')
+    }
+    return browserPaneManager.answerPageCard(id, answer)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (_ctx, id: string, action: unknown) => {
+    if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget')) throw new Error('Unknown sign-in action')
+    return browserPaneManager.signInAction(id, action)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (_ctx, id: string) => {
+    return browserPaneManager.getDiagnostics(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, (_ctx, id: string) => {
+    browserPaneManager.clearDiagnostics(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.STEPS, (_ctx, id: string) => {
+    return browserPaneManager.getSteps(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, (_ctx, id: string, filePath: string) => {
+    return browserPaneManager.openStepArtifact(id, filePath)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.RECORD, (_ctx, id: string, op: 'start' | 'stop') => {
+    if (op !== 'start' && op !== 'stop') throw new Error(`Unknown recording action: ${String(op)}`)
+    return browserPaneManager.panelRecording(id, op)
+  })
+
+  // Select an element and Annotate (BRW-07)
+  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (_ctx, id: string) => {
+    return browserPaneManager.pickElement(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CANCEL_PICK, (_ctx, id: string) => {
+    return browserPaneManager.cancelPick(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.ELEMENT_AT, (_ctx, id: string, x: number, y: number) => {
+    return browserPaneManager.elementAt(id, Number(x), Number(y))
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, (_ctx, id: string) => {
+    return browserPaneManager.captureForAnnotate(id)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {

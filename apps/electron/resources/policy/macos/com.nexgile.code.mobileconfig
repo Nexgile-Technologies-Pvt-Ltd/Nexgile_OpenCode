@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Sample configuration profile for Nexgile Code managed settings.
+  Edit the values in the com.nexgile.code payload, give both PayloadUUID values
+  fresh UUIDs (uuidgen), and deploy it with your MDM. Remove any key you do not
+  want to manage. macOS writes it to /Library/Managed Preferences/com.nexgile.code.plist.
+-->
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key>
+      <string>com.nexgile.code</string>
+      <key>PayloadIdentifier</key>
+      <string>com.nexgile.code.managed-settings</string>
+      <key>PayloadUUID</key>
+      <string>6F1D2A9E-7C1B-4B8E-9C55-2E4C3A8B1F01</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>PayloadDisplayName</key>
+      <string>Nexgile Code managed settings</string>
+
+      <key>DefaultPermissionMode</key>
+      <string>ask</string>
+
+      <key>AllowedModels</key>
+      <array>
+        <string>claude-sonnet-*</string>
+        <string>claude-haiku-*</string>
+      </array>
+
+      <key>AllowedMcpServers</key>
+      <array>
+        <string>github</string>
+        <string>url:https://mcp.example.com/*</string>
+      </array>
+
+      <key>TeamSteering</key>
+      <dict>
+        <key>security</key>
+        <string>---
+inclusion: always
+---
+Never commit secrets. Use the company secret store for credentials.</string>
+      </dict>
+
+      <key>TeamSteeringPaths</key>
+      <array>
+        <string>/Library/Application Support/Nexgile/steering</string>
+      </array>
+
+      <key>UpdateChannel</key>
+      <string>stable</string>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key>
+  <string>Nexgile Code</string>
+  <key>PayloadIdentifier</key>
+  <string>com.nexgile.code.profile</string>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>0B7E5F3C-1D2A-4E6F-8A9B-3C4D5E6F7A02</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+  <key>PayloadScope</key>
+  <string>System</string>
+</dict>
+</plist>

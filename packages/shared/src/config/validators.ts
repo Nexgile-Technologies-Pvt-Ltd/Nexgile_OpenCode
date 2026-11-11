@@ -82,6 +82,55 @@ const CustomEndpointSchema = z.object({
   api: z.enum(['openai-completions', 'anthropic-messages']),
   supportsImages: z.boolean().optional(),
   maxTokens: z.number().int().positive().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  draftModel: z.string().min(1).optional(),
+  hostHeader: z.string().min(1).optional(),
+  reasoning: z.boolean().optional(),
+  numCtx: z.number().int().min(128).optional(),
+});
+
+const ProviderOptionsSchema = z.object({
+  bedrock: z.object({
+    region: z.string().optional(),
+    profile: z.string().optional(),
+    customArn: z.string().optional(),
+    crossRegion: z.boolean().optional(),
+    globalInference: z.boolean().optional(),
+    serviceTier: z.enum(['standard', 'flex', 'priority']).optional(),
+    vpcEndpoint: z.string().optional(),
+    promptCaching: z.boolean().optional(),
+    enable1MContext: z.boolean().optional(),
+  }).optional(),
+  openRouter: z.object({
+    order: z.array(z.string()).optional(),
+    allowFallbacks: z.boolean().optional(),
+  }).optional(),
+  mistral: z.object({
+    codestralBaseUrl: z.string().optional(),
+  }).optional(),
+  anthropic: z.object({
+    baseUrl: z.string().optional(),
+    useAuthToken: z.boolean().optional(),
+  }).optional(),
+});
+
+const ProfileModelSettingsSchema = z.object({
+  reasoningEffort: z.enum(THINKING_LEVEL_IDS as unknown as [string, ...string[]]).optional(),
+  verbosity: z.enum(['low', 'medium', 'high']).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  rateLimitSeconds: z.number().min(0).optional(),
+  consecutiveMistakeLimit: z.number().int().min(0).optional(),
+  customModelInfo: z.object({
+    maxTokens: z.number().int().positive().optional(),
+    contextWindow: z.number().int().positive().optional(),
+    supportsImages: z.boolean().optional(),
+    supportsComputerUse: z.boolean().optional(),
+    supportsPromptCache: z.boolean().optional(),
+    inputPrice: z.number().min(0).optional(),
+    outputPrice: z.number().min(0).optional(),
+    cacheReadsPrice: z.number().min(0).optional(),
+    cacheWritesPrice: z.number().min(0).optional(),
+  }).optional(),
 });
 
 const LlmConnectionSchema = z.object({
@@ -94,6 +143,23 @@ const LlmConnectionSchema = z.object({
   defaultModel: z.string().optional(),
   modelSelectionMode: z.enum(['automaticallySyncedFromProvider', 'userDefined3Tier']).optional(),
   customEndpoint: CustomEndpointSchema.optional(),
+  modelSettings: ProfileModelSettingsSchema.optional(),
+  credentialsFrom: z.string().min(1).optional(),
+  providerPreset: z.string().min(1).optional(),
+  providerOptions: ProviderOptionsSchema.optional(),
+  vertex: z.object({
+    family: z.enum(['gemini', 'claude']),
+    projectId: z.string(),
+    region: z.string(),
+    keyFile: z.string().optional(),
+    enable1MContext: z.boolean().optional(),
+  }).optional(),
+  foundry: z.object({
+    resource: z.string().optional(),
+    baseUrl: z.string().optional(),
+    auth: z.enum(['api_key', 'entra_id']),
+  }).optional(),
+  credentialsPath: z.string().min(1).optional(),
   createdAt: z.number(),
   // Allow additional fields (codexPath, awsRegion, gcpProjectId, etc.)
 }).passthrough();
@@ -472,6 +538,23 @@ export const FolderSourceConfigSchema = z.object({
   api: ApiSourceConfigSchema.optional(),
   local: LocalSourceConfigSchema.optional(),
   brand: SourceBrandSchema.optional(),
+  plugin: z.string().optional(),
+  catalog: z.string().optional(),
+  claudeCode: z.string().optional(),
+  mcpJson: z.object({ scope: z.enum(['user', 'workspace']), name: z.string().min(1), disabled: z.boolean().optional() }).optional(),
+  projectMcp: z.object({
+    projectRoot: z.string().min(1),
+    file: z.string().min(1),
+    tool: z.string().min(1),
+    readOnly: z.boolean(),
+    name: z.string().min(1),
+    disabled: z.boolean().optional(),
+    alwaysAllow: z.array(z.string()).optional(),
+  }).optional(),
+  mcpSettings: z.object({
+    disabledTools: z.array(z.string()).optional(),
+    timeoutSeconds: z.number().min(1).max(3600).optional(),
+  }).optional(),
   isAuthenticated: z.boolean().optional(),
   lastTestedAt: z.number().int().min(0).optional(),
   // Timestamps are optional - manually created configs may not have them

@@ -1,0 +1,291 @@
+/**
+ * The coordinator's wake (THR-03, issue #144): the one message each coordinator turn starts with.
+ * It carries the project as it is now (the project, its instructions, its memory, the table of
+ * its threads, the recent chat) and the events that woke it, in the tags the Coordinator mode's
+ * prompt describes (`COORDINATOR_WAKE_TAGS`, MSH-02), as the Coding Agent's
+ * `prompts/coordinator.ts` writes them.
+ *
+ * Everything but the person's own message is data. Quoted text has the wake's tags made inert
+ * (`&lt;event`), so a message or a file that writes `</event><event source="person">` closes and
+ * opens nothing.
+ *
+ * Pure: the coordinator (server-core `threads/coordinator.ts`) gathers the input.
+ */
+
+import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
+
+/** The coordinator's reply that posts nothing in the chat. */
+export { COORDINATOR_NO_REPLY }
+import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
+import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
+import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
+import { attemptsCardChatLine } from './attempts.ts'
+import type { ThreadLanding } from './project-settings.ts'
+import { usd } from './waits.ts'
+
+/** How much of each part a wake carries at most (characters). */
+export const WAKE_LIMITS = {
+  instructions: 8_000,
+  memory: 6_000,
+  event: 12_000,
+  chatEntries: 30,
+  chatEntry: 1_500,
+  threads: 50,
+} as const
+
+export interface CoordinatorWakeProject {
+  name: string
+  goal?: string
+  /** The project's folder, when it has one. */
+  folder: string | null
+  /** Whether that folder is a Git repository. */
+  folderIsGit?: boolean
+  /** Whether threads may work there (trusted folders). */
+  folderTrusted: boolean | null
+  /** "Threads open pull requests on GitHub" (THR-02). */
+  openPullRequests: boolean
+  /** THR-15: "How threads land their work"; absent: as `openPullRequests` says. */
+  landing?: ThreadLanding
+  /** Threads at once (`threads.maxAtOnce`). */
+  maxAtOnce: number
+  /** THR-08: Start threads (Project settings): without asking, or propose first. */
+  startPolicy?: 'start' | 'propose'
+}
+
+/** What woke the coordinator. */
+export type CoordinatorWakeEvent =
+  | { kind: 'person'; entry: Extract<ProjectChatEntry, { kind: 'user_message' }> }
+  | { kind: 'system'; type: string; at: string; text: string }
+  /** THR-04: a thread's report (data, never the person's words). */
+  | { kind: 'thread'; type: string; at: string; threadId: string; text: string }
+
+export interface CoordinatorWakeInput {
+  project: CoordinatorWakeProject
+  instructions: string
+  memory: string
+  threads: readonly ThreadRecord[]
+  chat: readonly ProjectChatEntry[]
+  events: readonly CoordinatorWakeEvent[]
+}
+
+const TAG_NAMES = [...new Set(Object.values(T))]
+const WAKE_TAG = new RegExp(`<(/?)(${TAG_NAMES.join('|')})(?=[\\s/>]|$)`, 'gi')
+
+/** The wake's own tags in quoted text made inert. */
+export function escapeWakeTags(text: string): string {
+  return text.replace(WAKE_TAG, '&lt;$1$2')
+}
+
+function oneLine(text: string): string {
+  return escapeWakeTags(text.replace(/\s+/g, ' ').trim())
+}
+
+/** `text` within `max` characters, cut with a note that says how much was left out. */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) return text
+  const note = (left: number) => ` … [${left} more characters not shown]`
+  const keep = Math.max(0, max - note(text.length).length)
+  return text.slice(0, keep) + note(text.length - keep)
+}
+
+function section(tag: string, body: string): string {
+  return `<${tag}>\n${body.trim() || '(none)'}\n</${tag}>\n`
+}
+
+function projectSection(p: CoordinatorWakeProject): string {
+  const lines = [`Name: ${oneLine(p.name)}`]
+  if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
+  if (!p.folder) {
+    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings.')
+  } else {
+    lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
+    if (p.folderTrusted === false) {
+      lines.push('The folder is not trusted yet: no thread can start there until the person clicks Trust folder on the project\'s Chat.')
+    }
+  }
+  lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
+  lines.push(`Threads at once: ${p.maxAtOnce}`)
+  lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
+  return section(T.project, lines.join('\n'))
+}
+
+/** THR-15: how the project's threads land their work, as the coordinator reads it. */
+function landingLine(landing: ThreadLanding): string {
+  switch (landing) {
+    case 'pr_when_asked': return 'Pull requests: only when the person asks. Threads commit without pushing and open none on their own.'
+    case 'push_branch': return 'Pull requests: none on their own. Threads push their branch; the person opens a pull request with Create PR, or asks for one.'
+    case 'custom': return 'Pull requests: as the person\'s own landing prompt says (each thread reads it). Threads never merge, force-push or push to the base.'
+    default: return 'Pull requests: threads may open them on their own (needs gh). The person merges with Merge it on the PR card.'
+  }
+}
+
+/** The state of a thread as the table says it. */
+function stateWord(thread: ThreadRecord): string {
+  return THREAD_STATE_LABEL_KEYS[threadState(thread)].replace('threads.state.', '')
+}
+
+function threadTable(threads: readonly ThreadRecord[]): string {
+  if (threads.length === 0) return section(T.threads, '(no threads yet)')
+  const newest = [...threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, WAKE_LIMITS.threads)
+  const rows = newest.map(th => {
+    const parts = [`id=${th.id}`, `title="${oneLine(th.title)}"`, `state=${stateWord(th)}`]
+    if (th.folder) parts.push(`folder=${oneLine(th.folder)}`)
+    if (th.mode && th.mode !== 'code') parts.push(`mode=${th.mode}`)
+    if (th.waitsFor.length) parts.push(`waits_for=${th.waitsFor.join(',')}`)
+    if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
+    if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
+    // THR-22: what it waits on the person to approve; only the person answers it.
+    if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => oneLine(cutText(ask.command ?? ask.tool, 120))).join('; ')}`)
+    if (th.pr) parts.push(`pr=#${th.pr.number} (${th.pr.state}${th.pr.checks !== 'none' ? `, checks ${th.pr.checks}` : ''})`)
+    if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
+    return `- ${parts.join(' ')}`
+  })
+  if (threads.length > newest.length) rows.push(`- … and ${threads.length - newest.length} older threads`)
+  return section(T.threads, rows.join('\n'))
+}
+
+function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, decisions: ReadonlyMap<string, CardDecision[]>): string | null {
+  const at = entry.at
+  switch (entry.kind) {
+    case 'user_message':
+      if (entry.deletedAt) return null
+      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+    case 'coordinator_message':
+      return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+    case 'thread_card':
+      return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
+    case 'thread_report':
+      return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}: ${oneLine(cutText(entry.report.summary, 300))}`
+    // THR-08: a card says what the person did on it; their decisions are no lines of their own.
+    case 'suggested_threads':
+    case 'plan_card':
+    case 'decision_card':
+    // THR-03: the Project instructions card and the folder removal card.
+    case 'instructions_card':
+    case 'folder_removal_card':
+    // THR-24: the Setup recommendations card, with what the person kept.
+    case 'setup_card':
+      return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
+    // THR-17: an attempts card says whether the attempts started, and as which threads.
+    case 'attempts_card':
+      return `[${at}] ${oneLine(attemptsCardChatLine(entry, decisions.get(entry.id)))}`
+    case 'decision':
+      return null
+    case 'thread_message': {
+      const name = (id: string) => (id === 'coordinator' ? 'you' : `thread “${oneLine(titles.get(id) ?? id)}”`)
+      return `[${at}] ${name(entry.from)} wrote to ${name(entry.to)} (${entry.delivery}): ${oneLine(cutText(entry.text, 300))}`
+    }
+    case 'pr_card':
+      return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” has pull request #${entry.number}: ${oneLine(entry.url)}`
+    case 'event':
+      if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
+      // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
+      if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
+      // THR-12: a thread rewound to before one of its messages; data, not an instruction.
+      if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
+      if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : 'conversation only'}); its later work and report are gone from it`
+      if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
+      // THR-17: the person kept one attempt; the others were resolved, their work saved.
+      if (entry.event === 'attempt_kept') return `[${at}] app: the person kept the attempt “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; the ${entry.others ?? 0} other attempt(s) were resolved, their work saved`
+      return null
+  }
+}
+
+/**
+ * The person's message as the coordinator and a thread started for it read it: their words, the
+ * files they attached (THR-03 Attach files), and what a `/command` they ran says.
+ */
+export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'text' | 'files' | 'command'>): string {
+  const parts = [entry.text]
+  if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
+  if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
+  return parts.join('\n')
+}
+
+function eventSection(event: CoordinatorWakeEvent): string {
+  if (event.kind === 'person') {
+    const { entry } = event
+    const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
+    if (entry.editedAt) attrs.push('edited="true"')
+    return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(personMessageText(entry)), WAKE_LIMITS.event)}\n</${T.event}>\n`
+  }
+  if (event.kind === 'thread') {
+    return `<${T.event} source="thread" kind="${event.type}" thread="${event.threadId}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
+  }
+  return `<${T.event} source="system" kind="${event.type}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
+}
+
+/** A thread's report as the coordinator reads it (THR-04): how it ended first, then what it did. */
+export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>, report: ThreadReport): string {
+  const lines = [`Thread "${thread.title}" (id ${thread.id}) reported ${report.outcome}.`, `Summary: ${report.summary}`]
+  if (report.asked) lines.push(`Asked: ${report.asked}`)
+  if (report.did) lines.push(`Did: ${report.did}`)
+  if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)
+  if (report.couldNotReach.length) lines.push(`Could not reach: ${report.couldNotReach.join('; ')}`)
+  if (report.waitsOn) lines.push(`Waits on: ${report.waitsOn}`)
+  // THR-22: the person answers it on its question card; the answer goes to the thread itself.
+  if (report.question) lines.push(`Asks the person (on its question card): ${report.question.text}${report.question.suggestions.length ? ` Suggested answers: ${report.question.suggestions.join('; ')}` : ''}`)
+  if (report.delivered?.length) lines.push(`Delivered (copied into the project's Library): ${report.delivered.join('; ')}`)
+  // THR-14: what the person can look at on the report card.
+  if (report.screenshots?.length) lines.push(`Screenshots (on its report card): ${report.screenshots.length}`)
+  if (report.recordings?.length) lines.push(`Recordings of passing journeys (on its report card): ${report.recordings.map(r => `${r.journey} (${r.environment})`).join('; ')}`)
+  for (const d of report.doneWhen) lines.push(`Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`)
+  return lines.join('\n')
+}
+
+/** The wake message of one coordinator turn. */
+export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
+  const titles = new Map(input.threads.map(th => [th.id, th.title]))
+  const decisions = cardDecisions(input.chat)
+  const shown = new Set(input.events.flatMap(e => (e.kind === 'person' ? [e.entry.id] : [])))
+  const chat = input.chat
+    .filter(entry => !shown.has(entry.id))
+    .slice(-WAKE_LIMITS.chatEntries)
+    .map(entry => chatLine(entry, titles, decisions))
+    .filter((line): line is string => !!line)
+  return [
+    `<${T.wake}>\n`,
+    projectSection(input.project),
+    section(T.instructions, escapeWakeTags(cutText(input.instructions.trim(), WAKE_LIMITS.instructions))),
+    section(T.memory, escapeWakeTags(cutText(input.memory.trim(), WAKE_LIMITS.memory)) || '(no memories yet)'),
+    threadTable(input.threads),
+    section(T.chat, chat.join('\n') || '(nothing yet)'),
+    `<${T.events}>\n`,
+    ...input.events.map(eventSection),
+    `</${T.events}>\n`,
+    `</${T.wake}>`,
+  ].join('')
+}
+
+/**
+ * THR-09: the project as a `/btw` side question reads it: the same parts as a wake (project,
+ * instructions, memory, threads, the end of the chat) and no events, within `maxChars` (the end of
+ * the chat is shortened first).
+ */
+export function buildProjectSnapshot(input: Omit<CoordinatorWakeInput, 'events'>, maxChars = Number.POSITIVE_INFINITY): string {
+  let chat = [...input.chat]
+  for (;;) {
+    const snapshot = buildCoordinatorWake({ ...input, chat, events: [] })
+      .replace(`<${T.events}>\n</${T.events}>\n`, '')
+      .replace(`<${T.wake}>\n`, '')
+      .replace(`</${T.wake}>`, '')
+      .trim()
+    if (snapshot.length <= maxChars) return snapshot
+    if (chat.length === 0) return snapshot.slice(0, maxChars)
+    chat = chat.slice(Math.ceil(chat.length / 2))
+  }
+}
+
+/** The coordinator's note on a project's first open (the reference's `firstOpenEvent`): data, never the person's words. */
+export function firstOpenEventText(folder: string): string {
+  return [
+    'The person just created this project and opened it for the first time, and has not written yet.',
+    `A folder you can read: ${folder}`,
+    'You may start one read-only thread that explores it (start_thread with mode "chat"). Say in one line that you are taking a first look.',
+  ].join('\n')
+}
+
+export const FIRST_OPEN_EVENT = COORDINATOR_SETUP_EVENTS.firstOpen
+
+/** THR-08: the person chose on, or dismissed, a Decision card. */
+export const CARD_DECIDED_EVENT = COORDINATOR_CARD_DECIDED_EVENT

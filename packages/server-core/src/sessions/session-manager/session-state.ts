@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection } from '@nexgile/shared/config'
+import { getLlmConnection, assertAllowedInEdition } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -21,10 +21,20 @@ import { loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shar
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { normalizeAgentId } from '@nexgile/shared/agents'
+import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
+import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
-import { buildServersFromSources } from './source-servers'
+import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
+import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-router'
+import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
+import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -139,6 +149,16 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
   }
 
   managed.llmConnection = connectionSlug
+  // Picking a profile binds it to the session's mode (MSH-04)
+  rememberModeProfile.call(this, managed, connectionSlug)
+  // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
+  // which the session's thinking picker can still change afterwards.
+  const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
+  const profileThinkingLevel = getProfileReasoningEffort(connection)
+  if (profileThinkingLevel) {
+    managed.thinkingLevel = profileThinkingLevel
+    managed.agent?.setThinkingLevel(profileThinkingLevel)
+  }
   // Persist in-memory state directly to avoid race with pending queue writes
   this.persistSession(managed)
   await this.flushSession(managed.id)
@@ -150,6 +170,7 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
     sessionId,
     connectionSlug,
     supportsBranching: resolveSupportsBranching(managed),
+    ...(profileThinkingLevel ? { thinkingLevel: profileThinkingLevel } : {}),
   }, managed.workspace.id)
 }
 
@@ -170,6 +191,8 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
 
   const workspaceRootPath = managed.workspace.rootPath
   sessionLog.info(`Setting sources for session ${sessionId}:`, sourceSlugs)
+  // Project tools (PRJ-08): a source switched off for the session's project stays off
+  sourceSlugs = sourceSlugsOnForSession(managed, sourceSlugs)
 
   // Clean up credential cache for sources being disabled (security)
   // This removes decrypted tokens from disk when sources are no longer active
@@ -189,7 +212,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
 
   // If agent exists, build and apply servers immediately
   if (managed.agent) {
-    const sources = getSourcesBySlugs(workspaceRootPath, sourceSlugs)
+    const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
     const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
@@ -198,7 +221,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
     }
 
     // Set all sources for context (agent sees full list with descriptions, including built-ins)
-    const allSources = loadAllSources(workspaceRootPath)
+    const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
     managed.agent.setAllSources(allSources)
 
     // Set active source servers (tools are only available from these)
@@ -253,6 +276,8 @@ export function updateWorkingDirectory(this: SessionManager, sessionId: string, 
     }
 
     managed.workingDirectory = path
+    // Project MCP files (MCP-03): the new folder's servers; approved ones join while the session is new.
+    this.watchSessionProjectMcp(managed, { enableApproved: managed.messages.length === 0 })
 
     // Invalidate filesystem caches that depend on working directory
     invalidateContextFileCache(path)
@@ -280,10 +305,56 @@ export function updateWorkingDirectory(this: SessionManager, sessionId: string, 
       }
     }
 
+    // An extra folder the new working directory contains is no longer an extra folder (E2-10)
+    const extras = managed.additionalDirectories ?? []
+    const keptExtras = normalizeAdditionalDirectories(path, extras)
+    const extrasChanged = keptExtras.length !== extras.length
+    if (extrasChanged) {
+      managed.additionalDirectories = keptExtras.length > 0 ? keptExtras : undefined
+      managed.agent?.updateAdditionalDirectories(keptExtras)
+    }
+
     this.persistSession(managed)
     // Notify renderer of the working directory change
     this.sendEvent({ type: 'working_directory_changed', sessionId, workingDirectory: path }, managed.workspace.id)
+    if (extrasChanged) {
+      this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { additionalDirectories: keptExtras } }, managed.workspace.id)
+    }
   }
+}
+
+/**
+ * Set a session's extra folders (multi-root, E2-10): the folders it works in besides its working
+ * directory. Replaces the list. A folder that does not exist is refused (the whole change is, so
+ * the user sees why); repeats and folders inside another session folder are left out. The agent
+ * reads the list on every tool call, so it can use the folders from its next step; the Claude
+ * backend restarts its long-lived query before its next turn so the SDK and its sandbox see them.
+ * Returns the folders kept.
+ */
+export function setSessionAdditionalDirectories(this: SessionManager, sessionId: string, dirs: string[]): string[] {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error(`Session not found: ${sessionId}`)
+  if (!Array.isArray(dirs) || dirs.some(d => typeof d !== 'string')) {
+    throw new Error('Expected a list of folder paths')
+  }
+  for (const dir of dirs) {
+    const validation = isValidWorkingDirectory(dir)
+    if (!validation.valid) {
+      this.sendEvent({ type: 'working_directory_error', sessionId, error: validation.reason! }, managed.workspace.id)
+      throw new Error(validation.reason)
+    }
+  }
+  const next = normalizeAdditionalDirectories(managed.workingDirectory, dirs)
+  const previous = managed.additionalDirectories ?? []
+  if (next.length === previous.length && next.every((d, i) => d === previous[i])) return next
+  managed.additionalDirectories = next.length > 0 ? next : undefined
+  managed.agent?.updateAdditionalDirectories(next)
+  for (const dir of next) invalidateContextFileCache(dir)
+
+  sessionLog.info(`Session ${sessionId}: ${next.length} extra folder(s)`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { additionalDirectories: next } }, managed.workspace.id)
+  return next
 }
 
 /**
@@ -293,12 +364,23 @@ export function updateWorkingDirectory(this: SessionManager, sessionId: string, 
  */
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
+  // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
+  const managedSettings = getManagedSettings()
+  if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
+    throw new Error(modelNotAllowedMessage(managedSettings, model)!)
+  }
+  // PRV-07: nor a model the build's edition leaves out
+  if (model && !isAutoModel(model)) assertAllowedInEdition(null, model)
   const managed = this.sessions.get(sessionId)
   if (managed) {
     managed.model = model ?? undefined
     // Also update connection if provided and not already locked
     if (connection && !managed.connectionLocked) {
       managed.llmConnection = connection
+    }
+    // Picking a model of the session's profile binds that profile to the session's mode (MSH-04)
+    if (connection && managed.llmConnection === connection) {
+      rememberModeProfile.call(this, managed, connection)
     }
     // Persist to disk (include connection if it was updated)
     const updates: { model?: string; llmConnection?: string } = { model: model ?? undefined }
@@ -311,7 +393,8 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       // Fallback chain: session model > workspace default > connection default
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
-      const effectiveModel = model ?? wsConfig?.defaults?.model ?? sessionConn?.defaultModel!
+      // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
+      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {
@@ -341,24 +424,6 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
     await new Promise(resolve => setTimeout(resolve, 100))
   }
 
-  // Revoke share if session was shared (prevent orphaned viewer copies)
-  if (managed.sharedId) {
-    try {
-      const { VIEWER_URL } = await import('@nexgile/shared/branding')
-      const response = await fetch(
-        `${VIEWER_URL}/s/api/${managed.sharedId}`,
-        { method: 'DELETE', signal: AbortSignal.timeout(5000) }
-      )
-      if (!response.ok) {
-        sessionLog.warn(`Failed to revoke share for ${sessionId}: HTTP ${response.status}`)
-      } else {
-        sessionLog.info(`Revoked share for deleted session ${sessionId}`)
-      }
-    } catch (error) {
-      sessionLog.warn(`Failed to revoke share for ${sessionId}:`, error)
-    }
-  }
-
   // Clean up delta flush timers to prevent orphaned timers
   const timer = this.deltaFlushTimers.get(sessionId)
   if (timer) {
@@ -368,12 +433,14 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.pendingDeltas.delete(sessionId)
   this.clearAdminRememberApprovalsForSession(sessionId)
   this.clearPendingPermissionRequestsForSession(sessionId)
+  this.disposeComputerUse(sessionId)
 
   // Cancel any pending persistence write (session is being deleted, no need to save)
   sessionPersistenceQueue.cancel(sessionId)
 
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
+  clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session
   const sessionBpm = this.getBrowserPaneManagerForSession(sessionId)
@@ -488,4 +555,136 @@ export function setSessionCodingMode(this: SessionManager, sessionId: string, en
   sessionLog.info(`Session ${sessionId}: coding mode ${enabled ? 'on' : 'off'}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'coding_mode_changed', sessionId, codingMode: enabled }, managed.workspace.id)
+}
+
+/**
+ * Turn memory on or off for one session (CW-44). Unlike coding mode this works mid-session:
+ * the agent reads the session's memory policy live, so from the next turn the memory tools
+ * are offered or withheld and a per-turn notice tells the model what changed (the system
+ * prompt itself stays pinned). Stored only when off.
+ */
+/**
+ * Turn Supervised mode on or off for one session (#35). Takes effect at the agent's next step,
+ * also in a run that is already going. Stored only when on.
+ */
+export function setSessionSupervised(this: SessionManager, sessionId: string, enabled: boolean): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || (managed.supervised === true) === enabled) return
+  managed.supervised = enabled ? true : undefined
+  managed.agent?.setSupervised(enabled)
+
+  sessionLog.info(`Session ${sessionId}: supervised mode ${enabled ? 'on' : 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { supervised: enabled } }, managed.workspace.id)
+}
+
+export function setSessionMemoryEnabled(this: SessionManager, sessionId: string, enabled: boolean): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || (managed.memoryEnabled !== false) === enabled) return
+  managed.memoryEnabled = enabled ? undefined : false
+
+  sessionLog.info(`Session ${sessionId}: memory ${enabled ? 'on' : 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { memoryEnabled: enabled } }, managed.workspace.id)
+}
+
+/**
+ * Switch the session's mode (MSH-01). Tool calls are checked against it at once; the tools the
+ * model is offered and the role prompt follow from the next request. Once the conversation
+ * started the system prompt is pinned, so the next turn carries a one-time notice with the
+ * new mode's role and instructions (see send-message.ts, `pendingModeSwitch`). Independent of
+ * the permission level. Hidden modes can be set by code (delegation, Threads), not by the picker.
+ */
+export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return Promise.resolve(undefined)
+  const next = normalizeSessionModeSlug(modeSlug)
+  // Custom modes of the session's folder and Global (MSH-05) count too
+  const mode = getModeBySlug(next, loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }))
+  if (!mode) throw new Error(`Unknown mode: ${modeSlug}`)
+  // Hidden modes (Explore, Coordinator, Greenfield) are only started by the app (MSH-02)
+  if (mode.hidden && !options?.allowHidden) throw new Error(`The ${mode.name} mode cannot be switched to`)
+  if (managed.modeSlug === next) return Promise.resolve(undefined)
+
+  const previous = managed.modeSlug
+  managed.modeSlug = next
+  managed.agent?.setModeSlug(next)
+  if (hasConversationStarted(managed)) managed.pendingModeSwitch = true
+
+  sessionLog.info(`Session ${sessionId}: mode set to ${next}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'mode_changed', sessionId, modeSlug: next }, managed.workspace.id)
+
+  // Profile per mode (MSH-04): the mode's last profile follows, unless the workspace locks it
+  return applyModeProfile.call(this, managed, next, previous).catch((error) => {
+    sessionLog.warn(`Session ${sessionId}: could not apply the ${next} mode's profile:`, error)
+    return undefined
+  })
+}
+
+/**
+ * The agent's `switch_mode` (MSH-02): refuses hidden and unknown modes, switches, and has
+ * the task continue in the new mode once the current turn completes.
+ */
+export function switchSessionModeFromAgent(
+  this: SessionManager,
+  sessionId: string,
+  modeSlug: string,
+): { ok: true; slug: string; name: string; unchanged?: boolean } | { ok: false; error: string } {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return { ok: false, error: 'Session not found.' }
+  const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+  const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
+  const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
+  if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
+  // The Explore helper is delegated to with new_task, never switched to (MSH-07)
+  if (isBuiltInExploreHelper(mode.slug, customModes)) return { ok: false, error: exploreHelperSwitchRefusal() }
+  if (mode.hidden) {
+    return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
+  }
+  if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
+  void setSessionMode.call(this, sessionId, mode.slug)
+  if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
+  return { ok: true, slug: mode.slug, name: mode.name }
+}
+
+/**
+ * Switch the agent the session runs as (agents/builtin.ts; null or 'default' = the default agent).
+ * Applies from the next turn: the agent's system-prompt section is built from `agentId`. Once the
+ * conversation started the system prompt is pinned (Claude records it once per SDK session), so
+ * the next turn also carries a one-time notice with the new agent's instructions
+ * (see send-message.ts, `pendingAgentSwitch`).
+ */
+export function setSessionAgent(this: SessionManager, sessionId: string, agentId: string | null): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return
+  // Any id is stored: ids other than the built-in ones name custom agents (resolved elsewhere);
+  // an id nothing knows adds no prompt section, so it behaves like the default agent.
+  const next = normalizeAgentId(agentId)
+  if (managed.agentId === next) return
+
+  managed.agentId = next
+  managed.agent?.setAgentId(next)
+  if (hasConversationStarted(managed)) managed.pendingAgentSwitch = true
+
+  sessionLog.info(`Session ${sessionId}: agent set to ${next ?? 'default'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'agent_changed', sessionId, agentId: next ?? null }, managed.workspace.id)
+
+  // A custom agent (E9-7) brings its permission mode, model and sources
+  const customAgent = resolveSessionCustomAgent(managed.workspace.rootPath, managed.workingDirectory, next)
+  if (customAgent) {
+    if (customAgent.permissions?.mode && customAgent.permissions.mode !== managed.permissionMode) {
+      this.setSessionPermissionMode(sessionId, customAgent.permissions.mode)
+    }
+    if (customAgent.model && customAgent.model !== managed.model) {
+      void this.updateSessionModel(sessionId, managed.workspace.id, customAgent.model).catch(error =>
+        sessionLog.warn(`Session ${sessionId}: could not switch to the agent's model ${customAgent.model}:`, error))
+    }
+    const sources = withAgentSources(managed.enabledSourceSlugs, customAgent)
+    if (sources && sources.length !== (managed.enabledSourceSlugs?.length ?? 0)) {
+      void this.setSessionSources(sessionId, sources).catch(error =>
+        sessionLog.warn(`Session ${sessionId}: could not turn on the agent's sources:`, error))
+    }
+  }
 }

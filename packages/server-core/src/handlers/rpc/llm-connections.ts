@@ -1,5 +1,5 @@
-import { RPC_CHANNELS, type LlmConnectionSetup } from '@nexgile/shared/protocol'
-import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmConnection, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@nexgile/shared/config'
+import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
+import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn, isHttpUrl } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
@@ -8,12 +8,16 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage } from '@nexgile/server-core/domain'
+import { homedir } from 'node:os'
+import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
+import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
 import { getWorkspaceOrThrow, buildBackendHostRuntimeContext } from '@nexgile/server-core/handlers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { randomUUID } from 'node:crypto'
 import { CLIENT_OPEN_EXTERNAL } from '@nexgile/server-core/transport'
+import type { ProviderUsageResult } from '@nexgile/shared/config/provider-usage'
 
 // Local OAuth state
 let copilotOAuthAbort: AbortController | null = null
@@ -29,6 +33,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.SET_DEFAULT,
   RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT,
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
+  RPC_CHANNELS.llmConnections.DUPLICATE,
+  RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS,
+  RPC_CHANNELS.llmConnections.GET_USAGE,
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
@@ -44,6 +51,21 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.pi.GET_PROVIDER_BASE_URL,
   RPC_CHANNELS.pi.GET_PROVIDER_MODELS,
 ] as const
+
+
+/** `~` at the start of a path is the home folder (Google auth reads the path as is). */
+function expandHome(path: string): string {
+  return path === '~' ? homedir() : path.replace(/^~(?=[\\/])/, homedir())
+}
+
+/** The endpoint in a Qwen Code credentials file, or undefined when the file cannot be read yet. */
+function readQwenBaseUrl(path: string | undefined): string | undefined {
+  try {
+    return qwenCodeBaseUrl(readQwenCodeCredentials(path))
+  } catch {
+    return undefined
+  }
+}
 
 export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager } = deps
@@ -67,6 +89,22 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   server.handle(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, async (_ctx, setup: LlmConnectionSetup): Promise<{ success: boolean; error?: string }> => {
     try {
       const manager = getCredentialManager()
+
+      if (setup.vertexCredentialsJson?.trim()) {
+        const invalid = validateVertexCredentialsJson(setup.vertexCredentialsJson.trim())
+        if (invalid) return { success: false, error: invalid }
+      }
+      if (setup.vertex?.keyFile?.trim().startsWith('~')) {
+        setup = { ...setup, vertex: { ...setup.vertex, keyFile: expandHome(setup.vertex.keyFile.trim()) } }
+      }
+      // PRV-07: a TAA build sets up no connection to a provider or model it leaves out
+      const editionError = editionSetupError({
+        piAuthProvider: setup.piAuthProvider ?? getLlmConnection(setup.slug)?.piAuthProvider,
+        providerPreset: setup.providerPreset,
+        baseUrl: setup.baseUrl,
+        models: [setup.defaultModel, ...(setup.models ?? [])],
+      })
+      if (editionError) return { success: false, error: editionError }
 
       // Ensure connection exists in config
       let connection = getLlmConnection(setup.slug)
@@ -136,6 +174,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (isNewConnection && !updates.name && setup.baseUrl?.toLowerCase().includes('manifest.build')) {
           updates.name = 'Manifest'
         }
+        // OpenCode Go, the other branded OpenAI-compatible preset, is named the same way (PRV-08)
+        if (isNewConnection && !updates.name && setup.baseUrl?.toLowerCase().includes('opencode.ai/zen/go')) {
+          updates.name = 'OpenCode Go'
+        }
       } else if (setup.baseUrl !== undefined) {
         // Base URL was explicitly updated without custom protocol config.
         // Treat this as non-custom mode and clear stale custom endpoint metadata.
@@ -168,7 +210,30 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Pi+Bedrock auth method override — set authType for IAM or environment auth.
       // providerType stays 'pi' (Bedrock routes through Pi SDK).
       if (setup.bedrockAuthMethod) {
-        updates.authType = setup.bedrockAuthMethod
+        updates.authType = bedrockAuthTypeFor(setup.bedrockAuthMethod)
+      }
+
+      // Provider-specific options (PRV-02). A custom ARN must be well formed and in the
+      // connection's region before it replaces the model id on every request.
+      if (setup.providerOptions !== undefined) {
+        const providerOptions = normalizeProviderOptions(setup.providerOptions)
+        const arn = providerOptions?.bedrock?.customArn
+        if (arn) {
+          const check = validateBedrockArn(arn, providerOptions?.bedrock?.region ?? setup.awsRegion)
+          if (!check.ok) {
+            return { success: false, error: check.error === 'invalidArnFormat'
+              ? 'Invalid ARN format. Please check the format requirements.'
+              : `The ARN's region (${check.arnRegion}) does not match the selected AWS region.` }
+          }
+        }
+        if (setup.bedrockAuthMethod === 'profile' && !providerOptions?.bedrock?.profile) {
+          return { success: false, error: 'Enter the AWS profile name.' }
+        }
+        const anthropicBaseUrl = providerOptions?.anthropic?.baseUrl
+        if (anthropicBaseUrl && !isHttpUrl(anthropicBaseUrl)) {
+          return { success: false, error: 'Enter a base URL that starts with http:// or https://.' }
+        }
+        updates.providerOptions = providerOptions
       }
 
       // Resolved Anthropic OAuth identity (issue #838). Threaded through SETUP so
@@ -188,20 +253,57 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         updates.oauthProfileVerifiedAt = Date.now()
       }
 
+      // PRV-01 catalog providers: the catalog decides routing, base URL, headers and models.
+      // Applied last so the generic base-URL guesses above never route them.
+      const catalogSetup = resolveCatalogProviderSetup(setup, {
+        isNewConnection,
+        qwenBaseUrl: setup.providerPreset === 'qwen-code' ? readQwenBaseUrl(setup.credentialsPath) : undefined,
+      })
+      if (catalogSetup && !catalogSetup.ok) {
+        return { success: false, error: catalogSetup.error }
+      }
+      if (catalogSetup?.ok) {
+        if (!isNewConnection) delete updates.name
+        Object.assign(updates, catalogSetup.updates)
+      } else if (connection.providerPreset) {
+        // Switched to a provider outside the catalog: drop the preset's own settings
+        updates.providerPreset = undefined
+        updates.vertex = undefined
+        updates.foundry = undefined
+        updates.credentialsPath = undefined
+      }
+
       const effectiveProviderType = updates.providerType ?? connection.providerType
       if (effectiveProviderType === 'pi') {
         const isBedrockPi = (updates.piAuthProvider ?? connection.piAuthProvider) === 'amazon-bedrock'
         // For Pi+Bedrock, normalize bare Anthropic IDs to Bedrock-native before adding pi/ prefix
         // so that resolvePiModel() can find them in the amazon-bedrock registry.
         // Use the configured AWS region to select the correct inference profile prefix (us/eu).
-        const regionPrefix = isBedrockPi ? deriveBedrockRegionPrefix(setup.awsRegion) : undefined
+        // Cross-region (us./eu.), global (global.) or in-region model ids (PRV-02)
+        const bedrockOptions = (updates.providerOptions !== undefined ? updates.providerOptions : connection.providerOptions)?.bedrock
+        const regionPrefix = isBedrockPi
+          ? bedrockInferencePrefix({ ...bedrockOptions, region: bedrockOptions?.region ?? setup.awsRegion })
+          : undefined
         const toPiModelId = (id: string) => {
           const bare = id.startsWith('pi/') ? id.slice(3) : id
-          const normalized = isBedrockPi ? toBedrockNativeId(bare, regionPrefix) : bare
+          // A form that sends Bedrock options chose the inference scope: re-map known
+          // native ids too (us. → global. …). Older callers keep native ids as they are.
+          const source = isBedrockPi && setup.providerOptions?.bedrock ? fromBedrockNativeId(bare) : bare
+          const normalized = isBedrockPi ? toBedrockNativeId(source, regionPrefix) : bare
           return `pi/${normalized}`
         }
         if (updates.models) {
-          updates.models = updates.models.map(m => typeof m === 'string' ? toPiModelId(m) : { ...m, id: toPiModelId(m.id) })
+          // Each model once: Best / Balanced / Fast may name the same model, and mapping Bedrock ids
+          // to one inference scope turns its us. / eu. / global. variants into one id (PRV-08)
+          const seen = new Set<string>()
+          updates.models = updates.models
+            .map(m => typeof m === 'string' ? toPiModelId(m) : { ...m, id: toPiModelId(m.id) })
+            .filter(m => {
+              const id = typeof m === 'string' ? m : m.id
+              if (seen.has(id)) return false
+              seen.add(id)
+              return true
+            })
         }
         if (updates.defaultModel) {
           updates.defaultModel = toPiModelId(updates.defaultModel)
@@ -268,6 +370,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
       // Store credential if provided (skip masked placeholders from GET_API_KEY)
       const isMasked = isMaskedApiKey(setup.credential)
+      // A profile that uses another profile's sign-in (PRV-03) gets its own copy before a new
+      // API key or IAM keys are written, so editing it never changes the profile it came from.
+      // OAuth re-auth keeps the shared sign-in: one refresh token, never two copies of it.
+      if (!isNewConnection && connection.credentialsFrom && pendingConnection.authType !== 'oauth'
+        && ((setup.credential && !isMasked) || setup.iamCredentials || setup.vertexCredentialsJson?.trim())) {
+        await detachLlmProfileCredentials(setup.slug)
+      }
       if (setup.credential && !isMasked) {
         const authType = pendingConnection.authType
         if (authType === 'oauth') {
@@ -277,6 +386,16 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           await manager.setLlmApiKey(setup.slug, setup.credential)
           deps.platform.logger?.info('Saved API key to LLM connection')
         }
+      }
+
+      // Vertex AI credentials JSON (PRV-01) — in the credential store, never in config.json
+      if (catalogSetup?.ok && catalogSetup.updates.vertex && setup.vertexCredentialsJson?.trim()) {
+        await manager.setLlmServiceAccount(setup.slug, {
+          serviceAccountJson: setup.vertexCredentialsJson.trim(),
+          projectId: catalogSetup.updates.vertex.projectId,
+          region: catalogSetup.updates.vertex.region,
+        })
+        deps.platform.logger?.info('Saved Vertex AI credentials to LLM connection')
       }
 
       // Pi+Bedrock IAM credentials — stored separately from API keys
@@ -329,8 +448,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Unified connection test — uses the agent factory to spawn a real agent subprocess
   // and validate credentials via runMiniCompletion(). Same code path as actual chat.
   server.handle(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP, async (_ctx, params: import('@nexgile/shared/protocol').TestLlmConnectionParams): Promise<import('@nexgile/shared/protocol').TestLlmConnectionResult> => {
-    const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug } = params
-    const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl)
+    const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug, providerPreset } = params
+    const providerOptions = normalizeProviderOptions(params.providerOptions)
+    // PRV-07: nor tests one
+    const editionError = editionSetupError({ piAuthProvider, providerPreset, baseUrl, models: [model] })
+    if (editionError) return { success: false, error: editionError }
+    const catalogProvider = getCatalogProvider(providerPreset)
+    const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl) || (!!catalogProvider && catalogProvider.apiKey !== 'required')
 
     // The edit form echoes the stored key back as the GET_API_KEY placeholder;
     // resolve it to the real credential instead of testing the bullets (OSS #1048).
@@ -364,9 +488,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         allowEmptyApiKey,
         model: testModel,
         baseUrl,
-        timeoutMs: 45000,
+        timeoutMs: SETUP_CONNECTION_TEST_TIMEOUT_MS,
         hostRuntime: buildBackendHostRuntimeContext(deps.platform),
-        connection: hint,
+        connection: providerOptions ? { ...hint, providerOptions } : hint,
       })
       const elapsed = Date.now() - startedAt
 
@@ -399,10 +523,73 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     return getPiProviderBaseUrl(provider)
   })
 
-  server.handle(RPC_CHANNELS.pi.GET_PROVIDER_MODELS, async (_ctx, provider: string) => {
-    const { getModels } = await import('@earendil-works/pi-ai/compat')
+  // Refresh models (PRV-01): a catalog provider's own model list, fetched here so the
+  // renderer is not subject to CORS and never needs the stored key.
+  server.handle(RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS, async (_ctx, params: ListProviderModelsParams): Promise<ListProviderModelsResult> => {
+    const provider = getCatalogProvider(params.providerPreset)
+    if (!provider || provider.models.kind !== 'fetch') {
+      return { success: false, error: 'This provider has no model list to refresh.' }
+    }
+    let apiKey = params.apiKey?.trim() ?? ''
+    if (isMaskedApiKey(apiKey)) {
+      apiKey = (params.connectionSlug ? await getCredentialManager().getLlmApiKey(params.connectionSlug) : null) ?? ''
+    }
+    if (provider.apiKey === 'required' && !apiKey) {
+      return { success: false, error: `Enter your ${provider.keyName ?? provider.label} API key first.` }
+    }
     try {
-      const models = getModels(provider as Parameters<typeof getModels>[0])
+      const models = await fetchCatalogProviderModels(provider, { baseUrl: params.baseUrl, apiKey })
+      return { success: true, models }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      deps.platform.logger?.warn(`[listProviderModels] ${provider.id}: ${message}`)
+      return { success: false, error: parseTestConnectionError(message) }
+    }
+  })
+
+  // PRV-06: Codex rate limits (ChatGPT sign-in) or the OpenRouter / Requesty balance
+  server.handle(RPC_CHANNELS.llmConnections.GET_USAGE, async (_ctx, slug: string): Promise<ProviderUsageResult> => {
+    const manager = getCredentialManager()
+    const result = await getConnectionUsage(slug, {
+      getConnection: getLlmConnection,
+      getApiKey: (s) => manager.getLlmApiKey(s),
+      getOAuth: (s) => manager.getLlmOAuth(s),
+      setOAuth: (s, credentials) => manager.setLlmOAuth(s, credentials),
+      refreshChatGptTokens: async (refreshToken) => {
+        const { refreshChatGptTokens } = await import('@nexgile/shared/auth')
+        return refreshChatGptTokens(refreshToken)
+      },
+      chatGptBackendUrl: process.env.NEXGILE_CHATGPT_BACKEND_URL,
+    })
+    if (!result.ok && result.code !== 'unsupported') {
+      deps.platform.logger?.warn(`[getUsage] ${slug}: ${result.code}${result.status ? ` ${result.status}` : ''}`)
+    }
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.pi.GET_PROVIDER_MODELS, async (_ctx, provider: string) => {
+    // PRV-01 static registries (SambaNova, Qwen Code, Claude on Vertex): same shape as the Pi catalog
+    const staticModels = catalogStaticPickerModels(provider)
+    if (staticModels.length > 0) {
+      return {
+        models: staticModels.map(m => ({
+          id: m.id,
+          name: m.id,
+          costInput: m.inputPrice,
+          costOutput: m.outputPrice,
+          contextWindow: m.contextWindow,
+          reasoning: !!m.reasoning,
+        })),
+        totalCount: staticModels.length,
+      }
+    }
+    const { getModels } = await import('@earendil-works/pi-ai/compat')
+    const { toPiProviderId } = await import('@nexgile/shared/config')
+    try {
+      // The preset key is Craft's id: Azure OpenAI is `azure` in the Pi SDK, OpenAI EU/US are `openai`
+      const { filterModelsForEdition, isProviderExcludedInEdition } = await import('@nexgile/shared/config/taa')
+      // PRV-07: a TAA build lists no Chinese-domiciled provider's models, and no Chinese-origin model of any catalog
+      const models = isProviderExcludedInEdition(provider) ? [] : filterModelsForEdition(getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]))
       const sorted = [...models].sort((a, b) => b.cost.output - a.cost.output || b.cost.input - a.cost.input)
       return {
         models: sorted.map(m => ({
@@ -425,8 +612,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // ============================================================
 
   // List all LLM connections (includes built-in and custom)
+  // PRV-07: a TAA build lists no Chinese-origin model a standard build may have saved
   server.handle(RPC_CHANNELS.llmConnections.LIST, async (): Promise<LlmConnection[]> => {
-    return getLlmConnections()
+    return getLlmConnections().map(conn => connectionForEdition(conn))
   })
 
   // List all LLM connections with authentication status
@@ -439,7 +627,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Check if credentials exist for this connection
       const hasCredentials = await credentialManager.hasLlmCredentials(conn.slug, conn.authType)
       return {
-        ...conn,
+        ...connectionForEdition(conn),
         isAuthenticated: conn.authType === 'none' || hasCredentials,
         isDefault: conn.slug === defaultSlug,
       }
@@ -448,7 +636,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
   // Get a specific LLM connection by slug
   server.handle(RPC_CHANNELS.llmConnections.GET, async (_ctx, slug: string): Promise<LlmConnection | null> => {
-    return getLlmConnection(slug)
+    const connection = getLlmConnection(slug)
+    return connection ? connectionForEdition(connection) : null
   })
 
   // Get stored API key for an LLM connection (masked — for edit form display only)
@@ -462,11 +651,20 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
   // Save (create or update) an LLM connection
   // If connection.slug exists and is found, updates it; otherwise creates new
-  server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string }> => {
+  server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }> => {
     try {
+      // PRV-07: a TAA build saves no connection to a provider or model it leaves out
+      const editionError = editionSetupError({ ...connection, models: [connection.defaultModel, ...(connection.models ?? [])] })
+      if (editionError) return { success: false, error: editionError }
       // Check if this is an update or create
       const existing = getLlmConnection(connection.slug)
       if (existing) {
+        // A rename must keep names non-empty and unique (PRV-03)
+        if (connection.name !== existing.name) {
+          const nameError = validateProfileName(connection.name ?? '', getLlmConnections(), connection.slug)
+          if (nameError) return { success: false, error: PROFILE_ERROR_MESSAGES[nameError], code: nameError }
+          connection = { ...connection, name: connection.name.trim() }
+        }
         // Update existing connection (can't change slug)
         const { slug: _slug, ...updates } = connection
         const success = updateLlmConnection(connection.slug, updates)
@@ -505,15 +703,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     }
   })
 
-  // Delete an LLM connection (at least one connection must remain)
-  server.handle(RPC_CHANNELS.llmConnections.DELETE, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {
+  // Delete an LLM connection (profile). The only profile is never deleted (PRV-03).
+  server.handle(RPC_CHANNELS.llmConnections.DELETE, async (_ctx, slug: string): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }> => {
     try {
       const connection = getLlmConnection(slug)
       if (!connection) {
-        return { success: false, error: 'Connection not found' }
+        return { success: false, error: 'Connection not found', code: 'profileNotFound' }
       }
-      // deleteLlmConnection handles the "at least one must remain" check
-      const success = deleteLlmConnection(slug)
+      // deleteLlmProfile refuses the only profile and hands a shared sign-in to the profiles using it
+      const result = await deleteLlmProfile(slug)
+      if (!result.success) {
+        return { success: false, error: PROFILE_ERROR_MESSAGES[result.code], code: result.code }
+      }
+      const success = true
       if (success) {
         // Stop any periodic model refresh timer for this connection
         getModelRefreshService().stopConnection(slug)
@@ -525,6 +727,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       return { success }
     } catch (error) {
       deps.platform.logger?.error('Failed to delete LLM connection:', error)
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  })
+
+  // Add a profile (PRV-03): a copy of an existing one with a new name, using its sign-in
+  server.handle(RPC_CHANNELS.llmConnections.DUPLICATE, async (_ctx, sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }> => {
+    try {
+      const profile = duplicateLlmConnection(sourceSlug, name)
+      deps.platform.logger?.info(`LLM profile added: ${profile.slug} (from ${sourceSlug})`)
+      return { success: true, slug: profile.slug }
+    } catch (error) {
+      if (error instanceof ProfileError) return { success: false, error: error.message, code: error.code }
+      deps.platform.logger?.error('Failed to add LLM profile:', error)
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
     }
   })
@@ -560,6 +775,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Set global default LLM connection
   server.handle(RPC_CHANNELS.llmConnections.SET_DEFAULT, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {
     try {
+      // PRV-07: nor makes one the default
+      const target = getLlmConnection(slug)
+      const editionError = target ? editionSetupError(target) : null
+      if (editionError) return { success: false, error: editionError }
       const success = setDefaultLlmConnection(slug)
       if (success) {
         deps.platform.logger?.info(`Global default LLM connection set to: ${slug}`)
@@ -584,6 +803,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (!connection) {
           return { success: false, error: 'Connection not found' }
         }
+        const editionError = editionSetupError(connection)
+        if (editionError) return { success: false, error: editionError }
       }
 
       const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@nexgile/shared/workspaces')

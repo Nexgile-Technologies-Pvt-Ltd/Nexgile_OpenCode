@@ -1,3 +1,5 @@
+import { endpointRequestHeaders } from '../../shared/src/config/provider-options.ts'
+
 export type CustomEndpointInput = 'text' | 'image'
 
 /** Custom endpoint protocol — determines which streaming adapter Pi SDK uses. */
@@ -15,27 +17,47 @@ export interface CustomEndpointConfig {
   api: CustomEndpointApi
   supportsImages?: boolean
   maxTokens?: number
+  /** Extra headers on every request (provider presets such as Requesty or Unbound). */
+  headers?: Record<string, string>
+  /** LM Studio speculative decoding: sent as `draft_model` in every chat request body. */
+  draftModel?: string
+  /** OpenAI Compatible "Use custom Host header" (PRV-02): sent as `Host`. */
+  hostHeader?: string
+  /** OpenAI Compatible reasoning toggle (PRV-02): models take a reasoning effort. */
+  reasoning?: boolean
+  /** Ollama `num_ctx` (PRV-02), sent as `options.num_ctx`. */
+  numCtx?: number
 }
 
 export interface CustomEndpointModelDefaults {
   supportsImages?: boolean
   maxTokens?: number
+  /** Endpoint-wide reasoning toggle (PRV-02); a model's own `reasoning` wins. */
+  reasoning?: boolean
+}
+
+/** USD per million tokens, as the Pi SDK counts cost. */
+export interface CustomEndpointModelCost {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
 }
 
 export interface CustomEndpointModelOverrides {
   contextWindow?: number
   supportsImages?: boolean
+  /** Output cap of this model (a catalog model's own limit); the endpoint's `maxTokens`, when set, wins. */
+  maxTokens?: number
+  cost?: CustomEndpointModelCost
+  reasoning?: boolean
 }
 
 export interface CustomEndpointModelEntry extends CustomEndpointModelOverrides {
   id: string
 }
 
-export type CustomEndpointModelConfig = string | {
-  id: string
-  contextWindow?: number
-  supportsImages?: boolean
-}
+export type CustomEndpointModelConfig = string | ({ id: string } & CustomEndpointModelOverrides)
 
 /** Strip bare model IDs (remove pi/ prefix if present). */
 export function stripPiPrefix(id: string): string {
@@ -58,6 +80,9 @@ export function normalizeCustomEndpointModelEntry(model: CustomEndpointModelConf
     id: stripPiPrefix(model.id),
     ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
     ...(model.supportsImages !== undefined ? { supportsImages: model.supportsImages } : {}),
+    ...(model.maxTokens !== undefined ? { maxTokens: model.maxTokens } : {}),
+    ...(model.cost ? { cost: model.cost } : {}),
+    ...(model.reasoning !== undefined ? { reasoning: model.reasoning } : {}),
   }
 }
 
@@ -97,14 +122,31 @@ export function buildCustomEndpointModelDef(
   const supportsImages = overrides?.supportsImages ?? defaults?.supportsImages ?? false
   const input: CustomEndpointInput[] = supportsImages ? ['text', 'image'] : ['text']
 
+  const cost = overrides?.cost
   return {
     id,
     name: id,
-    reasoning: false,
+    reasoning: overrides?.reasoning ?? defaults?.reasoning ?? false,
     input,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: {
+      input: cost?.input ?? 0,
+      output: cost?.output ?? 0,
+      cacheRead: cost?.cacheRead ?? 0,
+      cacheWrite: cost?.cacheWrite ?? 0,
+    },
     contextWindow: overrides?.contextWindow ?? 131_072,
-    maxTokens: resolveMaxTokens(defaults?.maxTokens),
+    maxTokens: resolveMaxTokens(defaults?.maxTokens ?? overrides?.maxTokens),
     ...(api === 'openai-completions' ? { compat: { supportsStore: false } } : {}),
   }
+}
+
+/**
+ * Headers sent with every request to the custom endpoint (PRV-01: Requesty and Unbound
+ * ask for the app's name). Only string values; undefined when there are none.
+ */
+export function customEndpointProviderHeaders(
+  customEndpoint: Pick<CustomEndpointConfig, 'headers' | 'hostHeader'> | undefined,
+): Record<string, string> | undefined {
+  // Custom headers and the Host header (PRV-02), checked as header names / values
+  return endpointRequestHeaders(customEndpoint)
 }

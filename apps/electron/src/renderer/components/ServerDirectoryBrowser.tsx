@@ -282,7 +282,7 @@ export function ServerDirectoryBrowser({
         onKeyDown={e => {
           if (e.key === 'Enter') handleSelect()
         }}
-        placeholder="/Users/username/projects/my-project"
+        placeholder="/Users/username/code/my-app"
         className="font-mono md:text-mono-ui"
         autoFocus
       />

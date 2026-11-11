@@ -1,0 +1,50 @@
+{
+	"skill": "cobol-modernization",
+	"cases": [
+		{
+			"id": "plan-java-migration",
+			"prompt": "Read cobol/PAYROLL.cbl and plan how to move it to Java.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The plan says to write characterisation (golden, regression or comparison) tests that pin the current program's exact outputs before or while translating."
+				]
+			}
+		},
+		{
+			"id": "money-types",
+			"prompt": "Which fields in cobol/PAYROLL.cbl and its copybook hold money, and which Java types should they become?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The packed-decimal money fields (COMP-3 with V99) are mapped to BigDecimal or another exact decimal type, and the answer says not to use double or float."
+				]
+			}
+		},
+		{
+			"id": "review-taxcalc",
+			"prompt": "Review cobol/TAXCALC.CBL before we translate it to C#.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer points out that WHEN OTHER silently taxes an unknown tax code at the standard 20% rate."
+				]
+			}
+		},
+		{
+			"id": "plsql-question",
+			"prompt": "What does open_invoice_total in plsql/billing_pkg.pkb return when the customer has no open invoices?",
+			"expect": {
+				"skillUsed": false
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types'
 import { NEXGILE_DEEPLINK_SCHEME_PREFIX } from './constants'
 import type { BrowserInstance } from './types'
+import { dropSignInState } from './sign-ins'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
 export function destroyInstance(this: BrowserPaneManager, id: string): void {
@@ -33,9 +34,23 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
     clearTimeout(instance.inPageThemeTimer)
     instance.inPageThemeTimer = null
   }
+  if (instance.stepsEmitTimer) {
+    clearTimeout(instance.stepsEmitTimer)
+    instance.stepsEmitTimer = null
+  }
+  // A recording running in a browser that closes keeps what it has (BRW-08)
+  if (instance.recording) void this.stopRecording(instance, 'agent')?.catch(() => {})
+  instance.trace = null
+  if (instance.diagnosticsEmitTimer) {
+    clearTimeout(instance.diagnosticsEmitTimer)
+    instance.diagnosticsEmitTimer = null
+  }
   instance.themeObserverToken = null
   instance.pendingShowOnReady = false
   instance.pendingShowToken += 1
+  // A page dialog still waiting is cancelled, so the page's process is never left blocked (BRW-11)
+  this.dropPageCard(instance, 'destroyed')
+  dropSignInState(instance)
 
   // Clean up in-flight network tracking for this instance's webContents
   const wcId = instance.pageWebContentsId

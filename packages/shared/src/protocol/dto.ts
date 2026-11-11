@@ -14,11 +14,15 @@ import type {
   AnnotationV1,
   ContextUsageSnapshot,
   PermissionRequest as BasePermissionRequest,
+  TurnModelRoute,
 } from '@nexgile/core/types'
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
+import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
+import type { BedrockAuthMethod, ProviderOptions } from '../config/provider-options'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
@@ -70,6 +74,8 @@ export interface Session {
   hasUnread?: boolean
   enabledSourceSlugs?: string[]
   workingDirectory?: string
+  /** More folders the session works in besides `workingDirectory` (multi-root, E2-10) */
+  additionalDirectories?: string[]
   sessionFolderPath?: string
   sharedUrl?: string
   sharedId?: string
@@ -78,6 +84,16 @@ export interface Session {
   thinkingLevel?: ThinkingLevel
   /** Coding mode: lean coding prompt + session-tool profile (fixed once the session has messages) */
   codingMode?: boolean
+  /** Memory switch for this session (false = memory off here; absent = on) */
+  memoryEnabled?: boolean
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews */
+  supervised?: boolean
+  /** Sub-agent: reads the parent's memory, read-only */
+  memoryReadOnly?: boolean
+  /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
+  agentId?: string
+  /** Mode (MSH-01): the role the session works in ('code' when unset) */
+  modeSlug?: string
   /** Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind) */
   boundPrs?: BoundPr[]
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id */
@@ -158,6 +174,14 @@ export interface CreateSessionOptions {
   unattended?: boolean
   /** Start in coding mode (lean coding prompt + session-tool profile). Falls back to the workspace default. */
   codingMode?: boolean
+  /** Start with memory off for this session (false). Absent = on. */
+  memoryEnabled?: boolean
+  /** Sub-agent: read the parent's memory, read-only (spawn_session children). */
+  memoryReadOnly?: boolean
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec'). Omitted/'default' = the default agent. */
+  agentId?: string
+  /** Mode the session starts in (MSH-01, modes/builtin.ts). Omitted = Code. */
+  modeSlug?: string
   sessionStatus?: SessionStatus
   labels?: string[]
   isFlagged?: boolean
@@ -419,6 +443,119 @@ export interface TaskResultsDto {
   nodes: TaskResultNodeDto[]
 }
 
+// ---------------------------------------------------------------------------
+// Workflows (task.yaml runs shown in the Workflows view) — wire contract for the tasks:* workflow
+// channels. Built from the run-log (survives restarts); `active` says whether the run is live.
+// ---------------------------------------------------------------------------
+
+/** One map item of a step. */
+export interface WorkflowStepItemDto {
+  index: number
+  item: string
+  /** pending | running | done | failed | cancelled */
+  state: string
+  sessionId?: string
+  reason?: string
+}
+
+/** One loop iteration of a step. */
+export interface WorkflowStepIterationDto {
+  iteration: number
+  sessionId?: string
+  /** running | satisfied | continue | exhausted | failed */
+  result: string
+}
+
+/** One node of a run's step tree. */
+export interface WorkflowStepDto {
+  id: string
+  title: string
+  /** The node kind (session, route, loop, approval, map, aggregate, …). */
+  kind: string
+  /** pending | running | waiting | done | failed | cancelled | skipped */
+  state: string
+  reason?: string
+  sessionId?: string
+  /** Approval gates: where the decision stands. */
+  approval?: 'waiting' | 'approved' | 'rejected'
+  /** Route nodes: the targets the route picked. */
+  chosen?: string[]
+  items?: WorkflowStepItemDto[]
+  iterations?: WorkflowStepIterationDto[]
+  /** The step's recorded reply (cut to a few thousand characters). */
+  output?: string
+}
+
+export interface WorkflowRunSummaryDto {
+  slug: string
+  runId: string
+  workflowTitle: string
+  /** running | paused | verifying | completed | failed | stopped | interrupted (not live after a restart) */
+  status: string
+  /** Held in memory by the Conductor (Pause / Stop act on it directly). */
+  active: boolean
+  startedAt?: string
+  updatedAt?: string
+  params: Record<string, unknown>
+  orchestratorSessionId?: string
+  /** A step waits for Approve / Reject. */
+  waitingApproval: boolean
+  stepCounts: { total: number; done: number; failed: number; running: number; waiting: number; skipped: number }
+}
+
+export interface WorkflowRunDetailDto extends WorkflowRunSummaryDto {
+  steps: WorkflowStepDto[]
+}
+
+export interface WorkflowParamDto {
+  name: string
+  type?: string
+  default?: unknown
+  enum?: string[]
+}
+
+export interface WorkflowSummaryDto {
+  slug: string
+  title: string
+  goal: string
+  valid: boolean
+  errors: string[]
+  params: WorkflowParamDto[]
+  /** Newest first. */
+  runs: WorkflowRunSummaryDto[]
+}
+
+/** A workflow recipe bundled with the app ("Use recipe" installs it into the workspace). */
+export interface WorkflowRecipeDto {
+  id: string
+  title: string
+  goal: string
+  params: WorkflowParamDto[]
+  /** A workflow with this id already exists in the workspace. */
+  installed: boolean
+}
+
+export interface WorkflowListDto {
+  /** The workspace's "Use workflows" setting. */
+  enabled: boolean
+  workflows: WorkflowSummaryDto[]
+  recipes: WorkflowRecipeDto[]
+}
+
+export interface WorkflowStartRequest {
+  slug: string
+  /** Param values as typed by the user (strings are converted to the declared types). */
+  params?: Record<string, unknown>
+  /** The chat that started it (used as the run's parent session when it can be). */
+  sessionId?: string
+}
+
+export interface WorkflowStartResult {
+  slug: string
+  runId: string
+  orchestratorSessionId?: string
+}
+
 export interface PermissionModeState {
   permissionMode: PermissionMode
   previousPermissionMode?: PermissionMode
@@ -434,9 +571,16 @@ export interface PermissionModeState {
 
 // turnId: Correlation ID from the API's message.id, groups all events in an assistant turn
 export type SessionEvent =
+  // A `/btw` side question changed (MSH-19): its answer streamed further or it finished
+  | { type: 'btw_update'; sessionId: string; exchange: BtwExchange; usage?: BtwUsage }
   | { type: 'text_discard'; sessionId: string; turnId: string }
   // Remove these turns' assistant text and these tool calls (a reply the backend took back)
   | { type: 'messages_retracted'; sessionId: string; turnIds: string[]; toolUseIds: string[] }
+  // The conversation was restored to a checkpoint (KR-107): drop this message and every later one.
+  // `restoredPrompt` goes back into the composer.
+  | { type: 'messages_truncated'; sessionId: string; fromMessageId: string; restoredPrompt?: string }
+  // THR-12: Undo rewind put back the messages a restore dropped: read the session again.
+  | { type: 'messages_restored'; sessionId: string }
   | { type: 'retry'; sessionId: string; phase: 'backoff'; message: string }
   | { type: 'retry'; sessionId: string; phase: 'active' | 'end' }
   | { type: 'text_delta'; sessionId: string; delta: string; turnId?: string }
@@ -455,14 +599,27 @@ export type SessionEvent =
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
   | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
+  /** THR-22: a permission prompt was answered (perhaps from a thread's Overview row): its card goes */
+  | { type: 'permission_answered'; sessionId: string; requestId: string }
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
+  /** An MCP server asks for input (MCP-07): the chat shows a form until it is answered or closed */
+  | { type: 'elicitation_request'; sessionId: string; request: McpElicitationRequest }
+  /** The form is gone: answered, or withdrawn (the server cancelled it, or the turn stopped) */
+  | { type: 'elicitation_closed'; sessionId: string; requestId: string; withdrawn: boolean }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
   | { type: 'plan_submitted'; sessionId: string; message: Message }
+  /** An Agent Stop hook's confirm card (E7-5): added after the turn, and sent again each time its state changes. */
+  | { type: 'hook_confirm'; sessionId: string; message: Message }
+  /** A skill suggested from the session's work (SKL-08): added after the task, and sent again each time it is answered. */
+  | { type: 'skill_proposal'; sessionId: string; message: Message }
+  | { type: 'skill_commands_ran'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
+  | { type: 'agent_changed'; sessionId: string; agentId: string | null }
+  | { type: 'mode_changed'; sessionId: string; modeSlug: string }
   | { type: 'labels_changed'; sessionId: string; labels: string[] }
   | { type: 'project_id_changed'; sessionId: string; projectId: string | null }
-  | { type: 'connection_changed'; sessionId: string; connectionSlug: string; supportsBranching?: boolean }
+  | { type: 'connection_changed'; sessionId: string; connectionSlug: string; supportsBranching?: boolean; thinkingLevel?: ThinkingLevel }
   | { type: 'task_backgrounded'; sessionId: string; toolUseId: string; taskId: string; intent?: string; turnId?: string; kind?: 'workflow' | 'task'; workflowId?: string }
   | { type: 'shell_backgrounded'; sessionId: string; toolUseId: string; shellId: string; intent?: string; command?: string; turnId?: string }
   | { type: 'task_progress'; sessionId: string; toolUseId: string; elapsedSeconds: number; turnId?: string }
@@ -478,7 +635,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -488,6 +645,10 @@ export type SessionEvent =
   | { type: 'source_activated'; sessionId: string; sourceSlug: string; originalMessage: string }
   | { type: 'usage_update'; sessionId: string; tokenUsage: Pick<NonNullable<Session['tokenUsage']>, 'inputTokens' | 'contextWindow' | 'contextUsage'> }
   | { type: 'message_annotations_updated'; sessionId: string; messageId: string; annotations: AnnotationV1[] }
+  | { type: 'user_message_intent'; sessionId: string; messageId: string; optimisticMessageId?: string; intent: 'question' }
+  // An "Auto" session's turn was routed to a model (also stored as the user message's modelRoute)
+  // optimisticMessageId: the renderer keeps its optimistic id for the bubble (see handleUserMessage)
+  | { type: 'turn_model_routed'; sessionId: string; messageId: string; optimisticMessageId?: string; route: TurnModelRoute }
   | { type: 'working_directory_error'; sessionId: string; error: string }
 
 export interface SendMessageOptions {
@@ -507,6 +668,18 @@ export interface SendMessageOptions {
    * e.g. the tasks:generate authoring turn.
    */
   thinkingLevel?: ThinkingLevel
+  /**
+   * Spec agent sessions: the type of spec the user's request starts ('feature' or 'bugfix').
+   * The first message of a Spec agent session that does not mention a spec ([spec:name]) is the
+   * spec request: the server creates the spec folder and tells the agent to write it.
+   */
+  specType?: import('../specs/types').SpecType
+  /**
+   * Smart intent detection (#93): the app already knows how this message reads, so the
+   * classifier is skipped. Markdown Review (#25) sends its comment batches and "Edit with agent"
+   * requests as `'action'`: they ask the agent to edit the file whatever their wording.
+   */
+  intent?: 'action' | 'question'
 }
 
 // ---------------------------------------------------------------------------
@@ -526,18 +699,34 @@ export type SessionCommand =
   | { type: 'setPermissionMode'; mode: PermissionMode }
   | { type: 'setThinkingLevel'; level: ThinkingLevel }
   | { type: 'setCodingMode'; enabled: boolean }
+  | { type: 'setMemoryEnabled'; enabled: boolean }
+  /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
+  | { type: 'setAgent'; agentId: string | null }
+  | { type: 'setMode'; modeSlug: string }
+  | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh' }
+  | { type: 'setSupervised'; enabled: boolean }
+  /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
+  | { type: 'respondHookConfirm'; messageId: string; value: string | null }
+  /** A skill suggestion's buttons (SKL-08): Review returns the draft; Save writes it (scope: where); Dismiss; Don't suggest skills. */
+  | { type: 'skillProposalAction'; messageId: string; action: 'review' | 'save' | 'dismiss' | 'turnOff'; scope?: 'project' | 'workspace' | 'global' }
   /** Coding mode is fixed once a session has messages: continue in a new session with it switched. Returns `{ sessionId }`. */
   | { type: 'continueInNewSession'; codingMode: boolean }
   | { type: 'updateWorkingDirectory'; dir: string }
+  /**
+   * Multi-root (E2-10): the session's extra folders besides its working directory, replacing the
+   * list. Each must be an existing folder; repeats and folders inside another session folder are
+   * left out. The agent can read and edit files in all of them from its next tool call.
+   */
+  | { type: 'setAdditionalDirectories'; dirs: string[] }
   | { type: 'setSources'; sourceSlugs: string[] }
   | { type: 'setLabels'; labels: string[] }
   | { type: 'setProjectId'; projectId: string | null }
   | { type: 'setKanbanColumn'; column: string | null }
   | { type: 'showInFinder' }
   | { type: 'copyPath' }
-  | { type: 'shareToViewer' }
-  | { type: 'updateShare' }
-  | { type: 'revokeShare' }
+  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
+  | { type: 'exportMarkdown'; includeToolCalls?: boolean }
+  | { type: 'exportHtml'; includeToolCalls?: boolean }
   | { type: 'refreshTitle' }
   | { type: 'setConnection'; connectionSlug: string }
   | { type: 'setPendingPlanExecution'; planPath: string; draftInputSnapshot?: string }
@@ -547,6 +736,68 @@ export type SessionCommand =
   | { type: 'addAnnotation'; messageId: string; annotation: AnnotationV1 }
   | { type: 'removeAnnotation'; messageId: string; annotationId: string }
   | { type: 'updateAnnotation'; messageId: string; annotationId: string; patch: Partial<AnnotationV1> }
+  /** Per-prompt checkpoints of edited files (KR-107/108). Returns `SessionCheckpoint[]`. */
+  | { type: 'listCheckpoints' }
+  /** What restoring the checkpoint of this user message would change. Returns `CheckpointRestorePreview`. */
+  | { type: 'previewCheckpointRestore'; messageId: string }
+  /** Restore files and conversation to before this user message (KR-107). Returns `CheckpointRestoreOutcome`. */
+  | { type: 'restoreCheckpoint'; messageId: string }
+  /** Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. */
+  | { type: 'revertLatestTurn' }
+  /** Editor commands (MSH-09: `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills`). Returns `EditorCommandResultMap[kind]`. */
+  | { type: 'editorCommand'; request: import('./editor-commands').EditorCommandRequest }
+
+// ---------------------------------------------------------------------------
+// Checkpoints (KR-107 Restore, KR-108 Revert)
+// ---------------------------------------------------------------------------
+
+/** A file an edit tool touched during a turn, as the checkpoint recorded it before the edit. */
+export interface SessionCheckpointFile {
+  /** Absolute path. */
+  path: string
+  /** Path relative to the session's working directory when inside it, else absolute. */
+  displayPath: string
+  /** Whether the file existed before the turn. */
+  existed: boolean
+  /** Set when the original could not be kept (e.g. too large); restore leaves the file alone. */
+  skipped?: 'too_large' | 'not_a_file' | 'unreadable'
+}
+
+/** The checkpoint taken when a prompt started a turn. */
+export interface SessionCheckpoint {
+  /** The user message that started the turn. */
+  messageId: string
+  createdAt: number
+  files: SessionCheckpointFile[]
+  /** When the turn's file changes were reverted. */
+  revertedAt?: number
+  /** The latest checkpoint: the one Revert acts on. */
+  isLatest: boolean
+}
+
+export interface CheckpointRestoreChange {
+  path: string
+  displayPath: string
+  /** write: put the original back; delete: the file did not exist; skip: no snapshot was kept. */
+  action: 'write' | 'delete' | 'skip'
+}
+
+export interface CheckpointRestorePreview {
+  messageId: string
+  /** Files that differ from the checkpoint (unchanged files are left out). */
+  changes: CheckpointRestoreChange[]
+  /** Messages the conversation loses (the prompt itself and everything after it). */
+  removedMessageCount: number
+}
+
+export interface CheckpointRestoreOutcome {
+  written: string[]
+  deleted: string[]
+  skipped: string[]
+  failed: Array<{ path: string; error: string }>
+  /** Restore only: the prompt that was taken out of the conversation, for the composer. */
+  restoredPrompt?: string
+}
 
 export interface NewChatActionParams {
   input?: string
@@ -568,12 +819,36 @@ export interface PermissionRequest extends BasePermissionRequest {
 
 export interface PermissionResponseOptions {
   rememberForMinutes?: number
+  /** "Always Deny" (issue #13): deny, and save the prompt's suggested deny rule to the workspace permissions.json */
+  alwaysDeny?: boolean
 }
 
 // Re-export for handler convenience
 export type { SharedCredentialInputMode as CredentialInputMode }
 export type CredentialRequest = SharedCredentialAuthRequest
 export type { SharedAuthRequest as AuthRequest }
+
+/** An MCP server's request for input (MCP-07), as the chat shows it. */
+export interface McpElicitationRequest {
+  requestId: string
+  sessionId: string
+  /** The source's slug (the hooks' subject) */
+  server: string
+  /** The source's display name */
+  serverName: string
+  message: string
+  mode: 'form' | 'url'
+  /** URL mode: the link the server asks to have opened */
+  url?: string
+  /** Form mode: the fields asked for, as the server's JSON Schema */
+  requestedSchema?: Record<string, unknown>
+}
+
+/** The user's answer: accept (with the form's values), decline or cancel. */
+export interface McpElicitationAnswer {
+  action: 'accept' | 'decline' | 'cancel'
+  content?: Record<string, unknown>
+}
 
 export interface CredentialResponse {
   type: 'credential'
@@ -671,14 +946,50 @@ export interface LlmConnectionSetup {
   }
   /** AWS region for Pi+Bedrock connections */
   awsRegion?: string
-  /** Bedrock authentication method — determines auth type for Pi+Bedrock connections */
-  bedrockAuthMethod?: 'iam_credentials' | 'environment'
+  /**
+   * Bedrock authentication method — determines auth type for Pi+Bedrock connections.
+   * `profile` and `environment` use the AWS credential chain (`profile` with
+   * `providerOptions.bedrock.profile`); `api_key` stores a Bedrock API key as `credential`.
+   */
+  bedrockAuthMethod?: BedrockAuthMethod
   /**
    * Resolved Anthropic OAuth identity (issue #838), threaded through setup so it
    * persists for both new and re-auth connections. Optional and fail-soft.
    */
   oauthIdentity?: ClaudeOAuthIdentityDto
+  /**
+   * Provider picked in the setup form when it is a PRV-01 catalog provider
+   * (`provider-catalog.ts`). The server takes its route, name, base URL, headers
+   * and model metadata from the catalog.
+   */
+  providerPreset?: string
+  /** GCP Vertex AI settings (providerPreset 'vertex'). */
+  vertex?: VertexConnectionConfig
+  /** Pasted Vertex credentials JSON; kept in the credential store, never in config.json. */
+  vertexCredentialsJson?: string
+  /** Microsoft Foundry settings (providerPreset 'microsoft-foundry'); the key travels as `credential`. */
+  foundry?: FoundryConnectionConfig
+  /** Qwen Code OAuth credentials file (providerPreset 'qwen-code'). */
+  credentialsPath?: string
+  /**
+   * Provider-specific options (PRV-02). `null` clears them; undefined keeps the
+   * stored ones.
+   */
+  providerOptions?: ProviderOptions | null
 }
+
+/** Request of `LLM_Connection:listProviderModels` (Refresh models in the setup form). */
+export interface ListProviderModelsParams {
+  providerPreset: string
+  baseUrl?: string
+  apiKey?: string
+  /** Connection being edited: a masked key resolves to its stored key. */
+  connectionSlug?: string
+}
+
+export type ListProviderModelsResult =
+  | { success: true; models: Array<{ id: string; contextWindow?: number }> }
+  | { success: false; error: string }
 
 export interface TestLlmConnectionParams {
   provider: 'anthropic' | 'pi'
@@ -693,6 +1004,10 @@ export interface TestLlmConnectionParams {
   piAuthProvider?: string
   /** Optional custom endpoint protocol hint so setup tests mirror runtime routing */
   customEndpoint?: CustomEndpointConfig
+  /** PRV-01 catalog provider; a provider without a required key may be tested without one. */
+  providerPreset?: string
+  /** Provider-specific options the test must use too (PRV-02: Anthropic's base URL and Authorization header) */
+  providerOptions?: import('../config/provider-options.ts').ProviderOptions
 }
 
 export interface TestLlmConnectionResult {
@@ -725,7 +1040,12 @@ export interface McpValidationResult {
 export interface McpToolWithPermission {
   name: string
   description?: string
+  /** Read-only by the Explore-mode patterns */
   allowed: boolean
+  /** The source's own rule for exactly this tool (Always allow / Needs approval / Blocked), if any */
+  rule?: 'allow' | 'ask' | 'deny'
+  /** What decides the tool when it is not this tool's own rule (another rule or the preset) */
+  effectiveRule?: { effect: 'allow' | 'ask' | 'deny'; description: string }
 }
 
 export interface McpToolsResult {
@@ -811,6 +1131,35 @@ export interface UpdateInfo {
   downloadState: 'idle' | 'downloading' | 'ready' | 'installing' | 'error'
   downloadProgress: number
   error?: string
+  /**
+   * Set on the first launch after the app was updated: `setting-up` while the
+   * startup work for the new version runs (shown in the task as "Setting up
+   * workspace"), then `done`.
+   */
+  postUpdate?: PostUpdateStatus
+}
+
+export interface PostUpdateStatus {
+  fromVersion: string
+  toVersion: string
+  state: 'setting-up' | 'done'
+}
+
+/** Where the app keeps its logs (Settings → Output, Help → Open Logs Folder). */
+export interface LogsInfo {
+  /** Folder of the app's main log (main.log) */
+  appLogsFolder: string | null
+  /** `<config>/logs`: Output panel channels, auto-update and messaging logs */
+  logsFolder: string
+  /** Every log file that exists right now */
+  files: Array<{ name: string; path: string; bytes: number }>
+}
+
+/** Result of "Export logs": a debug zip. */
+export interface ExportLogsResult {
+  path: string
+  bytes: number
+  files: string[]
 }
 
 // ---------------------------------------------------------------------------
@@ -830,6 +1179,12 @@ export interface WorkspaceSettings {
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]
   chatStarters?: Array<{ label: string; prompt: string }>
+  /** "Use workflows": the Workflows view, /workflow-run and starting workflow runs (default on). */
+  workflowsEnabled?: boolean
+  /** Profile per mode (MSH-04): mode slug → profile (connection slug) the mode last ran on */
+  modeProfiles?: Record<string, string>
+  /** Keep a session's profile when its mode changes (MSH-04) */
+  lockProfileAcrossModes?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -864,8 +1219,32 @@ export interface TestAutomationPayload {
   actions: TestAutomationAction[]
   permissionMode?: PermissionMode
   labels?: string[]
-  /** Forwarded from the matcher; routes test-run sessions into a Telegram topic when paired. */
-  telegramTopic?: string
+  /** Forwarded from the matcher; binds test-run sessions to the automation's project. */
+  projectId?: string
+}
+
+/**
+ * A new scheduled task for a project (issue #78), written to automations.json as a SchedulerTick matcher.
+ * Without `projectId` (`/schedule` outside a project, COW-02) it is a workspace scheduled task.
+ */
+export interface CreateProjectScheduleInput {
+  workspaceId: string
+  projectId?: string
+  /** Display name; derived from the prompt when empty */
+  name?: string
+  /** What the agent is asked to do on each run */
+  prompt: string
+  /** 5-field cron expression (ignored for a Once task, whose cron follows `runAt`) */
+  cron: string
+  /** IANA timezone; system local when omitted */
+  timezone?: string
+  /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
+  runAt?: string
+}
+
+/** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */
+export interface UpdateProjectScheduleInput extends Omit<CreateProjectScheduleInput, 'projectId'> {
+  id: string
 }
 
 export type TestAutomationActionResult =
@@ -878,6 +1257,140 @@ export interface TestAutomationResult {
 }
 
 export type { AutomationLoadIssue } from '../automations/types'
+
+// ---------------------------------------------------------------------------
+// Hooks (hooks:* channels)
+// ---------------------------------------------------------------------------
+
+/** Everything the Hooks panel lists for a workspace (and working directory). */
+export interface HooksListResult {
+  /** Folder `.nexgile/` lives in for this workspace / working directory. */
+  projectRoot: string
+  projectHooksDir: string
+  globalHooksDir: string
+  hooks: import('../hooks/types').LoadedHook[]
+  /** Hook files that did not load, and why. */
+  issues: import('../hooks/types').HookLoadIssue[]
+  /** automations.json entries with agent events (read-only; convertible). */
+  automations: import('../hooks/types').AutomationHookEntry[]
+  /** hooks.json hooks, Claude Code's settings-file hooks and plugins' hooks (read-only, MSH-16). */
+  hooksJson?: import('../hooks/types').HooksJsonListEntry[]
+  /** Settings → Hooks (MSH-17): the switches and the two hooks.json files. */
+  settings?: HooksSettingsState
+  /** The hooks.json files the panel's hooks live in (MSH-20). */
+  projectHooksJsonPath?: string
+  globalHooksJsonPath?: string
+  /** The one-time move of the hook files into hooks.json (MSH-20): reports and files still waiting. */
+  migration?: HookMigrationStatus
+  /** Each starter hook as the hooks.json entry adding it writes (by starter id, MSH-20). */
+  starterHooksJson?: Record<string, Record<string, unknown>>
+}
+
+/** MSH-20: what the hook-file migration did, per scope, and what still waits. */
+export interface HookMigrationStatus {
+  reports: import('../hooks/migration').HookMigrationReport[]
+  /** Hook files still in a `hooks/` folder: a project folder not trusted yet, or a failed migration. */
+  pending: Array<{ scope: 'global' | 'project'; count: number; dir: string; reason: 'untrusted' | 'failed' }>
+}
+
+/** Settings → Hooks (MSH-17): the machine's hook switches and this folder's hooks.json files. */
+export interface HooksSettingsState {
+  /** Enable hooks: off stops every hook in every workspace. */
+  enabled: boolean
+  /** Log full hook output to the Output panel. */
+  verboseLogging: boolean
+  /** The profile prompt and verifier hooks ask (an LLM connection slug); unset: the task's own. */
+  hookProfile?: string
+  /** That profile's fast model (default) or its main one. */
+  hookModel: 'fast' | 'session'
+  /** False when the global hooks.json's `security.allowProjectHooks` is false. */
+  projectHooksAllowed: boolean
+  globalFile: { path: string; exists: boolean }
+  projectFile: { path: string; exists: boolean }
+}
+
+/** A change to Settings → Hooks (MSH-17); `hookProfile: null` goes back to the task's own profile. */
+export interface HooksSettingsPatch {
+  enabled?: boolean
+  verboseLogging?: boolean
+  hookProfile?: string | null
+  hookModel?: 'fast' | 'session'
+}
+
+/** A project hook as the "Review hooks" list shows it (MSH-15). */
+export interface HookTrustItem {
+  id: string
+  name: string
+  /** Hook files and agent hooks. */
+  trigger?: import('../hooks/types').HookTrigger
+  /** hooks.json hooks: the event name (`PreToolUse`, …). */
+  event?: string
+  state: import('../hooks/trust').HookApprovalState
+  /** Approved once, changed since: it waits for a new review (MSH-17, the reference's "stale"). */
+  changed?: boolean
+  filePath: string
+  enabled: boolean
+  /** Set for a workspace agent's hook (its id is `agent:<agent id>/<hook id>`; hooks.json hooks: `hooks.json:<id>`). */
+  agentName?: string
+  actionType: 'shell' | 'agent' | 'prompt' | 'verifier' | 'http' | 'mcp_tool'
+  /** Shell hooks: the exact executable and arguments it runs. */
+  executable?: string
+  args?: string[]
+  cwd?: string
+  /** Agent hooks: the prompt it sends; prompt and verifier hooks: the question (MSH-13). */
+  prompt?: string
+  /** http hooks: where it posts, and the headers it sets (names only) (MSH-13). */
+  url?: string
+  headerNames?: string[]
+  /** mcp_tool hooks: the server, tool and arguments (as JSON) (MSH-13). */
+  server?: string
+  tool?: string
+  input?: string
+}
+
+/** Project hooks of a folder and their approval (MSH-15). */
+export interface HookTrustResult {
+  projectRoot: string
+  /** Folder trust (issue #15); project hooks never run in an untrusted folder. */
+  folderTrusted: boolean
+  /** The user chose Never for this folder. */
+  never: boolean
+  hooks: HookTrustItem[]
+}
+
+/** One hook for its detail page. */
+export interface HookDetailResult {
+  scope: import('../hooks/types').HookScope
+  id: string
+  projectRoot: string
+  /** The loaded hook file (file scopes). */
+  hook?: import('../hooks/types').LoadedHook
+  /** Why the hook file did not load (file scopes). */
+  issue?: import('../hooks/types').HookLoadIssue
+  /** The file's text as written (file scopes). */
+  raw?: string
+  /** The automations.json entry (scope "automation"). */
+  automation?: import('../hooks/types').AutomationHookEntry
+  /** Recent runs, newest first. */
+  runs: import('../hooks/types').HookRunRecord[]
+}
+
+/** hooks:save — create (no id: one is made from the name) or replace a hook file. */
+export interface SaveHookPayload {
+  scope: import('../hooks/types').HookFileScope
+  id?: string
+  hook: import('../hooks/types').HookDefinitionInput
+  /** Fail instead of replacing an existing file. */
+  createOnly?: boolean
+}
+
+/**
+ * hooks:run — the finished run, or `pending` when it is still running after the
+ * RPC wait (its record lands in the history and hooks:changed fires).
+ */
+export type HookRunResponse =
+  | { status: 'done'; run: import('../hooks/types').HookRunRecord }
+  | { status: 'pending'; runId: string }
 
 /**
  * `automations:get` returns the raw automations.json with this key added: the
@@ -922,6 +1435,137 @@ export interface BrowserInstanceInfo {
    * and main processes that pre-date the field working unchanged.
    */
   workspaceId?: string | null
+  /**
+   * Goes up each time the agent opens this browser while Settings > Browser keeps agent sessions
+   * in the Browser panel: the renderer then shows it there instead of in its own window.
+   */
+  panelRequest?: number
+  /** Shown in a Browser panel now (BRW-13); false: in its own window, or hidden. */
+  docked?: boolean
+  /** Goes up when the user picks Bring back in the browser's own window (BRW-13): the renderer puts it back in the Browser panel. */
+  bringBackRequest?: number
+  /**
+   * Which of the agent's browser sessions this is (BRW-02): "main", or the name a call gave.
+   * Missing on older main processes, which read as "main".
+   */
+  browserSession?: string
+  /** The session may open any site, not only the allowed ones (the session bar's "Any site" badge). */
+  anySite?: boolean
+  /** The agent answers some of the session's requests itself (the "Mocked" badge): which ones, and whether it is offline. */
+  mocked?: { routes: string[]; offline: boolean }
+  /** The user has this browser (BRW-03): they took it over, the agent asked them to, or a security check needs them. */
+  takeover?: { kind: 'user' | 'request' | 'challenge'; reason?: string; since: number; expiresAt?: number; /** BRW-09: the agent asked them to record a test. */ record?: { name?: string }; /** BRW-13: the agent's call that waits for the session back. */ awaiting?: { command: string; target?: string } }
+  /** The user paused the agent's browser calls here (BRW-04), and the call that waits, if one does. */
+  pause?: { paused: boolean; held: { command: string; target?: string; since: number } | null }
+  /** Bumped whenever the page's issues change (BRW-06): the Browser panel's list reads them again. */
+  diagnosticsRevision?: number
+  /** How many issues the page has recorded (BRW-06). */
+  issueCount?: number
+  /** Bumped whenever the agent's steps in this browser change (BRW-05): the step rail reads them again. */
+  stepsRevision?: number
+  /** How many steps the step rail lists (BRW-05). */
+  stepCount?: number
+  /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
+  pageCard?: import('./browser-page-cards').BrowserPageCard
+  /** A GIF or video recording of this browser runs (BRW-08). */
+  recording?: import('./browser-recording').BrowserRecordingInfo
+  /** The agent traces this browser (BRW-08). */
+  tracing?: boolean
+  /** The device the session is, once a call named one (BRW-10): the session bar's "Phone · Pixel 7". */
+  device?: import('./browser-devices').BrowserDevice
+  /** CSS media features the agent emulates here (BRW-10). */
+  media?: import('./browser-devices').BrowserMediaState
+  /** The agent took the session offline (BRW-10): every request fails. */
+  offline?: boolean
+  /** The sign-in bar of the page's environment (BRW-12): an offer to keep the sign-in, or the one kept. */
+  signIn?: BrowserSignInInfo
+}
+
+/** The sign-in of the environment a browser page is on (BRW-12). */
+export interface BrowserSignInInfo {
+  environment: string
+  kind: 'local' | 'dev' | 'staging' | 'preview' | 'production'
+  /** The agent's browser session the sign-in is for. */
+  session: string
+  /** A sign-in just went through and none is kept (or the kept one no longer worked): Save / Not now. */
+  offer: boolean
+  /** The sign-in kept in the keychain for this environment and session. */
+  saved?: { savedAt: number; expiresAt: number }
+  /** This browser session opened with it. */
+  restored?: { savedAt: number }
+}
+
+// ---------------------------------------------------------------------------
+// Integrated terminal (desktop app; one PTY per session)
+// ---------------------------------------------------------------------------
+
+/** Size of the terminal view, in character cells */
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+/**
+ * A session's terminals: its shell (`kind: 'shell'`, terminal id = the session id), and the dev
+ * servers and other long-running commands the agent started (`kind: 'task'`, issue #30), each in
+ * a terminal named "Nexgile: <command>".
+ */
+export type TerminalKind = 'shell' | 'task'
+
+/** One terminal of a session, for the terminal panel's tabs and the agent's `dev_server` list */
+export interface TerminalSummary {
+  terminalId: string
+  sessionId: string
+  kind: TerminalKind
+  /** "Terminal" for the shell; "Nexgile: <command>" for a task */
+  name: string
+  /** The command a task runs (null for the shell) */
+  command: string | null
+  cwd: string
+  running: boolean
+  exitCode: number | null
+  pid: number | null
+  /** ms since epoch */
+  startedAt: number
+  /** Runs in the session sandbox (tasks, when Settings > App > Sandbox is on) */
+  sandboxed: boolean
+}
+
+/** A session's terminal as the renderer sees it when it opens or reattaches */
+export interface TerminalInfo {
+  /** The session id for the shell; a task's own id otherwise */
+  terminalId: string
+  kind: TerminalKind
+  name: string
+  command: string | null
+  sessionId: string
+  /** Folder the shell started in (the session's working directory, else the session folder) */
+  cwd: string
+  /** Shell executable, e.g. /bin/zsh or powershell.exe */
+  shell: string
+  pid: number
+  /** False once the shell has exited (the output is kept until the terminal is restarted or closed) */
+  running: boolean
+  exitCode: number | null
+  /** Output so far (raw, with escape sequences), replayed into a freshly mounted view */
+  buffer: string
+}
+
+/** Recent terminal output as plain text, for the #terminal prompt context */
+export interface TerminalOutput {
+  terminalId: string
+  name: string
+  sessionId: string
+  cwd: string
+  shell: string
+  running: boolean
+  exitCode: number | null
+  /** Plain text: escape sequences removed, carriage-return overwrites applied */
+  text: string
+  /** Lines in `text` */
+  lineCount: number
+  /** True when older output was left out to stay within the line limit */
+  truncated: boolean
 }
 
 /**

@@ -99,11 +99,21 @@ export function handleRuntimeConfigUpdateResult(this: PiAgent, msg: Record<strin
 export function handleSubprocessExit(this: PiAgent, code: number | null, signal: string | null): void {
   this.debug(`Pi subprocess exited: code=${code}, signal=${signal}`);
 
+  // Exited before it reported ready (a crash at startup): fail whoever waits for it now, with the
+  // crash's own error, instead of leaving them to their timeouts (QA 2026-11-10 item 13: the
+  // onboarding connection test showed only a raw request timeout).
+  const readyReject = this.subprocessReadyReject;
   this.subprocess = null;
   this.readline = null;
   this.resetSubprocessErrorDedup();
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
+  this.subprocessReadyReject = null;
+  if (readyReject) {
+    const exitReason = signal ? `signal ${signal}` : `code ${code}`;
+    const cause = stderrErrorLine(this.getRecentStderr());
+    readyReject(new Error(`Pi subprocess exited before it was ready (${exitReason})${cause ? `: ${cause}` : ''}`));
+  }
 
   // If we were processing, emit error + complete
   if (this._isProcessing) {
@@ -317,4 +327,16 @@ export async function ensureBranchReady(this: PiAgent): Promise<void> {
     this.piSessionId = sessionId;
     this.config.onSdkSessionIdUpdate?.(sessionId);
   }
+}
+
+/**
+ * The line of a crashed subprocess's stderr that says what went wrong: the last line naming an
+ * error (`TypeError: __require is not a function`), else the last line. Capped for display.
+ */
+export function stderrErrorLine(stderr: string): string | undefined {
+  const lines = stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length === 0) return undefined;
+  const errorLine = [...lines].reverse().find(line => /\b\w*Error\b|\berror:/i.test(line) && !/^at\s/.test(line));
+  const line = errorLine ?? lines[lines.length - 1]!;
+  return line.length > 300 ? `${line.slice(0, 297)}...` : line;
 }

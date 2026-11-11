@@ -7,6 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip'
 import type { ActivityItem } from '../TurnCard'
 import { formatDuration } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
+import { ComputerUseScreenshot } from './ComputerUseScreenshot'
+import { SkillCommandsRanRow } from './SkillCommandsRanRow'
+import { extractComputerUseScreenshotPath, isComputerUseToolName } from '@nexgile/shared/computer-use/types'
 import {
   computeEditWriteDiffStats,
   formatToolDisplay,
@@ -113,6 +116,11 @@ export function ActivityRow({
     )
   }
 
+  // A skill's or command's `!` commands (SKL-07): opens to each command and its output
+  if (activity.type === 'status' && activity.skillCommandsRan) {
+    return <SkillCommandsRanRow ran={activity.skillCommandsRan} className={className} style={style} />
+  }
+
   // Status activities (e.g., compacting) - system-level line
   if (activity.type === 'status') {
     const isRunning = activity.status === 'running'
@@ -181,8 +189,12 @@ export function ActivityRow({
     ? String(activity.toolInput.model)
     : undefined
   const hasDiff = showFileFacts && !!diffStats && (diffStats.additions > 0 || diffStats.deletions > 0)
+  // Computer use screenshots show in the transcript under their row.
+  const screenshotPath = activity.status === 'completed' && activity.toolName && isComputerUseToolName(activity.toolName)
+    ? extractComputerUseScreenshotPath(activity.content)
+    : null
 
-  return (
+  const row = (
     <RowShell
       depth={depth}
       onClick={onOpenDetails && isComplete ? onOpenDetails : undefined}
@@ -228,5 +240,12 @@ export function ActivityRow({
         <ResultGlyph status={activity.status} />
       </span>
     </RowShell>
+  )
+  if (!screenshotPath) return row
+  return (
+    <>
+      {row}
+      <ComputerUseScreenshot path={screenshotPath} depth={depth} />
+    </>
   )
 }

@@ -1,12 +1,11 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { isDevRuntime, isDeveloperFeedbackEnabled, isCraftAgentsCliEnabled, isEmbeddedServerEnabled } from '../feature-flags.ts';
+import { isDevRuntime, isDeveloperFeedbackEnabled, isCraftAgentsCliEnabled } from '../feature-flags.ts';
 
 const ORIGINAL_ENV = {
   NODE_ENV: process.env.NODE_ENV,
   NEXGILE_DEBUG: process.env.NEXGILE_DEBUG,
   NEXGILE_FEATURE_DEVELOPER_FEEDBACK: process.env.NEXGILE_FEATURE_DEVELOPER_FEEDBACK,
   NEXGILE_FEATURE_CRAFT_AGENTS_CLI: process.env.NEXGILE_FEATURE_CRAFT_AGENTS_CLI,
-  NEXGILE_FEATURE_EMBEDDED_SERVER: process.env.NEXGILE_FEATURE_EMBEDDED_SERVER,
 };
 
 afterEach(() => {
@@ -22,8 +21,6 @@ afterEach(() => {
   if (ORIGINAL_ENV.NEXGILE_FEATURE_CRAFT_AGENTS_CLI === undefined) delete process.env.NEXGILE_FEATURE_CRAFT_AGENTS_CLI;
   else process.env.NEXGILE_FEATURE_CRAFT_AGENTS_CLI = ORIGINAL_ENV.NEXGILE_FEATURE_CRAFT_AGENTS_CLI;
 
-  if (ORIGINAL_ENV.NEXGILE_FEATURE_EMBEDDED_SERVER === undefined) delete process.env.NEXGILE_FEATURE_EMBEDDED_SERVER;
-  else process.env.NEXGILE_FEATURE_EMBEDDED_SERVER = ORIGINAL_ENV.NEXGILE_FEATURE_EMBEDDED_SERVER;
 });
 
 describe('feature-flags runtime helpers', () => {
@@ -80,23 +77,5 @@ describe('feature-flags runtime helpers', () => {
     process.env.NEXGILE_FEATURE_CRAFT_AGENTS_CLI = '0';
 
     expect(isCraftAgentsCliEnabled()).toBe(false);
-  });
-
-  it('isEmbeddedServerEnabled defaults to false when no override is set', () => {
-    delete process.env.NEXGILE_FEATURE_EMBEDDED_SERVER;
-
-    expect(isEmbeddedServerEnabled()).toBe(false);
-  });
-
-  it('isEmbeddedServerEnabled honors explicit override true', () => {
-    process.env.NEXGILE_FEATURE_EMBEDDED_SERVER = '1';
-
-    expect(isEmbeddedServerEnabled()).toBe(true);
-  });
-
-  it('isEmbeddedServerEnabled honors explicit override false', () => {
-    process.env.NEXGILE_FEATURE_EMBEDDED_SERVER = '0';
-
-    expect(isEmbeddedServerEnabled()).toBe(false);
   });
 });

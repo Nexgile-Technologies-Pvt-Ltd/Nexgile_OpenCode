@@ -10,6 +10,7 @@ import { mainLog } from '../logger'
 import { NEXGILE_DEEPLINK_SCHEME_PREFIX, TOOLBAR_CHANNELS } from './constants'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { SitePolicyBlockedError } from './site-policy'
 
 export async function handleDeepLinkUrl(this: BrowserPaneManager, url: string): Promise<void> {
   if (!url.startsWith(NEXGILE_DEEPLINK_SCHEME_PREFIX)) return
@@ -118,6 +119,8 @@ export function pushToolbarState(this: BrowserPaneManager, instance: BrowserInst
     canGoForward: instance.canGoForward,
     themeColor: instance.themeColor,
     docked: !!instance.dock,
+    // The window's menu offers Bring back once the session has a Browser panel to go to (BRW-13)
+    canBringBack: instance.everDocked || !!instance.boundSessionId || !!instance.ownerSessionId,
   }
   instance.toolbarView.webContents.send(TOOLBAR_CHANNELS.STATE_UPDATE, state)
 }
@@ -130,7 +133,14 @@ export function registerToolbarIpc(this: BrowserPaneManager): void {
 
   ipcMain.handle(TOOLBAR_CHANNELS.NAVIGATE, async (_event, instanceId: string, url: string) => {
     const inst = findInstance(instanceId)
-    if (inst) await this.navigate(inst.id, url)
+    if (!inst) return
+    try {
+      await this.navigate(inst.id, url)
+    } catch (error) {
+      // The page already explains a site the policy refused (issue #16); nothing to report back.
+      if (error instanceof SitePolicyBlockedError) return
+      throw error
+    }
   })
 
   ipcMain.handle(TOOLBAR_CHANNELS.GO_BACK, async (_event, instanceId: string) => {
@@ -181,6 +191,12 @@ export function registerToolbarIpc(this: BrowserPaneManager): void {
     const inst = findInstance(instanceId)
     mainLog.info(`[browser-pane] toolbar ipc hide requested instanceId=${instanceId} resolved=${inst?.id ?? 'none'}`)
     if (inst) this.hide(inst.id)
+  })
+
+  ipcMain.handle(TOOLBAR_CHANNELS.BRING_BACK, async (_event, instanceId: string) => {
+    const inst = findInstance(instanceId)
+    mainLog.info(`[browser-pane] toolbar ipc bring back requested instanceId=${instanceId} resolved=${inst?.id ?? 'none'}`)
+    if (inst) this.bringBack(inst.id)
   })
 
   ipcMain.handle(TOOLBAR_CHANNELS.DESTROY, async (_event, instanceId: string) => {

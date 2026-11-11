@@ -26,6 +26,7 @@ import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, t
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
 import { matcherMatchesSdk } from './utils.ts';
+import { disableDueOnceSchedules } from './project-schedules.ts';
 import { SchedulerService, type SchedulerTickPayload } from '../scheduler/scheduler-service.ts';
 
 const log = createLogger('automation-system');
@@ -349,10 +350,35 @@ export class AutomationSystem implements AutomationsConfigProvider {
         localTime: payload.localTime,
         utcTime: payload.timestamp,
       });
+      this.retireDueOnceTasks();
     });
 
     this.scheduler.start();
     log.debug(`[AutomationSystem] Scheduler started`);
+  }
+
+  /**
+   * Turn off every Once task (PRJ-06, `runAt`) whose time has come, in memory and in
+   * automations.json, so it shows as done and never fires again. Runs after each tick,
+   * so a task whose minute passed while the app was closed is turned off too.
+   */
+  retireDueOnceTasks(now: number = Date.now()): string[] {
+    const due = (this.config?.automations?.SchedulerTick ?? []).filter(
+      m => m.runAt && m.enabled !== false && Math.floor(Date.parse(m.runAt) / 60_000) <= Math.floor(now / 60_000),
+    );
+    if (due.length === 0) return [];
+    for (const m of due) m.enabled = false;
+    try {
+      const configPath = resolveAutomationsConfigPath(this.options.workspaceRootPath);
+      if (!existsSync(configPath)) return [];
+      const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
+      const changed = disableDueOnceSchedules(raw, now);
+      if (changed.length > 0) writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n', 'utf-8');
+      return changed;
+    } catch (e) {
+      log.debug(`[AutomationSystem] Could not turn off finished Once tasks: ${e instanceof Error ? e.message : String(e)}`);
+      return [];
+    }
   }
 
   /**

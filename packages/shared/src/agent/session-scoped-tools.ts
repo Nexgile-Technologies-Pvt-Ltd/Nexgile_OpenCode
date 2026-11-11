@@ -37,7 +37,10 @@ import { createLLMTool, type LLMQueryRequest, type LLMQueryResult } from './llm-
 import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-tool.ts';
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { getBrowserToolEnabled } from '../config/storage.ts';
+import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { getComputerUseEnabled } from '../computer-use/settings.ts';
+import { runComputerUseTool } from '../computer-use/tool.ts';
+import { runDevServerTool } from '../dev-servers/tool.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 
 // Re-export types for backward compatibility
@@ -70,6 +73,22 @@ export {
   mergeSessionScopedToolCallbacks,
   unregisterSessionScopedToolCallbacks,
   getSessionScopedToolCallbacks,
+  setOfficeToolCallbacks,
+  getOfficeToolCallbacks,
+  setThreadReportCallbacks,
+  getThreadReportCallbacks,
+  isThreadSession,
+  setDelegatedCompletionCallbacks,
+  getDelegatedCompletionCallbacks,
+  isDelegatedTaskSession,
+  setThreadCommandEnv,
+  getThreadCommandEnv,
+  setThreadMergeGrant,
+  getThreadMergeGrant,
+  setThreadApprovals,
+  getThreadApprovals,
+  setThreadFolderAccess,
+  getThreadFolderAccess,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function
@@ -81,6 +100,10 @@ export const CLAUDE_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'call_llm',
   'spawn_session',
   'browser_tool',
+  'browser_request_takeover',
+  'browser_handle_dialog',
+  'computer_use',
+  'dev_server',
 ]);
 
 /**
@@ -153,9 +176,12 @@ export function isPathInPlansDir(path: string, workspacePath: string, sessionId:
 /**
  * Convert shared ToolResult to SDK format
  */
-function convertResult(result: ToolResult): { content: Array<{ type: 'text'; text: string }>; isError?: boolean } {
+function convertResult(result: ToolResult): { content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>; isError?: boolean } {
   return {
-    content: result.content.map(c => ({ type: 'text' as const, text: c.text })),
+    content: [
+      ...result.content.map(c => ({ type: 'text' as const, text: c.text })),
+      ...(result.images ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+    ],
     ...(result.isError ? { isError: true } : {}),
   };
 }
@@ -165,7 +191,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'includeAttemptCompletion'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -205,6 +231,7 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   // Claude-specific enrichments with DOC_REFs
   config_validate: BASE_DESCRIPTIONS.config_validate + `\n\n**Reference:** ${DOC_REFS.sources}`,
   skill_validate: BASE_DESCRIPTIONS.skill_validate + `\n\n**Reference:** ${DOC_REFS.skills}`,
+  plugin_validate: BASE_DESCRIPTIONS.plugin_validate + `\n\n**Reference:** ${DOC_REFS.plugins}`,
   mermaid_validate: BASE_DESCRIPTIONS.mermaid_validate + `\n\n**Reference:** ${DOC_REFS.mermaid}`,
   source_test: BASE_DESCRIPTIONS.source_test + `\n\n**Reference:** ${DOC_REFS.sources}`,
 };
@@ -228,9 +255,13 @@ export function getSessionScopedTools(
 ): ToolServer {
   // A coding session's tool set depends on its profile inputs, so they are part of its key.
   // The default key is unchanged: the default tool set does not depend on them.
+  // The memory policy (mode, account memory) decides which memory tools are offered.
+  const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
+    + (profileOptions?.includeThreadReport ? '::thread' : '')
+    + (profileOptions?.includeAttemptCompletion ? '::delegated' : '');
   const cacheKey = profileOptions?.profile === 'coding'
-    ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}`
-    : `${sessionId}::${workspaceRootPath}`;
+    ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`
+    : `${sessionId}::${workspaceRootPath}${memoryKey}`;
 
   // Return cached tools if available, but always create a fresh MCP server wrapper
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -278,7 +309,12 @@ export function getSessionScopedTools(
       // is built per agent, so toggling the setting applies to new sessions.
       includeDecide: isDecisionFeatureActive('decideTool'),
       // Users with external browser tools (Playwright, Puppeteer, etc.) can disable the built-in one.
-      includeBrowser: getBrowserToolEnabled(),
+      // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
+      includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
+      // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
+      includeOffice: getOfficeAddinsEnabled(),
+      // Computer use is off unless the user turned it on (Settings > App > Computer use).
+      includeComputerUse: getComputerUseEnabled(),
       ...profileOptions,
     });
     const visible = new Set(defs.map(def => def.name));
@@ -317,7 +353,7 @@ export function getSessionScopedTools(
     }
 
     // Add browser_* tools — backend-specific (requires BrowserPaneManager in Electron)
-    if (visible.has('browser_tool')) {
+    if (visible.has('browser_tool') || visible.has('browser_request_takeover') || visible.has('browser_handle_dialog')) {
       tools.push(
         ...createBrowserTools({
           sessionId,
@@ -325,6 +361,46 @@ export function getSessionScopedTools(
             const callbacks = getSessionScopedToolCallbacks(sessionId);
             return callbacks?.browserPaneFns;
           },
+          getModelVision: () => getSessionScopedToolCallbacks(sessionId)?.browserModelVision?.(),
+          sessionPath: getSessionPath(workspaceRootPath, sessionId),
+          onTextOnly: (model) => getSessionScopedToolCallbacks(sessionId)?.onBrowserTextOnly?.(model),
+        }).filter(t => visible.has(t.name)),
+      );
+    }
+
+    // Add computer_use — backend-specific (the desktop app captures the screen and sends input)
+    if (visible.has('computer_use')) {
+      const def = SESSION_TOOL_REGISTRY.get('computer_use')!;
+      const sessionPath = getSessionPath(workspaceRootPath, sessionId);
+      // `as any`: the same Zod generic-variance bridge as registryTool() above.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const schema = def.inputSchema.shape as any;
+      tools.push(
+        tool('computer_use', def.description, schema, async (args: Record<string, unknown>) => {
+          const output = await runComputerUseTool({
+            input: args,
+            fns: getSessionScopedToolCallbacks(sessionId)?.computerUseFns,
+            sessionPath,
+          });
+          const content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [
+            { type: 'text', text: output.text },
+          ];
+          if (output.image) content.push({ type: 'image', data: output.image.data, mimeType: output.image.mimeType });
+          return output.isError ? { content, isError: true } : { content };
+        }),
+      );
+    }
+
+    // Add dev_server — backend-specific (the desktop app runs the command in a named terminal)
+    if (visible.has('dev_server')) {
+      const def = SESSION_TOOL_REGISTRY.get('dev_server')!;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const schema = def.inputSchema.shape as any;
+      tools.push(
+        tool('dev_server', def.description, schema, async (args: Record<string, unknown>) => {
+          const output = await runDevServerTool({ input: args, fns: getSessionScopedToolCallbacks(sessionId)?.devServerFns });
+          const content = [{ type: 'text' as const, text: output.text }];
+          return output.isError ? { content, isError: true } : { content };
         }),
       );
     }

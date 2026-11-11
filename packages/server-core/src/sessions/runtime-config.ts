@@ -1,5 +1,5 @@
 import type { AgentProvider, LlmAuthType } from '@nexgile/shared/agent/backend'
-import { isCompatProvider, modelSupportsImages, type LlmConnection } from '@nexgile/shared/config'
+import { isCompatProvider, modelSupportsImages, toCustomEndpointModel, type LlmConnection } from '@nexgile/shared/config'
 import type { FileAttachment } from '@nexgile/shared/protocol'
 
 export interface BackendRuntimeSignatureInput {
@@ -23,12 +23,8 @@ function definedObject<T extends Record<string, unknown>>(obj: T): Record<string
 function normalizeCustomModels(connection: LlmConnection): Array<Record<string, unknown>> {
   return (connection.models ?? [])
     .map(model => {
-      if (typeof model === 'string') return { id: model }
-      return definedObject({
-        id: model.id,
-        contextWindow: model.contextWindow,
-        supportsImages: typeof model.supportsImages === 'boolean' ? model.supportsImages : undefined,
-      })
+      const entry = toCustomEndpointModel(model)
+      return typeof entry === 'string' ? { id: entry } : definedObject({ ...entry })
     })
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))
 }
@@ -55,7 +51,27 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     slug: connection?.slug,
     providerType: connection?.providerType,
     piAuthProvider: connection?.piAuthProvider,
+    // Provider-specific options (PRV-02) go to the subprocess at init (and into its env)
+    providerOptions: connection?.providerOptions,
+    // Profile model settings the Pi subprocess applies (PRV-04). The reasoning effort only
+    // picks a new session's level, and prices are applied by the host, so neither restarts.
+    modelSettings: connection && provider === 'pi' ? piSubprocessModelSettings(connection.modelSettings) : undefined,
   }))
+}
+
+/** The part of a profile's model settings the Pi subprocess reads at init. */
+function piSubprocessModelSettings(settings: LlmConnection['modelSettings']): Record<string, unknown> | undefined {
+  if (!settings) return undefined
+  const info = settings.customModelInfo
+  const shape = definedObject({
+    temperature: settings.temperature,
+    verbosity: settings.verbosity,
+    rateLimitSeconds: settings.rateLimitSeconds,
+    contextWindow: info?.contextWindow,
+    maxTokens: info?.maxTokens,
+    supportsImages: info?.supportsImages,
+  })
+  return Object.keys(shape).length > 0 ? shape : undefined
 }
 
 /**
@@ -71,6 +87,7 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
         providerType: connection.providerType,
         authType: connection.authType,
         defaultModel: connection.defaultModel,
+        providerOptions: connection.providerOptions,
         ...(isCompatProvider(connection.providerType)
           ? {
               baseUrl: connection.baseUrl,
@@ -82,6 +99,13 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
                       ? connection.customEndpoint.supportsImages
                       : undefined,
                     maxTokens: connection.customEndpoint.maxTokens,
+                    headers: connection.customEndpoint.headers,
+                    // LM Studio speculative decoding (PRV-01): sent with every request
+                    draftModel: connection.customEndpoint.draftModel,
+                    // OpenAI Compatible / Ollama options (PRV-02)
+                    hostHeader: connection.customEndpoint.hostHeader,
+                    reasoning: connection.customEndpoint.reasoning,
+                    numCtx: connection.customEndpoint.numCtx,
                   })
                 : undefined,
               models: normalizeCustomModels(connection),

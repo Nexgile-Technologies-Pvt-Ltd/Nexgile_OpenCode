@@ -1,0 +1,157 @@
+/** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
+
+import { describe, expect, it } from 'bun:test';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleRemoveFolder, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread } from './threads.ts';
+import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
+import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
+
+function ctxWith(threads?: Partial<ThreadsToolCallbacks>): SessionToolContext {
+  return { threads } as unknown as SessionToolContext;
+}
+
+describe('threads handlers', () => {
+  it('refuse outside a coordinator', async () => {
+    const start = await handleStartThread(ctxWith(), { title: 'a', task: 'b' });
+    expect(start.isError).toBe(true);
+    expect(start.content[0]!.text).toContain('coordinator');
+    const list = await handleListThreads(ctxWith(), {});
+    expect(list.isError).toBe(true);
+  });
+
+  it('start_thread passes the input and returns the new thread', async () => {
+    const seen: StartThreadToolInput[] = [];
+    const ctx = ctxWith({
+      startThread: async (input) => {
+        seen.push(input);
+        return { threadId: 'thr_1', state: 'queued', message: 'Thread "Add a health endpoint" is Queued.' };
+      },
+    });
+    const input = { title: 'Add a health endpoint', task: 'Add GET /health returning 200', message_id: 'msg_1', done_when: ['GET /health returns 200'] };
+    const result = await handleStartThread(ctx, input);
+    expect(result.isError).toBeFalsy();
+    expect(seen).toEqual([input]);
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ threadId: 'thr_1', state: 'queued' });
+  });
+
+  it('start_thread reports a refusal as an error', async () => {
+    const result = await handleStartThread(ctxWith({ startThread: async () => { throw new Error('A thread needs a task'); } }), { title: 'x', task: '' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('start_thread refused: A thread needs a task');
+  });
+
+  it('list_threads returns every thread with a total', async () => {
+    const result = await handleListThreads(ctxWith({
+      listThreads: async () => [{ id: 'thr_1', title: 'A', state: 'queued', folder: '/f', createdAt: '2026-11-10T00:00:00.000Z' }],
+    }), {});
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ total: 1, threads: [{ id: 'thr_1', state: 'queued' }] });
+  });
+
+  it('are registered: start_thread changes records, list_threads only reads', () => {
+    const start = SESSION_TOOL_DEFS.find(d => d.name === 'start_thread');
+    const list = SESSION_TOOL_DEFS.find(d => d.name === 'list_threads');
+    expect(start?.safeMode).toBe('block');
+    expect(start?.readOnly).toBeFalsy();
+    expect(list?.safeMode).toBe('allow');
+    expect(list?.readOnly).toBe(true);
+    expect(start!.inputSchema.safeParse({ title: 'A', task: 'B' }).success).toBe(true);
+    expect(start!.inputSchema.safeParse({ title: 'A' }).success).toBe(false);
+  });
+
+  // THR-04: a thread reports back to its project.
+  it('report_to_project records the report in a thread, and refuses elsewhere', async () => {
+    const refused = await handleReportToProject({} as SessionToolContext, { outcome: 'finished', summary: 'x', did: '' });
+    expect(refused.isError).toBe(true);
+    const seen: unknown[] = [];
+    const ctx = { threadReport: { report: async (input: unknown) => { seen.push(input); return { message: 'Report recorded (blocked).' }; } } } as unknown as SessionToolContext;
+    const input = { outcome: 'blocked' as const, summary: 'Needs a key.', did: 'Read the code.', waits_on: 'STRIPE_KEY' };
+    const result = await handleReportToProject(ctx, input);
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]!.text).toBe('Report recorded (blocked).');
+    expect(seen).toEqual([input]);
+  });
+
+  it('offers report_to_project only to a thread session', () => {
+    expect(getSessionToolDefs().some(d => d.name === 'report_to_project')).toBe(false);
+    expect(getSessionToolDefs({ includeThreadReport: true }).some(d => d.name === 'report_to_project')).toBe(true);
+    expect(getSessionToolDefs({ includeThreadReport: true, profile: 'coding', hasProject: true }).some(d => d.name === 'report_to_project')).toBe(true);
+    const schema = SESSION_TOOL_DEFS.find(d => d.name === 'report_to_project')!.inputSchema;
+    expect(schema.safeParse({ outcome: 'finished', summary: 'Done.', did: 'x' }).success).toBe(true);
+    expect(schema.safeParse({ outcome: 'stopped', summary: 'Done.', did: 'x' }).success).toBe(false);
+  });
+
+  it('THR-08: propose_threads, plan_threads and ask_person pass their input to the coordinator', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        proposeThreads: async (input: unknown) => { seen.push(['propose', input]); return { cardId: 'c1', message: 'posted' }; },
+        planThreads: async () => { throw new Error('These threads wait for each other in a circle'); },
+        askPerson: async (input: unknown) => { seen.push(['ask', input]); return { cardId: 'q1', message: 'asked' }; },
+      },
+    } as unknown as SessionToolContext;
+    const posted = await handleProposeThreads(ctx, { operation: 'post', threads: [{ key: 'a', title: 'A', task: 'a' }] });
+    expect(JSON.parse(posted.content[0]!.text)).toEqual({ cardId: 'c1', message: 'posted' });
+    const refused = await handlePlanThreads(ctx, { operation: 'post', threads: [] });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('plan_threads refused: These threads wait');
+    await handleAskPerson(ctx, { question: 'Q?', options: [{ label: 'A', consequence: '' }, { label: 'B', consequence: '' }], recommended: 0 });
+    expect(seen.map(s => (s as unknown[])[0])).toEqual(['propose', 'ask']);
+    expect((await handleAskPerson({} as SessionToolContext, { question: 'Q', options: [], recommended: 0 })).isError).toBe(true);
+
+    const ask = SESSION_TOOL_DEFS.find(d => d.name === 'ask_person')!;
+    expect(ask.safeMode).toBe('block');
+    expect(ask.inputSchema.safeParse({ question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 }).success).toBe(false);
+    const plan = SESSION_TOOL_DEFS.find(d => d.name === 'plan_threads')!;
+    expect(plan.inputSchema.safeParse({ operation: 'post', summary: 's', threads: [{ key: 'a', title: 'A', task: 't', waits_for: ['b'] }] }).success).toBe(true);
+  });
+
+  it('THR-17: start_attempts passes its input to the coordinator and says why it was refused', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        startAttempts: async (input: { card_id?: string }) => {
+          if (input.card_id) throw new Error('The person has not answered the attempts card yet.');
+          seen.push(input);
+          return { cardId: 'a1', message: 'posted' };
+        },
+      },
+    } as unknown as SessionToolContext;
+    const args = { title: 'CSV', task: 'Add CSV export', attempts: [{ profile: 'Work', effort: 'high' as const }, { profile: null, effort: null }] };
+    expect(JSON.parse((await handleStartAttempts(ctx, args)).content[0]!.text)).toEqual({ cardId: 'a1', message: 'posted' });
+    expect(seen).toEqual([args]);
+    const early = await handleStartAttempts(ctx, { card_id: 'a1' });
+    expect(early.isError).toBe(true);
+    expect(early.content[0]!.text).toContain('start_attempts refused: The person has not answered');
+    expect((await handleStartAttempts({} as SessionToolContext, args)).isError).toBe(true);
+
+    const def = SESSION_TOOL_DEFS.find(d => d.name === 'start_attempts')!;
+    expect(def.safeMode).toBe('block');
+    expect(def.inputSchema.safeParse(args).success).toBe(true);
+    expect(def.inputSchema.safeParse({ ...args, attempts: [{ profile: 'Work' }] }).success).toBe(false);
+    expect(def.inputSchema.safeParse({ ...args, attempts: [{}, {}, {}, {}, {}] }).success).toBe(false);
+  });
+
+  it('THR-03: list_threads asks for detail; change_instructions, add_folder and remove_folder reach the coordinator', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        listThreads: async (input: unknown) => { seen.push(['list', input]); return []; },
+        changeInstructions: async (input: unknown) => { seen.push(['instructions', input]); return { cardId: 'i1', message: 'posted' }; },
+        addFolder: async () => { throw new Error('Only a folder the person named by its full path in their own message can be added'); },
+        removeFolder: async (input: unknown) => { seen.push(['remove', input]); return { cardId: 'f1', message: 'posted' }; },
+      },
+    } as unknown as SessionToolContext;
+    await handleListThreads(ctx, { detail: true });
+    await handleChangeInstructions(ctx, { text: 'New', why: 'Adds a rule' });
+    const refused = await handleAddFolder(ctx, { path: '/somewhere' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('add_folder refused: Only a folder the person named');
+    await handleRemoveFolder(ctx, { path: '/shop' });
+    expect(seen).toEqual([['list', { detail: true }], ['instructions', { text: 'New', why: 'Adds a rule' }], ['remove', { path: '/shop' }]]);
+    expect((await handleChangeInstructions({} as SessionToolContext, { text: 'x', why: 'y' })).isError).toBe(true);
+
+    const change = SESSION_TOOL_DEFS.find(d => d.name === 'change_instructions')!;
+    expect(change.safeMode).toBe('block');
+    expect(change.inputSchema.safeParse({ text: 'x'.repeat(16_001), why: 'y' }).success).toBe(false);
+    expect(SESSION_TOOL_DEFS.find(d => d.name === 'list_threads')!.inputSchema.safeParse({ detail: true }).success).toBe(true);
+  });
+});

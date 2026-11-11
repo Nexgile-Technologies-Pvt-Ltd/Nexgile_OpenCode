@@ -5,7 +5,7 @@
  * the app that is already running.
  */
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,20 @@ import { fileURLToPath } from 'node:url'
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const APP_DIR = join(REPO_ROOT, 'apps', 'electron')
+
+/**
+ * Makes `app.getPath('documents' | 'downloads')` throw in the running app, as Electron does on
+ * Windows when a known folder can't be resolved (e.g. it points at a missing location).
+ */
+export async function breakKnownFolders(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: electronApp }) => {
+    const original = electronApp.getPath.bind(electronApp)
+    electronApp.getPath = ((name: Parameters<typeof electronApp.getPath>[0]) => {
+      if (name === 'documents' || name === 'downloads') throw new Error(`Failed to get '${name}' path`)
+      return original(name)
+    }) as typeof electronApp.getPath
+  })
+}
 
 /** Path of the Electron binary installed by the `electron` package. */
 function electronBinary(): string {
@@ -33,8 +47,12 @@ export interface AppProfile {
 
 export function createProfile(): AppProfile {
   const base = mkdtempSync(join(tmpdir(), 'nexgile-e2e-'))
+  // A real user's home folder always exists: tests that save there (exports) and the app's
+  // first-run setup must not fail on a missing folder (Windows creates nothing in it).
+  const home = join(base, 'home')
+  mkdirSync(home, { recursive: true })
   return {
-    home: join(base, 'home'),
+    home,
     configDir: join(base, 'config'),
     userDataDir: join(base, 'user-data'),
     dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
@@ -50,13 +68,28 @@ export interface RunningApp {
   mainLog: string[]
 }
 
-export async function launchApp(profile: AppProfile): Promise<RunningApp> {
-  const args = [APP_DIR, `--user-data-dir=${profile.userDataDir}`]
+export interface LaunchOptions {
+  /** Extra environment variables for the app process. */
+  env?: Record<string, string>
+  /** Extra command-line arguments, e.g. a nexgilecode:// link the app is launched with. */
+  args?: string[]
+}
+
+/**
+ * NEXGILE_E2E_APP_EXECUTABLE runs the tests against an installed, packaged app
+ * instead of the build in apps/electron/dist (issue #88), e.g.
+ * /opt/nexgile-code/nexgile-code after installing the .deb, .rpm or .pacman.
+ */
+export const INSTALLED_APP = process.env.NEXGILE_E2E_APP_EXECUTABLE?.trim() || null
+
+export async function launchApp(profile: AppProfile, options: LaunchOptions = {}): Promise<RunningApp> {
+  const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
+  if (options.args) args.push(...options.args)
 
   const app = await electron.launch({
-    executablePath: electronBinary(),
+    executablePath: INSTALLED_APP ?? electronBinary(),
     args,
     // An unpackaged app resolves its helper processes (Pi agent server,
     // interceptor) from the working directory, as `bun run electron:start` does.
@@ -65,7 +98,12 @@ export async function launchApp(profile: AppProfile): Promise<RunningApp> {
       ...process.env,
       HOME: profile.home,
       ...(process.platform === 'win32' ? { USERPROFILE: profile.home } : {}),
+      // Linux: XDG folders (e.g. the launch-at-login autostart entry) stay in the profile too.
+      ...(process.platform === 'linux' ? { XDG_CONFIG_HOME: join(profile.home, '.config') } : {}),
       NEXGILE_CONFIG_DIR: profile.configDir,
+      // Don't open file-manager windows (Export logs, Open logs folder) during tests
+      NEXGILE_E2E: '1',
+      ...options.env,
     },
     timeout: 90_000,
   })

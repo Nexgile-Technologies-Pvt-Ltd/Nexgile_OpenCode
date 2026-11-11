@@ -203,10 +203,22 @@ export interface AutomationMatcher {
   cron?: string;
   /** IANA timezone for cron evaluation (e.g., "Europe/Budapest", "America/New_York") */
   timezone?: string;
+  /**
+   * Once (PRJ-06): the one time a SchedulerTick task runs (ISO 8601). The task fires in
+   * that minute only (its `cron` names the minute without the year) and is turned off
+   * when its time has come.
+   */
+  runAt?: string;
   /** Permission mode for sessions created by prompt actions. */
   permissionMode?: PermissionMode;
   /** Labels to apply to sessions created by prompt actions */
   labels?: string[];
+  /**
+   * Project this automation belongs to (project id). Sessions its prompt actions create
+   * are bound to the project (and start in its working directory), and the project's
+   * page lists it under Scheduled tasks.
+   */
+  projectId?: string;
   /** Whether this automation matcher is enabled. Defaults to true. Set to false to disable without removing. */
   enabled?: boolean;
   /** Optional conditions that must all pass (AND) after matcher matches, before actions fire */
@@ -214,15 +226,8 @@ export interface AutomationMatcher {
   /** Optional decision-model condition checked before prompt actions start a session */
   semanticCondition?: SemanticCondition;
   /**
-   * Optional Telegram forum-topic name. When set, sessions spawned by this
-   * matcher are bound to a forum topic of this name in the workspace's paired
-   * supergroup. The topic is created on first use and reused thereafter.
-   * Multiple matchers using the same value share one topic.
-   *
-   * Silently ignored when:
-   *   - No supergroup is paired in Settings → Messaging → Telegram
-   *   - The Telegram bot is not connected
-   *   - The bot lacks "Manage Topics" permission in the supergroup
+   * @deprecated Legacy key from the removed messaging gateway (issue #7).
+   * Accepted when reading older automations.json files and ignored.
    */
   telegramTopic?: string;
   actions: AutomationAction[];
@@ -318,6 +323,8 @@ export interface PendingPrompt {
   mentions: string[];
   /** Labels to apply to the created session */
   labels?: string[];
+  /** Project to bind the created session to (from matcher config) */
+  projectId?: string;
   /** Permission mode for the created session (from matcher config) */
   permissionMode?: PermissionMode;
   /** LLM connection slug for the created session (falls back to default if not found) */
@@ -326,8 +333,6 @@ export interface PendingPrompt {
   model?: string;
   /** Thinking level for the created session (falls back to workspace default when omitted) */
   thinkingLevel?: ThinkingLevel;
-  /** Forum-topic name to bind the new session to (Telegram supergroup, when paired). */
-  telegramTopic?: string;
   /** Decision-model condition from the matcher, with the event it is judged against. */
   semanticCondition?: SemanticCondition;
   /** Event that fired the matcher (for `semanticCondition`). */

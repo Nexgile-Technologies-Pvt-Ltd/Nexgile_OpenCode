@@ -13,7 +13,12 @@ import { blockWithReason } from '../mode-manager.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
 import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
+import { filterClaudeSearchToolResponse } from '../core/ignore-guard.ts'
+import { getAgentIgnoreChecker } from '../../ignore/loader.ts'
+import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
+import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -65,6 +70,52 @@ export async function pinCreatedPrHook(this: ClaudeAgent, input: SdkAutomationIn
 }
 
 /**
+ * PostToolUse, Bash: enforce the terminal command timeout (KR-44, `agent/core/command-timeout.ts`).
+ * The PreToolUse pipeline caps the call's `timeout`; when it runs out the CLI either kills the
+ * command or, for one it may auto-background, moves it to the background and says so
+ * (`timedOutAfterMs` + `backgroundTaskId`). The setting promises the command is stopped, so stop
+ * that background task here, and tell the model why either way. Commands the agent itself
+ * started with `run_in_background`, and ones the user moved to the background, are left alone.
+ */
+export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; additionalContext: string };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || input.tool_name !== 'Bash') return { continue: true };
+  const limitSeconds = getTerminalCommandTimeoutSeconds();
+  if (limitSeconds === null || input.tool_input?.run_in_background === true) return { continue: true };
+  // Typed as a string for automations; for Bash the SDK passes its BashOutput object.
+  const raw: unknown = input.tool_response;
+  const response = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    stdout?: unknown; stderr?: unknown; backgroundTaskId?: unknown; backgroundedByUser?: unknown; timedOutAfterMs?: unknown;
+  };
+
+  let note: string | undefined;
+  if (typeof response.timedOutAfterMs === 'number' && typeof response.backgroundTaskId === 'string' && response.backgroundedByUser !== true) {
+    // Only when the setting's limit is what ran out. A shorter timeout the agent chose itself,
+    // then auto-backgrounded, is the CLI's "start it, keep it running" pattern, which is left
+    // alone like run_in_background.
+    if (response.timedOutAfterMs < limitSeconds * 1000) return { continue: true };
+    const taskId = response.backgroundTaskId;
+    // Not awaited: the CLI is waiting for this hook, and stopTask is answered on the same channel.
+    this.stopBackgroundTask(taskId).then(
+      stopped => this.onDebug?.(`Command timeout: ${stopped ? 'stopped' : 'could not stop'} auto-backgrounded Bash task ${taskId}`),
+      error => this.onDebug?.(`Command timeout: stopping Bash task ${taskId} failed: ${error}`),
+    );
+    note = commandTimeoutNote(limitSeconds, { stoppedBackgroundTaskId: taskId, canRunInBackground: true });
+  } else {
+    const output = typeof raw === 'string'
+      ? raw
+      : [response.stdout, response.stderr].filter((part): part is string => typeof part === 'string').join('\n');
+    // The CLI's own message already says it timed out; name the setting only when it was the cause.
+    const requested = input.tool_input?.timeout;
+    const hitLimit = typeof requested !== 'number' || requested >= limitSeconds * 1000;
+    if (hitLimit && isCommandTimeoutMessage(output)) note = commandTimeoutNote(limitSeconds, { canRunInBackground: true });
+  }
+  return note ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } } : { continue: true };
+}
+
+/**
  * PostToolUse: replace a large MCP tool output with the saved-file form (summary or preview)
  * via `updatedToolOutput` (SDK 0.3.280+). The replacement keeps the SDK's shape, an array of
  * content blocks (an object makes the SDK fail the call), with non-text blocks kept as they are.
@@ -97,6 +148,32 @@ export async function guardLargeMcpToolOutput(this: ClaudeAgent, input: SdkAutom
   if (!guarded) return { continue: true };
   const updatedToolOutput = blocks ? [{ type: 'text', text: guarded }, ...blocks.filter(block => !isText(block))] : guarded;
   return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
+}
+
+/**
+ * PostToolUse: drop paths excluded by the agent ignore files (E6-4) from the
+ * built-in Glob / Grep results via `updatedToolOutput` (same shape, counts
+ * updated). Direct access to an ignored path is blocked earlier, in PreToolUse.
+ */
+export async function filterIgnoredSearchOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || (input.tool_name !== 'Glob' && input.tool_name !== 'Grep')) return { continue: true };
+  try {
+    const workingDirectory = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : undefined;
+    const checker = getAgentIgnoreChecker({ workspaceRootPath: this.workspaceRootPath, workingDirectory });
+    const updatedToolOutput = filterClaudeSearchToolResponse(
+      input.tool_name,
+      input.tool_response as unknown,
+      checker,
+      workingDirectory ?? this.workspaceRootPath,
+    );
+    if (!updatedToolOutput) return { continue: true };
+    return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
+  } catch {
+    return { continue: true };
+  }
 }
 
 /**
@@ -222,4 +299,34 @@ export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.
     this.currentQueryAbortController = null;
   }
   this.currentQuery = null;
+}
+
+/**
+ * PostToolUse / PostToolUseFailure: the user's Post Tool Use hooks (E7-2, KR-85). Their output,
+ * and what a failing check asks the agent to fix, reach the model with the tool's result, as do
+ * the skills a file the call worked on brings (SKL-06).
+ */
+export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse' | 'PostToolUseFailure'; additionalContext: string };
+}> {
+  const event = input.hook_event_name;
+  if ((event !== 'PostToolUse' && event !== 'PostToolUseFailure') || !input.tool_name) return { continue: true };
+  const response: unknown = event === 'PostToolUse' ? input.tool_response : input.error;
+  let output: string;
+  if (typeof response === 'string') output = response;
+  else {
+    try {
+      output = JSON.stringify(response) ?? '';
+    } catch {
+      output = '';
+    }
+  }
+  const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
+  const toolUseId = typeof (input as { tool_use_id?: unknown }).tool_use_id === 'string' ? (input as { tool_use_id: string }).tool_use_id : undefined;
+  const hooks = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
+  // Skills that apply only to some files (SKL-06), offered once the agent works on one
+  const skillOffer = event === 'PostToolUse' ? this.fileSkillOfferFor(toolInput) : null;
+  const context = [hooks, skillOffer].filter(Boolean).join('\n') || null;
+  return context ? { continue: true, hookSpecificOutput: { hookEventName: event, additionalContext: context } } : { continue: true };
 }

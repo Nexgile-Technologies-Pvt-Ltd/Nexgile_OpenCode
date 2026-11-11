@@ -1,16 +1,32 @@
 /**
  * ShortcutsPage
  *
- * Displays keyboard shortcuts reference from the centralized action registry.
+ * Keyboard shortcuts from the centralized action registry, editable (KR-17): click a shortcut,
+ * press the new keys, save. Changes go to keybindings.json in the config dir, which can also be
+ * edited by hand (the app picks up edits live).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { RotateCcw } from 'lucide-react'
+import { toast } from 'sonner'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsRow } from '@/components/settings'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Button, IconButton } from '@/components/ui/button'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { isMac } from '@/lib/platform'
-import { actionsByCategory, useActionLabel, type ActionId } from '@/actions'
+import {
+  actions,
+  actionsByCategory,
+  formatHotkeyKeys,
+  isActionHidden,
+  hotkeyFromKeyboardEvent,
+  useActionRegistry,
+  type ActionId,
+} from '@/actions'
+import { ACTION_LABEL_KEYS } from '@/actions/labels'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -61,59 +77,180 @@ function useComponentSpecificSections(): ShortcutSection[] {
 /** Single-line key rows are denser than setting rows (44px instead of 56px). */
 const SHORTCUT_ROW_CLASS = 'min-h-11 py-2'
 
-/**
- * Renders a shortcut row for an action from the registry
- */
-// Map action IDs to i18n keys for translated labels
-const ACTION_LABEL_KEYS: Partial<Record<ActionId, string>> = {
-  'app.newChat': 'shortcuts.action.newChat',
-  'app.newChatInPanel': 'shortcuts.action.newChatInPanel',
-  'app.settings': 'shortcuts.action.settings',
-  'app.toggleTheme': 'shortcuts.action.toggleTheme',
-  'app.search': 'shortcuts.action.search',
-  'app.keyboardShortcuts': 'shortcuts.action.keyboardShortcuts',
-  'app.newWindow': 'shortcuts.action.newWindow',
-  'app.quit': 'shortcuts.action.quit',
-  'nav.focusSidebar': 'shortcuts.action.focusSidebar',
-  'nav.focusNavigator': 'shortcuts.action.focusNavigator',
-  'nav.focusChat': 'shortcuts.action.focusChat',
-  'nav.nextZone': 'shortcuts.action.focusNextZone',
-  'nav.goBack': 'shortcuts.action.goBack',
-  'nav.goForward': 'shortcuts.action.goForward',
-  'nav.goBackAlt': 'shortcuts.action.goBack',
-  'nav.goForwardAlt': 'shortcuts.action.goForward',
-  'view.toggleSidebar': 'shortcuts.action.toggleSidebar',
-  'view.toggleFocusMode': 'shortcuts.action.toggleFocusMode',
-  'navigator.selectAll': 'shortcuts.action.selectAll',
-  'navigator.clearSelection': 'shortcuts.action.clearSelection',
-  'panel.focusNext': 'shortcuts.action.focusNextPanel',
-  'panel.focusPrev': 'shortcuts.action.focusPrevPanel',
-  'chat.stopProcessing': 'shortcuts.action.stopProcessing',
-  'chat.cyclePermissionMode': 'shortcuts.action.cyclePermissionMode',
-  'chat.nextSearchMatch': 'shortcuts.action.nextSearchMatch',
-  'chat.prevSearchMatch': 'shortcuts.action.prevSearchMatch',
+function actionLabel(t: TFunction, actionId: ActionId): string {
+  return t(ACTION_LABEL_KEYS[actionId])
 }
 
-function ActionShortcutRow({ actionId }: { actionId: ActionId }) {
+function Keycaps({ keys }: { keys: string[] }) {
+  return (
+    <KbdGroup>
+      {keys.map((key, keyIndex) => (
+        <Kbd key={keyIndex}>{key}</Kbd>
+      ))}
+    </KbdGroup>
+  )
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Listens for the new shortcut. Enter (alone) saves and Esc (alone) cancels, as in VS Code, so the
+ * recorder never traps keyboard users; Tab and every modifier combination are recorded. Global
+ * shortcuts are suspended while it has focus, so pressing e.g. Cmd+N records it instead of
+ * opening a chat.
+ */
+function ShortcutRecorder({ actionId, onDone }: { actionId: ActionId; onDone: () => void }) {
   const { t } = useTranslation()
-  const { label, hotkey } = useActionLabel(actionId)
+  const { setKeybinding, findConflicts, suspendHotkeys } = useActionRegistry()
+  const [captured, setCaptured] = React.useState<string | null>(null)
+  const [saving, setSaving] = React.useState(false)
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  const resumeRef = React.useRef<(() => void) | null>(null)
+  const label = actionLabel(t, actionId)
 
-  if (!hotkey) return null
+  React.useEffect(() => {
+    boxRef.current?.focus()
+    return () => resumeRef.current?.()
+  }, [])
 
-  // Split hotkey into individual keys for display
-  // Mac: symbols are concatenated (⌘⇧N) - need smart splitting
-  // Windows: separated by + (Ctrl+Shift+N) - split on +
-  const keys = isMac
-    ? hotkey.match(/[⌘⇧⌥←→]|Tab|Esc|./g) || []
-    : hotkey.split('+')
+  const apply = React.useCallback(async (hotkey: string | null) => {
+    setSaving(true)
+    try {
+      await setKeybinding(actionId, hotkey)
+      onDone()
+    } catch (error) {
+      toast.error(t('settings.shortcuts.saveFailed'), { description: errorMessage(error) })
+      setSaving(false)
+    }
+  }, [actionId, onDone, setKeybinding, t])
+
+  // Keys are taken in the window's capture phase, ahead of everything else that listens for them:
+  // the Settings dialog closes on Esc from a document capture listener, and the registry, menus and
+  // the sidebar have their own. Handled keys are marked default-prevented so none of them act.
+  const capturedRef = React.useRef(captured)
+  capturedRef.current = captured
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!boxRef.current || document.activeElement !== boxRef.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      if (plain && e.key === 'Escape') {
+        onDone()
+        return
+      }
+      if (plain && e.key === 'Enter') {
+        if (capturedRef.current) void apply(capturedRef.current)
+        return
+      }
+      const hotkey = hotkeyFromKeyboardEvent(e)
+      if (hotkey) setCaptured(hotkey)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [apply, onDone])
+
+  const conflicts = captured ? findConflicts(actionId, captured) : []
 
   return (
-    <SettingsRow label={ACTION_LABEL_KEYS[actionId] ? t(ACTION_LABEL_KEYS[actionId]!) : label} className={SHORTCUT_ROW_CLASS}>
-      <KbdGroup>
-        {keys.map((key, keyIndex) => (
-          <Kbd key={keyIndex}>{key}</Kbd>
-        ))}
-      </KbdGroup>
+    <SettingsRow
+      label={label}
+      description={conflicts.length > 0 ? (
+        <span className="text-info" role="status">
+          {t('settings.shortcuts.conflict', { actions: conflicts.map(id => actionLabel(t, id)).join(', ') })}
+        </span>
+      ) : t('settings.shortcuts.recorderHint')}
+      className={SHORTCUT_ROW_CLASS}
+    >
+      <div
+        ref={boxRef}
+        tabIndex={0}
+        role="textbox"
+        aria-label={t('settings.shortcuts.pressShortcut', { action: label })}
+        aria-readonly
+        onFocus={() => { resumeRef.current?.(); resumeRef.current = suspendHotkeys() }}
+        onBlur={() => { resumeRef.current?.(); resumeRef.current = null }}
+        // Styled like a text field (field-surface draws the border and focus ring)
+        className="field-surface flex h-control min-w-28 items-center justify-center rounded-md px-2 text-label text-tertiary"
+      >
+        {captured ? <Keycaps keys={formatHotkeyKeys(captured)} /> : t('settings.shortcuts.pressKeys')}
+      </div>
+      <Button size="md" variant="primary" disabled={!captured || saving} onClick={() => captured && void apply(captured)}>
+        {t('common.save')}
+      </Button>
+      <Button size="md" variant="ghost" disabled={saving} onClick={() => void apply(null)}>
+        {t('settings.shortcuts.removeShortcut')}
+      </Button>
+      <Button size="md" variant="ghost" disabled={saving} onClick={onDone}>
+        {t('common.cancel')}
+      </Button>
+    </SettingsRow>
+  )
+}
+
+function ActionShortcutRow({
+  actionId,
+  recording,
+  onRecord,
+  onDone,
+}: {
+  actionId: ActionId
+  recording: boolean
+  onRecord: () => void
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const { getHotkey, isOverridden, setKeybinding, keybindings } = useActionRegistry()
+  const label = actionLabel(t, actionId)
+
+  if (recording) return <ShortcutRecorder actionId={actionId} onDone={onDone} />
+
+  const hotkey = getHotkey(actionId)
+  const overridden = isOverridden(actionId)
+  const defaultHotkey = actions[actionId].defaultHotkey
+  const keys = hotkey ? <Keycaps keys={formatHotkeyKeys(hotkey)} /> : (
+    <span className="text-label text-tertiary">{t('settings.shortcuts.notSet')}</span>
+  )
+
+  const reset = async () => {
+    try {
+      await setKeybinding(actionId, undefined)
+    } catch (error) {
+      toast.error(t('settings.shortcuts.saveFailed'), { description: errorMessage(error) })
+    }
+  }
+
+  return (
+    <SettingsRow
+      label={label}
+      description={overridden ? t('settings.shortcuts.defaultIs', {
+        keys: defaultHotkey ? formatHotkeyKeys(defaultHotkey).join(isMac ? '' : '+') : t('settings.shortcuts.notSet'),
+      }) : undefined}
+      className={SHORTCUT_ROW_CLASS}
+    >
+      <div data-testid={`shortcut-${actionId}`} className="flex items-center gap-1">
+        {keybindings.editable ? (
+          <button
+            type="button"
+            onClick={onRecord}
+            aria-label={t('settings.shortcuts.changeShortcut', { action: label })}
+            className="-my-1 rounded-md px-1.5 py-1 transition-colors duration-micro ease-out-subtle hover:bg-fill-hover active:bg-fill-pressed"
+          >
+            {keys}
+          </button>
+        ) : keys}
+        {keybindings.editable && overridden && (
+          <IconButton
+            size="sm"
+            icon={<RotateCcw className="size-3.5" />}
+            aria-label={t('settings.shortcuts.resetToDefaultFor', { action: label })}
+            tooltip={t('settings.shortcuts.resetToDefault')}
+            onClick={() => void reset()}
+          />
+        )}
+      </div>
     </SettingsRow>
   )
 }
@@ -121,14 +258,68 @@ function ActionShortcutRow({ actionId }: { actionId: ActionId }) {
 export default function ShortcutsPage() {
   const { t } = useTranslation()
   const componentSpecificSections = useComponentSpecificSections()
+  const { keybindings, userOverrides, resetAllKeybindings, openKeybindingsFile } = useActionRegistry()
+  const [recordingId, setRecordingId] = React.useState<ActionId | null>(null)
+  const stopRecording = React.useCallback(() => setRecordingId(null), [])
+  const threadsEnabled = useThreadsEnabled()
+  const hasOverrides = Object.keys(userOverrides).length > 0
+
+  const run = (task: () => Promise<void>, failureKey: string) => async () => {
+    try {
+      await task()
+    } catch (error) {
+      toast.error(t(failureKey), { description: errorMessage(error) })
+    }
+  }
+
   return (
     <SettingsPage title={t("settings.shortcuts.title")} description={t("settings.shortcuts.description")}>
+      <SettingsSection
+        title={t('settings.shortcuts.customizeTitle')}
+        description={keybindings.editable ? t('settings.shortcuts.customizeDesc') : t('settings.shortcuts.readOnly')}
+      >
+        {keybindings.editable && (
+          <SettingsCard>
+            <SettingsRow label="keybindings.json" description={keybindings.path} className={SHORTCUT_ROW_CLASS}>
+              <Button size="md" variant="secondary" onClick={run(openKeybindingsFile, 'settings.shortcuts.openFailed')}>
+                {t('settings.shortcuts.openFile')}
+              </Button>
+              <Button
+                size="md"
+                variant="secondary"
+                disabled={!hasOverrides}
+                onClick={run(async () => { setRecordingId(null); await resetAllKeybindings() }, 'settings.shortcuts.saveFailed')}
+              >
+                {t('settings.shortcuts.resetAll')}
+              </Button>
+            </SettingsRow>
+          </SettingsCard>
+        )}
+        {keybindings.issues.length > 0 && (
+          <div role="alert" className="mt-2 rounded-md bg-info-tint p-3 text-label">
+            <div className="font-medium">{t('settings.shortcuts.fileIssues')}</div>
+            <ul className="mt-1 list-disc pl-5 text-secondary">
+              {keybindings.issues.map((issue, index) => <li key={index}>{issue}</li>)}
+            </ul>
+          </div>
+        )}
+      </SettingsSection>
+
       {/* Registry-driven sections */}
-      {Object.entries(actionsByCategory).map(([category, actions]) => (
+      {Object.entries(actionsByCategory)
+        .map(([category, categoryActions]) => [category, categoryActions.filter(action => !isActionHidden(action, { threads: threadsEnabled }))] as const)
+        .filter(([, categoryActions]) => categoryActions.length > 0)
+        .map(([category, categoryActions]) => (
         <SettingsSection key={category} title={t(`shortcuts.category.${category.toLowerCase()}`)}>
           <SettingsCard>
-            {actions.map(action => (
-              <ActionShortcutRow key={action.id} actionId={action.id as ActionId} />
+            {categoryActions.map(action => (
+              <ActionShortcutRow
+                key={action.id}
+                actionId={action.id as ActionId}
+                recording={recordingId === action.id}
+                onRecord={() => setRecordingId(action.id as ActionId)}
+                onDone={stopRecording}
+              />
             ))}
           </SettingsCard>
         </SettingsSection>
@@ -140,11 +331,7 @@ export default function ShortcutsPage() {
           <SettingsCard>
             {section.shortcuts.map((shortcut, index) => (
               <SettingsRow key={index} label={shortcut.description} className={SHORTCUT_ROW_CLASS}>
-                <KbdGroup>
-                  {shortcut.keys.map((key, keyIndex) => (
-                    <Kbd key={keyIndex}>{key}</Kbd>
-                  ))}
-                </KbdGroup>
+                <Keycaps keys={shortcut.keys} />
               </SettingsRow>
             ))}
           </SettingsCard>

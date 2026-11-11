@@ -404,3 +404,27 @@ describe('SourceManager', () => {
     });
   });
 });
+
+describe('SourceManager unapproved ${VAR} references (issue #17, KR-113)', () => {
+  // The test run's config dir has no mcpApprovedEnvVars, so the default list applies.
+  it('tells the agent which active source refers to a variable that is not approved', () => {
+    const manager = new SourceManager({});
+    manager.setAllSources([
+      createMockSource('github', {
+        mcp: { transport: 'stdio', command: '${HOME}/bin/github-mcp', env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } },
+      }),
+      createMockSource('local', { mcp: { transport: 'stdio', command: '${HOME}/bin/local-mcp' } }),
+      createMockSource('inactive', { mcp: { transport: 'stdio', command: 'x', env: { K: '${SECRET_KEY}' } } }),
+    ]);
+    manager.updateActiveState(['github', 'local'], [], ['github', 'local']);
+
+    const formatted = manager.formatSourceState();
+    expect(formatted).toContain('<source_issue source="github" status="unapproved_variable">');
+    expect(formatted).toContain('${GITHUB_TOKEN} (env.GITHUB_TOKEN), which is not on the approved list for MCP config variables');
+    expect(formatted).toContain('approve GITHUB_TOKEN in Settings');
+    expect(formatted).toContain('Do not add the variable\'s value to config.json yourself.');
+    // HOME is on the default list; inactive sources are not reported
+    expect(formatted).not.toContain('source="local"');
+    expect(formatted).not.toContain('SECRET_KEY');
+  });
+});

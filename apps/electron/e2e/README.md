@@ -51,3 +51,10 @@ can check what the app sent.
   an end-to-end test here covers it on all three operating systems. Name the
   test after the user-visible behavior, and mention the row id (for example
   `CW-12`) in a comment.
+
+## Accessibility and performance budgets
+
+`accessibility.e2e.ts` runs axe-core (`support/axe.ts`) on the main screens and
+checks the core flow from the keyboard. `performance.e2e.ts` measures startup,
+first reply, editor and search opening, typing latency and memory. Both use the
+targets in `apps/electron/quality/budgets.json`; see `docs/quality.md`.

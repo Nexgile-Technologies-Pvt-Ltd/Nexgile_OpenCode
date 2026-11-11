@@ -1,0 +1,103 @@
+/**
+ * Managed settings (issue #79, E12-1; CW-71, KR-95, KR-133).
+ *
+ * An organization sets these with MDM on macOS, Group Policy on Windows, or a
+ * policy file on Linux. They take precedence over the user's own settings:
+ * the matching controls in Settings are locked and show "Managed by your
+ * organization". Browser-safe: no Node imports, so the renderer can use the
+ * matchers too.
+ */
+
+import type { PermissionMode } from '../agent/mode-types.ts';
+import type { ManagedSkillsPolicy } from '../skills/skills-policy.ts';
+
+/** Update channels the app can follow. */
+export type UpdateChannel = 'stable' | 'beta';
+export const UPDATE_CHANNELS: readonly UpdateChannel[] = ['stable', 'beta'] as const;
+
+/** One team steering file pushed by the organization. */
+export interface ManagedSteeringDocument {
+  /** Steering name (`#name`); front matter `name` wins over it. */
+  name: string;
+  /** Full Markdown text, front matter included. */
+  content: string;
+}
+
+/** The supported policy keys, after validation. Absent keys are not managed. */
+export interface ManagedSettings {
+  /** Permission mode new sessions start in (overrides workspace and app defaults). */
+  defaultPermissionMode?: PermissionMode;
+  /** Model ids (globs, `*` = any characters) the app may use. Empty list = no model. */
+  allowedModels?: string[];
+  /**
+   * MCP servers the app may start. Each entry is a glob matched against the
+   * server's name or slug, its URL or its command line; prefix it with
+   * `name:`, `url:` or `command:` to match only that field.
+   */
+  allowedMcpServers?: string[];
+  /** Team steering written into the policy itself. */
+  teamSteering?: ManagedSteeringDocument[];
+  /** Steering files or folders of `*.md` files the organization deployed. */
+  teamSteeringPaths?: string[];
+  /** Update channel the app follows. */
+  updateChannel?: UpdateChannel;
+  /**
+   * The organisation's skills policy (SKL-04): the Coding Agent's
+   * `skills-policy.json` object. A value that cannot be used fails closed.
+   */
+  skillsPolicy?: ManagedSkillsPolicy;
+}
+
+export type ManagedSettingKey = keyof ManagedSettings;
+
+export const MANAGED_SETTING_KEYS: readonly ManagedSettingKey[] = [
+  'defaultPermissionMode',
+  'allowedModels',
+  'allowedMcpServers',
+  'teamSteering',
+  'teamSteeringPaths',
+  'updateChannel',
+  'skillsPolicy',
+] as const;
+
+/** Where a policy was read from. */
+export type ManagedSettingsSourceKind = 'macos-mdm' | 'windows-group-policy' | 'linux-policy-file' | 'policy-file';
+
+export interface ManagedSettingsSource {
+  kind: ManagedSettingsSourceKind;
+  /** `machine` (device-wide) policies win over `user` ones, key by key. */
+  scope: 'machine' | 'user';
+  /** File path or registry key. */
+  location: string;
+  /** Keys this source set (before precedence). */
+  keys: ManagedSettingKey[];
+}
+
+/** A key that was present but could not be used. */
+export interface ManagedSettingsProblem {
+  location: string;
+  key?: string;
+  message: string;
+}
+
+/** What the app enforces, plus where each key came from. Sent to the renderer as is. */
+export interface ManagedSettingsState {
+  /** True when at least one key is managed. */
+  active: boolean;
+  settings: ManagedSettings;
+  /** For each managed key, the location it came from. */
+  origins: Partial<Record<ManagedSettingKey, string>>;
+  sources: ManagedSettingsSource[];
+  problems: ManagedSettingsProblem[];
+  /** ISO time the policies were read. */
+  loadedAt: string;
+}
+
+export const EMPTY_MANAGED_SETTINGS_STATE: ManagedSettingsState = {
+  active: false,
+  settings: {},
+  origins: {},
+  sources: [],
+  problems: [],
+  loadedAt: new Date(0).toISOString(),
+};

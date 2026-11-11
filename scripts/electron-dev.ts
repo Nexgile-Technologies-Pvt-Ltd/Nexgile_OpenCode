@@ -195,24 +195,6 @@ function copyResources(): void {
   }
 }
 
-// Build the WhatsApp worker bundle (dist/worker.cjs). Runs the canonical
-// `scripts/build-wa-worker.ts` as a subprocess so the dev path stays in
-// sync with the packaged/CI build. Cheap (~70ms) so we always rebuild.
-async function buildWaWorker(): Promise<void> {
-  console.log("📨 Building WhatsApp worker...");
-  const proc = spawn({
-    cmd: ["bun", "run", "scripts/build-wa-worker.ts"],
-    cwd: ROOT_DIR,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  const exitCode = await proc.exited;
-  if (exitCode !== 0) {
-    console.error("❌ WhatsApp worker build failed");
-    process.exit(1);
-  }
-}
-
 // Build the Pi agent server subprocess (one-time, no watch needed)
 async function buildSubprocessServers(): Promise<void> {
   console.log("🌉 Building Pi agent server...");
@@ -278,7 +260,8 @@ function getElectronEnv(): Record<string, string> {
 //   TLA-free ESM, so the runtime `require('@anthropic-ai/claude-agent-sdk')`
 //   resolves correctly. Mirror of the same flag in `scripts/electron-build-main.ts`
 //   and `apps/electron/package.json` build:main.
-const MAIN_BUNDLE_EXTERNALS = ["electron", "@anthropic-ai/claude-agent-sdk"];
+// node-pty (session terminals) is a native module: loaded from node_modules at runtime.
+const MAIN_BUNDLE_EXTERNALS = ["electron", "@anthropic-ai/claude-agent-sdk", "@lydell/node-pty"];
 
 // Run a one-shot esbuild using the JavaScript API
 async function runEsbuild(
@@ -411,9 +394,6 @@ async function main(): Promise<void> {
   // Build the Pi agent server subprocess
   await buildSubprocessServers();
 
-  // Build WhatsApp worker bundle so the adapter can spawn it on demand
-  await buildWaWorker();
-
   const vitePort = process.env.NEXGILE_VITE_PORT || "5173";
   const oauthDefines = getOAuthDefines();
 
@@ -451,6 +431,16 @@ async function main(): Promise<void> {
       "apps/electron/dist/browser-toolbar-preload.cjs"
     ),
   ]);
+
+  // The browser page preload (page dialogs and pickers as Browser panel cards, BRW-11)
+  const pagePreloadResult = await runEsbuild(
+    "apps/electron/src/preload/browser-page.ts",
+    "apps/electron/dist/browser-page-preload.cjs"
+  );
+  if (!pagePreloadResult.success) {
+    console.error("❌ Browser page preload build failed:", pagePreloadResult.error);
+    process.exit(1);
+  }
 
   if (!mainResult.success) {
     console.error("❌ Main process build failed:", mainResult.error);
@@ -567,6 +557,19 @@ async function main(): Promise<void> {
   await toolbarPreloadContext.watch();
   esbuildContexts.push(toolbarPreloadContext);
   console.log("👀 Watching browser toolbar preload...");
+
+  // 4b. Browser page preload watcher (page dialogs and pickers, BRW-11)
+  const pagePreloadContext = await esbuild.context({
+    entryPoints: [join(ROOT_DIR, "apps/electron/src/preload/browser-page.ts")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    outfile: join(ROOT_DIR, "apps/electron/dist/browser-page-preload.cjs"),
+    external: ["electron"],
+    logLevel: "info",
+  });
+  await pagePreloadContext.watch();
+  esbuildContexts.push(pagePreloadContext);
 
   // 5. Start Electron (build already verified)
   console.log("🚀 Starting Electron...\n");

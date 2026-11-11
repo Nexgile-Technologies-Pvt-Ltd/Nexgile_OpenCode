@@ -1,0 +1,528 @@
+/**
+ * Permission rules (issue #13; CW-35, KR-42, KR-129).
+ *
+ * A rule names a capability, what to match and an effect:
+ *
+ *   { "capability": "shell", "match": "git push *", "effect": "ask" }
+ *   { "capability": "mcp", "source": "linear", "match": "delete_*", "effect": "deny" }
+ *   { "capability": "file_write", "match": "migrations/**", "effect": "ask" }
+ *   { "capability": "api", "source": "stripe", "match": "POST /v1/refunds*", "effect": "deny" }
+ *   { "capability": "tool", "match": "WebFetch", "effect": "deny" }
+ *
+ * Rules live in permissions.json (`rules`), at the app (default.json), workspace and
+ * source level; `mcp`/`api` rules in a source's file are scoped to that source.
+ * `blockedTools` entries become `deny` rules. A workspace can also pick a `preset`,
+ * whose rules come after its own.
+ *
+ * Effects, in every permission mode:
+ * - deny: the call is blocked, even in Execute.
+ * - ask: the call needs approval each time ("Always Allow" is not offered and a
+ *   remembered one does not apply). Explore never asks, so it blocks instead.
+ * - allow: the call runs without asking in Ask mode and is not screened in Guarded
+ *   mode. In Explore an allow lets a connector (MCP/API) tool run, like
+ *   `allowedMcpPatterns`; Explore still never runs shell commands or writes files.
+ *   The always-ask class (permanent deletion, protected paths) still asks.
+ *
+ * Precedence: your own rules (app, workspace, source) are checked first, the preset
+ * only when none of them matched. Within each, deny beats ask beats allow. For a
+ * shell line with several commands (`a && b`), deny/ask apply when any command
+ * matches, allow only when every command does.
+ *
+ * Match syntax:
+ * - glob: `*` any characters, `?` one character, `\*` a literal star. A trailing
+ *   ` *` also matches nothing (`git push *` matches `git push`). File patterns use
+ *   path globs (`**`, `*` within one folder), relative to the working directory
+ *   unless absolute.
+ * - `re:<regex>`: a regular expression, tested against the same text.
+ * - risk classes, judged by the Guarded-mode screen (`guarded-rules.ts`):
+ *   `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of them).
+ */
+
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { matchesGlob } from '../../utils/glob-match.ts';
+import type {
+  PermissionPreset,
+  PermissionRule,
+  PermissionRuleCapability,
+  PermissionRuleEffect,
+} from '../mode-types.ts';
+import { screenShellCommand, screenToolCall } from './guarded-rules.ts';
+import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
+
+export type PermissionRuleOrigin = 'default' | 'workspace' | 'source' | 'preset';
+
+type RiskClass = 'irreversible' | 'external' | 'outside_workspace' | 'risky';
+const RISK_CLASSES = new Set<RiskClass>(['irreversible', 'external', 'outside_workspace', 'risky']);
+
+type Matcher =
+  | { kind: 'pattern'; test: (text: string) => boolean }
+  | { kind: 'risk'; risk: RiskClass };
+
+export interface CompiledPermissionRule {
+  /** The rule as it applies (a source-level rule carries its source). */
+  rule: PermissionRule;
+  origin: PermissionRuleOrigin;
+  /** The file the rule came from, for messages. */
+  file?: string;
+  matcher: Matcher;
+}
+
+export interface PermissionRuleDecision {
+  effect: PermissionRuleEffect;
+  rule: CompiledPermissionRule;
+  capability: PermissionRuleCapability;
+}
+
+export interface PermissionRuleContext {
+  workingDirectory: string;
+  workspaceRootPath?: string;
+}
+
+// ============================================================
+// Presets
+// ============================================================
+
+const RISKY_CONNECTORS = (effect: PermissionRuleEffect, risk: string): PermissionRule[] => [
+  { capability: 'shell', match: risk, effect },
+  { capability: 'mcp', match: risk, effect },
+  { capability: 'api', match: risk, effect },
+];
+
+/**
+ * Built-in rule sets. They apply after the workspace's own rules, so an explicit
+ * rule (say, allow `git push origin *`) overrides them.
+ */
+export const PERMISSION_PRESET_RULES: Record<PermissionPreset, PermissionRule[]> = {
+  // Asks before anything hard to undo, anything that reaches other people or
+  // services, and changes outside the project, in every mode. Never force-pushes.
+  strict: [
+    { capability: 'shell', match: 're:^git push\\b.*\\s(--force|-f|--force-with-lease)(\\s|=|$)', effect: 'deny', comment: 'Never force-push' },
+    ...RISKY_CONNECTORS('ask', '@risky'),
+    { capability: 'file_write', match: '@outside_workspace', effect: 'ask' },
+  ],
+  // Asks before actions that are hard to undo or reach other people, even in Execute.
+  balanced: [
+    ...RISKY_CONNECTORS('ask', '@irreversible'),
+    ...RISKY_CONNECTORS('ask', '@external'),
+  ],
+  // Runs ordinary commands, edits inside the project and connector tools without
+  // asking (Ask and Guarded modes too); still asks before irreversible actions.
+  trusted: [
+    { capability: 'shell', match: '*', effect: 'allow' },
+    { capability: 'file_write', match: '**', effect: 'allow' },
+    { capability: 'mcp', match: '*', effect: 'allow' },
+    { capability: 'api', match: '*', effect: 'allow' },
+    ...RISKY_CONNECTORS('ask', '@irreversible'),
+  ],
+};
+
+// ============================================================
+// Compiling
+// ============================================================
+
+/** Glob over plain text (commands, tool names): `*` any run, `?` one character, `\x` literal. */
+function textGlobToRegExp(pattern: string): RegExp {
+  let source = '';
+  let body = pattern.trim();
+  // `git push *` also matches the bare `git push`
+  const optionalTail = body.endsWith(' *') && !body.endsWith('\\ *');
+  if (optionalTail) body = body.slice(0, -2);
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!;
+    if (c === '\\' && i + 1 < body.length) {
+      source += body[i + 1]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      i++;
+    } else if (c === '*') source += '.*';
+    else if (c === '?') source += '.';
+    else source += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  if (optionalTail) source += '(?: .*)?';
+  return new RegExp(`^${source}$`, 's');
+}
+
+function compileMatcher(rule: PermissionRule): Matcher | null {
+  const match = rule.match.trim();
+  if (!match) return null;
+  if (match.startsWith('@')) {
+    const risk = match.slice(1) as RiskClass;
+    return RISK_CLASSES.has(risk) ? { kind: 'risk', risk } : null;
+  }
+  if (match.startsWith('re:')) {
+    try {
+      const re = new RegExp(match.slice(3));
+      return { kind: 'pattern', test: text => re.test(text) };
+    } catch {
+      return null;
+    }
+  }
+  if (rule.capability === 'file_write') return { kind: 'pattern', test: text => fileGlobTest(match, text) };
+  const re = textGlobToRegExp(match);
+  return { kind: 'pattern', test: text => re.test(text) };
+}
+
+/**
+ * Compile one rule. Returns null (and the rule is skipped) when its match does not
+ * compile. `scopeSource` scopes `mcp`/`api` rules from a source's permissions.json.
+ */
+export function compilePermissionRule(
+  rule: PermissionRule,
+  origin: PermissionRuleOrigin,
+  options: { scopeSource?: string; file?: string } = {},
+): CompiledPermissionRule | null {
+  const scoped: PermissionRule = options.scopeSource && (rule.capability === 'mcp' || rule.capability === 'api')
+    ? { ...rule, source: options.scopeSource }
+    : rule;
+  const matcher = compileMatcher(scoped);
+  if (!matcher) return null;
+  return { rule: scoped, origin, file: options.file, matcher };
+}
+
+/**
+ * `blockedTools` entries as deny rules. In a source's file a bare tool name is that
+ * source's MCP tool (`create_issue`); anywhere else it is a tool name (`WebFetch`,
+ * `mcp__linear__*`).
+ */
+export function blockedToolsToRules(names: readonly string[], scopeSource?: string): PermissionRule[] {
+  return names.filter(name => name.trim()).map((name): PermissionRule => {
+    const isFullName = name.startsWith('mcp__') || name.startsWith('api_') || name.startsWith('re:');
+    if (scopeSource && !isFullName) return { capability: 'mcp', match: name, source: scopeSource, effect: 'deny', comment: 'blockedTools' };
+    return { capability: 'tool', match: name, effect: 'deny', comment: 'blockedTools' };
+  });
+}
+
+export function compilePresetRules(preset: PermissionPreset): CompiledPermissionRule[] {
+  return PERMISSION_PRESET_RULES[preset]
+    .map(rule => compilePermissionRule(rule, 'preset'))
+    .filter((rule): rule is CompiledPermissionRule => rule !== null);
+}
+
+// ============================================================
+// Describing a call
+// ============================================================
+
+interface ShellSubject {
+  /** As written, quotes removed (`sudo git push origin`). */
+  raw: string;
+  /** With wrappers taken off (`git push origin`). */
+  unwrapped: string;
+}
+
+interface CallSubject {
+  capability: Exclude<PermissionRuleCapability, 'tool'> | null;
+  toolName: string;
+  source?: string;
+  /** Text matched by `mcp`/`api`/`file_write` rules (absolute path for writes). */
+  text?: string;
+  /** Extra text an `mcp` rule may match (the full tool name). */
+  altText?: string;
+  shell?: ShellSubject[];
+  risks: () => Set<string>;
+}
+
+const SHELL_TOOLS = new Set(['Bash', 'Monitor']);
+const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+function expandHome(path: string): string {
+  if (path === '~') return homedir();
+  if (path.startsWith('~/') || path.startsWith('~\\')) return resolve(homedir(), path.slice(2));
+  return path;
+}
+
+function isInside(root: string | undefined, path: string): boolean {
+  if (!root) return false;
+  const rel = relative(resolve(root), path);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function writeTarget(input: Record<string, unknown>, workingDirectory: string): string | null {
+  const raw = input.file_path ?? input.notebook_path ?? input.path;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  return resolve(workingDirectory, expandHome(raw.trim()));
+}
+
+function fileGlobTest(pattern: string, absPath: string, workingDirectory?: string): boolean {
+  const expanded = expandHome(pattern);
+  const path = absPath.replace(/\\/g, '/');
+  if (isAbsolute(expanded) || /^[A-Za-z]:[\\/]/.test(expanded)) {
+    return matchesGlob(path.replace(/^\/+/, ''), `/${expanded.replace(/\\/g, '/').replace(/^\/+/, '')}`);
+  }
+  if (!workingDirectory) return false;
+  const rel = relative(workingDirectory, absPath);
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return false;
+  return matchesGlob(rel, expanded);
+}
+
+function lazy<T>(make: () => T): () => T {
+  let value: T | undefined;
+  let made = false;
+  return () => {
+    if (!made) {
+      value = make();
+      made = true;
+    }
+    return value as T;
+  };
+}
+
+function describeCall(toolName: string, input: Record<string, unknown>, ctx: PermissionRuleContext): CallSubject {
+  const wd = ctx.workingDirectory;
+
+  if (SHELL_TOOLS.has(toolName) && typeof input.command === 'string' && input.command.trim()) {
+    const command = input.command;
+    const shell = collectShellCommands(command).map(cmd => ({
+      raw: cmd.argv.join(' '),
+      unwrapped: unwrapCommand(cmd.argv).argv.join(' '),
+    }));
+    if (shell.length === 0) shell.push({ raw: command.trim(), unwrapped: command.trim() });
+    return {
+      capability: 'shell',
+      toolName,
+      shell,
+      risks: lazy(() => new Set(safely(() => screenShellCommand(command, wd)))),
+    };
+  }
+
+  if (FILE_WRITE_TOOLS.has(toolName)) {
+    const target = writeTarget(input, wd);
+    if (target) {
+      return {
+        capability: 'file_write',
+        toolName,
+        text: target,
+        risks: lazy(() => {
+          const outside = !isInside(wd, target) && !isInside(ctx.workspaceRootPath, target) && !isInside(tmpdir(), target);
+          return new Set(outside ? ['outside_workspace'] : []);
+        }),
+      };
+    }
+  }
+
+  if (toolName.startsWith('mcp__')) {
+    const [, server, ...rest] = toolName.split('__');
+    // The built-in session server manages the app itself; only `tool` rules reach it.
+    if (server && server !== 'session' && rest.length > 0) {
+      return {
+        capability: 'mcp',
+        toolName,
+        source: server,
+        text: rest.join('__'),
+        altText: toolName,
+        risks: lazy(() => new Set(safely(() => screenToolCall(toolName, input)))),
+      };
+    }
+  }
+
+  if (toolName.startsWith('api_')) {
+    const method = (typeof input.method === 'string' ? input.method : 'GET').toUpperCase();
+    const path = typeof input.path === 'string' ? input.path : '/';
+    return {
+      capability: 'api',
+      toolName,
+      source: toolName.slice('api_'.length),
+      text: `${method} ${path}`,
+      risks: lazy(() => new Set(safely(() => screenToolCall(toolName, input)))),
+    };
+  }
+
+  return { capability: null, toolName, risks: () => new Set() };
+}
+
+function safely<T>(fn: () => T[]): T[] {
+  try {
+    return fn();
+  } catch {
+    return [];
+  }
+}
+
+// ============================================================
+// Matching
+// ============================================================
+
+function riskMatches(risk: RiskClass, call: CallSubject): boolean {
+  const risks = call.risks();
+  return risk === 'risky' ? risks.size > 0 : risks.has(risk);
+}
+
+/** Does `rule` apply to this call at all (capability and source)? */
+function applies(rule: CompiledPermissionRule, call: CallSubject): boolean {
+  const { capability, source } = rule.rule;
+  if (capability === 'tool') return true;
+  if (capability !== call.capability) return false;
+  return !source || source === call.source;
+}
+
+/**
+ * Which of the call's parts the rule matches. For shell, the indexes of matching
+ * commands (`useUnwrapped`: also match `sudo x` as `x`, for deny/ask); otherwise
+ * [0] when the call matches.
+ */
+function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: PermissionRuleContext, useUnwrapped: boolean): number[] {
+  const { matcher } = rule;
+  const partCount = call.shell?.length ?? 1;
+  const all = Array.from({ length: partCount }, (_, i) => i);
+
+  if (matcher.kind === 'risk') {
+    if (rule.rule.capability === 'tool') return [];
+    return riskMatches(matcher.risk, call) ? all : [];
+  }
+
+  if (rule.rule.capability === 'tool') return matcher.test(call.toolName) ? all : [];
+
+  if (call.capability === 'shell' && call.shell) {
+    return all.filter(i => {
+      const part = call.shell![i]!;
+      return matcher.test(part.raw) || (useUnwrapped && matcher.test(part.unwrapped));
+    });
+  }
+
+  if (call.capability === 'file_write' && call.text) {
+    const test = rule.rule.match.startsWith('re:') ? matcher.test(call.text) : fileGlobTest(rule.rule.match.trim(), call.text, ctx.workingDirectory);
+    return test ? [0] : [];
+  }
+
+  if (call.text !== undefined && (matcher.test(call.text) || (call.altText !== undefined && matcher.test(call.altText)))) return [0];
+  return [];
+}
+
+function decideLayer(rules: CompiledPermissionRule[], call: CallSubject, ctx: PermissionRuleContext): PermissionRuleDecision | null {
+  const applicable = rules.filter(rule => applies(rule, call));
+  if (applicable.length === 0) return null;
+  const capability = call.capability ?? 'tool';
+
+  for (const effect of ['deny', 'ask'] as const) {
+    const hit = applicable.find(rule => rule.rule.effect === effect && matchedParts(rule, call, ctx, true).length > 0);
+    if (hit) return { effect, rule: hit, capability };
+  }
+
+  const allowRules = applicable.filter(rule => rule.rule.effect === 'allow');
+  if (allowRules.length === 0) return null;
+  const partCount = call.shell?.length ?? 1;
+  const covered = new Set<number>();
+  let first: CompiledPermissionRule | null = null;
+  for (const rule of allowRules) {
+    const parts = matchedParts(rule, call, ctx, false);
+    if (parts.length > 0 && !first) first = rule;
+    for (const part of parts) covered.add(part);
+    if (covered.size === partCount) return { effect: 'allow', rule: first!, capability };
+  }
+  return null;
+}
+
+/**
+ * The rule decision for one tool call, or null when no rule matches (the
+ * permission mode decides as usual). Never throws.
+ */
+export function evaluatePermissionRules(
+  toolName: string,
+  input: Record<string, unknown>,
+  rules: readonly CompiledPermissionRule[],
+  ctx: PermissionRuleContext,
+): PermissionRuleDecision | null {
+  if (rules.length === 0) return null;
+  try {
+    const call = describeCall(toolName, input, ctx);
+    const own = rules.filter(rule => rule.origin !== 'preset');
+    const preset = rules.filter(rule => rule.origin === 'preset');
+    return decideLayer(own, call, ctx) ?? decideLayer(preset, call, ctx);
+  } catch {
+    return null;
+  }
+}
+
+// ============================================================
+// Messages
+// ============================================================
+
+/** `deny shell "git push *"`, `ask mcp linear "delete_*"`. */
+export function describePermissionRule(rule: PermissionRule): string {
+  return `${rule.effect} ${rule.capability}${rule.source ? ` ${rule.source}` : ''} "${rule.match}"`;
+}
+
+function ruleOrigin(rule: CompiledPermissionRule): string {
+  if (rule.origin === 'preset') return 'the workspace permission preset';
+  return rule.file ? rule.file : `the ${rule.origin} permissions.json`;
+}
+
+export function permissionRuleBlockReason(decision: PermissionRuleDecision, toolName: string): string {
+  const { rule } = decision;
+  return [
+    `Blocked by a permission rule: ${describePermissionRule(rule.rule)}${rule.rule.comment ? ` (${rule.rule.comment})` : ''}.`,
+    `The rule is in ${ruleOrigin(rule)}. ${toolName} is not run in any permission mode while it applies.`,
+    'Do not try to reach the same result another way; tell the user what was blocked and why.',
+  ].join('\n');
+}
+
+export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, toolName: string, modeName: string): string {
+  return [
+    `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)}), and ${modeName} mode never asks.`,
+    'Ask the user to switch to Ask, Guarded or Execute mode to run it.',
+  ].join('\n');
+}
+
+export function permissionRulePromptDescription(decision: PermissionRuleDecision, detail: string): string {
+  return `Needs approval (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
+}
+
+// ============================================================
+// "Always deny" suggestions
+// ============================================================
+
+/** Commands whose second word is a subcommand (`git push`, `npm publish`). */
+const SUBCOMMAND_TOOLS = new Set([
+  'git', 'npm', 'pnpm', 'yarn', 'bun', 'npx', 'docker', 'podman', 'kubectl', 'helm', 'gh', 'glab', 'cargo', 'go', 'pip', 'pip3',
+  'uv', 'poetry', 'brew', 'apt', 'apt-get', 'dnf', 'yum', 'aws', 'gcloud', 'az', 'terraform', 'systemctl', 'launchctl',
+  'vercel', 'netlify', 'wrangler', 'fly', 'heroku', 'firebase', 'supabase', 'dotnet', 'mvn', 'gradle', 'make', 'deno',
+]);
+
+/** Commands an "Always deny" suggestion skips over: they only navigate, print or set up. */
+const BENIGN_COMMANDS = new Set([
+  'cd', 'pushd', 'popd', 'export', 'set', 'unset', 'source', '.', 'true', 'false', ':', 'echo', 'printf', 'sleep',
+  'test', '[', 'alias', 'local', 'pwd', 'ls', 'cat', 'which', 'command', 'type', 'mkdir',
+]);
+
+function escapeGlob(text: string): string {
+  return text.replace(/[*?\\[\]{}]/g, '\\$&');
+}
+
+/**
+ * The rule "Always deny" saves for a prompt: the command and its subcommand for
+ * shell (`git push *`), the tool for connectors, the file for writes.
+ */
+export function suggestDenyRule(toolName: string, input: Record<string, unknown>, ctx: PermissionRuleContext): PermissionRule | null {
+  try {
+    const call = describeCall(toolName, input, ctx);
+    if (call.capability === 'shell') {
+      const commands = collectShellCommands(String(input.command ?? ''));
+      // The first command that does something: not a shell wrapper around others, not
+      // navigation or output (`cd x && npm publish` suggests `npm publish *`, never `cd *`).
+      const candidates = commands.map(cmd => unwrapCommand(cmd.argv).argv).filter(a => a.length > 0 && !/^(sh|bash|zsh|eval)$/.test(commandBaseName(a[0]!)));
+      const argv = candidates.find(a => !BENIGN_COMMANDS.has(commandBaseName(a[0]!))) ?? candidates[0];
+      if (!argv) return null;
+      const name = argv[0]!;
+      const sub = argv[1];
+      const words = SUBCOMMAND_TOOLS.has(commandBaseName(name)) && sub && /^[a-z][\w:-]*$/i.test(sub) ? [name, sub] : [name];
+      return { capability: 'shell', match: `${words.map(escapeGlob).join(' ')} *`, effect: 'deny' };
+    }
+    if (call.capability === 'file_write' && call.text) {
+      const rel = relative(ctx.workingDirectory, call.text);
+      const inside = rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+      return { capability: 'file_write', match: escapeGlob((inside ? rel : call.text).replace(/\\/g, '/')), effect: 'deny' };
+    }
+    if (call.capability === 'mcp' && call.text) {
+      return { capability: 'mcp', source: call.source, match: escapeGlob(call.text), effect: 'deny' };
+    }
+    if (call.capability === 'api' && call.text) {
+      return { capability: 'api', source: call.source, match: escapeGlob(call.text), effect: 'deny' };
+    }
+    return { capability: 'tool', match: escapeGlob(toolName), effect: 'deny' };
+  } catch {
+    return null;
+  }
+}
+
+/** Two rules say the same thing (used to avoid saving a duplicate). */
+export function samePermissionRule(a: PermissionRule, b: PermissionRule): boolean {
+  return a.capability === b.capability && a.match === b.match && a.effect === b.effect && (a.source ?? '') === (b.source ?? '');
+}

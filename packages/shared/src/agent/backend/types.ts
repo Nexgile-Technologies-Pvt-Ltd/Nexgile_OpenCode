@@ -25,6 +25,8 @@ import type { SessionConfig as Session } from '../../sessions/storage.ts';
 import type { SourceManager } from '../core/source-manager.ts';
 import type { GuardedModeCheck } from '../core/guarded-mode.ts';
 import type { SubagentModelPicker } from '../core/subagent-model.ts';
+import type { SessionGoalHandler } from '../goal-check.ts';
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts';
 
 // Import AbortReason and RecoveryMessage from core module (single source of truth)
 import { AbortReason, type RecoveryMessage } from '../core/index.ts';
@@ -33,7 +35,7 @@ export { AbortReason, type RecoveryMessage };
 import type { ModelProvider } from '../../config/models.ts';
 
 // Import LLM connection types for auth
-import type { CustomEndpointConfig, LlmAuthType, LlmProviderType } from '../../config/llm-connections.ts';
+import type { CustomEndpointConfig, CustomEndpointModel, LlmAuthType, LlmProviderType } from '../../config/llm-connections.ts';
 export type { LlmAuthType, LlmProviderType } from '../../config/llm-connections.ts';
 
 export interface BackendRuntimeUpdate {
@@ -44,11 +46,15 @@ export interface BackendRuntimeUpdate {
     baseUrl?: string;
     piAuthProvider?: string;
     customEndpoint?: CustomEndpointConfig;
-    customModels?: Array<string | { id: string; contextWindow?: number; supportsImages?: boolean }>;
+    customModels?: CustomEndpointModel[];
     [key: string]: unknown;
   };
 }
 import type { AutomationSystem } from '../../automations/index.ts';
+import type { HookEventName } from '../../hooks/events.ts';
+import type { CommandShellPlan } from '../../slash-commands/commands.ts';
+import type { HookEmitInput } from '../../hooks/session.ts';
+import type { HookEventOutcomeWithExtras } from '../../hooks/engine.ts';
 
 /**
  * Provider identifier for AI backends.
@@ -64,7 +70,7 @@ export type AgentProvider = ModelProvider;
 /**
  * Permission prompt types for different tool categories.
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands';
 
 /**
  * Permission request callback signature.
@@ -85,6 +91,18 @@ export type PermissionCallback = (request: {
   approvalTtlSeconds?: number;
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts). */
   canRemember?: boolean;
+  /** Always-ask class (issue #12): permanent deletion or a protected path; asks in every mode. */
+  alwaysAsk?: 'deletion' | 'protected_path';
+  /** The rule an "Always Deny" answer saves (issue #13). */
+  denyRule?: import('../mode-types.ts').PermissionRule;
+  /** Supervised-mode review (#35): the run's Write/Edit tool call ids, the review's scope. */
+  reviewToolCallIds?: string[];
+  /** Supervised-mode review (#35): files with changes waiting for review. */
+  reviewFiles?: string[];
+  /** A folder's skill or command asks to run these `!` commands (SKL-07). */
+  skillCommands?: string[];
+  skillCommandsOf?: 'skill' | 'command';
+  skillName?: string;
 }) => void;
 
 /**
@@ -172,6 +190,18 @@ export interface CoreBackendConfig {
   /** Skip agent-level config file watching (server already owns a workspace-level watcher) */
   skipConfigWatcher?: boolean;
 
+  /**
+   * Project tools (PRJ-08): false for a skill switched off for the session's project.
+   * Such a skill is not resolved from `[skill:slug]` mentions and its Skill tool call is refused.
+   */
+  isSkillAllowed?: (slug: string) => boolean;
+
+  /**
+   * Why a skill is not available to the session, when that is not the project's choice: a skill
+   * limited to other modes (SKL-09). Its Skill tool call is refused with this reason.
+   */
+  skillRefusal?: (slug: string) => string | undefined;
+
   /** Debug mode configuration */
   debugMode?: {
     enabled: boolean;
@@ -186,6 +216,19 @@ export interface CoreBackendConfig {
    * session-tool set). Undefined/`default` keeps the full Craft Agent prompt and tools unchanged.
    */
   agentProfile?: AgentProfile;
+
+  /**
+   * The session's agent (agents/builtin.ts): `spec` appends the Spec agent's section to the
+   * system prompt. Undefined/`default` adds nothing. Any id that is not
+   * reserved names a custom agent (E9-7: `~/.nexgile/agents`, `.nexgile/agents`, plugins).
+   */
+  agentId?: string;
+
+  /**
+   * The session's mode (MSH-01, modes/builtin.ts): its role section in the system prompt and
+   * the tools it is offered. Undefined = Code. Legacy slugs (`ask`) are read as their new name.
+   */
+  modeSlug?: string;
 
   /** Workspace-level automation system for user-defined automations (automations.json) */
   automationSystem?: AutomationSystem;
@@ -262,7 +305,7 @@ export interface CoreBackendConfig {
    */
   onImageResize?: (filePath: string, maxSizeBytes: number) => Promise<string | null>;
 
-  /** Enable 1M context window for current Opus models. Default: true. Set false to use 200K and conserve usage limits. */
+  /** Settings → AI → Extended Context (1M): the pickers offer a model's 1M context entry (`<model>[1m]`, COW-04), and only that entry runs with 1M. Default: true. */
   enable1MContext?: boolean;
 
   /** Auto-compact window in tokens (config.json `autoCompactWindow`), honored by Claude and Pi. Unset: each SDK's default (near the model's full window). */
@@ -405,6 +448,12 @@ export interface AgentBackend {
   stopBackgroundTask?(taskId: string): Promise<boolean>;
 
   /**
+   * A command file's message with its `!` commands run and their output in place (SKL-07); with
+   * running commands off, the commands as written.
+   */
+  expandCommandShell?(plan: CommandShellPlan, signal?: AbortSignal): Promise<string>;
+
+  /**
    * Interrupt the current turn because control is being handed to the UI.
    *
    * Used for pause points like plan submission and auth requests, where the
@@ -455,6 +504,12 @@ export interface AgentBackend {
    * Used for connection testing, title generation, and summarization.
    */
   runMiniCompletion(prompt: string): Promise<string | null>;
+
+  /**
+   * One tool-less model call with a system prompt and an optional model (call_llm, `/btw`,
+   * `/goal` and `/batch` planning). Honors `request.model` and `request.systemPrompt`.
+   */
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult>;
 
   /**
    * Clean up resources (MCP connections, watchers, etc.)
@@ -525,6 +580,25 @@ export interface AgentBackend {
    */
   setAgentProfile(profile: AgentProfile): void;
 
+  /** Get the session's agent id (undefined = the default agent) */
+  getAgentId(): string | undefined;
+
+  /**
+   * Set the session's agent. Read when the next system prompt is built; once the conversation
+   * started the prompt is pinned, so SessionManager also sends a one-time switch notice.
+   */
+  setAgentId(agentId: string | undefined): void;
+
+  /** Get the session's mode slug (MSH-01; 'code' unless set) */
+  getModeSlug(): string;
+
+  /**
+   * Set the session's mode. Tool calls are checked against it at once; the tools offered and the
+   * role prompt follow from the next request (SessionManager sends a one-time switch notice once
+   * the conversation started, as for agents).
+   */
+  setModeSlug(modeSlug: string | undefined): void;
+
   // ============================================================
   // Permission Mode
   // ============================================================
@@ -534,6 +608,12 @@ export interface AgentBackend {
 
   /** Set permission mode */
   setPermissionMode(mode: PermissionMode): void;
+
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
+  setSupervised(enabled: boolean): void;
+
+  /** `/goal` (MSH-09): the session's goal, checked by a separate model at each completion. */
+  setGoalHandler(handler: SessionGoalHandler | null): void;
 
   /** Cycle to next permission mode */
   cyclePermissionMode(): PermissionMode;
@@ -615,6 +695,9 @@ export interface AgentBackend {
   /** Update the working directory */
   updateWorkingDirectory(path: string): void;
 
+  /** Multi-root (E2-10): the session's extra folders besides its working directory */
+  updateAdditionalDirectories(dirs: string[]): void;
+
   /** Update the SDK cwd (transcript storage location) */
   updateSdkCwd(path: string): void;
 
@@ -653,6 +736,18 @@ export interface AgentBackend {
   /** Called when a tool requires permission */
   onPermissionRequest: PermissionCallback | null;
 
+  /** A configuration file changed on disk: runs the session's hooks.json ConfigChange hooks; false holds the change (MSH-12) */
+  confirmConfigChange?(source: 'user_settings' | 'project_settings' | 'skills', file: string): Promise<boolean>;
+
+  /** A permission card is shown: runs the session's hooks.json PermissionRequest and Notification hooks (MSH-12) */
+  notePermissionRequest?(request: { requestId: string; toolName: string; command?: string; type?: string }): void;
+
+  /** Runs the session's hooks.json hooks of one event; never throws (MCP-07 runs Elicitation / ElicitationResult) */
+  emitHookEvent?(event: HookEventName, input?: HookEmitInput): Promise<HookEventOutcomeWithExtras>;
+
+  /** True when the session has a hooks.json hook of this event */
+  hasHooksJsonEvent?(event: HookEventName): boolean;
+
   /** Guarded-mode risk check (decision model): may turn an allowed call into a permission prompt, never the reverse */
   guardedModeCheck: GuardedModeCheck | null;
 
@@ -661,6 +756,15 @@ export interface AgentBackend {
 
   /** Called when agent submits a plan */
   onPlanSubmitted: PlanCallback | null;
+
+  /** A browser screenshot was kept from the model because it cannot see images (BRW-15) */
+  onBrowserTextOnly?: ((model: string) => void) | null;
+
+  /** A skill's or command's `!` commands ran, or some did not (SKL-07): the chat's "Ran N commands for X" row */
+  onSkillCommandsRan?: ((ran: import('@nexgile/core/types').SkillCommandsRan) => void) | null;
+
+  /** Whether the session's model sees images (BRW-15); missing: it does */
+  modelSeesImages?(): boolean;
 
   /** Called when a source requires authentication */
   onAuthRequest: AuthCallback | null;
@@ -686,6 +790,8 @@ export interface AgentBackend {
 
   /** Called when agent requests spawning a new session */
   onSpawnSession: ((request: import('../base-agent.ts').SpawnSessionRequest) => Promise<import('../base-agent.ts').SpawnSessionResult>) | null;
+  /** Starts a new chat for a hooks.json agent hook with `newChat` (OpenCode extension, MSH-20). */
+  onHookStartChat: ((request: { hookId: string; scope: string; name: string; event: string; prompt: string }) => Promise<{ sessionId?: string }>) | null;
 }
 
 /**

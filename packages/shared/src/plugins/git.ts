@@ -1,0 +1,160 @@
+/**
+ * Git access for plugin installs (#63): parse what the user pasted (a GitHub
+ * page URL, a clone URL, a file:// URL or a local repository path), clone it
+ * shallowly into a temporary folder, and ask a remote for its current commit
+ * to check for updates. Uses the `git` command line, which works with the
+ * user's own credentials for private repositories.
+ */
+
+import { execFile } from 'child_process';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'fs';
+import { homedir, tmpdir } from 'os';
+import { isAbsolute, join, normalize, resolve, sep } from 'path';
+
+/** A Git location: what to clone, which ref and which folder inside it */
+export interface GitPluginLocation {
+  url: string;
+  ref?: string;
+  path?: string;
+}
+
+export const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
+const GIT_TIMEOUT_MS = 120_000;
+
+/** Clean a folder path inside a repository: forward slashes, no leading/trailing slash, no `..` */
+export function normalizeRepoSubpath(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const parts = path.split(/[\\/]+/).filter(p => p && p !== '.');
+  if (parts.some(p => p === '..')) throw new Error('The plugin path cannot leave the repository');
+  return parts.length > 0 ? parts.join('/') : undefined;
+}
+
+/**
+ * Turn user input into a clone location.
+ * - `https://github.com/owner/repo` and `.../tree/{ref}/{path}` page URLs
+ * - any clone URL (`https://…/repo.git`, `git@host:owner/repo.git`, `ssh://`, `file://`)
+ * - a local repository path
+ * An explicit `ref` or `path` overrides what the URL says. A `#ref` suffix sets the ref.
+ */
+export function parseGitPluginUrl(input: string, explicit: { ref?: string; path?: string } = {}): GitPluginLocation {
+  let text = input.trim();
+  if (!text) throw new Error('No repository URL given');
+  let ref: string | undefined;
+  let path: string | undefined;
+
+  const hash = text.lastIndexOf('#');
+  if (hash > 0 && !text.startsWith('file:') && !existsSync(text)) {
+    ref = text.slice(hash + 1) || undefined;
+    text = text.slice(0, hash);
+  }
+
+  let url = text;
+  const github = text.match(/^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+)(?:\/(?:tree|blob)\/([^/\s]+)(?:\/(.*))?)?\/?$/i);
+  if (github) {
+    const [, owner, repo, treeRef, treePath] = github;
+    url = `https://github.com/${owner}/${repo!.replace(/\.git$/i, '')}.git`;
+    if (treeRef) ref = treeRef;
+    if (treePath) path = treePath;
+  } else if (/^(https?|ssh|git|file):\/\//i.test(text) || /^[\w.-]+@[\w.-]+:/.test(text)) {
+    url = text;
+  } else if (isAbsolute(text)) {
+    url = text;
+  } else if (text === '~' || text.startsWith('~/')) {
+    url = join(homedir(), text.slice(1));
+  } else {
+    throw new Error('Enter a GitHub URL, a Git clone URL or a local repository path');
+  }
+
+  if (/^(ext|fd)::/i.test(url) || url.startsWith('-')) throw new Error('Unsupported repository URL');
+
+  const finalRef = explicit.ref?.trim() || ref;
+  if (finalRef && (finalRef.startsWith('-') || /\s/.test(finalRef))) throw new Error('Invalid branch or tag');
+  return {
+    url,
+    ref: finalRef || undefined,
+    path: normalizeRepoSubpath(explicit.path?.trim() || path),
+  };
+}
+
+/** A readable label for a clone URL: `owner/repo` for GitHub, the URL otherwise */
+export function describeGitUrl(url: string): string {
+  const github = url.match(/github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  return github ? `${github[1]}/${github[2]}` : url;
+}
+
+/** Run a git command without prompts; rejects with git's last error lines */
+export function runGit(args: string[], cwd?: string): Promise<string> {
+  return new Promise((resolvePromise, reject) => {
+    execFile('git', args, {
+      cwd,
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: 4 * 1024 * 1024,
+      // Never prompt for credentials in the background: fail instead
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' },
+      windowsHide: true,
+    }, (error, stdout, stderr) => {
+      if (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') {
+          reject(new Error('Git is not installed. Install Git to add plugins or marketplaces from a repository.'));
+          return;
+        }
+        const detail = String(stderr || error.message).trim().split('\n').filter(Boolean).slice(-3).join(' ');
+        reject(new Error(detail || 'git failed'));
+        return;
+      }
+      resolvePromise(String(stdout));
+    });
+  });
+}
+
+export interface ClonedRepository {
+  /** Root of the clone */
+  dir: string;
+  /** The plugin folder inside it (dir + path) */
+  pluginDir: string;
+  commit: string;
+  /** Removes the temporary clone */
+  cleanup: () => void;
+}
+
+/** Shallow-clone a location into a temporary folder */
+export async function cloneGitPlugin(location: GitPluginLocation): Promise<ClonedRepository> {
+  const parent = mkdtempSync(join(tmpdir(), 'nexgile-plugin-'));
+  const dir = join(parent, 'repo');
+  const cleanup = () => rmSync(parent, { recursive: true, force: true });
+  try {
+    if (location.ref && COMMIT_PATTERN.test(location.ref)) {
+      await runGit(['clone', '--quiet', '--no-checkout', '--', location.url, dir]);
+      await runGit(['checkout', '--quiet', location.ref], dir);
+    } else {
+      const branch = location.ref ? ['--branch', location.ref] : [];
+      await runGit(['clone', '--quiet', '--depth', '1', ...branch, '--', location.url, dir]);
+    }
+    const commit = (await runGit(['rev-parse', 'HEAD'], dir)).trim();
+    const sub = normalizeRepoSubpath(location.path);
+    const pluginDir = sub ? resolve(dir, sub) : dir;
+    if (pluginDir !== dir && !normalize(pluginDir).startsWith(normalize(dir) + sep)) {
+      throw new Error('The plugin path cannot leave the repository');
+    }
+    if (!existsSync(pluginDir) || !statSync(pluginDir).isDirectory()) {
+      throw new Error(`Folder "${sub}" not found in the repository`);
+    }
+    return { dir, pluginDir, commit, cleanup };
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
+}
+
+/** The commit a remote ref points at now (the default branch when no ref is given) */
+export async function getRemoteCommit(url: string, ref?: string): Promise<string> {
+  if (ref && COMMIT_PATTERN.test(ref)) return ref.toLowerCase();
+  const out = await runGit(['ls-remote', '--', url, ref ?? 'HEAD']);
+  const lines = out.trim().split('\n').filter(Boolean).map(l => l.split(/\s+/));
+  if (lines.length === 0) throw new Error(ref ? `Branch or tag "${ref}" not found` : 'The repository has no commits');
+  // An annotated tag lists the tag object and the peeled commit (`^{}`); prefer the commit
+  const peeled = lines.find(([, name]) => name?.endsWith('^{}'));
+  const exact = lines.find(([, name]) => !ref || name === ref || name === `refs/heads/${ref}` || name === `refs/tags/${ref}`);
+  return (peeled ?? exact ?? lines[0]!)[0]!;
+}

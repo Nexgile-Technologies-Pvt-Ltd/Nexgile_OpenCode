@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react'
 import * as React from 'react'
-import { MarkdownMermaidBlock } from '../MarkdownMermaidBlock'
+import { MarkdownMermaidBlock } from '../LazyMarkdownMermaidBlock'
 import { RichBlockShell } from '../RichBlockShell'
 import { RICH_BLOCK_EDIT_EVENT } from '../rich-block-events'
 

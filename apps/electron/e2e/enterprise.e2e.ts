@@ -1,10 +1,18 @@
 /**
- * Enterprise controls: OpenTelemetry export of agent activity (CW-72, issue #80).
+ * Enterprise controls: OpenTelemetry export of agent activity (CW-72, issue #80),
+ * audit export of sessions and tool calls (CW-73, issue #81) and the optional
+ * Nexgile account sign-in for licensing (KR-04, issue #82).
  */
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { breakKnownFolders } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { otlpAttr, startFakeOtlpCollector, type FakeOtlpCollector } from './support/fake-otlp-collector'
+import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
+import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server'
 
 const API_KEY = 'sk-e2e-test-key'
 const MODEL = 'fake-model'
@@ -136,4 +144,195 @@ test('exports prompt content over OTLP/JSON only when content capture is turned 
   const request = collector.logRecords().find(r => r.eventName === 'nexgile.api_request')!
   expect(String(otlpAttr(request, 'response'))).toContain(REPLY)
   expect(pageErrors).toEqual([])
+})
+
+test.describe('audit export', () => {
+  let toolLlm: ToolCallLlmServer
+
+  test.beforeEach(async () => {
+    toolLlm = await startToolCallLlmServer({
+      rules: [{ match: 'say hello', tool: 'bash', arguments: { command: 'echo hello-from-audit' } }],
+    })
+  })
+
+  test.afterEach(async () => {
+    await toolLlm.close()
+  })
+
+  test('exports sessions and tool calls as a verifiable audit record, and detects tampering (CW-73)', async ({ launch, profile }) => {
+    test.setTimeout(200_000)
+    const { app, window, pageErrors } = await launch()
+    await setUpCustomEndpoint(window, toolLlm.baseUrl)
+    await sendMessage(window, 'please say hello')
+    await expect(window.getByText(/TOOL RESULT: hello-from-audit/).first()).toBeVisible({ timeout: 60_000 })
+
+    mkdirSync(profile.home, { recursive: true })
+    const jsonl = join(profile.home, 'audit.jsonl')
+    const csv = join(profile.home, 'audit.csv')
+    const stubDialogs = (savePath: string) => app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
+    }, savePath)
+
+    // Windows can fail to resolve Documents (Electron's getPath throws): exporting still works.
+    await breakKnownFolders(app)
+
+    // JSON Lines, content off (the default)
+    await stubDialogs(jsonl)
+    await openSettingsPage(window, 'Enterprise')
+    await expect(window.getByText('Audit export', { exact: true })).toBeVisible()
+    await expect(window.getByRole('switch', { name: 'Include message and tool content' })).toHaveAttribute('aria-checked', 'false')
+    await window.getByRole('button', { name: 'Export…' }).click()
+    await expect(window.getByTestId('audit-result')).toContainText('1 sessions')
+    await expect(window.getByTestId('audit-result')).toContainText(jsonl)
+
+    const text = readFileSync(jsonl, 'utf8')
+    const records = text.trim().split('\n').map(line => JSON.parse(line))
+    expect(records[0]).toMatchObject({ seq: 1, type: 'audit_export', filters: { includeContent: false } })
+    expect(records.at(-1)).toMatchObject({ type: 'audit_export_end', counts: { sessions: 1 } })
+    const session = records.find(r => r.type === 'session')
+    expect(session).toMatchObject({ model: 'fake-model', toolCallCount: 1 })
+    const toolCall = records.find(r => r.type === 'tool_call')
+    expect(toolCall).toMatchObject({ sessionId: session.sessionId, isError: false, inputKeys: expect.arrayContaining(['command']) })
+    expect(toolCall.toolName.toLowerCase()).toBe('bash')
+    expect(records.some(r => r.type === 'message' && r.role === 'user' && r.contentLength === 'please say hello'.length)).toBe(true)
+    // No content without the toggle
+    expect(text).not.toContain('hello-from-audit')
+    expect(text).not.toMatch(/please say hello/i)
+    expect(existsSync(`${jsonl}.sha256`)).toBe(true)
+
+    // The untouched file verifies
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Intact: all ${records.length} records match their hash chain.`)
+
+    // An edited record is detected
+    const lines = text.trim().split('\n')
+    const toolLine = lines.findIndex(line => line.includes('"type":"tool_call"'))
+    lines[toolLine] = lines[toolLine]!.replace('"isError":false', '"isError":true')
+    writeFileSync(jsonl, `${lines.join('\n')}\n`)
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Not intact at line ${toolLine + 1}: record was changed`)
+
+    // A file picker left open longer than the 30 s request timeout still gets its answer (QA item 7:
+    // a valid file used to show "Not intact at line -: Request timeout: audit:verify (30000ms)")
+    writeFileSync(jsonl, text)
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (() => new Promise(resolve => setTimeout(() => resolve({ canceled: false, filePaths: [path] }), 35_000))) as typeof dialog.showOpenDialog
+    }, jsonl)
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByRole('button', { name: 'Verifying…' })).toBeDisabled()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Intact: all ${records.length} records match their hash chain.`, { timeout: 45_000 })
+
+    // CSV with content
+    await stubDialogs(csv)
+    await window.getByRole('radio', { name: 'CSV' }).click()
+    await window.getByRole('switch', { name: 'Include message and tool content' }).click()
+    await window.getByRole('button', { name: 'Export…' }).click()
+    await expect(window.getByTestId('audit-result')).toContainText(csv)
+    const csvText = readFileSync(csv, 'utf8')
+    expect(csvText.split('\n')[0]).toContain('seq,type,timestamp,workspace_id,session_id')
+    // (the composer capitalizes the first letter)
+    expect(csvText).toMatch(/please say hello/i)
+    expect(csvText).toContain('hello-from-audit')
+
+    expect(pageErrors).toEqual([])
+  })
+})
+
+test.describe('Nexgile account', () => {
+  let provider: FakeOidcServer
+
+  test.beforeEach(async () => {
+    provider = await startFakeOidcServer()
+  })
+
+  test.afterEach(async () => {
+    await provider.close()
+  })
+
+  test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
+
+  test('signs in to a Nexgile account for licensing only; models keep using the own provider (KR-04)', async ({ launch, profile }) => {
+    // A fake browser: follows the sign-in page's redirect back to the app's loopback callback
+    const bin = join(profile.home, 'fake-bin')
+    mkdirSync(bin, { recursive: true })
+    const openedLog = join(profile.home, 'opened-urls.log')
+    writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\ncurl -s -L -o /dev/null "$1" &\n`)
+    chmodSync(join(bin, 'xdg-open'), 0o755)
+    process.env.PATH = `${bin}:${process.env.PATH}`
+    const env = { NEXGILE_ACCOUNT_ISSUER: provider.issuer }
+
+    const { app, window, pageErrors } = await launch({ env })
+    await setUpFakeModel(window, llm.baseUrl)
+
+    // Settings → Account: signed out, the account server comes from NEXGILE_ACCOUNT_ISSUER
+    await openSettingsPage(window, 'Account')
+    await expect(window.getByTestId('account-status')).toHaveText('Not signed in')
+    await expect(window.getByTestId('account-server')).toHaveText(provider.issuer)
+    await expect(window.getByText('Set by NEXGILE_ACCOUNT_ISSUER')).toBeVisible()
+    await expect(window.getByText('Your own providers', { exact: true })).toBeVisible()
+
+    // Sign in through the browser
+    await window.getByRole('button', { name: 'Sign in with Nexgile' }).click()
+    await expect(window.getByTestId('account-status')).toContainText('Dev User', { timeout: 20_000 })
+    await expect(window.getByTestId('account-status')).toContainText('dev@example.com')
+    await expect(window.getByText('Example Org')).toBeVisible()
+    await expect(window.getByTestId('account-license')).toContainText('Pro · Active')
+    await expect(window.getByTestId('account-license')).toContainText('5 seats')
+    await expect(window.getByTestId('account-last-checked')).toBeVisible()
+
+    // The browser opened the account server's authorize page once, with PKCE and a loopback redirect
+    const opened = readFileSync(openedLog, 'utf-8').trim().split('\n')
+    expect(opened).toHaveLength(1)
+    const authorize = new URL(opened[0]!)
+    expect(authorize.origin).toBe(provider.issuer)
+    expect(authorize.searchParams.get('redirect_uri')).toMatch(/^http:\/\/localhost:\d+\/callback$/)
+    expect(authorize.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(provider.licenseRequests.length).toBeGreaterThan(0)
+
+    // Tokens are in the encrypted credential store, not in account.json
+    const saved = readFileSync(join(profile.configDir, 'account.json'), 'utf-8')
+    expect(JSON.parse(saved)).toMatchObject({ issuer: provider.issuer, profile: { id: 'user-123' }, license: { plan: 'Pro' } })
+    expect(saved).not.toMatch(/access_token|refreshToken|"value"/)
+
+    // Model access is unchanged: the chat goes to the user's own provider with the user's own key
+    await closeSettings(window)
+    await sendMessage(window, PROMPT)
+    await expect(window.getByText(REPLY).first()).toBeVisible({ timeout: 60_000 })
+    expect(llm.requests.length).toBeGreaterThan(0)
+    expect(llm.requests.map(r => r.headers.authorization)).toEqual(llm.requests.map(() => `Bearer ${API_KEY}`))
+
+    // The audit record names the signed-in account
+    mkdirSync(profile.home, { recursive: true })
+    const jsonl = join(profile.home, 'audit-account.jsonl')
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog
+    }, jsonl)
+    await openSettingsPage(window, 'Enterprise')
+    await window.getByRole('button', { name: 'Export…' }).click()
+    await expect(window.getByTestId('audit-result')).toContainText(jsonl)
+    const header = JSON.parse(readFileSync(jsonl, 'utf8').split('\n')[0]!)
+    expect(header.account).toEqual({ id: 'user-123', email: 'dev@example.com' })
+    await closeSettings(window)
+    await app.close()
+
+    // Still signed in after a restart
+    const second = await launch({ env })
+    await openSettingsPage(second.window, 'Account')
+    await expect(second.window.getByTestId('account-status')).toContainText('Dev User')
+
+    // Check license picks up a change on the server
+    provider.setLicense({ status: 'trial', plan: 'Team', expires_at: '2099-01-01T00:00:00Z' })
+    await second.window.getByRole('button', { name: 'Check license' }).click()
+    await expect(second.window.getByTestId('account-license')).toContainText('Team · Trial')
+
+    // Sign out: tokens revoked and removed
+    await second.window.getByRole('button', { name: 'Sign out' }).click()
+    await expect(second.window.getByTestId('account-status')).toHaveText('Not signed in')
+    expect(provider.revoked.map(r => r.hint)).toEqual(['refresh_token', 'access_token'])
+    expect(existsSync(join(profile.configDir, 'account.json'))).toBe(false)
+
+    expect(pageErrors).toEqual([])
+    expect(second.pageErrors).toEqual([])
+  })
 })

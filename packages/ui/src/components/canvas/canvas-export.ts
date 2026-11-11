@@ -1,0 +1,87 @@
+/**
+ * Browser-side export for slide decks and design canvases: PNG and SVG per frame, and the whole
+ * canvas as a PowerPoint file (charts and images rasterized from the same SVG the chat shows).
+ */
+
+import type { CanvasElement, CanvasFrame, CompiledCanvas } from './canvas-spec'
+import { fileStem } from './canvas-spec'
+import { renderElementSvg, renderFrameSvg, svgDataUrl, type ImageDataMap, type RenderOptions } from './canvas-svg'
+import { buildPptx, rasterTargets } from './canvas-pptx'
+
+export const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+
+export function renderOptions(canvas: CompiledCanvas, images?: ImageDataMap, missingImageLabel?: string): RenderOptions {
+  return { fontFamily: canvas.theme.fontFamily, palette: canvas.theme.palette, images, missingImageLabel }
+}
+
+/** Draws an SVG into a canvas and returns PNG bytes. */
+export async function svgToPng(svg: string, width: number, height: number, scale = 2): Promise<Uint8Array> {
+  const img = new Image()
+  img.decoding = 'async'
+  img.src = svgDataUrl(svg)
+  await img.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
+  const g = canvas.getContext('2d')
+  if (!g) throw new Error('Canvas 2D is not available')
+  g.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) throw new Error('Could not encode PNG')
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+/** Saves bytes through the browser's download flow (the desktop app shows a save dialog). */
+export function downloadBytes(bytes: Uint8Array | string, filename: string, mime: string): void {
+  const blob = new Blob([typeof bytes === 'string' ? bytes : (bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+function frameFileName(canvas: CompiledCanvas, index: number, ext: string): string {
+  const frame = canvas.frames[index]
+  const label = canvas.kind === 'slides' ? `slide-${index + 1}` : fileStem(frame?.name ?? `frame-${index + 1}`, `frame-${index + 1}`)
+  return `${fileStem(canvas.title)}-${label}.${ext}`
+}
+
+export async function exportFramePng(canvas: CompiledCanvas, index: number, images?: ImageDataMap): Promise<void> {
+  const frame = canvas.frames[index]
+  if (!frame) return
+  const png = await svgToPng(renderFrameSvg(frame, renderOptions(canvas, images)), frame.width, frame.height)
+  downloadBytes(png, frameFileName(canvas, index, 'png'), 'image/png')
+}
+
+export function exportFrameSvg(canvas: CompiledCanvas, index: number, images?: ImageDataMap): void {
+  const frame = canvas.frames[index]
+  if (!frame) return
+  downloadBytes(renderFrameSvg(frame, renderOptions(canvas, images)), frameFileName(canvas, index, 'svg'), 'image/svg+xml')
+}
+
+/** PNG rasters for every chart and image element (what the .pptx embeds as pictures). */
+export async function rasterizeElements(canvas: CompiledCanvas, images?: ImageDataMap): Promise<Map<string, Uint8Array>> {
+  const opts = renderOptions(canvas, images)
+  const out = new Map<string, Uint8Array>()
+  for (const el of rasterTargets(canvas)) {
+    out.set(el.id, await svgToPng(renderElementSvg(el as CanvasElement, opts), Math.abs(el.w), Math.abs(el.h)))
+  }
+  return out
+}
+
+export async function buildCanvasPptx(canvas: CompiledCanvas, images?: ImageDataMap): Promise<Uint8Array> {
+  return buildPptx(canvas, { rasters: await rasterizeElements(canvas, images) })
+}
+
+export async function exportCanvasPptx(canvas: CompiledCanvas, images?: ImageDataMap): Promise<void> {
+  const bytes = await buildCanvasPptx(canvas, images)
+  downloadBytes(bytes, `${fileStem(canvas.title)}.pptx`, PPTX_MIME)
+}
+
+export function frameLabel(canvas: CompiledCanvas, frame: CanvasFrame, index: number): string {
+  return canvas.kind === 'slides' ? `${index + 1}. ${frame.name}` : frame.name
+}

@@ -1,7 +1,7 @@
 {
   "name": "Nexgile Code",
   "description": "Cool neutrals with the Nexgile Code purple",
-  "author": "Craft Agent",
+  "author": "Nexgile Code",
   "license": "MIT",
   "supportedModes": ["light", "dark"],
   "shikiTheme": {

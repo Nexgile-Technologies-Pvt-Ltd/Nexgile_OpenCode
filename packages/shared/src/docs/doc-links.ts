@@ -26,7 +26,6 @@ export type DocFeature =
   | 'app-settings'
   | 'preferences'
   | 'automations'
-  | 'messaging'
   | 'sharing'
 
 export interface DocInfo {
@@ -79,7 +78,7 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     path: '/permissions',
     title: 'Permissions',
     summary:
-      'Control how much autonomy your agent has. Explore mode is read-only, Ask to Edit prompts before changes, and Execute mode runs without prompts.',
+      'Control how much autonomy your agent has. Explore is read-only, Ask to Edit prompts before changes, Guarded screens risky actions, and Execute runs without prompts.',
   },
   labels: {
     path: '/labels',
@@ -117,17 +116,11 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     summary:
       'Automate actions when events occur — run commands on schedules, react to label changes, or trigger prompts. Configured in automations.json.',
   },
-  messaging: {
-    path: '/messaging',
-    title: 'Messaging',
-    summary:
-      'Connect a session to a chat platform — Telegram, WhatsApp, or Lark / Feishu — and reach your agent from anywhere. Pair workspace supergroups, route automations to forum topics, and send rich replies natively.',
-  },
   sharing: {
     path: '/sharing',
-    title: 'Sharing',
+    title: 'Sharing and export',
     summary:
-      'Share a session or a page with other people. Nexgile Code keeps your work on your computer, so sharing saves a copy you can send.',
+      'Export a chat or a page to Markdown, HTML or PDF and send the file. Nexgile Code keeps your work on your computer and uploads nothing.',
   },
 }
 

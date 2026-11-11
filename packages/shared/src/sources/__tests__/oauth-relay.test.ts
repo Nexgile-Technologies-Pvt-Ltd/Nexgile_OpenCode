@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
-import { OAUTH_RELAY_CALLBACK_URL, decodeOAuthRelayState, isOAuthRelayState } from '../../auth/oauth-relay.ts';
+import { getOAuthRelayCallbackUrl, decodeOAuthRelayState, isOAuthRelayState } from '../../auth/oauth-relay.ts';
+
+const RELAY_URL = 'https://code.nexgile.com/auth/callback';
 import { SourceCredentialManager } from '../credential-manager.ts';
 import type { LoadedSource, FolderSourceConfig } from '../types.ts';
 
@@ -50,7 +52,7 @@ function createMcpSource(overrides: Partial<FolderSourceConfig> = {}): LoadedSou
   };
 }
 
-describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
+describe('SourceCredentialManager.prepareOAuth redirect URIs', () => {
   const credManager = new SourceCredentialManager();
   const originalFetch = globalThis.fetch;
 
@@ -77,16 +79,16 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
     }) as unknown as typeof fetch;
   });
 
-  it('uses the stable relay redirect URI for WebUI Google flows', async () => {
+  it('non-loopback (self-hosted server) Google flows use the Nexgile relay page', async () => {
     const result = await credManager.prepareOAuth(createApiSource(), {
       callbackUrl: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(result.redirectUri).toBe(RELAY_URL);
     expect(result.state).toBeTruthy();
 
     const authUrl = new URL(result.authUrl);
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe(RELAY_URL);
 
     const outerState = authUrl.searchParams.get('state');
     expect(outerState).toBeTruthy();
@@ -97,36 +99,39 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
     });
   });
 
-  it('uses the relay for desktop Google flows (callbackUrl)', async () => {
+  it('desktop Google flows redirect straight to the loopback callback, with no relay', async () => {
     const result = await credManager.prepareOAuth(createApiSource(), {
       callbackUrl: 'http://localhost:6477/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
-    expect(result.state).toBeTruthy();
-
+    expect(result.redirectUri).toBe('http://localhost:6477/callback');
     const authUrl = new URL(result.authUrl);
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
-
-    const outerState = authUrl.searchParams.get('state');
-    expect(outerState).toBeTruthy();
-    expect(isOAuthRelayState(outerState!)).toBe(true);
-    expect(decodeOAuthRelayState(outerState!)).toEqual({
-      returnTo: 'http://localhost:6477/callback',
-      innerState: result.state,
-    });
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('http://localhost:6477/callback');
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
+    expect(isOAuthRelayState(authUrl.searchParams.get('state')!)).toBe(false);
   });
 
-  it('passes the stable relay redirect URI into MCP prepare-time metadata flow', async () => {
+  it('desktop MCP flows register and use the loopback callback', async () => {
+    const result = await credManager.prepareOAuth(createMcpSource(), {
+      callbackUrl: 'http://localhost:6477/callback',
+    });
+
+    expect(result.redirectUri).toBe('http://localhost:6477/callback');
+    const authUrl = new URL(result.authUrl);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('http://localhost:6477/callback');
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
+  });
+
+  it('non-loopback MCP flows use the Nexgile relay page', async () => {
     const result = await credManager.prepareOAuth(createMcpSource(), {
       callbackUrl: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(result.redirectUri).toBe(RELAY_URL);
 
     const authUrl = new URL(result.authUrl);
     expect(authUrl.origin + authUrl.pathname).toBe('https://example.com/oauth/authorize');
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe(RELAY_URL);
 
     const outerState = authUrl.searchParams.get('state');
     expect(outerState).toBeTruthy();
@@ -157,5 +162,9 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
     );
 
     expect(new URL(result.authUrl).searchParams.get('scope')).toBe('app:read app:write');
+  });
+
+  it('uses the Nexgile relay, never the upstream Craft relay', () => {
+    expect(getOAuthRelayCallbackUrl()).toBe(RELAY_URL);
   });
 });

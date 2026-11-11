@@ -5,6 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
+import { normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -43,10 +44,16 @@ export function setAgentControl(
   this: BrowserPaneManager,
   sessionId: string,
   meta: { displayName?: string; intent?: string },
-  options?: { workspaceId?: string | null },
+  options?: { workspaceId?: string | null; browserSession?: string },
 ): void {
+  const browserSession = normalizeBrowserSessionName(options?.browserSession)
   for (const instance of this.instances.values()) {
-    if (instance.boundSessionId === sessionId) {
+    if (instance.boundSessionId === sessionId && instance.browserSession === browserSession) {
+      // The user has this browser (BRW-03): no overlay over their page; the agent's call waits
+      if (instance.takeover) {
+        mainLog.info(`[browser-pane] agent control skipped: the user has id=${instance.id}`)
+        return
+      }
       instance.agentControl = {
         active: true,
         sessionId,

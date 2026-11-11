@@ -7,7 +7,7 @@
  * session's workspace, into the session-scoped tool callback registry.
  *
  * Storage flows are the SAME primitives the pages RPC handlers use
- * (@nexgile/shared/pages) — including deletePageWithUnpublish, shared
+ * (@nexgile/shared/pages) — including deleteLocalPage, shared
  * verbatim with the pages:delete RPC so the two delete paths cannot drift.
  * Every mutation calls deps.onPagesMutated so the host can poke the config
  * watcher and broadcast `pages:changed`, exactly like the RPC handlers do.
@@ -225,10 +225,10 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
     },
 
     async deletePage(slug: string) {
-      const { deletePageWithUnpublish, loadPage } = await import('@nexgile/shared/pages')
+      const { deleteLocalPage, loadPage } = await import('@nexgile/shared/pages')
       const existing = loadPage(workspaceRootPath, slug)
       if (!existing) throw new Error(`Page not found: ${slug}`)
-      const outcome = await deletePageWithUnpublish(workspaceRootPath, workspaceId, existing.config.slug, { log: deps.log })
+      const outcome = await deleteLocalPage(workspaceRootPath, existing.config.slug)
       await mutated(existing.config.slug)
       deps.log?.(`pages tool: deleted page ${existing.config.slug}`)
       return { deleted: true as const, publicCopyMayRemain: outcome.publicCopyMayRemain }

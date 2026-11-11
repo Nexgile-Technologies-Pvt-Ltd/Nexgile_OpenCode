@@ -67,12 +67,18 @@ export function createPromptHistoryEntry(opts: {
   error?: string;
   /** Why the run was skipped (e.g. its semantic condition was not met); not an error. */
   skipped?: string;
+  /** THR-20: the thread a project's scheduled run started (instead of a session). */
+  threadId?: string;
+  /** THR-20: what started the run when it was not its time: Run now, or a script's wake link. */
+  trigger?: 'run_now' | 'wake_link';
 }): Record<string, unknown> {
   return {
     id: opts.matcherId,
     ts: Date.now(),
     ok: opts.ok,
     ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
+    ...(opts.threadId ? { threadId: opts.threadId } : {}),
+    ...(opts.trigger ? { trigger: opts.trigger } : {}),
     ...(opts.prompt ? { prompt: opts.prompt.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.error ? { error: opts.error.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.skipped ? { skipped: opts.skipped.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),

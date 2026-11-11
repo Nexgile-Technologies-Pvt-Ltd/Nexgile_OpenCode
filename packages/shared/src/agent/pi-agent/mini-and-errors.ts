@@ -6,7 +6,7 @@
  */
 
 import { parseError, type AgentError } from '../errors.ts'
-import { LLM_QUERY_TIMEOUT_MS, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
+import { LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
 // ============================================================
@@ -51,12 +51,22 @@ export async function runMiniCompletion(this: PiAgent, prompt: string): Promise<
  * See packages/shared/CLAUDE.md → "queryLlm backend contract" and
  * packages/pi-agent-server/src/index.ts → handleLlmQuery for the invariant.
  */
-export async function queryLlm(this: PiAgent, request: LLMQueryRequest): Promise<LLMQueryResult> {
+export async function queryLlm(this: PiAgent, request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
   this.debug('[PiAgent.queryLlm] Starting');
+  const signal = options?.signal;
+  if (signal?.aborted) throw llmQueryAbortError();
 
   await this.ensureSubprocess();
+  if (signal?.aborted) throw llmQueryAbortError();
 
   const id = `llm-${++this.rpcIdCounter}`;
+  // Aborting cancels the subprocess's query and rejects this call at once
+  const onAbort = () => {
+    const pending = this.takePendingEphemeral(this.pendingLlmQueries, id);
+    if (!pending) return;
+    this.send({ type: 'cancel_ephemeral_query', id });
+    pending.reject(llmQueryAbortError());
+  };
   const resultPromise = new Promise<LLMQueryResult>((resolve, reject) => {
     const timeout = setTimeout(() => {
       const pending = this.takePendingEphemeral(this.pendingLlmQueries, id);
@@ -65,11 +75,17 @@ export async function queryLlm(this: PiAgent, request: LLMQueryRequest): Promise
       this.send({ type: 'cancel_ephemeral_query', id });
       pending.reject(new Error(`queryLlm timed out after ${LLM_QUERY_TIMEOUT_MS / 1000}s`));
     }, LLM_QUERY_TIMEOUT_MS);
-    this.pendingLlmQueries.set(id, { resolve, reject, timeout });
+    this.pendingLlmQueries.set(id, { resolve, reject, timeout, ...(options?.onTextDelta ? { onTextDelta: options.onTextDelta } : {}) });
   });
+  signal?.addEventListener('abort', onAbort, { once: true });
 
-  this.send({ type: 'llm_query', id, request });
-  return resultPromise;
+  // `stream` asks the subprocess for `llm_query_delta` messages; it is not part of the request
+  this.send({ type: 'llm_query', id, request, ...(options?.onTextDelta ? { stream: true } : {}) });
+  try {
+    return await resultPromise;
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 // ============================================================

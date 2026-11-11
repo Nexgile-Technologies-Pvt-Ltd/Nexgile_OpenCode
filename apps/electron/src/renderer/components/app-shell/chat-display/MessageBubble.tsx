@@ -1,7 +1,9 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { CheckCircle2, CircleAlert, ExternalLink, Info, TriangleAlert } from "lucide-react"
-import { Spinner, UserMessageBubble } from "@nexgile/ui"
+import { CheckCircle2, CircleAlert, ExternalLink, Info, Sparkles, TriangleAlert } from "lucide-react"
+import { Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble } from "@nexgile/ui"
+import { getModelById } from "@config/models"
+import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
 import { IconButton } from "@/components/ui/button"
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
@@ -63,17 +65,25 @@ export function MessageBubble({
 
   // === USER MESSAGE: Right-aligned bubble with attachments above ===
   if (message.role === 'user') {
-    return (
+    const bubble = (
       <UserMessageBubble
         content={message.content}
         attachments={message.attachments}
         badges={message.badges}
         isPending={message.isPending}
         isQueued={message.isQueued}
+        intent={message.intent}
         onUrlClick={onOpenUrl}
         onFileClick={onOpenFile}
         compactMode={compactMode}
       />
+    )
+    if (!message.modelRoute) return bubble
+    return (
+      <div className="flex flex-col">
+        {bubble}
+        <TurnModelRouteNote route={message.modelRoute} />
+      </div>
     )
   }
 
@@ -181,6 +191,41 @@ export function MessageBubble({
   return null
 }
 
+const ROUTE_TIER_KEYS = {
+  fast: 'chat.autoModel.tierFast',
+  balanced: 'chat.autoModel.tierBalanced',
+  strong: 'chat.autoModel.tierStrong',
+} as const
+
+/** Under a request on an "Auto" session: the model Auto picked for it, with why on hover. */
+function TurnModelRouteNote({ route }: { route: NonNullable<Message['modelRoute']> }) {
+  const { t } = useTranslation()
+  const model = getModelById(route.model)?.name ?? stripPiPrefixForDisplay(route.model)
+  const tier = route.source === 'single' ? t('chat.autoModel.tierSingle') : t(ROUTE_TIER_KEYS[route.tier])
+  const source = route.source === 'decision' ? t('chat.autoModel.sourceDecision') : route.source === 'heuristic' ? t('chat.autoModel.sourceHeuristic') : null
+  return (
+    <div className="mt-1 flex justify-end">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            role="note"
+            tabIndex={0}
+            aria-label={t('chat.autoModel.routedLabel', { model })}
+            className="inline-flex select-none items-center gap-1 rounded-sm text-label-sm text-tertiary"
+          >
+            <Sparkles className="size-3 shrink-0" aria-hidden />
+            {t('chat.autoModel.routed', { model })}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          <div>{tier}</div>
+          {source && <div className="text-tertiary">{source}</div>}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
 /**
  * MemoizedMessageBubble - Prevents re-renders of non-streaming messages
  *
@@ -198,6 +243,8 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
+    prev.message.intent === next.message.intent &&
+    prev.message.modelRoute === next.message.modelRoute &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode
   )

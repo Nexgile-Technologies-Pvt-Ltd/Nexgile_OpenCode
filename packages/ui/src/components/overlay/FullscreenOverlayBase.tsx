@@ -188,9 +188,10 @@ export function FullscreenOverlayBase({
           </div>
 
           {/* Floating header — rendered after scroll area so it's visually on top (DOM order).
-              Positioned absolutely at the top of the viewport, above the scroll content. */}
+              Positioned absolutely at the top of the viewport, above the scroll content.
+              Insets past the window's caption buttons (Windows desktop app; 0 elsewhere). */}
           {hasHeader && (
-            <div className="absolute top-0 left-0 right-0 z-10">
+            <div className="absolute top-0 left-0 right-0 z-10" style={{ paddingRight: 'var(--titlebar-caption-inset, 0px)' }}>
               <FullscreenOverlayBaseHeader
                 onClose={onClose}
                 typeBadge={typeBadge}

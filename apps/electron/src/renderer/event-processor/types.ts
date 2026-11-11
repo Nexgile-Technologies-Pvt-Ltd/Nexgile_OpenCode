@@ -6,11 +6,17 @@
  */
 
 import type { Session, SessionEvent, Message, PermissionRequest, CredentialRequest, TypedError, PermissionMode, SessionStatus, AuthRequest, ToolDisplayMeta } from '../../shared/types'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
 /** Explicit SDK retry boundaries; keep their transport shape authoritative. */
 export type TextDiscardEvent = Extract<SessionEvent, { type: 'text_discard' }>
 export type RetryEvent = Extract<SessionEvent, { type: 'retry' }>
 export type MessagesRetractedEvent = Extract<SessionEvent, { type: 'messages_retracted' }>
+/** The conversation was restored to a checkpoint (KR-107). */
+export type MessagesTruncatedEvent = Extract<SessionEvent, { type: 'messages_truncated' }>
+export type MessagesRestoredEvent = Extract<SessionEvent, { type: 'messages_restored' }>
+/** An "Auto" session's turn was routed to a model. */
+export type TurnModelRoutedEvent = Extract<SessionEvent, { type: 'turn_model_routed' }>
 
 /**
  * Streaming state for a session - replaces streamingTextRef
@@ -136,6 +142,13 @@ export interface PermissionRequestEvent {
   request: PermissionRequest
 }
 
+/** THR-22: a permission prompt was answered elsewhere (a thread's Overview row or pane): its card goes */
+export interface PermissionAnsweredEvent {
+  type: 'permission_answered'
+  sessionId: string
+  requestId: string
+}
+
 /**
  * Sources changed event
  */
@@ -152,6 +165,24 @@ export interface CodingModeChangedEvent {
   type: 'coding_mode_changed'
   sessionId: string
   codingMode: boolean
+}
+
+/**
+ * Agent changed event (the session's agent, e.g. the Spec agent; null = default agent)
+ */
+export interface AgentChangedEvent {
+  type: 'agent_changed'
+  sessionId: string
+  agentId: string | null
+}
+
+/**
+ * Mode changed event (MSH-01: the role the session works in)
+ */
+export interface ModeChangedEvent {
+  type: 'mode_changed'
+  sessionId: string
+  modeSlug: string
 }
 
 /**
@@ -188,7 +219,7 @@ export interface SessionStatusChangedEvent {
 export interface SessionMetadataChangedEvent {
   type: 'session_metadata_changed'
   sessionId: string
-  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId'>>
+  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories'>>
 }
 
 /**
@@ -229,6 +260,26 @@ export interface NameChangedEvent {
 /**
  * Plan submitted event
  */
+export interface HookConfirmEvent {
+  type: 'hook_confirm'
+  sessionId: string
+  message: Message
+}
+
+/** A skill suggested from the session's work (SKL-08): added, then replaced as it is answered */
+export interface SkillProposalEvent {
+  type: 'skill_proposal'
+  sessionId: string
+  message: Message
+}
+
+/** What a skill's or command's `!` commands did (SKL-07): the chat's "Ran N commands for X" row */
+export interface SkillCommandsRanEvent {
+  type: 'skill_commands_ran'
+  sessionId: string
+  message: Message
+}
+
 export interface PlanSubmittedEvent {
   type: 'plan_submitted'
   sessionId: string
@@ -362,6 +413,8 @@ export interface LLMConnectionChangedEvent {
   sessionId: string
   connectionSlug: string
   supportsBranching?: boolean
+  /** Set when the chosen profile carries a reasoning effort, which became the session's level (PRV-03) */
+  thinkingLevel?: ThinkingLevel
 }
 
 /**
@@ -478,6 +531,18 @@ export interface MessageAnnotationsUpdatedEvent {
 }
 
 /**
+ * Smart intent detection: the backend read a user message as a question, so the turn answers
+ * without changes. Matches the message by backend id or the optimistic id it was sent with.
+ */
+export interface UserMessageIntentEvent {
+  type: 'user_message_intent'
+  sessionId: string
+  messageId: string
+  optimisticMessageId?: string
+  intent: 'question'
+}
+
+/**
  * Session shared event - session was shared to viewer
  */
 export interface SessionSharedEvent {
@@ -545,6 +610,8 @@ export interface UsageUpdateEvent {
 export type AgentEvent =
   | TextDiscardEvent
   | MessagesRetractedEvent
+  | MessagesTruncatedEvent
+  | MessagesRestoredEvent
   | RetryEvent
   | TextDeltaEvent
   | TextCompleteEvent
@@ -554,9 +621,12 @@ export type AgentEvent =
   | ErrorEvent
   | TypedErrorEvent
   | PermissionRequestEvent
+  | PermissionAnsweredEvent
   | CredentialRequestEvent
   | SourcesChangedEvent
   | CodingModeChangedEvent
+  | AgentChangedEvent
+  | ModeChangedEvent
   | LabelsChangedEvent
   | ProjectIdChangedEvent
   | SessionStatusChangedEvent
@@ -567,6 +637,9 @@ export type AgentEvent =
   | SessionUnarchivedEvent
   | NameChangedEvent
   | PlanSubmittedEvent
+  | HookConfirmEvent
+  | SkillProposalEvent
+  | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent
   | InterruptedEvent
@@ -586,6 +659,8 @@ export type AgentEvent =
   | WorkflowAgentCompletedEvent
   | UserMessageEvent
   | MessageAnnotationsUpdatedEvent
+  | UserMessageIntentEvent
+  | TurnModelRoutedEvent
   | SessionSharedEvent
   | SessionUnsharedEvent
   | AuthRequestEvent
@@ -598,11 +673,15 @@ export type AgentEvent =
  */
 export type Effect =
   | { type: 'permission_request'; request: PermissionRequest }
+  | { type: 'permission_answered'; requestId: string }
   | { type: 'credential_request'; request: CredentialRequest }
   | { type: 'generate_title'; sessionId: string; userMessage: string }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown' }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
+  | { type: 'thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'restore_input'; text: string }
+  /** THR-12: the server put messages back (Undo rewind): read the session again. */
+  | { type: 'refresh_session'; sessionId: string }
   | { type: 'toast_error'; message: string }
 
 /**

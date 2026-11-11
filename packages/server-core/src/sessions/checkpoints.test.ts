@@ -1,0 +1,193 @@
+/**
+ * Per-prompt checkpoints through the SessionManager (KR-107 Restore, KR-108 Revert): a checkpoint
+ * per prompt, Revert of the latest turn, and Restore of files plus conversation (in place, with
+ * the backend context cut at the last remaining reply).
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { saveSession } from '../../../shared/src/sessions/storage.ts'
+import { captureCheckpointForToolUse, listCheckpointTurnIds } from '@nexgile/shared/checkpoints'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { getClaudeTurnAnchor } from './session-manager/turn-anchors.ts'
+
+describe('session checkpoints', () => {
+  let tmpRoot: string
+  let work: string
+  let sm: SessionManager
+  let events: any[]
+
+  beforeEach(() => {
+    tmpRoot = mkdtempSync(join(tmpdir(), 'sm-checkpoints-'))
+    work = join(tmpRoot, 'work')
+    mkdirSync(work, { recursive: true })
+    sm = new SessionManager()
+    events = []
+    sm.setEventSink(((_channel: string, _target: unknown, event: unknown) => { events.push(event) }) as never)
+  })
+
+  afterEach(() => {
+    rmSync(tmpRoot, { recursive: true, force: true })
+  })
+
+  /**
+   * A session whose fake agent handles prompts like "write a.txt hello": it captures the file the
+   * way both backends do from PreToolUse, writes it, and replies with a Claude-style message uuid.
+   */
+  async function session(id: string) {
+    const workspace = { id: 'ws-test', name: 'Test Workspace', rootPath: tmpRoot, createdAt: Date.now() }
+    const managed = createManagedSession({ id, name: 'checkpoints' }, workspace as never, { messagesLoaded: true })
+    managed.workingDirectory = work
+    managed.sdkSessionId = 'sdk-1'
+    ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(id, managed)
+    await saveSession({ id, workspaceRootPath: tmpRoot, createdAt: 1, lastUsedAt: 1, messages: [], tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } } as any)
+    let reply = 0
+    const agent = {
+      getModel: () => 'claude-sonnet-4-6',
+      setAllSources: () => {},
+      getSessionId: () => 'sdk-1',
+      chat: async function* (message: string) {
+        const [verb, name, content] = message.split(' ')
+        if (verb === 'write' && name) {
+          await captureCheckpointForToolUse(id, 'Write', { file_path: name, content })
+          writeFileSync(join(work, name), content ?? '')
+        }
+        reply++
+        yield { type: 'text_complete', text: `done ${reply}`, turnId: `msg_reply${reply}` }
+        yield { type: 'complete' }
+      },
+    }
+    ;(sm as any).getOrCreateAgent = async () => agent
+    ;(sm as any).startPreTurnDecisions = async () => ({ thinkingOverride: null, suggestionHint: null })
+    return managed
+  }
+
+  const userIds = (managed: { messages: Array<{ role: string; id: string }> }) =>
+    managed.messages.filter(m => m.role === 'user').map(m => m.id)
+  const file = (name: string) => join(work, name)
+
+  it('takes a checkpoint for every prompt, even one that edits nothing', async () => {
+    const managed = await session('every-prompt')
+    await sm.sendMessage(managed.id, 'hello')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    const ids = userIds(managed)
+    const checkpoints = await sm.listSessionCheckpoints(managed.id)
+    expect(checkpoints.map(c => c.messageId)).toEqual(ids)
+    expect(checkpoints[0]!.files).toEqual([])
+    expect(checkpoints[1]!.files).toEqual([{ path: file('a.txt'), displayPath: 'a.txt', existed: false }])
+    expect(checkpoints.map(c => c.isLatest)).toEqual([false, true])
+  })
+
+  it('reverts the latest turn and keeps the conversation (KR-108)', async () => {
+    const managed = await session('revert')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('two')
+    const messageCount = managed.messages.length
+
+    const outcome = await sm.revertLatestTurn(managed.id)
+    expect(outcome.written).toEqual([file('a.txt')])
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+    expect(managed.messages).toHaveLength(messageCount + 1)
+    expect(managed.messages.at(-1)).toMatchObject({ role: 'info', infoLevel: 'success' })
+    expect(events.some(e => e.type === 'info' && /Reverted/.test(e.message))).toBe(true)
+    const latest = (await sm.listSessionCheckpoints(managed.id)).find(c => c.isLatest)
+    expect(latest?.revertedAt).toBeGreaterThan(0)
+  })
+
+  it('restores files and conversation to before a prompt, cutting the backend context at the last reply (KR-107)', async () => {
+    const managed = await session('restore')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    await sm.sendMessage(managed.id, 'write b.txt bee')
+    const [first, second] = userIds(managed)
+    const firstReply = managed.messages.find(m => m.role === 'assistant')!
+
+    const preview = await sm.previewCheckpointRestore(managed.id, second!)
+    expect(preview.changes.map(c => [c.displayPath, c.action])).toEqual([['a.txt', 'write'], ['b.txt', 'delete']])
+    expect(preview.removedMessageCount).toBe(4)
+
+    const outcome = await sm.restoreCheckpoint(managed.id, second!)
+    expect(outcome.restoredPrompt).toBe('write a.txt two')
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+    expect(existsSync(file('b.txt'))).toBe(false)
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1'])
+    expect(events.at(-1)).toMatchObject({ type: 'messages_truncated', fromMessageId: second, restoredPrompt: 'write a.txt two' })
+
+    // The backend forks its own session at the remaining reply (Claude: resumeSessionAt).
+    const anchor = await getClaudeTurnAnchor(sm.getSessionPath(managed.id)!, firstReply.id)
+    expect(anchor?.sdkMessageUuid).toBe('msg_reply1')
+    expect(managed.sdkSessionId).toBeUndefined()
+    expect(managed.branchContextStrategy).toBe('sdk-fork')
+    expect(managed.branchFromSdkSessionId).toBe('sdk-1')
+    expect(managed.branchFromSdkTurnId).toBe('msg_reply1')
+    expect(managed.branchFromMessageId).toBe(firstReply.id)
+
+    // Checkpoints of the dropped prompts are gone; the remaining one still restores.
+    expect(await listCheckpointTurnIds(sm.getSessionPath(managed.id)!)).toEqual([first!])
+    await sm.restoreCheckpoint(managed.id, first!)
+    expect(existsSync(file('a.txt'))).toBe(false)
+    expect(managed.messages).toEqual([])
+    // Nothing left: the next prompt starts a fresh backend session.
+    expect(managed.branchContextStrategy).toBeUndefined()
+    expect(managed.branchFromSdkSessionId).toBeUndefined()
+  })
+
+  it('seeds a fresh backend session when the remaining reply has no turn anchor', async () => {
+    const managed = await session('seeded')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    managed.sdkSessionId = 'sdk-other' // a later SDK session: the anchor no longer matches
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    await sm.restoreCheckpoint(managed.id, userIds(managed)[1]!)
+    expect(managed.branchContextStrategy).toBe('seeded-fresh-session')
+    expect(managed.branchSeedApplied).toBe(false)
+    expect(managed.sdkSessionId).toBeUndefined()
+  })
+
+  it('keeps what Undo rewind needs, and an undo puts the conversation and its context back (THR-12)', async () => {
+    const managed = await session('undo')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    const [, second] = userIds(managed)
+    const before = managed.messages.map(m => m.content)
+
+    await sm.restoreCheckpoint(managed.id, second!, { files: false, keepUndo: true })
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1'])
+    expect(managed.sdkSessionId).toBeUndefined()
+    // The dropped turn's checkpoint stays for the undo.
+    expect(await listCheckpointTurnIds(sm.getSessionPath(managed.id)!)).toContain(second!)
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(true)
+
+    const undone = await sm.undoCheckpointRestore(managed.id)
+    expect(undone.restoredMessageCount).toBe(2)
+    expect(managed.messages.map(m => m.content)).toEqual(before)
+    expect(managed.sdkSessionId).toBe('sdk-1')
+    expect(managed.branchContextStrategy).toBeUndefined()
+    expect(events.at(-1)).toMatchObject({ type: 'messages_restored', sessionId: managed.id })
+    expect((await sm.listSessionCheckpoints(managed.id)).map(c => c.messageId)).toEqual(userIds(managed))
+    // Once undone there is nothing more to undo.
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(false)
+    await expect(sm.undoCheckpointRestore(managed.id)).rejects.toThrow(/no rewind to undo/)
+  })
+
+  it('refuses an undo once the conversation went on, and lets go of what it kept (THR-12)', async () => {
+    const managed = await session('undo-moved-on')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    const second = userIds(managed)[1]!
+    await sm.restoreCheckpoint(managed.id, second, { files: false, keepUndo: true })
+    await sm.sendMessage(managed.id, 'hello again')
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(false)
+    await expect(sm.undoCheckpointRestore(managed.id)).rejects.toThrow(/went on since/)
+    expect(await listCheckpointTurnIds(sm.getSessionPath(managed.id)!)).not.toContain(second)
+  })
+
+  it('refuses to restore or revert while a turn is running', async () => {
+    const managed = await session('busy')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    managed.isProcessing = true
+    await expect(sm.revertLatestTurn(managed.id)).rejects.toThrow(/Stop the current response/)
+    await expect(sm.restoreCheckpoint(managed.id, userIds(managed)[0]!)).rejects.toThrow(/Stop the current response/)
+  })
+})

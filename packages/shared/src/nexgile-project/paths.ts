@@ -17,6 +17,11 @@
  * directory, else the workspace's default working directory, else the
  * workspace folder itself (so a workspace without any folder still has one
  * place for its specs, steering and hooks).
+ *
+ * Trust (issue #15, KR-130): project-level steering, hooks and agents must load
+ * only when `isFolderTrusted(projectRoot)` (config/trusted-folders.ts) is true,
+ * as project skills and context files already do. An untrusted folder's
+ * `.nexgile/` content can come from anyone who wrote to the repository.
  */
 
 import { existsSync, statSync } from 'fs';

@@ -11,7 +11,7 @@ import ReactDOM from 'react-dom/client'
 import { useTranslation, initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { setupI18n } from '@nexgile/shared/i18n'
-import { EyeOff, X, XCircle } from 'lucide-react'
+import { EyeOff, PanelRightOpen, X, XCircle } from 'lucide-react'
 import { BrowserControls } from '@nexgile/ui'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { cn } from '@/lib/utils'
@@ -40,6 +40,8 @@ interface ToolbarState {
   themeColor?: string | null
   /** Docked in the app window's browser pane: its tab row closes the browser */
   docked?: boolean
+  /** BRW-13: the session has a Browser panel to go back to (the menu offers Bring back) */
+  canBringBack?: boolean
 }
 
 declare global {
@@ -53,6 +55,7 @@ declare global {
       stop: () => Promise<void>
       setMenuGeometry: (open: boolean, height?: number) => Promise<void>
       hideWindow: () => Promise<void>
+      bringBack: () => Promise<void>
       closeWindowEntirely: () => Promise<void>
       onStateUpdate: (callback: (state: ToolbarState) => void) => () => void
       onThemeColor: (callback: (color: string | null) => void) => () => void
@@ -160,6 +163,12 @@ function BrowserToolbarApp() {
     void api?.hideWindow()
   }, [api])
 
+  // BRW-13: back into the Browser panel, with its cookies and sign-ins
+  const handleBringBack = useCallback(() => {
+    setWindowMenuOpen(false)
+    void api?.bringBack()
+  }, [api])
+
   const handleCloseWindowEntirely = useCallback(() => {
     setWindowMenuOpen(false)
     void api?.closeWindowEntirely()
@@ -212,10 +221,17 @@ function BrowserToolbarApp() {
                 minWidth="min-w-44"
                 className="titlebar-no-drag z-[110] max-h-none overflow-visible"
               >
-                <StyledDropdownMenuItem onSelect={handleHideWindow}>
-                  <EyeOff className="h-3.5 w-3.5" />
-                  {t('browser.hideWindow')}
-                </StyledDropdownMenuItem>
+                {state.canBringBack ? (
+                  <StyledDropdownMenuItem onSelect={handleBringBack} title={t('browser.bringBackHint')}>
+                    <PanelRightOpen className="h-3.5 w-3.5" />
+                    {t('browser.bringBack')}
+                  </StyledDropdownMenuItem>
+                ) : (
+                  <StyledDropdownMenuItem onSelect={handleHideWindow}>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    {t('browser.hideWindow')}
+                  </StyledDropdownMenuItem>
+                )}
                 <StyledDropdownMenuItem variant="destructive" onSelect={handleCloseWindowEntirely}>
                   <XCircle className="h-3.5 w-3.5" />
                   {t('browser.closeWindowEntirely')}

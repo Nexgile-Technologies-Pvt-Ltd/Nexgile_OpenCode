@@ -1,6 +1,6 @@
 # Pages
 
-Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and shareable as password-protected public links.
+Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and exportable as a self-contained HTML file or a PDF.
 
 ## Folder layout (managed — do not edit directly)
 
@@ -57,9 +57,9 @@ Series are ascending by `t`, capped at the newest 1000 points per series. The st
 
 ## Authoring page HTML
 
-Rules that make pages work everywhere (local sandbox AND published copies):
+Rules that make pages work everywhere (the app's sandbox AND exported copies):
 
-1. **One full standalone HTML document.** Inline ALL CSS and JS. No external requests of any kind — published copies are served with `connect-src 'none'` (all network egress blocked), so CDN scripts, fonts, or fetch() calls would break them. Render charts with inline SVG/canvas you draw yourself.
+1. **One full standalone HTML document.** Inline ALL CSS and JS. No external requests of any kind — exported copies carry a Content-Security-Policy that blocks all network access, so CDN scripts, fonts, or fetch() calls would break them. Render charts with inline SVG/canvas you draw yourself.
 2. **Data arrives via the bridge, not fetch.** The host injects the data snapshot through `postMessage`; `live` pages get replacement snapshots automatically whenever the data changes.
 3. **The iframe is opaque-origin** (`sandbox` without `allow-same-origin`): no cookies, no localStorage, no parent DOM access. Keep state in JS variables.
 
@@ -155,11 +155,11 @@ What you must know about grants:
 
 - Grants are **user-approved capabilities** persisted in the page config: `{ kind: 'api', sourceSlug, method, pathPattern }` (anchored regex), `{ kind: 'mcp', sourceSlug, toolName }`, or `{ kind: 'script', script, runtime?, args? }` (see below). You cannot mint them with a session tool — the page requests them (`grant-request`) and the user approves them in the host dialog.
 - Grants are bound to the **exact content digest** at approval time and have a hard expiry (30 days). Editing the page's HTML invalidates all grants by design — the page should simply re-request on next open.
-- The user can **remove any approval at any time** (page ⋯ menu → Approved actions, or inline in the Share dialog). Open renders receive an updated `grants` message when that happens, so drive button state from `handleGrants` instead of caching the init-time list.
+- The user can **remove any approval at any time** (page ⋯ menu → Approved actions). Open renders receive an updated `grants` message when that happens, so drive button state from `handleGrants` instead of caching the init-time list.
 - If a granted source **loses authentication**, actions fail fast with an error starting with `source-auth-required` (e.g. `source-auth-required: reconnect "gmail" in the app`). The host shows a reconnect banner above the page. Treat it as retryable: show a "reconnect in the app" hint and let the user simply click again after reconnecting — do not permanently disable the button.
 - Only **api GET** actions may run without a user gesture. Everything else — api non-GET, **every mcp tool** (opaque: it may write), and **every script** — requires a fresh user gesture inside the page (button click): fire the action directly from the click handler, never from a timer or on load. For data that should be visible on open, render from the snapshot and make live calls button-driven.
 - Per-frame caps: 5 requests in flight, 1 mutating at a time, 30/minute. Cancel with `{ type: 'action-cancel', requestId, nonce }`.
-- Published (shared) copies never execute actions — viewers get `public-actions-disabled`.
+- Exported copies never execute actions — the page gets an `action-result` with `ok: false`.
 
 `get_page` lists existing grants with a `stale` flag (digest mismatch or expired).
 
@@ -186,7 +186,7 @@ Rules specific to script grants:
 - **Args are pinned at approval time.** The page cannot supply or change `script`/`runtime`/`args` at call time — approving a grant approves one exact command, not a family of them. To vary behavior, approve a wrapper script (e.g. `run.sh`) and let it decide.
 - **Match by descriptor** the same way as other kinds, but on `script` + `runtime` (defaulting to `bun`) + ordered `args` — there is no `sourceSlug`/`toolName`.
 - **Always mutating** — only fire from a real click handler; it will be rejected without fresh user activation.
-- **Not shareable.** A page that holds a script grant **cannot be published** at all (publish fails with `PAGE_SHARE_SCRIPT_GRANT`) — even the inert view-only path is refused, and stale/expired script grants count too. The user can remove the approval (⋯ → Approved actions, or inline in the Share dialog) and then publish; you cannot revoke grants with a tool. Mention this trade-off when adding a script action to a page the user may want to share.
+- **Exports stay inert.** An exported copy of a page with a script grant still can't run the script: exports never reach the user's computer or sources.
 - The script's working directory is the workspace root; `NEXGILE_PAGE_DIR` / `NEXGILE_PAGE_DATA_DIR` / `NEXGILE_WORKSPACE_PATH` point it at the page's own data. Running a script does **not** touch the page's scheduled-refresh status.
 
 ## Scheduled refresh
@@ -225,7 +225,7 @@ CREATE TABLE IF NOT EXISTS timeseries (series TEXT NOT NULL, t INTEGER NOT NULL,
 
 ## Sharing
 
-Users publish pages from the page's **Share** button (feature-flagged): password-protectable public URL, opt-in data snapshot, instant revocation. With a Claude account connected, the desktop app's **Publish as Claude artifact** puts the page on claude.ai (with its current data snapshot, view-only). You don't publish pages yourself — but remember: published copies block all network egress and disable source actions, which is why inline-everything authoring matters. `delete_page` unpublishes first (best effort) and reports `publicCopyMayRemain` if that could not be confirmed.
+Pages are not published online. Users export a page from its **Export** button, as one offline HTML file (the page plus its current data snapshot; scripts keep working, source actions are refused) or as a PDF. With a Claude account connected, the desktop app's **Publish as Claude artifact** puts the page on claude.ai (with its current data snapshot, view-only). You don't export or publish pages yourself — but remember: exported copies block all network egress and disable source actions, which is why inline-everything authoring matters.
 
 ## Starter template
 
@@ -281,5 +281,5 @@ Users publish pages from the page's **Share** button (feature-flagged): password
 
 - **"Make me a dashboard of X that updates every N minutes"** → `create_page` (kind `live`, content + `refresh` spec) → write the refresh script into the workspace → seed initial data with `write_page_data` so it isn't empty before the first tick.
 - **"Track this number over time"** → page with a series chart; append points with `write_page_data` whenever you learn a new value (idempotent by timestamp).
-- **"Turn this report into something I can share"** → `create_page` (kind `static`, fully inline HTML) → tell the user to use the Share button for a password-protected link.
+- **"Turn this report into something I can share"** → `create_page` (kind `static`, fully inline HTML) → tell the user to use the page's **Export** button to save it as HTML or PDF and send the file.
 - **Iterating on a page** → `update_page` with new `content`; warn the user that existing grants go stale on content changes.

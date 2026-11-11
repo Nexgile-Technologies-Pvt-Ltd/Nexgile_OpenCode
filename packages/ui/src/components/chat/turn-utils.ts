@@ -337,7 +337,7 @@ export interface GroupTurnsOptions {
    * to response" branch fires and the chat doesn't sit on "Thinking…" forever
    * when a turn ends on a tool call with no non-intermediate `text_complete`.
    *
-   * Mirrors the messaging-gateway/renderer.ts lastAssistantText fallback.
+   * Falls back to the last assistant text when the turn ends without a final message.
    */
   isSessionProcessing?: boolean
 }
@@ -481,6 +481,33 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       continue
     }
 
+    // A skill's or command's `!` commands (SKL-07): a row in the current turn, not a turn of its own
+    if (message.role === 'info' && message.skillCommandsRan) {
+      if (!currentTurn) {
+        currentTurn = {
+          type: 'assistant',
+          turnId: message.id,
+          activities: [],
+          response: undefined,
+          intent: undefined,
+          isStreaming: true,
+          isComplete: false,
+          timestamp: message.timestamp,
+        }
+      }
+      currentTurn.activities.push({
+        id: message.id,
+        type: 'status',
+        status: 'completed',
+        content: message.content,
+        timestamp: message.timestamp,
+        statusType: 'skill_commands',
+        skillCommandsRan: message.skillCommandsRan,
+        depth: 0,
+      })
+      continue
+    }
+
     // Info messages with compaction_complete update the matching status activity
     if (message.role === 'info' && message.statusType === 'compaction_complete') {
       if (currentTurn) {
@@ -502,7 +529,9 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     // Error/info/warning messages are standalone
     if (message.role === 'error' || message.role === 'info' || message.role === 'warning') {
       // Flush current turn first (mark as interrupted if info message)
-      const isInterruption = message.role === 'info'
+      // An Agent Stop hook's confirm card comes after a finished turn (E7-5)
+      // A skill suggestion's card too (SKL-08)
+      const isInterruption = message.role === 'info' && !message.hookConfirm && !message.skillProposal
       // For error/warning (not info), the previous turn is complete
       if (currentTurn && !isInterruption) currentTurn.isComplete = true
       flushCurrentTurn(isInterruption)
@@ -539,6 +568,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         messageId: message.id,
         annotations: message.annotations,
         displayName: 'Plan',
+        ...(message.planExit ? { planExit: true, planDecision: message.planDecision } : {}),
         timestamp: message.timestamp,
       })
       currentTurn.isStreaming = false
@@ -652,7 +682,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     }
   }
 
-  // Session-complete fallback (mirrors messaging-gateway/renderer.ts lastAssistantText fallback).
+  // Session-complete fallback: use the last assistant text.
   // When the session has stopped processing and the open turn has activities but never received
   // a non-intermediate assistant final, mark it complete so the existing "promote last
   // intermediate to response" branch in flushCurrentTurn fires. Without this the chat sits on

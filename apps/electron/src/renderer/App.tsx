@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
-import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState } from '../shared/types'
+import type { PermissionMode } from '@nexgile/shared/agent/modes'
+import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
 import { defaultSessionOptions, mergeSessionOptions } from './hooks/useSessionOptions'
@@ -13,12 +14,12 @@ import type { AgentEvent, Effect } from './event-processor'
 import { AppShell } from '@/components/app-shell/AppShell'
 import type { AppShellContextType } from '@/context/AppShellContext'
 import { OnboardingWizard, ReauthScreen } from '@/components/onboarding'
-import { WorkspacePicker } from '@/components/workspace'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
+import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -29,6 +30,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext'
 import { navigate, routes } from './lib/navigate'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
 import { stripMarkdown } from './utils/text'
+import { classifyTurnEnd } from './utils/notification-kind'
 import { coerceInputText } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
@@ -59,9 +61,15 @@ import {
   showBackgroundFinishedChipAtom,
   pushBackgroundFinishedAtom,
 } from '@/atoms/background-finished'
-import { visibleSessionIdsAtom } from '@/atoms/panel-stack'
+import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
+import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
+import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
+import { specTypeBySessionAtom } from '@/atoms/specs'
+import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
+import { addPendingElicitationAtom, pendingElicitationsAtom, removePendingElicitationAtom } from '@/atoms/mcp-elicitation'
 import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
@@ -84,8 +92,13 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { expandChatContext } from '@/lib/chat-context'
+import '@/lib/context-providers'
+import '@/lib/workbench-bridge'
+import '@/lib/terminal-context'
+import '@/lib/problems-context'
 
-type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
+type AppState = 'loading' | 'onboarding' | 'reauth' | 'ready'
 
 /** Type for the Jotai store returned by useStore() */
 type JotaiStore = ReturnType<typeof getDefaultStore>
@@ -365,13 +378,6 @@ export default function App() {
     }
   }, [])
 
-  // Derive remote workspace ID for session matching in NavigationContext
-  const windowRemoteWorkspaceId = useMemo(() => {
-    if (!windowWorkspaceId) return null
-    const workspace = workspaces.find(w => w.id === windowWorkspaceId)
-    return workspace?.remoteServer?.remoteWorkspaceId ?? null
-  }, [windowWorkspaceId, workspaces])
-
   // LLM connections with authentication status (for provider selection)
   const [llmConnections, setLlmConnections] = useState<LlmConnectionWithStatus[]>([])
   // Workspace default LLM connection (for new sessions)
@@ -444,11 +450,25 @@ export default function App() {
     sessionOptionsRef.current = sessionOptions
   }, [sessionOptions])
 
+  // Permission levels this window asked for that the server has not answered yet (COW-05).
+  // Shift+Tab pressed quickly sends several changes; the echo of an earlier one must not undo
+  // a later one, or the next press cycles on from the wrong level.
+  const pendingPermissionModesRef = useRef(new Map<string, { mode: PermissionMode; seq: number }>())
+  const permissionModeSeqRef = useRef(0)
+
   const applyPermissionModeState = useCallback((sessionId: string, state: PermissionModeState, source: 'event' | 'reconcile') => {
+    const pending = source === 'event' ? pendingPermissionModesRef.current.get(sessionId) : undefined
     setSessionOptions(prev => {
       const next = new Map(prev)
       const current = next.get(sessionId) ?? defaultSessionOptions
       const currentVersion = current.permissionModeVersion ?? -1
+
+      if (pending && pending.mode !== state.permissionMode) {
+        // The echo of an earlier change of ours: keep the level asked for since
+        if (state.modeVersion <= currentVersion) return prev
+        next.set(sessionId, { ...current, permissionModeVersion: state.modeVersion })
+        return next
+      }
 
       if (state.modeVersion < currentVersion) {
         window.electronAPI.debugLog(
@@ -619,7 +639,6 @@ export default function App() {
         reason,
         removeMissing,
         windowWorkspaceId,
-        windowRemoteWorkspaceId,
         selectedSessionId,
         beforeCount: beforeIds.size,
         returnedCount: sessions.length,
@@ -656,7 +675,6 @@ export default function App() {
         reason,
         removeMissing,
         windowWorkspaceId,
-        windowRemoteWorkspaceId,
         selectedSessionId,
         beforeCount: beforeIds.size,
         beforeIds: summarizeIds(beforeIds),
@@ -666,7 +684,7 @@ export default function App() {
       })
       return null
     }
-  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeState, windowWorkspaceId, windowRemoteWorkspaceId])
+  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeState, windowWorkspaceId])
 
   // Stale session watchdog — catches stuck sessions that the reconnect protocol misses
   const { trackSessionActivity } = useStaleSessionRecovery({
@@ -749,13 +767,7 @@ export default function App() {
         setSetupNeeds(needs)
 
         if (needs.isFullyConfigured) {
-          // If no workspace is selected (thin client without NEXGILE_WORKSPACE_ID),
-          // show workspace picker before entering the main app
-          if (!wsId) {
-            setAppState('workspace-picker')
-          } else {
-            setAppState('ready')
-          }
+          setAppState('ready')
         } else {
           // New user or needs setup - show onboarding
           setAppState('onboarding')
@@ -874,8 +886,21 @@ export default function App() {
               const promptBody = isAdminPrompt
                 ? `Admin approval required: ${effect.request.appName || effect.request.toolName}`
                 : `Permission required: ${effect.request.toolName}`
-              showSessionNotification(notifySession, promptBody)
+              showSessionNotification(notifySession, promptBody, 'needsInput')
             }
+            break
+          }
+          case 'permission_answered': {
+            // THR-22: answered elsewhere (a thread's Overview row or pane): drop its card.
+            setPendingPermissions(prevPerms => {
+              const queue = prevPerms.get(sessionId)
+              if (!queue?.some(request => request.requestId === effect.requestId)) return prevPerms
+              const next = new Map(prevPerms)
+              const rest = queue.filter(request => request.requestId !== effect.requestId)
+              if (rest.length === 0) next.delete(sessionId)
+              else next.set(sessionId, rest)
+              return next
+            })
             break
           }
           case 'permission_mode_changed': {
@@ -908,6 +933,15 @@ export default function App() {
             })
             break
           }
+          case 'thinking_level_changed': {
+            // The session's profile set its level (PRV-03); keep the thinking picker in step
+            setSessionOptions(prevOpts => {
+              const next = new Map(prevOpts)
+              next.set(effect.sessionId, mergeSessionOptions(next.get(effect.sessionId), { thinkingLevel: effect.thinkingLevel }))
+              return next
+            })
+            break
+          }
           case 'credential_request': {
             setPendingCredentials(prevCreds => {
               const next = new Map(prevCreds)
@@ -915,6 +949,17 @@ export default function App() {
               next.set(sessionId, [...existingQueue, effect.request])
               return next
             })
+
+            // The agent is paused until the user enters a credential
+            const credentialSession = store.get(sessionAtomFamily(sessionId))
+            if (credentialSession && !credentialSession.hidden) {
+              const sourceName = effect.request.sourceName || effect.request.sourceSlug
+              showSessionNotification(
+                credentialSession,
+                sourceName ? t('notifications.credentialRequired', { source: sourceName }) : undefined,
+                'needsInput',
+              )
+            }
             break
           }
           case 'restore_input': {
@@ -936,6 +981,11 @@ export default function App() {
           }
           case 'toast_error': {
             toast.error(effect.message, { duration: 5000 })
+            break
+          }
+          case 'refresh_session': {
+            // THR-12: Undo rewind put the conversation back on the server.
+            void refreshSessionFromServer(effect.sessionId)
             break
           }
         }
@@ -990,6 +1040,29 @@ export default function App() {
 
       if (event.type === 'session_deleted') {
         removeSession(sessionId)
+        return
+      }
+
+      // A `/btw` side answer streamed further or finished (MSH-19): it only updates the side pane
+      if (event.type === 'btw_update') {
+        store.set(upsertBtwExchangeAtom, { sessionId, exchange: event.exchange })
+        return
+      }
+
+      // An MCP server asks for input (MCP-07): a form in the session's composer until it is closed
+      if (event.type === 'elicitation_request') {
+        store.set(addPendingElicitationAtom, event.request)
+        const askingSession = store.get(sessionAtomFamily(sessionId))
+        if (askingSession && !askingSession.hidden) {
+          showSessionNotification(askingSession, t('notifications.mcpInputRequired', { server: event.request.serverName }), 'needsInput')
+        }
+        return
+      }
+      if (event.type === 'elicitation_closed') {
+        const waiting = store.get(pendingElicitationsAtom)[sessionId]?.find(r => r.requestId === event.requestId)
+        store.set(removePendingElicitationAtom, { sessionId, requestId: event.requestId })
+        // The server withdrew it (or the turn stopped) while the form was open: nothing entered was sent
+        if (event.withdrawn && waiting) toast.info(t('mcp.elicitation.withdrawn', { serverName: waiting.serverName }))
         return
       }
 
@@ -1052,14 +1125,18 @@ export default function App() {
           // Show notification on complete (when window is not focused)
           // Skip hidden sessions (mini-agent sessions) - they shouldn't trigger notifications
           if (event.type === 'complete' && !updatedSession.hidden) {
-            // Get the last assistant/plan message as preview
+            // Success, failure (ended on an error) or needs input (ended on a plan / sign-in)
+            const kind = classifyTurnEnd(updatedSession.messages)
+            // Preview: the error for a failure, else the last answer or plan
             const lastMessage = updatedSession.messages.findLast(
-              m => (m.role === 'assistant' || m.role === 'plan') && !m.isIntermediate
+              kind === 'failure'
+                ? m => m.role === 'error'
+                : m => (m.role === 'assistant' || m.role === 'plan' || m.role === 'auth-request') && !m.isIntermediate
             )
             // Strip markdown so OS notifications display clean plain text
             const rawPreview = lastMessage?.content?.substring(0, 200) || undefined
             const preview = rawPreview ? stripMarkdown(rawPreview).substring(0, 100) || undefined : undefined
-            showSessionNotification(updatedSession, preview)
+            showSessionNotification(updatedSession, preview, kind)
 
             // In-app complement to the OS notification: when a *background*
             // session (one not shown in any open panel) finishes, queue a chip
@@ -1115,12 +1192,14 @@ export default function App() {
     updateSessionDirect,
     replaceLoadedSession,
     showSessionNotification,
+    t,
     initializeSessions,
     addSession,
     removeSession,
     syncSessionOptionsFromSession,
     applyPermissionModeState,
     reconcilePermissionModeState,
+    refreshSessionFromServer,
   ])
 
   // Transport reconnect recovery — refresh session metadata plus active/processing
@@ -1189,10 +1268,14 @@ export default function App() {
     const unsubShortcuts = window.electronAPI.onMenuKeyboardShortcuts(() => {
       navigate(routes.view.settings('shortcuts'))
     })
+    const unsubOutput = window.electronAPI.onMenuOpenOutput(() => {
+      navigate(routes.view.settings('output'))
+    })
     return () => {
       unsubNewChat()
       unsubSettings()
       unsubShortcuts()
+      unsubOutput()
     }
   }, [])
 
@@ -1299,12 +1382,29 @@ export default function App() {
     window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
   }, [updateSessionById])
 
-  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[]) => {
+  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent'>) => {
     try {
+      // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
+      // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
+      const context = await expandChatContext(sessionId, rawMessage)
+      if (context.empty.length > 0) {
+        toast.info(t('workbench.contextEmpty', { providers: context.empty.map(id => `#${id}`).join(', ') }))
+      }
+      for (const failure of context.failed) {
+        toast.error(t('chatContext.failed', { token: failure.token, error: failure.error }))
+      }
+      const message = context.message
+      const externalBadges = context.badges.length > 0 ? [...(rawExternalBadges ?? []), ...context.badges] : rawExternalBadges
       // Capture pre-send processing state so we can flag mid-stream sends
       // for the queued badge (#616 follow-up — covers Pi steer path which
       // returns status 'accepted', not 'queued').
-      const sendingMidStream = store.get(sessionAtomFamily(sessionId))?.isProcessing === true
+      const sessionBeforeSend = store.get(sessionAtomFamily(sessionId))
+      const sendingMidStream = sessionBeforeSend?.isProcessing === true
+      // Spec agent: the first message is the spec request; it carries the Feature / Bug choice
+      // made in the composer's agent picker (the server creates the spec folder of that type)
+      const specType = sessionBeforeSend?.agentId === SPEC_AGENT_ID && !sessionBeforeSend.messages.some(m => m.role === 'user')
+        ? store.get(specTypeBySessionAtom)[sessionId] ?? 'feature'
+        : undefined
 
       // Step 1: Store attachments and get persistent metadata
       let storedAttachments: StoredAttachment[] | undefined
@@ -1381,9 +1481,11 @@ export default function App() {
       // Badges are self-contained for display in UserMessageBubble and viewer
       // Merge with any externally provided badges (e.g., from EditPopover context badges)
       // Use workspace slug (not UUID) for skill qualification - SDK expects "workspaceSlug:skillSlug"
-      const mentionBadges: ContentBadge[] = windowWorkspaceSlug
+      // (none inside the context blocks: terminal output or code can print an "@name")
+      const mentionBadges: ContentBadge[] = (windowWorkspaceSlug
         ? extractBadges(message, skills, sources, windowWorkspaceSlug)
         : []
+      ).filter(b => !context.badges.some(c => b.start < c.end && b.end > c.start))
       const badges: ContentBadge[] = [...(externalBadges || []), ...mentionBadges]
 
       // Step 4.1: Detect SDK slash commands (e.g., /compact) and create command badges
@@ -1450,6 +1552,8 @@ export default function App() {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
+        ...(specType ? { specType } : {}),
+        ...(sendOptions?.intent ? { intent: sendOptions.intent } : {}),
       })
     } catch (error) {
       console.error('Failed to send message:', error)
@@ -1466,7 +1570,7 @@ export default function App() {
         ]
       }))
     }
-  }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId])
+  }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
 
   /**
    * Unified handler for all session option changes.
@@ -1482,8 +1586,17 @@ export default function App() {
 
     // Handle persistence/backend for specific options
     if (updates.permissionMode !== undefined) {
-      // Sync permission mode change with backend
-      window.electronAPI.sessionCommand(sessionId, { type: 'setPermissionMode', mode: updates.permissionMode })
+      // Sync permission mode change with backend. Until it answers, events for earlier changes
+      // don't move the level back; once the last one is answered, the server's state wins.
+      const seq = ++permissionModeSeqRef.current
+      pendingPermissionModesRef.current.set(sessionId, { mode: updates.permissionMode, seq })
+      void Promise.resolve(window.electronAPI.sessionCommand(sessionId, { type: 'setPermissionMode', mode: updates.permissionMode }))
+        .catch(() => undefined)
+        .finally(() => {
+          if (pendingPermissionModesRef.current.get(sessionId)?.seq !== seq) return
+          pendingPermissionModesRef.current.delete(sessionId)
+          void reconcilePermissionModeState(sessionId)
+        })
     }
     if (updates.thinkingLevel !== undefined) {
       // Sync thinking level change with backend (session-level, persisted)
@@ -1504,7 +1617,7 @@ export default function App() {
         })
       })
     }
-  }, [sessionOptions, t])
+  }, [sessionOptions, t, reconcilePermissionModeState])
 
   // Handle input draft changes per session with debounced persistence
   const draftSaveTimeoutRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
@@ -1774,6 +1887,22 @@ export default function App() {
       toast.error(t('toast.reconnectFailed'), { description: message })
     })
   }, [])
+
+  // Markdown Review (#25): comments and "Edit with agent" requests go to the focused chat,
+  // or to a new chat when none is open.
+  const focusedSessionId = useAtomValue(focusedSessionIdAtom)
+  const sendReviewMessage = useCallback(async (message: string) => {
+    let sessionId = focusedSessionId
+    if (!sessionId) {
+      if (!windowWorkspaceId) throw new Error(t('markdownReview.noWorkspace'))
+      const session = await handleCreateSession(windowWorkspaceId)
+      sessionId = session.id
+      navigate(routes.view.allSessions(session.id))
+    }
+    // Review comments and "Edit with agent" ask for edits: never let them read as questions (#93).
+    await handleSendMessage(sessionId, message, undefined, undefined, undefined, { intent: 'action' })
+  }, [focusedSessionId, windowWorkspaceId, handleCreateSession, handleSendMessage, t])
+  const reviewSendTarget = focusedSessionId ? 'current' : 'new'
 
   const handleOpenFile = linkInterceptor.handleOpenFile
 
@@ -2080,24 +2209,6 @@ export default function App() {
     )
   }
 
-  // Workspace picker — thin client with no workspace selected
-  if (appState === 'workspace-picker') {
-    return (
-      <DismissibleLayerProvider>
-        <ModalProvider>
-          <WindowCloseHandler />
-          <WorkspacePicker
-            onSelectWorkspace={async (id) => {
-              await window.electronAPI.switchWorkspace(id)
-              setWindowWorkspaceId(id)
-              setAppState('ready')
-            }}
-          />
-        </ModalProvider>
-      </DismissibleLayerProvider>
-    )
-  }
-
   // Show splash until exit animation completes
   const showSplash = !splashHidden
 
@@ -2120,7 +2231,6 @@ export default function App() {
           onAutoDeleteEmptySession={handleAutoDeleteEmptySession}
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}
-          remoteWorkspaceId={windowRemoteWorkspaceId}
         >
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
@@ -2166,6 +2276,9 @@ export default function App() {
             />
           </div>
 
+          {/* Messages, quick picks and input boxes from extensions (#67) */}
+          <ExtensionPrompts />
+
           {/* File preview overlay — rendered by the link interceptor when a previewable file is clicked */}
           {linkInterceptor.previewState && (
             <FilePreviewRenderer
@@ -2174,6 +2287,8 @@ export default function App() {
               loadDataUrl={linkInterceptor.readFileDataUrl}
               loadPdfData={linkInterceptor.readFileBinary}
               isDark={isDark}
+              onSendReviewMessage={sendReviewMessage}
+              reviewSendTarget={reviewSendTarget}
             />
           )}
         </NavigationProvider>
@@ -2232,12 +2347,16 @@ function FilePreviewRenderer({
   loadDataUrl,
   loadPdfData,
   isDark,
+  onSendReviewMessage,
+  reviewSendTarget,
 }: {
   state: FilePreviewState
   onClose: () => void
   loadDataUrl: (path: string) => Promise<string>
   loadPdfData: (path: string) => Promise<Uint8Array>
   isDark: boolean
+  onSendReviewMessage: (message: string) => Promise<void>
+  reviewSendTarget: 'current' | 'new'
 }) {
   const theme = isDark ? 'dark' : 'light' as const
 
@@ -2280,6 +2399,35 @@ function FilePreviewRenderer({
       )
 
     case 'markdown': {
+      // A file that could not be read shows why, not an empty document (Windows QA run, F12)
+      if ((!state.content || !state.content.trim()) && state.error) {
+        return (
+          <CodePreviewOverlay
+            isOpen
+            onClose={onClose}
+            filePath={state.filePath}
+            content={state.content ?? ''}
+            language="markdown"
+            mode="read"
+            theme={theme}
+            error={state.error}
+          />
+        )
+      }
+      // Markdown documents and specs open in Review mode (#25): comment on passages,
+      // send the comments to the agent, or have the agent edit a passage in place.
+      if (isMarkdownReviewPath(state.filePath) && !state.error) {
+        return (
+          <MarkdownReviewOverlay
+            filePath={state.filePath}
+            initialContent={state.content}
+            onClose={onClose}
+            theme={theme}
+            onSendToAgent={onSendReviewMessage}
+            sendTarget={reviewSendTarget}
+          />
+        )
+      }
       // Show PLAN header for .md files in plans folder (handles both absolute and relative paths)
       const isPlanFile =
         (state.filePath.includes('/plans/') || state.filePath.startsWith('plans/')) &&

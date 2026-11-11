@@ -39,11 +39,184 @@ export const actions = {
     defaultHotkey: 'mod+k',
     category: 'General',
   },
+  'app.commandPalette': {
+    id: 'app.commandPalette',
+    label: 'Command Palette',
+    description: 'Find and run any action',
+    defaultHotkey: 'mod+shift+p',
+    category: 'General',
+  },
+  'app.quickOpen': {
+    id: 'app.quickOpen',
+    label: 'Quick Open',
+    description: "Find a file in the session's folder and open it in the editor",
+    defaultHotkey: 'mod+p',
+    category: 'General',
+  },
+  // mcp.json files (#69): command palette only
+  'mcp.openUserConfig': {
+    id: 'mcp.openUserConfig',
+    label: 'Edit Global MCP',
+    description: 'Open ~/.nexgile/mcp.json (MCP servers for every workspace) in the editor',
+    defaultHotkey: null,
+    category: 'General',
+  },
+  'mcp.openWorkspaceConfig': {
+    id: 'mcp.openWorkspaceConfig',
+    label: 'Open Workspace MCP Config',
+    description: "Open this workspace's mcp.json in the editor",
+    defaultHotkey: null,
+    category: 'General',
+  },
+  // Folder MCP servers (MCP-03): the working folder's .nexgile/mcp.json
+  'mcp.openProjectConfig': {
+    id: 'mcp.openProjectConfig',
+    label: 'Edit Folder MCP',
+    description: "Open the working folder's .nexgile/mcp.json in the editor",
+    defaultHotkey: null,
+    category: 'General',
+  },
+  // MCP Servers page (MCP-04): status of every MCP server, Enable MCP Servers
+  'mcp.openServers': {
+    id: 'mcp.openServers',
+    label: 'Open MCP Servers',
+    description: 'See every MCP server, its status and tools, and turn MCP servers on or off',
+    defaultHotkey: null,
+    category: 'General',
+  },
+  // MCP marketplace (MCP-01): servers from the MCP Registry and Smithery
+  'mcp.openMarketplace': {
+    id: 'mcp.openMarketplace',
+    label: 'Open MCP Marketplace',
+    description: 'Browse the MCP Registry and Smithery and add servers without editing JSON',
+    defaultHotkey: null,
+    category: 'General',
+  },
+  // Skills Marketplace (SKL-01): Official and Community skill catalogs
+  'skills.openMarketplace': {
+    id: 'skills.openMarketplace',
+    label: 'Browse Skills Marketplace',
+    description: 'Browse skills from Anthropic, Vercel and the community',
+    defaultHotkey: null,
+    category: 'General',
+  },
+  // Threads in projects (THR-01): command palette only, hidden while Threads is turned off
+  'threads.openChat': {
+    id: 'threads.openChat',
+    label: 'Open Project Chat',
+    description: "Open the project's chat with its coordinator",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.openThreads': {
+    id: 'threads.openThreads',
+    label: 'Open Project Threads',
+    description: "Open the project's threads",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.openOverview': {
+    id: 'threads.openOverview',
+    label: 'Open Project Overview',
+    description: "Open the Overview of the project's threads",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  // THR-11: the chat on screen becomes a thread of the project that holds its folder
+  'threads.moveChatToThread': {
+    id: 'threads.moveChatToThread',
+    label: 'Move This Chat to a Thread',
+    description: "Turn the chat on screen into a thread of its folder's project, with the folder's uncommitted changes",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  // THR-24: the Coding Agent's Threads commands, hidden while Threads is turned off
+  'threads.open': {
+    id: 'threads.open',
+    label: 'Open',
+    description: 'Show the projects that run threads',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.newProject': {
+    id: 'threads.newProject',
+    label: 'New Project',
+    description: 'Open the new project form',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.pause': {
+    id: 'threads.pause',
+    label: 'Pause',
+    description: 'Pause the project on screen',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.resume': {
+    id: 'threads.resume',
+    label: 'Resume',
+    description: 'Resume the project on screen',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.openWide': {
+    id: 'threads.openWide',
+    label: 'Open Wide',
+    description: 'Open the project in the full window',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.backToSidebar': {
+    id: 'threads.backToSidebar',
+    label: 'Back to Sidebar',
+    description: 'Show the sidebar beside the project again',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.continueChatAsProject': {
+    id: 'threads.continueChatAsProject',
+    label: 'Continue This Chat as a Project',
+    description: 'Make the chat you are in a new project, or bring it into one',
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'hooks.reviewWorkspaceHooks': {
+    id: 'hooks.reviewWorkspaceHooks',
+    label: 'Review Workspace Hooks',
+    description: "Approve or turn off this folder's hooks",
+    defaultHotkey: null,
+    category: 'General',
+  },
+  'hooks.revokeApproval': {
+    id: 'hooks.revokeApproval',
+    label: 'Revoke Hook Approval',
+    description: "Stop this folder's hooks until they are approved again",
+    defaultHotkey: null,
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',
     description: 'Show keyboard shortcuts reference',
     defaultHotkey: 'mod+/',
+    category: 'General',
+  },
+  'app.output': {
+    id: 'app.output',
+    label: 'Output',
+    description: 'Show MCP server and hook logs',
+    defaultHotkey: 'mod+shift+u',
     category: 'General',
   },
   'app.newWindow': {
@@ -129,12 +302,154 @@ export const actions = {
     defaultHotkey: 'mod+b',
     category: 'View',
   },
+  'view.toggleWorkbench': {
+    id: 'view.toggleWorkbench',
+    label: 'Toggle Editor',
+    description: 'Show or hide the code editor beside the chat',
+    defaultHotkey: 'mod+e',
+    category: 'View',
+  },
+  'view.showExplorer': {
+    id: 'view.showExplorer',
+    label: 'Show Explorer',
+    description: 'Show the folder tree, with git status, beside the code editor',
+    defaultHotkey: 'mod+shift+e',
+    category: 'View',
+  },
+  'view.showSearch': {
+    id: 'view.showSearch',
+    label: 'Search in Files',
+    description: 'Find and replace text in the files of the session\'s folder',
+    defaultHotkey: 'mod+shift+f',
+    category: 'View',
+  },
+  'view.toggleSidebarPosition': {
+    id: 'view.toggleSidebarPosition',
+    label: 'Toggle Sidebar Position',
+    description: 'Move the sidebar and the list to the other side of the window',
+    defaultHotkey: null,
+    category: 'View',
+  },
+  'view.toggleEditorPosition': {
+    id: 'view.toggleEditorPosition',
+    label: 'Toggle Editor Position',
+    description: 'Move the code editor to the other side of the chat panels',
+    defaultHotkey: null,
+    category: 'View',
+  },
   'view.toggleFocusMode': {
     id: 'view.toggleFocusMode',
     label: 'Toggle Focus Mode',
     description: 'Hide both sidebars for distraction-free work',
     defaultHotkey: 'mod+.',
     category: 'View',
+  },
+  'view.showDebug': {
+    id: 'view.showDebug',
+    label: 'Show Run and Debug',
+    description: "Open the editor's Run and Debug view",
+    defaultHotkey: 'mod+shift+d',
+    category: 'View',
+  },
+  'view.showProblems': {
+    id: 'view.showProblems',
+    label: 'Show Problems',
+    description: 'List the errors and warnings in the files of the session\'s folder',
+    defaultHotkey: 'mod+shift+m',
+    category: 'View',
+  },
+  'view.toggleTerminal': {
+    id: 'view.toggleTerminal',
+    label: 'Toggle Terminal',
+    description: "Show or hide the session's terminal",
+    defaultHotkey: 'ctrl+`',
+    category: 'View',
+  },
+  'view.toggleStatusBar': {
+    id: 'view.toggleStatusBar',
+    label: 'Toggle Status Bar',
+    description: 'Show or hide the status bar along the bottom of the window',
+    defaultHotkey: null,
+    category: 'View',
+  },
+
+  // ═══════════════════════════════════════════
+  // Editor (the workbench beside the chat)
+  // ═══════════════════════════════════════════
+  'editor.addSelectionToChat': {
+    id: 'editor.addSelectionToChat',
+    label: 'Add Selection to Chat',
+    description: 'Attach the editor selection to the focused chat',
+    defaultHotkey: 'mod+l',
+    category: 'Editor',
+  },
+  'editor.newChatWithSelection': {
+    id: 'editor.newChatWithSelection',
+    label: 'New Chat with Selection',
+    description: 'Start a new chat with the editor selection attached',
+    defaultHotkey: 'mod+shift+l',
+    category: 'Editor',
+  },
+  'editor.splitRight': {
+    id: 'editor.splitRight',
+    label: 'Split Editor Right',
+    description: 'Open the active editor tab in a new group to the right',
+    defaultHotkey: 'mod+\\',
+    category: 'Editor',
+  },
+
+  // ═══════════════════════════════════════════
+  // Debug (Run and Debug in the editor)
+  // ═══════════════════════════════════════════
+  'debug.start': {
+    id: 'debug.start',
+    label: 'Start or Continue Debugging',
+    description: 'Debug the current file, or continue when paused',
+    defaultHotkey: 'f5',
+    category: 'Debug',
+  },
+  'debug.stop': {
+    id: 'debug.stop',
+    label: 'Stop Debugging',
+    defaultHotkey: 'shift+f5',
+    category: 'Debug',
+  },
+  'debug.restart': {
+    id: 'debug.restart',
+    label: 'Restart Debugging',
+    defaultHotkey: 'mod+shift+f5',
+    category: 'Debug',
+  },
+  'debug.pause': {
+    id: 'debug.pause',
+    label: 'Pause',
+    defaultHotkey: 'f6',
+    category: 'Debug',
+  },
+  'debug.stepOver': {
+    id: 'debug.stepOver',
+    label: 'Step Over',
+    defaultHotkey: 'f10',
+    category: 'Debug',
+  },
+  'debug.stepInto': {
+    id: 'debug.stepInto',
+    label: 'Step Into',
+    defaultHotkey: 'f11',
+    category: 'Debug',
+  },
+  'debug.stepOut': {
+    id: 'debug.stepOut',
+    label: 'Step Out',
+    defaultHotkey: 'shift+f11',
+    category: 'Debug',
+  },
+  'debug.toggleBreakpoint': {
+    id: 'debug.toggleBreakpoint',
+    label: 'Toggle Breakpoint',
+    description: 'Add or remove a breakpoint on the line of the cursor',
+    defaultHotkey: 'f9',
+    category: 'Debug',
   },
 
   // ═══════════════════════════════════════════
@@ -174,6 +489,20 @@ export const actions = {
     defaultHotkey: 'mod+shift+[',
     category: 'Navigation',
   },
+  'panel.moveLeft': {
+    id: 'panel.moveLeft',
+    label: 'Move Panel Left',
+    description: 'Move the focused panel one place to the left',
+    defaultHotkey: 'mod+alt+shift+left',
+    category: 'Navigation',
+  },
+  'panel.moveRight': {
+    id: 'panel.moveRight',
+    label: 'Move Panel Right',
+    description: 'Move the focused panel one place to the right',
+    defaultHotkey: 'mod+alt+shift+right',
+    category: 'Navigation',
+  },
 
   // ═══════════════════════════════════════════
   // Chat
@@ -189,9 +518,25 @@ export const actions = {
   },
   'chat.cyclePermissionMode': {
     id: 'chat.cyclePermissionMode',
-    label: 'Cycle Permission Mode',
-    description: 'Switch between Explore, Ask, and Execute modes',
+    label: 'Cycle Permissions',
+    description: 'Switch between the permission levels: Explore, Ask to Edit, Guarded and Execute',
     defaultHotkey: 'shift+tab',
+    category: 'Chat',
+  },
+  // The Coding Agent's ⌘. / ⌘⇧. mode cycling (MSH-04). ⌘. is Toggle Focus Mode here, so the
+  // mode keys add Option/Alt.
+  'chat.nextMode': {
+    id: 'chat.nextMode',
+    label: 'Next Mode',
+    description: 'Switch the session to the next mode in the mode picker',
+    defaultHotkey: 'mod+alt+.',
+    category: 'Chat',
+  },
+  'chat.previousMode': {
+    id: 'chat.previousMode',
+    label: 'Previous Mode',
+    description: 'Switch the session to the previous mode in the mode picker',
+    defaultHotkey: 'mod+alt+shift+.',
     category: 'Chat',
   },
   'chat.nextSearchMatch': {
@@ -205,6 +550,42 @@ export const actions = {
     label: 'Previous Search Match',
     defaultHotkey: 'mod+shift+g',
     category: 'Chat',
+  },
+
+  // Multi-root sessions (E2-10)
+  'chat.addFolderToSession': {
+    id: 'chat.addFolderToSession',
+    label: 'Add Folder to Session…',
+    description: 'Let the session work in another folder too (agent, Explorer, Search, Source Control)',
+    defaultHotkey: null,
+    category: 'Chat',
+  },
+  'chat.sessionFolders': {
+    id: 'chat.sessionFolders',
+    label: 'Session Folders…',
+    description: 'See and remove the folders the session works in',
+    defaultHotkey: null,
+    category: 'Chat',
+  },
+
+  // Shares ⌘⇧G / Ctrl+Shift+G with chat.prevSearchMatch (VS Code's Source Control key), so it must
+  // stay after it: the search match wins while a chat search has matches, this action otherwise.
+  'view.toggleSourceControl': {
+    id: 'view.toggleSourceControl',
+    label: 'Toggle Source Control',
+    description: "Show or hide the session's Source Control pane",
+    defaultHotkey: 'mod+shift+g',
+    category: 'View',
+  },
+
+  // Ctrl+G as in VS Code. Off macOS that is the same key as ⌘G / chat.nextSearchMatch, so it must
+  // stay after it: the search match wins while a chat search has matches, this action otherwise.
+  'editor.goToLine': {
+    id: 'editor.goToLine',
+    label: 'Go to Line',
+    description: 'Move the editor cursor to a line (and column)',
+    defaultHotkey: 'ctrl+g',
+    category: 'Editor',
   },
 
 } as const satisfies Record<string, ActionDefinition>

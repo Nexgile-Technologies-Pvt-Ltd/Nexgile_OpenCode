@@ -26,24 +26,29 @@ import {
   Copy,
   AppWindow,
   Columns2,
-  CloudUpload,
+  Code2,
   RefreshCw,
   Tag,
   Send,
   FolderKanban,
   Check,
+  Brain,
+  GitBranchPlus,
+  FolderPlus,
 } from 'lucide-react'
+import { useSetAtom } from 'jotai'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import type { SessionStatus } from '@/config/session-status-config'
 import type { LabelConfig } from '@nexgile/shared/labels'
-import { LabelMenuItems, StatusMenuItems, ShareMenuItems } from './SessionMenuParts'
+import { LabelMenuItems, StatusMenuItems, ExportMenuItems } from './SessionMenuParts'
 import { getFileManagerName } from '@/lib/platform'
 import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
-import { MessagingSessionMenuItem } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useShareCapabilities } from '@/hooks/useShareCapabilities'
+import { openChatInWorkbench } from '@/atoms/workbench'
 
 export interface SessionMenuProjectOption {
   id: string
@@ -107,46 +112,21 @@ export function SessionMenu({
   const sessionId = item.id
   const isFlagged = item.isFlagged ?? false
   const isArchived = item.isArchived ?? false
-  const sharedUrl = item.sharedUrl
   const currentSessionStatus = getSessionStatus(item)
   const _hasMessages = hasMessagesMeta(item)
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
-  // New shares upload the session to the viewer; off until it is one Nexgile hosts
-  const { sessionSharingEnabled } = useShareCapabilities()
+  // THR-11: Move This Chat to a Thread (a sub-task cannot move: move the chat that started it).
+  const threadsEnabled = useThreadsEnabled()
+  const requestMove = useSetAtom(moveChatToThreadRequestAtom)
+  const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
 
   return (
     <>
-      {/* Share/Shared based on shared state */}
-      {!sharedUrl ? (
-        sessionSharingEnabled && (
-          <MenuItem onClick={actions.share}>
-            <CloudUpload className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sessionMenu.share")}</span>
-          </MenuItem>
-        )
-      ) : (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <CloudUpload className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sessionMenu.shared")}</span>
-          </SubTrigger>
-          <SubContent>
-            <ShareMenuItems
-              onOpenInBrowser={actions.openSharedInBrowser}
-              onCopyLink={actions.copySharedLink}
-              onUpdateShare={sessionSharingEnabled ? actions.updateShare : undefined}
-              onRevokeShare={actions.revokeShare}
-              menu={{ MenuItem, Separator }}
-            />
-          </SubContent>
-        </Sub>
-      )}
-
       {/* Send to Workspace — visible when at least one other workspace exists */}
       {hasTransferTargets && onSendToWorkspace && (
         <MenuItem onClick={onSendToWorkspace}>
@@ -154,9 +134,6 @@ export function SessionMenu({
           <span className="flex-1">{t("sessionMenu.sendToWorkspace")}</span>
         </MenuItem>
       )}
-
-      {/* Connect to Messaging — pairing code flow */}
-      <MessagingSessionMenuItem sessionId={sessionId} />
 
       <Separator />
 
@@ -234,6 +211,31 @@ export function SessionMenu({
         </Sub>
       )}
 
+      {threadsEnabled && !item.parentSessionId && (
+        <MenuItem onClick={() => requestMove({ sessionId })} data-testid="session-menu-move-to-thread">
+          <GitBranchPlus className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("threads.move.menu")}</span>
+        </MenuItem>
+      )}
+      {/* THR-24: Continue as project… (a new project, or one that picks up this chat) */}
+      {threadsEnabled && !item.parentSessionId && (
+        <MenuItem onClick={() => requestContinue({ sessionId, title: item.name })} data-testid="session-menu-continue-as-project">
+          <FolderPlus className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("threads.continueChat.menu")}</span>
+        </MenuItem>
+      )}
+
+      {/* Memory on/off for this session (CW-44) */}
+      <MenuItem
+        onClick={() => { void actions.toggleMemory() }}
+        role="menuitemcheckbox"
+        aria-checked={actions.memoryEnabled}
+      >
+        <Brain className="h-3.5 w-3.5" />
+        <span className="flex-1">{t("sessionMenu.memory")}</span>
+        {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
+      </MenuItem>
+
       {/* Flag/Unflag */}
       {!isFlagged ? (
         <MenuItem onClick={onFlag}>
@@ -290,6 +292,12 @@ export function SessionMenu({
         <span className="flex-1">{t("sessionMenu.openInNewPanel")}</span>
       </MenuItem>
 
+      {/* Open as a tab in the code editor beside the chat (KR-40) */}
+      <MenuItem onClick={() => openChatInWorkbench(sessionId)}>
+        <Code2 className="h-3.5 w-3.5" />
+        <span className="flex-1">{t("workbench.openChatInEditor")}</span>
+      </MenuItem>
+
       {/* Open in New Window */}
       <MenuItem onClick={onOpenInNewWindow}>
         <AppWindow className="h-3.5 w-3.5" />
@@ -307,6 +315,15 @@ export function SessionMenu({
         <Copy className="h-3.5 w-3.5" />
         <span className="flex-1">{t("sessionMenu.copyPath")}</span>
       </MenuItem>
+
+      {/* Export the chat to a file: Markdown, HTML or PDF (nothing is uploaded) */}
+      <ExportMenuItems
+        onExportMarkdown={actions.exportMarkdown}
+        onExportHtml={actions.exportHtml}
+        onExportPdf={actions.exportPdf}
+        menu={{ MenuItem }}
+        withIcons
+      />
 
       <Separator />
 

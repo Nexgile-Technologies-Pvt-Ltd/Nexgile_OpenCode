@@ -19,7 +19,19 @@ import {
 // Types
 // ============================================================================
 
-export type MentionItemType = 'skill' | 'source' | 'file' | 'folder'
+/**
+ * Mention kinds. `@` lists skills, sources, files and folders; the `#` context menu
+ * (label-menu.tsx, InlineContextItem) lists context providers such as specs.
+ */
+export type MentionItemType = 'skill' | 'source' | 'file' | 'folder' | 'spec' | 'steering'
+
+/**
+ * Bracket mention text for an item (with a trailing space), e.g. `[spec:dark-mode] `.
+ * Skills need their plugin qualifier and are built in useInlineMention.
+ */
+export function mentionTextFor(item: { type: MentionItemType; id: string }): string {
+  return `[${item.type}:${item.id}] `
+}
 
 export interface MentionItem {
   id: string
@@ -693,8 +705,8 @@ export function useInlineMention({
       const before = currentValue.slice(0, atStart)
       const after = currentValue.slice(cursorPosition)
 
-      const buildMentionText = (kind: 'skill' | 'source' | 'file' | 'folder', value: string): string =>
-        '[' + kind + ':' + value + '] '
+      const buildMentionText = (kind: MentionItemType, value: string): string =>
+        mentionTextFor({ type: kind, id: value })
 
       // Build the mention text based on type using bracket syntax.
       // Skills use fully-qualified names (workspaceId:slug) because the SDK's

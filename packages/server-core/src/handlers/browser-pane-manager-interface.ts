@@ -8,7 +8,7 @@
  * so releaseBrowserOwnershipOnForcedStop() accepts IBrowserPaneManager.
  */
 
-import type { BrowserInstanceInfo, BrowserSecurityChallenge } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus } from '@nexgile/shared/protocol'
 
 // ---------------------------------------------------------------------------
 // Supporting types — minimal subsets of BPM's internal types
@@ -39,12 +39,25 @@ export interface BrowserScreenshotOptions {
   annotate?: boolean
   format?: 'png' | 'jpeg'
   jpegQuality?: number
+  /** The whole scrollable page, in parts of at most 2000 px a side (BRW-14) */
+  fullPage?: boolean
+  /** 'css' (default): CSS pixels; 'device': the device's own pixels */
+  scale?: 'css' | 'device'
+  /** Keep the picture as a file named `<time>-<name>` with the browser's step files */
+  name?: string
 }
 
 export interface BrowserScreenshotResult {
   imageBuffer: Buffer
   imageFormat: 'png' | 'jpeg'
   metadata?: Record<string, unknown>
+  /** A full-page screenshot: every part in order, the first being `imageBuffer` (BRW-14) */
+  parts?: Array<{ imageBuffer: Buffer; imageFormat: 'png' | 'jpeg'; area: { x: number; y: number; width: number; height: number } }>
+  /** A full-page screenshot: the page's size, and how many parts the whole page needs */
+  pageSize?: { width: number; height: number }
+  totalParts?: number
+  /** The files a named screenshot was kept as */
+  savedPaths?: string[]
 }
 
 export interface BrowserScreenshotRegionTarget {
@@ -84,6 +97,10 @@ export interface BrowserNetworkEntry {
   status: number
   resourceType: string
   ok: boolean
+  /** Its number for `network-request` (BRW-14), unique per app run. */
+  index?: number
+  /** Answered by the session's own mock, or failed because the session is offline (BRW-14). */
+  answeredBy?: 'mock' | 'offline'
 }
 
 export interface BrowserWaitArgs {
@@ -161,30 +178,30 @@ export interface IBrowserPaneManager {
   unbindAllForSession(sessionId: string): void
 
   /** Get or create a browser instance for a session, returning the instance ID */
-  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null }): string
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string
 
   /**
    * Async equivalent of {@link getOrCreateForSession}. Required for the remote
    * bridge — the WS round-trip can't fit into a sync return.
    */
-  getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null }): Promise<string>
+  getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string>
 
   /** Activate or update the agent control overlay for a session */
   setAgentControl(
     sessionId: string,
     meta: { displayName?: string; intent?: string },
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): void
 
   // -- Instance management -------------------------------------------------
 
   /** Create a browser instance for a session (optionally shown) */
-  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): string
+  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): string
 
   /**
    * Async equivalent of {@link createForSession}. Required for the remote bridge.
    */
-  createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): Promise<string>
+  createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): Promise<string>
 
   /** Get instance info by ID (sync; local-only). For remote-aware code use {@link getInstanceAsync}. */
   getInstance(id: string): BrowserInstanceSnapshot | undefined
@@ -205,10 +222,72 @@ export interface IBrowserPaneManager {
   listInstancesAsync(): Promise<BrowserInstanceInfo[]>
 
   /** Focus the bound browser instance for a session, creating if needed */
-  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null }): string
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string
 
   /** Async equivalent of {@link focusBoundForSession}. */
-  focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null }): Promise<string>
+  focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string>
+
+  /**
+   * Why one of the session's named browser sessions (BRW-02; `browserSession`, default "main")
+   * ended since the agent's last call on it, if it did: the user closed it in the Browser panel,
+   * or its browser went away. `consume: false` only looks; otherwise only the next call is told.
+   */
+  takeBrowserSessionEndAsync(
+    sessionId: string,
+    browserSession?: string,
+    options?: { consume?: boolean },
+  ): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>
+
+  /**
+   * Whether the user has one of the session's browser sessions (BRW-03), how the last takeover
+   * ended, or (`request`, `challenge`) hand it to the user; `expire` ends a request that ran out.
+   */
+  browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus>
+
+  /** The user sent the session a message: every browser session they have goes back to the agent. */
+  handBackBrowserForSession(sessionId: string): void
+
+  /**
+   * The "Page health since the last step" line of one of the session's browser sessions (BRW-06):
+   * its errors, failed and blocked requests and poor page speed since the last line, which starts
+   * the count again. Null when the session has no browser.
+   */
+  takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null>
+
+  /**
+   * A command of the agent starts or ended on one of the session's browser sessions: a step of the
+   * Browser panel's step rail (BRW-05). A start answers the step's id, null without a browser.
+   */
+  browserStepAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserStepAction): Promise<{ id: string } | null>
+
+  /**
+   * The open page card (dialog, file chooser, field picker) of one of the session's browser
+   * sessions, or an answer to it from the agent (BRW-11): `browser_handle_dialog`, `upload`, `pick`.
+   */
+  pageCardsAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserPageCardAction): Promise<import('@nexgile/shared/protocol').BrowserPageCardStatus>
+
+  /**
+   * The agent's recording commands (BRW-08): start/stop a GIF or WebM recording, add a chapter
+   * card, start/stop a trace. Answers the result's text and the file the command's step links.
+   */
+  browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserRecordingAction): Promise<import('@nexgile/shared/protocol').BrowserRecordingResult>
+  /**
+   * browser_tool's page tools (BRW-14): the mouse at a point, hover, drop, an element's facts,
+   * one network request in full, request mocking and the accessibility check.
+   */
+  browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult>
+
+  /**
+   * The agent's emulation commands (BRW-10): make a session a phone, tablet or desktop (cookies
+   * and sign-ins kept), emulate CSS media features, take it offline.
+   */
+  browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserEmulationAction): Promise<import('@nexgile/shared/protocol').BrowserEmulationResult>
+
+  /**
+   * A browser result with every test-account value the agent typed by name replaced by that name
+   * (BRW-12), so the transcript never holds one.
+   */
+  redactBrowserSecretsAsync(sessionId: string, text: string): Promise<string>
 
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void

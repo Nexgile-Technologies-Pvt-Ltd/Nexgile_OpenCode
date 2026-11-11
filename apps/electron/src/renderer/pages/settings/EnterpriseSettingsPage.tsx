@@ -2,7 +2,9 @@
  * EnterpriseSettingsPage
  *
  * Organization controls for the desktop app:
+ * - Managed settings set by the organization with MDM / Group Policy / a policy file (#79)
  * - OpenTelemetry export of agent activity (#80)
+ * - Audit export of sessions and tool calls (#81)
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -10,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
@@ -18,6 +21,10 @@ import type {
   OpenTelemetryStatus,
   OtlpProtocol,
 } from '@nexgile/shared/telemetry/otlp'
+import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@nexgile/shared/audit/types'
+import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
+import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
+import { permissionLevelLabelKey } from '@/lib/permission-labels'
 
 import {
   SettingsPage,
@@ -107,6 +114,109 @@ function validateEndpoint(endpoint: string): 'missing' | 'format' | undefined {
 }
 
 // ============================================
+// Audit export helpers
+// ============================================
+
+type AuditScope = 'all' | 'current'
+type AuditRange = 'all' | '7' | '30' | '90'
+
+const DAY_MS = 86_400_000
+
+// ============================================
+// Managed settings (issue #79)
+// ============================================
+
+const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
+  defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
+  allowedModels: 'settings.enterprise.managed.key.allowedModels',
+  allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
+  teamSteering: 'settings.enterprise.managed.key.teamSteering',
+  teamSteeringPaths: 'settings.enterprise.managed.key.teamSteeringPaths',
+  updateChannel: 'settings.enterprise.managed.key.updateChannel',
+  skillsPolicy: 'settings.enterprise.managed.key.skillsPolicy',
+}
+
+function ManagedSettingsSection() {
+  const { t } = useTranslation()
+  const state = useManagedSettings()
+  const [isChecking, setIsChecking] = useState(false)
+
+  const formatValue = (key: ManagedSettingKey, settings: ManagedSettings): string => {
+    switch (key) {
+      case 'defaultPermissionMode':
+        return t(permissionLevelLabelKey(settings.defaultPermissionMode))
+      case 'allowedModels':
+      case 'allowedMcpServers':
+      case 'teamSteeringPaths': {
+        const list = settings[key] ?? []
+        return list.length > 0 ? list.join(', ') : t('settings.enterprise.managed.noneAllowed')
+      }
+      case 'teamSteering':
+        return (settings.teamSteering ?? []).map(doc => doc.name).join(', ')
+      case 'updateChannel':
+        return settings.updateChannel === 'beta' ? t('settings.about.updateChannelBeta') : t('settings.about.updateChannelStable')
+      case 'skillsPolicy': {
+        // SKL-04: the keys it sets; Settings → Skills says what each one does
+        const value = settings.skillsPolicy
+        if (!value) return ''
+        if ('failedClosed' in value) return t('settings.enterprise.managed.skillsPolicyFailedClosed')
+        const keys = Object.keys(value.policy).filter(key => key !== '$schema' && key !== 'version')
+        return keys.length > 0 ? keys.join(', ') : t('settings.enterprise.managed.skillsPolicyEmpty')
+      }
+    }
+  }
+
+  const handleCheck = useCallback(async () => {
+    setIsChecking(true)
+    try {
+      await refreshManagedSettings()
+    } finally {
+      setIsChecking(false)
+    }
+  }, [])
+
+  const managedKeys = MANAGED_SETTING_KEYS.filter(key => state.settings[key] !== undefined)
+
+  return (
+    <SettingsSection
+      title={t('settings.enterprise.managed.title')}
+      description={t('settings.enterprise.managed.description')}
+    >
+      <SettingsCard>
+        {!state.active && (
+          <SettingsRow label={t('settings.enterprise.managed.none')} description={t('settings.enterprise.managed.noneDesc')}>
+            <span data-testid="managed-settings-none" />
+          </SettingsRow>
+        )}
+        {managedKeys.map(key => (
+          <SettingsRow
+            key={key}
+            label={t(MANAGED_KEY_LABELS[key])}
+            description={t('settings.enterprise.managed.from', { location: state.origins[key] ?? '' })}
+          >
+            <span className="text-label-sm text-secondary break-all text-right max-w-[22rem]" data-testid={`managed-setting-${key}`}>
+              {formatValue(key, state.settings)}
+            </span>
+          </SettingsRow>
+        ))}
+        {state.problems.map((problem, index) => (
+          <SettingsRow key={`problem-${index}`} label={t('settings.enterprise.managed.problem')} description={problem.location}>
+            <span className="text-label-sm text-destructive break-all text-right max-w-[22rem]" data-testid="managed-settings-problem">
+              {problem.key ? `${problem.key}: ` : ''}{problem.message}
+            </span>
+          </SettingsRow>
+        ))}
+        <SettingsCardFooter>
+          <Button variant="secondary" size="md" onClick={handleCheck} disabled={isChecking} data-testid="managed-settings-check">
+            {isChecking ? <><Spinner />{t('settings.enterprise.managed.checking')}</> : t('settings.enterprise.managed.checkAgain')}
+          </Button>
+        </SettingsCardFooter>
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
+
+// ============================================
 // Main Component
 // ============================================
 
@@ -121,6 +231,53 @@ export default function EnterpriseSettingsPage() {
   const [otelStatus, setOtelStatus] = useState<OpenTelemetryStatus | null>(null)
   const [isTesting, setIsTesting] = useState(false)
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // Audit export
+  const { activeWorkspaceId } = useAppShellContext()
+  const [auditScope, setAuditScope] = useState<AuditScope>('all')
+  const [auditRange, setAuditRange] = useState<AuditRange>('all')
+  const [auditFormat, setAuditFormat] = useState<AuditExportFormat>('jsonl')
+  const [auditContent, setAuditContent] = useState(false)
+  const [auditArchived, setAuditArchived] = useState(true)
+  const [isExporting, setIsExporting] = useState(false)
+  const [auditResult, setAuditResult] = useState<AuditExportResult | null>(null)
+  const [auditError, setAuditError] = useState<string | undefined>()
+  const [verifyResult, setVerifyResult] = useState<AuditVerifyResult | null>(null)
+  const [isVerifying, setIsVerifying] = useState(false)
+
+  const handleAuditExport = useCallback(async () => {
+    setIsExporting(true)
+    setAuditError(undefined)
+    setAuditResult(null)
+    try {
+      const result = await window.electronAPI.exportAuditRecord({
+        format: auditFormat,
+        includeContent: auditContent,
+        includeArchived: auditArchived,
+        workspaceIds: auditScope === 'current' && activeWorkspaceId ? [activeWorkspaceId] : undefined,
+        from: auditRange === 'all' ? undefined : Date.now() - Number(auditRange) * DAY_MS,
+      })
+      if (!result.canceled) setAuditResult(result)
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setIsExporting(false)
+    }
+  }, [auditFormat, auditContent, auditArchived, auditScope, auditRange, activeWorkspaceId])
+
+  const handleAuditVerify = useCallback(async () => {
+    setVerifyResult(null)
+    setIsVerifying(true)
+    try {
+      const result = await window.electronAPI.verifyAuditRecord()
+      if (!result.canceled) setVerifyResult(result)
+    } catch (error) {
+      // The request failed (not the file): say so rather than calling the file "not intact"
+      setVerifyResult({ ok: false, records: 0, couldNotCheck: true, error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setIsVerifying(false)
+    }
+  }, [])
 
   const applyState = useCallback((state: OpenTelemetryState) => {
     setOtelState(state)
@@ -214,6 +371,8 @@ export default function EnterpriseSettingsPage() {
       description={t('settings.enterprise.description')}
       actions={<HeaderMenu route={routes.view.settings('enterprise')} />}
     >
+      <ManagedSettingsSection />
+
       <SettingsSection
         title={t('settings.enterprise.otel.title')}
         description={managed ? t('settings.enterprise.otel.managedByEnvironment') : t('settings.enterprise.otel.description')}
@@ -307,6 +466,99 @@ export default function EnterpriseSettingsPage() {
               </Button>
             </SettingsCardFooter>
           )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.enterprise.audit.title')} description={t('settings.enterprise.audit.description')}>
+        <SettingsCard>
+          <SettingsRow label={t('settings.enterprise.audit.workspaces')}>
+            <SettingsSegmentedControl<AuditScope>
+              value={auditScope}
+              onValueChange={setAuditScope}
+              options={[
+                { value: 'all', label: t('settings.enterprise.audit.allWorkspaces') },
+                { value: 'current', label: t('settings.enterprise.audit.thisWorkspace') },
+              ]}
+              aria-label={t('settings.enterprise.audit.workspaces')}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('settings.enterprise.audit.period')}>
+            <SettingsSegmentedControl<AuditRange>
+              value={auditRange}
+              onValueChange={setAuditRange}
+              options={[
+                { value: 'all', label: t('settings.enterprise.audit.allTime') },
+                { value: '7', label: t('settings.enterprise.audit.lastDays', { days: 7 }) },
+                { value: '30', label: t('settings.enterprise.audit.lastDays', { days: 30 }) },
+                { value: '90', label: t('settings.enterprise.audit.lastDays', { days: 90 }) },
+              ]}
+              aria-label={t('settings.enterprise.audit.period')}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('settings.enterprise.audit.format')} description={t('settings.enterprise.audit.formatDesc')}>
+            <SettingsSegmentedControl<AuditExportFormat>
+              value={auditFormat}
+              onValueChange={setAuditFormat}
+              options={[
+                { value: 'jsonl', label: 'JSON Lines' },
+                { value: 'csv', label: 'CSV' },
+              ]}
+              aria-label={t('settings.enterprise.audit.format')}
+            />
+          </SettingsRow>
+          <SettingsToggle
+            label={t('settings.enterprise.audit.includeContent')}
+            description={t('settings.enterprise.audit.includeContentDesc')}
+            checked={auditContent}
+            onCheckedChange={setAuditContent}
+          />
+          <SettingsToggle
+            label={t('settings.enterprise.audit.includeArchived')}
+            checked={auditArchived}
+            onCheckedChange={setAuditArchived}
+          />
+          {auditResult?.filePath && (
+            <SettingsRow label={t('settings.enterprise.audit.exported')}>
+              <div className="flex flex-col items-end gap-1 text-right" data-testid="audit-result">
+                <span className="text-label-sm text-secondary">
+                  {t('settings.enterprise.audit.exportedCounts', {
+                    sessions: auditResult.counts?.sessions ?? 0,
+                    toolCalls: auditResult.counts?.toolCalls ?? 0,
+                    messages: auditResult.counts?.messages ?? 0,
+                  })}
+                </span>
+                <span className="text-label-sm text-tertiary break-all">{auditResult.filePath}</span>
+                <span className="text-label-sm text-tertiary font-mono break-all">SHA-256 {auditResult.sha256}</span>
+              </div>
+            </SettingsRow>
+          )}
+          {verifyResult && (
+            <SettingsRow label={t('settings.enterprise.audit.verification')}>
+              <span className={verifyResult.ok ? 'text-label-sm text-success' : 'text-label-sm text-destructive'} data-testid="audit-verify-result">
+                {verifyResult.ok
+                  ? t('settings.enterprise.audit.verifyOk', { records: verifyResult.records })
+                  : verifyResult.couldNotCheck
+                    ? t('settings.enterprise.audit.verifyCouldNotCheck', { error: verifyResult.error ?? '' })
+                    : verifyResult.brokenAtLine != null
+                      ? t('settings.enterprise.audit.verifyFailed', { line: verifyResult.brokenAtLine, error: verifyResult.error ?? '' })
+                      : t('settings.enterprise.audit.verifyFailedNoLine', { error: verifyResult.error ?? (verifyResult.fileHashMatches === false ? 'SHA-256' : '') })}
+              </span>
+            </SettingsRow>
+          )}
+          <SettingsCardFooter>
+            {auditError && <span className="mr-auto text-label-sm text-destructive">{auditError}</span>}
+            {auditResult?.filePath && (
+              <Button variant="ghost" size="md" onClick={() => { void window.electronAPI.showInFolder(auditResult.filePath!) }}>
+                {t('settings.enterprise.audit.showInFolder')}
+              </Button>
+            )}
+            <Button variant="secondary" size="md" onClick={handleAuditVerify} disabled={isVerifying}>
+              {isVerifying ? <><Spinner />{t('settings.enterprise.audit.verifying')}</> : t('settings.enterprise.audit.verify')}
+            </Button>
+            <Button variant="primary" size="md" onClick={handleAuditExport} disabled={isExporting}>
+              {isExporting ? <><Spinner />{t('settings.enterprise.audit.exporting')}</> : t('settings.enterprise.audit.export')}
+            </Button>
+          </SettingsCardFooter>
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>

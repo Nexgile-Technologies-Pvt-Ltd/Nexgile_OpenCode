@@ -21,6 +21,8 @@ import {
   NODE_WS_MAX_MESSAGE_BYTES,
   runtimeMaxMessageBytes,
   isErrorCode,
+  SLOW_CHANNEL_TIMEOUTS_MS,
+  USER_DIALOG_TIMEOUT_MS,
   type MessageEnvelope,
   type PushTarget,
   type ErrorCode,
@@ -28,6 +30,10 @@ import {
 import type { RpcServer, HandlerFn, RequestContext } from './types'
 import { serializeEnvelope, deserializeEnvelope } from './codec'
 import { createLogger } from '@nexgile/shared/utils'
+import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from './capabilities'
+
+/** Client capabilities that show a native dialog and wait for the person's answer */
+const CLIENT_DIALOG_CHANNELS: ReadonlySet<string> = new Set([CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG])
 
 // ---------------------------------------------------------------------------
 // Client connection state
@@ -241,12 +247,14 @@ export class WsRpcServer implements RpcServer {
       }
 
       const id = randomUUID()
+      // A native dialog on the client waits for the person, not for the machine
+      const timeoutMs = CLIENT_DIALOG_CHANNELS.has(channel) ? USER_DIALOG_TIMEOUT_MS : 30_000
       const timeout = setTimeout(() => {
         this.pendingInvokes.delete(id)
-        const err = new Error(`Client request timeout: ${channel} (30000ms)`)
+        const err = new Error(`Client request timeout: ${channel} (${timeoutMs}ms)`)
         ;(err as any).code = 'CLIENT_REQUEST_TIMEOUT'
         reject(err)
-      }, 30_000)
+      }, timeoutMs)
 
       this.pendingInvokes.set(id, { clientId, resolve, reject, timeout })
 
@@ -667,13 +675,16 @@ export class WsRpcServer implements RpcServer {
       webContentsId: client.webContentsId,
     }
 
+    // Slow channels (git network commands, native dialogs) get the same allowance as on the client
+    const handlerTimeoutMs = Math.max(WsRpcServer.HANDLER_TIMEOUT_MS, SLOW_CHANNEL_TIMEOUTS_MS[channel] ?? 0)
+    let handlerTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([
         handler(ctx, ...(args ?? [])),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Handler timeout: ${channel} (${WsRpcServer.HANDLER_TIMEOUT_MS}ms)`)),
-            WsRpcServer.HANDLER_TIMEOUT_MS),
-        ),
+        new Promise<never>((_, reject) => {
+          handlerTimer = setTimeout(() => reject(new Error(`Handler timeout: ${channel} (${handlerTimeoutMs}ms)`)),
+            handlerTimeoutMs)
+        }),
       ])
       const response: MessageEnvelope = {
         id,
@@ -687,6 +698,8 @@ export class WsRpcServer implements RpcServer {
       const rawCode = (err as { code?: unknown } | null)?.code
       const code: ErrorCode = isErrorCode(rawCode) ? rawCode : 'HANDLER_ERROR'
       this.sendResponseError(client.ws, id, channel, code, message)
+    } finally {
+      clearTimeout(handlerTimer)
     }
   }
 

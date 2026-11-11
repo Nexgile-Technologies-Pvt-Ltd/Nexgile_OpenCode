@@ -1,8 +1,12 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { useEffect, useState, useMemo, useCallback } from "react"
+import { useEffect, useRef, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
+import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { toast } from "sonner"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
+import { specTypeBySessionAtom } from "@/atoms/specs"
+import type { SpecType } from "@nexgile/shared/specs/types"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
@@ -22,6 +26,7 @@ import {
   GenericOverlay,
   JSONPreviewOverlay,
   DocumentFormattedMarkdownOverlay,
+  HTMLPreviewOverlay,
   detectLanguage,
   type ActivityItem,
   type FileChange,
@@ -52,6 +57,7 @@ import {
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
+import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import type { BackgroundTask } from "@/atoms/sessions"
@@ -63,12 +69,20 @@ import { useNavigation } from "@/contexts/NavigationContext"
 import { useAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
-import { collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
+import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
+import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
+import { modeNameForSlug } from "./input/mode-text"
+import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
+import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
+import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { resolveBranchNewPanelOption } from "./branching"
+import { HookConfirmCard } from "./chat-display/HookConfirmCard"
+import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
+import { RestoreCheckpointAction, RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
 import { NewChatSuggestions } from "./chat-display/NewChatSuggestions"
 import { TaskBriefState } from "./chat-display/TaskBrief"
 import { newChatSuggestionMentions, newChatSuggestionMessage, pickNewChatSuggestions, pickCustomSuggestions, type NewChatSuggestion } from "./chat-display/new-chat-suggestions"
@@ -104,6 +118,8 @@ interface MultiDiffOverlayState {
   changes: FileChange[]
   consolidated: boolean
   focusedChangeId?: string
+  /** The turn's Write/Edit tool call ids, for per-hunk review (#34) */
+  reviewToolCallIds: string[]
 }
 
 /** State for markdown overlay (pop-out, turn details, generic activities) */
@@ -122,8 +138,15 @@ interface TaskOutputOverlayState {
   output: BackgroundTaskOutput
 }
 
+/** Markdown Review of a .md file the agent wrote (#25) */
+interface MarkdownReviewOverlayState {
+  type: 'markdown-review'
+  filePath: string
+}
+
 /** Union of all overlay states, or null for no overlay */
 type OverlayState =
+  | MarkdownReviewOverlayState
   | { type: 'activity'; activity: ActivityItem }
   | MultiDiffOverlayState
   | MarkdownOverlayState
@@ -871,6 +894,41 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     setOverlayState(null)
   }, [])
 
+  // Review of the open multi-diff's turn: Accept / Reject per hunk, per file, or all (#34).
+  // "Ask" on a hunk sends the question with the change to the agent in this chat.
+  const handleAskAboutHunk = useCallback((request: Parameters<typeof formatHunkQuestion>[0]) => {
+    onSendMessage(formatHunkQuestion(request))
+    setOverlayState(null)
+  }, [onSendMessage])
+  const turnReview = useTurnReview({
+    sessionId: session?.id,
+    toolCallIds: overlayState?.type === 'multi-diff' ? overlayState.reviewToolCallIds : null,
+    onAskAboutHunk: handleAskAboutHunk,
+  })
+
+  // Supervised mode (#35): "Review changes" on the pause card opens the review of the run's edits.
+  const supervisedSessionRef = useRef(session)
+  supervisedSessionRef.current = session
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const detail = (event as CustomEvent<OpenSupervisedReviewDetail>).detail
+      const current = supervisedSessionRef.current
+      if (!current || !detail || detail.sessionId !== current.id || detail.toolCallIds.length === 0) return
+      const ids = new Set(detail.toolCallIds)
+      const activities = groupMessagesByTurn(current.messages, { isSessionProcessing: current.isProcessing })
+        .flatMap(turn => (turn.type === 'assistant' ? turn.activities : []))
+        .filter(activity => ids.has(activity.toolUseId || activity.id))
+      setOverlayState({
+        type: 'multi-diff',
+        changes: collectFileChangesFromActivities(activities),
+        consolidated: true,
+        reviewToolCallIds: detail.toolCallIds,
+      })
+    }
+    window.addEventListener(OPEN_SUPERVISED_REVIEW_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_SUPERVISED_REVIEW_EVENT, onOpen)
+  }, [])
+
   // Extract overlay cards for activity-based overlays (Input/Output, future extensible)
   const overlayCards = useMemo(() => {
     if (!overlayState || overlayState.type !== 'activity') return []
@@ -920,6 +978,95 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
   }, [session, navigate, t])
+
+  // Mode picker (MSH-01): switch the session's mode (tool calls follow it at once, the role prompt
+  // from the next message)
+  const handleModeChange = useCallback(async (modeSlug: string) => {
+    if (!session) return
+    try {
+      const outcome = await window.electronAPI.sessionCommand(session.id, { type: 'setMode', modeSlug })
+      // Profile per mode (MSH-04): a started conversation cannot move to another provider
+      if (outcome?.kind === 'incompatible') {
+        toast.info(t('modes.profile.keptOtherProvider', {
+          mode: modeNameForSlug(modeSlug),
+          profile: outcome.connectionName ?? outcome.connection,
+          current: outcome.currentName ?? outcome.current,
+        }))
+      }
+    } catch (error) {
+      toast.error(t('modes.picker.changeFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, t])
+
+  // plan_exit (MSH-02): Implement here switches to Code and sends the approval (as Accept does),
+  // Keep refining stays in Plan, Start fresh opens a new Code session with the plan
+  const handlePlanExitChoice = useCallback(async (messageId: string, choice: 'implement' | 'refine' | 'fresh') => {
+    if (!session) return
+    const plan = session.messages.find(m => m.id === messageId)
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice })
+      if (choice === 'implement') {
+        window.dispatchEvent(new CustomEvent('craft:approve-plan', {
+          detail: { sessionId: session.id, planPath: plan?.planPath, includeDraftInput: true, source: 'plan-exit' },
+        }))
+      } else if (choice === 'fresh') {
+        const created = await appShellContext.onCreateSession(session.workspaceId, {
+          modeSlug: 'code',
+          llmConnection: session.llmConnection,
+          model: session.model,
+          permissionMode: session.permissionMode,
+          workingDirectory: session.workingDirectory,
+          enabledSourceSlugs: session.enabledSourceSlugs,
+          ...(session.projectId ? { projectId: session.projectId } : {}),
+        })
+        navigate(routes.view.allSessions(created.id))
+        appShellContext.onSendMessage(created.id, `${t('plan.exit.freshPrompt', { path: plan?.planPath ?? '' })}\n\n${plan?.content ?? ''}`)
+      }
+    } catch (error) {
+      toast.error(t('plan.exit.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, appShellContext, t])
+
+  // UI Designer's preview files (MSH-03): the Preview button under a turn opens the file rendered.
+  // The overlay's sandbox runs no scripts, so the preview shows its default state.
+  const [uiPreview, setUiPreview] = useState<{ path: string; html: string } | null>(null)
+  const handleOpenUiPreview = useCallback(async (path: string) => {
+    const isAbsolute = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+    const base = session?.workingDirectory?.replace(/[\\/]+$/, '')
+    const filePath = isAbsolute || !base ? path : `${base}/${path}`
+    try {
+      setUiPreview({ path: filePath, html: await window.electronAPI.readFile(filePath) })
+    } catch (error) {
+      toast.error(t('chat.uiPreview.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session?.workingDirectory, t])
+
+  // Agent picker: switch the session's agent (applies from the next turn)
+  const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
+  const handleAgentChange = useCallback(async (agentId: string | null) => {
+    if (!session) return
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'setAgent', agentId })
+    } catch (error) {
+      toast.error(t('agents.picker.changeFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, t])
+
+  // Spec agent: Feature or Bug for the spec request, per session
+  const [specTypes, setSpecTypes] = useAtom(specTypeBySessionAtom)
+  const sessionSpecType = session ? specTypes[session.id] ?? 'feature' : 'feature'
+  const handleSpecTypeChange = useCallback((type: SpecType) => {
+    if (!session) return
+    setSpecTypes(prev => ({ ...prev, [session.id]: type }))
+  }, [session, setSpecTypes])
 
   // A background task's full output, from its chip card
   const handleOpenTaskOutput = useCallback((task: BackgroundTask, output: BackgroundTaskOutput) => {
@@ -1243,8 +1390,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     viewport.scrollTop += delta
   }, [])
 
-  // Handle structured input responses (permissions and credentials)
+  // An MCP server's request for input (MCP-07): shown after permissions and credentials
+  const pendingElicitation = useAtomValue(pendingElicitationsAtom)[session?.id ?? '']?.[0]
+  const removePendingElicitation = useSetAtom(removePendingElicitationAtom)
+
+  // Handle structured input responses (permissions, credentials, MCP requests for input)
   const handleStructuredResponse = (response: StructuredResponse) => {
+    if (response.type === 'elicitation' && pendingElicitation) {
+      const { sessionId, requestId } = pendingElicitation
+      removePendingElicitation({ sessionId, requestId })
+      void window.electronAPI.respondToElicitation(sessionId, requestId, {
+        action: response.action,
+        ...(response.content ? { content: response.content } : {}),
+      }).catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the MCP request for input:', error))
+      return
+    }
     if ((response.type === 'permission' || response.type === 'admin_approval') && pendingPermission && onRespondToPermission) {
       if (response.type === 'permission') {
         const permResponse = response as PermissionResponse
@@ -1252,7 +1412,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           pendingPermission.sessionId,
           pendingPermission.requestId,
           permResponse.allowed,
-          permResponse.alwaysAllow
+          permResponse.alwaysAllow,
+          permResponse.alwaysDeny ? { alwaysDeny: true } : undefined,
         )
         return
       }
@@ -1296,8 +1457,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (pendingCredential) {
       return { type: 'credential', data: pendingCredential }
     }
+    if (pendingElicitation) {
+      return { type: 'elicitation', data: pendingElicitation }
+    }
     return undefined
-  }, [pendingPermission, pendingCredential])
+  }, [pendingPermission, pendingCredential, pendingElicitation])
 
   // Memoize turn grouping - avoids O(n) iteration on every render/keystroke
   const allTurns = React.useMemo(() => {
@@ -1312,6 +1476,27 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const startIndex = Math.max(0, allTurns.length - visibleTurnCount)
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
+
+  // Per-prompt checkpoints (KR-107 Restore, KR-108 Revert): reloaded whenever the transcript or
+  // the processing state changes, which is when a turn adds, reverts or drops one.
+  const checkpointReloadKey = `${session?.messages.length ?? 0}:${session?.isProcessing ? 1 : 0}:${session?.messages.at(-1)?.id ?? ''}`
+  const checkpoints = useSessionCheckpoints(session?.id, checkpointReloadKey)
+  const latestCheckpoint = useMemo(
+    () => [...checkpoints.values()].find(c => c.isLatest),
+    [checkpoints]
+  )
+  // Revert sits under the latest prompt's last assistant turn, once that turn has finished.
+  const revertTurnIndex = useMemo(() => {
+    if (!latestCheckpoint || latestCheckpoint.revertedAt || latestCheckpoint.files.length === 0) return -1
+    const promptIndex = turns.findIndex(t => t.type === 'user' && (t.message.serverId ?? t.message.id) === latestCheckpoint.messageId)
+    if (promptIndex === -1) return -1
+    let index = -1
+    for (let i = promptIndex + 1; i < turns.length; i++) {
+      if (turns[i]!.type === 'user') return -1
+      if (turns[i]!.type === 'assistant') index = i
+    }
+    return index
+  }, [latestCheckpoint, turns])
 
   const assistantTurnIndexByMessageId = useMemo(() => {
     const map = new Map<string, number>()
@@ -1406,9 +1591,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // minimum display time): holding them back left the turns unmounted while the search
   // highlight / scroll-to-match effects ran, so a slow switch lost the match.
   const showTranscriptSkeleton = useDelayedLoading(messagesLoading)
+  // A custom agent's welcome message (E9-7) greets an empty chat that runs as that agent
+  const sessionAgent = customAgentsForSession.listing.agents.find(agent => agent.id === session?.agentId && agent.scope !== 'builtin')
   const newChatEmptyState = (
     <NewChatEmptyState compact={compactMode} sessionId={session?.id}>
-      {canRunSuggestion && <NewChatSuggestions suggestions={newChatSuggestions} onSelect={handleRunSuggestion} />}
+      {sessionAgent?.welcomeMessage ? (
+        <div data-agent-welcome={sessionAgent.id} className="flex max-w-md flex-col items-center gap-1 text-center">
+          <div className="text-label font-medium text-foreground">{sessionAgent.icon ? `${sessionAgent.icon} ` : ''}{sessionAgent.name}</div>
+          <p className="whitespace-pre-wrap text-label text-secondary">{sessionAgent.welcomeMessage}</p>
+        </div>
+      ) : canRunSuggestion && <NewChatSuggestions suggestions={newChatSuggestions} onSelect={handleRunSuggestion} />}
     </NewChatEmptyState>
   )
   // A task's orchestrator has no messages until a run, so it shows the task instead (subtask
@@ -1505,13 +1697,54 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                           className={CHAT_LAYOUT.userMessagePadding}
                         >
-                          <MemoizedMessageBubble
-                            message={turn.message}
-                            onOpenFile={onOpenFile}
-                            onOpenUrl={onOpenUrl}
-                            sessionId={session?.id}
-                            compactMode={compactMode}
-                          />
+                          <div className="group/checkpoint">
+                            <MemoizedMessageBubble
+                              message={turn.message}
+                              onOpenFile={onOpenFile}
+                              onOpenUrl={onOpenUrl}
+                              sessionId={session?.id}
+                              compactMode={compactMode}
+                            />
+                            {!compactMode && session && checkpoints.has(turn.message.serverId ?? turn.message.id) && (
+                              <div className="flex justify-end pt-0.5">
+                                <RestoreCheckpointAction
+                                  sessionId={session.id}
+                                  messageId={turn.message.serverId ?? turn.message.id}
+                                  disabled={session.isProcessing}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </TurnFrame>
+                      )
+                    }
+
+                    // An Agent Stop hook asking before it runs (E7-5)
+                    if (turn.type === 'system' && turn.message.hookConfirm) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <HookConfirmCard message={turn.message} sessionId={session?.id} />
+                        </TurnFrame>
+                      )
+                    }
+
+                    // A skill suggested from the session's work (SKL-08)
+                    if (turn.type === 'system' && turn.message.skillProposal) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <SkillProposalCard message={turn.message} sessionId={session?.id} />
                         </TurnFrame>
                       )
                     }
@@ -1687,6 +1920,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             },
                           }))
                         }}
+                        onPlanExitChoice={handlePlanExitChoice}
+                        onOpenUiPreview={handleOpenUiPreview}
                         onAcceptPlanWithCompact={() => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath
@@ -1719,6 +1954,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           })
                         }}
                         onOpenActivityDetails={(activity) => {
+                          // Write of a Markdown file → Markdown Review of the file on disk (#25)
+                          if (activity.toolName === 'Write' && !activity.error) {
+                            const actInput = activity.toolInput as Record<string, unknown> | undefined
+                            const written = (actInput?.file_path as string) || (actInput?.path as string) || ''
+                            if (isMarkdownReviewPath(written)) {
+                              const isAbsolute = written.startsWith('/') || /^[A-Za-z]:[\\/]/.test(written) || written.startsWith('\\\\')
+                              const base = session.workingDirectory?.replace(/[\\/]+$/, '')
+                              setOverlayState({
+                                type: 'markdown-review',
+                                filePath: isAbsolute || !base ? written : `${base}/${written}`,
+                              })
+                              return
+                            }
+                          }
                           // Write tool for .md/.txt → Document overlay (rendered markdown)
                           // rather than multi-diff, since these are better viewed as formatted documents
                           const isDocumentWrite = activity.toolName === 'Write' && (() => {
@@ -1738,6 +1987,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                                 changes,
                                 consolidated: false, // Ungrouped mode - show individual changes
                                 focusedChangeId: getFirstFileChangeIdForActivity(activity.id, changes),
+                                reviewToolCallIds: collectReviewToolCallIds(turn.activities),
                               })
                             }
                           } else {
@@ -1755,10 +2005,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               type: 'multi-diff',
                               changes,
                               consolidated: true, // Consolidated mode - group by file
+                              reviewToolCallIds: collectReviewToolCallIds(turn.activities),
                             })
                           }
                         }}
                       />
+                      {index === revertTurnIndex && latestCheckpoint && !session.isProcessing && !compactMode && (
+                        <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint} />
+                      )}
                       </TurnFrame>
                     )
                   })}
@@ -1815,6 +2069,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               codingMode,
               onCodingModeChange,
               onContinueWithCodingMode: handleContinueWithCodingMode,
+              modeSlug: session.modeSlug,
+              onModeChange: handleModeChange,
+              agentId: session.agentId,
+              onAgentChange: handleAgentChange,
+              specType: sessionSpecType,
+              onSpecTypeChange: handleSpecTypeChange,
               enabledModes,
               enableCompactModelPicker,
               structuredInput,
@@ -1853,6 +2113,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       {/* ================================================================== */}
       {/* Preview Overlays - Rendered outside the main chat flow            */}
       {/* ================================================================== */}
+
+      {/* UI preview file, rendered (MSH-03) */}
+      {uiPreview && (
+        <HTMLPreviewOverlay
+          isOpen={true}
+          onClose={() => setUiPreview(null)}
+          html={uiPreview.html}
+          title={uiPreview.path.split(/[\\/]/).pop()}
+          theme={isDark ? 'dark' : 'light'}
+        />
+      )}
 
       {/* Activity details overlay */}
       {overlayState?.type === 'activity' && useStackedActivityOverlay && (
@@ -1945,6 +2216,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         )
       )}
 
+      {/* Markdown Review of a .md file the agent wrote: comments and edits go to this chat (#25) */}
+      {overlayState?.type === 'markdown-review' && (
+        <MarkdownReviewOverlay
+          filePath={overlayState.filePath}
+          onClose={handleCloseOverlay}
+          theme={isDark ? 'dark' : 'light'}
+          onSendToAgent={(message) => onSendMessage(message)}
+          sendTarget="current"
+        />
+      )}
+
       {/* Multi-diff preview overlay (Edit/Write tools) */}
       {overlayState?.type === 'multi-diff' && (
         <MultiDiffPreviewOverlay
@@ -1956,6 +2238,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           theme={isDark ? 'dark' : 'light'}
           diffViewerSettings={diffViewerSettings}
           onDiffViewerSettingsChange={handleDiffViewerSettingsChange}
+          review={turnReview}
         />
       )}
 

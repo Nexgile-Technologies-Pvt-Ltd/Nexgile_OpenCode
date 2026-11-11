@@ -19,6 +19,18 @@ describe('parseDeepLink nexgilecode:// scheme', () => {
     })
   })
 
+  it('parses MCP install links (#69)', () => {
+    const config = encodeURIComponent(JSON.stringify({ command: 'npx', args: ['-y', '@acme/mcp@1.0.0'] }))
+    expect(parseDeepLink(`nexgilecode://mcp/install?name=acme&config=${config}`)).toEqual({
+      workspaceId: undefined,
+      action: 'install-mcp',
+      actionParams: { name: 'acme', config: JSON.stringify({ command: 'npx', args: ['-y', '@acme/mcp@1.0.0'] }) },
+      windowMode: undefined,
+      rightSidebar: undefined,
+    })
+    expect(parseDeepLink('nexgilecode://mcp/other')).toBeNull()
+  })
+
   it('parses action routes with and without a workspace', () => {
     expect(parseDeepLink('nexgilecode://action/new-chat')).toMatchObject({ action: 'new-chat', workspaceId: undefined })
     expect(parseDeepLink('nexgilecode://action/resume-sdk-session/sdk-1')).toMatchObject({

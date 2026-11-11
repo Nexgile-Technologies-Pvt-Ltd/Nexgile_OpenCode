@@ -5,7 +5,9 @@
  *
  * Settings:
  * - Notifications
+ * - Computer use
  * - Network (proxy)
+ * - Privacy (crash reporting consent)
  * - About (version, updates)
  *
  * Note: AI settings (connections, model, thinking) have been moved to AiSettingsPage.
@@ -19,7 +21,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { NetworkProxySettings } from '../../../shared/types'
+import type { BackgroundSettings, NetworkProxySettings } from '../../../shared/types'
 
 import {
   SettingsPage,
@@ -29,8 +31,21 @@ import {
   SettingsRow,
   SettingsToggle,
   SettingsInput,
+  SettingsMenuSelect,
 } from '@/components/settings'
+import { toast } from 'sonner'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
+import { useManagedSettings } from '@/hooks/useManagedSettings'
+import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
+import { SandboxSettingsSection } from '@/components/SandboxSettings'
+import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
+
+const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; description: string }> = {
+  needsInput: { label: 'settings.notifications.needsInput', description: 'settings.notifications.needsInputDesc' },
+  success: { label: 'settings.notifications.success', description: 'settings.notifications.successDesc' },
+  failure: { label: 'settings.notifications.failure', description: 'settings.notifications.failureDesc' },
+}
+import { ComputerUseSettings } from './ComputerUseSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -96,12 +111,15 @@ export default function AppSettingsPage() {
 
   // Notifications state
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+  const [notificationTypes, setNotificationTypes] = useState<NotificationTypeSettings>({ needsInput: true, success: true, failure: true })
 
   // Power state
   const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(false)
 
+  // Background running state (tray / menu bar, launch at login, schedules)
+  const [background, setBackground] = useState<BackgroundSettings | null>(null)
+
   // Tools state
-  const [browserToolEnabled, setBrowserToolEnabled] = useState(true)
 
   // Proxy state
   const [proxyForm, setProxyForm] = useState<ProxyFormState>(EMPTY_PROXY_FORM)
@@ -123,24 +141,98 @@ export default function AppSettingsPage() {
     }
   }, [updateChecker])
 
+  // Update channel: stable or beta; locked when the organization's managed settings set it (issue #79)
+  const [updateChannel, setUpdateChannelState] = useState<{ channel: 'stable' | 'beta'; managed: boolean } | null>(null)
+  const managedSettings = useManagedSettings()
+  useEffect(() => {
+    if (!isElectron) return
+    let cancelled = false
+    window.electronAPI.getUpdateChannel()
+      .then(state => { if (!cancelled) setUpdateChannelState(state) })
+      .catch(() => { /* older main process */ })
+    return () => { cancelled = true }
+  }, [isElectron, managedSettings.settings.updateChannel])
+
+  const handleUpdateChannelChange = useCallback(async (channel: string) => {
+    if (channel !== 'stable' && channel !== 'beta') return
+    try {
+      setUpdateChannelState(await window.electronAPI.setUpdateChannel(channel))
+    } catch (error) {
+      toast.error(t("settings.about.updateChannelFailed"), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [t])
+
+  // Installing a specific (usually earlier) Nexgile release
+  const [otherVersions, setOtherVersions] = useState<Array<{ version: string; date?: string }> | null>(null)
+  const [versionsError, setVersionsError] = useState<string | null>(null)
+  const [selectedVersion, setSelectedVersion] = useState('')
+  const [isInstallingVersion, setIsInstallingVersion] = useState(false)
+
+  useEffect(() => {
+    if (!isElectron) return
+    let cancelled = false
+    window.electronAPI.listUpdateVersions()
+      .then(({ currentVersion, versions }) => {
+        if (cancelled) return
+        setOtherVersions(versions.filter(v => v.version !== currentVersion))
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setVersionsError(error instanceof Error ? error.message : String(error))
+      })
+    return () => { cancelled = true }
+  }, [isElectron])
+
+  const handleInstallVersion = useCallback(async () => {
+    if (!selectedVersion) return
+    setIsInstallingVersion(true)
+    try {
+      // When the download is ready the app's update toast and the "Restart to update" row below appear
+      await window.electronAPI.installUpdateVersion(selectedVersion)
+    } catch (error) {
+      toast.error(t("settings.about.installVersionFailed", { version: selectedVersion }), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setIsInstallingVersion(false)
+    }
+  }, [selectedVersion, t])
+
   // Load settings on mount
   const loadSettings = useCallback(async () => {
     if (!window.electronAPI) return
     try {
-      const [notificationsOn, keepAwakeOn, browserToolOn, proxySettings] = await Promise.all([
+      const [notificationsOn, notificationTypeSettings, keepAwakeOn, proxySettings] = await Promise.all([
         window.electronAPI.getNotificationsEnabled(),
+        window.electronAPI.getNotificationTypes(),
         window.electronAPI.getKeepAwakeWhileRunning(),
-        window.electronAPI.getBrowserToolEnabled(),
         window.electronAPI.getNetworkProxySettings(),
       ])
       setNotificationsEnabled(notificationsOn)
+      setNotificationTypes(notificationTypeSettings)
       setKeepAwakeEnabled(keepAwakeOn)
-      setBrowserToolEnabled(browserToolOn)
       const form = toProxyFormState(proxySettings)
       setProxyForm(form)
       setSavedProxyForm(form)
     } catch (error) {
       console.error('Failed to load settings:', error)
+    }
+    try {
+      setBackground(await window.electronAPI.getBackgroundSettings())
+    } catch (error) {
+      console.error('Failed to load background settings:', error)
+    }
+  }, [])
+
+  const handleBackgroundChange = useCallback(async (patch: Partial<BackgroundSettings>) => {
+    setBackground(prev => (prev ? { ...prev, ...patch } : prev))
+    try {
+      // Main returns the settings as they now stand (e.g. the OS refused a login item).
+      setBackground(await window.electronAPI.setBackgroundSettings(patch))
+    } catch (error) {
+      console.error('Failed to save background settings:', error)
+      setBackground(await window.electronAPI.getBackgroundSettings().catch(() => null))
     }
   }, [])
 
@@ -153,14 +245,14 @@ export default function AppSettingsPage() {
     await window.electronAPI.setNotificationsEnabled(enabled)
   }, [])
 
+  const handleNotificationTypeChange = useCallback(async (kind: NotificationKind, enabled: boolean) => {
+    setNotificationTypes(prev => ({ ...prev, [kind]: enabled }))
+    await window.electronAPI.setNotificationTypeEnabled(kind, enabled)
+  }, [])
+
   const handleKeepAwakeEnabledChange = useCallback(async (enabled: boolean) => {
     setKeepAwakeEnabled(enabled)
     await window.electronAPI.setKeepAwakeWhileRunning(enabled)
-  }, [])
-
-  const handleBrowserToolEnabledChange = useCallback(async (enabled: boolean) => {
-    setBrowserToolEnabled(enabled)
-    await window.electronAPI.setBrowserToolEnabled(enabled)
   }, [])
 
   // Proxy handlers
@@ -213,19 +305,53 @@ export default function AppSettingsPage() {
           checked={notificationsEnabled}
           onCheckedChange={handleNotificationsEnabledChange}
         />
+        {/* One switch per type (CW-68, KR-39), indented under the master switch that gates them */}
+        {NOTIFICATION_KINDS.map(kind => (
+          <SettingsToggle
+            key={kind}
+            className="pl-8"
+            label={t(NOTIFICATION_TYPE_LABELS[kind].label)}
+            description={t(NOTIFICATION_TYPE_LABELS[kind].description)}
+            checked={notificationsEnabled && notificationTypes[kind]}
+            disabled={!notificationsEnabled}
+            onCheckedChange={(enabled) => handleNotificationTypeChange(kind, enabled)}
+          />
+        ))}
         <SettingsToggle
           label={t("settings.power.keepScreenAwake")}
           description={t("settings.power.keepScreenAwakeDesc")}
           checked={keepAwakeEnabled}
           onCheckedChange={handleKeepAwakeEnabledChange}
         />
-        <SettingsToggle
-          label={t("settings.tools.builtInBrowser")}
-          description={t("settings.tools.builtInBrowserDesc")}
-          checked={browserToolEnabled}
-          onCheckedChange={handleBrowserToolEnabledChange}
-        />
       </SettingsCard>
+
+      {/* Background: tray / menu bar, launch at login, scheduled automations with the window closed (desktop only) */}
+      {isElectron && background && (
+        <SettingsSection title={t("settings.background.title")}>
+          <SettingsCard>
+            <SettingsToggle
+              label={t("settings.background.launchAtLogin")}
+              description={t("settings.background.launchAtLoginDesc")}
+              checked={background.launchAtLogin}
+              onCheckedChange={(launchAtLogin) => handleBackgroundChange({ launchAtLogin })}
+            />
+            <SettingsToggle
+              label={t("settings.background.keepRunning")}
+              description={t("settings.background.keepRunningDesc")}
+              checked={background.keepRunningInBackground}
+              onCheckedChange={(keepRunningInBackground) => handleBackgroundChange({ keepRunningInBackground })}
+            />
+            <SettingsToggle
+              label={t("settings.background.pauseSchedules")}
+              description={t("settings.background.pauseSchedulesDesc")}
+              checked={background.schedulesPaused}
+              onCheckedChange={(schedulesPaused) => handleBackgroundChange({ schedulesPaused })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      )}
+      {/* Computer use: the agent operating desktop apps by screen */}
+      <ComputerUseSettings />
 
       {/* Network */}
       <SettingsSection title={t("settings.network.title")}>
@@ -294,6 +420,12 @@ export default function AppSettingsPage() {
         </SettingsCard>
       </SettingsSection>
 
+      {/* Sandbox for agent commands and local MCP servers (issue #11) */}
+      <SandboxSettingsSection />
+
+      {/* Privacy: crash reporting consent (issue #8) */}
+      <PrivacySettingsSection />
+
       {/* About */}
       <SettingsSection title={t("settings.about.title")}>
         <SettingsCard>
@@ -307,6 +439,11 @@ export default function AppSettingsPage() {
                   <Spinner />
                   <span>{t("settings.about.downloading", { version: updateChecker.updateInfo.latestVersion, percent: updateChecker.downloadProgress })}</span>
                 </div>
+              )}
+              {isElectron && updateChecker.updateInfo?.downloadState === 'error' && (
+                <span role="alert" className="text-label-sm text-destructive">
+                  {t("settings.about.updateFailed", { error: updateChecker.updateInfo.error || "Unknown error" })}
+                </span>
               )}
             </div>
           </SettingsRow>
@@ -327,6 +464,54 @@ export default function AppSettingsPage() {
                   t("settings.about.checkNow")
                 )}
               </Button>
+            </SettingsRow>
+          )}
+          {isElectron && updateChannel && (
+            <SettingsRow
+              label={t("settings.about.updateChannel")}
+              description={updateChannel.managed ? t("settings.about.updateChannelManaged") : t("settings.about.updateChannelDesc")}
+            >
+              <div data-testid="update-channel" data-channel={updateChannel.channel} data-managed={updateChannel.managed ? 'true' : 'false'}>
+                <SettingsMenuSelect
+                  value={updateChannel.channel}
+                  onValueChange={handleUpdateChannelChange}
+                  aria-label={t("settings.about.updateChannel")}
+                  disabled={updateChannel.managed}
+                  options={[
+                    { value: 'stable', label: t("settings.about.updateChannelStable") },
+                    { value: 'beta', label: t("settings.about.updateChannelBeta") },
+                  ]}
+                />
+              </div>
+            </SettingsRow>
+          )}
+          {isElectron && (
+            <SettingsRow
+              label={t("settings.about.installVersion")}
+              description={versionsError ? `${t("settings.about.versionsUnavailable")}: ${versionsError}` : t("settings.about.installVersionDesc")}
+            >
+              <div className="flex items-center gap-2">
+                <SettingsMenuSelect
+                  value={selectedVersion}
+                  onValueChange={setSelectedVersion}
+                  placeholder={t("settings.about.chooseVersion")}
+                  aria-label={t("settings.about.chooseVersion")}
+                  disabled={!otherVersions?.length || isInstallingVersion}
+                  options={(otherVersions ?? []).map(v => ({
+                    value: v.version,
+                    label: `v${v.version}`,
+                    ...(v.date ? { description: v.date.slice(0, 10) } : {}),
+                  }))}
+                />
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={handleInstallVersion}
+                  disabled={!selectedVersion || isInstallingVersion}
+                >
+                  {isInstallingVersion ? <><Spinner />{t("settings.about.install")}</> : t("settings.about.install")}
+                </Button>
+              </div>
             </SettingsRow>
           )}
           {isElectron && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (

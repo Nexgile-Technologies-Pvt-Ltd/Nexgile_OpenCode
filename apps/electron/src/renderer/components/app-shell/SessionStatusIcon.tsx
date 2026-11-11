@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { SessionStatusMenu } from "@/components/ui/session-status-menu"
 import { getStateIcon, getStateIconStyle } from "@/config/session-status-config"
 import { useSessionListContext } from "@/context/SessionListContext"
@@ -25,9 +25,15 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
 
   return (
     <Popover modal={true} open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
+      {/* A mouse shortcut inside the row's own button (a nested button is invalid and unreachable by
+          keyboard): the same status choices are in the row's menu and context menu. */}
+      <PopoverAnchor asChild>
+        <span
+          aria-hidden="true"
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpen(o => !o)
+          }}
           className={cn(
             // 16px glyph (spec §2.4) in a 24px button box (36px in the compact/touch shell), padded around
             // the glyph with a matching negative margin so the row's layout doesn't change
@@ -37,17 +43,15 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
             "[&>svg]:w-full [&>svg]:h-full [&>img]:w-full [&>img]:h-full [&>span]:text-label",
           )}
           style={getStateIconStyle(status, ctx.sessionStatuses)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={t("status.change")}
+          title={t("status.change")}
           onContextMenu={(e) => {
             e.preventDefault()
             e.stopPropagation()
           }}
         >
           {getStateIcon(status, ctx.sessionStatuses)}
-        </button>
-      </PopoverTrigger>
+        </span>
+      </PopoverAnchor>
       <PopoverContent
         className="w-auto p-0 border-0 shadow-none bg-transparent"
         align="start"

@@ -5,6 +5,9 @@
  * which are shared by both agent backends (ClaudeAgent, PiAgent).
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // ============================================================
 // Module mocks (must be before imports of the module under test)
@@ -88,6 +91,8 @@ mock.module('../../../skills/types.ts', () => ({
 mock.module('../../../skills/storage.ts', () => ({
   GLOBAL_AGENT_SKILLS_DIR: '/Users/test/.agents/skills',
   PROJECT_AGENT_SKILLS_DIR: '.agents/skills',
+  globalSkillsDirs: () => ['/Users/test/.agents/skills', '/Users/test/.nexgile/skills'],
+  projectSkillsDirs: (root: string) => [`${root}/.agents/skills`, `${root}/.nexgile/skills`],
 }));
 
 let mockCraftAgentsCliFlag = false;
@@ -250,6 +255,127 @@ describe('runPreToolUseChecks', () => {
         'safe',
         expect.any(Object)
       );
+    });
+  });
+
+  // ============================================================
+  // dev_server (issue #30): start is judged as the Bash command it runs
+  // ============================================================
+
+  describe('dev_server', () => {
+    it('judges start as the Bash command it runs and blocks it where Bash is blocked', () => {
+      mockShouldAllowToolInMode.mockImplementation((toolName: string, input: Record<string, unknown>) =>
+        toolName === 'Bash' && input.command === 'npm run dev'
+          ? { allowed: false, reason: 'Bash is not allowed in Explore mode' }
+          : { allowed: true, reason: '' });
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'mcp__session__dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'safe',
+      }));
+      expect(result.type).toBe('block');
+      expect(mockShouldAllowToolInMode).toHaveBeenCalledWith('Bash', expect.objectContaining({ command: 'npm run dev' }), 'safe', expect.any(Object));
+    });
+
+    it('allows start where the Bash command is allowed, keeping the tool input', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'allow-all',
+      }));
+      expect(result.type).toBe('allow');
+    });
+
+    it('prompts for start in Ask mode, describing the dev server', () => {
+      mockEffectivePermissionMode = 'ask';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'ask',
+      }));
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.description).toBe('Start a dev server: npm run dev');
+        expect(result.modifiedInput).toBeUndefined();
+      }
+    });
+
+    it('allows list, output and stop without a Bash check', () => {
+      mockShouldAllowToolInMode.mockImplementation(() => ({ allowed: false, reason: 'blocked' }));
+      for (const action of ['list', 'output', 'stop']) {
+        const result = runPreToolUseChecks(createInput({
+          toolName: 'mcp__session__dev_server',
+          input: { action, id: 's1:task:1' },
+          permissionMode: 'safe',
+        }));
+        expect(result.type).toBe('allow');
+      }
+      expect(mockShouldAllowToolInMode).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================
+  // run_journeys (BRW-09): judged as `npx playwright test <files>`
+  // ============================================================
+
+  describe('run_journeys', () => {
+    it('is blocked where the Bash command is blocked (Explore)', () => {
+      mockShouldAllowToolInMode.mockImplementation((toolName: string, input: Record<string, unknown>) =>
+        toolName === 'Bash' && String(input.command).startsWith('npx playwright test e2e/sign-in.spec.ts')
+          ? { allowed: false, reason: 'Bash is not allowed in Explore mode' }
+          : { allowed: true, reason: '' });
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'mcp__session__run_journeys',
+        input: { files: ['e2e/sign-in.spec.ts'], environments: ['staging'] },
+        permissionMode: 'safe',
+      }));
+      expect(result.type).toBe('block');
+    });
+
+    it('asks in Ask mode, naming the command, and keeps the tool input', () => {
+      mockEffectivePermissionMode = 'ask';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'run_journeys',
+        input: { files: ['e2e/sign-in.spec.ts'], environments: ['staging'], update_baselines: true },
+        permissionMode: 'ask',
+      }));
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.description).toBe('Rerun saved journeys with Playwright Test: npx playwright test e2e/sign-in.spec.ts --update-snapshots=changed # (environments: staging)');
+        expect(result.modifiedInput).toBeUndefined();
+      }
+    });
+
+    it('runs without asking in Execute', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const result = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'] }, permissionMode: 'allow-all' }));
+      expect(result.type).toBe('allow');
+    });
+
+    it('asks first for a production environment, even in Execute, and never offers to remember it', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const folder = mkdtempSync(join(tmpdir(), 'journeys-prod-'));
+      mkdirSync(join(folder, '.nexgile'), { recursive: true });
+      writeFileSync(join(folder, '.nexgile', 'browser.json'), JSON.stringify({
+        environments: {
+          staging: { kind: 'staging', url: 'https://staging.example.com' },
+          live: { kind: 'production', url: 'https://www.example.com' },
+        },
+      }));
+      try {
+        const staging = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'], environments: ['staging'] }, permissionMode: 'allow-all', workingDirectory: folder }));
+        // (an untrusted temp folder may ask for its own reason; never for production)
+        expect(staging.type === 'prompt' ? staging.description : '').not.toContain('production');
+        const live = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'], environments: ['staging', 'live'] }, permissionMode: 'allow-all', workingDirectory: folder }));
+        expect(live.type).toBe('prompt');
+        if (live.type === 'prompt') {
+          expect(live.description).toContain('against production (live)');
+          expect(live.remember).toBeUndefined();
+        }
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
     });
   });
 
@@ -588,12 +714,13 @@ describe('runPreToolUseChecks', () => {
       expect(result.type).toBe('allow');
     });
 
-    it('does not block bash commands touching automations files when feature is disabled', () => {
+    it('does not block bash commands touching labels files when feature is disabled', () => {
       mockCraftAgentsCliFlag = false;
 
+      // (automations.json itself is hook configuration: writing it always asks, see always-ask.test.ts)
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'python3 scripts/update.py automations.json' },
+        input: { command: 'python3 scripts/update.py labels/config.json' },
         permissionMode: 'allow-all',
       }));
 
@@ -725,7 +852,7 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'python3 scripts/update.py automations.json' },
+        input: { command: 'python3 scripts/update.py labels/config.json' },
         permissionMode: 'allow-all',
       }));
 
@@ -740,6 +867,39 @@ describe('runPreToolUseChecks', () => {
       }));
 
       expect(result.type).toBe('allow');
+    });
+  });
+
+  describe('step 5h: terminal command timeout (KR-44)', () => {
+    beforeEach(() => {
+      mockEffectivePermissionMode = 'allow-all';
+    });
+
+    it('returns modify with the limit when Bash asked for no timeout or a longer one', () => {
+      const pi = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'sleep 30' },
+        commandTimeout: { limitSeconds: 3, unit: 'seconds' },
+      }));
+      expect(pi).toEqual({ type: 'modify', input: { command: 'sleep 30', timeout: 3 } });
+
+      const claude = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'make', timeout: 600_000 },
+        commandTimeout: { limitSeconds: 120, unit: 'ms' },
+      }));
+      expect(claude).toEqual({ type: 'modify', input: { command: 'make', timeout: 120_000 } });
+    });
+
+    it('allows unchanged a shorter timeout, a background command, or no setting', () => {
+      for (const input of [{ command: 'make', timeout: 1_000 }, { command: 'npm run dev', run_in_background: true }]) {
+        expect(runPreToolUseChecks(createInput({
+          toolName: 'Bash',
+          input,
+          commandTimeout: { limitSeconds: 120, unit: 'ms' },
+        }))).toEqual({ type: 'allow' });
+      }
+      expect(runPreToolUseChecks(createInput({ toolName: 'Bash', input: { command: 'sleep 30' } }))).toEqual({ type: 'allow' });
     });
   });
 
@@ -798,11 +958,27 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'rm -rf /' },
+        input: { command: 'npm install' },
         permissionMode: 'allow-all',
       }));
 
       expect(result.type).toBe('allow');
+    });
+
+    it('still prompts in allow-all mode for permanent deletion (always-ask class, #12)', () => {
+      mockEffectivePermissionMode = 'allow-all';
+
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'rm -rf /' },
+        permissionMode: 'allow-all',
+      }));
+
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.alwaysAsk).toBe('deletion');
+        expect(result.remember).toBeUndefined();
+      }
     });
 
     it('does not prompt in safe mode (blocked at step 1 instead)', () => {
@@ -832,6 +1008,21 @@ describe('runPreToolUseChecks', () => {
         expect(result.modifiedInput).toBeDefined();
         expect(result.modifiedInput!.file_path).toBe('/Users/test/test.ts');
         expect(result.modifiedInput!._intent).toBeUndefined();
+      }
+    });
+
+    it('carries the terminal command timeout into the prompt, checking the original command (KR-44)', () => {
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'npm test' },
+        permissionMode: 'ask',
+        commandTimeout: { limitSeconds: 120, unit: 'ms' },
+      }));
+
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.command).toBe('npm test');
+        expect(result.modifiedInput).toEqual({ command: 'npm test', timeout: 120_000 });
       }
     });
 

@@ -1,383 +1,76 @@
-<div align="center">
-  <a href="https://trendshift.io/repositories/20714" target="_blank"><img src="https://trendshift.io/api/badge/repositories/20714" alt="craft-ai-agents%2Fcraft-agents-oss | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-</div>
-
-# Craft Agents
+# Nexgile Code
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
-[![Discord](https://img.shields.io/badge/Discord-Come%20join%20our%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/bwskSM82p)
 
-## How it Works (Video)
-To understand what Craft Agents does and how it works watch this video.
+Nexgile Code is a desktop app for working with AI agents on your own computer. It runs on macOS, Windows and Linux. You chat with an agent in sessions, and it reads and edits your files, runs commands, browses the web and connects to your tools (MCP servers, REST APIs and local folders), with permission modes that decide what it may do without asking.
 
-[![Demo Video](https://img.youtube.com/vi/xQouiAIilvU/hqdefault.jpg)](https://www.youtube.com/watch?v=xQouiAIilvU)
+Nexgile Code is built by Nexgile Technologies Pvt Ltd. It is **based on [Craft Agents](https://github.com/craft-ai-agents/craft-agents-oss)** by Craft Docs Ltd., used under the Apache License 2.0. It is not affiliated with or endorsed by Craft Docs Ltd. See [NOTICE](NOTICE) and [TRADEMARK.md](TRADEMARK.md).
 
-[Click Here (or on the image above) to watch the video on YouTube →](https://www.youtube.com/watch?v=xQouiAIilvU)
+## Product scope
 
+Nexgile Code is a **desktop app only**. There is no web UI, no remote-server or server mode, and no Telegram, WhatsApp or Lark messaging. The repository keeps a small headless server (`packages/server`) and CLI (`apps/cli`) as internal test tools for checking the RPC handlers (`--validate-server`); they are private packages and are not shipped in any release.
 
-## Why Craft Agents was built
-Craft Agents is a tool we built so that we (at craft.do) can work effectively with agents. It enables intuitive multitasking, no-fluff connection to any API or Service, sharing sessions, and a more document (vs code) centric workflow - in a beautiful and fluid UI.
+## Install
 
-It uses the Claude Agent SDK and the Pi SDK side by side—building on what we found great and improving areas where we've desired improvements.
+Signed installers are published on the [Releases page](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/releases) once they are available. Until then, build from source.
 
-It's built with Agent Native software principles in mind, and is highly customisable out of the box. One of the first of its kind.
+### Build from source
 
-Craft Agents is open source under the Apache 2.0 license - so you are free to remix, change anything. And that's actually possible. We ourselves are building Craft Agents with Craft Agents only - no code editors - so really, any customisation is just a prompt away.
-
-We built Craft Agents because we wanted a better, more opinionated (and preferably non-CLI way) of working with the most powerful agents in the world. We'll continue to improve it, based on our experiences and intuition.
-
-<img width="1578" height="894" alt="image" src="https://github.com/user-attachments/assets/3f1f2fe8-7cf6-4487-99ff-76f6c8c0a3fb" />
-
-## Things that are hard to believe "just work"
-
-**How do I connect to Linear, Gmail, Slack...?**
-Tell the agent "add Linear as a source." It finds public APIs and MCP servers, reads their docs, sets up credentials, and configures everything. No config files, no setup wizards.
-
-[Check out how I just connected to Slack →](https://thecraftagents.com/s/DRNQEiy8w2e1v5LPgKl8b)
-
-**I already have my MCP config JSON.**
-Paste it. The agent handles the rest.
-
-**What about local MCPs?**
-Fully supported. Stdio-based MCP servers run as local subprocesses on your machine. Point it at an npx command, a Python script, or any local binary. It just works.
-
-**Can it handle custom APIs?**
-Yes. Paste an OpenAPI spec, some endpoint URLs, screenshots of docs, whatever you have. It figures it out and guides you through the rest.
-
-**APIs too? Not just MCPs?**
-Craft Agents connects to anything. We have it hooked up to a direct Postgres DB behind a jumpbox. Skills + Sources = magic.
-
-**How do I import my Claude Code skills and MCPs?**
-Tell the agent you want to import your skills from Claude Code. It handles the migration.
-
-[Here I imported all my skills in one go →](https://thecraftagents.com/s/gWCFqwhObFWaNJIEJmd6j)
-
-**How do I create a new skill?**
-Describe what the skill should do, give it context. The agent takes care of the rest.
-
-**Do I need to restart after changes?**
-No. Everything is instant. Mention new skills or sources with `@`, even mid-conversation.
-
-**So I can just ask it anything?**
-Yes. That's the core idea behind agent-native software. You describe what you want, and it figures out how. That's a good use of tokens.
-
-
-## Installation
-
-### One-Line Install (Recommended)
-
-**macOS / Linux:**
-```bash
-curl -fsSL https://thecraftagents.com/install-app.sh | bash
-```
-
-**Windows (PowerShell):**
-```powershell
-irm https://thecraftagents.com/install-app.ps1 | iex
-```
-
-### Build from Source
+Requires [Bun](https://bun.sh/) 1.x.
 
 ```bash
-git clone https://github.com/craft-ai-agents/craft-agents-oss.git
-cd craft-agents-oss
+git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git
+cd Nexgile_OpenCode
 bun install
 bun run electron:start
 ```
 
 ## Features
 
-- **Multi-Session Inbox**: Desktop app with session management, status workflow, and flagging
-- **Claude Code Experience**: Streaming responses, tool visualization, real-time updates
-- **Multiple LLM Connections**: Add multiple AI providers and set per-workspace defaults
-- **Multi-Provider Support**: Run sessions with Google AI Studio, ChatGPT Plus, GitHub Copilot, or OpenAI API keys alongside Anthropic
-- **Craft MCP Integration**: Access to 32+ Craft document tools (blocks, collections, search, tasks)
-- **Sources**: Connect to MCP servers, REST APIs (Google, Slack, Microsoft), and local filesystems
-- **Permission Modes**: Three-level system (Explore, Ask to Edit, Auto) with customizable rules
-- **Background Tasks**: Run long-running operations with progress tracking
-- **Dynamic Status System**: Customizable session workflow states (Todo, In Progress, Done, etc.)
-- **Theme System**: Cascading themes at app and workspace levels
-- **Multi-File Diff**: VS Code-style window for viewing all file changes in a turn
-- **Skills**: Specialized agent instructions stored per-workspace
-- **File Attachments**: Drag-drop images, PDFs, Office documents with auto-conversion
-- **Automations**: Event-driven automation — create agent sessions on label changes, schedules, tool use, and more
+- **Sessions**: an inbox of chats with status workflow (Todo, In Progress, Needs Review, Done), flags, labels and full history saved to disk
+- **Several AI providers**: Anthropic (API key or Claude Pro/Max), OpenAI, Google AI Studio, ChatGPT Plus (Codex), GitHub Copilot, DeepSeek, OpenRouter, Ollama and any OpenAI- or Anthropic-compatible endpoint, with per-workspace defaults
+- **Sources**: connect MCP servers (stdio or HTTP), REST APIs (Google, Slack, Microsoft and others) and local folders. Tell the agent "add Linear as a source" and it sets the source up
+- **Skills**: reusable agent instructions stored per workspace
+- **Permission modes**: Explore (read-only), Ask to Edit (asks before changes, the default) and Auto, with custom rules
+- **Sandbox**: agent shell commands (and, if you choose, local MCP servers) run in an isolated environment per session, with a blocked / limited / open network policy and an allow-list
+- **Built-in browser**: the agent can open, read and act on web pages in a docked browser pane
+- **Multi-file diff**: review every file change of a turn in one window
+- **Automations**: start agent sessions on a schedule or when labels, statuses or tools change
+- **File attachments**: drag in images, PDFs and Office documents
+- **Themes**: app and workspace themes
 
-## Quick Start
+## Quick start
 
-1. **Launch the app** after installation
-2. **Choose API Connection**: Use Anthropic (API key or Claude Max), Google AI Studio, ChatGPT Plus (Codex OAuth), or GitHub Copilot OAuth
-3. **Create a workspace**: Set up a workspace to organize your sessions
-4. **Connect sources** (optional): Add MCP servers, REST APIs, or local filesystems
-5. **Start chatting**: Create sessions and interact with Claude
+1. Launch the app.
+2. Add an AI connection: pick a provider and enter an API key or sign in.
+3. Create a workspace to hold your sessions.
+4. Optionally connect sources (MCP servers, APIs, folders).
+5. Start a session and describe what you want done.
 
-## Desktop App Features
+### Permission modes
 
-### Session Management
-
-- **Inbox/Archive**: Sessions organized by workflow status
-- **Flagging**: Mark important sessions for quick access
-- **Status Workflow**: Todo → In Progress → Needs Review → Done
-- **Session Naming**: AI-generated titles or manual naming
-- **Session Persistence**: Full conversation history saved to disk
-
-### Sources
-
-Connect external data sources to your workspace:
-
-| Type | Examples |
-|------|----------|
-| **MCP Servers** | Craft, Linear, GitHub, Notion, custom servers |
-| **REST APIs** | Google (Gmail, Calendar, Drive, YouTube, Search Console), Slack, Microsoft |
-| **Local Files** | Filesystem, Obsidian vaults, Git repos |
-
-### Permission Modes
-
-| Mode | Display | Behavior |
+| Mode | Shown as | Behaviour |
 |------|---------|----------|
 | `safe` | Explore | Read-only, blocks all write operations |
-| `ask` | Ask to Edit | Prompts for approval (default) |
-| `allow-all` | Auto | Auto-approves all commands |
+| `ask` | Ask to Edit | Asks for approval before changes (default) |
+| `allow-all` | Auto | Approves all commands |
 
-Use **SHIFT+TAB** to cycle through modes in the chat interface.
+Press **Shift+Tab** in the chat to cycle modes.
 
-### Keyboard Shortcuts
+### Keyboard shortcuts
 
 | Shortcut | Action |
 |----------|--------|
-| `Cmd+N` | New chat |
-| `Cmd+1/2/3` | Focus sidebar/list/chat |
-| `Cmd+/` | Keyboard shortcuts dialog |
-| `SHIFT+TAB` | Cycle permission modes |
+| `Cmd/Ctrl+N` | New chat |
+| `Cmd/Ctrl+1/2/3` | Focus sidebar / list / chat |
+| `Cmd/Ctrl+/` | Keyboard shortcuts dialog |
+| `Shift+Tab` | Cycle permission modes |
 | `Enter` | Send message |
 | `Shift+Enter` | New line |
 
-## Remote Server (Headless)
+## Privacy
 
-Craft Agents can run as a headless server on a remote machine (e.g., a Linux VPS), with the desktop app connecting as a thin client. This lets you keep long-running sessions alive, access them from multiple machines, and run compute-heavy tasks on a powerful server.
-
-### Quick Start
-
-From the monorepo root:
-
-```bash
-# Generate a token and start the server
-NEXGILE_SERVER_TOKEN=$(openssl rand -hex 32) bun run packages/server/src/index.ts
-```
-
-The server prints the connection details on startup:
-
-```
-NEXGILE_SERVER_URL=ws://203.0.113.5:9100
-NEXGILE_SERVER_TOKEN=<generated-token>
-```
-
-Copy these values and use them to connect the desktop app.
-
-### Connecting the Desktop App
-
-Launch the Electron app in thin-client mode by passing the server URL and token:
-
-```bash
-NEXGILE_SERVER_URL=wss://203.0.113.5:9100 NEXGILE_SERVER_TOKEN=<token> bun run electron:start
-```
-
-In thin-client mode, the desktop app renders the UI but all session logic, tool execution, and LLM calls run on the remote server.
-
-### Environment Variables
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `NEXGILE_SERVER_TOKEN` | Yes | — | Bearer token for client authentication |
-| `NEXGILE_RPC_HOST` | No | `127.0.0.1` | Bind address (`0.0.0.0` for remote access) |
-| `NEXGILE_RPC_PORT` | No | `9100` | Bind port |
-| `NEXGILE_RPC_TLS_CERT` | No | — | Path to PEM certificate file (enables `wss://`) |
-| `NEXGILE_RPC_TLS_KEY` | No | — | Path to PEM private key file (required with cert) |
-| `NEXGILE_RPC_TLS_CA` | No | — | Path to PEM CA chain file (optional, for client cert verification) |
-| `NEXGILE_DEBUG` | No | `false` | Enable debug logging |
-
-### TLS (Recommended for Remote Access)
-
-When exposing the server over the network, TLS encrypts the WebSocket connection (`wss://` instead of `ws://`).
-
-**Generate a self-signed certificate (development/testing):**
-
-```bash
-./scripts/generate-dev-cert.sh
-# Creates certs/cert.pem and certs/key.pem (valid 365 days)
-```
-
-**Start the server with TLS:**
-
-```bash
-NEXGILE_SERVER_TOKEN=<token> \
-NEXGILE_RPC_HOST=0.0.0.0 \
-NEXGILE_RPC_TLS_CERT=certs/cert.pem \
-NEXGILE_RPC_TLS_KEY=certs/key.pem \
-bun run packages/server/src/index.ts
-```
-
-The server will print `NEXGILE_SERVER_URL=wss://<your-public-ip>:9100`.
-
-**For production**, use certificates from a trusted CA (e.g., Let's Encrypt) or place the server behind a reverse proxy (nginx, Caddy) that terminates TLS.
-
-### Docker
-
-```bash
-docker run -d \
-  -p 9100:9100 \
-  -e NEXGILE_SERVER_TOKEN=<token> \
-  -e NEXGILE_RPC_HOST=0.0.0.0 \
-  -v craft-data:/root/.nexgile \
-  craft-agents-server
-```
-
-To enable TLS in Docker, mount your certificates and set the env vars:
-
-```bash
-docker run -d \
-  -p 9100:9100 \
-  -e NEXGILE_SERVER_TOKEN=<token> \
-  -e NEXGILE_RPC_HOST=0.0.0.0 \
-  -e NEXGILE_RPC_TLS_CERT=/certs/cert.pem \
-  -e NEXGILE_RPC_TLS_KEY=/certs/key.pem \
-  -v ./certs:/certs:ro \
-  -v craft-data:/root/.nexgile \
-  craft-agents-server
-```
-
-## CLI Client
-
-A terminal client that connects to a running Craft Agent server over WebSocket (`ws://` or `wss://`). Use it for scripting, CI/CD pipelines, server validation, or when you prefer the command line.
-
-### Installation
-
-```bash
-# From the monorepo (requires Bun)
-bun run apps/cli/src/index.ts --help
-
-# Or add to your PATH
-alias craft-cli="bun run $(pwd)/apps/cli/src/index.ts"
-```
-
-### Connection
-
-The CLI reads connection details from flags or environment variables:
-
-```bash
-# Via environment (set once)
-export NEXGILE_SERVER_URL=ws://127.0.0.1:9100
-export NEXGILE_SERVER_TOKEN=<your-token>
-
-# Or via flags
-craft-cli --url ws://127.0.0.1:9100 --token <token> ping
-```
-
-For TLS connections (`wss://`), use `--tls-ca <path>` for self-signed certificates.
-
-### Commands
-
-| Command | Description |
-|---------|-------------|
-| `ping` | Verify connectivity (clientId + latency) |
-| `health` | Check credential store health |
-| `versions` | Show server runtime versions |
-| `workspaces` | List workspaces |
-| `sessions` | List sessions in workspace |
-| `connections` | List LLM connections |
-| `sources` | List configured sources |
-| `session create` | Create a session (`--name`, `--mode`) |
-| `session messages <id>` | Print session message history |
-| `session delete <id>` | Delete a session |
-| `send <id> <message>` | Send message and stream AI response |
-| `cancel <id>` | Cancel in-progress processing |
-| `invoke <channel> [args]` | Raw RPC call with JSON args |
-| `listen <channel>` | Subscribe to push events (Ctrl+C to stop) |
-| `run <prompt>` | Self-contained: spawn server, run prompt, stream response, exit |
-| `--validate-server` | 21-step integration test (auto-spawns server if no `--url`) |
-
-#### Run Command Flags
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--workspace-dir <path>` | — | Register a workspace directory before running |
-| `--source <slug>` | — | Enable a source (repeatable) |
-| `--output-format <fmt>` | `text` | Output format: `text` or `stream-json` |
-| `--mode <mode>` | `allow-all` | Permission mode for the session |
-| `--no-cleanup` | `false` | Skip session deletion on exit |
-| `--server-entry <path>` | — | Custom server entry point |
-| `--provider <name>` | `anthropic` | LLM provider (`anthropic`, `openai`, `google`, `openrouter`, `groq`, `mistral`, `xai`, etc.) |
-| `--model <id>` | (provider default) | Model ID (e.g., `claude-sonnet-4-5-20250929`, `gpt-4o`, `gemini-2.0-flash`) |
-| `--api-key <key>` | — | API key (or `$LLM_API_KEY`, or provider-specific env var) |
-| `--base-url <url>` | — | Custom API endpoint for proxies or self-hosted models |
-
-The `run` command is fully self-contained — it spawns a headless server, creates a session, sends the prompt, streams the response, and exits. No separate server setup needed. An API key is resolved from `--api-key`, `$LLM_API_KEY`, or a provider-specific env var (e.g., `$ANTHROPIC_API_KEY`, `$OPENAI_API_KEY`).
-
-### Examples
-
-```bash
-# Quick connectivity check
-craft-cli ping
-
-# List sessions (human-readable)
-craft-cli sessions
-
-# Send a message and stream the AI response
-craft-cli send abc-123 "What files are in the current directory?"
-
-# Pipe input
-echo "Summarize this" | craft-cli send abc-123
-
-# JSON output for scripting
-craft-cli --json workspaces | jq '.[].name'
-
-# Self-contained run (spawns its own server)
-craft-cli run "Summarize the README"
-craft-cli run --workspace-dir ./my-project --source github "List open PRs"
-
-# Multi-provider support
-craft-cli run --provider openai --model gpt-4o "Summarize this repo"
-GOOGLE_API_KEY=... craft-cli run --provider google --model gemini-2.0-flash "Hello"
-craft-cli run --provider anthropic --base-url https://openrouter.ai/api/v1 --api-key $OR_KEY "Hello"
-
-# Validate the server (auto-spawns if no --url)
-craft-cli --validate-server
-craft-cli --validate-server --url ws://127.0.0.1:9100 --token <token>
-```
-
-## Architecture
-
-```
-craft-agents-oss/
-├── apps/
-│   ├── cli/                   # Terminal client (CLI)
-│   ├── electron/              # Desktop GUI (primary)
-│   │   └── src/
-│   │       ├── main/          # Electron main process
-│   │       ├── preload/       # Context bridge
-│   │       ├── renderer/      # React UI (Vite + shadcn)
-│   │       └── transport/     # WebSocket RPC client
-│   ├── viewer/                # Web viewer for shared session transcripts
-│   └── webui/                 # Browser UI served by the headless server
-└── packages/
-    ├── core/                  # Shared types
-    ├── messaging-gateway/     # Telegram, WhatsApp and Lark messaging gateway
-    ├── messaging-whatsapp-worker/ # WhatsApp worker subprocess
-    ├── pi-agent-server/       # Pi agent subprocess (JSONL over stdio)
-    ├── server/                # Standalone headless server
-    ├── server-core/           # RPC transport, handlers, session management
-    ├── session-tools-core/    # Session-scoped tool implementations
-    ├── ui/                    # Shared React components
-    └── shared/                # Business logic
-        └── src/
-            ├── agent/         # Claude and Pi agent backends, permissions
-            ├── auth/          # OAuth, tokens
-            ├── config/        # Storage, preferences, themes
-            ├── credentials/   # AES-256-GCM encrypted storage
-            ├── sessions/      # Session persistence
-            ├── sources/       # MCP, API, local sources
-            └── statuses/      # Dynamic status system
-```
+Your workspaces, chats and credentials stay on your computer. Messages go only to the AI provider you configure. Crash reports are **opt-in**: the app asks once, and you can change it in **Settings > App > Privacy**. Nothing is sent to Nexgile until you agree. Read the full [privacy policy](PRIVACY.md).
 
 ## Development
 
@@ -391,21 +84,32 @@ bun run electron:start
 # Type checking
 bun run typecheck:all
 
-# Debug logging (writes to ~/Library/Logs/@nexgile/electron/)
-# Logs are automatically enabled in development
+# Tests
+bun test
+
+# Electron end-to-end tests (build the app first; on Linux run under xvfb-run)
+bun run test:e2e
 ```
 
-### Environment Variables
+Debug logs are written in development, and with `--debug` in packaged builds (see Troubleshooting).
 
-OAuth integrations (Slack, Microsoft) require credentials baked into the build. Create a `.env` file:
+### Build-time environment variables
+
+Some values are baked into the build. Put them in a `.env` file at the repository root:
 
 ```bash
+# Crash reporting: the DSN of Nexgile's own Sentry project. Leave unset for builds that must never report.
+NEXGILE_SENTRY_DSN=https://<key>@<org>.ingest.sentry.io/<project>
+
+# OAuth apps for Slack and Microsoft sources
 MICROSOFT_OAUTH_CLIENT_ID=your-client-id
 SLACK_OAUTH_CLIENT_ID=your-slack-client-id
 SLACK_OAUTH_CLIENT_SECRET=your-slack-client-secret
 ```
 
-**Note:** Google OAuth credentials are NOT baked into the build. Users provide their own credentials via source configuration. See the [Google OAuth Setup](#google-oauth-setup-gmail-calendar-drive) section below.
+Even with a DSN, no crash report is sent unless the user opts in.
+
+**Note:** Google OAuth credentials are not baked into the build. Users provide their own through the source configuration, see below.
 
 ### Google OAuth Setup (Gmail, Calendar, Drive, YouTube, Search Console)
 
@@ -429,7 +133,7 @@ Go to **APIs & Services → Library** and enable the APIs you need:
 1. Go to **APIs & Services → OAuth consent screen**
 2. Select **External** user type (unless you have Google Workspace)
 3. Fill in required fields:
-   - App name: e.g., "My Craft Agent"
+   - App name: e.g., "My Nexgile Code"
    - User support email: your email
    - Developer contact: your email
 4. Add scopes (optional - can leave default)
@@ -440,13 +144,12 @@ Go to **APIs & Services → Library** and enable the APIs you need:
 
 1. Go to **APIs & Services → Credentials**
 2. Click **Create Credentials → OAuth Client ID**
-3. Application type: **Web application** (not "Desktop app" — Craft Agent routes every OAuth flow through a hosted callback, which a Desktop-app client rejects with `redirect_uri_mismatch`)
-4. Name: e.g., "Craft Agent"
-5. Under **Authorized redirect URIs**, add: `https://thecraftagents.com/auth/callback`
-6. Click **Create**
-7. Note the **Client ID** and **Client Secret**
+3. Application type: **Desktop app** (Nexgile Code signs in through a callback server on your own computer, `http://localhost:<port>/callback`, which Google allows for Desktop-app clients on any port; no redirect URI needs registering)
+4. Name: e.g., "Nexgile Code"
+5. Click **Create**
+6. Note the **Client ID** and **Client Secret**
 
-#### 5. Configure in Craft Agent
+#### 5. Configure in Nexgile Code
 
 When setting up a Google source (Gmail, Calendar, Drive, YouTube, Search Console, etc.), add these fields to your source's `config.json`:
 
@@ -470,7 +173,7 @@ Or simply tell the agent you want to connect Gmail/Calendar/Drive - it will guid
 
 ## Supported LLM Providers
 
-Craft Agents supports multiple ways to connect to LLM providers:
+Nexgile Code supports multiple ways to connect to LLM providers:
 
 ### Direct Connections
 
@@ -492,9 +195,28 @@ Additional providers are supported through the **Claude / Anthropic API Key** co
 | **Ollama** | `http://localhost:11434` | Run open-source models locally. No API key required. |
 | **Custom** | Any URL | Any OpenAI-compatible or Anthropic-compatible endpoint. |
 
+### More providers
+
+Pick these in the provider list of **I use other provider** (onboarding) or **Settings → AI → Add connection**. Each has its own fields and a **Get … API Key** link.
+
+| Provider | Setup | Models |
+|----------|-------|--------|
+| **LM Studio** | Base URL of the local server (default `http://localhost:1234`); no key. Start LM Studio's local server first. | **Refresh Models** lists the loaded models |
+| **LiteLLM** | Base URL of the proxy (default `http://localhost:4000`); key optional | **Refresh Models** |
+| **Requesty** | API key; optional custom base URL (default `https://router.requesty.ai/v1`) | **Refresh Models** |
+| **Unbound** | API key | **Refresh Models** |
+| **Poe** | API key; base URL (default `https://api.poe.com/v1`) | **Refresh Models** |
+| **SambaNova** | API key | Built-in list with prices and context windows |
+| **Fireworks AI**, **Baseten** | API key | The Pi SDK catalog |
+| **Qwen Code** | The OAuth credentials file the official Qwen client writes (default `~/.qwen/oauth_creds.json`); the token is refreshed when it expires. The free tier has been discontinued. | Built-in list |
+| **GCP Vertex AI** | Project ID and region, plus a credentials JSON, a key file path, or application default credentials (`gcloud auth application-default login`) | Claude (Claude Agent SDK, built-in list with prices) or Gemini (Pi SDK) |
+| **Microsoft Foundry** | Resource name or endpoint (`https://<resource>.services.ai.azure.com/anthropic`), then the resource key or **Microsoft Entra ID** (your Azure sign-in: `az login`, environment or managed identity) | Claude deployments by name (Claude Agent SDK); a deployment named after a Claude model gets its prices and context window. Azure OpenAI stays a separate provider. |
+
+Requesty and Unbound receive the app's name (`HTTP-Referer`, `X-Title`) with each request, as they ask.
+
 ### Architecture
 
-Craft Agents uses two agent backends:
+Nexgile Code uses two agent backends:
 
 - **Claude** — powered by the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which natively supports custom base URLs and provider routing. Anthropic API key, Claude Max/Pro OAuth, and all third-party endpoints use this backend.
 - **Pi** — powered by the Pi SDK, which handles Google AI Studio, ChatGPT Plus (Codex OAuth), GitHub Copilot OAuth, and OpenAI API key connections. Pi connections route through their own provider infrastructure.
@@ -509,7 +231,7 @@ Configuration is stored at `~/.nexgile/` (override with `NEXGILE_CONFIG_DIR`).
 ```
 ~/.nexgile/
 ├── config.json              # Main config (workspaces, LLM connections)
-├── credentials.enc          # Encrypted credentials (AES-256-GCM)
+├── credentials.enc          # Encrypted credentials (OS keychain via safeStorage; machine-key AES-256-GCM fallback)
 ├── preferences.json         # User preferences
 ├── theme.json               # App-level theme
 └── workspaces/
@@ -585,27 +307,49 @@ nexgilecode://sources/source/github            # Source info
 nexgilecode://action/new-chat                  # Create new session
 ```
 
-## Tech Stack
+## Repository layout
+
+```
+Nexgile_OpenCode/
+├── apps/
+│   └── electron/              # The desktop app
+│       └── src/
+│           ├── main/          # Electron main process
+│           ├── preload/       # Context bridge
+│           ├── renderer/      # React UI (Vite + shadcn)
+│           └── transport/     # RPC client
+└── packages/
+    ├── core/                  # Shared types
+    ├── pi-agent-server/       # Pi agent subprocess (JSONL over stdio)
+    ├── server-core/           # RPC handlers and session management
+    ├── session-mcp-server/    # Session tools exposed over MCP
+    ├── session-tools-core/    # Session-scoped tool implementations
+    ├── ui/                    # Shared React components
+    └── shared/                # Business logic: agents, config, credentials, sources, sessions
+```
+
+`apps/cli` and `packages/server` are internal test tools (private, never shipped).
+
+## Tech stack
 
 | Layer | Technology |
 |-------|------------|
 | Runtime | [Bun](https://bun.sh/) |
-| AI | [@anthropic-ai/claude-agent-sdk](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) |
-| AI (Pi) | Pi SDK agent server |
+| AI | [@anthropic-ai/claude-agent-sdk](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) and the Pi SDK |
 | Desktop | [Electron](https://www.electronjs.org/) + React |
 | UI | [shadcn/ui](https://ui.shadcn.com/) + Tailwind CSS v4 |
 | Build | esbuild (main) + Vite (renderer) |
-| Credentials | AES-256-GCM encrypted file storage |
+| Crash reporting | [Sentry](https://sentry.io), opt-in |
 
 ## Troubleshooting
 
-### Debug Mode
+### Debug mode
 
-To launch the packaged app with verbose logging enabled, use `-- --debug` (note the double dash separator):
+To launch the packaged app with verbose logging, pass `-- --debug` (note the double dash):
 
 **macOS:**
 ```bash
-/Applications/Craft\ Agents.app/Contents/MacOS/Craft\ Agents -- --debug
+"/Applications/Nexgile Code.app/Contents/MacOS/Nexgile Code" -- --debug
 ```
 
 **Windows (PowerShell):**
@@ -615,7 +359,7 @@ To launch the packaged app with verbose logging enabled, use `-- --debug` (note 
 
 **Linux:**
 ```bash
-./craft-agents -- --debug
+./nexgile-code -- --debug
 ```
 
 Logs are written to:
@@ -625,21 +369,32 @@ Logs are written to:
 
 ## License
 
-This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
-
-### Third-Party Licenses
+Nexgile Code is licensed under the Apache License 2.0, see [LICENSE](LICENSE). It includes software from Craft Agents, Copyright 2026 Craft Docs Ltd., also under the Apache License 2.0; see [NOTICE](NOTICE).
 
 This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is subject to [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms).
 
-### Trademark
-
-"Craft" and "Craft Agents" are trademarks of Craft Docs Ltd. See [TRADEMARK.md](TRADEMARK.md) for usage guidelines.
+"Craft" and "Craft Agents" are trademarks of Craft Docs Ltd. and are used here only to describe where Nexgile Code comes from. See [TRADEMARK.md](TRADEMARK.md).
 
 ## Contributing
 
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
+
+### Sandbox for agent commands
+
+Settings > App > Sandbox. Off by default; once on, commands cannot change anything outside the session's working directory, even when you approve them.
+
+- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile`, the OS keyring, …) are hidden.
+- Network for those commands: **Blocked** (no network), **Limited** (only hosts on the allow-list, enforced by a per-session proxy) or **Open**. This is separate from the app's proxy under Network; allowed traffic still goes through that proxy.
+- Optionally, local (stdio) MCP servers start inside the same sandbox.
+- If no sandbox is available, commands run on the computer and Settings says so, unless "Never run commands outside the sandbox" is on.
+
+| Platform | Sandbox | Notes |
+|---|---|---|
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap socat` (or your distribution's packages). The Claude backend's Bash also needs socat; without it, Claude sessions get no Bash tool while the sandbox is on |
+| macOS | `sandbox-exec` (Seatbelt) | Built in |
+| Windows | WSL2 + bubblewrap in the Linux VM | `wsl --install`, then `sudo apt install bubblewrap` inside it. Pi commands run in Linux; Limited network falls back to Blocked. Claude sessions get no Bash tool while the sandbox is on |
 
 ### Local MCP Server Isolation
 
@@ -650,5 +405,45 @@ When spawning local MCP servers (stdio transport), sensitive environment variabl
 - `GITHUB_TOKEN`, `GH_TOKEN`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `STRIPE_SECRET_KEY`, `NPM_TOKEN`
 
 To explicitly pass an env var to a specific MCP server, use the `env` field in the source config.
+
+### Approved Variables for `${VAR}` in MCP Config
+
+A source's `config.json` can refer to the app's environment variables as `${NAME}` in the MCP `command`, `args`, `env` values, `url` and `headers` values. Only variables on an approved list expand, so a source config cannot pull a secret out of your environment unless you approved it:
+
+```json
+"mcp": {
+  "transport": "stdio",
+  "command": "${HOME}/bin/github-mcp",
+  "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+}
+```
+
+- **Approved:** the reference is replaced with the variable's value. `${NAME:-fallback}` uses the fallback when the variable is not set.
+- **Not approved:** the reference is not expanded; the server receives the text `${GITHUB_TOKEN}` as written. The source's page shows a warning naming the variable and the field, with an **Approve** button. The warning also goes to the Output panel's MCP channel and the session log, to the agent in its source context, and into the `source_test` result.
+- **Approved but not set:** the reference stays as written and is reported the same way (unless it has a fallback).
+
+**Settings → Permissions → MCP config variables** shows and edits the list. It is stored in `config.json` as `mcpApprovedEnvVars` (absent means the default list). The default list holds locations and language settings and nothing that is usually a secret: `HOME`, `USER`, `USERNAME`, `LOGNAME`, `PATH`, `SHELL`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, the `XDG_*_HOME` and `XDG_RUNTIME_DIR` folders, and on Windows `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMFILES` and `SYSTEMROOT`. An entry ending in `*` approves a prefix (`MY_SERVER_*`); a lone `*` is refused. Names ignore case. Changes apply the next time a source connects.
+
+Earlier versions passed `${...}` text to MCP servers unchanged, so an existing config keeps working the same way until you approve the variable it names; the source page tells you which one. The isolation above is separate and unchanged: an approved `${GITHUB_TOKEN}` in a source's `env` passes the token to that one server, while servers still do not inherit it from the app.
+
+### Built-in Browser Site Allow-list and Block-list
+
+**Settings → Browser → Site access** limits which sites the built-in browser can open, for you and for the agent. The lists are stored in `config.json` as `browserSitePolicy: { "allowList": [...], "blockList": [...] }`.
+
+- **Block-list:** these sites never open, even if they are also on the allow-list.
+- **Allow-list:** when it has entries, only these sites open; when empty, every site that is not blocked opens.
+
+One entry per line (blank lines and lines starting with `#` are ignored):
+
+| Entry | Matches |
+|---|---|
+| `example.com` | example.com and all its subdomains |
+| `*.example.com` | subdomains of example.com only |
+| `example.com:8080` | example.com (and subdomains) on port 8080 |
+| `example.com/docs` | pages under `/docs` on example.com and its subdomains (`/docs`, `/docs/a`, not `/docsearch`) |
+| `https://example.com/docs` | that exact scheme and host, pages under `/docs` |
+| `*` | every site |
+
+The lists apply to web (http/https) addresses: pages and frames, whether reached by typing an address, a search, a link, a redirect, back/forward, a pop-up, a script or the agent's `browser_tool`. A refused page is cancelled before any request reaches the site; the browser shows why in its place, and the agent's `navigate` fails with an error that names the rule. The app's own pages (new tab, `about:`, `data:` and `file:` pages) are not affected. With an allow-list, remember that sites a page embeds in frames (sign-in, captcha, video providers) must be listed too.
 
 To report security vulnerabilities, please see [SECURITY.md](SECURITY.md).

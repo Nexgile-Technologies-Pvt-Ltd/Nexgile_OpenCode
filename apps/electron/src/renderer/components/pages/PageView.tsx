@@ -1,12 +1,12 @@
 import * as React from 'react'
-import { AlertTriangle, ArrowLeft, Check, ExternalLink, FolderKanban, FolderOpen, Globe2, KeyRound, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, FileCode, FileText, FolderKanban, FolderOpen, KeyRound, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
-import { isWebUI } from '@/lib/platform'
+import { getFileManagerName } from '@/lib/platform'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
 import { Info_Alert } from '@/components/info'
@@ -29,7 +29,6 @@ import { PageFreshness, PageKindBadge } from './page-visuals'
 import { DeletePageDialog } from './DeletePageDialog'
 import { PageGrantsDialog } from './PageGrantsDialog'
 import { PageSourceAuthBanner } from './PageSourceAuthBanner'
-import { SharePageDialog, usePageShareCapabilities } from './SharePageDialog'
 import { isClaudeAccountConnection } from '@config/llm-connections'
 import claudeIcon from '@/assets/provider-icons/claude.svg'
 
@@ -142,17 +141,49 @@ export function PageView({ pageSlug }: PageViewProps) {
   // Actions
   // ------------------------------------------------------------------
   const [confirmingDelete, setConfirmingDelete] = React.useState(false)
-  const [shareOpen, setShareOpen] = React.useState(false)
   const [grantsOpen, setGrantsOpen] = React.useState(false)
-  const { sharingEnabled } = usePageShareCapabilities()
   const { projects } = useProjects(activeWorkspaceId)
   // Claude artifacts need a claude.ai account; the server picks the connection by the same rule.
   // Desktop only: in the Web UI the server's Claude account would publish, not the viewer's.
   const canPublishClaudeArtifact = React.useMemo(
-    () => !isWebUI && llmConnections.some(isClaudeAccountConnection),
+    () => llmConnections.some(isClaudeAccountConnection),
     [llmConnections],
   )
   const [publishingArtifact, setPublishingArtifact] = React.useState(false)
+
+  // Export to a local file (issue #4): the page with its current data, as offline HTML or a PDF
+  const [exporting, setExporting] = React.useState(false)
+  const exportPage = React.useCallback(async (format: 'html' | 'pdf'): Promise<void> => {
+    if (!activeWorkspaceId || !page || exporting) return
+    setExporting(true)
+    try {
+      const { html, fileName } = await window.electronAPI.exportPageHtml(activeWorkspaceId, page.config.slug)
+      const saved = format === 'html'
+        ? await window.electronAPI.saveTextFile({
+            defaultFileName: fileName,
+            content: html,
+            title: t('pages.export.htmlTitle'),
+            filters: [{ name: 'HTML', extensions: ['html'] }],
+          })
+        : await window.electronAPI.savePdfFile({
+            defaultFileName: fileName.replace(/\.html$/, '.pdf'),
+            html,
+            title: t('pages.export.pdfTitle'),
+          })
+      if (!saved) return
+      toast.success(t('pages.export.done'), {
+        description: saved.filePath,
+        action: {
+          label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+          onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
+        },
+      })
+    } catch (error) {
+      toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setExporting(false)
+    }
+  }, [activeWorkspaceId, page, exporting, t])
 
   // Inline rename: null = display mode, string = the draft being edited.
   const [nameDraft, setNameDraft] = React.useState<string | null>(null)
@@ -333,21 +364,32 @@ export function PageView({ pageSlug }: PageViewProps) {
               </span>
             </Button>
           )}
-          {(sharingEnabled || config.share) && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setShareOpen(true)}
-              aria-label={t('pages.share.title')}
-              title={config.share ? t('pages.shared') : t('pages.share.title')}
-              className="px-1.5 text-secondary hover:text-foreground @max-mobile/shell:h-9 @max-mobile/shell:min-w-9"
-            >
-              <Globe2 className={config.share ? 'text-accent' : undefined} />
-              {config.share && (
-                <span className="hidden pr-0.5 @[28rem]/panel:inline">{t('pages.shared')}</span>
-              )}
-            </Button>
-          )}
+          {/* Export: an offline HTML file or a PDF, saved where the user picks (issue #4) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={exporting}
+                aria-label={t('pages.export.title')}
+                title={t('pages.export.title')}
+                className="px-1.5 text-secondary hover:text-foreground @max-mobile/shell:h-9 @max-mobile/shell:min-w-9"
+              >
+                {exporting ? <Spinner className="text-sm" /> : <FileText />}
+                <span className="hidden pr-0.5 @[28rem]/panel:inline">{t('pages.export.button')}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="end">
+              <StyledDropdownMenuItem onClick={() => void exportPage('html')}>
+                <FileCode />
+                {t('pages.export.html')}
+              </StyledDropdownMenuItem>
+              <StyledDropdownMenuItem onClick={() => void exportPage('pdf')}>
+                <FileText />
+                {t('pages.export.pdf')}
+              </StyledDropdownMenuItem>
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />
@@ -491,17 +533,6 @@ export function PageView({ pageSlug }: PageViewProps) {
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmingDelete(false)}
       />
-
-      {activeWorkspaceId && (
-        <SharePageDialog
-          workspaceId={activeWorkspaceId}
-          page={page}
-          hasSnapshot={snapshotState.data !== null}
-          sharingEnabled={sharingEnabled}
-          open={shareOpen}
-          onOpenChange={setShareOpen}
-        />
-      )}
 
       {activeWorkspaceId && (
         <PageGrantsDialog

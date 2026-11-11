@@ -5,9 +5,15 @@
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-settings/match.ts';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import { ElicitRequestSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { elicitationRequestOf, type ElicitationAnswer, type ElicitationRequest } from './elicitation.ts';
+import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import type {
   GetPromptResult,
   ListPromptsResult,
@@ -52,6 +58,7 @@ export type McpClientConfig = HttpMcpClientConfig | StdioMcpClientConfig;
 const BLOCKED_ENV_VARS = [
   // Craft Agent auth (set by the app itself)
   'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
   'CLAUDE_CODE_OAUTH_TOKEN',
 
   // AWS credentials
@@ -84,6 +91,11 @@ export interface PoolRequestOptions {
 export interface PoolCallToolOptions extends PoolRequestOptions {
   /** The agent's stated intent: steers large-result handling; API tools also receive it as `_intent`. */
   intent?: string;
+  /**
+   * Give the result back whole, without the large-result guard (a tool script, MCP-09, reads
+   * and filters it in code; only the script's own output reaches the model).
+   */
+  raw?: boolean;
 }
 
 function toRequestOptions(options?: PoolRequestOptions): RequestOptions {
@@ -116,16 +128,135 @@ export interface PoolClient {
   getPrompt?(name: string, args?: Record<string, string>, options?: PoolRequestOptions): Promise<GetPromptResult>;
 }
 
+/** Command line for a local (stdio) MCP server, after env filtering. */
+export interface StdioLaunchSpec {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+/**
+ * Rewrites how a stdio server is started, e.g. to run it in the session
+ * sandbox (issue #11). Returns the spec unchanged to run it on the host.
+ */
+export type StdioLaunchWrapper = (spec: StdioLaunchSpec) => Promise<StdioLaunchSpec>;
+
+/**
+ * Answers a server's request for input (`elicitation/create`, MCP-07). `server`
+ * in the request is the name the client was given. Resolves `cancel` when the
+ * signal aborts: the server withdrew the request.
+ */
+export type ElicitationHandler = (request: ElicitationRequest, signal: AbortSignal) => Promise<ElicitationAnswer>;
+
+/** The longest timeout a timer takes (about 24.8 days): the SDK's own timeout is set this high when the call keeps its own. */
+const UNBOUNDED_REQUEST_TIMEOUT_MS = 2_147_483_647;
+
+/**
+ * A tool call's timeout, kept by the client rather than the SDK so it can stop
+ * while the server waits on the user (MCP-07, the Coding Agent's
+ * `CallDeadline`): a server asking for input is not a slow server. It runs
+ * out with the SDK's own timeout error.
+ */
+export class CallDeadline {
+  private readonly controller = new AbortController();
+  private remaining: number;
+  private startedAt = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private holds = 0;
+
+  constructor(private readonly timeoutMs: number) {
+    this.remaining = timeoutMs;
+    this.start();
+  }
+
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  /** Stops the clock until the returned release is called (holds nest). */
+  hold(): () => void {
+    if (this.holds++ === 0 && this.timer) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.remaining = Math.max(0, this.remaining - (Date.now() - this.startedAt));
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.holds === 0 && !this.controller.signal.aborted) this.start();
+    };
+  }
+
+  dispose(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private start(): void {
+    this.startedAt = Date.now();
+    this.timer = setTimeout(() => {
+      this.controller.abort(new McpError(ErrorCode.RequestTimeout, 'Request timed out', { timeout: this.timeoutMs }));
+    }, this.remaining);
+    this.timer.unref?.();
+  }
+}
+
 export class CraftMcpClient implements PoolClient {
   private client: Client;
-  private transport: Transport;
+  private transport: Transport | null = null;
   private connected = false;
+  private readonly stdioSpec: StdioLaunchSpec | null = null;
+  private readonly logSource?: string;
+  private readonly wrapStdio?: StdioLaunchWrapper;
+  private readonly identity: McpServerIdentity;
+  private readonly managedCheckDone: boolean;
+  /** Tool calls waiting on the server: their timeouts stop while it asks the user for input. */
+  private readonly inFlight = new Set<CallDeadline>();
 
-  constructor(config: McpClientConfig) {
-    this.client = new Client({
-      name: 'craft-agent',
-      version: '1.0.0',
-    });
+  /**
+   * @param options.logSource Name shown in the Output panel's MCP channel (the
+   *   source slug). When set, a stdio server's stderr is captured line by line
+   *   into that channel instead of being inherited by the app's own stderr.
+   * @param options.wrapStdio Changes how a stdio server is started (sandbox).
+   * @param options.serverName The source's display name, matched against the
+   *   organization's MCP allow-list (managed settings, issue #79) with the slug.
+   * @param options.managedCheckDone The caller already checked the allow-list
+   *   with the source's full identity (the MCP pool: its servers come from
+   *   SourceServerBuilder, which skips sources the organization does not allow).
+   * @param options.onElicitation Answers the server's requests for input
+   *   (MCP-07). With it the client declares the elicitation capability, form
+   *   and URL mode; without it the server is told it cannot ask.
+   */
+  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper; serverName?: string; managedCheckDone?: boolean; onElicitation?: ElicitationHandler } = {}) {
+    this.client = new Client(
+      { name: 'nexgile-code', version: '1.0.0' },
+      options.onElicitation ? { capabilities: { elicitation: { form: {}, url: {} } } } : undefined,
+    );
+    const onElicitation = options.onElicitation;
+    if (onElicitation) {
+      const server = options.serverName ?? options.logSource ?? 'MCP server';
+      this.client.setRequestHandler(ElicitRequestSchema, async (request, extra) => {
+        const parsed = elicitationRequestOf(server, request.params as Record<string, unknown>);
+        // The server is waiting on the user, not slow: no call times out meanwhile
+        const releases = [...this.inFlight].map(deadline => deadline.hold());
+        let answer: ElicitationAnswer;
+        try {
+          answer = await onElicitation(parsed, extra.signal);
+        } finally {
+          for (const release of releases) release();
+        }
+        return answer.content && answer.action !== 'decline'
+          ? { action: answer.action, content: answer.content as Record<string, string | number | boolean | string[]> }
+          : { action: answer.action };
+      });
+    }
+    this.logSource = options.logSource;
+    this.wrapStdio = options.wrapStdio;
+    this.managedCheckDone = !!options.managedCheckDone;
+    this.identity = config.transport === 'stdio'
+      ? { slug: options.logSource, name: options.serverName, command: config.command, args: config.args ?? [] }
+      : { slug: options.logSource, name: options.serverName, url: config.url };
 
     // Create transport based on config type
     if (config.transport === 'stdio') {
@@ -137,11 +268,9 @@ export class CraftMcpClient implements PoolClient {
           processEnv[key] = value;
         }
       }
-      this.transport = new StdioClientTransport({
-        command: config.command,
-        args: config.args,
-        env: { ...processEnv, ...config.env },
-      });
+      this.stdioSpec = { command: config.command, args: config.args ?? [], env: { ...processEnv, ...config.env } };
+      // Without a wrapper the transport is ready now; with one it is built on connect()
+      if (!this.wrapStdio) this.transport = this.createStdioTransport(this.stdioSpec);
     } else {
       // HTTP transport for remote MCP servers
       this.transport = new StreamableHTTPClientTransport(
@@ -155,10 +284,38 @@ export class CraftMcpClient implements PoolClient {
     }
   }
 
+  private createStdioTransport(spec: StdioLaunchSpec): Transport {
+    const logSource = this.logSource;
+    const stdio = new StdioClientTransport({
+      command: spec.command,
+      args: spec.args,
+      env: spec.env,
+      ...(logSource ? { stderr: 'pipe' as const } : {}),
+    });
+    if (logSource) {
+      const splitter = createLineSplitter((line) =>
+        appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
+      );
+      stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
+      stdio.stderr?.on('end', () => splitter.end());
+    }
+    return stdio;
+  }
+
   async connect(): Promise<void> {
     if (this.connected) return;
 
-    await this.client.connect(this.transport);
+    // Managed settings (issue #79): never start or reach an MCP server the organization does not allow.
+    if (!this.managedCheckDone) {
+      const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), this.identity);
+      if (notAllowed) throw new Error(notAllowed);
+    }
+
+    if (!this.transport && this.stdioSpec) {
+      const spec = this.wrapStdio ? await this.wrapStdio(this.stdioSpec) : this.stdioSpec;
+      this.transport = this.createStdioTransport(spec);
+    }
+    await this.client.connect(this.transport!);
 
     // Verify connection works by listing tools
     try {
@@ -197,8 +354,18 @@ export class CraftMcpClient implements PoolClient {
       await this.connect();
     }
 
-    const result = await this.client.callTool({ name, arguments: args }, undefined, toRequestOptions(options));
-    return result;
+    // The timeout is kept here, not by the SDK, so it can stop while the server asks the user for input
+    const deadline = new CallDeadline(options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MSEC);
+    this.inFlight.add(deadline);
+    try {
+      return await this.client.callTool({ name, arguments: args }, undefined, {
+        timeout: UNBOUNDED_REQUEST_TIMEOUT_MS,
+        signal: options?.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal,
+      });
+    } finally {
+      deadline.dispose();
+      this.inFlight.delete(deadline);
+    }
   }
 
   getServerCapabilities(): ServerCapabilities | undefined {

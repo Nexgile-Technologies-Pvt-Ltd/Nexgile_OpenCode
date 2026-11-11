@@ -20,12 +20,15 @@ import { type FileAttachment, type SendMessageOptions, generateMessageId } from 
 import type { Message, StoredAttachment } from '@nexgile/core/types'
 import { perf } from '@nexgile/shared/utils'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
+import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
 import { listLabels } from '@nexgile/shared/labels/storage'
+import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
+import { currentSessionBrowserContext, getSessionModeSwitchNotice } from '@nexgile/shared/modes/session-prompt'
 import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
-import { buildServersFromSources, refreshExpiredCredentials } from './source-servers'
+import { buildServersFromSources, refreshExpiredCredentials, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
 import {
   claimAutoRetryPending,
@@ -34,8 +37,32 @@ import {
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
 } from './turn-helpers'
+import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
+import { handleWorkflowRunMessage } from './workflow-command'
+import { costLimitRefusal, translated } from './project-usage'
+import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
+import { parseMcpPromptCommand } from '@nexgile/shared/slash-commands/mcp-prompts'
+import { planCommandFileMessage, type CommandShellPlan } from '@nexgile/shared/slash-commands/commands'
+import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage, runMcpPrompt } from './slash-command-files'
+import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
+import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
+import { resolve } from 'path'
+import { expandPromptCommand } from './prompt-commands'
+
+/** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
+function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
+  try {
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+    return parseCustomAgentCommand(message, listCustomAgentCommandIds({ projectRoot }))
+  } catch {
+    return null
+  }
+}
 
 export async function sendMessage(
   this: SessionManager,
@@ -54,6 +81,29 @@ export async function sendMessage(
     throw new Error(`Session ${sessionId} not found`)
   }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+  // File hooks (E7-3): watch the project this session works in
+  this.fileHookWatchers?.watchProjectRoot(managed.workspace.id, managed.workspace.rootPath, managed.workingDirectory)
+  // Project MCP files (MCP-03) of the folder this session works in
+  this.watchSessionProjectMcp(managed)
+
+  // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
+  if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
+    await handleWorkflowRunMessage.call(this, managed, message.trim(), options, onAck)
+    return
+  }
+
+  // `/agent-id [message]` (E9-7, KR-49): switch to that custom agent; the rest is the message for it
+  if (!options?.hidden && !existingMessageId && !_isAuthRetry && /^\/[a-z0-9]/.test(message.trim())) {
+    const agentCommand = parseSessionAgentCommand(managed, message)
+    if (agentCommand) {
+      this.setSessionAgent(sessionId, agentCommand.agentId)
+      if (!agentCommand.rest && !attachments?.length) {
+        sessionLog.info(`sendMessage: /${agentCommand.agentId} selected the agent; nothing to send`)
+        return
+      }
+      message = agentCommand.rest || message
+    }
+  }
 
   // Source-activation auto-retry dedup (craft-agents-oss#804). When the server
   // has just scheduled or committed a "[<slug> activated]" retry, drop a matching
@@ -72,6 +122,15 @@ export async function sendMessage(
     return
   }
   if (!activationResend && !_isAuthRetry) managed.turnFromUser = !options?.hidden
+  // A message from the user hands back any browser session they took over (BRW-03): the agent's
+  // waiting browser call goes on, and is told so
+  if (!options?.hidden && !_isAuthRetry) {
+    try {
+      this.getBrowserPaneManagerForSession?.(sessionId)?.handBackBrowserForSession?.(sessionId)
+    } catch (error) {
+      sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   // Clear any pending plan execution state when a new user message is sent.
   // The explicit /compact turn immediately after "Accept & Compact" is the
@@ -138,7 +197,10 @@ export async function sendMessage(
     if (steered && agent?.takePendingSteers) {
       (managed.acceptedSteers ??= new Map()).set(userMessage.id, payload)
     }
-    if (steered) (managed.turnSteers ??= []).push(message)
+    if (steered) {
+      (managed.turnSteers ??= []).push(message)
+      onSteerIntoTurn(managed, message)
+    }
     sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, queueLengthBefore: managed.messageQueue.length })
 
     const delivery = resolveMidStreamDeliveryOutcome(attemptedSteer ? 'steer' : 'queue', steered)
@@ -278,6 +340,30 @@ export async function sendMessage(
     }
   }
 
+  // Project cost limit (PRJ-10): once the project's spend reaches it, no new turn starts. A
+  // turn already running finishes (its re-sends after a source activation or an auth retry
+  // are part of it), and the message stays in the transcript with the reason after it.
+  if (managed.projectId && !_isAuthRetry && !activationResend) {
+    const refusal = await costLimitRefusal(this.sessions.values(), managed.workspace, managed.projectId)
+    if (refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, its project reached its cost limit`)
+      const errorMessage: Message = {
+        id: generateMessageId(),
+        role: 'error',
+        content: refusal,
+        timestamp: this.monotonic(),
+        errorTitle: translated('projectUsage.refusedTitle', 'Project cost limit reached'),
+        errorCanRetry: false,
+      }
+      managed.messages.push(errorMessage)
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      this.sendEvent({ type: 'error', sessionId, error: refusal }, managed.workspace.id)
+      this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
+      return
+    }
+  }
+
   managed.lastMessageAt = Date.now()
   this.setProcessing(managed, true)
   managed.streamingText = ''
@@ -286,6 +372,8 @@ export async function sendMessage(
   managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
   // A new turn: an auto-retry of this one already carries the earlier turn's steers.
   managed.turnSteers = []
+  // Checkpoint for this prompt (KR-107/108): edit tools snapshot files into it before they run.
+  await this.beginTurnCheckpoint(managed, userMessage, !!options?.hidden)
 
   // Reset auth retry flag for this new message (allows one retry per message)
   // IMPORTANT: Skip reset if this is an auth retry call - the flag is already true
@@ -312,15 +400,85 @@ export async function sendMessage(
   // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
   const turnStopEpoch = managed.stopEpoch ?? 0
 
-  // Pre-enable sources required by invoked skills (Issue #249)
+  // Custom slash commands (MSH-10): a command file's `/name` runs its expanded body (after
+  // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its
+  // sources are up (below). Built-in commands keep their names; command files win over skills.
+  let commandFileMessage: string | undefined
+  // SKL-07: the command's `!` commands, run once the agent is set up (their output takes their place)
+  let commandShellPlan: CommandShellPlan | undefined
+  let mcpPromptRequest: ReturnType<typeof parseMcpPromptCommand> = null
+  if (!options?.hidden && !isCompactCommand && message.trim().startsWith('/')) {
+    mcpPromptRequest = parseMcpPromptCommand(message)
+    const parsed = mcpPromptRequest ? null : parseSlashCommandText(message)
+    const commandFile = parsed ? resolveCommandFileMessage(managed, parsed.name) : null
+    if (commandFile && parsed) {
+      if (commandFile.mode) {
+        try {
+          // The mode's profile (MSH-04) is in place before the agent is set up for this message
+          await this.setSessionMode(sessionId, commandFile.mode)
+        } catch (e) {
+          sessionLog.warn(`/${commandFile.name}: cannot switch to mode "${commandFile.mode}":`, e)
+        }
+      }
+      const planned = planCommandFileMessage(commandFile, parsed.args, { projectRoot: commandProjectRoot(managed.workspace.rootPath, managed.workingDirectory) })
+      commandFileMessage = planned.message
+      commandShellPlan = planned.plan
+      sessionLog.info(`sendMessage: /${commandFile.name} (command file ${commandFile.displayPath})`)
+    }
+  }
+  const customSlash = !!commandFileMessage || !!mcpPromptRequest
+
+  // Installed plugins (#62): `/plugin:command` runs the command's prompt, `/skill` mentions the
+  // skill, and plugins whose keyword the message mentions activate for this turn.
+  let pluginPlan: PluginTurnPlan | null = null
+  if (!options?.hidden && !isCompactCommand) {
+    try {
+      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash })
+      if (pluginPlan.activated.length > 0) {
+        sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
+      }
+    } catch (e) {
+      sessionLog.warn(`Failed to plan plugins for session ${sessionId}:`, e)
+    }
+  }
+  // `/steering-name` adds that steering file to the turn; `/context-gatherer` and
+  // `/general-task-execution` hand the request to a sub-agent (E8-6). Plugin commands and skills
+  // win, but none can take a reserved name (`/review`, `/btw`…).
+  let builtinSlash: BuiltinSlashResolution | null = null
+  let builtinAgentMessage: string | undefined
+  if (!options?.hidden && !isCompactCommand && !customSlash && !pluginPlan?.invocation && message.trim().startsWith('/')) {
+    try {
+      const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+      builtinSlash = resolveBuiltinSlashCommand(message, loadEffectiveSteeringFiles({ projectRoot }).map(file => file.name))
+      if (builtinSlash) sessionLog.info(`sendMessage: /${builtinSlash.kind === 'steering' ? builtinSlash.name : builtinSlash.kind === 'prompt' ? builtinSlash.command : builtinSlash.command.id} (${builtinSlash.kind})`)
+      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08): the reference app's prompt,
+      // plus where skills go and the change set `/review` reads
+      if (builtinSlash?.kind === 'prompt') {
+        builtinAgentMessage = await expandPromptCommand(builtinSlash.command, builtinSlash.args, {
+          sessionId: managed.id,
+          projectRoot,
+          hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath),
+        })
+      } else {
+        builtinAgentMessage = builtinSlash?.agentMessage
+      }
+    } catch (e) {
+      sessionLog.warn(`Failed to resolve a / command for session ${sessionId}:`, e)
+    }
+  }
+  // Project tools (PRJ-08): skills switched off for the session's project are not run
+  const isSkillOn = skillCheckForSession(managed)
+  const turnSkillSlugs = [...(options?.skillSlugs ?? []), ...(pluginPlan?.skillSlugs ?? [])].filter(isSkillOn)
+
+  // Pre-enable sources required by invoked skills (Issue #249) and by active plugins (#62).
   // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
   // Uses targeted loadSkillBySlug() instead of loadAllSkills() to avoid O(N) filesystem scans.
-  if (options?.skillSlugs?.length) {
+  if (turnSkillSlugs.length || pluginPlan?.sourceSlugs.length) {
     try {
       const workspaceRoot = managed.workspace.rootPath
 
-      const requiredSources = new Set<string>()
-      for (const slug of options.skillSlugs) {
+      const requiredSources = new Set<string>(pluginPlan?.sourceSlugs ?? [])
+      for (const slug of turnSkillSlugs) {
         const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
         if (skill?.metadata.requiredSources) {
           for (const src of skill.metadata.requiredSources) {
@@ -333,7 +491,8 @@ export async function sendMessage(
         const currentSlugs = new Set(managed.enabledSourceSlugs || [])
         const toEnable: string[] = []
         const skipped: string[] = []
-        const candidateSlugs = Array.from(requiredSources)
+        // Not sources switched off for the session's project (PRJ-08)
+        const candidateSlugs = sourceSlugsOnForSession(managed, Array.from(requiredSources))
         const loadedSources = getSourcesBySlugs(workspaceRoot, candidateSlugs)
         const usableSources = new Set(
           loadedSources
@@ -372,11 +531,26 @@ export async function sendMessage(
 
   // Decision-model checks for this turn run while the agent is set up below.
   const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments })
+  // Smart intent detection: a question is answered without changes (applied when the turn starts).
+  const turnIntent = detectTurnIntent(managed, message, options, { retry: activationResend || _isAuthRetry })
+  // "Auto" model choice: rate the turn and pick the model meanwhile too (null when the session has a fixed model).
+  const autoModelRoute = this.startAutoModelRoute(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments }, preTurnDecisions)
 
   // Start perf span for entire sendMessage flow
   const sendSpan = perf.span('session.sendMessage', { sessionId })
 
   const workspaceRootPath = managed.workspace.rootPath
+  // Project tools (PRJ-08): a source switched off for the session's project since it was
+  // turned on is turned off before the turn, and the agent is not told it exists.
+  if (managed.enabledSourceSlugs?.length) {
+    const onSlugs = sourceSlugsOnForSession(managed, managed.enabledSourceSlugs)
+    if (onSlugs.length !== managed.enabledSourceSlugs.length) {
+      sessionLog.info(`Turned off sources switched off for the project: ${managed.enabledSourceSlugs.filter(s => !onSlugs.includes(s)).join(', ')}`)
+      managed.enabledSourceSlugs = onSlugs
+      this.persistSession(managed)
+      this.sendEvent({ type: 'sources_changed', sessionId, enabledSourceSlugs: onSlugs }, managed.workspace.id)
+    }
+  }
   const enabledSlugs = managed.enabledSourceSlugs ?? []
   const hasSources = enabledSlugs.length > 0
 
@@ -385,7 +559,7 @@ export async function sendMessage(
   // and emits AUTH_REQUIRED, causing a brief "needs_auth" UI flicker before the
   // post-build refresh restores state (#710).
   const sources: LoadedSource[] = hasSources
-    ? getSourcesBySlugs(workspaceRootPath, enabledSlugs)
+    ? sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, enabledSlugs))
     : []
 
   if (hasSources && managed.tokenRefreshManager) {
@@ -402,10 +576,17 @@ export async function sendMessage(
   // ~L2956 now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   const agent = await this.getOrCreateAgent(managed)
+  // `/mcp__<source>__<prompt> args` (MSH-10): the pool is connected now
+  let mcpPromptMessage: string | undefined
+  if (mcpPromptRequest) {
+    const result = await runMcpPrompt(managed, mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, mcpPromptRequest.args)
+    mcpPromptMessage = result.ok ? result.message : mcpPromptFailureMessage(mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, result.error)
+    sessionLog.info(`sendMessage: MCP prompt ${mcpPromptRequest.sourceSlug}/${mcpPromptRequest.promptName}${result.ok ? '' : ` failed: ${result.error}`}`)
+  }
   sendSpan.mark('agent.ready')
 
   // Always set all sources for context (even if none are enabled), including built-ins
-  const allSources = loadAllSources(workspaceRootPath)
+  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
   agent.setAllSources(allSources)
   sendSpan.mark('sources.loaded')
 
@@ -459,10 +640,33 @@ export async function sendMessage(
     // as `turnContext`: the model sees it after the message, in <system-reminder> tags, but it
     // is not part of the stored message nor of the resend after a source activation.
     const turnContext: string[] = []
+    // The profile's error limit (PRV-04) counts failed tool calls of this request only
+    managed.consecutiveToolErrors = 0
     // A /compact turn takes no turn context, so the notice waits for the next real turn.
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
       managed.wasInterrupted = false
+    }
+    if (!isCompactCommand) {
+      // The agent changed mid-conversation: its instructions travel with this turn (the system
+      // prompt is pinned per session)
+      if (managed.pendingAgentSwitch) {
+        turnContext.push(getAgentSwitchNotice(managed.agentId, { workspaceRootPath, workingDirectory: managed.workingDirectory }))
+        managed.pendingAgentSwitch = false
+      }
+      // The mode changed mid-conversation (MSH-01): its role and instructions travel with this turn
+      if (managed.pendingModeSwitch) {
+        turnContext.push(getSessionModeSwitchNotice(managed.modeSlug, {
+          workspaceRootPath,
+          workingDirectory: managed.workingDirectory,
+          // The mode's "Check UI changes in the browser" section (BRW-15)
+          browser: currentSessionBrowserContext(managed.codingMode ? 'coding' : undefined, managed.agent?.modelSeesImages?.() ?? true),
+        }))
+        managed.pendingModeSwitch = false
+      }
+      // Spec agent: the first message is the spec request (creates the spec folder)
+      const specRequest = this.prepareSpecRequest(managed, message, options)
+      if (specRequest) turnContext.push(specRequest)
     }
 
     const messageBackendContext = resolveBackendContext({
@@ -470,6 +674,9 @@ export async function sendMessage(
       workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
       managedModel: managed.model,
     })
+    // Auto: the turn runs on the model picked for it (the agent's model is set just before chat).
+    const modelRoute = autoModelRoute ? await autoModelRoute : null
+    if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model
     const modelInputAttachments = filterAttachmentsForModelInput(
       attachments,
       messageBackendContext.connection,
@@ -501,6 +708,10 @@ export async function sendMessage(
       return
     }
     if (suggestionHint) turnContext.push(suggestionHint)
+    const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
+    if (intentReminder) turnContext.push(intentReminder)
+    if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
+    if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
@@ -510,9 +721,17 @@ export async function sendMessage(
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
     }
 
+    if (commandShellPlan && agent.expandCommandShell) {
+      try {
+        commandFileMessage = await agent.expandCommandShell(commandShellPlan)
+      } catch (e) {
+        sessionLog.warn('sendMessage: the command file\'s commands could not run:', e)
+      }
+    }
+
     sendSpan.mark('chat.starting')
     agentTelemetry().turnStarted(telemetryContext(managed), message, { attachments: attachments?.length ?? 0, hidden: options?.hidden })
-    const chatIterator = agent.chat(message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
+    const chatIterator = agent.chat(commandFileMessage ?? mcpPromptMessage ?? pluginPlan?.agentMessage ?? builtinAgentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
     sessionLog.info('Got chat iterator, starting iteration...')
 
     for await (const event of chatIterator) {

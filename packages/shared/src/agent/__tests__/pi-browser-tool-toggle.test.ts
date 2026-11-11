@@ -31,8 +31,13 @@ describe('pi-agent browser_tool toggle (contract)', () => {
     expect(piAgentSource).toContain('getSessionToolProxyDefs(')
   })
 
-  it('passes the built-in browser setting to the shared tool filter', () => {
-    expect(proxyDefsSource).toMatch(/import \{ getBrowserToolEnabled \} from ['"]\.\.\/\.\.\/\.\.\/config\/storage(\.ts)?['"]/)
-    expect(proxyDefsSource).toContain('includeBrowser: getBrowserToolEnabled()')
+  it('passes the Settings > Browser gate (and Coding mode\'s "Check UI changes") to the shared tool filter', () => {
+    expect(proxyDefsSource).toMatch(/import \{[^}]*\bisBrowserToolAvailable\b[^}]*\} from ['"]\.\.\/\.\.\/\.\.\/config\/storage(\.ts)?['"]/)
+    expect(proxyDefsSource).toContain('includeBrowser: isBrowserToolAvailable(profileOptions?.profile)')
+  })
+
+  it('offers the Office add-in tools only while the add-ins are turned on (#71)', () => {
+    expect(proxyDefsSource).toMatch(/import \{[^}]*\bgetOfficeAddinsEnabled\b[^}]*\} from ['"]\.\.\/\.\.\/\.\.\/config\/storage(\.ts)?['"]/)
+    expect(proxyDefsSource).toContain('includeOffice: getOfficeAddinsEnabled()')
   })
 })

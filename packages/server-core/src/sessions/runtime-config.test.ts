@@ -65,6 +65,17 @@ describe('buildBackendRuntimeSignature', () => {
     expect(withCap(32_768)).not.toBe(withCap(65_536))
   })
 
+  // LM Studio's draft model (PRV-01) goes with every request: an edit must reach live sessions.
+  it('changes when the LM Studio draft model changes', () => {
+    const withDraft = (draftModel?: string) => sig({
+      ...baseCompat,
+      customEndpoint: { api: 'openai-completions', draftModel },
+    })
+
+    expect(withDraft('qwen/qwen3-0.6b')).not.toBe(withDraft(undefined))
+    expect(withDraft('qwen/qwen3-0.6b')).not.toBe(withDraft('qwen/qwen3-1.7b'))
+  })
+
   it('ignores non-runtime metadata such as lastUsedAt', () => {
     expect(sig({ ...baseCompat, lastUsedAt: 1 })).toBe(sig({ ...baseCompat, lastUsedAt: 2 }))
   })

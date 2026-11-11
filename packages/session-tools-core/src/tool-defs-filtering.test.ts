@@ -9,6 +9,8 @@ import {
   getToolDefsAsJsonSchema,
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
+  OFFICE_TOOLS,
+  THREAD_ONLY_TOOLS,
 } from './tool-defs.ts';
 
 describe('session tool filtering helpers', () => {
@@ -113,8 +115,17 @@ describe('session tool filtering helpers', () => {
     it('default profile: every tool except the Coding-only PR tools', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
+      // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
+      // report_to_project and message_project only in a session that runs a project's thread (THR-04,
+      // THR-10); attempt_completion only in a sub-task started by new_task (MSH-07).
+      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeThreadReport: true, includeAttemptCompletion: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !THREAD_ONLY_TOOLS.has(name) && name !== 'attempt_completion'));
       expect([...CODING_ONLY_TOOLS]).toEqual(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
+      // THR-14: run_app starts a thread's app, so only a thread is offered it, and Explore never runs it.
+      expect(THREAD_ONLY_TOOLS.has('run_app')).toBe(true);
+      expect(names()).not.toContain('run_app');
+      expect(names({ includeThreadReport: true })).toContain('run_app');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'run_app')?.safeMode).toBe('block');
       for (const name of CODING_ONLY_TOOLS) {
         expect(names()).not.toContain(name);
         expect(CODING_PROFILE_TOOLS[name]).toBe('always'); // offered in every Coding session instead
@@ -125,14 +136,16 @@ describe('session tool filtering helpers', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
-        'SubmitPlan', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
-        'browser_tool', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
+        'SubmitPlan', 'switch_mode', 'new_task', 'new_parallel_tasks', 'run_slash_command', 'security_scan', 'run_journeys', 'plan_exit', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
+        'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));
     });
 
     it('keeps the browser behind its setting', () => {
       expect(names({ profile: 'coding', includeBrowser: false })).not.toContain('browser_tool');
+      expect(names({ profile: 'coding', includeBrowser: false })).not.toContain('browser_request_takeover');
+      expect(names({ profile: 'coding', includeBrowser: false })).not.toContain('browser_handle_dialog');
       expect(names({ profile: 'coding', includeBrowser: false })).toContain('create_page');
     });
 
@@ -171,5 +184,9 @@ describe('session tool filtering helpers', () => {
   it('hides browser_tool when includeBrowser is false', () => {
     expect(getSessionToolDefs().some(d => d.name === 'browser_tool')).toBe(true);
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_tool')).toBe(false);
+    expect(getSessionToolDefs().some(d => d.name === 'browser_request_takeover')).toBe(true);
+    expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_request_takeover')).toBe(false);
+    expect(getSessionToolDefs().some(d => d.name === 'browser_handle_dialog')).toBe(true);
+    expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_handle_dialog')).toBe(false);
   });
 });

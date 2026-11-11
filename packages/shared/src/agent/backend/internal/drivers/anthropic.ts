@@ -25,11 +25,15 @@ export const anthropicDriver: ProviderDriver = {
       throw new Error('Anthropic credentials required to fetch models');
     }
 
-    const baseUrl = connection.baseUrl || 'https://api.anthropic.com';
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = connection.providerOptions?.anthropic;
+    const baseUrl = (connection.baseUrl || anthropicOptions?.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
     const headers: Record<string, string> = {
       'anthropic-version': '2023-06-01',
     };
-    if (apiKey) {
+    if (apiKey && anthropicOptions?.useAuthToken) {
+      headers.authorization = `Bearer ${apiKey}`;
+    } else if (apiKey) {
       headers['x-api-key'] = apiKey;
     } else {
       headers.authorization = `Bearer ${oauthAccessToken}`;
@@ -126,6 +130,17 @@ export const anthropicDriver: ProviderDriver = {
       return { success: true };
     }
 
+    // Claude on Microsoft Foundry (COW-03) or Vertex AI (PRV-01): test with the env a session
+    // gets, so a Foundry key, an Entra ID sign-in or Google credentials are what is checked.
+    if (connection.foundry || connection.vertex) {
+      const { resolveAuthEnvVars } = await import('../../../../config/llm-connections.ts');
+      const { getValidClaudeOAuthToken } = await import('../../../../auth/state.ts');
+      const resolved = await resolveAuthEnvVars(connection, slug, credentialManager, getValidClaudeOAuthToken);
+      if (!resolved.success) return { success: false, error: resolved.warning ?? 'Could not retrieve credentials' };
+      const routed = await validateAnthropicConnection({ model: connection.defaultModel!, routeEnv: resolved.envVars });
+      return routed.success ? { success: true } : { success: false, error: routed.error };
+    }
+
     let apiKey: string | null = null;
     let oauthToken: string | null = null;
 
@@ -147,11 +162,14 @@ export const anthropicDriver: ProviderDriver = {
     }
 
     const testModel = connection.defaultModel!;
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = connection.providerOptions?.anthropic;
     const validationResult = await validateAnthropicConnection({
       model: testModel,
       apiKey: apiKey || undefined,
       oauthToken: oauthToken || undefined,
-      baseUrl: connection.baseUrl || undefined,
+      baseUrl: connection.baseUrl || anthropicOptions?.baseUrl || undefined,
+      useAuthToken: !!apiKey && anthropicOptions?.useAuthToken === true && connection.authType !== 'environment',
     });
 
     if (!validationResult.success) {

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import type { ProviderOptions } from '@config/provider-options'
 import { WelcomeStep } from "./WelcomeStep"
 import type { ApiSetupMethod } from "./APISetupStep"
 import { ProviderSelectStep, type ProviderChoice } from "./ProviderSelectStep"
@@ -7,7 +8,8 @@ import { LocalModelStep, type LocalModelSubmitData } from "./LocalModelStep"
 import { CompletionStep } from "./CompletionStep"
 import { GitBashWarning, type GitBashStatus } from "./GitBashWarning"
 import type { ApiKeySubmitData } from "../apisetup"
-import type { CustomEndpointApi } from '@config/llm-connections'
+import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 
 export type OnboardingStep =
   | 'welcome'
@@ -74,6 +76,15 @@ interface OnboardingWizardProps {
     activePreset?: string
     models?: string[]
     customApi?: CustomEndpointApi
+    vertex?: VertexConnectionConfig
+    hasVertexCredentials?: boolean
+    foundry?: FoundryConnectionConfig
+    credentialsPath?: string
+    lmStudioDraftModel?: string
+    providerOptions?: ProviderOptions
+    customEndpoint?: CustomEndpointConfig
+    authType?: string
+    connectionSlug?: string
   }
 
   className?: string

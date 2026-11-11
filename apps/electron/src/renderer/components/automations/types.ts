@@ -124,7 +124,7 @@ export type AutomationConditionUI = TimeConditionUI | StateConditionUI | Logical
 
 /** Human-friendly field names for state conditions */
 const FIELD_LABELS: Record<string, string> = {
-  permissionMode: 'permission mode',
+  permissionMode: 'permissions',
   sessionStatus: 'session status',
   isFlagged: 'flagged',
   labels: 'label',
@@ -227,6 +227,8 @@ export interface AutomationListItem {
   cron?: string
   /** IANA timezone for cron */
   timezone?: string
+  /** Once (PRJ-06): the one time this scheduled task runs (ISO 8601) */
+  runAt?: string
   /** Permission mode */
   permissionMode?: PermissionMode
   /** Labels for prompt sessions */
@@ -235,12 +237,8 @@ export interface AutomationListItem {
   conditions?: AutomationConditionUI[]
   /** The actions this automation performs */
   actions: AutomationAction[]
-  /**
-   * Optional Telegram forum-topic name. When set, sessions spawned by this
-   * matcher are bound to a topic of this name in the workspace's paired
-   * supergroup (created on first use).
-   */
-  telegramTopic?: string
+  /** Project the sessions this automation starts belong to (scheduled tasks made from a project) */
+  projectId?: string
   /** Timestamp of last execution (ms since epoch) */
   lastExecutedAt?: number
   /**
@@ -413,10 +411,12 @@ interface AutomationsConfigMatcher {
   matcher?: string
   cron?: string
   timezone?: string
+  runAt?: string
   permissionMode?: PermissionMode
   labels?: string[]
   conditions?: AutomationConditionUI[]
   enabled?: boolean
+  projectId?: string
   actions?: unknown[]
 }
 
@@ -447,6 +447,12 @@ function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher):
 
 /** Derive a summary line from the matcher/cron/event */
 function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatcher): string {
+  if (matcher.runAt && !Number.isNaN(Date.parse(matcher.runAt))) {
+    // Once: its own time, never the cron's next yearly match
+    const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    const formatted = new Date(matcher.runAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: tz })
+    return `Once: ${formatted}`
+  }
   if (matcher.cron) {
     const runs = computeNextRuns(matcher.cron, 1, matcher.timezone)
     if (runs.length > 0) {
@@ -550,10 +556,6 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
       // Nothing to show: list it only when the server says why it won't run.
       if (actions.length === 0 && !issues) continue
 
-      const rawTopic = (matcher as { telegramTopic?: unknown }).telegramTopic
-      const telegramTopic =
-        typeof rawTopic === 'string' && rawTopic.trim().length > 0 ? rawTopic.trim() : undefined
-
       items.push({
         id: matcher.id ?? `${eventName}-${index}`,
         event,
@@ -564,11 +566,12 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         matcher: matcher.matcher,
         cron: matcher.cron,
         timezone: matcher.timezone,
+        ...(typeof matcher.runAt === 'string' && matcher.runAt ? { runAt: matcher.runAt } : {}),
         permissionMode: matcher.permissionMode,
         labels: matcher.labels,
         conditions: matcher.conditions,
         actions,
-        telegramTopic,
+        ...(typeof matcher.projectId === 'string' && matcher.projectId.length > 0 ? { projectId: matcher.projectId } : {}),
         issues,
       })
       index++

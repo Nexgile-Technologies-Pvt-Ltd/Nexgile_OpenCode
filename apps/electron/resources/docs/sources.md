@@ -317,7 +317,7 @@ Model Context Protocol servers provide tools via HTTP/SSE.
 
 After creating, use `source_oauth_trigger` to authenticate.
 
-If the server only accepts loopback redirect URIs (client registration fails with an error like "only HTTP loopback callbacks"), add `"oauthRelay": false` to the `mcp` block. This skips the hosted OAuth relay and uses the local callback URL directly. Default (unset) uses the relay.
+Sign-in redirects straight to the app's local callback server (`http://localhost:<port>/callback`), so servers that only accept loopback redirect URIs work without extra settings. `"oauthRelay": false` in the `mcp` block only matters for a non-loopback callback (a self-hosted server), where it skips the Nexgile relay page and uses that callback URL directly.
 
 If the server grants narrower default scopes than you need (e.g. read-only), list them in the `mcp` block: `"scopes": ["app:read", "app:write"]`. They are sent as the `scope` parameter on authorization; re-authenticate after adding them. Default (unset) sends no `scope`.
 
@@ -395,6 +395,11 @@ With environment variables:
   }
 }
 ```
+
+**`${VAR}` references:** `command`, `args`, `env` values, `url` and `headers` values may refer to the app's environment variables as `${NAME}` (or `${NAME:-fallback}`). Only variables on the user's approved list expand (**Settings > Permissions > MCP config variables**; the default list is non-secret ones such as `HOME`, `USER`, `PATH`, `TMPDIR`, `APPDATA`). A reference to any other variable is passed to the server as written, and the source shows a warning naming the variable. So:
+
+- Use `"env": { "BRAVE_API_KEY": "${BRAVE_API_KEY}" }` instead of pasting a key into `config.json` only when the user keeps the key in their environment; then ask the user to approve `BRAVE_API_KEY`. You cannot approve variables yourself.
+- When `source_test` or `<source_issue status="unapproved_variable">` says a reference was not expanded, tell the user which variable to approve. Never replace the reference with the secret's value.
 
 **Resources and prompts:**
 
@@ -846,7 +851,7 @@ Requires user-provided OAuth credentials in the source config:
 - `googleOAuthClientId`: Your Google OAuth Client ID
 - `googleOAuthClientSecret`: Your Google OAuth Client Secret
 
-Create credentials at [Google Cloud Console](https://console.cloud.google.com/apis/credentials) as a **Web application** client (not "Desktop app"), and add `https://thecraftagents.com/auth/callback` as an authorized redirect URI. A client secret is required.
+Create credentials at [Google Cloud Console](https://console.cloud.google.com/apis/credentials) as a **Desktop app** client. Sign-in redirects to the app's local callback server (`http://localhost:<port>/callback`), which Google allows for Desktop-app clients on any port, so there is no redirect URI to register. Google issues a client secret for Desktop-app clients too; put both values in the source config.
 Uses OAuth via `source_google_oauth_trigger`.
 
 ### Linear

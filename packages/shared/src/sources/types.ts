@@ -271,8 +271,9 @@ export interface McpSourceConfig {
   clientId?: string;
 
   /**
-   * Route the OAuth redirect through Craft's hosted relay. Defaults to true.
-   * Set false for servers that only accept loopback redirect URIs.
+   * For a non-loopback OAuth callback (a self-hosted server), route the redirect
+   * through the Nexgile relay page. Defaults to true. Desktop sign-in always uses
+   * the loopback callback directly, so this has no effect there.
    */
   oauthRelay?: boolean;
 
@@ -456,6 +457,31 @@ export interface SourceBrand {
 /**
  * Main source configuration (stored in config.json)
  */
+/** Where a project-declared MCP source comes from (MCP-03). */
+export interface ProjectMcpSourceInfo {
+  /** The folder whose files declare it (a session's working directory). */
+  projectRoot: string;
+  /** The declaring file, relative to projectRoot, e.g. `.cursor/mcp.json`. */
+  file: string;
+  /** The tool that file belongs to: Nexgile Code, Claude Code, Cursor or Kiro. */
+  tool: string;
+  /** Another tool's file: the app shows it but never writes to it. */
+  readOnly: boolean;
+  /** The server's name in the file. */
+  name: string;
+  disabled?: boolean;
+  /** Tools the file marks `alwaysAllow`; applied as Always allow only after approval. */
+  alwaysAllow?: string[];
+}
+
+/** Per-server MCP settings (MCP-05). */
+export interface McpServerSettings {
+  /** Tool names left out of the prompt: never offered to the model, and a call is refused. */
+  disabledTools?: string[];
+  /** Network Timeout in seconds for a tool call (default 60). */
+  timeoutSeconds?: number;
+}
+
 export interface FolderSourceConfig {
   id: string;
   name: string;
@@ -484,6 +510,29 @@ export interface FolderSourceConfig {
 
   // Brand theming for this source's UI elements
   brand?: SourceBrand;
+
+  // Name of the installed plugin that created this source (removed with the plugin)
+  plugin?: string;
+
+  // Catalog entry this source was added from, as "{registryId}/{entryId}" (#63)
+  catalog?: string;
+
+  // Claude Code MCP server (~/.claude.json) this source is synced from (#65)
+  claudeCode?: string;
+
+  // mcp.json server this source is built from (#69): the user file (~/.nexgile/mcp.json) or the
+  // workspace file ({workspace}/mcp.json). Edit the file to change it; removing the entry removes the source.
+  mcpJson?: { scope: 'user' | 'workspace'; name: string; disabled?: boolean };
+
+  // MCP server a project declares in its own folder (MCP-03): `.nexgile/mcp.json`, or read-only
+  // `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor), `.kiro/settings/mcp.json` (Kiro).
+  // It never starts until the user approves that folder's files (see mcp-config/project-files.ts).
+  projectMcp?: ProjectMcpSourceInfo;
+
+  // MCP server settings of the MCP Servers page (MCP-05): tools left out of the prompt and the
+  // Network Timeout. For a server an mcp.json declares, the file holds them (`disabledTools`,
+  // `timeout`) and this mirrors it; otherwise they live here.
+  mcpSettings?: McpServerSettings;
 
   // Status tracking
   isAuthenticated?: boolean;

@@ -745,6 +745,29 @@ async function testMcpConnection(
   let hasError = false;
   let error: string | undefined;
 
+  // A server a project folder declares never starts before the user approves it (MCP-03).
+  if (source.projectMcp && !(ctx.isProjectMcpApproved?.(source.projectMcp.projectRoot) ?? false)) {
+    const message = `Not started: ${source.projectMcp.file} in ${source.projectMcp.projectRoot} is waiting for the user's approval. Ask the user to review the folder's MCP servers in Sources (Review → Approve).`;
+    lines.push(`✗ ${message}`);
+    return { lines, success: false, hasError: true, error: message };
+  }
+
+  // ${VAR} references expand for approved variables only (issue #17). Test what will really run,
+  // and say which references did not expand: they are the likely cause of a failure below.
+  let envMessage = '';
+  if (source.mcp && ctx.addMcpSecrets) {
+    source = { ...source, mcp: await ctx.addMcpSecrets(source, source.mcp) };
+  }
+  if (source.mcp && ctx.expandMcpEnv) {
+    const expansion = ctx.expandMcpEnv(sourceSlug, source.mcp);
+    envMessage = expansion.message;
+    source = { ...source, mcp: expansion.mcp };
+    if (envMessage) {
+      lines.push(`⚠ ${envMessage}`);
+      lines.push('  Ask the user to approve the variable, or change the config so it does not need it.');
+    }
+  }
+
   if (source.mcp?.transport === 'stdio') {
     // Stdio MCP - use validateStdioMcpConnection if available
     if (ctx.validateStdioMcpConnection && source.mcp.command) {
@@ -754,6 +777,8 @@ async function testMcpConnection(
           command: source.mcp.command,
           args: source.mcp.args || [],
           env: source.mcp.env,
+          slug: source.slug,
+          name: source.name,
         });
         if (result.success) {
           success = true;
@@ -844,6 +869,8 @@ async function testMcpConnection(
           authType: source.mcp.authType,
           headers,
           accessToken,
+          slug: source.slug,
+          name: source.name,
         });
         if (result.success) {
           success = true;

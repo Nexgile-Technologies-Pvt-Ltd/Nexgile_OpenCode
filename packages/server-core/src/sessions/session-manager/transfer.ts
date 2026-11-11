@@ -209,6 +209,8 @@ export async function importSession(
     thinkingLevel: header.thinkingLevel,
     // Keeps the SDK session (and its pinned prompt/tool profile) when not forked, so the mode travels with it
     codingMode: header.codingMode,
+    agentId: header.agentId,
+    modeSlug: header.modeSlug,
     hidden: header.hidden,
     transferredSessionSummary: header.transferredSessionSummary,
     transferredSessionSummaryApplied: header.transferredSessionSummaryApplied,

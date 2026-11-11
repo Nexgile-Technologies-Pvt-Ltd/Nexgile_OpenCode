@@ -17,6 +17,11 @@ import {
   normalizeDeprecatedModelId,
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
+import type { ProfileModelSettings } from './profile-settings.ts';
+import type { ProviderOptions } from './provider-options.ts';
+import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { isModelAllowed } from '../managed-settings/match.ts';
 
 // ============================================================
 // Pi Model Resolver (dependency injection to avoid Pi SDK in renderer)
@@ -116,6 +121,66 @@ export interface CustomEndpointConfig {
    * to compact. Must not exceed what the server accepts.
    */
   maxTokens?: number;
+  /**
+   * Extra HTTP headers on every request (PRV-01 provider presets, e.g. Requesty's
+   * `HTTP-Referer`/`X-Title` or Unbound's `X-Unbound-Metadata`).
+   */
+  headers?: Record<string, string>;
+  /**
+   * LM Studio speculative decoding (PRV-01): a draft model of the same family, sent
+   * as `draft_model` with every chat request.
+   */
+  draftModel?: string;
+  /**
+   * OpenAI Compatible "Use custom Host header" (PRV-02): sent as the `Host` header
+   * with every request, for gateways that route by host name.
+   */
+  hostHeader?: string;
+  /**
+   * OpenAI Compatible reasoning toggle (PRV-02): the endpoint's models take a
+   * reasoning effort, sent as `reasoning_effort` from the session's thinking level.
+   */
+  reasoning?: boolean;
+  /** Ollama context window size (PRV-02), sent as `options.num_ctx` (minimum 128). */
+  numCtx?: number;
+}
+
+/**
+ * A custom endpoint model as the Pi backend registers it: a bare id, or an id with
+ * the capabilities and prices it is known to have (PRV-01 catalog models).
+ */
+export type CustomEndpointModel = string | {
+  id: string;
+  contextWindow?: number;
+  supportsImages?: boolean;
+  maxTokens?: number;
+  /** USD per million tokens. */
+  cost?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
+};
+
+/**
+ * The one mapping from a connection model to what the Pi backend registers for a
+ * custom endpoint. Used when a session starts and when its connection changes, so
+ * both send the same fields (explicit `supportsImages: false` included).
+ */
+export function toCustomEndpointModel(model: ModelDefinition | string): CustomEndpointModel {
+  if (typeof model === 'string') return model;
+  const supportsImages = typeof model.supportsImages === 'boolean' ? model.supportsImages : undefined;
+  const entry = {
+    id: model.id,
+    ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+    ...(supportsImages !== undefined ? { supportsImages } : {}),
+    ...(model.maxOutputTokens ? { maxTokens: model.maxOutputTokens } : {}),
+    ...(model.pricing ? {
+      cost: {
+        input: model.pricing.input,
+        output: model.pricing.output,
+        ...(model.pricing.cacheRead !== undefined ? { cacheRead: model.pricing.cacheRead } : {}),
+        ...(model.pricing.cacheWrite !== undefined ? { cacheWrite: model.pricing.cacheWrite } : {}),
+      },
+    } : {}),
+  };
+  return Object.keys(entry).length > 1 ? entry : model.id;
 }
 
 /**
@@ -195,6 +260,56 @@ export interface LlmConnection {
    */
   midStreamBehavior?: MidStreamBehavior;
 
+  // --- Configuration profile (PRV-03) ---
+
+  /**
+   * Model settings this profile carries (reasoning effort, verbosity, temperature,
+   * rate limit, mistake limit, custom model info). Absent on connections saved
+   * before profiles existed, which then behave exactly as before.
+   */
+  modelSettings?: ProfileModelSettings;
+
+  /**
+   * Slug of the profile whose sign-in this one uses. Set by "Add Profile", which
+   * copies a profile without copying its secrets: the credential manager reads and
+   * writes that profile's API key / OAuth tokens instead (one refresh token, so
+   * rotating it never breaks the other profile). Cleared when the profile gets its
+   * own credentials.
+   */
+  credentialsFrom?: string;
+
+  /**
+   * Provider chosen in the setup form when it is one of the PRV-01 catalog providers
+   * (`provider-catalog.ts`, e.g. 'sambanova', 'lmstudio', 'vertex'). Lets the form
+   * show that provider again when the connection is edited; routing itself still
+   * comes from providerType, piAuthProvider, baseUrl and customEndpoint.
+   */
+  providerPreset?: string;
+
+  /**
+   * Provider-specific options (PRV-02): Bedrock auth extras, custom ARN, inference
+   * scope, service tier, VPC endpoint, prompt caching and 1M context; OpenRouter
+   * provider routing; Mistral's Codestral base URL. See `provider-options.ts`.
+   */
+  providerOptions?: ProviderOptions;
+
+  /** GCP Vertex AI settings (PRV-01). A pasted credentials JSON is in the credential store. */
+  vertex?: VertexConnectionConfig;
+
+  /**
+   * Microsoft Foundry settings (COW-03): Claude deployments of a Foundry resource, run by
+   * the Claude Agent SDK (`providerType: 'anthropic'`). Models are deployment names. With
+   * `authType: 'api_key'` the resource key is in the credential store; with `environment`
+   * the SDK signs in with Microsoft Entra ID.
+   */
+  foundry?: FoundryConnectionConfig;
+
+  /**
+   * OAuth credentials file the connection reads its token from (Qwen Code:
+   * `~/.qwen/oauth_creds.json`, written by the official Qwen client and refreshed here).
+   */
+  credentialsPath?: string;
+
   // --- Resolved Anthropic OAuth identity (issue #838) ---
   // Captured from the token-exchange response; lets the UI flag two Claude
   // connections that resolve to the same underlying account. All optional and
@@ -271,6 +386,39 @@ export function getMiniModel(
 }
 
 /**
+ * The model for utility calls (titles, summaries, call_llm without a model,
+ * the Claude CLI's own small-model calls): the connection's mini model, else
+ * its default model. With an organization model allow-list (managed settings,
+ * issue #79) only an allowed model is returned: the mini model, the default
+ * model or the session's model, in that order, else undefined.
+ */
+export function getUtilityModel(
+  connection: Pick<LlmConnection, 'models' | 'providerType' | 'piAuthProvider' | 'defaultModel'>,
+  sessionModel?: string | null,
+): string | undefined {
+  const managed = getRuntimeManagedSettings();
+  const mini = getMiniModel(connection);
+  if (!managed.allowedModels) return mini ?? connection.defaultModel;
+  return [mini, connection.defaultModel, sessionModel ?? undefined]
+    .find((model): model is string => !!model && isModelAllowed(managed, model));
+}
+
+/**
+ * The model a session on this connection should use when the organization's
+ * allow-list (managed settings, issue #79) excludes the one it would pick: the
+ * connection's default model when allowed, else its first allowed model.
+ * Undefined when it lists none (or there is no allow-list and no default).
+ */
+export function getAllowedConnectionModel(
+  connection: Pick<LlmConnection, 'models' | 'defaultModel'>,
+): string | undefined {
+  const managed = getRuntimeManagedSettings();
+  if (connection.defaultModel && isModelAllowed(managed, connection.defaultModel)) return connection.defaultModel;
+  const first = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).find(id => isModelAllowed(managed, id));
+  return first;
+}
+
+/**
  * Whether a connection is signed in with a claude.ai account (Anthropic OAuth).
  * claude.ai features such as Claude artifacts need one; an API key has no
  * claude.ai account behind it.
@@ -327,8 +475,10 @@ function findSmallModel(
   const toSearchStr = (m: ModelDefinition | string) =>
     typeof m === 'string' ? m.toLowerCase() : `${m.id} ${m.name} ${m.shortName}`.toLowerCase();
 
+  // Models the organization's allow-list (managed settings, issue #79) excludes are never picked.
+  const managed = getRuntimeManagedSettings();
   const isAllowedModel = (m: ModelDefinition | string): boolean =>
-    !isDeniedMiniModelId(toId(m), connection.piAuthProvider);
+    !isDeniedMiniModelId(toId(m), connection.piAuthProvider) && isModelAllowed(managed, toId(m));
 
   // Explicit per-provider utility models first (Pi connections)
   const preferredMini = (isPiProvider(connection.providerType) && connection.piAuthProvider
@@ -370,7 +520,10 @@ function findSmallModel(
 
   // Fallback: last allowed model in the list, otherwise final entry.
   const fallback = [...connection.models].reverse().find(isAllowedModel);
-  return fallback ? toId(fallback) : toId(connection.models[connection.models.length - 1]!);
+  if (fallback) return toId(fallback);
+  // Nothing the organization allows: no small model (callers fall back to the session's model).
+  if (managed.allowedModels) return undefined;
+  return toId(connection.models[connection.models.length - 1]!);
 }
 
 /**
@@ -961,7 +1114,9 @@ export function toBedrockNativeId(modelId: string, regionPrefix?: string): strin
   const nativeId = BEDROCK_MODEL_MAP[normalizedModelId]
   if (!nativeId) return normalizedModelId
   if (!regionPrefix || regionPrefix === 'us') return nativeId
-  // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix
+  // 'none': the in-region model id, without an inference profile (PRV-02)
+  if (regionPrefix === 'none') return nativeId.replace(/^us\./, '')
+  // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix (eu, global, …)
   return nativeId.replace(/^us\./, `${regionPrefix}.`)
 }
 
@@ -1044,10 +1199,34 @@ const CLAUDE_BEDROCK_ROUTING_ENV_KEY_SET = new Set<string>(
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
 )
 
+/** Env the Claude Agent SDK reads for Claude on Vertex AI (PRV-01). */
+const CLAUDE_VERTEX_ENV_KEYS = [
+  'CLAUDE_CODE_USE_VERTEX',
+  'ANTHROPIC_VERTEX_PROJECT_ID',
+  'CLOUD_ML_REGION',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+] as const
+
+/** Env the Claude Agent SDK reads for Claude on Microsoft Foundry (COW-03). */
+const CLAUDE_FOUNDRY_ENV_KEYS = [
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'ANTHROPIC_FOUNDRY_RESOURCE',
+  'ANTHROPIC_FOUNDRY_BASE_URL',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+  // Model aliases the CLI resolves for its own requests (memory selection, subagents)
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+] as const
+
 const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
+  // The key as `Authorization: Bearer` (the Anthropic provider's option, PRV-02)
+  'ANTHROPIC_AUTH_TOKEN',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
+  ...CLAUDE_VERTEX_ENV_KEYS,
+  ...CLAUDE_FOUNDRY_ENV_KEYS,
   ...CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
   'AWS_REGION',
   'AWS_ACCESS_KEY_ID',
@@ -1077,6 +1256,34 @@ export function clearClaudeBedrockRoutingEnvVars(
 ): void {
   for (const key of CLAUDE_BEDROCK_ROUTING_ENV_KEYS) {
     delete targetEnv[key]
+  }
+}
+
+/**
+ * Put the Claude-on-Vertex env (PRV-01) back to what the app started with, so a
+ * Vertex connection never routes a later Claude session of another connection.
+ */
+export function resetClaudeVertexEnvVars(
+  targetEnv: Record<string, string | undefined> = process.env,
+): void {
+  for (const key of CLAUDE_VERTEX_ENV_KEYS) {
+    const original = MANAGED_ANTHROPIC_AUTH_ENV_BASELINE[key]
+    if (original === undefined) delete targetEnv[key]
+    else targetEnv[key] = original
+  }
+}
+
+/**
+ * Put the Claude-on-Foundry env (COW-03) back to what the app started with, so a
+ * Foundry connection never routes a later Claude session of another connection.
+ */
+export function resetClaudeFoundryEnvVars(
+  targetEnv: Record<string, string | undefined> = process.env,
+): void {
+  for (const key of CLAUDE_FOUNDRY_ENV_KEYS) {
+    const original = MANAGED_ANTHROPIC_AUTH_ENV_BASELINE[key]
+    if (original === undefined) delete targetEnv[key]
+    else targetEnv[key] = original
   }
 }
 
@@ -1138,18 +1345,72 @@ export async function resolveAuthEnvVars(
     return { envVars, success: true };
   }
 
-  // Set base URL if configured
-  if (connection.baseUrl) {
-    envVars.ANTHROPIC_BASE_URL = connection.baseUrl;
+  // Claude on Microsoft Foundry (COW-03): the SDK sends requests to the resource's
+  // Anthropic endpoint, with its key or, without one, a Microsoft Entra ID token.
+  if (connection.foundry) {
+    const foundry = connection.foundry;
+    const foundryEnv: Record<string, string> = { CLAUDE_CODE_USE_FOUNDRY: '1' };
+    if (foundry.baseUrl?.trim()) foundryEnv.ANTHROPIC_FOUNDRY_BASE_URL = foundry.baseUrl.trim();
+    else if (foundry.resource?.trim()) foundryEnv.ANTHROPIC_FOUNDRY_RESOURCE = foundry.resource.trim();
+    else return { envVars: {}, success: false, warning: `No Microsoft Foundry resource for: ${connectionSlug}` };
+    if (connection.authType === 'api_key') {
+      const apiKey = await credentialManager.getLlmApiKey(connectionSlug);
+      if (!apiKey) return { envVars: {}, success: false, warning: `No API key found for: ${connectionSlug}` };
+      foundryEnv.ANTHROPIC_FOUNDRY_API_KEY = apiKey;
+    }
+    // Models are deployment names, so the CLI's own requests on the opus, sonnet and haiku
+    // aliases (e.g. memory selection on Sonnet) go to deployments too: best, balanced, fast.
+    const deployments = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
+    const best = connection.defaultModel || deployments[0];
+    if (best) {
+      foundryEnv.ANTHROPIC_DEFAULT_OPUS_MODEL = best;
+      foundryEnv.ANTHROPIC_DEFAULT_SONNET_MODEL = deployments.length >= 3 ? deployments[1]! : best;
+      foundryEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL = deployments[deployments.length - 1] ?? best;
+    }
+    return { envVars: foundryEnv, success: true };
+  }
+
+  // Claude on Vertex AI (PRV-01): the SDK signs requests with Google credentials —
+  // a pasted key (credential store), a key file, or application default credentials.
+  if (connection.vertex) {
+    const vertex = connection.vertex;
+    if (!vertex.projectId?.trim()) {
+      return { envVars: {}, success: false, warning: `No Google Cloud project id for: ${connectionSlug}` };
+    }
+    const vertexEnv: Record<string, string> = {
+      CLAUDE_CODE_USE_VERTEX: '1',
+      ANTHROPIC_VERTEX_PROJECT_ID: vertex.projectId.trim(),
+      CLOUD_ML_REGION: vertex.region?.trim() || 'us-east5',
+    };
+    // A pasted key is used only while the connection is set to it (a key file or ADC otherwise).
+    const serviceAccount = connection.authType === 'service_account_file'
+      ? await credentialManager.getLlmServiceAccount(connectionSlug)
+      : null;
+    const json = serviceAccount?.serviceAccountJson?.trim();
+    const keyFile = json ? vertexCredentialsFileWriter?.(json) : vertex.keyFile?.trim() || undefined;
+    if (keyFile) vertexEnv.GOOGLE_APPLICATION_CREDENTIALS = keyFile;
+    return { envVars: vertexEnv, success: true };
+  }
+
+  // Set base URL if configured: the connection's, else the Anthropic provider's custom
+  // base URL (PRV-02, "Use custom base URL")
+  const anthropicOptions = connection.providerOptions?.anthropic;
+  const baseUrl = connection.baseUrl || anthropicOptions?.baseUrl;
+  if (baseUrl) {
+    envVars.ANTHROPIC_BASE_URL = baseUrl;
   }
 
   const authType = connection.authType;
 
   if (authType === 'api_key' || authType === 'api_key_with_endpoint' || authType === 'bearer_token') {
     const apiKey = await credentialManager.getLlmApiKey(connectionSlug);
-    if (apiKey) {
+    if (apiKey && anthropicOptions?.useAuthToken) {
+      // "Pass Anthropic API Key as Authorization header instead of X-Api-Key" (PRV-02):
+      // the CLI sends ANTHROPIC_AUTH_TOKEN as `Authorization: Bearer` and no x-api-key
+      envVars.ANTHROPIC_AUTH_TOKEN = apiKey;
+    } else if (apiKey) {
       envVars.ANTHROPIC_API_KEY = apiKey;
-    } else if (connection.baseUrl) {
+    } else if (baseUrl) {
       // Keyless provider (e.g. Ollama)
       envVars.ANTHROPIC_API_KEY = 'not-needed';
     } else {
@@ -1179,6 +1440,17 @@ export async function resolveAuthEnvVars(
   }
 
   return { envVars, success: true };
+}
+
+let vertexCredentialsFileWriter: ((credentialsJson: string) => string) | null = null;
+
+/**
+ * Register how a pasted Vertex credentials JSON becomes a key file path (the Google
+ * auth library reads only paths). Node-only, so it is injected like the Pi model
+ * resolver: `provider-credentials.ts` registers `writeVertexCredentialsFile`.
+ */
+export function registerVertexCredentialsFileWriter(writer: (credentialsJson: string) => string): void {
+  vertexCredentialsFileWriter = writer;
 }
 
 /**

@@ -1,0 +1,93 @@
+/** THR-01 (#142): one pure function says where a thread is, for the card, the list and the Overview. */
+
+import { describe, expect, it } from 'bun:test'
+import { countThreadStates, orderProjectChat, projectLineParts, summarizeProjectThreads, takesPlace, threadState } from '../state.ts'
+import type { ProjectChatEntry, ThreadReport } from '../types.ts'
+
+const report = (outcome: ThreadReport['outcome']) => ({
+  at: 'now',
+  report: { outcome, summary: '', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] },
+})
+
+describe('threadState', () => {
+  it('derives each state', () => {
+    expect(threadState({})).toBe('queued')
+    expect(threadState({ sessionId: 's' })).toBe('working')
+    expect(threadState({ sessionId: 's', running: true })).toBe('working')
+    expect(threadState({ sessionId: 's', needsYou: true, running: true })).toBe('needs_you')
+    expect(threadState({ sessionId: 's', lastReport: report('finished') })).toBe('finished')
+    expect(threadState({ sessionId: 's', lastReport: report('blocked') })).toBe('blocked')
+    expect(threadState({ sessionId: 's', lastReport: report('failed') })).toBe('failed')
+    expect(threadState({ sessionId: 's', stopped: { reason: 'person', at: 'now' } })).toBe('stopped')
+    expect(threadState({ sessionId: 's', lastReport: report('finished'), resolvedAt: 'now' })).toBe('resolved')
+    // Working again after a report: the new turn shows.
+    expect(threadState({ sessionId: 's', lastReport: report('finished'), running: true })).toBe('working')
+  })
+
+  it('a thread waiting on you takes no place', () => {
+    expect(takesPlace({ sessionId: 's', running: true })).toBe(true)
+    expect(takesPlace({ sessionId: 's', needsYou: true })).toBe(false)
+    expect(takesPlace({})).toBe(false)
+  })
+
+  it('counts threads by state', () => {
+    const counts = countThreadStates([{}, { sessionId: 's' }, { sessionId: 's', lastReport: report('failed') }])
+    expect(counts.queued).toBe(1)
+    expect(counts.working).toBe(1)
+    expect(counts.failed).toBe(1)
+    expect(counts.finished).toBe(0)
+  })
+})
+
+// THR-02 (#143): a project's row on the Projects page says what its threads do.
+describe('project row line', () => {
+  it('groups threads as the Coding Agent list does', () => {
+    const summary = summarizeProjectThreads([
+      {},                                                            // queued: working
+      { sessionId: 's', running: true },                             // working
+      { sessionId: 's', needsYou: true },                            // needs you
+      { sessionId: 's', lastReport: report('blocked') },             // needs you
+      { sessionId: 's', lastReport: report('failed') },              // needs you
+      { sessionId: 's', stopped: { reason: 'person', at: 'now' } },  // needs you: run it again
+      { sessionId: 's', stopped: { reason: 'coordinator', at: 'now' } }, // idle: nothing asked
+      { sessionId: 's', lastReport: report('finished') },            // idle
+      { sessionId: 's', resolvedAt: 'now' },                         // not counted
+    ])
+    expect(summary).toEqual({ working: 2, needsYou: 4, idle: 2, total: 9 })
+    expect(projectLineParts(summary)).toEqual([
+      { key: 'working', count: 2 },
+      { key: 'needsYou', count: 4 },
+      { key: 'idle', count: 2 },
+    ])
+  })
+
+  it('leaves out empty groups, and says when there is nothing to count', () => {
+    expect(projectLineParts({ working: 0, needsYou: 1, idle: 0, total: 1 })).toEqual([{ key: 'needsYou', count: 1 }])
+    expect(projectLineParts(summarizeProjectThreads([]))).toEqual([{ key: 'noThreads' }])
+    expect(projectLineParts(summarizeProjectThreads([{ resolvedAt: 'now' }]))).toEqual([{ key: 'allResolved' }])
+  })
+})
+
+describe('orderProjectChat (THR-03)', () => {
+  const at = '2026-11-10T10:00:00.000Z'
+  const msg = (id: string): ProjectChatEntry => ({ id, at, kind: 'user_message', text: id, files: [] })
+  const answer = (id: string, replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'coordinator_message', text: id, ...(replyTo ? { replyTo } : {}) })
+  const card = (id: string, threadId: string, replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'thread_card', threadId, title: threadId, ...(replyTo ? { replyTo } : {}) })
+  const done = (id: string, threadId: string): ProjectChatEntry => ({ id, at, kind: 'thread_report', threadId, report: report('finished').report })
+  const ids = (entries: ProjectChatEntry[]) => orderProjectChat(entries).map(e => e.id)
+
+  it('puts each card and answer under the message it answers, and each report under its card', () => {
+    expect(ids([
+      msg('m1'),
+      msg('m2'),
+      card('c1', 'thr_1', 'm1'),
+      answer('a2', 'm2'),
+      done('r1', 'thr_1'),
+      answer('a1', 'm1'),
+    ])).toEqual(['m1', 'c1', 'r1', 'a1', 'm2', 'a2'])
+  })
+
+  it('leaves entries whose message is gone where they were written', () => {
+    expect(ids([answer('a0'), card('c1', 'thr_1', 'gone'), msg('m1'), done('r9', 'thr_9')])).toEqual(['a0', 'c1', 'm1', 'r9'])
+  })
+})

@@ -94,6 +94,22 @@ export function isPowerBlockerActive(): boolean {
   return powerBlockerId !== null && powerSaveBlocker.isStarted(powerBlockerId)
 }
 
+// THR-21: "Keep the computer awake while threads work", per project. Separate from the
+// app-wide "keep screen awake": it keeps the computer from sleeping (the screen still may).
+let threadsBlockerId: number | null = null
+
+/** A thread of a project that keeps the computer awake started (true) or none works any more (false). */
+export function setThreadsKeepAwake(on: boolean): void {
+  if (on && threadsBlockerId === null) {
+    threadsBlockerId = powerSaveBlocker.start('prevent-app-suspension')
+    mainLog.info('[power] Threads keep the computer awake', { blockerId: threadsBlockerId })
+  } else if (!on && threadsBlockerId !== null) {
+    powerSaveBlocker.stop(threadsBlockerId)
+    mainLog.info('[power] No thread keeps the computer awake now', { blockerId: threadsBlockerId })
+    threadsBlockerId = null
+  }
+}
+
 /**
  * Clean up power blocker on app quit.
  * Note: Electron automatically releases blockers on quit, but this is explicit.
@@ -105,4 +121,5 @@ export function cleanup(): void {
     powerBlockerId = null
   }
   activeSessionCount = 0
+  setThreadsKeepAwake(false)
 }

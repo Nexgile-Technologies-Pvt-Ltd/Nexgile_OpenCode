@@ -1,6 +1,7 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Check, ChevronDown, Image as ImageIcon } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Image as ImageIcon, Sparkles } from 'lucide-react'
 import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import * as storage from '@/lib/local-storage'
 import { cn } from '@/lib/utils'
@@ -19,7 +20,10 @@ import {
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, getModelShortName, type ModelDefinition } from '@config/models'
 import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
-import { THINKING_LEVELS, getThinkingLevelNameKey, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { thinkingLevelsForModel, getThinkingLevelNameKey, recommendedThinkingLevel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { withContext1MEntries } from '@config/context-1m'
+import { useExtendedContext } from '@/hooks/useExtendedContext'
+import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import type { PickerMode } from './picker-mode'
 import type { ToggleModelVision } from './useModelVisionToggle'
@@ -89,6 +93,31 @@ function VisionToggle({ visionOn, onToggle }: { visionOn: boolean; onToggle: () 
   )
 }
 
+/** Distinct model ids of a list: Auto is offered only when there is more than one to choose from. */
+function countModels(models: Array<ModelDefinition | string>): number {
+  return new Set(models.map(m => typeof m === 'string' ? m : m.id)).size
+}
+
+/** "Auto": the model is picked per request from the connection's models (agent/model-router.ts). */
+function AutoModelItem({ selected, onSelect }: { selected: boolean; onSelect: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <StyledDropdownMenuItem onSelect={onSelect} className="flex cursor-pointer items-center justify-between py-1.5">
+        <div className="text-left">
+          <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+            <Sparkles className="size-3.5 shrink-0 text-tertiary" />
+            {t('chat.modelPicker.auto')}
+          </div>
+          <div className={ITEM_DESCRIPTION}>{t('chat.modelPicker.autoDesc')}</div>
+        </div>
+        {selected && <Check className="ml-3 size-4 shrink-0 text-secondary" />}
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuSeparator className="my-1" />
+    </>
+  )
+}
+
 /**
  * Desktop model picker (mockup "Opus 5.5 ⌄" chip). Moved out of FreeFormInput unchanged in
  * behavior: the four picker modes, vision toggles, thinking level and context footer are the
@@ -120,7 +149,15 @@ export function ComposerModelMenu({
   isCompacting,
 }: ComposerModelMenuProps) {
   const { t } = useTranslation()
-  const availableThinkingLevels = THINKING_LEVELS
+  // Only models the organization allows (managed settings, issue #79)
+  const allowedModels = useAllowedModels()
+  // Minimal only for models that take it (PRV-04)
+  const currentModelEntry = availableModels.find(m => (typeof m === 'string' ? m : m.id) === currentModel)
+  const availableThinkingLevels = thinkingLevelsForModel(currentModelEntry ?? currentModel)
+  // "Default" marks the model's recommended effort (COW-04)
+  const recommendedLevel = recommendedThinkingLevel(currentModelEntry ?? currentModel)
+  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
+  const extendedContext = useExtendedContext()
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -235,13 +272,23 @@ export function ComposerModelMenu({
                     </StyledDropdownMenuSubTrigger>
                     {isAuthenticated && (
                       <StyledDropdownMenuSubContent className="min-w-[220px]">
-                        {/* Show models for this connection - use provider-specific models as fallback */}
-                        {(conn.models || ANTHROPIC_MODELS).map((model) => {
+                        {countModels(allowedModels.filter(conn.models || ANTHROPIC_MODELS)) > 1 && (
+                          <AutoModelItem
+                            selected={isCurrentConnection && isAutoModel(currentModel)}
+                            onSelect={() => {
+                              if (!isCurrentConnection && onConnectionChange) onConnectionChange(conn.slug)
+                              onModelChange(AUTO_MODEL_ID, conn.slug)
+                            }}
+                          />
+                        )}
+                        {/* Show models for this connection - use provider-specific models as fallback; 1M entries after their model (COW-04) */}
+                        {withContext1MEntries(allowedModels.filter(conn.models || ANTHROPIC_MODELS), conn, extendedContext).map((model) => {
                           const modelId = typeof model === 'string' ? model : model.id
                           const modelName = typeof model === 'string'
                             ? stripPiPrefixForDisplay(getModelShortName(model))
                             : (model.name ?? stripPiPrefixForDisplay(model.id))
                           const isSelectedModel = isCurrentConnection && currentModel === modelId
+                          const entryDescriptionKey = typeof model !== 'string' && model.descriptionKey === 'chat.modelPicker.context1M' ? model.descriptionKey : undefined
                           const showVisionToggle = isCompatProvider(conn.providerType)
                           const visionOn = showVisionToggle && modelSupportsImages(conn, modelId)
                           return (
@@ -257,7 +304,10 @@ export function ComposerModelMenu({
                               }}
                               className="flex cursor-pointer items-center justify-between"
                             >
-                              <div className={ITEM_NAME}>{modelName}</div>
+                              <div className="text-left">
+                                <div className={ITEM_NAME}>{modelName}</div>
+                                {entryDescriptionKey && <div className={ITEM_DESCRIPTION}>{t(entryDescriptionKey)}</div>}
+                              </div>
                               <div className="ml-3 flex shrink-0 items-center gap-1">
                                 {showVisionToggle && (
                                   <VisionToggle
@@ -293,6 +343,12 @@ export function ComposerModelMenu({
                 </div>
                 <StyledDropdownMenuSeparator className="my-1" />
               </>
+            )}
+            {countModels(availableModels) > 1 && (
+              <AutoModelItem
+                selected={isAutoModel(currentModel)}
+                onSelect={() => onModelChange(AUTO_MODEL_ID, effectiveConnection)}
+              />
             )}
             {/* Model options based on effective connection's provider type */}
             {availableModels.map((model) => {
@@ -358,7 +414,12 @@ export function ComposerModelMenu({
                       className="flex cursor-pointer items-center justify-between py-1.5"
                     >
                       <div className="text-left">
-                        <div className={ITEM_NAME}>{t(nameKey)}</div>
+                        <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+                          {t(nameKey)}
+                          {id === recommendedLevel && (
+                            <span data-testid="thinking-level-recommended" className="rounded bg-fill-hover px-1 text-caption font-normal text-tertiary">{t('thinking.recommended')}</span>
+                          )}
+                        </div>
                         <div className={ITEM_DESCRIPTION}>{t(descriptionKey)}</div>
                       </div>
                       {isSelected && (

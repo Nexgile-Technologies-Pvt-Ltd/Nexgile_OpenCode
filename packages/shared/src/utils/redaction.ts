@@ -132,3 +132,35 @@ export function redactSensitiveValues<T>(value: T): T {
 
   return walk(value, 0) as T;
 }
+
+/**
+ * Value patterns that look like credentials inside free text (log lines,
+ * stderr of MCP servers). Each match keeps its prefix (the key name or
+ * scheme) so the line stays readable.
+ */
+const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
+  // Authorization: Bearer abc / Basic abc
+  [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
+  [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
+  // api_key=..., "token": "...", password: ...
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  // Well-known token shapes
+  [/\b(sk-(?:ant-)?)[A-Za-z0-9_-]{16,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(gh[pousr]_)[A-Za-z0-9]{20,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(xox[abprs]-)[A-Za-z0-9-]{10,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(AKIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
+  // user:password@host in URLs
+  [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${REDACTED_VALUE}@`],
+];
+
+/**
+ * Redact credential-looking values inside free text. Value-pattern based
+ * (unlike the key-name helpers above) because log lines have no keys.
+ */
+export function redactSecretsInText(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of TEXT_SECRET_PATTERNS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}

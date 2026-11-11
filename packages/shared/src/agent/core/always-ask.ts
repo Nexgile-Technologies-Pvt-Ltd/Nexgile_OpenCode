@@ -1,0 +1,267 @@
+/**
+ * The "always ask" class (issue #12, CW-40 and KR-131).
+ *
+ * Two kinds of action need an explicit "Allow" every time, in every permission
+ * mode, whatever was remembered before:
+ *
+ * 1. Permanent deletion of files: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`,
+ *    `git clean`, `git rm`, `rsync --delete`, Windows `del`/`rd`/`Remove-Item`,
+ *    inline interpreter code that deletes (`python -c "shutil.rmtree(...)"`), and
+ *    MCP tools that delete files or folders (`delete_file`, `remove_directory`).
+ *    The shell check sees every command in a line (chains, pipes, `$(...)`,
+ *    `sh -c`), so `true && rm -rf x` asks too.
+ * 2. Writes to protected paths:
+ *    - any `.git` folder (`.git/**`: history, hooks, config);
+ *    - agent configuration: `.nexgile/agents`, `.claude/agents`, `.claude/settings*.json`,
+ *      `.mcp.json`, and the app's own config (`<config>/config.json`, `<config>/agents`,
+ *      `<config>/permissions`, a workspace's or source's `permissions.json`);
+ *    - hook configuration: `.nexgile/hooks`, `.claude/hooks`, `<config>/hooks`, a
+ *      workspace's `automations.json`.
+ *
+ * Explore mode never prompts, so there these actions are blocked. Elsewhere they
+ * become a permission prompt that cannot be remembered ("Always Allow" is not
+ * offered, and earlier "Always Allow" answers or allow rules do not skip it).
+ */
+
+import { homedir } from 'node:os';
+import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { resolveConfigDir } from '../../config/paths.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+
+export type AlwaysAskKind = 'deletion' | 'protected_path';
+
+export interface AlwaysAskMatch {
+  kind: AlwaysAskKind;
+  /** One line for the prompt and for block messages. */
+  description: string;
+  /** Files or folders involved, when known. */
+  targets: string[];
+}
+
+export interface AlwaysAskContext {
+  /** Where relative paths resolve (the session's working directory). */
+  workingDirectory?: string;
+  /** The workspace folder (`<config>/workspaces/<slug>`), for its permissions.json and automations.json. */
+  workspaceRootPath?: string;
+}
+
+const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+/** Commands whose job is deleting files. */
+const DELETE_COMMANDS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'wipe', 'rimraf', 'del', 'erase', 'rd', 'remove-item', 'ri']);
+
+/** Inline code (`python -c`, `node -e`, ...) that deletes files. */
+const INLINE_DELETE = /\bos\.(?:remove|unlink|rmdir|removedirs)\b|\bshutil\.rmtree\b|\.(?:rm|rmSync|unlink|unlinkSync|rmdir|rmdirSync|rmtree)\s*\(|\bFile\.delete\b|\bFileUtils\.rm|\bRemove-Item\b|\brimraf\b|\bunlink\s*\(/;
+const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'deno', 'ruby', 'perl', 'php', 'pwsh', 'powershell']);
+
+/** MCP tools that delete files or folders. */
+const MCP_FILE_DELETE = /(?:^|[_.-])(?:delete|remove|rm|unlink|trash|erase|destroy)[_.-]?(?:files?|dirs?|directory|directories|folders?|paths?|items?|documents?|attachments?)(?:$|[_.-])|^(?:rm|rmdir|unlink|delete|remove)$/i;
+
+/** Read-only commands: naming a protected path is fine (`cat .git/config`, `ls .claude/agents`). */
+export const READ_ONLY_COMMANDS = new Set([
+  'cat', 'less', 'more', 'head', 'tail', 'ls', 'dir', 'tree', 'stat', 'file', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'ag',
+  'diff', 'cmp', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'du', 'find', 'fd', 'jq', 'yq', 'bat', 'realpath', 'readlink',
+  'basename', 'dirname', 'echo', 'printf', 'test', '[', 'get-content', 'gc', 'type', 'get-childitem', 'gci', 'code', 'open',
+]);
+
+function expandHome(path: string): string {
+  if (path === '~') return homedir();
+  if (path.startsWith('~/') || path.startsWith('~\\')) return `${homedir()}${path.slice(1)}`;
+  if (path.startsWith('$HOME/')) return `${homedir()}${path.slice(5)}`;
+  return path;
+}
+
+function toAbsolute(path: string, ctx: AlwaysAskContext): string | null {
+  if (!path || path.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return null;
+  const expanded = expandHome(path);
+  if (isAbsolute(expanded)) return resolve(expanded);
+  return resolve(ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd(), expanded);
+}
+
+/** A path word of a shell command (Git Bash `/c/x` on Windows), or null for a device such as `/dev/null`. */
+function shellWordToAbsolute(word: string, ctx: AlwaysAskContext): string | null {
+  return isDeviceTarget(word) ? null : toAbsolute(shellPathToNative(word), ctx);
+}
+
+function isInside(base: string, target: string): boolean {
+  const rel = relative(resolve(base), target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function segments(path: string): string[] {
+  return path.split(/[\\/]+/).filter(Boolean);
+}
+
+/**
+ * Why `absolutePath` is protected (a short label), or null. Exported for tests
+ * and for the settings page that lists the protected paths.
+ */
+export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext = {}): string | null {
+  const parts = segments(absolutePath);
+  if (parts.includes('.git')) return 'git internals (.git)';
+
+  for (let i = 0; i < parts.length - 1; i++) {
+    const dir = parts[i];
+    const next = parts[i + 1];
+    if (dir === '.nexgile' && next === 'agents') return 'agent configuration (.nexgile/agents)';
+    if (dir === '.nexgile' && next === 'hooks') return 'hook configuration (.nexgile/hooks)';
+    if (dir === '.claude' && next === 'agents') return 'agent configuration (.claude/agents)';
+    if (dir === '.claude' && next === 'hooks') return 'hook configuration (.claude/hooks)';
+    if (dir === '.claude' && (next === 'settings.json' || next === 'settings.local.json')) return 'agent and hook settings (.claude/settings.json)';
+    // Project MCP files (MCP-03): what they declare runs once approved
+    if ((dir === '.nexgile' || dir === '.cursor') && next === 'mcp.json' && i === parts.length - 2) return `MCP server configuration (${dir}/mcp.json)`;
+    if (dir === '.kiro' && next === 'settings' && parts[i + 2] === 'mcp.json' && i === parts.length - 3) return 'MCP server configuration (.kiro/settings/mcp.json)';
+  }
+  const name = basename(absolutePath);
+  if (name === '.mcp.json') return 'MCP server configuration (.mcp.json)';
+
+  const configDir = resolve(resolveConfigDir());
+  if (isInside(configDir, absolutePath)) {
+    const rel = segments(relative(configDir, absolutePath));
+    if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
+    if (rel.length === 1 && rel[0] === 'trusted-folders.json') return 'trusted folders (trusted-folders.json)';
+    if (rel.length === 1 && rel[0] === 'mcp-project-approvals.json') return 'project MCP approvals (mcp-project-approvals.json)';
+    if (rel.length === 1 && rel[0] === 'hook-approvals.json') return 'hook approvals (hook-approvals.json)';
+    if (rel[0] === 'agents') return 'agent configuration';
+    if (rel[0] === 'hooks') return 'hook configuration';
+    if (rel[0] === 'permissions') return 'permission rules';
+  }
+  // A workspace's own rules and hooks (and its sources' rules)
+  const workspaceRoots = [ctx.workspaceRootPath, configDir && resolve(configDir, 'workspaces')].filter((p): p is string => !!p);
+  for (const root of workspaceRoots) {
+    if (!isInside(root, absolutePath)) continue;
+    if (name === 'permissions.json') return 'permission rules (permissions.json)';
+    if (name === 'automations.json') return 'hook configuration (automations.json)';
+  }
+  return null;
+}
+
+function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {
+  const { argv } = unwrapCommand(cmd.argv);
+  if (argv.length === 0) return false;
+  const name = commandBaseName(argv[0]!);
+  const args = argv.slice(1);
+  const pathArgs = () => args.filter(a => !a.startsWith('-') && !(name === 'del' || name === 'rd' ? /^\/[a-z]$/i.test(a) : false));
+
+  if (DELETE_COMMANDS.has(name)) {
+    targets.push(...pathArgs());
+    return true;
+  }
+  if (name === 'find' && (args.includes('-delete') || args.some((a, i) => (a === '-exec' || a === '-execdir' || a === '-ok') && DELETE_COMMANDS.has(commandBaseName(args[i + 1] ?? ''))))) {
+    targets.push(...args.filter(a => !a.startsWith('-')).slice(0, 1));
+    return true;
+  }
+  if (name === 'xargs' && DELETE_COMMANDS.has(commandBaseName(args.find(a => !a.startsWith('-')) ?? ''))) return true;
+  if (name === 'git') {
+    const sub = args.find(a => !a.startsWith('-'));
+    if (sub === 'rm' && !args.includes('--cached')) { targets.push(...args.slice(args.indexOf('rm') + 1).filter(a => !a.startsWith('-'))); return true; }
+    if (sub === 'clean' && !args.some(a => a === '-n' || a === '--dry-run' || /^-[a-zA-Z]*n/.test(a))) return true;
+  }
+  if (name === 'rsync' && args.some(a => a === '--delete' || a.startsWith('--delete-') || a === '--remove-source-files')) return true;
+  if (name === 'mv' && args.includes('/dev/null')) return true;
+  if (INTERPRETERS.has(name) && args.some(a => INLINE_DELETE.test(a))) return true;
+  if (name === 'npx' || name === 'bunx' || name === 'pnpx') {
+    if (commandBaseName(args.find(a => !a.startsWith('-')) ?? '') === 'rimraf') return true;
+  }
+  return false;
+}
+
+function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, found: Array<{ path: string; reason: string }>): void {
+  for (const redirect of cmd.redirects) {
+    if (!redirect.op.includes('>') || /^\d+$/.test(redirect.target)) continue;
+    const abs = shellWordToAbsolute(redirect.target, ctx);
+    const reason = abs ? protectedPathReason(abs, ctx) : null;
+    if (abs && reason) found.push({ path: abs, reason });
+  }
+  const { argv } = unwrapCommand(cmd.argv);
+  if (argv.length === 0) return;
+  const name = commandBaseName(argv[0]!);
+  if (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'))) return;
+  // `git` writes .git itself as part of normal work; only an explicit .git path argument counts.
+  for (const word of argv.slice(1)) {
+    const abs = shellWordToAbsolute(word.startsWith('of=') ? word.slice(3) : word, ctx);
+    const reason = abs ? protectedPathReason(abs, ctx) : null;
+    if (abs && reason && /[\\/.]/.test(word)) found.push({ path: abs, reason });
+  }
+}
+
+function describeTargets(targets: string[]): string {
+  const shown = targets.slice(0, 3).join(', ');
+  return targets.length > 3 ? `${shown} and ${targets.length - 3} more` : shown;
+}
+
+/**
+ * Whether this call is in the always-ask class, and why. Never throws.
+ */
+export function getAlwaysAskMatch(toolName: string, input: Record<string, unknown>, ctx: AlwaysAskContext): AlwaysAskMatch | null {
+  try {
+    if (FILE_WRITE_TOOLS.has(toolName)) {
+      const raw = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
+      const abs = raw ? toAbsolute(raw, ctx) : null;
+      const reason = abs ? protectedPathReason(abs, ctx) : null;
+      if (abs && reason) {
+        return { kind: 'protected_path', description: `Writes to a protected path, ${reason}: ${abs}`, targets: [abs] };
+      }
+      return null;
+    }
+
+    if (toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string')) {
+      const command = typeof input.command === 'string' ? input.command : '';
+      if (!command.trim()) return null;
+      const commands = collectShellCommands(command);
+      const deleted: string[] = [];
+      let deletes = false;
+      for (const cmd of commands) {
+        if (deletionInCommand(cmd, deleted)) deletes = true;
+      }
+      if (deletes) {
+        const targets = deleted.map(t => shellWordToAbsolute(t, ctx) ?? t);
+        return {
+          kind: 'deletion',
+          description: targets.length > 0 ? `Permanently deletes ${describeTargets(targets)}` : 'Permanently deletes files',
+          targets,
+        };
+      }
+      const writes: Array<{ path: string; reason: string }> = [];
+      for (const cmd of commands) protectedWriteInCommand(cmd, ctx, writes);
+      if (writes.length > 0) {
+        return {
+          kind: 'protected_path',
+          description: `Writes to a protected path, ${writes[0]!.reason}: ${describeTargets([...new Set(writes.map(w => w.path))])}`,
+          targets: writes.map(w => w.path),
+        };
+      }
+      return null;
+    }
+
+    if (toolName.startsWith('mcp__')) {
+      const [, server, ...rest] = toolName.split('__');
+      if (server === 'session') return null;
+      const tool = rest.join('__');
+      if (MCP_FILE_DELETE.test(tool)) {
+        const target = ['path', 'file_path', 'filePath', 'file', 'directory', 'dir', 'folder', 'target']
+          .map(key => input[key]).find((v): v is string => typeof v === 'string');
+        return {
+          kind: 'deletion',
+          description: target ? `Permanently deletes ${target} (${server} · ${tool})` : `Permanently deletes files (${server} · ${tool})`,
+          targets: target ? [target] : [],
+        };
+      }
+    }
+  } catch {
+    // A check that cannot run must not break the tool path; the other checks still apply.
+  }
+  return null;
+}
+
+/** Prompt/block wording shared by both agents. */
+export function alwaysAskPromptDescription(match: AlwaysAskMatch): string {
+  return match.kind === 'deletion'
+    ? `Always asks (permanent deletion) · ${match.description}`
+    : `Always asks (protected path) · ${match.description}`;
+}
+
+export function alwaysAskBlockReason(match: AlwaysAskMatch, modeName: string): string {
+  const what = match.kind === 'deletion' ? 'Permanent deletion' : 'Writing to a protected path';
+  return `${what} is not allowed in ${modeName} mode (${match.description}). It needs an explicit "Allow": switch to Ask, Guarded or Execute mode and approve it when asked.`;
+}

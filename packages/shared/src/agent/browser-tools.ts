@@ -12,8 +12,17 @@
 
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { executeBrowserToolCommand } from './browser-tool-runtime.ts';
+import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from './browser-tool-runtime.ts';
+import { BROWSER_SESSION_ARG_DESCRIPTION, TOOL_DESCRIPTIONS } from '@nexgile/session-tools-core';
 import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
+import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
+import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
+import type { BrowserStepAction } from '../protocol/browser-steps.ts';
+import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
+import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
+import type { BrowserEmulationAction, BrowserEmulationResult } from '../protocol/browser-devices.ts';
+import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
+import type { BrowserPageToolRequest, BrowserPageToolResult } from '../protocol/browser-page-tools.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -57,6 +66,12 @@ export interface BrowserScreenshotArgs {
   annotate?: boolean
   format?: 'png' | 'jpeg'
   jpegQuality?: number
+  /** The whole scrollable page, in parts of at most 2000 px a side (BRW-14) */
+  fullPage?: boolean
+  /** 'css' (default): CSS pixels; 'device': the device's own pixels */
+  scale?: 'css' | 'device'
+  /** Keep the picture as a file named `<time>-<name>` with the browser's step files */
+  name?: string
 }
 
 /** How a click reached the element: trusted mouse input, or DOM events (`note` says why). */
@@ -67,10 +82,24 @@ export interface BrowserClickResult {
   popup?: string
 }
 
+export interface BrowserScreenshotPart {
+  imageBuffer: Buffer
+  imageFormat: 'png' | 'jpeg'
+  /** The part of the page it shows, in CSS pixels from the top left of the document */
+  area: { x: number; y: number; width: number; height: number }
+}
+
 export interface BrowserScreenshotResult {
   imageBuffer: Buffer
   imageFormat: 'png' | 'jpeg'
   metadata?: Record<string, unknown>
+  /** A full-page screenshot: every part in order, the first being `imageBuffer` (BRW-14) */
+  parts?: BrowserScreenshotPart[]
+  /** A full-page screenshot: the page's size, and how many parts the whole page needs */
+  pageSize?: { width: number; height: number }
+  totalParts?: number
+  /** The files a named screenshot was kept as */
+  savedPaths?: string[]
 }
 
 export interface BrowserConsoleArgs {
@@ -131,7 +160,8 @@ export interface BrowserLifecycleActionResult {
 
 export interface BrowserPaneFns {
   openPanel: (options?: { background?: boolean }) => Promise<{ instanceId: string }>;
-  navigate: (url: string) => Promise<{ url: string; title: string }>;
+  /** `notes`: what the agent should know about the page it opens (BRW-12: test accounts, a restored sign-in). */
+  navigate: (url: string) => Promise<{ url: string; title: string; notes?: string[] }>;
   snapshot: () => Promise<{ url: string; title: string; nodes: Array<{ ref: string; role: string; name: string; value?: string; description?: string; focused?: boolean; checked?: boolean; disabled?: boolean }> }>;
   click: (ref: string, options?: { waitFor?: 'none' | 'navigation' | 'network-idle'; timeoutMs?: number }) => Promise<BrowserClickResult | void>;
   clickAt: (x: number, y: number) => Promise<void>;
@@ -145,7 +175,7 @@ export interface BrowserPaneFns {
   screenshotRegion: (args: BrowserScreenshotRegionArgs) => Promise<BrowserScreenshotResult>;
   getConsoleLogs: (args?: BrowserConsoleArgs) => Promise<Array<{ timestamp: number; level: 'log' | 'info' | 'warn' | 'error'; message: string }>>;
   windowResize: (args: BrowserWindowResizeArgs) => Promise<{ width: number; height: number }>;
-  getNetworkLogs: (args?: BrowserNetworkArgs) => Promise<Array<{ timestamp: number; method: string; url: string; status: number; resourceType: string; ok: boolean }>>;
+  getNetworkLogs: (args?: BrowserNetworkArgs) => Promise<Array<{ timestamp: number; method: string; url: string; status: number; resourceType: string; ok: boolean; index?: number; answeredBy?: 'mock' | 'offline' }>>;
   waitFor: (args: BrowserWaitArgs) => Promise<{ ok: true; kind: string; elapsedMs: number; detail: string }>;
   sendKey: (args: BrowserKeyArgs) => Promise<void>;
   getDownloads: (args?: BrowserDownloadsArgs) => Promise<Array<{ id: string; timestamp: number; url: string; filename: string; state: string; bytesReceived: number; totalBytes: number; mimeType: string; savePath?: string }>>;
@@ -167,8 +197,59 @@ export interface BrowserPaneFns {
     ownerSessionId: string | null;
     boundSessionId: string | null;
     agentControlActive?: boolean;
+    /** Which of the agent's browser sessions the window is (BRW-02); missing means "main". */
+    browserSession?: string;
   }>>;
   detectChallenge: () => Promise<BrowserSecurityChallenge>;
+  /**
+   * The same functions for another of the task's browser sessions (BRW-02): `name` gets a browser
+   * with cookies, storage and tabs of its own. Missing where the browser has a single session (the
+   * user's Chrome through the extension).
+   */
+  forSession?: (name: string) => BrowserPaneFns;
+  /**
+   * Why this browser session ended since the last call on it, if it did (the user closed it in the
+   * Browser panel, or the browser went away). `consume: false` only looks.
+   */
+  takeSessionEnd?: (options?: { consume?: boolean }) => Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>;
+  /**
+   * Whether the user has this browser session (BRW-03: Take over, a takeover the agent asked for,
+   * a security check), and how the last takeover ended; or ask the user to take over. Missing
+   * where the user cannot take over (the user's Chrome through the extension).
+   */
+  takeover?: (action: BrowserTakeoverAction) => Promise<BrowserTakeoverStatus>;
+  /**
+   * The "Page health since the last step" line of this browser session (BRW-06): console errors,
+   * uncaught page errors, failed and blocked requests and poor page speed since the last line,
+   * which starts the count again. Null without a browser; missing where nothing counts them.
+   */
+  takePageHealth?: () => Promise<string | null>;
+  /**
+   * Tell this browser session's step rail (BRW-05) that a command starts or how it ended. The
+   * start answers the step's id (null without a browser yet); missing where no panel lists steps.
+   */
+  recordStep?: (action: BrowserStepAction) => Promise<{ id: string } | null>;
+  /**
+   * The page's open card (BRW-11): a dialog the page waits on, a print request, a file chooser or a
+   * field picker the Browser panel shows; or the agent's answer to it (`browser_handle_dialog`,
+   * `upload <path…>`, `pick <value>`). Missing where pages have no cards (the user's Chrome).
+   */
+  pageCards?: (action: BrowserPageCardAction) => Promise<BrowserPageCardStatus>;
+  /** GIF/WebM recording, chapters and tracing (BRW-08). */
+  recording?: (action: BrowserRecordingAction) => Promise<BrowserRecordingResult>;
+  /** Phone/tablet/desktop device, CSS media features and offline (BRW-10). */
+  emulation?: (action: BrowserEmulationAction) => Promise<BrowserEmulationResult>;
+  /**
+   * The text with every test-account value typed by name (BRW-12) replaced by `[NAME]`. Missing
+   * where nothing is typed by name.
+   */
+  redactSecrets?: (text: string) => Promise<string>;
+  /**
+   * The page tools (BRW-14): the mouse at a point, hover, drop, an element's facts, one network
+   * request in full, request mocking and the accessibility check. Missing where the browser has no
+   * such tools (the user's Chrome through the extension).
+   */
+  pageTool?: (request: BrowserPageToolRequest) => Promise<BrowserPageToolResult>;
 }
 
 // ============================================================================
@@ -182,6 +263,12 @@ export interface BrowserToolsOptions {
    * Called at execution time to get the current callback from the session registry.
    */
   getBrowserPaneFns: () => BrowserPaneFns | undefined;
+  /** Whether the session's model sees images (BRW-15). Missing: it does. */
+  getModelVision?: () => BrowserModelVision | undefined;
+  /** The session's folder, where a screenshot a text-only model took is saved for the person. */
+  sessionPath?: string;
+  /** A screenshot was kept from a model that cannot see images. */
+  onTextOnly?: (model: string) => void;
 }
 
 // ============================================================================
@@ -215,6 +302,8 @@ Examples:
 - \`get-clipboard\` — read clipboard text content
 - \`paste Name\\tAge\\nAlice\\t30\` — set clipboard and trigger Ctrl/Cmd+V
 - \`upload @e3 /path/to/file.pdf\` — attach local file(s) to a file input
+- \`upload /path/to/file.pdf\` — answer the page's open file chooser (\`upload --cancel\` cancels it)
+- \`pick 2026-11-10\` — answer the open field picker (select, date, time, colour…; \`pick --cancel\`)
 - \`scroll down 800\`
 - \`evaluate document.title\`
 - \`console 50 error\`
@@ -233,7 +322,23 @@ Examples:
 - \`windows\` — list current browser windows and ownership state
 - \`release [windowId|all]\` — dismiss the agent control overlay when done
 - \`close [windowId]\` — close and destroy the browser window
-- \`hide [windowId]\` — hide the window while preserving state`;
+- \`hide [windowId]\` — hide the window while preserving state
+- \`navigate http://localhost:3000 --device phone\` — open the page as a phone (Pixel 7: 412×839, touch, Android user agent); \`tablet\` is a Galaxy Tab S9 (640×1024), \`desktop\` the panel's size
+- \`device tablet\` — make the session another device and reload; cookies, storage and sign-ins are kept
+- \`emulate-media --color-scheme dark --reduced-motion reduce\` — emulate CSS media features (\`--forced-colors\`, \`--contrast\`, \`--media print\`); \`default\` undoes one, \`emulate-media reset\` all
+- \`network-state offline\` — every request fails until \`network-state online\`
+- \`route **/api/items --status 500\` — answer matching requests yourself (an error or empty state); the session shows "Mocked" until \`unroute\`
+- \`check-accessibility main\` — axe-core WCAG 2.2 A/AA check of the page or a part, worst rules first
+- \`verify-element button "Sign in"\`, \`verify-text Welcome back\`, \`verify-value @e4 checkbox true\`, \`verify-list @e9 Apples Pears\`
+- \`generate-locator @e12\` — a Playwright locator for the element
+- \`fill-form @e1=alice @e2=secret @e3=true\` — several fields at once
+- \`hover @e7\`, \`mouse-click 412 388 right\`, \`mouse-down\` / \`mouse-up\`, \`mouse-wheel 0 400\`
+- \`drop @e3 --path /path/to/photo.png\` — drop a file on a drop zone
+- \`network-request 12\` — one request of \`network\` in full (headers and bodies)
+- \`start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]\` — record the page; a GIF draws each step's caption under the picture
+- \`video-chapter "Checkout" --description "Pays with the test card"\` — a chapter card in the recording
+- \`stop-video\` — save the recording (its path is in the result)
+- \`start-tracing\` / \`stop-tracing\` — keep every step with a picture, the requests (HAR) and the console; stop writes an index.html viewer`;
 
 // ============================================================================
 // Tool Factories
@@ -258,6 +363,7 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           z.string(),
           z.array(z.string()),
         ]).describe('Browser command as a string (e.g., "click @e1") or array (e.g., ["evaluate", "var x = 1; x + 2"]). Array mode preserves semicolons and whitespace in arguments.'),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
       },
       async (args) => {
         try {
@@ -265,6 +371,8 @@ export function createBrowserTools(options: BrowserToolsOptions) {
             command: args.command,
             fns: getBrowserFns(),
             sessionId: options.sessionId,
+            browserSession: args.session,
+            pageUrlWithImage: options.getModelVision?.()?.checksScreens === true,
           });
 
           const text = result.appendReleaseHint
@@ -272,15 +380,72 @@ export function createBrowserTools(options: BrowserToolsOptions) {
             : result.output;
 
           if (result.image) {
+            // A model that cannot see images gets the saved file's name instead of the picture (BRW-15)
+            const vision = options.getModelVision?.();
+            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath, pageUrl: result.pageUrl, ...(result.moreImages ? { moreImages: result.moreImages } : {}) });
+            if (shot.textOnly && vision) options.onTextOnly?.(vision.model);
             return {
               content: [
-                { type: 'text' as const, text },
-                { type: 'image' as const, data: result.image.data, mimeType: result.image.mimeType },
+                { type: 'text' as const, text: shot.text },
+                ...(shot.image ? [{ type: 'image' as const, data: shot.image.data, mimeType: shot.image.mimeType }] : []),
+                ...(shot.moreImages ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
               ],
             };
           }
 
           return successResponse(text);
+        } catch (error) {
+          return errorResponse(error instanceof Error ? error.message : String(error));
+        }
+      },
+    ),
+
+    // Ask the user to take over the browser (BRW-03)
+    tool(
+      'browser_request_takeover',
+      TOOL_DESCRIPTIONS.browser_request_takeover,
+      {
+        reason: z.string().describe('What you need the user to do in the browser and how they will know it is done, in one or two plain sentences. Shown to them as written.'),
+        timeoutMinutes: z.number().optional().describe('How long to wait for them, in minutes: 1 to 30. Default 10.'),
+        record: z.boolean().optional().describe("Record what the user does in the page as a journey test (Record test): they get the page with your reason, and when they press Done their steps are saved as a Playwright test in the chat's e2e folder (passwords never recorded; the test reads E2E_ variables). The result names the file and gives its code. Skip drops it."),
+        name: z.string().optional().describe("With record: the journey's name; its file is e2e/<name>.spec.ts. Default: named after the page it starts on."),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+      },
+      async (args) => {
+        try {
+          const result = await executeBrowserTakeoverRequest({
+            reason: args.reason,
+            timeoutMinutes: args.timeoutMinutes,
+            record: args.record,
+            name: args.name,
+            browserSession: args.session,
+            fns: getBrowserFns(),
+          });
+          return successResponse(result.output);
+        } catch (error) {
+          return errorResponse(error instanceof Error ? error.message : String(error));
+        }
+      },
+    ),
+
+    // Answer the page's dialog (BRW-11)
+    tool(
+      'browser_handle_dialog',
+      TOOL_DESCRIPTIONS.browser_handle_dialog,
+      {
+        accept: z.boolean().describe('Whether to accept the dialog: OK for an alert, confirm or prompt; Leave for "Leave this page?"; save as PDF for a print request. false is Cancel, Stay, or closing the print request.'),
+        promptText: z.string().optional().describe('The answer typed into a prompt dialog (only with accept true).'),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+      },
+      async (args) => {
+        try {
+          const result = await executeBrowserDialogAnswer({
+            accept: args.accept,
+            promptText: args.promptText,
+            browserSession: args.session,
+            fns: getBrowserFns(),
+          });
+          return successResponse(result.output);
         } catch (error) {
           return errorResponse(error instanceof Error ? error.message : String(error));
         }

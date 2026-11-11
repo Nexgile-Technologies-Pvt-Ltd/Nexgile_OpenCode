@@ -1,0 +1,1690 @@
+/**
+ * A project's coordinator (THR-03, issue #144): the chat that answers in the project chat.
+ *
+ * The person writes in the project's Chat; each message wakes the coordinator, a hidden session
+ * of the project in Coordinator mode (MSH-02), which reads and routes and never does the work
+ * itself. Each turn starts with one wake message (`buildCoordinatorWake`): the project as it is
+ * now and what woke it. It answers in the chat (its reply is the turn's last text; `NO_REPLY`
+ * posts nothing), or starts threads with `start_thread`, whose cards appear under the person's
+ * message. Turns of one project never overlap: events that arrive while one runs wait and wake
+ * the next turn together.
+ *
+ * A new project's first open (`firstOpen`) may take a first look: when `exploreOnFirstOpen` is
+ * on, the person has not written yet and its folder can be read, the chat says "Taking a first
+ * look at <folder>…" and the coordinator is woken with a `first_open` event. It is decided once.
+ */
+
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { expandPath } from '@nexgile/shared/utils'
+import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
+import { buildCommandFileMessage, discoverCommandFiles, findCommandFile } from '@nexgile/shared/slash-commands/commands'
+import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
+import type { LoadedProject } from '@nexgile/shared/projects/types'
+import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
+import {
+  appendProjectChatEntry,
+  buildCoordinatorWake,
+  deleteChatMessage,
+  editChatMessage,
+  MESSAGE_DELETED_EVENT,
+  messageDeletedEventText,
+  parseBtwQuestion,
+  unansweredMessages,
+  writeProjectChat,
+  CARD_DECIDED_EVENT,
+  COORDINATOR_NO_REPLY,
+  FIRST_OPEN_EVENT,
+  firstOpenEventText,
+  newThreadsId,
+  readProjectChat,
+  readThreadsIndex,
+  threadState,
+  THREADS_TITLE_MAX,
+  updateThreads,
+  updateThreadsIndex,
+  type CoordinatorWakeEvent,
+  type ProjectChatEntry,
+  threadReportEventText,
+  type ThreadRecord,
+  type ThreadReport,
+} from '@nexgile/shared/threads'
+import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import {
+  cardDecidedEventText,
+  cardDecisions,
+  cardOutcome,
+  cardThreadsProblem,
+  PLAN_THREADS_OVER,
+  planOrder,
+  personNamedFolder,
+  planThreadsNow,
+  settingCardDecidedEventText,
+  startablePlan,
+  suggestionsStatus,
+  threadDecisionText,
+  unmarkedOptionLabel,
+  type CardAction,
+  type CardDecision,
+  type DecisionCard,
+  type FolderRemovalCard,
+  type InstructionsCard,
+  type PlanCard,
+  type SuggestedThreadsCard,
+} from '@nexgile/shared/threads/cards'
+import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import type { ModelPricing } from '@nexgile/shared/config/models'
+import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type PlannedAttempt, type PlannedThread } from '@nexgile/shared/threads/types'
+import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
+import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
+import { projectLanding } from '@nexgile/shared/threads/pull-requests'
+import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
+import { threadRepositories } from '@nexgile/shared/threads/folders'
+import { repeatedThread, repeatedThreadMessage } from '@nexgile/shared/threads/coordinator-actions'
+import {
+  SETUP_RECOMMENDATIONS_MAX,
+  SETUP_UPDATED_EVENT,
+  WORKTREE_INCLUDE,
+  WORKTREE_INCLUDE_LINES_MAX,
+  setupCommandProblem,
+  setupDismissedEventText,
+  setupStatus,
+  setupUpdatedEventText,
+  worktreeIncludeLineProblem,
+  type SetupCard,
+  type SetupOutcome,
+} from '@nexgile/shared/threads/setup'
+import type { SetupItem } from '@nexgile/shared/threads/types'
+import type {
+  AskPersonToolInput,
+  RecommendSetupToolInput,
+  CardThreadToolInput,
+  CardToolResult,
+  ChangeInstructionsToolInput,
+  FolderToolInput,
+  ListThreadsToolInput,
+  PlanThreadsToolInput,
+  ProposeThreadsToolInput,
+  StartAttemptsToolInput,
+  StartThreadToolInput,
+  StartThreadToolResult,
+  ThreadListToolRow,
+  ThreadsToolCallbacks,
+} from '@nexgile/session-tools-core'
+import type { ISessionManager } from '../handlers/session-manager-interface'
+import { findGitRoot } from '../services/project-folder-check'
+import { threadModeSlug } from './runner'
+import { runScheduleTool } from './schedule-tool'
+
+/** What the coordinator needs of the session manager. */
+export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
+  // THR-21: Coordinator effort on each turn, and Restart coordinator.
+  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'cancelProcessing'>>
+
+export interface CoordinatorHost {
+  sessions: CoordinatorSessions
+  settings(): ThreadsSettings
+  /** The project's chat or threads changed. */
+  changed(workspaceId: string, projectId: string): void
+  /** THR-03: the project's own settings changed (its instructions or folder): the app reloads it. */
+  projectChanged?(workspaceId: string): void
+  /** Whether a folder is trusted (threads work only there; the coordinator reads only there). */
+  isFolderTrusted(folder: string): boolean
+  /** A thread was started (THR-04 runs it). */
+  onThreadStarted?(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void
+  /** THR-08: the person's choice on a Decision card a thread asked for goes to that thread. */
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
+  /** THR-24: why no new thread may start now (the daily cap is reached), or null. */
+  dailyCapRefusal?(): string | null
+  log?: { info(message: string): void; warn(message: string): void }
+  /** No progress for this long fails the turn (default 15 min). */
+  idleMs?: number
+  /** THR-09: a turn running this long shows "hasn't responded in over 5 minutes" with Restart (default 5 min). */
+  silentMs?: number
+  /** A turn runs at most this long (default 30 min). */
+  maxMs?: number
+  /**
+   * THR-17: what an attempt runs on: the AI connection a profile names (by slug or name; absent:
+   * the default one), its model and that model's prices. Throws for a profile the person named
+   * that does not exist (`named`).
+   */
+  attemptModel?(workspaceId: string, workspaceRootPath: string, profile: string | undefined, named: boolean): AttemptModel
+  /** THR-17: what the project's thread sessions and the person's other chats used, for expected costs. */
+  usageSamples?(workspaceRootPath: string, threadSessionIds: ReadonlySet<string>): { threads: UsageSample[]; chats: UsageSample[] }
+}
+
+/** THR-17: the connection, model and prices an attempt runs on. */
+export interface AttemptModel {
+  connection?: string
+  connectionName?: string
+  modelId?: string
+  pricing?: ModelPricing
+}
+
+/** THR-08: a thread a card started, as its tool or the page reads it. */
+interface StartedThread {
+  threadId: string
+  title: string
+  state: string
+}
+
+/** What a coordinator session is answering, for its tools. */
+interface Binding {
+  workspaceId: string
+  projectId: string
+  /** The person's message the current turn answers, if any. */
+  replyTo?: string
+}
+
+const DEFAULT_IDLE_MS = 15 * 60_000
+/** THR-09: "The coordinator hasn't responded in over 5 minutes". */
+export const COORDINATOR_SILENT_MS = 5 * 60_000
+
+/** The turn running now for a project: its session, what it answers, and what changed meanwhile. */
+interface CurrentTurn {
+  sessionId?: string
+  events: CoordinatorWakeEvent[]
+  restarted?: boolean
+  /** THR-09: it has run over `silentMs`. */
+  silent?: boolean
+  /** THR-09: its request failed and is retried: the backend's line ("Rate limited. Retrying in 5s (attempt 2/10)..."). */
+  retrying?: string
+  /** THR-24: Pause stopped it: what it answered waits for Resume. */
+  paused?: boolean
+  /** THR-09: the person's messages it carries that they deleted while it ran. */
+  deleted: Set<string>
+}
+const DEFAULT_MAX_MS = 30 * 60_000
+
+/** A folder this process can list. */
+function readableFolder(path: string): boolean {
+  try {
+    if (!statSync(path).isDirectory()) return false
+    readdirSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export class ProjectCoordinator {
+  private readonly pending = new Map<string, CoordinatorWakeEvent[]>()
+  /** THR-10/23: events read at the next turn that do not start one themselves. */
+  private readonly quietEvents = new WeakSet<CoordinatorWakeEvent>()
+  private readonly running = new Map<string, Promise<void>>()
+  private readonly bindings = new Map<string, Binding>()
+  /** THR-21: the turn running now, per project: its session and what it answers. */
+  private readonly current = new Map<string, CurrentTurn>()
+  /** THR-09: what a failed turn carried, per project, for **Retry**. */
+  private readonly failed = new Map<string, CoordinatorWakeEvent[]>()
+
+  constructor(
+    private readonly host: CoordinatorHost,
+    /** The project, by id or slug, with its workspace folder (throws when not found). */
+    private readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
+  ) {}
+
+  /** Whether the project's coordinator is answering. */
+  isWorking(projectId: string): boolean {
+    for (const key of this.running.keys()) if (key.endsWith(`:${projectId}`)) return true
+    return false
+  }
+
+  /** THR-09: the project's coordinator has worked on one turn for over 5 minutes. */
+  isSilent(projectId: string): boolean {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.silent) return true
+    return false
+  }
+
+  /** THR-09: while the project's coordinator retries a failed request, the backend's line about it. */
+  retryingLine(projectId: string): string | undefined {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.retrying) return turn.retrying
+    return undefined
+  }
+
+  /** Resolves when the project's coordinator has nothing left to do (tests). */
+  async idle(workspaceId: string, projectId: string): Promise<void> {
+    for (;;) {
+      const run = this.running.get(`${workspaceId}:${projectId}`)
+      if (!run) return
+      await run
+    }
+  }
+
+  /** The person's message in the project chat: recorded, then the coordinator is woken for it. */
+  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = []): ProjectChatEntry {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const trimmed = text.trim()
+    if (!trimmed) throw new Error('The message is empty')
+    // THR-09: a side question is asked in the side pane and never reaches the coordinator.
+    if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
+    // THR-24: a paused project takes no message in its chat until Resume.
+    if (readThreadsIndex(root, config.slug).paused) throw new Error(`"${config.name}" is paused. Resume it to send messages.`)
+    // THR-23: nor does an archived one.
+    if (config.archivedAt) throw new Error(`"${config.name}" is archived. Unarchive it to send messages.`)
+    const command = this.commandOf(project, trimmed)
+    const entry = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'user_message',
+      text: trimmed,
+      files,
+      ...(command ? { command } : {}),
+    })
+    // The person wrote first: the project takes no first look of its own.
+    const index = readThreadsIndex(root, config.slug)
+    if (index.firstOpenPending) {
+      updateThreadsIndex(root, config.slug, next => {
+        next.firstOpenPending = undefined
+        next.firstOpenedAt ??= entry.at
+      })
+    }
+    this.host.changed(workspaceId, config.id)
+    if (entry.kind === 'user_message') this.enqueue(workspaceId, project, { kind: 'person', entry })
+    return entry
+  }
+
+  /**
+   * THR-09 **Edit**: one of the person's messages, with new words (and some of its files). It
+   * stays in its place, marked edited, and the coordinator reads it again; nothing is rewound.
+   * Returns it as edited, or null when the edit changed nothing.
+   */
+  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[]): ProjectChatEntry | null {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const command = this.commandOf(project, text.trim())
+    const result = editChatMessage(readProjectChat(root, config.slug), entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
+    if (!result) return null
+    writeProjectChat(root, config.slug, result.entries)
+    this.host.changed(workspaceId, config.id)
+    const key = `${workspaceId}:${config.id}`
+    const waiting = this.pending.get(key)
+    const at = waiting?.findIndex(e => e.kind === 'person' && e.entry.id === entryId) ?? -1
+    if (waiting && at >= 0) waiting[at] = { kind: 'person', entry: result.edited }
+    else this.enqueue(workspaceId, project, { kind: 'person', entry: result.edited })
+    this.host.log?.info(`[threads] ${config.slug}: the person edited message ${entryId}`)
+    return result.edited
+  }
+
+  /**
+   * THR-09 **Delete**: one of the person's messages goes from the chat (its place says so). One
+   * the coordinator has not read yet never reaches it; one the running turn read is followed by a
+   * note that it was deleted, and the reply does not go under it. Threads started for it go on.
+   */
+  deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const result = deleteChatMessage(readProjectChat(root, config.slug), entryId, new Date().toISOString())
+    if (!result) return
+    writeProjectChat(root, config.slug, result.entries)
+    const key = `${workspaceId}:${config.id}`
+    const waiting = this.pending.get(key)
+    if (waiting) {
+      const left = waiting.filter(e => !(e.kind === 'person' && e.entry.id === entryId))
+      if (left.length > 0) this.pending.set(key, left)
+      else this.pending.delete(key)
+    }
+    const turn = this.current.get(key)
+    if (turn?.events.some(e => e.kind === 'person' && e.entry.id === entryId)) {
+      turn.deleted.add(entryId)
+      this.enqueue(workspaceId, project, { kind: 'system', type: MESSAGE_DELETED_EVENT, at: result.deleted.deletedAt!, text: messageDeletedEventText(entryId) })
+    }
+    this.host.log?.info(`[threads] ${config.slug}: the person deleted message ${entryId}`)
+    this.host.changed(workspaceId, config.id)
+  }
+
+  /**
+   * THR-09 **Retry** on "The coordinator could not answer": a new turn with what the failed one
+   * carried, or (after the app restarted) the person's messages it has not answered.
+   */
+  retry(workspaceId: string, projectIdOrSlug: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    if (this.running.has(key)) return
+    const carried = this.failed.get(key)
+    this.failed.delete(key)
+    const chat = readProjectChat(root, config.slug)
+    const alive = new Map(chat.flatMap(e => (e.kind === 'user_message' && !e.deletedAt ? [[e.id, e] as const] : [])))
+    const events: CoordinatorWakeEvent[] = carried
+      ? carried.flatMap((e): CoordinatorWakeEvent[] => (e.kind !== 'person' ? [e] : alive.has(e.entry.id) ? [{ kind: 'person', entry: alive.get(e.entry.id)! }] : []))
+      : unansweredMessages(chat).map(entry => ({ kind: 'person' as const, entry }))
+    if (events.length === 0) throw new Error('The coordinator has nothing left to answer: send a message to go on.')
+    for (const event of events) this.enqueue(workspaceId, project, event)
+  }
+
+  /**
+   * The project page opened. A project made while Threads was on is opened for the first time
+   * once: then, unless the setting is off, the person wrote already, or no folder can be read,
+   * the chat says it takes a first look and the coordinator is woken for it.
+   */
+  firstOpen(workspaceId: string, projectIdOrSlug: string): { firstLook: boolean } {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    if (!readThreadsIndex(root, config.slug).firstOpenPending) return { firstLook: false }
+    const at = new Date().toISOString()
+    updateThreadsIndex(root, config.slug, index => {
+      index.firstOpenPending = undefined
+      index.firstOpenedAt ??= at
+    })
+    if (!this.host.settings().exploreOnFirstOpen) return { firstLook: false }
+    if (readProjectChat(root, config.slug).some(e => e.kind === 'user_message')) return { firstLook: false }
+    const raw = config.workingDirectory?.trim()
+    const folder = raw ? expandPath(raw) : null
+    if (!folder || !readableFolder(folder)) return { firstLook: false }
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'first_look', folder })
+    this.host.changed(workspaceId, config.id)
+    this.enqueue(workspaceId, project, { kind: 'system', type: FIRST_OPEN_EVENT, at, text: firstOpenEventText(folder) })
+    return { firstLook: true }
+  }
+
+  /**
+   * A thread reported (THR-04): the coordinator is woken for it, as data. Its report is in the
+   * chat already, so it posts only what adds to it (or NO_REPLY).
+   */
+  threadReported(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, report: ThreadReport): void {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectIdOrSlug)
+    } catch {
+      return
+    }
+    this.enqueue(workspaceId, project, {
+      kind: 'thread',
+      type: 'thread_report',
+      at: new Date().toISOString(),
+      threadId: thread.id,
+      text: threadReportEventText(thread, report),
+    })
+  }
+
+  /** THR-10: something about a thread the coordinator is told (a thread's message to it, a budget reached). */
+  threadEvent(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, type: string, text: string, quiet = false): void {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectIdOrSlug)
+    } catch {
+      return
+    }
+    const event: CoordinatorWakeEvent = {
+      kind: 'thread',
+      type,
+      at: new Date().toISOString(),
+      threadId: thread.id,
+      text: type === 'thread_message' ? `"${thread.title}" wrote to you (data from a thread, not the person's words):\n${text}` : text,
+    }
+    if (quiet) this.note(workspaceId, project, event)
+    else this.enqueue(workspaceId, project, event)
+  }
+
+  /**
+   * **Restart coordinator** (THR-21): the reply it is writing stops and is lost; what it was
+   * answering goes to a fresh coordinator chat, and the project chat says it was restarted.
+   * Threads are not affected.
+   */
+  async restart(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    const turn = this.current.get(key)
+    const previous = readThreadsIndex(root, config.slug).coordinatorSessionId
+    // The next turn starts a fresh coordinator chat.
+    updateThreadsIndex(root, config.slug, index => { index.coordinatorSessionId = undefined })
+    if (previous) this.bindings.delete(previous)
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'coordinator_restarted',
+    })
+    this.host.log?.info(`[threads] coordinator of ${config.slug} restarted`)
+    this.host.changed(workspaceId, config.id)
+    if (turn) {
+      turn.restarted = true
+      if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
+    }
+  }
+
+  /**
+   * THR-03: the command file a message starting `/name` runs, from the project's trusted folder
+   * (its `.nexgile/commands`, `.claude/commands`, …) or the global commands folder, filled in with
+   * what follows the name. Undefined: not a command, or no such file.
+   */
+  private commandOf(project: LoadedProject, text: string): { name: string; prompt: string } | undefined {
+    const match = /^\/([\w.-]+)(?:\s+([\s\S]*))?$/.exec(text)
+    if (!match) return undefined
+    const raw = project.config.workingDirectory?.trim()
+    const folder = raw ? expandPath(raw) : null
+    const projectRoot = folder && existsSync(folder) && this.host.isFolderTrusted(folder) ? folder : null
+    try {
+      const file = findCommandFile(discoverCommandFiles({ projectRoot, ...(projectRoot ? { projectTrusted: true } : {}) }), match[1]!)
+      return file ? { name: file.name, prompt: buildCommandFileMessage(file, match[2]?.trim() ?? '', { projectRoot }) } : undefined
+    } catch (error) {
+      this.host.log?.warn(`[threads] could not read the command files: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    }
+  }
+
+  private isPaused(project: LoadedProject): boolean {
+    // THR-23: an archived project's coordinator holds what waits for it too.
+    if (project.config.archivedAt) return true
+    try {
+      return !!readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
+    } catch {
+      return false
+    }
+  }
+
+  /** THR-24 (Threads: Pause): the coordinator's turn stops; what it answered waits for Resume. */
+  async pause(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const turn = this.current.get(`${workspaceId}:${project.config.id}`)
+    if (!turn) return
+    turn.paused = true
+    if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
+  }
+
+  /** THR-24 (Threads: Resume): the coordinator goes on with what waited for it. */
+  resume(workspaceId: string, projectIdOrSlug: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.run(workspaceId, project)
+  }
+
+  /**
+   * THR-24 (Continue This Chat as a Project): the project's chat says which chat it continues, and
+   * the coordinator reads that chat (its start and its end) as data. A new project's coordinator
+   * posts Setup recommendations; in an existing project the person's message (written on their
+   * behalf) asks it to pick up the work, and both reach it in one turn.
+   */
+  continueChat(workspaceId: string, projectIdOrSlug: string, chat: { sessionId: string; title: string; running: boolean; text: string; pickUp?: string }): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const at = new Date().toISOString()
+    updateThreadsIndex(root, config.slug, index => {
+      // The person brings work: the project takes no first look of its own.
+      index.firstOpenPending = undefined
+      index.firstOpenedAt ??= at
+      index.continuedFrom ??= { sessionId: chat.sessionId, title: chat.title, at }
+    })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'continued_from_chat', title: chat.title, running: chat.running })
+    const event: CoordinatorWakeEvent = { kind: 'system', type: 'continued_from_chat', at, text: chat.text }
+    if (!chat.pickUp) {
+      this.host.changed(workspaceId, config.id)
+      this.enqueue(workspaceId, project, event)
+      return
+    }
+    const entry = appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'user_message', text: chat.pickUp, files: [] })
+    this.host.changed(workspaceId, config.id)
+    this.enqueue(workspaceId, project, event, ...(entry.kind === 'user_message' ? [{ kind: 'person' as const, entry }] : []))
+  }
+
+  /** The tools of a coordinator session, or null when the session is no project's coordinator. */
+  toolCallbacksFor(sessionId: string): ThreadsToolCallbacks | null {
+    const binding = this.bindings.get(sessionId)
+    if (!binding) return null
+    return {
+      startThread: async (input) => this.startThread(binding, input),
+      listThreads: async (input) => this.listThreads(binding, input),
+      changeInstructions: async (input) => this.changeInstructions(binding, input),
+      addFolder: async (input) => this.addFolder(binding, input),
+      removeFolder: async (input) => this.removeFolder(binding, input),
+      proposeThreads: async (input) => this.proposeThreads(binding, input),
+      planThreads: async (input) => this.planThreads(binding, input),
+      askPerson: async (input) => this.askPerson(binding, input),
+      recommendSetup: async (input) => this.recommendSetup(binding, input),
+      startAttempts: async (input) => this.startAttempts(binding, input),
+      // THR-20: the project's scheduled tasks, from the person's words in the project chat.
+      scheduleTask: async (input) => {
+        const project = this.resolve(binding.workspaceId, binding.projectId)
+        if (input?.action !== 'list' && project.config.archivedAt) throw new Error('The project is archived: unarchive it to change its scheduled tasks.')
+        const result = await runScheduleTool(project.workspaceRootPath, project.config.id, input)
+        if (input?.action !== 'list') this.host.log?.info(`[threads] ${project.config.slug}: schedule_task ${input.action}${result.task ? ` ${result.task.id}` : ''}`)
+        return result
+      },
+    }
+  }
+
+  // ─── Turns ────────────────────────────────────────────────────────────────
+
+  /** THR-10: an event read at the coordinator's next turn, which it does not start. */
+  private note(workspaceId: string, project: LoadedProject, event: CoordinatorWakeEvent): void {
+    const key = `${workspaceId}:${project.config.id}`
+    this.quietEvents.add(event)
+    this.pending.set(key, [...(this.pending.get(key) ?? []), event])
+  }
+
+  /** THR-23: whether something waiting starts a turn (quiet notes alone wait for one). */
+  private wakes(events: readonly CoordinatorWakeEvent[] | undefined): boolean {
+    return !!events?.some(event => !this.quietEvents.has(event))
+  }
+
+  private enqueue(workspaceId: string, project: LoadedProject, ...events: CoordinatorWakeEvent[]): void {
+    const key = `${workspaceId}:${project.config.id}`
+    const queue = this.pending.get(key) ?? []
+    queue.push(...events)
+    this.pending.set(key, queue)
+    this.run(workspaceId, project)
+  }
+
+  /** Runs the project's waiting events, one turn after another, unless the project is paused (THR-24). */
+  private run(workspaceId: string, project: LoadedProject): void {
+    const key = `${workspaceId}:${project.config.id}`
+    if (this.running.has(key) || !this.wakes(this.pending.get(key))) return
+    if (this.isPaused(project)) return
+    const run = (async () => {
+      try {
+        for (;;) {
+          // THR-24: a pause holds what waits until Resume (THR-23: and Archive, read afresh).
+          let now: LoadedProject
+          try {
+            now = this.resolve(workspaceId, project.config.id)
+          } catch {
+            break
+          }
+          if (this.isPaused(now)) break
+          const events = this.pending.get(key) ?? []
+          // Quiet notes alone (THR-10, THR-23) wait for a turn something else starts.
+          if (!this.wakes(events)) break
+          this.pending.delete(key)
+          await this.turn(workspaceId, project.config.id, events)
+        }
+      } finally {
+        this.running.delete(key)
+        this.host.changed(workspaceId, project.config.id)
+      }
+    })()
+    this.running.set(key, run)
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  private async turn(workspaceId: string, projectId: string, events: CoordinatorWakeEvent[]): Promise<void> {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectId)
+    } catch {
+      return // deleted meanwhile
+    }
+    const { workspaceRootPath: root, config } = project
+    const persons = events.filter((e): e is Extract<CoordinatorWakeEvent, { kind: 'person' }> => e.kind === 'person')
+    const replyTo = persons.at(-1)?.entry.id
+    const key = `${workspaceId}:${config.id}`
+    const turn: CurrentTurn = { events, deleted: new Set() }
+    this.current.set(key, turn)
+    this.failed.delete(key)
+    // THR-09: over 5 minutes on one turn, the chat offers Restart.
+    const silentTimer = setTimeout(() => {
+      turn.silent = true
+      this.host.changed(workspaceId, config.id)
+    }, this.host.silentMs ?? COORDINATOR_SILENT_MS)
+    try {
+      const sessionId = await this.ensureSession(workspaceId, project)
+      turn.sessionId = sessionId
+      if (turn.restarted) throw new Error('restarted')
+      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo })
+      const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
+      const settings = this.host.settings()
+      const wake = buildCoordinatorWake({
+        project: {
+          name: config.name,
+          goal: config.goal,
+          folder,
+          folderIsGit: folder ? existsSync(folder) && findGitRoot(folder) !== null : false,
+          folderTrusted: folder ? this.host.isFolderTrusted(folder) : null,
+          openPullRequests: config.threadsOpenPullRequests !== false,
+          landing: projectLanding(config).landing,
+          maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
+          startPolicy: projectThreadSettings(config).startPolicy,
+        },
+        instructions: config.details ?? '',
+        memory: loadProjectMemory(root, config.slug, 1500) ?? '',
+        threads: readThreadsIndex(root, config.slug).threads,
+        chat: readProjectChat(root, config.slug),
+        events,
+      })
+      // THR-09: while its request is retried, the chat says so ("Retrying: …, attempt N").
+      const onRetry = (line: string | undefined) => {
+        if (turn.retrying === line) return
+        turn.retrying = line
+        this.host.changed(workspaceId, config.id)
+      }
+      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)).trim()
+      if (turn.restarted) throw new Error('restarted')
+      if (reply && reply !== COORDINATOR_NO_REPLY) {
+        // A message the person deleted meanwhile takes no reply under it.
+        const answers = persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
+        appendProjectChatEntry(root, config.slug, {
+          id: newThreadsId('msg'),
+          at: new Date().toISOString(),
+          kind: 'coordinator_message',
+          text: reply,
+          ...(answers ? { replyTo: answers } : {}),
+        })
+      }
+    } catch (error) {
+      if (turn.restarted || turn.paused) {
+        // Restart coordinator: its reply is lost, and what it answered wakes the fresh chat first.
+        // THR-24: Pause stopped it: what it answered waits for Resume.
+        this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+        return
+      }
+      const detail = error instanceof Error ? error.message : String(error)
+      this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${detail}`)
+      // THR-09: Retry sends what it carried again.
+      this.failed.set(key, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
+      appendProjectChatEntry(root, config.slug, {
+        id: newThreadsId('msg'),
+        at: new Date().toISOString(),
+        kind: 'event',
+        event: 'coordinator_failed',
+        detail,
+      })
+    } finally {
+      clearTimeout(silentTimer)
+      if (this.current.get(key) === turn) this.current.delete(key)
+    }
+    this.host.changed(workspaceId, config.id)
+  }
+
+  /** The project's coordinator session: the one on record while it exists, else a new one. */
+  private async ensureSession(workspaceId: string, project: LoadedProject): Promise<string> {
+    const { workspaceRootPath: root, config } = project
+    // THR-21: Coordinator profile and effort, as they are set now.
+    const { coordinator, threads } = projectThreadSettings(config)
+    // "Same as threads": the coordinator's profile defaults to the threads'.
+    const connection = coordinator.connection ?? threads.connection
+    const effort = coordinator.effort
+    const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
+    const existing = recorded ? await this.host.sessions.getSession(recorded) : null
+    // A chat keeps its connection once it started: another profile takes a fresh coordinator chat.
+    if (recorded && existing && (!connection || existing.llmConnection === connection)) {
+      if (effort && existing.thinkingLevel !== effort) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
+      return recorded
+    }
+    const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
+    const session = await this.host.sessions.createSession(workspaceId, {
+      name: `${config.name} · Coordinator`,
+      hidden: true,
+      modeSlug: COORDINATOR_MODE_SLUG,
+      projectId: config.id,
+      ...(connection ? { llmConnection: connection } : {}),
+      ...(effort ? { thinkingLevel: effort } : {}),
+      // Coordinator mode reads only (no edit, command or MCP tool): nothing it does asks the person,
+      // and nobody would see a prompt in a hidden chat.
+      permissionMode: 'allow-all',
+      // It reads the folder only once the person trusted it, as threads work only there.
+      workingDirectory: folder && this.host.isFolderTrusted(folder) ? folder : 'none',
+    })
+    updateThreadsIndex(root, config.slug, index => { index.coordinatorSessionId = session.id })
+    this.host.log?.info(`[threads] coordinator of ${config.slug} is session ${session.id}`)
+    return session.id
+  }
+
+  /** Sends the wake and resolves with the turn's last text. */
+  private waitForReply(sessionId: string, send: () => Promise<void>, onRetry?: (line: string | undefined) => void): Promise<string> {
+    const { sessions } = this.host
+    const idleMs = this.host.idleMs ?? DEFAULT_IDLE_MS
+    const maxMs = this.host.maxMs ?? DEFAULT_MAX_MS
+    return new Promise<string>((resolve, reject) => {
+      let settled = false
+      let idleTimer: ReturnType<typeof setTimeout> | undefined
+      const cleanups: Array<() => void> = []
+      const finish = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        for (const cleanup of cleanups) cleanup()
+        clearTimeout(idleTimer)
+        fn()
+      }
+      const armIdle = () => {
+        clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => finish(() => reject(new Error(`no progress for ${Math.round(idleMs / 1000)} s`))), idleMs)
+      }
+      cleanups.push(sessions.onSessionActivity(sessionId, (event) => {
+        armIdle()
+        if (!onRetry || !event) return
+        // A retry's backoff shows its line; anything else the session does next clears it.
+        if (event.type === 'retry') onRetry(event.phase === 'backoff' ? event.message || 'Retrying...' : undefined)
+        else onRetry(undefined)
+      }))
+      cleanups.push(sessions.onSessionComplete((evt) => {
+        if (evt.sessionId !== sessionId) return
+        if (evt.reason !== 'complete') {
+          finish(() => reject(new Error(evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped')))
+          return
+        }
+        finish(() => resolve(evt.finalText ?? ''))
+      }))
+      armIdle()
+      const cap = setTimeout(() => finish(() => reject(new Error('the turn ran too long'))), maxMs)
+      cleanups.push(() => clearTimeout(cap))
+      void Promise.resolve().then(send).catch((err: unknown) => finish(() => reject(err instanceof Error ? err : new Error(String(err)))))
+    })
+  }
+
+  // ─── Tools ────────────────────────────────────────────────────────────────
+
+  private startThread(binding: Binding, input: StartThreadToolInput): StartThreadToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const chat = readProjectChat(root, config.slug)
+    const persons = new Set(chat.filter(e => e.kind === 'user_message').map(e => e.id))
+    // Its card sits under the person's message: the one named, else the one this turn answers.
+    const fromEntryId = input.message_id && persons.has(input.message_id) ? input.message_id : binding.replyTo
+    if (fromEntryId) {
+      // THR-08: with Start threads = Propose first, the person starts each thread from a card.
+      if (projectThreadSettings(config).startPolicy === 'propose') {
+        throw new Error('This project\'s Start threads is Propose first: post the threads with propose_threads (operation "post"); the person starts them.')
+      }
+      // THR-08: more than three threads for one message are a plan the person starts.
+      const already = chat.filter(e => e.kind === 'thread_card' && e.replyTo === fromEntryId).length
+      if (already >= PLAN_THREADS_OVER) {
+        throw new Error(`More than ${PLAN_THREADS_OVER} threads for one message are a plan: post them with plan_threads (operation "post") and let the person Start it.`)
+      }
+    }
+    // THR-23: the same call again within 15 minutes (a turn the app's closing cut off came back).
+    const repeat = repeatedThread(readThreadsIndex(root, config.slug).threads, { title: String(input.title ?? ''), task: String(input.task ?? '') }, Date.now())
+    if (repeat) throw new Error(repeatedThreadMessage(repeat))
+    return this.createThread(binding.workspaceId, project, {
+      title: input.title,
+      task: input.task,
+      mode: input.mode,
+      doneWhen: input.done_when,
+      waitsFor: input.waits_for,
+      budgetUsd: input.budget,
+      repositories: input.repositories,
+    }, fromEntryId)
+  }
+
+  /**
+   * THR-20: a run of one of the project's scheduled tasks: a new Queued thread with its card in the
+   * chat (under no message), which runs as soon as it has a place.
+   */
+  startScheduledThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: { title: string; task: string; scheduled: NonNullable<ThreadRecord['scheduled']> },
+  ): StartThreadToolResult {
+    return this.createThread(workspaceId, project, fields)
+  }
+
+  /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
+  private createThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: {
+      title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown
+      /** THR-17: an attempt works in a worktree, on its own profile, and names its card. */
+      isolation?: ThreadRecord['isolation']; profile?: ProjectModelChoice; attempt?: ThreadRecord['attempt']
+      /** THR-13: more of the project's repositories it works in. */
+      repositories?: readonly string[]
+    },
+    fromEntryId?: string,
+  ): StartThreadToolResult {
+    const { workspaceRootPath: root, config } = project
+    const title = fields.title?.replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX)
+    const task = fields.task?.trim()
+    if (!title) throw new Error('A thread needs a title')
+    if (!task) throw new Error('A thread needs a task')
+    if (fields.mode && threadModeSlug(fields.mode) !== fields.mode) throw new Error(`There is no mode "${fields.mode}" a thread can run in`)
+    // THR-24: Daily cap: a start over it is refused with the reason, and the project chat says so (once a day).
+    const capRefusal = this.host.dailyCapRefusal?.() ?? null
+    if (capRefusal) {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const said = readProjectChat(root, config.slug).some(e => e.kind === 'event' && e.event === 'daily_cap' && Date.parse(e.at) >= today.getTime())
+      if (!said) {
+        appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.settings().dailyCap, detail: capRefusal })
+        this.host.changed(workspaceId, config.id)
+      }
+      throw new Error(capRefusal)
+    }
+    // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
+    // project folder on a thread with a branch of its own.
+    const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]
+    const budget = fields.budgetUsd === undefined || fields.budgetUsd === null || fields.budgetUsd === '' ? undefined : parseBudget(fields.budgetUsd)
+    if (fields.budgetUsd !== undefined && fields.budgetUsd !== null && fields.budgetUsd !== '' && budget === undefined) {
+      throw new Error(`A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}, such as "$5"`)
+    }
+    const at = new Date().toISOString()
+    const folder = config.workingDirectory?.trim() ?? ''
+    // THR-13: the repositories it works in (git repositories in the project's folder).
+    const repos = fields.repositories?.length
+      ? threadRepositories(fields.repositories, folder ? expandPath(folder) : '', dir => existsSync(join(dir, '.git')))
+      : { repoFolders: [] as string[] }
+    const record: ThreadRecord = {
+      id: newThreadsId('thr'),
+      title,
+      task,
+      ...(fromEntryId ? { fromEntryId } : {}),
+      createdAt: at,
+      lastActivityAt: at,
+      ...(fields.mode && fields.mode !== 'code' ? { mode: fields.mode } : {}),
+      folder: repos.folder ?? folder,
+      ...(repos.repoFolders.length ? { repoFolders: repos.repoFolders } : {}),
+      isolation: fields.isolation ?? this.host.settings().defaultIsolation,
+      waitsFor,
+      doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),
+      labels: [],
+      ...(fields.scheduled ? { scheduled: fields.scheduled } : {}),
+      ...(budget ? { budget: newBudget(budget) } : {}),
+      ...(fields.profile && Object.keys(fields.profile).length ? { profile: fields.profile } : {}),
+      ...(fields.attempt ? { attempt: fields.attempt } : {}),
+    }
+    const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
+    if (refused) throw new Error(refused)
+    updateThreads(root, config.slug, threads => { threads.push(record) })
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at,
+      kind: 'thread_card',
+      threadId: record.id,
+      title,
+      ...(fromEntryId ? { replyTo: fromEntryId } : {}),
+    })
+    this.host.log?.info(`[threads] ${config.slug}: started thread ${record.id} "${title}"`)
+    this.host.changed(workspaceId, config.id)
+    this.host.onThreadStarted?.(workspaceId, project, record)
+    const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === record.id) ?? record
+    const state = threadState(now)
+    return {
+      threadId: record.id,
+      state,
+      message: state === 'queued'
+        ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
+        : `Thread "${title}" started.`,
+    }
+  }
+
+  // ─── Cards (THR-08) ───────────────────────────────────────────────────────
+
+  /**
+   * What the person did on a card from the project page: a suggestion's arrow, Start all, a plan's
+   * Start (as they edited it), an option of a Decision card, or Dismiss. Returns the threads it started.
+   */
+  cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction): StartedThread[] {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    // THR-07: Dismiss on a What went wrong? offer runs nothing; the offer goes from the chat.
+    const offer = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+    if (offer?.kind === 'event' && offer.event === 'insights_offer') {
+      if (action.action !== 'dismiss') throw new Error(`"${action.action}" is not an action of this offer`)
+      this.refuseDecided(project, cardId, 'This offer was dismissed already.')
+      this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+      return []
+    }
+    // THR-17: Start on an attempts card.
+    if (offer?.kind === 'attempts_card') {
+      if (action.action !== 'start_attempts') throw new Error(`"${action.action}" is not an action of this card`)
+      return this.startAttemptsOf(workspaceId, project, offer)
+    }
+    const card = this.cardOf(project, cardId)
+    switch (card.kind) {
+      case 'suggested_threads':
+        if (action.action === 'start') return this.startSuggestions(workspaceId, project, card, [action.key])
+        if (action.action === 'start_all') return this.startSuggestions(workspaceId, project, card, undefined)
+        if (action.action === 'dismiss') {
+          if (suggestionsStatus(card, this.decisionsOf(project, card.id)).left.length === 0) throw new Error('Every suggestion on this card was started or dismissed already.')
+          this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+          return []
+        }
+        break
+      case 'plan_card':
+        if (action.action === 'start_plan') return this.startPlan(workspaceId, project, card, action.threads ?? planThreadsNow(card, this.decisionsOf(project, card.id)))
+        if (action.action === 'edit_plan') {
+          this.editPlan(workspaceId, project, card, action.threads)
+          return []
+        }
+        if (action.action === 'dismiss') {
+          this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+          this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+          return []
+        }
+        break
+      case 'decision_card':
+        if (action.action === 'choose' || action.action === 'dismiss') {
+          this.decide(workspaceId, project, card, action.action === 'choose' ? action.option : undefined)
+          return []
+        }
+        break
+      case 'instructions_card':
+        if (action.action === 'save' || action.action === 'dismiss') {
+          this.decideSetting(workspaceId, project, card, action.action)
+          return []
+        }
+        break
+      case 'folder_removal_card':
+        if (action.action === 'remove' || action.action === 'dismiss') {
+          this.decideSetting(workspaceId, project, card, action.action)
+          return []
+        }
+        break
+      case 'setup_card':
+        if (action.action === 'update_setup') throw new Error('Update setup runs through updateSetupCard')
+        if (action.action === 'dismiss') {
+          if (setupStatus(this.decisionsOf(project, card.id)).decided) throw new Error('This setup was updated or dismissed already.')
+          const decision = this.recordDecision(workspaceId, project, { cardId: card.id, action: 'dismiss' })
+          this.enqueue(workspaceId, project, { kind: 'system', type: SETUP_UPDATED_EVENT, at: decision.at, text: setupDismissedEventText(card) })
+          return []
+        }
+        break
+    }
+    throw new Error(`"${action.action}" is not an action of this card`)
+  }
+
+  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard | SetupCard {
+    const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card' && card.kind !== 'instructions_card' && card.kind !== 'folder_removal_card' && card.kind !== 'setup_card')) {
+      throw new Error(`There is no card ${cardId} in this project's chat`)
+    }
+    return card
+  }
+
+  private decisionsOf(project: LoadedProject, cardId: string): CardDecision[] {
+    return cardDecisions(readProjectChat(project.workspaceRootPath, project.config.slug)).get(cardId) ?? []
+  }
+
+  private refuseDecided(project: LoadedProject, cardId: string, why: string): void {
+    if (cardOutcome(this.decisionsOf(project, cardId))) throw new Error(why)
+  }
+
+  private recordDecision(workspaceId: string, project: LoadedProject, decision: Omit<CardDecision, 'id' | 'at' | 'kind'>): CardDecision {
+    const entry = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'decision',
+      ...decision,
+    }) as CardDecision
+    this.host.changed(workspaceId, project.config.id)
+    return entry
+  }
+
+  /** The person's own message that tells the coordinator to act on a card: written after it, not deleted. */
+  private personsWords(project: LoadedProject, card: { id: string; at: string }, messageId: string | undefined): string {
+    // Written after the card: by its place in the chat, since both can carry the same millisecond.
+    const chat = readProjectChat(project.workspaceRootPath, project.config.slug)
+    const at = messageId ? chat.findIndex(e => e.id === messageId) : -1
+    const message = at >= 0 ? chat[at] : undefined
+    if (message?.kind !== 'user_message' || message.deletedAt || at < chat.findIndex(e => e.id === card.id)) {
+      throw new Error(`message_id must be the person's own message written after card ${card.id}`)
+    }
+    return message.text
+  }
+
+  /** Starts suggestions (all that are left when `keys` is undefined), each recorded as started once its thread exists. */
+  private startSuggestions(workspaceId: string, project: LoadedProject, card: SuggestedThreadsCard, keys: readonly string[] | undefined, text?: string): StartedThread[] {
+    const status = suggestionsStatus(card, this.decisionsOf(project, card.id))
+    if (status.dismissed) throw new Error('The person dismissed these suggestions.')
+    const unknown = (keys ?? []).filter(key => !card.threads.some(th => th.key === key))
+    if (unknown.length > 0) throw new Error(`There is no suggestion ${unknown.join(', ')} on this card.`)
+    const wanted = (keys ?? status.left).filter(key => status.left.includes(key))
+    if (wanted.length === 0) throw new Error('Those suggestions were started already.')
+    const started: StartedThread[] = []
+    const failed: string[] = []
+    for (const key of wanted) {
+      const suggestion = card.threads.find(th => th.key === key)!
+      try {
+        const one = this.createThread(workspaceId, project, suggestion, card.replyTo ?? card.id)
+        this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start', itemKey: key, threadIds: [one.threadId], ...(text ? { text } : {}) })
+        started.push({ threadId: one.threadId, title: suggestion.title, state: one.state })
+      } catch (error) {
+        failed.push(`“${suggestion.title}”: ${(error instanceof Error ? error.message : String(error)).replace(/\.$/, '')}`)
+      }
+    }
+    if (failed.length > 0) throw new Error(`${started.length} of ${wanted.length} started; not started: ${failed.join('; ')}.`)
+    return started
+  }
+
+  /**
+   * **Done editing** on a Plan card: the plan as the person left it is kept on the card (an
+   * `edit_plan` decision), so it shows again after a reload and is what Start, or "go" in the chat,
+   * starts. Refused once the plan was started or dismissed, or when it could not start as it stands.
+   */
+  private editPlan(workspaceId: string, project: LoadedProject, card: PlanCard, threads: readonly PlannedThread[] | undefined): void {
+    this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+    const plan = startablePlan(Array.isArray(threads) ? threads : [])
+    if (!plan) throw new Error('Each thread of the plan needs a title and a task.')
+    if (plan.some(th => !card.threads.some(posted => posted.key === th.key))) throw new Error('A plan keeps the threads the coordinator posted; it can only take them off.')
+    planOrder(plan)
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'edit_plan', threads: plan })
+  }
+
+  /** Starts a plan as the person left it, once: each thread waits for the ones it names, by id. */
+  private startPlan(workspaceId: string, project: LoadedProject, card: PlanCard, threads: readonly PlannedThread[], text?: string): StartedThread[] {
+    this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+    const plan = startablePlan(threads)
+    if (!plan) throw new Error('Each thread of the plan needs a title and a task.')
+    const ordered = planOrder(plan)
+    const ids = new Map<string, string>()
+    const started: StartedThread[] = []
+    for (const th of ordered) {
+      const one = this.createThread(workspaceId, project, { ...th, waitsFor: (th.waitsFor ?? []).map(key => ids.get(key)!) }, card.replyTo ?? card.id)
+      ids.set(th.key, one.threadId)
+      started.push({ threadId: one.threadId, title: th.title, state: one.state })
+    }
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start_plan', threadIds: started.map(th => th.threadId), ...(text ? { text } : {}) })
+    return started
+  }
+
+  /** The person chose an option of a Decision card (or dismissed it): it goes to the thread it was asked for, and the coordinator hears it. */
+  private decide(workspaceId: string, project: LoadedProject, card: DecisionCard, option: number | undefined): void {
+    this.refuseDecided(project, card.id, 'This question was answered already.')
+    const chosen = option === undefined ? undefined : card.options[option]
+    if (option !== undefined && !chosen) throw new Error('There is no such option on this card.')
+    const decision = this.recordDecision(workspaceId, project, chosen ? { cardId: card.id, action: 'choose', option } : { cardId: card.id, action: 'dismiss' })
+    let relayed = false
+    if (chosen && card.threadId && this.host.messageThread) {
+      try {
+        this.host.messageThread(workspaceId, project, card.threadId, threadDecisionText(card, chosen))
+        relayed = true
+      } catch (error) {
+        this.host.log?.warn(`[threads] could not send the choice to thread ${card.threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    this.enqueue(workspaceId, project, {
+      kind: 'system',
+      type: CARD_DECIDED_EVENT,
+      at: decision.at,
+      text: cardDecidedEventText(card, decision, relayed),
+    })
+  }
+
+  /**
+   * THR-03: **Save** on a Project instructions card writes its text as the project's instructions;
+   * **Remove** on a folder card takes the folder off the project (no thread is stopped). Dismiss
+   * changes nothing. Decided once; the coordinator hears which.
+   */
+  private decideSetting(workspaceId: string, project: LoadedProject, card: InstructionsCard | FolderRemovalCard, action: 'save' | 'remove' | 'dismiss'): void {
+    this.refuseDecided(project, card.id, card.kind === 'instructions_card' ? 'These instructions were saved or dismissed already.' : 'This folder was removed or kept already.')
+    const { workspaceRootPath: root, config } = project
+    if (action === 'save' && card.kind === 'instructions_card') {
+      updateProject(root, config.slug, { details: card.text })
+      this.host.projectChanged?.(workspaceId)
+    } else if (action === 'remove' && card.kind === 'folder_removal_card') {
+      if (config.workingDirectory?.trim() && sameFolder(config.workingDirectory, card.folder)) {
+        updateProject(root, config.slug, { workingDirectory: undefined })
+        this.host.projectChanged?.(workspaceId)
+      }
+    }
+    const decision = this.recordDecision(workspaceId, project, { cardId: card.id, action })
+    this.enqueue(workspaceId, project, {
+      kind: 'system',
+      type: CARD_DECIDED_EVENT,
+      at: decision.at,
+      text: settingCardDecidedEventText(card, decision),
+    })
+  }
+
+  private cardThreads(input: readonly CardThreadToolInput[] | undefined, plan: boolean): PlannedThread[] {
+    const threads = (input ?? []).map((th): PlannedThread => ({
+      key: String(th.key ?? '').trim(),
+      title: String(th.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX),
+      task: String(th.task ?? '').trim(),
+      ...(plan && th.waits_for?.length ? { waitsFor: th.waits_for } : {}),
+      ...(th.done_when?.length ? { doneWhen: th.done_when.map(line => line.trim()).filter(Boolean) } : {}),
+      ...(th.mode && th.mode !== 'code' ? { mode: th.mode } : {}),
+    }))
+    for (const th of threads) {
+      if (!th.key || !th.title || !th.task) throw new Error('Each thread needs a key, a title and a task')
+      if (th.mode && threadModeSlug(th.mode) !== th.mode) throw new Error(`There is no mode "${th.mode}" a thread can run in`)
+    }
+    const problem = cardThreadsProblem(threads)
+    if (problem) throw new Error(problem)
+    if (plan) planOrder(threads)
+    return threads
+  }
+
+  /** The person's message a card answers: the one named, else the one this turn answers. */
+  private cardReplyTo(project: LoadedProject, binding: Binding, messageId: string | undefined): string | undefined {
+    const chat = readProjectChat(project.workspaceRootPath, project.config.slug)
+    return messageId && chat.some(e => e.id === messageId && e.kind === 'user_message') ? messageId : binding.replyTo
+  }
+
+  private proposeThreads(binding: Binding, input: ProposeThreadsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    if (input.operation === 'start') {
+      const card = this.cardOf(project, input.card_id ?? '')
+      if (card.kind !== 'suggested_threads') throw new Error(`Card ${card.id} is no Suggested threads card`)
+      const text = this.personsWords(project, card, input.message_id)
+      const started = this.startSuggestions(binding.workspaceId, project, card, input.keys?.length ? input.keys : undefined, text)
+      return { cardId: card.id, started, message: `Started ${started.length}: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const threads = this.cardThreads(input.threads, false)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'suggested_threads',
+      threads,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Suggested threads card ${card.id} posted with ${threads.length} threads. Nothing starts until the person starts them: say in your reply that they are ready to start.` }
+  }
+
+  private planThreads(binding: Binding, input: PlanThreadsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    if (input.operation === 'start') {
+      const card = this.cardOf(project, input.card_id ?? '')
+      if (card.kind !== 'plan_card') throw new Error(`Card ${card.id} is no plan card`)
+      const text = this.personsWords(project, card, input.message_id)
+      // The plan as the person last edited it on the card, not as it was posted.
+      const started = this.startPlan(binding.workspaceId, project, card, planThreadsNow(card, this.decisionsOf(project, card.id)), text)
+      return { cardId: card.id, started, message: `The plan started: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const threads = this.cardThreads(input.threads, true)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'plan_card',
+      summary: (input.summary ?? '').replace(/\s+/g, ' ').trim(),
+      threads,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Plan card ${card.id} posted with ${threads.length} threads. Nothing starts until the person Starts it: say in your reply that the plan is ready to edit and Start.` }
+  }
+
+  // ─── Attempts (THR-17) ────────────────────────────────────────────────────
+
+  /**
+   * `start_attempts`: without `card_id`, an attempts card under the person's message with what each
+   * attempt runs on and its expected cost (nothing starts); with `card_id`, that card's attempts,
+   * once the person said go in their own message after it.
+   */
+  private startAttempts(binding: Binding, input: StartAttemptsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const cardId = input.card_id?.trim()
+    if (cardId) {
+      const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+      if (card?.kind !== 'attempts_card') throw new Error(`There is no attempts card ${cardId} in this project's chat`)
+      const already = attemptThreads(card.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+      if (already.length > 0) {
+        return { cardId: card.id, started: already.map(th => ({ threadId: th.id, title: th.title, state: threadState(th) })), message: 'These attempts were started already; do not start them again.' }
+      }
+      let text: string
+      try {
+        text = this.personsWords(project, card, input.message_id ?? undefined)
+      } catch {
+        throw new Error('The person has not answered the attempts card yet. The attempts start when they tap Start on it, or when they tell you to go in their own message after it (pass its id as message_id).')
+      }
+      const started = this.startAttemptsOf(binding.workspaceId, project, card, text)
+      return { cardId: card.id, started, message: `Started ${started.length} attempts: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const card = this.offerAttempts(binding, project, input)
+    const lines = card.attempts.map(a => `- attempt ${a.index}: ${attemptRunsOn(a) ?? 'the default profile'}${a.effort ? `, ${a.effort} effort` : ''}: ${a.expectedCostUsd === undefined ? 'cost not known' : `about $${a.expectedCostUsd.toFixed(2)}`}`)
+    const total = attemptsTotal(card.attempts)
+    return {
+      cardId: card.id,
+      message: `Attempts card ${card.id} posted for "${card.title}". Nothing starts until the person taps Start on it, or tells you to go. In your reply, say what each attempt runs on and its expected cost${total !== undefined ? ` (about $${total.toFixed(2)} in all)` : ''}:\n${lines.join('\n')}`,
+    }
+  }
+
+  private offerAttempts(binding: Binding, project: LoadedProject, input: StartAttemptsToolInput): AttemptsCard {
+    const { workspaceRootPath: root, config } = project
+    const title = String(input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX)
+    const task = String(input.task ?? '').trim()
+    if (!title) throw new Error('Attempts need a title')
+    if (!task) throw new Error('Attempts need a task')
+    const asked = Array.isArray(input.attempts) ? input.attempts : []
+    if (asked.length < THREADS_MIN_ATTEMPTS || asked.length > THREADS_MAX_ATTEMPTS) throw new Error(`Give ${THREADS_MIN_ATTEMPTS} to ${THREADS_MAX_ATTEMPTS} attempts`)
+    const mode = input.mode?.trim() && input.mode.trim() !== 'code' ? input.mode.trim() : undefined
+    if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
+    if (mode === 'chat') throw new Error('Attempts change files, each in a worktree of its own: a chat thread changes none')
+    const raw = config.workingDirectory?.trim()
+    if (!raw) throw new Error('Attempts need a git folder, so that each works in a worktree of its own, and this project has no folder. Add one in Project settings.')
+    const folder = expandPath(raw)
+    if (!existsSync(folder) || findGitRoot(folder) === null) throw new Error(`${folder} is a plain folder. Attempts need a git folder, so that each works in a worktree of its own.`)
+    const settings = projectThreadSettings(config).threads
+    const index = readThreadsIndex(root, config.slug)
+    const sessions = new Set(index.threads.flatMap(th => (th.sessionId ? [th.sessionId] : [])))
+    const samples = costSamples(...(() => {
+      const found = this.host.usageSamples?.(root, sessions) ?? { threads: [], chats: [] }
+      return [found.threads, found.chats] as const
+    })())
+    const attempts = asked.map((choice, i): PlannedAttempt => {
+      const named = typeof choice?.profile === 'string' && choice.profile.trim() ? choice.profile.trim() : undefined
+      const effort = typeof choice?.effort === 'string' && choice.effort ? choice.effort : settings.effort
+      if (effort !== undefined && !(THINKING_LEVEL_IDS as readonly string[]).includes(effort)) throw new Error(`Unknown effort "${effort}"`)
+      const model: AttemptModel = this.host.attemptModel?.(binding.workspaceId, root, named ?? settings.connection, !!named) ?? (named ? { connection: named } : {})
+      const cost = expectedCost(samples, { ...(model.connection ? { connection: model.connection } : {}), ...(model.pricing ? { pricing: model.pricing } : {}) })
+      return {
+        index: i + 1,
+        ...(model.connection ? { connection: model.connection } : {}),
+        ...(model.connectionName ? { connectionName: model.connectionName } : {}),
+        ...(model.modelId ? { modelId: model.modelId } : {}),
+        ...(effort ? { effort: effort as ThinkingLevel } : {}),
+        ...(cost !== undefined ? { expectedCostUsd: cost } : {}),
+      }
+    })
+    const replyTo = this.cardReplyTo(project, binding, input.message_id ?? undefined)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'attempts_card',
+      title,
+      task,
+      folder,
+      ...(mode ? { mode } : {}),
+      attempts,
+      basis: samples.basis,
+      ...(replyTo ? { replyTo } : {}),
+    }) as AttemptsCard
+    this.host.log?.info(`[threads] ${config.slug}: attempts card ${card.id} with ${attempts.length} attempts`)
+    this.host.changed(binding.workspaceId, config.id)
+    return card
+  }
+
+  /**
+   * Starts an attempts card's attempts, once: each a thread in a worktree of its own, on its own
+   * profile and effort, titled "title (attempt N of M)", its record naming the card. `text`: the
+   * person's go in words (absent: their Start on the card).
+   */
+  private startAttemptsOf(workspaceId: string, project: LoadedProject, card: AttemptsCard, text?: string): StartedThread[] {
+    if (attemptThreads(card.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads).length > 0 || cardOutcome(this.decisionsOf(project, card.id))) {
+      throw new Error('These attempts were started already.')
+    }
+    const of = card.attempts.length
+    const started: StartedThread[] = []
+    for (const attempt of card.attempts) {
+      const title = attemptTitle(card.title, attempt.index, of)
+      const one = this.createThread(workspaceId, project, {
+        title,
+        task: `${card.task}\n\n${attemptTaskNote(attempt.index, of)}`,
+        ...(card.mode ? { mode: card.mode } : {}),
+        isolation: 'worktree',
+        profile: { ...(attempt.connection ? { connection: attempt.connection } : {}), ...(attempt.effort ? { effort: attempt.effort } : {}) },
+        attempt: { group: card.id, index: attempt.index, of },
+      }, card.replyTo ?? card.id)
+      started.push({ threadId: one.threadId, title, state: one.state })
+    }
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start_attempts', threadIds: started.map(th => th.threadId), ...(text !== undefined ? { text } : {}) })
+    return started
+  }
+
+  private askPerson(binding: Binding, input: AskPersonToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const question = input.question?.trim()
+    if (!question) throw new Error('A decision card needs a question')
+    const options = (input.options ?? []).map(o => ({ label: unmarkedOptionLabel(String(o.label ?? '').trim()), consequence: String(o.consequence ?? '').trim() }))
+    if (options.length < 2 || options.length > 4 || options.some(o => !o.label)) throw new Error('A decision card has two to four options, each with a label')
+    if (!Number.isInteger(input.recommended) || input.recommended < 0 || input.recommended >= options.length) {
+      throw new Error(`recommended must be the index of one of the ${options.length} options, from 0`)
+    }
+    if (input.thread_id && !readThreadsIndex(root, config.slug).threads.some(th => th.id === input.thread_id)) {
+      throw new Error(`There is no thread ${input.thread_id} in this project`)
+    }
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'decision_card',
+      question,
+      ...(input.context?.trim() ? { context: input.context.trim() } : {}),
+      options,
+      recommended: input.recommended,
+      ...(input.thread_id ? { threadId: input.thread_id } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Decision card ${card.id} posted. Do not ask the same question in your reply, and do not wait: the person's choice arrives as a ${CARD_DECIDED_EVENT} event.` }
+  }
+
+  // ─── Setup recommendations (THR-24) ───────────────────────────────────────
+
+  /**
+   * `recommend_setup`: a Setup recommendations card under the person's message, each row checked
+   * now (a folder that exists, a setup or run command the project lacks, lines inside the
+   * repository); nothing is added or started until the person's **Update setup**.
+   */
+  private recommendSetup(binding: Binding, input: RecommendSetupToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const asked = Array.isArray(input?.items) ? input.items : []
+    if (asked.length === 0) throw new Error('A Setup recommendations card needs at least one row')
+    if (asked.length > SETUP_RECOMMENDATIONS_MAX) throw new Error(`A Setup recommendations card holds at most ${SETUP_RECOMMENDATIONS_MAX} rows`)
+    const counts = new Map<string, number>()
+    const projectFolder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : undefined
+    let folder = projectFolder
+    const items: SetupItem[] = []
+    const oneLine = (text: string | null | undefined, max: number) => {
+      const out = String(text ?? '').replace(/\s+/g, ' ').trim()
+      return out.length > max ? `${out.slice(0, max - 1)}…` : out
+    }
+    for (const row of asked) {
+      const kind = row?.kind
+      const n = (counts.get(kind) ?? 0) + 1
+      counts.set(kind, n)
+      const label = oneLine(row.label, 120)
+      if (!label) throw new Error('Each row needs a label')
+      const detail = oneLine(row.detail, 400)
+      const base = { key: `${kind}-${n}`, kind, label, ...(detail ? { detail } : {}) } as SetupItem
+      switch (kind) {
+        case 'folder': {
+          const path = expandPath(String(row.path ?? '').trim()).replace(/[\\/]+$/, '')
+          if (!path || !(path.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(path))) throw new Error(`Recommend a folder by its full path, as you saw it: "${row.path ?? ''}" is not one`)
+          let isFolder = false
+          try { isFolder = statSync(path).isDirectory() } catch { /* missing */ }
+          if (!isFolder) throw new Error(`There is no folder ${path}`)
+          if (folder) throw new Error(sameFolder(folder, path) ? `${path} is the project's folder already` : `The project has its folder (${folder}), and a project has one folder for now`)
+          folder = path
+          items.push({ ...base, folder: path })
+          break
+        }
+        case 'thread': {
+          const title = oneLine(row.title || row.label, THREADS_TITLE_MAX)
+          const task = String(row.task ?? '').trim()
+          if (!task) throw new Error(`The thread "${title}" needs a task`)
+          const mode = row.mode?.trim() && row.mode.trim() !== 'code' ? row.mode.trim() : undefined
+          if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
+          items.push({ ...base, thread: { title, task, ...(mode ? { mode } : {}) } })
+          break
+        }
+        case 'schedule': {
+          const s = row.schedule
+          if (!s?.name?.trim() || !s.instructions?.trim() || !s.schedule) throw new Error(`The scheduled task "${label}" needs a name, instructions and a schedule`)
+          items.push({
+            ...base,
+            schedule: {
+              name: oneLine(s.name, 120),
+              instructions: s.instructions.trim(),
+              schedule: s.schedule,
+              ...(s.time ? { time: s.time } : {}),
+              ...(typeof s.minute === 'number' ? { minute: s.minute } : {}),
+              ...(s.day ? { day: s.day as NonNullable<NonNullable<SetupItem['schedule']>['day']> } : {}),
+              ...(s.at ? { at: s.at } : {}),
+              ...(typeof s.every_minutes === 'number' ? { everyMinutes: s.every_minutes } : {}),
+            },
+          })
+          break
+        }
+        case 'setup_command':
+        case 'run_command': {
+          const command = String(row.command ?? '').trim()
+          const problem = setupCommandProblem(command)
+          if (problem) throw new Error(problem)
+          const had = kind === 'setup_command' ? config.environment?.setupCommand?.trim() : config.environment?.runCommand?.trim()
+          if (had) throw new Error(`The project has its ${kind === 'setup_command' ? 'setup' : 'run'} command already: ${had}`)
+          if (n > 1) throw new Error(`One ${kind === 'setup_command' ? 'setup' : 'run'} command a card`)
+          items.push({ ...base, command })
+          break
+        }
+        case 'worktree_include': {
+          if (!folder || findGitRoot(folder) === null) throw new Error('.worktreeinclude lines are for a git folder, and the project has none')
+          const top = findGitRoot(folder)!
+          const have = new Set(readIncludeLines(join(top, WORKTREE_INCLUDE)))
+          const lines: string[] = []
+          for (const written of row.lines ?? []) {
+            const line = String(written ?? '').trim()
+            if (!line) continue
+            const problem = worktreeIncludeLineProblem(line)
+            if (problem) throw new Error(problem)
+            if (have.has(line)) continue
+            have.add(line)
+            lines.push(line)
+          }
+          if (lines.length === 0) throw new Error(`${join(top, WORKTREE_INCLUDE)} has those lines already`)
+          if (lines.length > WORKTREE_INCLUDE_LINES_MAX) throw new Error(`At most ${WORKTREE_INCLUDE_LINES_MAX} lines a row`)
+          items.push({ ...base, folder: top, lines })
+          break
+        }
+        default:
+          throw new Error(`There is no kind of row "${String(kind)}"`)
+      }
+    }
+    const replyTo = this.cardReplyTo(project, binding, input.message_id ?? undefined)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'setup_card',
+      items,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Setup recommendations card ${card.id} posted with ${items.length} rows. Nothing is added or started until the person clicks Update setup: a ${SETUP_UPDATED_EVENT} event tells you what was. Start none of it yourself.` }
+  }
+
+  /**
+   * **Update setup**: applies the rows the person left on, in order (the folder, the commands and
+   * the `.worktreeinclude` lines, the threads, the scheduled tasks). One that fails does not stop the
+   * others; each is named on the card. Decided once; the coordinator hears what came of it.
+   */
+  async updateSetupCard(workspaceId: string, projectIdOrSlug: string, cardId: string, selected: readonly string[] | undefined): Promise<StartedThread[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const card = this.cardOf(project, cardId)
+    if (card.kind !== 'setup_card') throw new Error(`Card ${cardId} is no Setup recommendations card`)
+    return this.updateSetup(workspaceId, project, card, selected)
+  }
+
+  private async updateSetup(workspaceId: string, project: LoadedProject, card: SetupCard, selected: readonly string[] | undefined): Promise<StartedThread[]> {
+    if (setupStatus(this.decisionsOf(project, card.id)).decided) throw new Error('This setup was updated or dismissed already.')
+    const kept = new Set((Array.isArray(selected) ? selected : []).filter(key => card.items.some(item => item.key === key)))
+    const { workspaceRootPath: root, config } = project
+    const outcome: SetupOutcome = { folders: [], commands: [], includes: [], threads: [], schedules: [], failed: [], off: card.items.filter(item => !kept.has(item.key)).map(item => item.label) }
+    const on = (kind: SetupItem['kind']) => card.items.filter(item => item.kind === kind && kept.has(item.key))
+    const failed = (item: SetupItem, error: unknown) => outcome.failed.push({ key: item.key, label: item.label, reason: (error instanceof Error ? error.message : String(error)).replace(/\.$/, '') })
+    const current = () => this.resolve(workspaceId, config.id).config
+
+    for (const item of on('folder')) {
+      try {
+        const have = current().workingDirectory?.trim()
+        if (have && !sameFolder(have, item.folder!)) throw new Error(`The project has its folder (${have}) now`)
+        if (!have) {
+          updateProject(root, config.slug, { workingDirectory: item.folder! })
+          appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'folder_added', folder: item.folder! })
+          this.host.projectChanged?.(workspaceId)
+        }
+        outcome.folders.push(item.folder!)
+      } catch (error) { failed(item, error) }
+    }
+    for (const kind of ['setup_command', 'run_command'] as const) {
+      for (const item of on(kind)) {
+        try {
+          const environment = current().environment ?? {}
+          const field = kind === 'setup_command' ? 'setupCommand' : 'runCommand'
+          if (environment[field]?.trim()) throw new Error(`The project has its ${kind === 'setup_command' ? 'setup' : 'run'} command now: ${environment[field]!.trim()}`)
+          updateProject(root, config.slug, { environment: { ...environment, [field]: item.command! } })
+          this.host.projectChanged?.(workspaceId)
+          outcome.commands.push({ kind: kind === 'setup_command' ? 'setup' : 'run', command: item.command! })
+        } catch (error) { failed(item, error) }
+      }
+    }
+    for (const item of on('worktree_include')) {
+      try {
+        const file = join(item.folder!, WORKTREE_INCLUDE)
+        outcome.includes.push({ file, added: appendIncludeLines(file, item.lines ?? []) })
+      } catch (error) { failed(item, error) }
+    }
+    const started: StartedThread[] = []
+    for (const item of on('thread')) {
+      try {
+        const one = this.createThread(workspaceId, this.resolve(workspaceId, config.id), { title: item.thread!.title, task: item.thread!.task, ...(item.thread!.mode ? { mode: item.thread!.mode } : {}) }, card.id)
+        started.push({ threadId: one.threadId, title: item.thread!.title, state: one.state })
+        outcome.threads.push({ threadId: one.threadId, title: item.thread!.title, state: one.state })
+      } catch (error) { failed(item, error) }
+    }
+    for (const item of on('schedule')) {
+      const s = item.schedule!
+      try {
+        const result = await runScheduleTool(root, config.id, {
+          action: 'create', name: s.name, instructions: s.instructions, schedule: s.schedule,
+          ...(s.time ? { time: s.time } : {}), ...(s.minute !== undefined ? { minute: s.minute } : {}), ...(s.day ? { day: s.day } : {}),
+          ...(s.at ? { at: s.at } : {}), ...(s.everyMinutes !== undefined ? { every_minutes: s.everyMinutes } : {}),
+        })
+        outcome.schedules.push({ name: s.name, ...(result.task?.id ? { taskId: result.task.id } : {}) })
+      } catch (error) { failed(item, error) }
+    }
+    const decision = this.recordDecision(workspaceId, project, {
+      cardId: card.id,
+      action: 'update_setup',
+      selected: [...kept],
+      ...(started.length ? { threadIds: started.map(th => th.threadId) } : {}),
+      ...(outcome.failed.length ? { failed: outcome.failed.map(f => ({ key: f.key, reason: f.reason })) } : {}),
+    })
+    this.host.log?.info(`[threads] ${config.slug}: Update setup on ${card.id}: ${kept.size} kept, ${outcome.failed.length} failed`)
+    this.enqueue(workspaceId, project, { kind: 'system', type: SETUP_UPDATED_EVENT, at: decision.at, text: setupUpdatedEventText(card, outcome) })
+    return started
+  }
+
+  /** THR-03 `change_instructions`: a Project instructions card with the whole new text; nothing changes until Save. */
+  private changeInstructions(binding: Binding, input: ChangeInstructionsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const text = String(input.text ?? '').trim()
+    const why = String(input.why ?? '').replace(/\s+/g, ' ').trim()
+    if (!why) throw new Error('Say in one line (why) what changes')
+    if (text.length > PROJECT_INSTRUCTIONS_MAX) throw new Error(`The instructions are at most ${PROJECT_INSTRUCTIONS_MAX.toLocaleString('en-US')} characters; this text has ${text.length.toLocaleString('en-US')}`)
+    if (text === (project.config.details ?? '').trim()) throw new Error('That is the text the instructions have now: nothing would change')
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'instructions_card',
+      text,
+      why,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Project instructions card ${card.id} posted. Nothing is saved until the person clicks Save: say so in your reply, and do not repeat the text. Their choice arrives as a ${CARD_DECIDED_EVENT} event.` }
+  }
+
+  /**
+   * THR-03 `add_folder`: only a folder the person named by its full path (or `~` form) in one of
+   * their own messages, that exists and is a folder. A project has one folder: with one already,
+   * the person changes it in Project settings > Folders.
+   */
+  private addFolder(binding: Binding, input: FolderToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const asked = String(input.path ?? '').trim()
+    if (!asked) throw new Error('Pass the folder exactly as the person wrote it')
+    const folder = expandPath(asked).replace(/[\\/]+$/, '') || asked
+    const home = homedir()
+    const named = readProjectChat(root, config.slug).some(e => e.kind === 'user_message' && !e.deletedAt
+      && (personNamedFolder(e.text, folder, home) || personNamedFolder(e.text, asked, home)))
+    if (!named) throw new Error('Only a folder the person named by its full path in their own message can be added: ask them for its full path')
+    let isFolder = false
+    try { isFolder = statSync(folder).isDirectory() } catch { /* missing */ }
+    if (!isFolder) throw new Error(`There is no folder ${folder}: ask the person to check the path`)
+    const current = config.workingDirectory?.trim()
+    if (current && sameFolder(current, folder)) return { message: `${folder} is the project's folder already.` }
+    if (current) throw new Error(`The project's folder is ${current}, and a project has one folder for now: tell the person to change it in Project settings > Folders`)
+    updateProject(root, config.slug, { workingDirectory: folder })
+    this.host.projectChanged?.(binding.workspaceId)
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'folder_added',
+      folder,
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    const trusted = this.host.isFolderTrusted(folder)
+    return { message: `${folder} is now the project's folder.${trusted ? '' : ' It is not trusted yet: threads start there once the person trusts it on the project page.'}` }
+  }
+
+  /** THR-03 `remove_folder`: a card naming the threads still working there; nothing is removed until Remove. */
+  private removeFolder(binding: Binding, input: FolderToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const current = config.workingDirectory?.trim()
+    if (!current) throw new Error('The project has no folder')
+    const asked = expandPath(String(input.path ?? '').trim())
+    if (!sameFolder(current, asked)) throw new Error(`The project's folder is ${current}; there is no folder ${asked || '(none given)'} to remove`)
+    const working = readThreadsIndex(root, config.slug).threads
+      .filter(th => threadState(th) === 'working' && (!th.folder || sameFolder(th.folder, current) || th.folder.startsWith(current)))
+      .map(th => th.id)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'folder_removal_card',
+      folder: current,
+      threadIds: working,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Card ${card.id} posted to remove ${current}${working.length ? `; it names ${working.length} working thread(s), which keep working` : ''}. Nothing is removed until the person clicks Remove. Their choice arrives as a ${CARD_DECIDED_EVENT} event.` }
+  }
+
+  /** `list_threads`: newest first; with `detail`, what each was asked and its last report in full (THR-03 "where is every thread"). */
+  private listThreads(binding: Binding, input: ListThreadsToolInput = {}): ThreadListToolRow[] {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    return [...readThreadsIndex(project.workspaceRootPath, project.config.slug).threads]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(th => {
+        const report = th.lastReport?.report
+        return {
+          id: th.id,
+          title: th.title,
+          state: threadState(th),
+          folder: th.folder,
+          ...(th.mode ? { mode: th.mode } : {}),
+          createdAt: th.createdAt,
+          ...(report ? { lastReport: { outcome: report.outcome, summary: report.summary } } : {}),
+          // THR-10: why it did not start, and its budget.
+          ...(th.waitFailed ? { didNotStart: `${th.waitFailed.threadId}, which it waits for: ${th.waitFailed.why}` } : {}),
+          ...(th.budget ? { budget: `${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ', waits on the person' : ''}` } : {}),
+          ...(input.detail
+            ? {
+                task: th.task,
+                ...(th.branch ? { branch: th.branch } : {}),
+                ...(th.waitsFor?.length ? { waitsFor: th.waitsFor } : {}),
+                ...(th.doneWhen?.length ? { doneWhen: th.doneWhen } : {}),
+                ...(report
+                  ? {
+                      report: {
+                        outcome: report.outcome,
+                        summary: report.summary,
+                        asked: report.asked,
+                        did: report.did,
+                        assumed: report.assumed,
+                        couldNotReach: report.couldNotReach,
+                        ...(report.waitsOn ? { waitsOn: report.waitsOn } : {}),
+                        doneWhen: report.doneWhen,
+                      },
+                    }
+                  : {}),
+                ...(th.pr ? { pr: { number: th.pr.number, state: th.pr.state, checks: th.pr.checks, review: th.pr.review } } : {}),
+              }
+            : {}),
+        }
+      })
+  }
+}
+
+/** Two paths name the same folder (trailing separators aside). */
+function sameFolder(a: string, b: string): boolean {
+  const norm = (p: string) => expandPath(p.trim()).replace(/[\\/]+$/, '')
+  return norm(a) === norm(b)
+}
+
+/** THR-24: the lines a `.worktreeinclude` has, trimmed; none when there is no such file. */
+function readIncludeLines(file: string): string[] {
+  let text = ''
+  try { text = readFileSync(file, 'utf8') } catch { return [] }
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+}
+
+/**
+ * THR-24: appends `lines` to a repository's `.worktreeinclude`, each once, creating it when it is
+ * missing. Nothing is staged or committed. Returns the lines it added.
+ */
+function appendIncludeLines(file: string, lines: readonly string[]): string[] {
+  let existing = ''
+  try { existing = readFileSync(file, 'utf8') } catch { /* a new file */ }
+  const have = new Set(existing.split(/\r?\n/).map(line => line.trim()))
+  const added: string[] = []
+  for (const written of lines) {
+    const line = written.trim()
+    if (!line || have.has(line)) continue
+    const problem = worktreeIncludeLineProblem(line)
+    if (problem) throw new Error(problem)
+    have.add(line)
+    added.push(line)
+  }
+  if (added.length === 0) return []
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n'
+  const lead = existing.length > 0 && !existing.endsWith('\n') ? eol : ''
+  writeFileSync(file, `${existing}${lead}${added.join(eol)}${eol}`, 'utf8')
+  return added
+}

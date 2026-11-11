@@ -3,11 +3,6 @@ import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } f
 import { dirname, join } from 'node:path'
 // Leaf import: the logger initializes before the rest of shared config is loaded.
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import type {
-  MessagingLogContext,
-  MessagingLogMeta,
-  MessagingLogger,
-} from '@nexgile/messaging-gateway'
 
 /**
  * Resolve debug mode deterministically across runtimes.
@@ -36,20 +31,21 @@ function resolveDebugMode(): boolean {
 
 export const isDebugMode = resolveDebugMode()
 
+// JSON format for file (agent-parseable)
+// Note: format expects (params: FormatParams) => any[], where params.message has the LogMessage fields
+log.transports.file.format = ({ message }) => [
+  JSON.stringify({
+    timestamp: message.date.toISOString(),
+    level: message.level,
+    scope: message.scope,
+    message: message.data,
+  }),
+]
+log.transports.file.maxSize = 5 * 1024 * 1024 // 5MB (electron-log keeps one main.old.log)
+
 // Configure transports based on debug mode
 if (isDebugMode) {
-  // JSON format for file (agent-parseable)
-  // Note: format expects (params: FormatParams) => any[], where params.message has the LogMessage fields
-  log.transports.file.format = ({ message }) => [
-    JSON.stringify({
-      timestamp: message.date.toISOString(),
-      level: message.level,
-      scope: message.scope,
-      message: message.data,
-    }),
-  ]
-
-  log.transports.file.maxSize = 5 * 1024 * 1024 // 5MB
+  log.transports.file.level = 'debug'
 
   // Console output in debug mode with readable format
   // Note: format must return an array - electron-log's transformStyles calls .reduce() on it
@@ -63,8 +59,10 @@ if (isDebugMode) {
   }
   log.transports.console.level = 'debug'
 } else {
-  // Disable file and console transports in production
-  log.transports.file.level = false
+  // Production: no console, and a main.log of info and above so "Export logs"
+  // (Help menu, Settings → Output) has something to send with a bug report.
+  // Debug-level lines (which can carry request details) stay out.
+  log.transports.file.level = 'info'
   log.transports.console.level = false
 }
 
@@ -75,34 +73,6 @@ export const handlerLog = log.scope('handler')
 export const windowLog = log.scope('window')
 export const agentLog = log.scope('agent')
 export const searchLog = log.scope('search')
-
-/**
- * Dedicated messaging gateway log.
- *
- * Kept outside the Electron-managed logs folder so messaging issues can be
- * inspected independently at a stable path across debug and production builds.
- */
-export const messagingGatewayLogPath = join(CONFIG_DIR, 'logs', 'messaging-gateway.log')
-const messagingGatewayBackupPath = `${messagingGatewayLogPath}.1`
-const MESSAGING_LOG_MAX_BYTES = 5 * 1024 * 1024 // 5MB
-
-function ensureMessagingLogDir(): void {
-  mkdirSync(dirname(messagingGatewayLogPath), { recursive: true })
-}
-
-function rotateMessagingLogIfNeeded(nextLineBytes: number): void {
-  if (!existsSync(messagingGatewayLogPath)) return
-  try {
-    const currentSize = statSync(messagingGatewayLogPath).size
-    if (currentSize + nextLineBytes <= MESSAGING_LOG_MAX_BYTES) return
-    if (existsSync(messagingGatewayBackupPath)) {
-      rmSync(messagingGatewayBackupPath, { force: true })
-    }
-    renameSync(messagingGatewayLogPath, messagingGatewayBackupPath)
-  } catch (error) {
-    mainLog.warn('[messaging-gateway] failed to rotate dedicated log file', normalizeLogValue(error))
-  }
-}
 
 function normalizeLogValue(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[truncated]'
@@ -131,77 +101,6 @@ function normalizeLogValue(value: unknown, depth = 0): unknown {
   return value
 }
 
-function normalizeMeta(meta?: MessagingLogMeta): Record<string, unknown> {
-  if (!meta) return {}
-  const normalized = normalizeLogValue(meta)
-  return normalized && typeof normalized === 'object' && !Array.isArray(normalized)
-    ? normalized as Record<string, unknown>
-    : { meta: normalized }
-}
-
-function writeMessagingGatewayLog(
-  level: 'info' | 'warn' | 'error',
-  context: MessagingLogContext,
-  message: string,
-  meta?: MessagingLogMeta,
-): void {
-  const entry = {
-    timestamp: new Date().toISOString(),
-    level,
-    scope: 'messaging-gateway',
-    ...context,
-    ...normalizeMeta(meta),
-    message,
-  }
-
-  const line = JSON.stringify(entry) + '\n'
-  try {
-    ensureMessagingLogDir()
-    rotateMessagingLogIfNeeded(Buffer.byteLength(line))
-    appendFileSync(messagingGatewayLogPath, line, 'utf8')
-  } catch (error) {
-    mainLog.warn('[messaging-gateway] failed to write dedicated log entry', {
-      error: normalizeLogValue(error),
-      attemptedEntry: entry,
-    })
-  }
-
-  if (level === 'error') {
-    mainLog.error('[messaging-gateway]', message, entry)
-  } else if (level === 'warn') {
-    mainLog.warn('[messaging-gateway]', message, entry)
-  } else if (isDebugMode) {
-    mainLog.info('[messaging-gateway]', message, entry)
-  }
-}
-
-class StructuredMessagingGatewayLogger implements MessagingLogger {
-  constructor(private readonly context: MessagingLogContext = {}) {}
-
-  child(context: MessagingLogContext): MessagingLogger {
-    return new StructuredMessagingGatewayLogger({
-      ...this.context,
-      ...context,
-    })
-  }
-
-  info(message: string, meta?: MessagingLogMeta): void {
-    writeMessagingGatewayLog('info', this.context, message, meta)
-  }
-
-  warn(message: string, meta?: MessagingLogMeta): void {
-    writeMessagingGatewayLog('warn', this.context, message, meta)
-  }
-
-  error(message: string, meta?: MessagingLogMeta): void {
-    writeMessagingGatewayLog('error', this.context, message, meta)
-  }
-}
-
-export const messagingGatewayLog: MessagingLogger = new StructuredMessagingGatewayLogger({
-  component: 'root',
-})
-
 /**
  * Dedicated auto-update log.
  *
@@ -209,7 +108,7 @@ export const messagingGatewayLog: MessagingLogger = new StructuredMessagingGatew
  * above), so every `[auto-update]` / `[update-flow]` diagnostic is dropped —
  * leaving update-install failures undiagnosable in the field (see #891). This
  * dedicated, always-on rotating log records the update lifecycle at a stable
- * path regardless of debug mode, mirroring the messaging-gateway log above.
+ * path regardless of debug mode.
  */
 export const autoUpdateLogPath = join(CONFIG_DIR, 'logs', 'auto-update.log')
 const autoUpdateBackupPath = `${autoUpdateLogPath}.1`
@@ -274,12 +173,12 @@ export function getAutoUpdateLogFilePath(): string {
  * Returns undefined if file logging is disabled.
  */
 export function getLogFilePath(): string | undefined {
-  if (!isDebugMode) return undefined
-  return log.transports.file.getFile()?.path
-}
-
-export function getMessagingGatewayLogFilePath(): string {
-  return messagingGatewayLogPath
+  if (log.transports.file.level === false) return undefined
+  try {
+    return log.transports.file.getFile()?.path
+  } catch {
+    return undefined
+  }
 }
 
 export default log

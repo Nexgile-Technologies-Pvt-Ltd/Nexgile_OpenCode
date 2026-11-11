@@ -8,8 +8,8 @@
  * `claude` binary, uv and bun from the APP's checkout and silently run that code instead of
  * its own.
  *
- * Only applies when this server runs from a source checkout: bundled servers (Docker,
- * `scripts/build-server.ts`) set NEXGILE_APP_ROOT themselves and keep honoring it.
+ * Only applies when this server runs from a source checkout: a host that bundles the server
+ * sets NEXGILE_APP_ROOT itself and it keeps being honored.
  */
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'

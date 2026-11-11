@@ -29,6 +29,7 @@ export { PERMISSION_MODE_CONFIG } from '@nexgile/shared/agent/modes';
 
 // Thinking level types
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels';
+import type { ProfileErrorCode } from '@nexgile/shared/config/profile-settings';
 export type { ThinkingLevel };
 export { THINKING_LEVELS, DEFAULT_THINKING_LEVEL } from '@nexgile/shared/agent/thinking-levels';
 
@@ -49,6 +50,36 @@ export type {
 // Auth types for onboarding
 import type { AuthState, SetupNeeds } from '@nexgile/shared/auth/types';
 import type { AuthType } from '@nexgile/shared/config/types';
+import type { SandboxSettings, SandboxStatus } from '@nexgile/shared/sandbox';
+export type { SandboxSettings, SandboxStatus };
+import type { NotificationKind, NotificationTypeSettings } from '@nexgile/shared/config/notification-types';
+
+/** A text file the renderer asks the main process to save where the user picks. */
+/** Settings → AI → Terminal: the shells installed on this machine and the default one (#32). */
+export interface TerminalProfilesInfo {
+  platform: string
+  profiles: Array<{ id: string; label: string; path: string; family: 'posix' | 'powershell' | 'cmd' | 'wsl' }>
+  /** The chosen profile; null = Automatic */
+  selected: string | null
+}
+
+export interface SaveTextFileOptions {
+  /** Suggested file name, e.g. "my-chat.md" */
+  defaultFileName: string
+  content: string
+  /** Dialog title */
+  title?: string
+  /** File type filters, e.g. [{ name: 'Markdown', extensions: ['md'] }] */
+  filters?: Array<{ name: string; extensions: string[] }>
+}
+export interface SavePdfFileOptions {
+  /** Suggested file name, e.g. "my-chat.pdf" */
+  defaultFileName: string
+  /** A complete HTML document (an offline export), printed to PDF */
+  html: string
+  /** Dialog title */
+  title?: string
+}
 export type { AuthState, SetupNeeds, AuthType };
 
 // Credential health types
@@ -61,15 +92,70 @@ export type { LoadedSource, FolderSourceConfig, SourceConnectionStatus };
 
 // Skill types
 import type { LoadedSkill, SkillMetadata } from '@nexgile/shared/skills/types';
+import type { SkillOverrideScope, SkillOverrideState } from '@nexgile/shared/skills/overrides';
+import type { SkillCreateLocation, SkillsSettingsView } from '@nexgile/shared/skills/settings-view';
+import type { CustomAgentsListing, NewCustomAgentInput } from '@nexgile/shared/custom-agents/types';
 export type { LoadedSkill, SkillMetadata };
+import type {
+  LoadedPlugin,
+  PluginCustomizationPatch,
+  PluginInstallResult,
+  PluginValidationResult,
+  PluginUpdateStatus,
+  SlashInvocation,
+  SlashInvocationResolution,
+} from '@nexgile/shared/plugins/types';
+export type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginUpdateStatus, PluginValidationResult, SlashInvocation, SlashInvocationResolution };
+import type {
+  CatalogEntry,
+  CatalogInstallResult,
+  CatalogListing,
+  CatalogListingEntry,
+  CatalogRegistryStatus,
+  CatalogSettingsView,
+  McpMarketplacePage,
+  McpMarketplaceQuery,
+  McpInstallInfo,
+  McpInstallOutcome,
+  McpInstallRequest,
+  McpInstalledItem,
+  MarketplacesView,
+} from '@nexgile/shared/catalog/types';
+import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types';
+import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan';
+import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy';
+export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
+import type { McpInstallPreview, McpInstallResult, ProjectMcpReview } from '@nexgile/shared/mcp-config/types';
+export type { McpInstallPreview, McpInstallResult, ProjectMcpReview };
+import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope } from '@nexgile/shared/steering/types';
+export type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope };
+import type {
+  ClaudeCodeSyncSettingsPatch,
+  ClaudeCodeSyncSide,
+  ClaudeCodeSyncStatus,
+} from '@nexgile/shared/claude-code-sync/types';
+export type { ClaudeCodeSyncSettingsPatch, ClaudeCodeSyncSide, ClaudeCodeSyncStatus };
+
+// Agent ignore settings (E6-4)
+import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
+export type { AgentIgnoreSettingsView };
+// Hook types (renderer-safe: types only)
+import type { HookScope, HookFileScope, LoadedHook } from '@nexgile/shared/hooks/types';
+import type { HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse, HookTrustResult, HookTrustItem } from '@nexgile/shared/protocol';
+export type { HookScope, HookFileScope, LoadedHook, HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse, HookTrustResult, HookTrustItem };
 
 // Resource bundle types (cross-workspace export/import)
 import type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult } from '@nexgile/shared/resources';
+import type { ReviewAction, TurnReview } from '@nexgile/shared/review';
 export type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult };
 
 // LLM connection types
-import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings } from '@nexgile/shared/config';
-export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings };
+import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings } from '@nexgile/shared/config';
+export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings };
+import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy';
+export type { BrowserSitePolicy };
+import type { McpApprovedEnvVarSettings } from '@nexgile/shared/config/mcp-env-expansion';
+export type { McpApprovedEnvVarSettings };
 import type {
   DecisionLayerFeature,
   DecisionLayerSettings,
@@ -98,6 +184,7 @@ export const BROWSER_TOOLBAR_CHANNELS = {
   STOP: 'browser-toolbar:stop',
   OPEN_MENU: 'browser-toolbar:open-menu',
   HIDE: 'browser-toolbar:hide',
+  BRING_BACK: 'browser-toolbar:bring-back',
   DESTROY: 'browser-toolbar:destroy',
   STATE_UPDATE: 'browser-toolbar:state-update',
   THEME_COLOR: 'browser-toolbar:theme-color',
@@ -137,6 +224,39 @@ export interface BrowserEmptyStateLaunchResult {
   handled: boolean
   reason?: string
 }
+
+// Cookie import (issue #74): kept in a file without imports so end-to-end tests can use it
+export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
+import type { CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
+export type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
+export type { BrowserSettings, BrowserSettingsState } from '@nexgile/shared/config/browser-settings'
+import type { BrowserSettings, BrowserSettingsState } from '@nexgile/shared/config/browser-settings'
+export type { BrowserProjectFileInfo, BrowserProjectFileState } from '@nexgile/shared/config/browser-project-file'
+import type { BrowserProjectFileInfo } from '@nexgile/shared/config/browser-project-file'
+import type { BrowserEnvironmentKind } from '@nexgile/shared/config/browser-project-file'
+
+/** A saved sign-in as Settings > Browser lists it (no cookies). */
+export interface BrowserSavedSignIn {
+  folder: string
+  environment: string
+  kind: BrowserEnvironmentKind
+  session: string
+  savedAt: number
+  expiresAt: number
+  cookies: number
+  sites: string[]
+}
+
+/** "Which browser will be used?" */
+export interface BrowserEngineCheck {
+  browser: AgentBrowserChoice
+  chromiumVersion: string
+  chromeConnected: boolean
+  useSystemChrome: boolean
+}
+import type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
+export type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult, SaveJourneyTestRequest, SaveJourneyTestResult } from './browser-workflow-types'
+import type { RecordedStep, RecordingMode, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult, SaveJourneyTestRequest, SaveJourneyTestResult } from './browser-workflow-types'
 
 export type TransportMode = 'local' | 'remote'
 
@@ -204,6 +324,10 @@ import type {
   TaskRunSnapshotDto,
   TaskGetResult,
   TaskResultsDto,
+  WorkflowListDto,
+  WorkflowRunDetailDto,
+  WorkflowStartRequest,
+  WorkflowStartResult,
   FileAttachment,
   SendMessageOptions,
   SessionEvent,
@@ -227,18 +351,58 @@ import type {
   WorkspaceSettings,
   PermissionModeState,
   BrowserInstanceInfo,
+  TerminalInfo,
+  TerminalOutput,
+  TerminalSummary,
+  TerminalSize,
+  DebugBreakpointResult,
+  DebugEvaluateResult,
+  DebugLaunchConfigsResult,
+  DebugOutput,
+  DebugScope,
+  DebugSessionState,
+  DebugSourceBreakpoint,
+  DebugStartRequest,
+  DebugStepCommand,
+  DebugVariable,
+  LspContentChange,
+  LspFileDiagnostics,
+  LspOpenResult,
+  LspRootState,
+  LspServerStatus,
+  LspTextDocument,
   DeepLinkNavigation,
   TestAutomationPayload,
   TestAutomationResult,
+  CreateProjectScheduleInput,
+  UpdateProjectScheduleInput,
   WindowCloseRequest,
   DirectoryListingResult,
   RemoteSessionTransferPayload,
   ImportRemoteSessionTransferResult,
   BackgroundTaskOutput,
   StopBackgroundTaskResult,
+  LogsInfo,
+  ExportLogsResult,
 } from '@nexgile/shared/protocol'
+import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-logs'
 
 /** Native window material the renderer may paint translucently over (see ThemeContext data-vibrancy). */
+/** How saved credentials are protected, shown in Settings > App > Privacy (issue #10). */
+export interface CredentialStorageStatus {
+  mode: 'os-keychain' | 'machine-key' | 'locked'
+  store?: string
+  reason?: 'not-registered' | 'no-secret-store' | 'disabled'
+}
+
+/** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */
+export interface CrashReportingStatus {
+  consent: 'granted' | 'denied' | 'unset'
+  /** False when this build has no Nexgile Sentry DSN, so nothing could be sent. */
+  available: boolean
+  privacyPolicyUrl: string
+}
+
 export type WindowVibrancy = 'under-window' | 'mica'
 
 export interface ElectronAPI {
@@ -269,33 +433,43 @@ export interface ElectronAPI {
   getTask(workspaceId: string, slug: string, runId?: string): Promise<TaskGetResult>
   listTasks(workspaceId: string): Promise<string[]>
   getTaskResults(workspaceId: string, slug: string, runId?: string): Promise<TaskResultsDto>
+  // Workflows view (task.yaml runs): list + search, one run's step tree, start, approval gates, recipes
+  listWorkflows(workspaceId: string, query?: string): Promise<WorkflowListDto>
+  getWorkflowRun(workspaceId: string, slug: string, runId: string): Promise<WorkflowRunDetailDto | null>
+  startWorkflow(workspaceId: string, req: WorkflowStartRequest): Promise<WorkflowStartResult>
+  decideWorkflowApproval(workspaceId: string, slug: string, runId: string, nodeId: string, decision: 'approved' | 'rejected', note?: string): Promise<void>
+  installWorkflowRecipe(workspaceId: string, recipeId: string): Promise<{ slug: string }>
 
   respondToPermission(sessionId: string, requestId: string, allowed: boolean, alwaysAllow: boolean, options?: PermissionResponseOptions): Promise<boolean>
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
+  /** Answer an MCP server's request for input (MCP-07); false when it is no longer waiting */
+  respondToElicitation(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer): Promise<boolean>
 
   // Consolidated session command handler
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<boolean>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'continueInNewSession' }>): Promise<{ sessionId: string }>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'listCheckpoints' }>): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'previewCheckpointRestore' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  /** Mode switch (MSH-04): what happened to the session's profile (undefined when the mode did not change) */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setMode' }>): Promise<import('@nexgile/shared/modes').ModeProfileOutcome | undefined>
+  /** Multi-root (E2-10): returns the folders the session kept */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
+  /** Editor commands (MSH-09): the result for the request's kind */
+  sessionCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(sessionId: string, command: { type: 'editorCommand'; request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }> }): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
-  // Server info (REMOTE_ELIGIBLE — returns data from whichever server owns the workspace)
+  // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>
 
-  // Server mode configuration
-  getServerConfig(): Promise<import('@nexgile/shared/config/server-config').ServerConfig>
-  setServerConfig(config: import('@nexgile/shared/config/server-config').ServerConfig): Promise<void>
-  getServerStatus(): Promise<import('@nexgile/shared/config/server-config').ServerStatus>
-
   // App lifecycle
-  relaunchApp(): Promise<void>
   removeWorkspace(workspaceId: string): Promise<boolean>
   /** Default zoom for app windows in percent (Electron only; Appearance settings). */
   getDefaultZoomLevel?(): Promise<number>
   /** Saves and applies the default zoom; resolves to the stored (snapped) level. */
   setDefaultZoomLevel?(level: number): Promise<number>
-  invokeOnServer(url: string, token: string, channel: string, ...args: any[]): Promise<any>
 
-  // Remote session transfer (main-process orchestrated, supports chunked upload)
+  // Session transfer between local workspaces (main-process orchestrated)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
   onTransferProgress(callback: (progress: { sessionIndex: number; sessionCount: number; chunkSent: number; chunkTotal: number }) => void): () => void
 
@@ -312,23 +486,8 @@ export interface ElectronAPI {
 
   // Workspace management
   getWorkspaces(): Promise<Workspace[]>
-  createWorkspace(folderPath: string, name: string, remoteServer?: { url: string; token: string; remoteWorkspaceId: string }): Promise<Workspace>
+  createWorkspace(folderPath: string, name: string): Promise<Workspace>
   checkWorkspaceSlug(slug: string): Promise<{ exists: boolean; path: string }>
-  updateWorkspaceRemoteServer(workspaceId: string, remoteServer: { url: string; token: string; remoteWorkspaceId: string }): Promise<{ success: boolean }>
-
-  // Server-level workspace operations (for thin client / remote workspace discovery)
-  getServerWorkspaces(): Promise<WorkspaceInfo[]>
-  createServerWorkspace(name: string): Promise<WorkspaceInfo>
-
-  testRemoteConnection(url: string, token: string): Promise<{
-    ok: boolean
-    error?: string
-    needsWorkspace?: boolean
-    remoteWorkspaces?: Array<{ id: string; name: string }>
-    remoteWorkspaceId?: string   // auto-set when exactly one workspace
-    remoteWorkspaceName?: string // auto-set when exactly one workspace
-    serverVersion?: string       // server app version from handshake
-  }>
 
   // Window management
   getWindowWorkspace(): Promise<string | null>
@@ -403,8 +562,25 @@ export interface ElectronAPI {
   installUpdate(): Promise<void>
   dismissUpdate(version: string): Promise<void>
   getDismissedUpdateVersion(): Promise<string | null>
+  /** Published Nexgile releases, newest first, and the running version */
+  listUpdateVersions(): Promise<{ currentVersion: string; versions: Array<{ version: string; date?: string; notes?: string }> }>
+  /** Download a specific published release (e.g. an earlier one); then installUpdate() restarts into it */
+  installUpdateVersion(version: string): Promise<UpdateInfo>
+  /** Update channel and whether the organization's managed settings set it (issue #79) */
+  getUpdateChannel(): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
+  setUpdateChannel(channel: 'stable' | 'beta'): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
   onUpdateAvailable(callback: (info: UpdateInfo) => void): () => void
   onUpdateDownloadProgress(callback: (progress: number) => void): () => void
+
+  // Output panel (Settings → Output) and log export
+  listOutputLogs(channel: OutputLogChannel, options?: { afterSeq?: number; limit?: number }): Promise<OutputLogEntry[]>
+  clearOutputLogs(channel: OutputLogChannel): Promise<void>
+  onOutputLogsAppended(callback: (entries: OutputLogEntry[]) => void): () => void
+  getLogsInfo(): Promise<LogsInfo>
+  /** Write a debug zip of the logs to Downloads and reveal it */
+  exportLogs(): Promise<ExportLogsResult>
+  /** Open a log folder: `nexgile` = <config>/logs (default), `app` = main.log's folder. Returns the path. */
+  openLogsFolder(which?: 'app' | 'nexgile'): Promise<string>
 
   // Release notes
   getReleaseNotes(): Promise<string>
@@ -425,11 +601,16 @@ export interface ElectronAPI {
   onMenuNewChat(callback: () => void): () => void
   onMenuOpenSettings(callback: () => void): () => void
   onMenuKeyboardShortcuts(callback: () => void): () => void
+  onMenuOpenOutput(callback: () => void): () => void
   onMenuToggleFocusMode(callback: () => void): () => void
   onMenuToggleSidebar(callback: () => void): () => void
+  onMenuToggleSidebarPosition(callback: () => void): () => void
+  onMenuToggleEditorPosition(callback: () => void): () => void
 
   // Deep link navigation listener (for external nexgilecode:// URLs)
   onDeepLinkNavigate(callback: (nav: DeepLinkNavigation) => void): () => void
+  /** The window listens for deep links now: returns the links that arrived before it did (a link the app was launched with) */
+  deepLinkListenerReady(): Promise<DeepLinkNavigation[]>
 
   // Bundled docs page to show in-app (pushed for Nexgile docs URLs and Help > Documentation)
   onOpenDocs(callback: (target: { filePath: string; anchor?: string }) => void): () => void
@@ -486,6 +667,14 @@ export interface ElectronAPI {
 
   // Folder dialog
   openFolderDialog(): Promise<string | null>
+  /** Ask where to save a text file (native save dialog), then write it. Null when cancelled. */
+  saveTextFile(options: SaveTextFileOptions): Promise<{ filePath: string } | null>
+  /** Ask where to save a PDF and print the given HTML document to it (issue #4). Null when cancelled. */
+  savePdfFile(options: SavePdfFileOptions): Promise<{ filePath: string } | null>
+  /** Save the user's feedback on this computer and send it when a feedback endpoint is set (issue #89). */
+  submitFeedback(input: import('@nexgile/shared/feedback').FeedbackInput): Promise<import('@nexgile/shared/feedback').FeedbackSubmitResult>
+  /** Whether feedback is sent somewhere, or only saved on this computer. */
+  getFeedbackStatus(): Promise<{ endpointConfigured: boolean; directory: string }>
 
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>
@@ -515,11 +704,24 @@ export interface ElectronAPI {
   getWorkspacePermissionsConfig(workspaceId: string): Promise<import('@nexgile/shared/agent').PermissionsConfigFile | null>
   getDefaultPermissionsConfig(): Promise<{ config: import('@nexgile/shared/agent').PermissionsConfigFile | null; path: string }>
   getMcpTools(workspaceId: string, sourceSlug: string): Promise<McpToolsResult>
+  /** Per-tool connector permission (issue #13): allow / ask / deny, or null for the mode's default */
+  setSourceToolPermission(workspaceId: string, sourceSlug: string, toolName: string, effect: 'allow' | 'ask' | 'deny' | null): Promise<{ success: boolean; error?: string }>
+  /** Trusted folders (issue #15): project config loads from them and commands run there without extra asking */
+  listTrustedFolders(): Promise<Array<{ path: string; addedAt: string }>>
+  addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
+  removeTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
+  isFolderTrusted(path: string): Promise<boolean>
+  /** Workspace permission preset (issue #13), or null for none */
+  setPermissionPreset(workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null): Promise<{ success: boolean; error?: string }>
+  removePermissionRule(workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule): Promise<{ success: boolean; error?: string }>
+  onWorkspacePermissionsChanged(callback: (workspaceId: string) => void): () => void
 
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
   performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
+  submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
 
   // Session content search (full-text search via ripgrep)
@@ -533,13 +735,204 @@ export interface ElectronAPI {
 
   // Skills
   getSkills(workspaceId: string, workingDirectory?: string): Promise<LoadedSkill[]>
+  /** The Skills Marketplace (SKL-01): Official and Community catalogs */
+  searchSkillsMarketplace(workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage>
+  /** Save (or with null, remove) the optional GitHub token the marketplace sends to GitHub */
+  setSkillsMarketplaceGithubToken(token: string | null): Promise<{ githubToken: boolean }>
+  /** Preview a catalog skill by key (SKL-02): SKILL.md, files, license, pinned commit; nothing installed */
+  getSkillsMarketplaceDetail(key: string, workingDirectory?: string, requestId?: string): Promise<SkillDetailResult>
+  /** Install, update or uninstall a marketplace skill in Global or Project (SKL-03) */
+  installMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  updateMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  uninstallMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  /** Marketplace-installed skills; `checkRemote` asks GitHub for updates (Check for updates) */
+  getMarketplaceSkillInstalls(workspaceId: string, options: { workingDirectory?: string; checkRemote?: boolean }): Promise<MarketplaceInstallState[]>
+  /** Add from GitHub URL: a GitHub folder link → a catalog entry to preview */
+  resolveSkillGithubUrl(url: string): Promise<SkillResolveUrlResult>
+  /** Cancel the install scan (and downloads) of the request with this id (SKL-04) */
+  cancelSkillScan(requestId: string): Promise<void>
+  /** The progress line of a running preview, install or update (SKL-04) */
+  onSkillScanProgress(callback: (event: SkillScanProgressEvent) => void): () => void
+  /** The organisation's skills policy, with what it keeps out of this folder (SKL-04) */
+  getSkillsPolicy(workspaceId: string, workingDirectory?: string): Promise<SkillsPolicySummary>
+  /** Organisation skills (SKL-06): sync now, add one of your own repositories, remove one */
+  syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
+  addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  // Servers started by skills (MCP-11)
+  listSkillMcpServers(workspaceId: string): Promise<import('@nexgile/shared/skills/skill-mcp-types').SkillMcpServerEntry[]>
+  decideSkillMcp(decision: import('@nexgile/shared/skills/skill-mcp-types').SkillMcpDecision): Promise<number>
+  onSkillMcpChanged(callback: (workspaceId: string) => void): () => void
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInFinder(workspaceId: string, skillSlug: string): Promise<void>
+  // Settings → Skills (SKL-05)
+  getSkillsSettings(workspaceId: string, workingDirectory?: string): Promise<SkillsSettingsView | null>
+  setSkillOverride(workspaceId: string, change: { name: string; scope: SkillOverrideScope; state: SkillOverrideState | null; previousScope?: SkillOverrideScope }): Promise<void>
+  setSkillListBudget(budget: number | null): Promise<void>
+  /** Settings → Skills: run the `!` commands of skills and commands (SKL-07) */
+  setSkillShellEnabled(enabled: boolean): Promise<void>
+  setSkillSuggestionsEnabled(enabled: boolean): Promise<void>
+  createSkill(workspaceId: string, input: { name: string; description: string; location: SkillCreateLocation; workingDirectory?: string }): Promise<{ file: string }>
+  deleteSkillAt(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string }): Promise<boolean>
+  /** Mode availability (SKL-09): the modes a skill is offered in, none for Any mode */
+  setSkillModes(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string; modeSlugs?: string[] }): Promise<boolean>
 
   // Skills change listener (live updates when skills are added/removed/modified)
   onSkillsChanged(callback: (workspaceId: string, skills: LoadedSkill[]) => void): () => void
+
+  // Plugins (#62): packages bundling skills, sources, commands and agents
+  listPlugins(workspaceId: string): Promise<LoadedPlugin[]>
+  getPlugin(workspaceId: string, name: string): Promise<LoadedPlugin | null>
+  /**
+   * Install a plugin folder, or a skill folder (SKILL.md). Every install is security scanned (#66):
+   * with findings, nothing is installed and the result has `needsReview`; repeat it with
+   * `acceptScan: result.scan.contentHash` to install anyway.
+   */
+  installPluginFromFolder(workspaceId: string, folderPath: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
+  uninstallPlugin(workspaceId: string, name: string): Promise<{ removed: boolean; removedSources: string[] }>
+  setPluginEnabled(workspaceId: string, name: string, enabled: boolean): Promise<LoadedPlugin | null>
+  updatePluginCustomization(workspaceId: string, name: string, patch: PluginCustomizationPatch): Promise<LoadedPlugin | null>
+  validatePlugin(workspaceId: string, name: string): Promise<PluginValidationResult>
+  openPluginFolder(workspaceId: string, name: string): Promise<void>
+  /** Everything the `/` menu can run: plugin commands (`/plugin:command`) and skills (`/skill`) */
+  listSlashInvocations(workspaceId: string, workingDirectory?: string): Promise<SlashInvocation[]>
+  /** What `/name args` runs, or null when it is not a known command or skill */
+  resolveSlashInvocation(workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null>
+  onPluginsChanged(callback: (workspaceId: string, plugins: LoadedPlugin[]) => void): () => void
+  /** A command file folder changed (MSH-10) */
+  onCommandFilesChanged(callback: (workspaceId: string) => void): () => void
+  // Settings → Slash Commands (MSH-11)
+  listSlashCommandsSettings(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/slash-commands/command-names').SlashCommandsSettingsView>
+  createCommandFile(workspaceId: string, workingDirectory: string | undefined, request: import('@nexgile/shared/slash-commands/commands').CreateCommandFileRequest): Promise<import('@nexgile/shared/slash-commands/commands').CreateCommandFileResult>
+  deleteCommandFile(workspaceId: string, workingDirectory: string | undefined, path: string): Promise<import('@nexgile/shared/slash-commands/commands').DeleteCommandFileResult>
+  setRunSlashCommandEnabled(enabled: boolean): Promise<void>
+  // Plugin sources and updates (#63)
+  /**
+   * Install from a GitHub URL (`…/tree/{branch}/{folder}` picks a folder), a clone URL or a local
+   * repository. `path` is the plugin folder inside the repository; `ref` a branch or tag.
+   */
+  installPluginFromGit(workspaceId: string, url: string, options?: { ref?: string; path?: string; acceptScan?: string }): Promise<PluginInstallResult>
+  /** Install an uploaded `.zip` / `.plugin` file, sent as base64 */
+  installPluginFromArchive(workspaceId: string, fileName: string, base64: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
+  checkPluginUpdates(workspaceId: string, names?: string[]): Promise<PluginUpdateStatus[]>
+  updatePlugin(workspaceId: string, name: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
+  /** Accept the security scan of a plugin the agent registered and turn it on (#66) */
+  approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
+  // Catalog (#63): plugins, MCP servers and APIs from registries
+  /** User or workspace mcp.json (#69): its path, created with an empty server list when missing */
+  openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace' | 'project', sessionId?: string): Promise<string>
+  /** What a nexgilecode://mcp/install link would add (for the confirmation dialog) */
+  previewMcpInstall(workspaceId: string, name?: string, config?: string): Promise<McpInstallPreview>
+  /** Add the link's server to the chosen mcp.json; its source appears in Sources */
+  installMcpServer(workspaceId: string, scope: 'user' | 'workspace', name?: string, config?: string): Promise<McpInstallResult>
+  /** Project folders that declare MCP servers (.nexgile/mcp.json and other tools' files) and their approval (MCP-03) */
+  listProjectMcp(workspaceId: string): Promise<ProjectMcpReview[]>
+  /** Approve a folder's MCP servers as its files are now, or keep them disabled */
+  decideProjectMcp(workspaceId: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpReview>
+  onProjectMcpChanged(callback: (workspaceId: string) => void): () => void
+  /** Marketplace install flow (MCP-02): what the install dialog shows, install, Installed tab, update, uninstall */
+  getMcpMarketplaceInstallInfo(workspaceId: string, request: { registryId: string; entryId: string; sourceName?: string; sessionId?: string }): Promise<McpInstallInfo | null>
+  installMcpFromMarketplace(workspaceId: string, request: McpInstallRequest): Promise<McpInstallOutcome>
+  listMcpMarketplaceInstalled(workspaceId: string, options?: { sessionId?: string }): Promise<McpInstalledItem[]>
+  updateMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
+  uninstallMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
+  /** MCP Servers page (MCP-04): servers with status and counts, Enable MCP Servers, Refresh, Start / Retry, switch, Delete */
+  listMcpServers(workspaceId: string, sessionId?: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServersView>
+  setMcpServersEnabled(workspaceId: string, enabled: boolean): Promise<void>
+  /** Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09) */
+  setMcpToolSettings(workspaceId: string, patch: Partial<import('@nexgile/shared/mcp-config/tool-settings').McpToolSettings>): Promise<import('@nexgile/shared/mcp-config/tool-settings').McpToolSettings>
+  refreshMcpServers(workspaceId: string, sessionId?: string): Promise<void>
+  startMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerEnabled(workspaceId: string, slug: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  deleteMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  /** MCP Servers page (MCP-05): a server's Tools, Resources and Logs tabs and its Network Timeout. */
+  getMcpServerDetail(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerDetail>
+  setMcpServerToolEnabled(workspaceId: string, slug: string, tool: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerToolAlwaysAllow(workspaceId: string, slug: string, tool: string, allow: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerTimeout(workspaceId: string, slug: string, seconds: number): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  onMcpServersChanged(callback: (workspaceId: string) => void): () => void
+  listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
+  installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult>
+  /** The MCP marketplace (MCP-01): live registries merged with the catalog's MCP servers */
+  searchMcpMarketplace(workspaceId: string, query?: McpMarketplaceQuery): Promise<McpMarketplacePage>
+  getCatalogSettings(): Promise<CatalogSettingsView>
+  addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
+  removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>
+  setCatalogRegistryEnabled(registryId: string, enabled: boolean): Promise<CatalogSettingsView>
+  // Plugin marketplaces from Git repositories (#64)
+  listMarketplaces(): Promise<MarketplacesView>
+  addMarketplace(input: string, options?: { ref?: string }): Promise<MarketplacesView>
+  removeMarketplace(marketplaceId: string): Promise<MarketplacesView>
+  setMarketplaceEnabled(marketplaceId: string, enabled: boolean): Promise<MarketplacesView>
+  refreshMarketplaces(marketplaceId?: string): Promise<MarketplacesView>
+  // Specs (.nexgile/specs/<name>/ of the project root for a working directory; see @nexgile/shared/specs)
+  listSpecs(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecsListResult | null>
+  getSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
+  createSpec(workspaceId: string, input: import('@nexgile/shared/specs/types').CreateSpecInput): Promise<import('@nexgile/shared/specs/types').SpecSummary>
+  deleteSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
+  openSpecInEditor(workspaceId: string, name: string, kind?: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<void>
+  openSpecInFinder(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
+  approveSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecPhaseApprovalResult>
+  runSpecTasks(workspaceId: string, name: string, input?: import('@nexgile/shared/specs/types').SpecRunTasksInput): Promise<import('@nexgile/shared/specs/types').SpecRunTasksResult>
+  syncSpecFiles(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecSyncFilesStarted>
+  onSpecsSynced(callback: (workspaceId: string, result: import('@nexgile/shared/specs/types').SpecSyncFilesResult) => void): () => void
+  /** Property-based tests (E5-9): write the spec's properties.md and get the prompt for the agent turn */
+  prepareSpecPropertyTests(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecPropertyTestsPrepared>
+  /** A Pre Task Execution hook stopped a spec task before it started (E7-4) */
+  onSpecTaskStopped(callback: (workspaceId: string, event: import('@nexgile/shared/specs/types').SpecTaskStoppedEvent) => void): () => void
+  stopSpecTasks(workspaceId: string, name: string, workingDirectory?: string): Promise<boolean>
+  reopenSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
+  /** Live updates when files under a project's .nexgile/specs change */
+  onSpecsChanged(callback: (workspaceId: string, projectRoot: string) => void): () => void
+  // Steering files (E6-1). workingDirectory: the active session's, so the project root matches the session's
+  listSteering(workspaceId: string, workingDirectory?: string | null): Promise<SteeringListResult>
+  getSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<SteeringFile | null>
+  createSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile>
+  saveSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile>
+  deleteSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void>
+  onSteeringChanged(callback: (workspaceId: string) => void): () => void
+  // Claude Code sync (#65): skills and plugins kept in step with ~/.claude
+  getClaudeCodeSyncStatus(workspaceId: string): Promise<ClaudeCodeSyncStatus>
+  updateClaudeCodeSyncSettings(workspaceId: string, patch: ClaudeCodeSyncSettingsPatch): Promise<ClaudeCodeSyncStatus>
+  syncClaudeCodeNow(workspaceId: string): Promise<ClaudeCodeSyncStatus>
+  /** Settle a conflict by keeping Claude Code's ('claude') or the workspace's ('nexgile') copy */
+  resolveClaudeCodeSyncConflict(workspaceId: string, key: string, keep: ClaudeCodeSyncSide): Promise<ClaudeCodeSyncStatus>
+  /** Install anyway ('accept') or decline a Claude Code item held for a security review (#66) */
+  reviewClaudeCodeSyncItem(workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus>
+  onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
+  // Custom agents (E9-7): built-in, user (~/.nexgile/agents) and workspace (.nexgile/agents)
+  listCustomAgents(workspaceId: string, workingDirectory?: string): Promise<CustomAgentsListing>
+  createCustomAgent(workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string>
+  setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>
+  // Settings → Modes (MSH-05). `workingDirectory` picks the folder whose .nexgilemodes is read.
+  listModes(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/modes').ModesListing>
+  /** A mode file or rules folder changed (MSH-06) */
+  onModesChanged(callback: (workspaceId: string) => void): () => void
+  /** Create (`isNew`) or change a custom mode in its file (config.source: global or the folder) */
+  saveCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string, config: import('@nexgile/shared/modes').ModeConfig, options?: { isNew?: boolean }): Promise<import('@nexgile/shared/modes').ModeConfig>
+  checkDeleteCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<import('@nexgile/shared/modes').ModeDeleteCheck>
+  deleteCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<void>
+  /** Change (null: reset) the texts of a built-in mode */
+  saveModePrompt(slug: string, override: import('@nexgile/shared/modes').ModePromptOverride | null): Promise<import('@nexgile/shared/modes').ModePrompts>
+  resetModePromptField(slug: string, field: import('@nexgile/shared/modes').ModePromptField): Promise<import('@nexgile/shared/modes').ModePrompts>
+  /** Custom Instructions for All Modes */
+  setGlobalModeInstructions(text: string): Promise<void>
+  /** A mode as shareable YAML (with its rules folder's files) */
+  exportMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<import('@nexgile/shared/modes').ModeExportResult>
+  /** Pick an exported YAML file and import its modes as Global or folder modes */
+  importModes(workspaceId: string, workingDirectory: string | undefined, source: import('@nexgile/shared/modes').CustomModeSource): Promise<import('@nexgile/shared/modes').ModeImportResult>
+  /** The full system prompt a session in this folder gets in the mode */
+  getModeSystemPrompt(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<string>
+  modeRulesHaveContent(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<boolean>
+  /** Create the modes file if missing and return its path (Edit Global / Folder Modes) */
+  openModesConfig(workspaceId: string, workingDirectory: string | undefined, source: import('@nexgile/shared/modes').CustomModeSource): Promise<string>
+  /** Create a rules file if missing and return its path: `rules-<slug>/rules.md` for a mode, `rules/rules.md` (slug null) for all modes */
+  openModeRulesFile(workspaceId: string, workingDirectory: string | undefined, slug: string | null, scope: import('@nexgile/shared/modes').CustomModeSource): Promise<string>
+
+  // Steering docs (E6-2): draft product.md / tech.md / structure.md, plus the prompt that refines them
+  generateSteeringDocs(workspaceId: string, workingDirectory: string | undefined, options?: { overwrite?: boolean }): Promise<{ steeringDir: string; written: string[]; skipped: string[]; refinePrompt: string }>
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>
@@ -583,9 +976,12 @@ export interface ElectronAPI {
   getLogoUrl(serviceUrl: string, provider?: string): Promise<string | null>
 
   // Notifications
-  showNotification(title: string, body: string, workspaceId: string, sessionId: string): Promise<void>
+  /** `kind` picks the per-type switch that gates it (needs input, success, failure). */
+  showNotification(title: string, body: string, workspaceId: string, sessionId: string, kind?: NotificationKind): Promise<void>
   getNotificationsEnabled(): Promise<boolean>
   setNotificationsEnabled(enabled: boolean): Promise<void>
+  getNotificationTypes(): Promise<NotificationTypeSettings>
+  setNotificationTypeEnabled(kind: NotificationKind, enabled: boolean): Promise<void>
 
   // Input settings
   getAutoCapitalisation(): Promise<boolean>
@@ -599,9 +995,90 @@ export interface ElectronAPI {
   getKeepAwakeWhileRunning(): Promise<boolean>
   setKeepAwakeWhileRunning(enabled: boolean): Promise<void>
 
+  // Privacy: crash reporting consent (issue #8)
+  getCrashReportingStatus(): Promise<CrashReportingStatus>
+  setCrashReportingConsent(consent: 'granted' | 'denied'): Promise<CrashReportingStatus>
+  // How saved credentials are protected (issue #10)
+  getCredentialStorageStatus(): Promise<CredentialStorageStatus | null>
+  // Sandbox for agent commands and local MCP servers (issue #11); null where not supported
+  getSandboxSettings(): Promise<SandboxSettings | null>
+  /** Applies the given fields and returns the settings as they now stand. */
+  setSandboxSettings(patch: Partial<SandboxSettings>): Promise<SandboxSettings | null>
+  getSandboxStatus(options?: { recheck?: boolean }): Promise<SandboxStatus | null>
+  // Background running (tray / menu bar, launch at login, schedules with the window closed)
+  getBackgroundSettings(): Promise<BackgroundSettings>
+  /** Applies the given fields and returns the settings as they now stand. */
+  setBackgroundSettings(patch: Partial<BackgroundSettings>): Promise<BackgroundSettings>
+
+  // Keyboard shortcuts: user overrides in <config dir>/keybindings.json (KR-17)
+  getKeybindings(): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  updateKeybinding(command: string, change: import('@nexgile/shared/keybindings').KeybindingChange): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  resetAllKeybindings(): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  /** Creates keybindings.json if needed and opens it in the default editor; resolves to its path. */
+  openKeybindingsFile(): Promise<string>
+  onKeybindingsChanged(callback: (state: import('@nexgile/shared/keybindings').KeybindingsState) => void): () => void
+
+  // Code editor and terminal settings: <config dir>/editor-settings.json, VS Code setting names (#26)
+  getEditorSettings(): Promise<import('@nexgile/shared/editor-settings').EditorSettingsState>
+  /** Sets a setting (undefined resets it), optionally for one language only. */
+  updateEditorSetting(key: string, value: unknown, languageId?: string): Promise<import('@nexgile/shared/editor-settings').EditorSettingsState>
+  /** Creates editor-settings.json if needed and opens it in the default editor; resolves to its path. */
+  openEditorSettingsFile(): Promise<string>
+  onEditorSettingsChanged(callback: (state: import('@nexgile/shared/editor-settings').EditorSettingsState) => void): () => void
+  // Import from a local VS Code install (#26)
+  detectVsCode(): Promise<import('@nexgile/shared/vscode-import/types').VsCodeSourceStatus[]>
+  /** Asks for a VS Code user folder; null when cancelled. */
+  chooseVsCodeFolder(): Promise<import('@nexgile/shared/vscode-import/types').VsCodeSourceStatus | null>
+  /** What importing from `userDir` would do; `appActions` are the app's action ids. */
+  previewVsCodeImport(userDir: string, appActions: string[]): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportPreview>
+  runVsCodeImport(userDir: string, appActions: string[], options: import('@nexgile/shared/vscode-import/types').VsCodeImportOptions): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportResult>
+
+  // VS Code-compatible extensions (#67)
+  getExtensionsState(): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Searches the registry in use (the policy's, the user's or Open VSX). */
+  searchExtensions(query: string, offset?: number): Promise<import('@nexgile/shared/extensions').RegistrySearchResponse>
+  /** Installs (or updates to) the registry's latest version, or `version`. */
+  installExtension(id: string, version?: string): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Installs a .vsix: asks for the file unless a path is given; null when cancelled. */
+  installExtensionVsix(path?: string): Promise<import('@nexgile/shared/extensions').ExtensionsState | null>
+  uninstallExtension(id: string): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  setExtensionEnabled(id: string, enabled: boolean): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** The user's registry (null: Open VSX); refused while the policy sets one. */
+  setExtensionRegistry(url: string | null): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** The contributed color theme the code editor uses (null: the app's own). */
+  setExtensionColorTheme(label: string | null): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Extensions installed in a local VS Code, VS Code Insiders or VSCodium. */
+  listVsCodeExtensions(): Promise<Array<import('@nexgile/shared/extensions/vscode-extensions').VsCodeExtensionFolder & { installedVersion?: string; allowed: boolean }>>
+  importVsCodeExtensions(paths: string[]): Promise<{ imported: number; failed: Array<{ id: string; error: string }>; state: import('@nexgile/shared/extensions').ExtensionsState }>
+  getExtensionLog(id?: string): Promise<Array<{ time: string; extensionId?: string; channel: string; level: 'info' | 'warn' | 'error'; text: string }>>
+  getExtensionContributions(): Promise<import('@nexgile/shared/extensions').ExtensionContributions>
+  readExtensionGrammar(scopeName: string): Promise<{ path: string; content: string } | null>
+  getExtensionTheme(label: string): Promise<import('@nexgile/shared/extensions').MonacoThemeData | null>
+  /** Fires an activation event (onLanguage:x, ...). */
+  activateExtensions(event: string): Promise<void>
+  executeExtensionCommand(command: string, args: unknown[], editor?: import('@nexgile/shared/extensions').EditorSnapshot): Promise<import('@nexgile/shared/extensions').CommandResult>
+  provideExtensionFeature(kind: import('@nexgile/shared/extensions').ProviderKind, handle: number, ...params: unknown[]): Promise<unknown>
+  respondToExtension(id: number, answer: unknown): Promise<void>
+  setExtensionWorkspaceFolders(folders: string[]): Promise<void>
+  onExtensionsChanged(callback: (state: import('@nexgile/shared/extensions').ExtensionsState) => void): () => void
+  onExtensionContributionsChanged(callback: (contributions: import('@nexgile/shared/extensions').ExtensionContributions) => void): () => void
+  onExtensionRequest(callback: (request: import('@nexgile/shared/extensions').ExtensionWindowRequest) => void): () => void
+
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>
+  // Remote agents running JavaScript in the local built-in browser (issue #9; default off)
   setBrowserToolEnabled(enabled: boolean): Promise<void>
+  getComputerUseSettings(): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
+  setComputerUseSettings(patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
+
+  // Memory (Settings → Memory): the memory view, memory mode and sensitive-topics setting
+  getMemoryOverview(workspaceId: string | null): Promise<import('@nexgile/shared/memory').MemoryOverview>
+  setMemorySettings(workspaceId: string | null, patch: Partial<import('@nexgile/shared/memory').MemorySettings>): Promise<import('@nexgile/shared/memory').MemorySettings>
+  deleteMemoryEntry(workspaceId: string | null, entry: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string }): Promise<boolean>
+  // Memory section of a project's page (PRJ-03)
+  getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
+  updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
+  clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
@@ -612,6 +1089,11 @@ export interface ElectronAPI {
   setExtendedPromptCache(enabled: boolean): Promise<void>
   getEnable1MContext(): Promise<boolean>
   setEnable1MContext(enabled: boolean): Promise<void>
+
+  // Agent ignore files (.nexgileignore, global nexgileignore, agentIgnoreFiles)
+  getAgentIgnoreSettings(): Promise<AgentIgnoreSettingsView>
+  setAgentIgnoreSettings(patch: { files?: string[]; globalFile?: boolean }): Promise<AgentIgnoreSettingsView>
+  saveGlobalIgnoreFile(content: string): Promise<AgentIgnoreSettingsView>
 
   // RTK token optimization
   getRtkEnabled(): Promise<boolean>
@@ -635,11 +1117,42 @@ export interface ElectronAPI {
   getNetworkProxySettings(): Promise<NetworkProxySettings | undefined>
   setNetworkProxySettings(settings: NetworkProxySettings): Promise<void>
 
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  getNexgileAccountStatus(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  startNexgileSignIn(): Promise<import('@nexgile/shared/account/types').NexgileSignInResult>
+  cancelNexgileSignIn(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  signOutNexgileAccount(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+
   // OpenTelemetry export of agent activity (#80)
+  /** Managed settings (MDM / Group Policy / policy file) in force on this computer (issue #79) */
+  getManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>
+  refreshManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>
+  onManagedSettingsChanged(callback: (state: import('@nexgile/shared/managed-settings/types').ManagedSettingsState) => void): () => void
   getOpenTelemetrySettings(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   setOpenTelemetrySettings(settings: import('@nexgile/shared/telemetry/otlp').OpenTelemetrySettings): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   getOpenTelemetryStatus(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryStatus>
   sendOpenTelemetryTest(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryTestResult>
+  // Built-in browser site allow-list / block-list (issue #16). Set rejects with a message naming invalid entries.
+  getBrowserSitePolicy(): Promise<BrowserSitePolicy>
+  setBrowserSitePolicy(policy: BrowserSitePolicy): Promise<BrowserSitePolicy>
+  // Approved variables for ${VAR} expansion in MCP source config (issue #17); null resets to defaults
+  getMcpApprovedEnvVars(): Promise<McpApprovedEnvVarSettings>
+  setMcpApprovedEnvVars(variables: string[] | null): Promise<McpApprovedEnvVarSettings>
+
+  // Office add-ins for Excel and PowerPoint (#71)
+  getOfficeState(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  setOfficeSettings(patch: Partial<import('@nexgile/shared/office').OfficeBridgeSettings>): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  newOfficePairingCode(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  trustOfficeCertificate(): Promise<import('@nexgile/shared/office').OfficeInstallResult>
+  installOfficeAddins(): Promise<import('@nexgile/shared/office').OfficeInstallResult>
+  showOfficeManifest(host: import('@nexgile/shared/office').OfficeHost): Promise<void>
+  disconnectOfficeDocument(documentId: string): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  revokeOfficeClients(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+
+  // Audit export of sessions and tool calls (#81)
+  exportAuditRecord(options: import('@nexgile/shared/audit/types').AuditExportOptions): Promise<import('@nexgile/shared/audit/types').AuditExportResult>
+  verifyAuditRecord(): Promise<import('@nexgile/shared/audit/types').AuditVerifyResult>
 
   refreshBadge(): Promise<void>
   setDockIconWithBadge(dataUrl: string): Promise<void>
@@ -647,7 +1160,7 @@ export interface ElectronAPI {
   onBadgeDrawWindows(callback: (data: { count: number }) => void): () => void
   getWindowFocusState(): Promise<boolean>
   onWindowFocusChange(callback: (isFocused: boolean) => void): () => void
-  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string }) => void): () => void
+  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string; projectSlug?: string }) => void): () => void
 
   // Theme preferences sync across windows
   broadcastThemePreferences(preferences: { mode: string; colorTheme: string; font: string; motion?: string }): Promise<void>
@@ -657,12 +1170,53 @@ export interface ElectronAPI {
   broadcastWorkspaceThemeChange(workspaceId: string, themeId: string | null): Promise<void>
   onWorkspaceThemeChange(callback: (data: { workspaceId: string; themeId: string | null }) => void): () => void
 
+  // Workbench (code editor beside the chat): see protocol/workbench.ts
+  resolveChatContext(request: import('@nexgile/shared/protocol').ChatContextResolveRequest): Promise<import('@nexgile/shared/protocol').ChatContextResolveResult>
+  chatContextStatus(request: import('@nexgile/shared/protocol').ChatContextStatusRequest): Promise<import('@nexgile/shared/protocol').ChatContextStatus | null>
+  suggestChatContextArguments(request: import('@nexgile/shared/protocol').ChatContextSuggestRequest): Promise<import('@nexgile/shared/protocol').ChatContextArgumentSuggestion[]>
+  checkChatContextFiles(request: import('@nexgile/shared/protocol').ChatContextCheckFilesRequest): Promise<import('@nexgile/shared/protocol').ChatContextIgnoredFile[]>
+  workbenchReadTextFile(path: string): Promise<import('@nexgile/shared/protocol').WorkbenchTextFile>
+  workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
+  /** Replace the set of files this window watches (its open editor tabs) */
+  workbenchWatchFiles(paths: string[]): Promise<void>
+  /** Files under `root` (the session's folder) for Quick Open; .gitignore'd files left out, capped */
+  workbenchListFiles(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchFileList>
+  onWorkbenchFilesChanged(callback: (paths: string[]) => void): () => void
+  workbenchReadDirectory(dir: string): Promise<import('@nexgile/shared/protocol').WorkbenchDirListing>
+  workbenchExplorerStatus(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchExplorerStatus>
+  workbenchWatchFolders(folders: string[]): Promise<void>
+  onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
+  /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
+  workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
+  workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
+
   // Git operations
   getGitBranch(dirPath: string): Promise<string | null>
   /** Coding mode worktree picker: local repos (workspace folder + these recent folders) and `gh repo list` */
   listCodingRepos(workspaceId: string, recentDirs: string[], options?: { refreshGitHub?: boolean }): Promise<import('@nexgile/shared/protocol').RepoListing>
   /** Creates a new session's worktree (cloning a GitHub-only repo first); rejects with git's reason */
   createCodingWorktree(workspaceId: string, request: import('@nexgile/shared/protocol').CreateWorktreeRequest, recentDirs: string[]): Promise<import('@nexgile/shared/protocol').CreateWorktreeResult>
+
+  // Source Control view (see protocol/source-control.ts). `dir` is the session's folder; paths are
+  // relative to the repository root. Failed git commands reject with git's message.
+  sourceControlStatus(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlStatusResult>
+  sourceControlInit(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlStatusResult>
+  sourceControlStage(dir: string, paths: string[] | 'all'): Promise<void>
+  sourceControlUnstage(dir: string, paths: string[] | 'all'): Promise<void>
+  /** Throws away unstaged changes (untracked files are deleted) */
+  sourceControlDiscard(dir: string, paths: string[] | 'all'): Promise<void>
+  sourceControlFileDiff(dir: string, path: string, staged: boolean, origPath?: string): Promise<import('@nexgile/shared/protocol').SourceControlFileDiff>
+  sourceControlCommit(dir: string, message: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitResult>
+  sourceControlBranches(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlBranch[]>
+  sourceControlCreateBranch(dir: string, name: string, from?: string): Promise<void>
+  sourceControlSwitchBranch(dir: string, name: string, remote?: boolean): Promise<void>
+  sourceControlFetch(dir: string): Promise<void>
+  sourceControlPull(dir: string): Promise<void>
+  sourceControlPush(dir: string): Promise<{ published: boolean }>
+  sourceControlSync(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlSyncResult>
+  /** Conventional Commits message for the staged changes, written by the session's model */
+  sourceControlGenerateCommitMessage(sessionId: string, dir: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitMessageResult>
 
   // PR watcher (Coding mode): subscribe per session, then receive pushes; see protocol/pr-watch.ts
   prWatchSubscribe(sessionId: string): Promise<{ subscriptionId: string | null; state: import('@nexgile/shared/protocol').PrWatchSessionState }>
@@ -707,6 +1261,31 @@ export interface ElectronAPI {
   browserPane: {
     create(input?: string | BrowserPaneCreateOptions): Promise<string>
     destroy(id: string): Promise<void>
+    /** End one of the agent's browser sessions (BRW-02): its next call starts it over and is told so */
+    closeSession(id: string): Promise<void>
+    /** Take over, Give back, Done, Skip, or the panel closing on one of the agent's sessions (BRW-03) */
+    takeover(id: string, action: import('@nexgile/shared/protocol').BrowserTakeoverPanelAction): Promise<void>
+    /** Answer the page's dialog, file chooser or field picker card (BRW-11). `ok` false: the card had changed. */
+    answerPageCard(id: string, answer: import('@nexgile/shared/protocol').BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }>
+    /** The sign-in bar (BRW-12): Save (or Replace), Not now, or Forget the kept sign-in. */
+    signIn(id: string, action: 'save' | 'dismiss' | 'forget'): Promise<{ ok: boolean; error?: string }>
+    /** The page's issues for the Browser panel's list, oldest first (BRW-06) */
+    diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
+    /** Clear all issues of a browser's list (BRW-06) */
+    clearDiagnostics(id: string): Promise<void>
+    /** What the agent did in a browser, oldest first, for the step rail (BRW-05) */
+    steps(id: string): Promise<import('@nexgile/shared/protocol').BrowserStep[]>
+    /** Open a file one of the browser's steps produced (BRW-05) */
+    openStepArtifact(id: string, filePath: string): Promise<void>
+    /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
+    record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
+    /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */
+    pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    cancelPick(id: string): Promise<void>
+    /** The element under a point of the page (fractions of the viewport), for an annotation mark (BRW-07) */
+    elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null>
+    /** A picture of the page to annotate (BRW-07) */
+    captureForAnnotate(id: string): Promise<import('@nexgile/shared/protocol').BrowserAnnotateCapture>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>
@@ -724,13 +1303,244 @@ export interface ElectronAPI {
     onInteracted(callback: (id: string) => void): () => void
   }
 
+  // Cookie import into the built-in browser (issue #74)
+  browserCookies: {
+    listSources(): Promise<CookieImportSource[]>
+    import(request: CookieImportRequest): Promise<CookieImportResult>
+  }
+
+  // The user's own Chrome as the agent's browser (issue #75)
+  chromeBrowser: {
+    getStatus(): Promise<ChromeBrowserStatus>
+    setAgentBrowser(browser: AgentBrowserChoice): Promise<ChromeBrowserStatus>
+    resetConnectionCode(): Promise<ChromeBrowserStatus>
+    /** Copies the extension to its folder and opens it in the file manager; resolves with the path */
+    showExtensionFolder(): Promise<string>
+  }
+
+  // Threads in projects (THR-01): the threads.* settings and a project's chat and threads
+  threads: {
+    getSettings(): Promise<import('@nexgile/shared/threads/settings').ThreadsSettings>
+    setSettings(patch: Partial<import('@nexgile/shared/threads/settings').ThreadsSettings>): Promise<import('@nexgile/shared/threads/settings').ThreadsSettings>
+    onSettingsChanged(callback: (settings: import('@nexgile/shared/threads/settings').ThreadsSettings) => void): () => void
+    getProject(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsState>
+    onChanged(callback: (event: import('@nexgile/shared/threads/types').ProjectThreadsChangedEvent) => void): () => void
+    /** THR-02: each project's thread counts, by project id, for the Projects page's row line. */
+    getSummaries(workspaceId: string): Promise<Record<string, import('@nexgile/shared/threads/state').ProjectThreadsSummary>>
+    /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
+    checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
+    /** THR-03: the person's message in the project chat; the coordinator answers it. `files`: the absolute paths **Attach files** picked. */
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    /** THR-03: the project page opened; a new project's first open may take a first look. */
+    openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
+    /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
+    stopThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-18: the person's Rename, Pin, Color or Snooze on a thread's Overview row. */
+    setThreadMarks(workspaceId: string, projectIdOrSlug: string, threadId: string, patch: import('@nexgile/shared/threads/types').ThreadMarksPatch): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-18: the person opened these threads, or chose Mark all as read. */
+    markRead(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<void>
+    /** THR-05: resolve a thread; its worktree is removed unless it must stay (`worktreeKept` says why). */
+    resolveThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-05: reopen a resolved thread; a removed worktree comes back with its saved changes. */
+    reopenThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-05: merge the thread's base into its branch in its worktree. */
+    updateFromBase(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ outcome: 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'; detail?: string }>
+    /** THR-05: run a failed worktree setup again. */
+    retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-05: start a thread whose setup failed without it. */
+    startAnyway(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-21: save a change to the project's thread settings (Project settings); null puts a field back to its default. */
+    updateProjectSettings(workspaceId: string, projectIdOrSlug: string, patch: import('@nexgile/shared/threads/project-settings').ProjectThreadSettingsPatch): Promise<import('@nexgile/shared/threads/project-settings').ProjectThreadSettings>
+    /** THR-21: what Project settings shows beside the settings (keep awake available, the folder's kind). */
+    getSettingsInfo(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsSettingsInfo>
+    /** THR-21: Restart coordinator: its reply in progress is lost; threads are not affected. */
+    restartCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-21: Check disk use: what the project's thread worktrees take on disk. */
+    measureWorktrees(workspaceId: string, projectIdOrSlug: string): Promise<{ bytes: number; worktrees: number }>
+    /** THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line. */
+    setDoneWhen(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-08: the person's action on a card (Suggested threads, Plan, Decision); returns the threads it started. */
+    cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: import('@nexgile/shared/threads/cards').CardAction): Promise<Array<{ threadId: string; title: string; state: string }>>
+    /** THR-07: a thread's steps for its pane, each cut at 4,000 characters. */
+    getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: import('@nexgile/shared/threads/pane').ThreadStep[]; more: boolean; rewind?: Record<string, import('@nexgile/shared/threads/types').ThreadRewindMode[]> }>
+    /** THR-12: Rewind to here. */
+    rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: import('@nexgile/shared/threads/types').ThreadRewindMode): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
+    /** THR-12: Undo rewind, until the thread runs again. */
+    undoRewind(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
+    /** THR-14: **Run** on a thread's card: its app, on its own port. */
+    runApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus>
+    /** THR-14: **Stop** on a thread's card; whether its app was running. */
+    stopApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean>
+    /** THR-14: the apps of a project's threads started since the app opened. */
+    getApps(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus[]>
+    /** THR-14: **Open trace** on a recording of a thread's report. */
+    openTrace(workspaceId: string, projectIdOrSlug: string, threadId: string, trace: string): Promise<void>
+    /** THR-14: a recording's animation (base64), for its thumbnail; null when not kept or too large. */
+    recordingPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, video: string): Promise<{ mime: string; base64: string } | null>
+    /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
+    getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
+    /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */
+    sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'>
+    /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
+    setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
+    runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */
+    useInsightsChange(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-15: a button on a thread's PR card; Review PR returns the address to open. */
+    prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
+    /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
+    setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
+    getWakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string): Promise<string>
+    /** THR-10: Approve (spend as much again) or Deny (stop it) for a thread at its budget. */
+    answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-22: Approve, Allow for this thread or Deny what a thread asks. */
+    answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: import('@nexgile/shared/threads/approvals').ThreadAskAnswer): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-13: the person's answer to a thread's folder request. */
+    answerFolderRequest(workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: 'read' | 'change' | 'deny'): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-23: Resume threads the app's closing, Pause or Archive stopped (absent: every one the app's closing stopped); the ids that carry on. */
+    resumeThreads(workspaceId: string, projectIdOrSlug: string, threadIds?: string[]): Promise<string[]>
+    /** THR-23: the project page this window shows (null: none), so a project on screen sends no notifications. */
+    setViewing(workspaceId: string, projectIdOrSlug: string | null): Promise<void>
+    /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
+    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
+    /** THR-09: Delete one of the person's messages. */
+    deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
+    /** THR-09: Retry on "The coordinator could not answer". */
+    retryCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-09: a /btw side question about the project; resolves with its finished exchange. */
+    askSideQuestion(workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string): Promise<import('@nexgile/shared/slash-commands/btw').BtwExchange>
+    /** THR-09: Stop a side answer still running. */
+    stopSideQuestion(workspaceId: string, projectIdOrSlug: string, exchangeId: string): Promise<void>
+    /** THR-09: the project's earlier side questions. */
+    getSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/slash-commands/btw').BtwExchange[]>
+    /** THR-09: Clear the project's side questions. */
+    clearSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-11: Review changes: what a thread changed (all, or its last turn; compared with its base or a branch). Only reads. */
+    getThreadChanges(workspaceId: string, projectIdOrSlug: string, threadId: string, options?: { show?: import('@nexgile/shared/threads/review').ThreadChangesShow; compareWith?: string }): Promise<import('@nexgile/shared/threads/review').ThreadChanges>
+    /** THR-11: Apply to my folder: the thread's work as uncommitted changes in the project's folder (`unsavedPaths`: files an editor holds unsaved). */
+    applyToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').ApplyResult>
+    /** THR-11: Move back to my folder: its work applied to the folder, its chat an ordinary chat there, the thread resolved. */
+    moveBackToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').ApplyResult>
+    /** THR-11: the projects a chat can move to (those holding its folder), or why it cannot. */
+    getMoveTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/threads/review').MoveToThreadTargets>
+    /** THR-11: Move This Chat to a Thread: the chat and its folder's uncommitted changes become a thread of the project. */
+    moveChatToThread(workspaceId: string, sessionId: string, projectIdOrSlug: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').MoveToThreadResult>
+    /** THR-24: Threads: Pause (true) / Resume (false) the project. */
+    setPaused(workspaceId: string, projectIdOrSlug: string, paused: boolean): Promise<void>
+    /** THR-24: Threads: Continue This Chat as a Project: a new project (no projectId) or an existing one. */
+    continueChat(workspaceId: string, sessionId: string, target: { projectId?: string }): Promise<{ projectId: string; projectSlug: string; created: boolean }>
+    /** THR-17: Compare side by side: up to 4 threads' results, changes and last steps. */
+    compareThreads(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<import('@nexgile/shared/threads/attempts').SideBySideColumn[]>
+    /** THR-17: Keep this one: the other attempts of its card are resolved, their work saved. */
+    keepAttempt(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+  }
+
+  // Settings > Browser (BRW-01)
+  browserSettings: {
+    get(): Promise<BrowserSettingsState>
+    set(patch: { enabled?: boolean; settings?: Partial<BrowserSettings> }): Promise<BrowserSettingsState>
+    onChanged(callback: (state: BrowserSettingsState) => void): () => void
+    /** "Which browser will be used?" */
+    checkBrowser(): Promise<BrowserEngineCheck>
+    /** The workspace folder's .nexgile/browser.json, or null when the workspace has no folder */
+    getProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo | null>
+    approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
+    revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
+    createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
+    openProjectFile(workspaceId: string): Promise<string>
+    /** Which of these `secret:` keys have a value saved in the keychain */
+    getSavedSecrets(keys: string[]): Promise<string[]>
+    setSecret(key: string, value: string): Promise<void>
+    deleteSecret(key: string): Promise<void>
+    listSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
+    forgetSignIn(workspaceId: string, environment: string, session: string): Promise<BrowserSavedSignIn[]>
+    forgetAllSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
+  }
+
+  // Recording a workflow in the built-in browser for the agent to repeat (issue #76)
+  browserWorkflow: {
+    /** Starts recording a browser tab (a recording in another tab stops first): a workflow, or a test (BRW-09) */
+    start(instanceId: string, mode?: RecordingMode): Promise<WorkflowRecordingStatus>
+    /** Stops recording; resolves with the recorded steps */
+    stop(): Promise<RecordedStep[]>
+    status(): Promise<WorkflowRecordingStatus>
+    /** Saves the steps as a skill in the current workspace */
+    save(request: SaveWorkflowRequest): Promise<SaveWorkflowResult>
+    /** Saves the steps as a Playwright journey in the chat's e2e folder (Record test, BRW-09) */
+    saveTest(request: SaveJourneyTestRequest): Promise<SaveJourneyTestResult>
+  }
+
+  // Integrated terminal (desktop only): each session's shell (terminal id = the session id) and
+  // the dev servers the agent starts, each in a terminal named "Nexgile: <command>" (issue #30)
+  terminal: {
+    /** Open a terminal, or reattach to the running one (its output so far is in `buffer`). The session's shell starts on first open. */
+    open(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
+    write(terminalId: string, data: string): Promise<void>
+    resize(terminalId: string, cols: number, rows: number): Promise<void>
+    /** Stop the process and start it again: a fresh shell in the same folder, or the same dev server command */
+    restart(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
+    /** Stop the process and forget the terminal (closes its tab) */
+    close(terminalId: string): Promise<void>
+    /** Recent output as plain text (for #terminal); null when there is no such terminal */
+    getOutput(terminalId: string, options?: { maxLines?: number }): Promise<TerminalOutput | null>
+    /** A session's terminals: its shell first, then its dev servers */
+    list(sessionId: string): Promise<TerminalSummary[]>
+    /** Stop a dev server, keeping its tab and output */
+    stop(terminalId: string): Promise<TerminalSummary | null>
+    onData(callback: (terminalId: string, data: string) => void): () => void
+    onExit(callback: (terminalId: string, exitCode: number) => void): () => void
+    onListChanged(callback: (sessionId: string, terminals: TerminalSummary[]) => void): () => void
+  }
+
+  // Run and Debug (DAP debug sessions, desktop only). `key` is the chat session id (or 'default').
+  debug: {
+    /** Start a debug session, replacing the key's current one */
+    start(key: string, request: DebugStartRequest): Promise<DebugSessionState>
+    stop(key: string): Promise<void>
+    /** Stop and start again with the same configuration; null when the key has no session */
+    restart(key: string): Promise<DebugSessionState | null>
+    command(key: string, command: DebugStepCommand): Promise<void>
+    /** Replace a file's breakpoints in the running session */
+    setBreakpoints(key: string, path: string, breakpoints: DebugSourceBreakpoint[]): Promise<DebugBreakpointResult[]>
+    getState(key: string): Promise<DebugSessionState | null>
+    scopes(key: string, frameId: number): Promise<DebugScope[]>
+    variables(key: string, variablesReference: number): Promise<DebugVariable[]>
+    evaluate(key: string, expression: string, frameId?: number): Promise<DebugEvaluateResult>
+    /** Configurations from the folder's .vscode/launch.json */
+    launchConfigs(root: string): Promise<DebugLaunchConfigsResult>
+    onState(callback: (state: DebugSessionState) => void): () => void
+    onOutput(callback: (key: string, output: DebugOutput) => void): () => void
+  }
+
+  // Language servers (#28, desktop only): the editor's open files go to LSP servers per folder
+  lsp: {
+    /** The editor opened a file; returns the servers that took it */
+    didOpen(document: LspTextDocument): Promise<LspOpenResult>
+    didChange(root: string, path: string, version: number, changes: LspContentChange[]): Promise<void>
+    didClose(root: string, path: string): Promise<void>
+    /** The folder's servers and the diagnostics they reported */
+    getState(root: string): Promise<LspRootState>
+    onDiagnostics(callback: (diagnostics: LspFileDiagnostics) => void): () => void
+    onStatus(callback: (status: LspServerStatus) => void): () => void
+  }
+
   // LLM Connections (provider configurations)
   listLlmConnections(): Promise<LlmConnection[]>
   listLlmConnectionsWithStatus(): Promise<LlmConnectionWithStatus[]>
   getLlmConnection(slug: string): Promise<LlmConnection | null>
   getLlmConnectionApiKey(slug: string): Promise<string | null>
-  saveLlmConnection(connection: LlmConnection): Promise<{ success: boolean; error?: string }>
-  deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
+  saveLlmConnection(connection: LlmConnection): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }>
+  deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }>
+  /** Add a profile: a copy of `sourceSlug` named `name`, using its sign-in (PRV-03) */
+  duplicateLlmConnection(sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }>
+  /** Refresh a saved profile's model list from its provider (Model Settings, PRV-04) */
+  refreshLlmConnectionModels(slug: string): Promise<{ success: boolean; error?: string }>
+  /** Codex rate limits or the OpenRouter / Requesty balance of a profile (PRV-06) */
+  getLlmConnectionUsage(slug: string): Promise<import('@nexgile/shared/config/provider-usage').ProviderUsageResult>
+  /** Refresh models in the setup form (PRV-01): `GET <base>/models` of a catalog provider, from the main process. */
+  listProviderModels(params: import('@nexgile/shared/protocol').ListProviderModelsParams): Promise<import('@nexgile/shared/protocol').ListProviderModelsResult>
   testLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   getDefaultThinkingLevel(): Promise<ThinkingLevel>
@@ -738,20 +1548,57 @@ export interface ElectronAPI {
   /** Claude auto-compact window in tokens; null = the SDK default (the model's full window) */
   getAutoCompactWindow(): Promise<number | null>
   setAutoCompactWindow(tokens: number | null): Promise<void>
+  /** Terminal command timeout in seconds (1–600); null = no limit. */
+  getTerminalCommandTimeout(): Promise<number | null>
+  setTerminalCommandTimeout(seconds: number | null): Promise<void>
+  /** Installed terminal profiles and the default one (#32); `selected` null = Automatic. */
+  getTerminalProfiles(): Promise<TerminalProfilesInfo>
+  setDefaultTerminalProfile(id: string | null): Promise<void>
+  /** COW-04: a new chat starts on the last model and effort chosen ('last'), or always on the defaults */
+  getNewSessionModelChoice(): Promise<'last' | 'default'>
+  setNewSessionModelChoice(choice: 'last' | 'default'): Promise<void>
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>
+  /** Model of prompt and verifier hooks (MSH-13). */
+  getHookModel(): Promise<'fast' | 'session'>
+  setHookModel(model: 'fast' | 'session' | null): Promise<void>
+  /** Smart intent detection: a message read as a question is answered without changes (default on). */
+  getIntentDetection(): Promise<boolean>
+  setIntentDetection(enabled: boolean): Promise<void>
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>
 
   // Projects (workspace-scoped)
   getProjects(workspaceId: string): Promise<unknown>
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
-  updateProject(workspaceId: string, projectSlug: string, patch: Partial<Omit<import('@nexgile/shared/projects/types').ProjectConfig, 'id' | 'slug' | 'createdAt'>>): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
-  deleteProject(workspaceId: string, projectSlug: string): Promise<void>
+  updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  /** THR-23: the thread worktrees kept because they hold unpushed work. */
+  deleteProject(workspaceId: string, projectSlug: string, options?: { unpushed?: boolean }): Promise<{ keptWorktrees: string[] } | undefined>
+  archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  unarchiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
   uploadProjectAsset(workspaceId: string, projectSlug: string, input: { filename: string; base64?: string; text?: string; sourcePath?: string }): Promise<import('@nexgile/shared/projects/types').ProjectAsset>
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
+  // Library (PRJ-05): Context → Files
+  listProjectLibrary(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects').ProjectLibraryEntry[]>
+  addProjectLibraryFiles(workspaceId: string, projectSlug: string, paths: string[]): Promise<import('@nexgile/shared/projects').AddLibraryFilesResult>
+  addProjectLibraryFolder(workspaceId: string, projectSlug: string, folderPath: string): Promise<import('@nexgile/shared/projects').AddLibraryFolderResult>
+  replaceProjectLibraryItem(workspaceId: string, projectSlug: string, id: string, picked?: string): Promise<{ entry: import('@nexgile/shared/projects').ProjectLibraryEntry; notice?: string }>
+  removeProjectLibraryItem(workspaceId: string, projectSlug: string, id: string): Promise<boolean>
+  /** A project's spend, by session, model and day, and its cost limit (PRJ-10). Null for an unknown project. */
+  getProjectUsage(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/projects/usage').ProjectUsageSummary | null>
+  addProjectUrl(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').AddProjectContextUrlInput): Promise<import('@nexgile/shared/projects/types').ProjectContextUrl>
+  removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
+  /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */
+  checkProjectFolder(workspaceId: string, path: string): Promise<import('@nexgile/shared/projects/types').ProjectFolderCheck>
+  // Environment (PRJ-07): secret values go in, never come back out
+  saveProjectEnvironment(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').ProjectEnvironmentInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  setProjectSecret(workspaceId: string, projectSlug: string, name: string, value: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  deleteProjectSecret(workspaceId: string, projectSlug: string, name: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  runProject(workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects/types').ProjectRunKind): Promise<import('@nexgile/shared/projects/types').ProjectRunStatus>
+  getProjectRunStatus(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectRunStatus[]>
+  stopProjectRun(workspaceId: string, projectSlug: string): Promise<number>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)
@@ -771,13 +1618,8 @@ export interface ElectronAPI {
   releasePageLease(workspaceId: string, leaseId: string): Promise<void>
   executePageAction(workspaceId: string, request: import('@nexgile/shared/pages/types').PageActionRequest): Promise<import('@nexgile/shared/pages/types').PageActionResult>
   cancelPageAction(workspaceId: string, requestId: string): Promise<boolean>
-  /** Pages publish/update (`sharingEnabled`) and session share/update (`sessionSharingEnabled`) */
-  getPageShareCapabilities(): Promise<{ sharingEnabled: boolean; sessionSharingEnabled: boolean }>
-  /** What `includeData` would publish + key paths that look credential-bearing (warn-only). */
-  getPageShareDataScan(workspaceId: string, pageSlug: string): Promise<{ snapshotBytes: number | null; secretCandidates: string[] }>
-  publishPage(workspaceId: string, pageSlug: string, options: { includeData: boolean; password?: string; viewOnlyAcknowledged?: boolean }): Promise<import('@nexgile/shared/pages/types').PageConfig>
-  setPagePublicationPassword(workspaceId: string, pageSlug: string, password: string | null): Promise<import('@nexgile/shared/pages/types').PageConfig>
-  unpublishPage(workspaceId: string, pageSlug: string): Promise<{ config: import('@nexgile/shared/pages/types').PageConfig; warning?: 'remote-copy-may-remain' }>
+  /** The page as one offline HTML file with its current data (issue #4); the caller saves it. */
+  exportPageHtml(workspaceId: string, pageSlug: string): Promise<{ html: string; fileName: string }>
   publishPageAsClaudeArtifact(workspaceId: string, pageSlug: string): Promise<import('@nexgile/shared/pages/types').PageConfig>
   /** Read a page's cached poster as a data URL — only returns when fresh (digest matches current content). */
   getPageThumbnail(workspaceId: string, pageSlug: string): Promise<{ dataUrl: string; digest: string } | null>
@@ -798,9 +1640,35 @@ export interface ElectronAPI {
   getAutomationHistory(workspaceId: string, automationId: string, limit?: number): Promise<Array<{ id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string }; script?: { script: string; exitCode: number | null; durationMs: number; page?: string; timedOut?: boolean; blocked?: boolean; skipped?: boolean; error?: string } }>>
   getAutomationLastExecuted(workspaceId: string): Promise<Record<string, number>>
   replayAutomation(workspaceId: string, automationId: string, eventName: string): Promise<{ results: Array<{ type: string; url: string; statusCode: number; success: boolean; error?: string; duration: number }> }>
+  /** Add a scheduled task that runs in a project (sessions it starts belong to the project) */
+  createProjectSchedule(input: CreateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
+  /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
+  updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
+  /** THR-20: Run now: one run of a scheduled task at once; its next run stays. A project's starts a thread while Threads is on. */
+  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string }>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void
+
+  // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
+  listHooks(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>
+  getHook(workspaceId: string, scope: HookScope, id: string, workingDirectory?: string): Promise<HookDetailResult | null>
+  saveHook(workspaceId: string, payload: SaveHookPayload, workingDirectory?: string): Promise<LoadedHook>
+  deleteHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<void>
+  setHookEnabled(workspaceId: string, scope: HookFileScope, id: string, enabled: boolean, workingDirectory?: string): Promise<void>
+  runHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<HookRunResponse>
+  /** Project hook approvals (MSH-15) */
+  getHookTrust(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  approveHooks(workspaceId: string, workingDirectory?: string, ids?: string[]): Promise<HookTrustResult>
+  setHooksNever(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  revokeHookApprovals(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  /** Settings → Hooks (MSH-17): change the switches or the model for prompt hooks. */
+  setHooksSettings(patch: import('@nexgile/shared/protocol').HooksSettingsPatch): Promise<void>
+  /** The scope's hooks.json, created from the commented starter when there is none (never overwritten). */
+  openHooksJsonFile(workspaceId: string, scope: 'global' | 'project', workingDirectory?: string): Promise<{ path: string; created: boolean }>
+  /** MSH-20: migrate the hook files again after a failure; returns the hooks list. */
+  retryHookMigration(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>
+  onHooksChanged(callback: (workspaceId: string) => void): () => void
 
   // Language
   changeLanguage(lang: string): Promise<void>
@@ -809,101 +1677,11 @@ export interface ElectronAPI {
   exportResources(workspaceId: string, options: ExportResourcesOptions): Promise<ExportResult>
   importResources(workspaceId: string, bundle: ResourceBundle, mode: ResourceImportMode): Promise<ResourceImportResult>
 
-  // Messaging gateway — workspaceId is taken from the client handshake (ctx.workspaceId)
-  getMessagingConfig(): Promise<{
-    enabled: boolean
-    platforms: Record<string, { enabled: boolean; accessMode?: MessagingPlatformAccessMode; owners?: MessagingPlatformOwnerInfo[] } | undefined>
-    runtime: Record<string, MessagingPlatformRuntimeInfo | undefined>
-  } | null>
-  updateMessagingConfig(config: Record<string, unknown>): Promise<void>
-  testTelegramToken(token: string): Promise<{ success: boolean; botName?: string; botUsername?: string; error?: string }>
-  saveTelegramToken(token: string): Promise<void>
-  testLarkCredentials(creds: { appId: string; appSecret: string; domain: 'lark' | 'feishu' }): Promise<{ success: boolean; botName?: string; error?: string }>
-  saveLarkCredentials(creds: { appId: string; appSecret: string; domain: 'lark' | 'feishu' }): Promise<void>
-  disconnectMessagingPlatform(platform: string): Promise<void>
-  forgetMessagingPlatform(platform: string): Promise<void>
-  getMessagingBindings(): Promise<Array<{ id: string; workspaceId: string; sessionId: string; platform: string; channelId: string; threadId?: number; channelName?: string; enabled: boolean; createdAt: number; accessMode?: MessagingBindingAccessMode; allowedSenderIds?: string[] }>>
-  generateMessagingPairingCode(sessionId: string, platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
-  /** Telegram supergroup pairing — returns a code typed in the supergroup to capture its chatId. */
-  generateMessagingSupergroupCode(platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
-  /** Read the workspace's currently paired Telegram supergroup, if any. */
-  getMessagingSupergroup(): Promise<{ chatId: string; title: string; capturedAt: number } | null>
-  /** Forget the paired Telegram supergroup (existing topic bindings stay on disk but stop matching). */
-  unbindMessagingSupergroup(): Promise<{ success: boolean }>
-  unbindMessagingSession(sessionId: string, platform?: string): Promise<void>
-  unbindMessagingBinding(bindingId: string): Promise<{ success: boolean }>
-  onMessagingBindingChanged(callback: (workspaceId: string) => void): () => void
-  onMessagingPlatformStatus(callback: (workspaceId: string, platform: string, status: MessagingPlatformRuntimeInfo) => void): () => void
-  // WhatsApp (subprocess-based Baileys adapter)
-  startWhatsAppConnect(): Promise<{ success: boolean }>
-  submitWhatsAppPhone(phoneNumber: string): Promise<{ success: boolean }>
-  onWhatsAppEvent(callback: (payload: { workspaceId: string; event: WhatsAppUiEvent }) => void): () => void
-  // Messaging access control (Phase 3)
-  getMessagingPlatformOwners(platform: string): Promise<MessagingPlatformOwnerInfo[]>
-  setMessagingPlatformOwners(platform: string, owners: MessagingPlatformOwnerInfo[]): Promise<MessagingPlatformOwnerInfo[]>
-  getMessagingPlatformAccessMode(platform: string): Promise<MessagingPlatformAccessMode>
-  setMessagingPlatformAccessMode(platform: string, mode: MessagingPlatformAccessMode): Promise<{ success: boolean }>
-  getMessagingPendingSenders(platform?: string): Promise<MessagingPendingSenderInfo[]>
-  dismissMessagingPendingSender(platform: string, userId: string, opts?: { reason?: MessagingPendingRejectReason; bindingId?: string }): Promise<{ success: boolean }>
-  allowMessagingPendingSender(
-    platform: string,
-    userId: string,
-    entryKey?: { reason?: MessagingPendingRejectReason; bindingId?: string },
-  ): Promise<{ owners: MessagingPlatformOwnerInfo[]; bindingId?: string }>
-  setMessagingBindingAccess(bindingId: string, access: { mode: MessagingBindingAccessMode; allowedSenderIds?: string[] }): Promise<{ success: boolean }>
-  onMessagingPendingChanged(callback: (workspaceId: string) => void): () => void
+  // Review of a turn's file changes (#34). A turn is named by its Write/Edit tool call ids, in order.
+  getTurnReview(sessionId: string, toolCallIds: string[]): Promise<TurnReview>
+  /** Accept or reject a hunk, a file or the whole turn; rejecting restores the file on disk. Returns the updated review. */
+  applyTurnReviewAction(sessionId: string, toolCallIds: string[], action: ReviewAction): Promise<TurnReview>
 }
-
-export interface MessagingPlatformRuntimeInfo {
-  platform: string
-  configured: boolean
-  connected: boolean
-  state: 'disconnected' | 'connecting' | 'connected' | 'reconnect_required' | 'error'
-  identity?: string
-  lastError?: string
-  updatedAt: number
-}
-
-/**
- * Workspace-level access policy for a messaging platform.
- * Mirrors the canonical type in `@nexgile/messaging-gateway`.
- */
-export type MessagingPlatformAccessMode = 'open' | 'owner-only'
-
-/** Per-binding access policy. */
-export type MessagingBindingAccessMode = 'inherit' | 'allow-list' | 'open'
-
-export interface MessagingPlatformOwnerInfo {
-  userId: string
-  displayName?: string
-  username?: string
-  addedAt: number
-}
-
-export type MessagingPendingRejectReason = 'not-owner' | 'not-on-binding-allowlist'
-
-export interface MessagingPendingSenderInfo {
-  platform: string
-  userId: string
-  displayName?: string
-  username?: string
-  lastAttemptAt: number
-  attemptCount: number
-  reason?: MessagingPendingRejectReason
-  bindingId?: string
-  sessionId?: string
-  channelId?: string
-  threadId?: number
-}
-
-/** Event payloads broadcast from the WhatsApp subprocess to the UI. */
-export type WhatsAppUiEvent =
-  | { type: 'qr'; qr: string }
-  | { type: 'pairing_code'; code: string }
-  | { type: 'connected'; jid?: string; name?: string }
-  | { type: 'disconnected'; loggedOut: boolean; reason?: string }
-  | { type: 'unavailable'; reason: string; message: string }
-  | { type: 'error'; message: string }
 
 // =============================================================================
 // Navigation types (renderer-only)
@@ -999,6 +1777,24 @@ export interface SkillsNavigationState {
 }
 
 /**
+ * Specs navigation state (`.nexgile/specs/<name>/` of the active project)
+ */
+export interface SpecsNavigationState {
+  navigator: 'specs'
+  details: { type: 'spec'; specName: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
+ * Steering navigation state (E6-1): the Steering list, or one steering file
+ */
+export interface SteeringNavigationState {
+  navigator: 'steering'
+  details: { type: 'steering'; scope: 'workspace' | 'global' | 'team'; name: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Automations navigation state
  */
 export interface AutomationsNavigationState {
@@ -1007,6 +1803,18 @@ export interface AutomationsNavigationState {
   details: { type: 'automation'; automationId: string } | null
   rightSidebar?: RightSidebarPanel
 }
+
+/**
+ * Hooks navigation state (`hooks`, `hooks/hook/<scope>/<id>`)
+ */
+export interface HooksNavigationState {
+  navigator: 'hooks'
+  details: { type: 'hook'; scope: HookScope; hookId: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/** Hook scopes that appear in routes. */
+export const HOOK_ROUTE_SCOPES: readonly HookScope[] = ['project', 'global', 'automation']
 
 /**
  * Projects navigation state
@@ -1031,14 +1839,30 @@ export interface PagesNavigationState {
 }
 
 /**
+ * Workflows navigation state
+ *
+ * Full-width view (no navigator list, like pages): the workflows with their runs and recipes on
+ * the left; `details` selects one run, whose step tree shows on the right.
+ */
+export interface WorkflowsNavigationState {
+  navigator: 'workflows'
+  details: { type: 'run'; workflowSlug: string; runId: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Unified navigation state
  */
 export type NavigationState =
+  | WorkflowsNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
   | SkillsNavigationState
+  | SpecsNavigationState
+  | SteeringNavigationState
   | AutomationsNavigationState
+  | HooksNavigationState
   | ProjectsNavigationState
   | PagesNavigationState
 
@@ -1058,9 +1882,20 @@ export const isSkillsNavigation = (
   state: NavigationState
 ): state is SkillsNavigationState => state.navigator === 'skills'
 
+export const isSpecsNavigation = (
+  state: NavigationState
+): state is SpecsNavigationState => state.navigator === 'specs'
+export const isSteeringNavigation = (
+  state: NavigationState
+): state is SteeringNavigationState => state.navigator === 'steering'
+
 export const isAutomationsNavigation = (
   state: NavigationState
 ): state is AutomationsNavigationState => state.navigator === 'automations'
+
+export const isHooksNavigation = (
+  state: NavigationState
+): state is HooksNavigationState => state.navigator === 'hooks'
 
 export const isProjectsNavigation = (
   state: NavigationState
@@ -1069,6 +1904,10 @@ export const isProjectsNavigation = (
 export const isPagesNavigation = (
   state: NavigationState
 ): state is PagesNavigationState => state.navigator === 'pages'
+
+export const isWorkflowsNavigation = (
+  state: NavigationState
+): state is WorkflowsNavigationState => state.navigator === 'workflows'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -1089,11 +1928,29 @@ export const getNavigationStateKey = (state: NavigationState): string => {
     }
     return 'skills'
   }
+  if (state.navigator === 'specs') {
+    if (state.details?.type === 'spec') {
+      return `specs/spec/${state.details.specName}`
+    }
+    return 'specs'
+  }
+  if (state.navigator === 'steering') {
+    if (state.details?.type === 'steering') {
+      return `steering/file/${state.details.scope}/${state.details.name}`
+    }
+    return 'steering'
+  }
   if (state.navigator === 'automations') {
     if (state.details?.type === 'automation') {
       return `automations/automation/${state.details.automationId}`
     }
     return 'automations'
+  }
+  if (state.navigator === 'hooks') {
+    if (state.details?.type === 'hook') {
+      return `hooks/hook/${state.details.scope}/${state.details.hookId}`
+    }
+    return 'hooks'
   }
   if (state.navigator === 'projects') {
     if (state.details?.type === 'project') {
@@ -1106,6 +1963,12 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `pages/page/${state.details.pageSlug}`
     }
     return 'pages'
+  }
+  if (state.navigator === 'workflows') {
+    if (state.details?.type === 'run') {
+      return `workflows/run/${state.details.workflowSlug}/${state.details.runId}`
+    }
+    return 'workflows'
   }
   if (state.navigator === 'settings') {
     if (state.subpage === null) return 'settings'
@@ -1145,6 +2008,26 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     return { navigator: 'skills', details: null }
   }
 
+  // Handle specs
+  if (key === 'specs') return { navigator: 'specs', details: null }
+  if (key.startsWith('specs/spec/')) {
+    const specName = key.slice(11)
+    if (specName) {
+      return { navigator: 'specs', details: { type: 'spec', specName } }
+    }
+    return { navigator: 'specs', details: null }
+  }
+  // Handle steering
+  if (key === 'steering') return { navigator: 'steering', details: null }
+  if (key.startsWith('steering/file/')) {
+    const [scope, ...rest] = key.slice(14).split('/')
+    const name = rest.join('/')
+    if ((scope === 'workspace' || scope === 'global') && name) {
+      return { navigator: 'steering', details: { type: 'steering', scope, name } }
+    }
+    return { navigator: 'steering', details: null }
+  }
+
   // Handle automations
   if (key === 'automations') return { navigator: 'automations', details: null }
   if (key.startsWith('automations/automation/')) {
@@ -1153,6 +2036,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'automations', details: { type: 'automation', automationId } }
     }
     return { navigator: 'automations', details: null }
+  }
+
+  // Handle hooks
+  if (key === 'hooks') return { navigator: 'hooks', details: null }
+  if (key.startsWith('hooks/hook/')) {
+    const [scope, hookId] = key.slice(11).split('/')
+    if (scope && hookId && (HOOK_ROUTE_SCOPES as readonly string[]).includes(scope)) {
+      return { navigator: 'hooks', details: { type: 'hook', scope: scope as HookScope, hookId } }
+    }
+    return { navigator: 'hooks', details: null }
   }
 
   // Handle projects
@@ -1173,6 +2066,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'pages', details: { type: 'page', pageSlug } }
     }
     return { navigator: 'pages', details: null }
+  }
+
+  // Handle workflows
+  if (key === 'workflows') return { navigator: 'workflows', details: null }
+  if (key.startsWith('workflows/run/')) {
+    const [workflowSlug, runId] = key.slice(14).split('/')
+    if (workflowSlug && runId) {
+      return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+    }
+    return { navigator: 'workflows', details: null }
   }
 
   // Handle settings

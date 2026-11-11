@@ -1,0 +1,237 @@
+/**
+ * `#[[file:path]]` and `#[[folder:path]]` references inside steering files
+ * (E6-3, KR-101).
+ *
+ * A steering file can point at live project files instead of copying them:
+ *
+ *     Our API follows #[[file:api/openapi.yaml]].
+ *     Components live in #[[folder:src/components]].
+ *
+ * When the steering file is added to the agent's context, each reference is
+ * replaced by the referenced content: a file's text, or a folder's file list
+ * followed by the text of its files (within limits). Paths are relative to the
+ * project root; absolute paths and `~/` also work. References are expanded one
+ * level deep (a referenced file's own references stay as written).
+ */
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { homedir } from 'os';
+import { isAbsolute, join, relative, resolve } from 'path';
+import type { SteeringFileReference } from './types.ts';
+
+/** Matches `#[[file:path]]` and `#[[folder:path]]` (path may contain spaces, not `]]`). */
+export const STEERING_REFERENCE_PATTERN = /#\[\[(file|folder):([^\]\n]+?)\]\]/g;
+
+export interface SteeringReferenceLimits {
+  /** Bytes kept from one file. */
+  maxFileBytes: number;
+  /** Bytes all references in one steering file may add together. */
+  maxTotalBytes: number;
+  /** Files listed for one folder. */
+  maxFolderEntries: number;
+  /** Files whose text is included for one folder. */
+  maxFolderFiles: number;
+  /** Depth a folder is walked to. */
+  maxFolderDepth: number;
+}
+
+export const DEFAULT_STEERING_REFERENCE_LIMITS: SteeringReferenceLimits = {
+  maxFileBytes: 50_000,
+  maxTotalBytes: 200_000,
+  maxFolderEntries: 300,
+  maxFolderFiles: 30,
+  maxFolderDepth: 6,
+};
+
+/** Folders never walked into. */
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', '.nexgile-cache', 'dist', 'build', 'out', '.next', '__pycache__', '.venv', 'venv', 'target']);
+
+export type SteeringReference = SteeringFileReference;
+
+export interface ExpandSteeringOptions {
+  projectRoot: string;
+  limits?: Partial<SteeringReferenceLimits>;
+  /**
+   * Optional filter (the agent ignore files): a referenced file or folder, or a
+   * file inside a referenced folder, it matches is left out. Receives the path
+   * relative to the project root; paths outside the project are not checked.
+   */
+  isIgnored?: (relativePath: string) => boolean;
+}
+
+export interface ExpandSteeringResult {
+  content: string;
+  references: SteeringReference[];
+  /** Characters the referenced content takes (counted against `maxTotalBytes`). */
+  referencedChars: number;
+}
+
+/** Project-relative path (forward slashes), or null outside the project. */
+function projectRelative(path: string, projectRoot: string): string | null {
+  const rel = relative(projectRoot, path);
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replace(/\\/g, '/') : null;
+}
+
+function isExcluded(path: string, projectRoot: string, isIgnored?: (rel: string) => boolean): boolean {
+  if (!isIgnored) return false;
+  const rel = projectRelative(path, projectRoot);
+  if (!rel) return false;
+  try {
+    return isIgnored(rel);
+  } catch {
+    return false;
+  }
+}
+
+/** List the references in a steering file without reading them. */
+export function findSteeringReferences(content: string, projectRoot: string, isIgnored?: (relativePath: string) => boolean): SteeringReference[] {
+  const refs: SteeringReference[] = [];
+  const root = resolve(projectRoot);
+  for (const match of content.matchAll(STEERING_REFERENCE_PATTERN)) {
+    const kind = match[1] as 'file' | 'folder';
+    const target = match[2]!.trim();
+    const path = resolveReferencePath(target, root);
+    const found = kindExists(kind, path);
+    refs.push({ kind, target, path, found, ...(found && isExcluded(path, root, isIgnored) ? { ignored: true } : {}) });
+  }
+  return refs;
+}
+
+export function resolveReferencePath(target: string, projectRoot: string): string {
+  let p = target.trim();
+  if (p === '~' || p.startsWith('~/')) p = homedir() + p.slice(1);
+  return isAbsolute(p) ? p : resolve(projectRoot, p);
+}
+
+function kindExists(kind: 'file' | 'folder', path: string): boolean {
+  try {
+    if (!existsSync(path)) return false;
+    const stat = statSync(path);
+    return kind === 'file' ? stat.isFile() : stat.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function displayPath(path: string, projectRoot: string): string {
+  const rel = relative(projectRoot, path);
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replace(/\\/g, '/') : path.replace(/\\/g, '/');
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Text of a file, or null for binary/unreadable files. */
+function readText(path: string): string | null {
+  try {
+    const buffer = readFileSync(path);
+    if (buffer.subarray(0, 8000).includes(0)) return null;
+    return buffer.toString('utf-8');
+  } catch {
+    return null;
+  }
+}
+
+class Budget {
+  constructor(public remaining: number) {}
+  /** Take up to `max` bytes of `text`; returns the kept text and whether it was cut. */
+  take(text: string, max: number): { text: string; truncated: boolean } | null {
+    if (this.remaining <= 0) return null;
+    const room = Math.min(max, this.remaining);
+    const kept = text.length > room ? text.slice(0, room) : text;
+    this.remaining -= kept.length;
+    return { text: kept, truncated: kept.length < text.length };
+  }
+}
+
+function renderFile(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget): string {
+  const shown = displayPath(path, projectRoot);
+  const text = readText(path);
+  if (text === null) return `<referenced_file path="${escapeAttr(shown)}" binary="true" />`;
+  const taken = budget.take(text, limits.maxFileBytes);
+  if (!taken) return `<referenced_file path="${escapeAttr(shown)}" omitted="size limit reached" />`;
+  const attrs = taken.truncated ? ' truncated="true"' : '';
+  return `<referenced_file path="${escapeAttr(shown)}"${attrs}>\n${taken.text.replace(/\n$/, '')}\n</referenced_file>`;
+}
+
+/** Files under a folder, breadth-first and sorted, within the limits. */
+function walkFolder(root: string, projectRoot: string, limits: SteeringReferenceLimits, isIgnored?: (rel: string) => boolean): { files: string[]; truncated: boolean } {
+  const files: string[] = [];
+  let truncated = false;
+  let level: string[] = [root];
+  for (let depth = 0; depth <= limits.maxFolderDepth && level.length > 0; depth++) {
+    const next: string[] = [];
+    for (const dir of level) {
+      let entries: import('fs').Dirent[];
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+      for (const entry of entries) {
+        const full = join(dir, entry.name);
+        if (isExcluded(full, projectRoot, isIgnored)) continue;
+        if (entry.isDirectory()) {
+          if (!SKIPPED_DIRS.has(entry.name)) next.push(full);
+        } else if (entry.isFile()) {
+          if (files.length >= limits.maxFolderEntries) {
+            truncated = true;
+            break;
+          }
+          files.push(full);
+        }
+      }
+    }
+    level = next;
+  }
+  return { files, truncated };
+}
+
+function renderFolder(path: string, projectRoot: string, limits: SteeringReferenceLimits, budget: Budget, isIgnored?: (rel: string) => boolean): string {
+  const shown = displayPath(path, projectRoot);
+  const { files, truncated } = walkFolder(path, projectRoot, limits, isIgnored);
+  const lines: string[] = [`<referenced_folder path="${escapeAttr(shown)}">`];
+  lines.push(`Files (${files.length}${truncated ? '+, list cut' : ''}):`);
+  for (const file of files) lines.push(`- ${relative(path, file).replace(/\\/g, '/')}`);
+  let included = 0;
+  for (const file of files) {
+    if (included >= limits.maxFolderFiles || budget.remaining <= 0) break;
+    if (readText(file) === null) continue;
+    lines.push(renderFile(file, projectRoot, limits, budget));
+    included++;
+  }
+  if (included < files.length) {
+    lines.push(`(${files.length - included} file(s) listed but not included; read them with the Read tool when needed)`);
+  }
+  lines.push('</referenced_folder>');
+  return lines.join('\n');
+}
+
+/** Replace every `#[[file:…]]` / `#[[folder:…]]` in `content` with what it points at. */
+export function expandSteeringReferences(content: string, options: ExpandSteeringOptions): ExpandSteeringResult {
+  const limits = { ...DEFAULT_STEERING_REFERENCE_LIMITS, ...options.limits };
+  const budget = new Budget(limits.maxTotalBytes);
+  const references: SteeringReference[] = [];
+  const projectRoot = resolve(options.projectRoot);
+
+  const expanded = content.replace(STEERING_REFERENCE_PATTERN, (_whole, kind: 'file' | 'folder', rawTarget: string) => {
+    const target = rawTarget.trim();
+    const path = resolveReferencePath(target, projectRoot);
+    const found = kindExists(kind, path);
+    if (found && isExcluded(path, projectRoot, options.isIgnored)) {
+      references.push({ kind, target, path, found, ignored: true });
+      return `[${kind} excluded by the agent ignore files: ${target}]`;
+    }
+    references.push({ kind, target, path, found });
+    if (!found) {
+      return `[${kind} not found: ${target}]`;
+    }
+    return kind === 'file'
+      ? renderFile(path, projectRoot, limits, budget)
+      : renderFolder(path, projectRoot, limits, budget, options.isIgnored);
+  });
+
+  return { content: expanded, references, referencedChars: limits.maxTotalBytes - Math.max(0, budget.remaining) };
+}

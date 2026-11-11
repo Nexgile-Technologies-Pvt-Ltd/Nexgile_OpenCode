@@ -1,0 +1,308 @@
+/**
+ * Settings > Browser (BRW-01, issue #127): the parts that belong to the workspace's folder.
+ *
+ * - Sites > "This project's .nexgile/browser.json": its state (approved, not approved yet,
+ *   changed since you approved it…), what it allows, blocks and may run, and Review and approve.
+ * - Test accounts: the accounts of the approved file's environments, where each value comes from,
+ *   and the keychain value of each `secret:` ref (Set… / Change… / Remove).
+ * - Saved sign-ins: the sign-ins kept for this folder's environments (Forget / Forget all).
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { useAppShellContext } from '@/context/AppShellContext'
+import type { BrowserProjectFileInfo, BrowserSavedSignIn } from '../../../shared/types'
+import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
+import { settingsUI } from '@/components/settings/SettingsUIConstants'
+
+function useProjectFile() {
+  const { activeWorkspaceId } = useAppShellContext()
+  const [info, setInfo] = useState<BrowserProjectFileInfo | null | undefined>(undefined)
+  const [error, setError] = useState<string | null>(null)
+
+  const reload = useCallback(async () => {
+    if (!activeWorkspaceId) {
+      setInfo(null)
+      return
+    }
+    try {
+      setInfo(await window.electronAPI.browserSettings.getProjectFile(activeWorkspaceId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [activeWorkspaceId])
+
+  useEffect(() => { void reload() }, [reload])
+
+  // The file is edited outside the app (an editor, git pull): read it again when the window regains focus.
+  useEffect(() => {
+    const onFocus = () => { void reload() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [reload])
+
+  const run = useCallback(async (action: (workspaceId: string) => Promise<BrowserProjectFileInfo | string>) => {
+    if (!activeWorkspaceId) return
+    setError(null)
+    try {
+      const result = await action(activeWorkspaceId)
+      if (typeof result !== 'string') setInfo(result)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      void reload()
+    }
+  }, [activeWorkspaceId, reload])
+
+  return { workspaceId: activeWorkspaceId, info, error, reload, run }
+}
+
+type ProjectFile = ReturnType<typeof useProjectFile>
+
+/** "This project's .nexgile/browser.json", inside the Sites section. */
+export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
+  const { t } = useTranslation()
+  const { info, error, run } = project
+  const [reviewing, setReviewing] = useState(false)
+
+  useEffect(() => { setReviewing(false) }, [info?.digest, info?.state])
+
+  if (info === undefined) return null
+  if (info === null) {
+    return (
+      <SettingsCard>
+        <SettingsRow label={t('settings.browser.sites.projectFile')} description={t('settings.browser.sites.noFolder')} />
+      </SettingsCard>
+    )
+  }
+
+  const needsApproval = info.state === 'untrusted' || info.state === 'stale'
+  const environments = info.environments.map(e => t('settings.browser.sites.environment', { name: e.name, kind: t(`settings.browser.sites.kind.${e.kind}`) }))
+
+  return (
+    <SettingsCard>
+      <SettingsRow
+        label={t('settings.browser.sites.projectFile')}
+        description={info.path}
+      >
+        <span role="status" aria-label={t('settings.browser.sites.projectFile')} className={info.state === 'trusted' ? 'text-label-sm font-medium text-success' : needsApproval ? 'text-label-sm font-medium text-warning' : 'text-label-sm text-secondary'}>
+          {t(`settings.browser.sites.fileState.${info.state}`)}
+        </span>
+      </SettingsRow>
+      {info.exists && (
+        <div className={`${settingsUI.cardPadding} space-y-1 text-label-sm text-secondary`}>
+          {info.sites.length > 0 && <p>{t('settings.browser.sites.fileSites', { sites: info.sites.join(', ') })}</p>}
+          {info.block.length > 0 && <p>{t('settings.browser.sites.fileBlock', { sites: info.block.join(', ') })}</p>}
+          {info.groups.length > 0 && <p>{t('settings.browser.sites.fileGroups', { groups: info.groups.join(', ') })}</p>}
+          {environments.length > 0 && <p>{t('settings.browser.sites.environments')}: {environments.join(', ')}</p>}
+          {info.environments.some(e => e.kind === 'production') && <p>{t('settings.browser.sites.productionRules')}</p>}
+          {reviewing && info.commands.length > 0 && <p>{t('settings.browser.sites.fileCommands', { commands: info.commands.join('; ') })}</p>}
+          {info.errors.length > 0 && (
+            <ul aria-label={t('settings.browser.sites.fileProblems')} className="list-disc pl-4 text-destructive">
+              {info.errors.map(problem => <li key={problem}>{problem}</li>)}
+            </ul>
+          )}
+          {info.warnings.length > 0 && (
+            <ul className="list-disc pl-4 text-warning">
+              {info.warnings.map(warning => <li key={warning}>{warning}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+      <SettingsCardFooter>
+        {error && <span className="mr-auto text-label-sm text-destructive">{error}</span>}
+        {!info.exists && (
+          <Button variant="secondary" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.createProjectFile(id)) }}>
+            {t('settings.browser.sites.createFile')}
+          </Button>
+        )}
+        {info.exists && (
+          <Button variant="ghost" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.openProjectFile(id)) }}>
+            {t('settings.browser.sites.openFile')}
+          </Button>
+        )}
+        {info.state === 'trusted' && (
+          <Button variant="ghost" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.revokeProjectFile(id)) }}>
+            {t('settings.browser.sites.revoke')}
+          </Button>
+        )}
+        {needsApproval && !reviewing && (
+          <Button variant="primary" size="md" onClick={() => setReviewing(true)}>
+            {t('settings.browser.sites.review')}
+          </Button>
+        )}
+        {needsApproval && reviewing && info.digest && (
+          <Button variant="primary" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.approveProjectFile(id, info.digest!)) }}>
+            {t('settings.browser.sites.approve')}
+          </Button>
+        )}
+      </SettingsCardFooter>
+    </SettingsCard>
+  )
+}
+
+function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; saved: boolean; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async () => {
+    setError(null)
+    try {
+      await window.electronAPI.browserSettings.setSecret(secretKey, value)
+      setEditing(false)
+      setValue('')
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  if (editing) {
+    return (
+      <span className="flex items-center gap-2">
+        <input
+          type="password"
+          autoFocus
+          aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
+          className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
+          value={value}
+          onChange={e => setValue(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && value) void save() }}
+        />
+        <Button variant="primary" size="sm" disabled={!value} onClick={() => { void save() }}>{t('common.save')}</Button>
+        <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setValue('') }}>{t('common.cancel')}</Button>
+        {error && <span className="text-label-sm text-destructive">{error}</span>}
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-2">
+      <span className="text-label-sm text-tertiary">{saved ? t('settings.browser.testAccounts.saved') : t('settings.browser.testAccounts.notSaved')}</span>
+      <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+        {saved ? t('settings.browser.testAccounts.change') : t('settings.browser.testAccounts.set')}
+      </Button>
+      {saved && (
+        <Button variant="ghost" size="sm" onClick={() => { void window.electronAPI.browserSettings.deleteSecret(secretKey).then(onChanged) }}>
+          {t('settings.browser.testAccounts.remove')}
+        </Button>
+      )}
+    </span>
+  )
+}
+
+/** Settings > Browser > Test accounts. */
+export function BrowserTestAccountsSection({ project }: { project: ProjectFile }) {
+  const { t } = useTranslation()
+  const { info } = project
+  const accounts = useMemo(() => info?.environments.flatMap(environment => environment.accounts.map(account => ({ environment, account }))) ?? [], [info])
+  const secretKeys = useMemo(() => accounts.flatMap(({ account }) => account.fields.filter(f => f.source === 'secret').map(f => f.ref.slice('secret:'.length))), [accounts])
+  const [saved, setSaved] = useState<string[]>([])
+
+  const loadSaved = useCallback(async () => {
+    if (secretKeys.length === 0 || info?.state !== 'trusted') return setSaved([])
+    setSaved(await window.electronAPI.browserSettings.getSavedSecrets(secretKeys))
+  }, [secretKeys, info?.state])
+  useEffect(() => { void loadSaved() }, [loadSaved])
+
+  const accountNames = accounts.map(({ environment, account }) => `${environment.name}.${account.name}`).join(', ')
+  let message: string | null = null
+  if (info === null) message = t('settings.browser.testAccounts.notReady')
+  else if (info && accounts.length === 0) message = t('settings.browser.testAccounts.none')
+  else if (info?.state === 'stale') message = t('settings.browser.testAccounts.waitingChanged', { accounts: accountNames })
+  else if (info && info.state !== 'trusted') message = t('settings.browser.testAccounts.waiting', { accounts: accountNames })
+
+  return (
+    <SettingsSection title={t('settings.browser.testAccounts.label')} description={t('settings.browser.testAccounts.description')}>
+      <SettingsCard>
+        {message ? (
+          <SettingsRow label={message} />
+        ) : (
+          accounts.map(({ environment, account }) => (
+            <div key={`${environment.name}.${account.name}`} aria-label={`${environment.name}.${account.name}`}>
+              <SettingsRow
+                label={`${account.name} · ${t('settings.browser.testAccounts.environment', { name: environment.name, kind: t(`settings.browser.sites.kind.${environment.kind}`) })}`}
+                description={environment.siteSignIn ? t('settings.browser.testAccounts.siteSignInHint') : undefined}
+              />
+              {account.fields.map(field => {
+                const detail = field.source === 'secret' ? field.ref.slice('secret:'.length)
+                  : field.source === 'env' ? field.ref.slice('env:'.length)
+                    : field.source === 'vault' ? field.ref.slice('vault:'.length)
+                      : field.ref
+                return (
+                  <SettingsRow
+                    key={field.field}
+                    label={`${t(`settings.browser.testAccounts.field.${field.field}`)} · ${t('settings.browser.testAccounts.fillNameHint')}: ${field.fillName}`}
+                    description={t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
+                  >
+                    {field.source === 'secret' && (
+                      <SecretControls secretKey={detail} saved={saved.includes(detail)} onChanged={() => { void loadSaved() }} />
+                    )}
+                  </SettingsRow>
+                )
+              })}
+            </div>
+          ))
+        )}
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
+
+/** Settings > Browser > Saved sign-ins. */
+export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }) {
+  const { t, i18n } = useTranslation()
+  const { workspaceId, info } = project
+  const [signIns, setSignIns] = useState<BrowserSavedSignIn[] | null>(null)
+
+  useEffect(() => {
+    if (!workspaceId) return
+    void window.electronAPI.browserSettings.listSignIns(workspaceId).then(setSignIns).catch(() => setSignIns([]))
+  }, [workspaceId])
+
+  const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
+
+  return (
+    <SettingsSection title={t('settings.browser.signIns.label')} description={t('settings.browser.signIns.description')}>
+      <SettingsCard>
+        {info === null ? (
+          <SettingsRow label={t('settings.browser.signIns.notReady')} />
+        ) : signIns === null ? (
+          <SettingsRow label={t('settings.browser.signIns.loading')} />
+        ) : signIns.length === 0 ? (
+          <SettingsRow label={t('settings.browser.signIns.none')} />
+        ) : (
+          signIns.map(signIn => (
+            <SettingsRow
+              key={`${signIn.environment}|${signIn.session}`}
+              label={t('settings.browser.signIns.environment', { name: signIn.environment, kind: t(`settings.browser.sites.kind.${signIn.kind}`) })}
+              description={[
+                signIn.session !== 'main' ? t('settings.browser.signIns.session', { name: signIn.session }) : null,
+                t('settings.browser.signIns.saved', { date: date(signIn.savedAt) }),
+                t('settings.browser.signIns.keptUntil', { date: date(signIn.expiresAt) }),
+                t('settings.browser.signIns.contents', {
+                  cookies: t('settings.browser.signIns.cookies', { count: signIn.cookies }),
+                  sites: t('settings.browser.signIns.sites', { count: signIn.sites.length }),
+                }),
+              ].filter(Boolean).join(' · ')}
+            >
+              <Button variant="ghost" size="sm" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetSignIn(workspaceId, signIn.environment, signIn.session).then(setSignIns) }}>
+                {t('settings.browser.signIns.forget')}
+              </Button>
+            </SettingsRow>
+          ))
+        )}
+        {signIns && signIns.length > 1 && (
+          <SettingsCardFooter>
+            <Button variant="ghost" size="md" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetAllSignIns(workspaceId).then(setSignIns) }}>
+              {t('settings.browser.signIns.forgetAll')}
+            </Button>
+          </SettingsCardFooter>
+        )}
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
+
+export { useProjectFile }

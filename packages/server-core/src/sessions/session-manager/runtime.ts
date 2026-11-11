@@ -24,12 +24,47 @@ export interface SessionRuntimeHooks {
   captureException: (error: unknown, context?: { errorSource?: string; sessionId?: string }) => void
   onSessionStarted: () => void
   onSessionStopped: () => void
+  /**
+   * THR-21: keep the computer from sleeping while a thread of a project with **Keep the computer
+   * awake while threads work** is working. Null where the host cannot (a headless server): the
+   * setting then says "Not available on this computer."
+   */
+  keepThreadsAwake: ((on: boolean) => void) | null
+  /**
+   * THR-20: a project's scheduled run, when it came due, starts a thread instead of a session
+   * while Threads is on. Returns the thread, or null to run it as a session (Threads off, no
+   * project). Throws why the run could not start. Null where nothing runs threads.
+   */
+  startScheduledThread: ((input: ScheduledThreadInput) => Promise<{ threadId: string } | null>) | null
+  /**
+   * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
+   * project. Absent where the host shows none.
+   */
+  notifyThreads?: (notification: { workspaceId: string; projectId: string; projectSlug: string; kind: string; title: string; body: string; threadId?: string }) => void
+  /** THR-23: whether the app is in front, and the RPC client of the window that has the focus. */
+  threadsFocus?: () => { focused: boolean; clientId: string | null }
+}
+
+/** THR-20: a scheduled run of a project's task, for `startScheduledThread`. */
+export interface ScheduledThreadInput {
+  workspaceId: string
+  workspaceRootPath: string
+  projectId: string
+  taskId: string
+  name: string
+  prompt: string
+  /** What started the run (absent: its time came). */
+  trigger?: 'run_now' | 'wake_link'
+  /** A wake link's text from the script. */
+  scriptText?: string
 }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
   updateBadgeCount: () => {},
   onSessionStarted: () => {},
   onSessionStopped: () => {},
+  keepThreadsAwake: null,
+  startScheduledThread: null,
   captureException: (error, context) => {
     const err = error instanceof Error ? error : new Error(String(error))
     if (_platform?.captureError) {

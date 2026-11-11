@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexgile Code</title>
+  <style>
+    :root { color-scheme: light dark; --accent: #7c5cd6; --muted: #6b6b76; --border: #d9d9e0; --bg: #ffffff; --fg: #1d1d22; }
+    @media (prefers-color-scheme: dark) { :root { --muted: #a3a3ad; --border: #3a3a42; --bg: #1f1f24; --fg: #ececf1; } }
+    body { margin: 0; width: 320px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+    main { padding: 14px 16px 16px; display: grid; gap: 10px; }
+    h1 { font-size: 14px; margin: 0; }
+    p { margin: 0; color: var(--muted); }
+    label { font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: inherit; font: 12px ui-monospace, monospace; }
+    .row { display: flex; gap: 8px; }
+    button { flex: 1; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #status { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+    #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    #status[data-status="connected"] #dot { background: #2f9e5b; }
+    #status[data-status="rejected"] #dot { background: #d64545; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Nexgile Code</h1>
+    <p>Let Nexgile Code browse in this Chrome. It works only in tabs it opens, grouped as “Nexgile”.</p>
+    <div id="status" role="status" data-status="disconnected"><span id="dot"></span><span id="status-text">Not connected</span></div>
+    <p id="detail"></p>
+    <label for="code">Connection code</label>
+    <input id="code" placeholder="NXG-…" autocomplete="off" spellcheck="false">
+    <p>Find it in Nexgile Code under Settings › Browser.</p>
+    <p id="error" role="alert"></p>
+    <div class="row">
+      <button id="disconnect" type="button">Disconnect</button>
+      <button id="connect" type="button" class="primary">Connect</button>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

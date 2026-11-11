@@ -1,0 +1,198 @@
+/**
+ * THR-23 (issue #164): what happens to a project's threads around the app: resuming the threads
+ * that stopped when the app closed (or when the project was paused or archived), one window
+ * running a project while the others show it read-only, and the notifications a project sends
+ * (Project settings > Notifications).
+ *
+ * Pure and browser-safe: the project chat's "stopped when the app closed" line and the server's
+ * notifier read the same rules.
+ */
+
+import type { ProjectNotifications } from './project-settings.ts'
+import { needsYouKeys } from './overview.ts'
+import { threadState, type ThreadState } from './state.ts'
+import type { ProjectChatEntry, ThreadRecord, ThreadStopReason } from './types.ts'
+
+// ─── Resume ─────────────────────────────────────────────────────────────────
+
+/** The stops a thread carries on from with **Resume**: the app closed, the project was paused or archived. */
+export const RESUMABLE_STOPS: readonly ThreadStopReason[] = ['app_closed', 'paused', 'archived']
+
+type ResumeFields = Pick<ThreadRecord, 'resolvedAt' | 'running' | 'sessionId' | 'stopped'>
+
+/** Whether **Resume** carries the thread on: it started, is not working or resolved, and one of `RESUMABLE_STOPS` stopped it. */
+export function resumable(thread: ResumeFields): boolean {
+  return !thread.resolvedAt && !thread.running && !!thread.sessionId && !!thread.stopped && RESUMABLE_STOPS.includes(thread.stopped.reason)
+}
+
+/** The threads that stopped when the app closed and wait for **Resume** (the line above the project chat). */
+export function appClosedThreads<T extends ResumeFields>(threads: readonly T[]): T[] {
+  return threads.filter(th => resumable(th) && th.stopped?.reason === 'app_closed')
+}
+
+/** How a resumed thread's message begins, by why it stopped (the pane shows it as the app's, not the person's). */
+export const RESUME_TEXT_STARTS = {
+  paused: 'The project was paused while you were working, and the person resumed it.',
+  archived: 'The project was archived while you were working, and the person brought it back.',
+  app_closed: 'The app closed while you were working, before you reported, and the person reopened it.',
+} as const
+
+/** What a resumed thread is told: where it stopped and that it carries on from there. */
+export function resumeText(reason: ThreadStopReason | undefined): string {
+  const why = reason === 'paused' || reason === 'archived' ? RESUME_TEXT_STARTS[reason] : RESUME_TEXT_STARTS.app_closed
+  return [
+    why,
+    'Carry on from where you stopped: check what you had already done (your messages above, the files and their git status), finish the task, and report as before.',
+  ].join('\n')
+}
+
+/**
+ * What the coordinator reads at its next turn about threads the app's closing stopped. It is told
+ * quietly: no turn starts for it, and it does not start a request on its own for them.
+ */
+export function appClosedNoteText(threads: ReadonlyArray<Pick<ThreadRecord, 'id' | 'title'>>): string {
+  const names = threads.map(th => `"${th.title}" (id ${th.id})`).join(', ')
+  return [
+    `Stopped when the app closed, before reporting: ${names}.`,
+    'The person resumes them with Resume in the project chat, or by writing to them. Do not start or message them for this on your own.',
+  ].join('\n')
+}
+
+/** Why **Resume** does nothing now, or null when it may run. */
+export function resumeRefusal(project: { paused?: boolean; archived?: boolean; runningElsewhere?: boolean }): string | null {
+  if (project.archived) return 'The project is archived. Unarchive it to resume its threads.'
+  if (project.paused) return 'The project is paused. Resume the project first.'
+  if (project.runningElsewhere) return RUNNING_ELSEWHERE_REFUSAL
+  return null
+}
+
+// ─── Several windows ────────────────────────────────────────────────────────
+
+/** Why this window may not change a project another window runs. */
+export const RUNNING_ELSEWHERE_REFUSAL = 'This project is running in another window. Use that window, or close it to run the project here.'
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+/** What a notification is about. */
+export type ThreadNoticeKind = 'needs_you' | 'error' | 'coordinator' | 'turn' | 'finished' | 'reminder'
+
+/** One notification to show: its kind, its words' i18n key and values, and what it is about. */
+export interface ThreadNotice {
+  kind: ThreadNoticeKind
+  /** i18n key of the line (`threads.notify.*`); the title is the project's name. */
+  key: string
+  values: Record<string, string>
+  /** The English line, for hosts with no translations loaded. */
+  english: string
+  threadId?: string
+  /** A coordinator post: its words, cut. */
+  detail?: string
+}
+
+/** Where the person is: the app in front (`focused`), and this project's page on screen in a focused window (`onScreen`). */
+export interface NoticeView {
+  focused: boolean
+  onScreen: boolean
+}
+
+/** **Turn all off**: every switch off and finished threads never. */
+export function notificationsAllOff(settings: ProjectNotifications): ProjectNotifications {
+  return { ...settings, needsYou: false, coordinatorPosts: false, threadTurns: false, finished: 'never' }
+}
+
+/** Whether every notification is off. */
+export function allNotificationsOff(settings: ProjectNotifications): boolean {
+  return !settings.needsYou && !settings.coordinatorPosts && !settings.threadTurns && settings.finished === 'never'
+}
+
+/** What the notifier remembers of a project between two looks. */
+export interface NoticeSnapshot {
+  threads: Record<string, { title: string; state: ThreadState; reportAt?: string; keys: string[] }>
+  /** The coordinator's posts seen so far. */
+  posts: string[]
+}
+
+/** The keys that mean "it waits on the person for something new" (not a report or a stop). */
+const WAIT_KEY = /^(ask|budget|wait|folder):/
+
+/** The parts of a project the notifier compares. */
+export function noticeSnapshot(threads: readonly ThreadRecord[], chat: readonly ProjectChatEntry[]): NoticeSnapshot {
+  const out: NoticeSnapshot = { threads: {}, posts: [] }
+  for (const th of threads) {
+    if (th.resolvedAt) continue
+    out.threads[th.id] = {
+      title: th.title,
+      state: threadState(th),
+      ...(th.lastReport ? { reportAt: th.lastReport.at } : {}),
+      keys: needsYouKeys(th).filter(key => WAIT_KEY.test(key)),
+    }
+  }
+  for (const entry of chat) if (entry.kind === 'coordinator_message') out.posts.push(entry.id)
+  return out
+}
+
+/** The longest coordinator post a notification shows. */
+export const NOTICE_DETAIL_MAX = 140
+
+const cut = (text: string) => {
+  const one = text.replace(/\s+/g, ' ').trim()
+  return one.length > NOTICE_DETAIL_MAX ? `${one.slice(0, NOTICE_DETAIL_MAX - 1)}…` : one
+}
+
+/**
+ * The notifications between two looks at a project, by Project settings > Notifications. Nothing
+ * is shown for what happens while its page is on screen in a focused window, except a finished
+ * thread with **When a thread finishes its task** set to Always. The first look (`before`
+ * undefined) shows nothing: it is what later looks compare with.
+ */
+export function projectNotices(
+  before: NoticeSnapshot | undefined,
+  after: NoticeSnapshot,
+  chat: readonly ProjectChatEntry[],
+  settings: ProjectNotifications,
+  view: NoticeView,
+): ThreadNotice[] {
+  if (!before) return []
+  const notices: ThreadNotice[] = []
+  const away = !view.onScreen
+  for (const [threadId, now] of Object.entries(after.threads)) {
+    const was = before.threads[threadId]
+    const thread = now.title
+    const reported = !!now.reportAt && now.reportAt !== was?.reportAt
+    const newWait = now.keys.some(key => !was?.keys.includes(key))
+    if (reported && (now.state === 'failed' || now.state === 'blocked')) {
+      if (settings.needsYou && away) notices.push({ kind: 'error', key: 'threads.notify.error', values: { thread }, english: `"${thread}" hit an error`, threadId })
+      continue
+    }
+    if (newWait || (now.state === 'needs_you' && was && was.state !== 'needs_you' && !reported)) {
+      if (settings.needsYou && away) notices.push({ kind: 'needs_you', key: 'threads.notify.needsYou', values: { thread }, english: `"${thread}" needs your input`, threadId })
+      continue
+    }
+    if (reported && now.state === 'finished') {
+      const finishedShown = settings.finished === 'always' || (settings.finished === 'background' && !view.focused)
+      if (finishedShown) notices.push({ kind: 'finished', key: 'threads.notify.finished', values: { thread }, english: `"${thread}" finished its task`, threadId })
+      else if (settings.threadTurns && away) notices.push({ kind: 'turn', key: 'threads.notify.turn', values: { thread }, english: `"${thread}" finished a turn`, threadId })
+      continue
+    }
+    if (reported && settings.threadTurns && away) notices.push({ kind: 'turn', key: 'threads.notify.turn', values: { thread }, english: `"${thread}" finished a turn`, threadId })
+  }
+  if (settings.coordinatorPosts && away) {
+    const seen = new Set(before.posts)
+    for (const entry of chat) {
+      if (entry.kind !== 'coordinator_message' || seen.has(entry.id) || !after.posts.includes(entry.id)) continue
+      notices.push({ kind: 'coordinator', key: 'threads.notify.coordinator', values: {}, english: 'The coordinator posted in the project chat', detail: cut(entry.text) })
+    }
+  }
+  return notices
+}
+
+/** The notification that raises a thread that has waited on the person too long, once per wait. */
+export function reminderNotice(threadId: string, title: string, minutes: number): ThreadNotice {
+  return {
+    kind: 'reminder',
+    key: 'threads.notify.reminder',
+    values: { thread: title, minutes: String(minutes) },
+    english: `"${title}" has waited on you for ${minutes} minutes`,
+    threadId,
+  }
+}

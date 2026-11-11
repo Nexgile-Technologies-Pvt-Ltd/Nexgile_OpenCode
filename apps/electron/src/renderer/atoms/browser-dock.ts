@@ -28,8 +28,34 @@ export interface BrowserDockTabs {
   tabs: string[]
   active: string | null
   expanded: boolean
+  /** Sessions this panel moved to their own window with Open window (BRW-13), until Bring back. */
+  windowed?: string[]
 }
 
 export const browserDockTabsAtom = atom<Readonly<Record<string, BrowserDockTabs>>>({})
 
 export const EMPTY_DOCK_TABS: BrowserDockTabs = { tabs: [], active: null, expanded: false }
+
+/**
+ * Open window (BRW-13): the session leaves the panel's tabs for its own window, and the panel
+ * keeps it as "In a browser window" (`windowed`) with Show window and Bring back.
+ */
+export function moveTabToWindow(dock: BrowserDockTabs, id: string): BrowserDockTabs {
+  const index = dock.tabs.indexOf(id)
+  const tabs = dock.tabs.filter(t => t !== id)
+  const active = dock.active === id ? (tabs[index] ?? tabs[index - 1] ?? null) : dock.active
+  const windowed = (dock.windowed ?? []).includes(id) ? dock.windowed! : [...(dock.windowed ?? []), id]
+  return { ...dock, tabs, active, windowed }
+}
+
+/** Bring back (BRW-13): the session is a tab of the panel again, and the one showing. */
+export function bringTabBack(dock: BrowserDockTabs, id: string): BrowserDockTabs {
+  const windowed = (dock.windowed ?? []).filter(w => w !== id)
+  const tabs = dock.tabs.includes(id) ? dock.tabs : [...dock.tabs, id]
+  return { ...dock, tabs, active: id, windowed }
+}
+
+/** Whether this panel sent `id` to its own window (and has not brought it back). */
+export function isTabInWindow(dock: BrowserDockTabs | undefined, id: string): boolean {
+  return !!dock?.windowed?.includes(id)
+}

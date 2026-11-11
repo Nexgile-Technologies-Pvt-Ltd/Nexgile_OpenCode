@@ -19,14 +19,34 @@ import {
   type PoolCallToolOptions,
   type PoolClient,
   type PoolRequestOptions,
+  type StdioLaunchWrapper,
+  type ElicitationHandler,
 } from './client.ts';
+import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
+import { SessionSandbox } from '../sandbox/session-sandbox.ts';
+import { readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
+import type { SandboxBackendInfo } from '../sandbox/backends.ts';
+
+/** How the pool runs stdio servers in the session sandbox (issue #11). */
+export interface McpPoolSandboxOptions {
+  sessionId: string;
+  /** The session's working directory (writable inside the sandbox). */
+  workingDirectory?: () => string | undefined;
+  loadSettings?: () => SandboxSettings;
+  detectBackend?: () => Promise<SandboxBackendInfo>;
+}
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
+import { appendOutputLog } from '../output-logs/store.ts';
+import type { OutputLogLevel } from '../output-logs/types.ts';
 import type { SdkMcpServerConfig } from '../agent/backend/types.ts';
 import type { ContentBlock, Prompt, Resource, ResourceTemplate, Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { guardLargeResult } from '../utils/large-response.ts';
+import { readMcpServerSettings } from '../mcp-config/server-settings.ts';
+import { MCP_TIMEOUT_MESSAGE } from '../mcp-config/servers.ts';
+import type { McpServerSettings } from '../sources/types.ts';
 import {
   saveBinaryResponse,
   detectExtensionFromMagic,
@@ -51,6 +71,11 @@ export interface ProxyToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /**
+   * Load tools when needed (MCP-09): Pi registers the tool `deferred`, left out of requests
+   * until its `tool_search` tool loads it.
+   */
+  deferred?: boolean;
 }
 
 /**
@@ -197,6 +222,54 @@ function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServer
   return false;
 }
 
+/**
+ * Watches every pool's MCP server connections (MCP-04): the MCP Servers page shows a
+ * server as connected while any session (or the page itself) has it running, caches the
+ * tools it listed, and keeps its last failure. In-process API sources are not reported.
+ */
+export interface McpPoolObserver {
+  connected?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; tools: Tool[] }): void;
+  /** What the server offers beyond tools, once the background probe finished. */
+  features?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; features?: McpSourceFeatures }): void;
+  disconnected?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string }): void;
+  failed?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; error: string }): void;
+}
+
+let poolObserver: McpPoolObserver | null = null;
+
+/** Install the process-wide observer (null removes it). Returns the previous one. */
+export function setMcpPoolObserver(observer: McpPoolObserver | null): McpPoolObserver | null {
+  const previous = poolObserver;
+  poolObserver = observer;
+  return previous;
+}
+
+/** The MCP SDK's own request timeout, used when nothing sets one. */
+const DEFAULT_MCP_REQUEST_TIMEOUT_MS = 60_000;
+
+/** A request the MCP SDK gave up on (`RequestTimeout`, -32001) or a transport that timed out. */
+function isTimeoutError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === -32001 || code === 'ETIMEDOUT') return true;
+  return /\b(timed out|timeout)\b/i.test(errorMessage(error));
+}
+
+function formatSeconds(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return seconds === 1 ? '1 second' : `${seconds} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}
+
+function notifyObserver(run: (observer: McpPoolObserver) => void): void {
+  if (!poolObserver) return;
+  try {
+    run(poolObserver);
+  } catch (error) {
+    console.warn(`[McpClientPool] Observer failed: ${errorMessage(error)}`);
+  }
+}
+
 export class McpClientPool {
   /** Active MCP clients keyed by source slug */
   private clients = new Map<string, PoolClient>();
@@ -231,10 +304,62 @@ export class McpClientPool {
   /** Called after sync() connects/disconnects sources, so clients can be notified */
   onToolsChanged?: () => void;
 
-  constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string }) {
+  /**
+   * Checked before every tool call: a reason the source may no longer run (e.g. its project's MCP
+   * approval was withdrawn, MCP-03) refuses the call and stops the server.
+   */
+  callGuard?: (slug: string) => string | null;
+
+  /**
+   * A server's MCP Servers page settings (MCP-05): tools left out of the prompt and the Network
+   * Timeout. Defaults to the source's `mcpSettings` in its workspace, read when needed so a change
+   * reaches the next listing and call.
+   */
+  serverSettings: (slug: string) => McpServerSettings | null = (slug) =>
+    this.workspaceRootPath ? readMcpServerSettings(this.workspaceRootPath, slug) : null;
+
+  /**
+   * Answers a server's request for input (MCP-07). Set before servers connect: a
+   * server connected without it is told the client cannot be asked.
+   */
+  onElicitation?: ElicitationHandler;
+
+  /** Runs stdio servers in the session sandbox when Settings > Sandbox says so (issue #11). */
+  private sandboxOptions?: McpPoolSandboxOptions;
+  private sandbox: SessionSandbox | null = null;
+
+  constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string; sandbox?: McpPoolSandboxOptions }) {
     this.debugFn = options?.debug;
     this.workspaceRootPath = options?.workspaceRootPath;
     this.sessionPath = options?.sessionPath;
+    this.sandboxOptions = options?.sandbox;
+  }
+
+  /** Start a stdio server in the session sandbox when MCP sandboxing is on; otherwise unchanged. */
+  private wrapStdioFor(slug: string): StdioLaunchWrapper | undefined {
+    const options = this.sandboxOptions;
+    if (!options) return undefined;
+    return async (spec) => {
+      const settings = (options.loadSettings ?? readSandboxSettings)();
+      if (!settings.enabled || !settings.mcpServers) return spec;
+      this.sandbox ??= new SessionSandbox({
+        sessionId: options.sessionId,
+        sessionPath: this.sessionPath,
+        workspaceRootPath: this.workspaceRootPath,
+        loadSettings: options.loadSettings,
+        detectBackend: options.detectBackend,
+        log: (msg) => this.outputLog(slug, 'warn', msg),
+      });
+      const cwd = options.workingDirectory?.() || this.sessionPath || this.workspaceRootPath;
+      if (!cwd) return spec;
+      const wrapped = await this.sandbox.wrapSpawn(spec.command, spec.args, cwd);
+      if (!wrapped.sandboxed) {
+        this.outputLog(slug, 'warn', 'MCP sandboxing is on, but no sandbox is available here; the server runs on this computer.');
+        return spec;
+      }
+      this.outputLog(slug, 'info', `Running in the session sandbox (network: ${wrapped.env.NEXGILE_SANDBOX_NETWORK ?? settings.network})`);
+      return { command: wrapped.file, args: wrapped.args, env: { ...spec.env, ...wrapped.env } };
+    };
   }
 
   /**
@@ -247,6 +372,11 @@ export class McpClientPool {
 
   private debug(msg: string): void {
     this.debugFn?.(`[McpClientPool] ${msg}`);
+  }
+
+  /** A line in the Output panel's MCP channel, attributed to a source. */
+  private outputLog(slug: string, level: OutputLogLevel, message: string): void {
+    appendOutputLog({ channel: 'mcp', level, source: slug, message });
   }
 
   // ============================================================
@@ -349,8 +479,36 @@ export class McpClientPool {
       this.debug(`Unknown MCP server type for ${slug}: ${(config as { type: string }).type}`);
       return;
     }
-    await this.registerClient(slug, new CraftMcpClient(clientConfig));
+    this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
+    const startedAt = Date.now();
+    try {
+      await this.registerClient(slug, new CraftMcpClient(clientConfig, {
+        logSource: slug,
+        wrapStdio: this.wrapStdioFor(slug),
+        managedCheckDone: true,
+        ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
+      }));
+    } catch (error) {
+      this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
+      notifyObserver(o => o.failed?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, error: errorMessage(error) }));
+      throw error;
+    }
     this.activeConfigs.set(slug, config);
+    this.outputLog(slug, 'info', `Connected in ${Date.now() - startedAt} ms: ${this.toolCache.get(slug)?.length ?? 0} tools`);
+    const client = this.clients.get(slug);
+    notifyObserver(o => o.connected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, tools: this.toolCache.get(slug) ?? [] }));
+    void this.whenFeaturesProbed(slug).then(() => {
+      if (this.clients.get(slug) !== client) return;
+      notifyObserver(o => o.features?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, features: this.features.get(slug) }));
+    });
+  }
+
+  /** A server's request for input, logged to its Output channel (the action only, never the values). */
+  private async answerElicitation(slug: string, request: ElicitationRequest, signal: AbortSignal): Promise<ElicitationAnswer> {
+    this.outputLog(slug, 'info', `Asks for input (${request.mode} mode)`);
+    const answer = this.onElicitation ? await this.onElicitation(request, signal) : { action: 'cancel' as const };
+    this.outputLog(slug, 'info', `Request for input answered: ${answer.action}`);
+    return answer;
   }
 
   /**
@@ -380,10 +538,46 @@ export class McpClientPool {
       const oldConfig = this.activeConfigs.get(slug);
       if (!oldConfig || !mcpConfigChanged(oldConfig, config)) return;
       this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
+      this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
       await this.disconnect(slug);
     }
 
     await this.connect(slug, config);
+  }
+
+  // ============================================================
+  // Servers started by skills (MCP-11)
+  // ============================================================
+
+  /** Servers a skill loaded in this session started: kept by `sync()`, which only knows sources. */
+  private skillServers = new Map<string, SdkMcpServerConfig>();
+
+  /**
+   * Start a server a skill brings, in this pool only (so for this session only). It stays
+   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
+   */
+  async addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    this.skillServers.set(slug, config);
+    try {
+      await this.connect(slug, config);
+    } catch (error) {
+      this.skillServers.delete(slug);
+      throw error;
+    }
+    this.onToolsChanged?.();
+  }
+
+  /** Stop a server a skill started. */
+  async removeSkillServer(slug: string): Promise<void> {
+    if (!this.skillServers.has(slug)) return;
+    await this.disconnect(slug);
+    this.skillServers.delete(slug);
+    this.onToolsChanged?.();
+  }
+
+  /** Whether `slug` is a server a skill started (not a source). */
+  isSkillServer(slug: string): boolean {
+    return this.skillServers.has(slug);
   }
 
   /**
@@ -394,6 +588,10 @@ export class McpClientPool {
     if (client) {
       await client.close().catch(() => {});
       this.clients.delete(slug);
+      if (this.activeConfigs.has(slug)) {
+        this.outputLog(slug, 'info', 'Disconnected');
+        notifyObserver(o => o.disconnected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug }));
+      }
     }
 
     // Remove proxy tool entries for this slug
@@ -412,11 +610,21 @@ export class McpClientPool {
   async disconnectAll(): Promise<void> {
     const closePromises = Array.from(this.clients.values()).map(c => c.close().catch(() => {}));
     await Promise.all(closePromises);
+    for (const slug of this.activeConfigs.keys()) {
+      if (this.clients.has(slug)) {
+        this.outputLog(slug, 'info', 'Disconnected');
+        notifyObserver(o => o.disconnected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug }));
+      }
+    }
     this.clients.clear();
+    this.skillServers.clear();
     this.toolCache.clear();
     this.features.clear();
     this.proxyTools.clear();
     this.activeConfigs.clear();
+    const sandbox = this.sandbox;
+    this.sandbox = null;
+    await sandbox?.dispose();
     this.debug('Disconnected all MCP clients');
   }
 
@@ -442,6 +650,7 @@ export class McpClientPool {
     for (const [slug, config] of Object.entries(mcpServers)) {
       if (config.type === 'stdio' && !localEnabled) {
         this.debug(`Filtering out stdio source "${slug}" (local MCP disabled)`);
+        this.outputLog(slug, 'warn', 'Not started: local MCP servers are turned off for this workspace');
         continue;
       }
       filteredMcp[slug] = config;
@@ -455,7 +664,8 @@ export class McpClientPool {
       }
     }
 
-    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys()]);
+    // Servers skills started (MCP-11) are this session's own: a sources change never stops them
+    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys()]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
 
@@ -476,6 +686,7 @@ export class McpClientPool {
         const oldConfig = this.activeConfigs.get(slug);
         if (oldConfig && mcpConfigChanged(oldConfig, config)) {
           this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
+          this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
           await this.disconnect(slug);
           toConnect.push({ slug, connectFn: () => this.connect(slug, config) });
         }
@@ -515,6 +726,24 @@ export class McpClientPool {
     return this.toolCache.get(slug) || [];
   }
 
+  /** Whether a tool is offered to the model (not left out of the prompt, MCP-05). */
+  isToolOffered(slug: string, toolName: string): boolean {
+    return !this.serverSettings(slug)?.disabledTools?.includes(toolName);
+  }
+
+  /** The tools of a source that are offered to the model (`getTools` less the excluded ones). */
+  getOfferedTools(slug: string): Tool[] {
+    const disabled = this.serverSettings(slug)?.disabledTools;
+    const tools = this.getTools(slug);
+    return disabled?.length ? tools.filter(t => !disabled.includes(t.name)) : tools;
+  }
+
+  /** Whether a connected source is an MCP server (not an API source served through the pool). */
+  isMcpSource(slug: string): boolean {
+    const client = this.clients.get(slug);
+    return !!client && !(client instanceof ApiSourcePoolClient);
+  }
+
   /**
    * Get all connected source slugs.
    */
@@ -548,7 +777,7 @@ export class McpClientPool {
     const seen = new Set<string>();
 
     for (const slug of targetSlugs) {
-      const tools = this.toolCache.get(slug) || [];
+      const tools = this.toolCache.has(slug) ? this.getOfferedTools(slug) : [];
       for (const tool of tools) {
         const name = proxyToolName(slug, tool.name);
         // Skip a name that collided after sanitization — keep the first, matching
@@ -588,6 +817,14 @@ export class McpClientPool {
 
     const { slug, originalName } = info;
 
+    const refused = this.callGuard?.(slug);
+    if (refused) {
+      this.outputLog(slug, 'warn', `Stopped: ${refused}`);
+      await this.disconnect(slug).catch(() => {});
+      this.onToolsChanged?.();
+      return { content: refused, isError: true, sourceSlug: slug };
+    }
+
     const client = this.clients.get(slug);
     if (!client) {
       return {
@@ -597,8 +834,23 @@ export class McpClientPool {
       };
     }
 
+    // Left out of the prompt on the MCP Servers page (MCP-05): a call made anyway is refused
+    const settings = this.serverSettings(slug);
+    if (settings?.disabledTools?.includes(originalName)) {
+      this.outputLog(slug, 'warn', `Refused ${originalName}: it is left out of the prompt`);
+      return {
+        content: `The tool "${originalName}" of "${slug}" is turned off (Settings → MCP Servers → ${slug} → Tools). It cannot be called.`,
+        isError: true,
+        sourceSlug: slug,
+      };
+    }
+    // Network Timeout (MCP-05): the server's own setting unless the caller set one
+    const timeoutMs = options?.timeoutMs ?? (settings?.timeoutSeconds ? settings.timeoutSeconds * 1000 : undefined);
+    const callOptions = timeoutMs !== undefined ? { ...options, timeoutMs } : options;
+
+    const callStartedAt = Date.now();
     try {
-      const result = await client.callTool(originalName, args, options) as {
+      const result = await client.callTool(originalName, args, callOptions) as {
         content?: Array<{ type: string; text?: unknown; data?: string; mimeType?: string }>;
         isError?: boolean;
       };
@@ -624,13 +876,25 @@ export class McpClientPool {
 
       // 2. Combine parts (fallback to JSON.stringify if no content extracted)
       const text = parts.join('\n') || JSON.stringify(result);
+      if (result.isError) {
+        this.outputLog(slug, 'warn', `Tool ${originalName} returned an error after ${Date.now() - callStartedAt} ms: ${text.slice(0, 500)}`);
+      }
 
       // 3. Centralized binary + large response handling (error results pass through as-is)
       return {
-        content: result.isError ? text : await this.guardText(text, proxyName, args, options?.intent),
+        content: result.isError || options?.raw ? text : await this.guardText(text, proxyName, args, options?.intent),
         isError: !!result.isError,
       };
     } catch (err) {
+      this.outputLog(slug, 'error', `Tool ${originalName} failed after ${Date.now() - callStartedAt} ms: ${errorMessage(err)}`);
+      if (isTimeoutError(err)) {
+        const limit = timeoutMs ?? DEFAULT_MCP_REQUEST_TIMEOUT_MS;
+        return {
+          content: `${MCP_TIMEOUT_MESSAGE} MCP tool "${originalName}" (source: ${slug}) gave no answer within ${formatSeconds(limit)} (Network Timeout in Settings → MCP Servers). Details: ${errorMessage(err)}`,
+          isError: true,
+          sourceSlug: slug,
+        };
+      }
       return {
         content: `MCP tool "${originalName}" (source: ${slug}) failed: ${err instanceof Error ? err.message : String(err)}`,
         isError: true,
@@ -799,5 +1063,16 @@ export class McpClientPool {
       summarize: this.summarizeCallback,
     });
     return guarded ?? text;
+  }
+}
+
+/** Short transport description for the Output panel (no headers, env or args: they may hold secrets). */
+function describeTransport(config: McpClientConfig): string {
+  if (config.transport === 'stdio') return `stdio: ${config.command}`;
+  try {
+    const url = new URL(config.url);
+    return `http: ${url.origin}${url.pathname}`;
+  } catch {
+    return 'http';
   }
 }

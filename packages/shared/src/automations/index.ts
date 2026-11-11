@@ -109,6 +109,10 @@ export { resolveAutomationsConfigPath, generateShortId } from './resolve-config-
 // Cron matching
 export { matchesCron } from './cron-matcher.ts';
 
+// Background schedules (tray / menu bar): summary and app-wide pause
+export { summarizeSchedules, nextCronRun, type ScheduleSummary } from './schedule-summary.ts';
+export { setSchedulerPaused, isSchedulerPaused } from '../scheduler/scheduler-service.ts';
+
 // Event Bus
 export {
   WorkspaceEventBus,

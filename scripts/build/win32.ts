@@ -6,7 +6,7 @@
  */
 
 import { execSync } from 'child_process';
-import { existsSync, mkdirSync, rmSync, readdirSync, statSync, cpSync } from 'fs';
+import { existsSync, rmSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import type { BuildConfig } from './common';
 
@@ -112,120 +112,14 @@ async function safeRmDir(dir: string, maxRetries = 5): Promise<void> {
 }
 
 /**
- * Build main process with OAuth defines (Windows-specific inline build)
- */
-function buildMainProcess(config: BuildConfig): void {
-  const { rootDir } = config;
-
-  console.log('  Building main process...');
-
-  const mainArgs = [
-    'apps/electron/src/main/index.ts',
-    '--bundle',
-    '--platform=node',
-    '--format=cjs',
-    '--outfile=apps/electron/dist/main.cjs',
-    '--external:electron',
-    // SDK 0.3.x is pure ESM and calls createRequire(import.meta.url) at module init.
-    // esbuild's CJS bundling leaves import.meta.url undefined for inlined ESM, crashing
-    // the packaged app on load (ERR_INVALID_ARG_VALUE at sdk.mjs). Externalize so Node
-    // loads it natively as ESM; electron-builder.yml copies the SDK core into
-    // app/node_modules/@anthropic-ai/claude-agent-sdk (asar:false) so the require resolves.
-    // Must stay in sync with package.json build:main, electron-dev.ts, electron-build-main.ts.
-    '--external:@anthropic-ai/claude-agent-sdk',
-    // Replace grammY's bundled polyfills (node-fetch@2 + abort-controller@3)
-    // with native Node globals. Keeps parity with electron-dev.ts,
-    // electron-build-main.ts, and apps/electron/package.json build:main.
-    '--alias:node-fetch=./apps/electron/src/main/shims/node-fetch.cjs',
-    '--alias:abort-controller=./apps/electron/src/main/shims/abort-controller.cjs',
-  ];
-
-  // Add OAuth defines if env vars are set
-  const oauthDefines = [
-    ['GOOGLE_OAUTH_CLIENT_ID', process.env.GOOGLE_OAUTH_CLIENT_ID],
-    ['GOOGLE_OAUTH_CLIENT_SECRET', process.env.GOOGLE_OAUTH_CLIENT_SECRET],
-    ['SLACK_OAUTH_CLIENT_ID', process.env.SLACK_OAUTH_CLIENT_ID],
-    ['SLACK_OAUTH_CLIENT_SECRET', process.env.SLACK_OAUTH_CLIENT_SECRET],
-    ['MICROSOFT_OAUTH_CLIENT_ID', process.env.MICROSOFT_OAUTH_CLIENT_ID],
-  ];
-
-  for (const [key, value] of oauthDefines) {
-    if (value) {
-      mainArgs.push(`--define:process.env.${key}="'${value}'"`);
-    }
-  }
-
-  // Use node to run esbuild directly
-  run(`node ./node_modules/esbuild/bin/esbuild ${mainArgs.join(' ')}`, rootDir);
-}
-
-/**
- * Build Electron app for Windows (with OAuth injection)
- */
-export async function buildElectronAppWindows(config: BuildConfig): Promise<void> {
-  const { rootDir, electronDir } = config;
-
-  console.log('Building Electron app...');
-
-  // Build main process with OAuth defines
-  buildMainProcess(config);
-
-  // Build unified network interceptor (--require hook for tool metadata)
-  console.log('  Building interceptor...');
-  run(
-    'node ./node_modules/esbuild/bin/esbuild packages/shared/src/unified-network-interceptor.ts --bundle --platform=node --format=cjs --outfile=apps/electron/dist/interceptor.cjs',
-    rootDir
-  );
-
-  // Build preload - invoke esbuild directly via node
-  console.log('  Building preload...');
-  run(
-    'node ./node_modules/esbuild/bin/esbuild apps/electron/src/preload/bootstrap.ts --bundle --platform=node --format=cjs --outfile=apps/electron/dist/bootstrap-preload.cjs --external:electron',
-    rootDir
-  );
-
-  // Build renderer - invoke vite directly via node
-  console.log('  Building renderer...');
-  const rendererDir = join(electronDir, 'dist', 'renderer');
-  if (existsSync(rendererDir)) {
-    rmSync(rendererDir, { recursive: true, force: true });
-  }
-  run('node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js build --config apps/electron/vite.config.ts', rootDir);
-
-  // Verify renderer was built
-  if (!existsSync(join(rendererDir, 'index.html'))) {
-    throw new Error('Renderer build verification failed: index.html not found');
-  }
-  console.log('  Renderer build verified ✓');
-
-  // Copy resources
-  console.log('  Copying resources...');
-  const resourcesSrc = join(electronDir, 'resources');
-  const resourcesDst = join(electronDir, 'dist', 'resources');
-  if (existsSync(resourcesDst)) {
-    rmSync(resourcesDst, { recursive: true, force: true });
-  }
-  cpSync(resourcesSrc, resourcesDst, { recursive: true });
-
-  // Copy doc assets (matches electron:build:assets step used by Mac/Linux builds)
-  // Without this, loadBundledDocs() can't find the docs and falls back to placeholders
-  console.log('  Copying doc assets...');
-  const docsSrc = join(rootDir, 'packages', 'shared', 'assets', 'docs');
-  const docsDst = join(electronDir, 'dist', 'assets', 'docs');
-  if (existsSync(docsSrc)) {
-    mkdirSync(join(electronDir, 'dist', 'assets'), { recursive: true });
-    cpSync(docsSrc, docsDst, { recursive: true, force: true });
-    console.log('  Doc assets copied ✓');
-  } else {
-    console.warn('  ⚠️ No doc assets found at', docsSrc);
-  }
-}
-
-/**
  * Package the Windows app with electron-builder (with retry logic)
  */
 export async function packageWindows(config: BuildConfig): Promise<string> {
-  const { electronDir } = config;
+  const { electronDir, arch } = config;
+  // Signing settings come from scripts/release/signing.ts (config.builderArgs).
+  const builderArgs = ['--win', `--${arch}`, ...(config.builderArgs ?? [])]
+    .map(arg => (/[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg))
+    .join(' ');
 
   console.log('Packaging app with electron-builder...');
 
@@ -247,7 +141,7 @@ export async function packageWindows(config: BuildConfig): Promise<string> {
 
     try {
       // Run electron-builder from electronDir using npx (npx traverses up to find it in root node_modules)
-      run('npx electron-builder --win --x64', electronDir);
+      run(`npx electron-builder --config electron-builder.yml ${builderArgs}`, electronDir);
       console.log(`  electron-builder succeeded on attempt ${attempt} ✓`);
       lastError = null;
       break;
@@ -268,7 +162,7 @@ export async function packageWindows(config: BuildConfig): Promise<string> {
   }
 
   // Verify SDK is bundled in the unpacked app before checking artifacts
-  const unpackedPath = join(electronDir, 'release', 'win-unpacked');
+  const unpackedPath = join(electronDir, 'release', arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
   if (existsSync(unpackedPath)) {
     console.log('Verifying SDK in packaged app...');
     verifyPackagedSDK(unpackedPath);
@@ -279,12 +173,15 @@ export async function packageWindows(config: BuildConfig): Promise<string> {
   // Find the built installer
   const releaseDir = join(electronDir, 'release');
   const files = readdirSync(releaseDir);
-  const exeFile = files.find((f) => f.endsWith('.exe') && !f.includes('blockmap'));
+  const exeFile = files.find((f) => f === `Nexgile-Code-${arch}.exe`);
 
   if (!exeFile) {
     console.error('Contents of release directory:');
     console.error(files.join('\n'));
-    throw new Error('Installer not found in release directory');
+    throw new Error(`Installer Nexgile-Code-${arch}.exe not found in release directory`);
+  }
+  if (!files.includes('latest.yml')) {
+    throw new Error('latest.yml was not generated (needed for auto-updates)');
   }
 
   const exePath = join(releaseDir, exeFile);

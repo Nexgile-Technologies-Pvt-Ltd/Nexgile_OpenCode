@@ -14,7 +14,7 @@
  */
 
 import { CodedError } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction, BrowserRecordingAction, BrowserRecordingResult, BrowserPageToolRequest, BrowserPageToolResult } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,
@@ -134,37 +134,37 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
    * Callers that need the actual instanceId should use the async-friendly
    * `createForSession` path via the browser-tool-runtime, which awaits.
    */
-  getOrCreateForSession(sessionId: string, _options?: { workspaceId?: string | null }): string {
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
     // The remote bridge can't synchronously block on a WS round-trip. Return
     // an opaque sentinel — async-aware callers should use `getOrCreateForSessionAsync`.
     // workspaceId is carried on the wire via `BrowserCapabilityRequest.workspaceId`
     // (set from `this.workspaceId`), so the dispatcher already knows it.
-    this.invokeSync('getOrCreateForSession', [sessionId])
+    this.invokeSync('getOrCreateForSession', [sessionId, options])
     return `remote-pending:${sessionId}`
   }
 
-  async getOrCreateForSessionAsync(sessionId: string, _options?: { workspaceId?: string | null }): Promise<string> {
-    return await this.invoke('getOrCreateForSession', [sessionId])
+  async getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> {
+    return await this.invoke('getOrCreateForSession', [sessionId, options])
   }
 
   setAgentControl(
     sessionId: string,
     meta: { displayName?: string; intent?: string },
-    _options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): void {
-    this.invokeSync('setAgentControl', [sessionId, meta])
+    this.invokeSync('setAgentControl', [sessionId, meta, options])
   }
 
   // ---------------------------------------------------------------------------
   // IBrowserPaneManager — instance management
   // ---------------------------------------------------------------------------
 
-  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): string {
+  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): string {
     this.invokeSync('createForSession', [sessionId, options])
     return `remote-pending:${sessionId}`
   }
 
-  async createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): Promise<string> {
+  async createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): Promise<string> {
     return await this.invoke('createForSession', [sessionId, options])
   }
 
@@ -187,13 +187,92 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     return await this.invoke('listInstances', [])
   }
 
-  focusBoundForSession(sessionId: string, _options?: { workspaceId?: string | null }): string {
-    this.invokeSync('focusBoundForSession', [sessionId])
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    this.invokeSync('focusBoundForSession', [sessionId, options])
     return `remote-pending:${sessionId}`
   }
 
-  async focusBoundForSessionAsync(sessionId: string, _options?: { workspaceId?: string | null }): Promise<string> {
-    return await this.invoke('focusBoundForSession', [sessionId])
+  async focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> {
+    return await this.invoke('focusBoundForSession', [sessionId, options])
+  }
+
+  async takeBrowserSessionEndAsync(
+    sessionId: string,
+    browserSession?: string,
+    options?: { consume?: boolean },
+  ): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {
+    try {
+      return (await this.invoke('takeBrowserSessionEnd', [sessionId, browserSession, options])) ?? null
+    } catch {
+      // A desktop app from before named browser sessions: nothing to tell
+      return null
+    }
+  }
+
+  async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
+    try {
+      return await this.invoke('browserTakeover', [sessionId, browserSession, action])
+    } catch (error) {
+      // A desktop app from before Take over: the user cannot take over, so nothing waits
+      if (action.op === 'status' || action.op === 'consume') return { exists: true, takeover: null, ended: null }
+      // ... nor pause its calls (BRW-04): every call passes
+      if (action.op === 'gate' || action.op === 'unhold') return { exists: true, takeover: null, ended: null, gate: { pass: true } }
+      throw error
+    }
+  }
+
+  handBackBrowserForSession(sessionId: string): void {
+    this.invokeSync('handBackBrowserForSession', [sessionId])
+  }
+
+  async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
+    try {
+      return await this.invoke('takePageHealth', [sessionId, browserSession])
+    } catch {
+      // A desktop app from before page health: results end as before
+      return null
+    }
+  }
+
+  async browserStepAsync(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): Promise<{ id: string } | null> {
+    try {
+      return await this.invoke('browserStep', [sessionId, browserSession, action])
+    } catch {
+      // A desktop app from before the step rail: commands run as before
+      return null
+    }
+  }
+
+  async pageCardsAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserPageCardAction): Promise<import('@nexgile/shared/protocol').BrowserPageCardStatus> {
+    try {
+      return await this.invoke('pageCards', [sessionId, browserSession, action])
+    } catch (error) {
+      // A desktop app from before page cards has none open; an answer it cannot take fails as it did
+      if (action.op === 'status') return { exists: true, card: null }
+      throw error
+    }
+  }
+
+  async browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return this.invoke('browserRecording', [sessionId, browserSession, action])
+  }
+
+  async browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserEmulationAction): Promise<import('@nexgile/shared/protocol').BrowserEmulationResult> {
+    return this.invoke('browserEmulation', [sessionId, browserSession, action])
+  }
+
+  async redactBrowserSecretsAsync(sessionId: string, text: string): Promise<string> {
+    try {
+      const redacted = await this.invoke('redactSecrets', [sessionId, text])
+      return typeof redacted === 'string' ? redacted : text
+    } catch {
+      // A desktop app from before test accounts typed none
+      return text
+    }
+  }
+
+  async browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: BrowserPageToolRequest): Promise<BrowserPageToolResult> {
+    return this.invoke('browserPageTool', [sessionId, browserSession, request])
   }
 
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {
@@ -325,21 +404,21 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
   // ---------------------------------------------------------------------------
 
   private fromScreenshotWire(wire: ScreenshotResultWire): BrowserScreenshotResult {
-    const bytes = wire.imageBytes
-    // Structured clone on the WS layer may deliver this as a Uint8Array or as
+    // Structured clone on the WS layer may deliver bytes as a Uint8Array or as
     // a serialized object with `data` field — accept both.
-    let buffer: Buffer
-    if (bytes instanceof Uint8Array) {
-      buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    } else if (bytes && typeof bytes === 'object' && 'data' in (bytes as object)) {
-      buffer = Buffer.from((bytes as { data: number[] }).data)
-    } else {
-      buffer = Buffer.from(bytes as unknown as ArrayBufferLike)
+    const toBuffer = (bytes: Uint8Array): Buffer => {
+      if (bytes instanceof Uint8Array) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      if (bytes && typeof bytes === 'object' && 'data' in (bytes as object)) return Buffer.from((bytes as { data: number[] }).data)
+      return Buffer.from(bytes as unknown as ArrayBufferLike)
     }
     return {
-      imageBuffer: buffer,
+      imageBuffer: toBuffer(wire.imageBytes),
       imageFormat: wire.imageFormat,
       metadata: wire.metadata,
+      ...(wire.parts ? { parts: wire.parts.map(part => ({ imageBuffer: toBuffer(part.imageBytes), imageFormat: part.imageFormat, area: part.area })) } : {}),
+      ...(wire.pageSize ? { pageSize: wire.pageSize } : {}),
+      ...(wire.totalParts !== undefined ? { totalParts: wire.totalParts } : {}),
+      ...(wire.savedPaths ? { savedPaths: wire.savedPaths } : {}),
     }
   }
 }

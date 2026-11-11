@@ -1,4 +1,6 @@
 import { actions, type ActionId } from '@/actions/definitions'
+import { formatHotkeyKeys } from '@/actions/hotkeys'
+import { useOptionalActionRegistry } from '@/actions/registry'
 import { isMac } from '@/lib/platform'
 
 /** Platform glyph/word for one hotkey part, matching the action registry's display format. */
@@ -15,13 +17,15 @@ function keyLabel(part: string): string {
 }
 
 /**
- * Keycaps for an action's binding from the action definitions — the source of truth the registry
- * reads (it has no user overrides yet). Used where the composer renders outside
- * `ActionRegistryProvider` too (playground), where `useActionLabel` would throw.
+ * Keycaps for an action's current binding, including the user's keybindings.json override.
+ * The composer also renders outside `ActionRegistryProvider` (playground), where `useActionLabel`
+ * would throw, so this falls back to the default binding there.
  */
-export function actionHotkeyKeys(actionId: ActionId): string[] {
+export function useActionHotkeyKeys(actionId: ActionId): string[] {
+  const registry = useOptionalActionRegistry()
+  if (registry) return registry.getHotkeyKeys(actionId)
   const hotkey = actions[actionId].defaultHotkey
-  return hotkey ? hotkey.toLowerCase().split('+').map(keyLabel) : []
+  return hotkey ? formatHotkeyKeys(hotkey) : []
 }
 
 /** Keycaps for the composer's own send / new-line keys (FreeFormInput handles them locally). */

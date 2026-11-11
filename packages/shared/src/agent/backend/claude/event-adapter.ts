@@ -90,6 +90,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private refusalStopped = false;
   private manualCompactionRequested = false;
   private manualCompactionBoundarySeen = false;
+  /** THR-09: an `api_retry` was announced; the retried request's first message ends it. */
+  private retrying = false;
 
   // Session-persistent state (survives across turns)
   /**
@@ -109,6 +111,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private mainAgentTasks = new Map<string, { toolUseId: string; taskType?: string; description?: string; announced?: boolean }>();
   private lastAssistantUsage: AssistantUsage | null = null;
   private cachedContextWindow?: number;
+  /** The model of the session agent's last API message (keys its result `modelUsage` entry). */
+  private lastMainModel?: string;
   private contextUsage?: ContextUsageSnapshot;
   private _sdkTools: string[] = [];
 
@@ -173,6 +177,12 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
    */
   async adapt(message: SDKMessage): Promise<AgentEvent[]> {
     const events: AgentEvent[] = [];
+
+    // THR-09: the retried request answered (or the turn ended): the "Retrying" line goes.
+    if (this.retrying && message.type !== 'system') {
+      this.retrying = false;
+      events.push({ type: 'retry', phase: 'end' });
+    }
 
     // Debug: log non-streaming SDK message types (stream_event is too frequent)
     if (this.callbacks.onDebug && message.type !== 'stream_event') {
@@ -304,6 +314,11 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     if (structuredContextUsage) {
       this.contextUsage = structuredContextUsage;
       events.push({ type: 'context_usage', contextUsage: structuredContextUsage });
+    }
+    // The model the session's own agent answered with: its entry of the result's modelUsage is the
+    // session's context window (COW-04: a 1M entry runs with 1M, the CLI's helper models with theirs)
+    if (!isSidechain && typeof (message as any).message?.model === 'string') {
+      this.lastMainModel = (message as any).message.model;
     }
     if (!isSidechain && (message as any).message?.usage) {
       const usage = (message as any).message.usage;
@@ -572,8 +587,14 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     );
 
     // Get contextWindow from modelUsage
-    const modelUsageEntries = Object.values(msg.modelUsage || {});
-    const primaryModelUsage = modelUsageEntries[0] as any;
+    // The session agent's model, not whichever model the CLI used first (its helper calls run on
+    // other models); `[1m]`-suffixed keys are the same model
+    const modelUsage: Record<string, any> = msg.modelUsage || {};
+    const modelUsageEntries = Object.values(modelUsage);
+    const mainKey = this.lastMainModel
+      ? Object.keys(modelUsage).find(key => key === this.lastMainModel || key.replace(/\[1m\]$/, '') === this.lastMainModel)
+      : undefined;
+    const primaryModelUsage = (mainKey ? modelUsage[mainKey] : modelUsageEntries[0]) as any;
 
     if (primaryModelUsage?.contextWindow) {
       this.cachedContextWindow = primaryModelUsage.contextWindow;
@@ -608,6 +629,13 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
       runningTotals: {
         costUsd: msg.total_cost_usd ?? 0,
         outputTokens: modelUsageEntries.reduce((sum: number, entry: any) => sum + (entry?.outputTokens ?? 0), 0),
+      },
+      // The main loop's tokens for this turn, for a profile's custom prices (PRV-04)
+      billedTokens: {
+        input: msg.usage.input_tokens ?? 0,
+        output: msg.usage.output_tokens ?? 0,
+        cacheRead: msg.usage.cache_read_input_tokens ?? 0,
+        cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
       },
     };
 
@@ -654,6 +682,10 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
       } else {
         events.push({ type: 'info', message: 'Compacted Conversation', compactionTrigger: 'auto' });
       }
+    } else if (msg.subtype === 'api_retry') {
+      // THR-09: the request failed with a retryable error and runs again after a delay.
+      this.retrying = true;
+      events.push({ type: 'retry', phase: 'backoff', message: claudeRetryLine(msg) });
     } else if (msg.subtype === 'status' && msg.status === 'compacting') {
       events.push({ type: 'status', message: 'Compacting conversation...' });
     } else if (msg.subtype === 'task_notification') {
@@ -848,4 +880,30 @@ function trimOldest(collection: Set<string> | Map<string, unknown>, max: number)
     if (collection.size <= max) return;
     collection.delete(key);
   }
+}
+
+/** What a retryable API error is, in a few words, by the SDK's error code. */
+const RETRY_REASONS: Record<string, string> = {
+  rate_limit: 'Rate limited',
+  overloaded: 'The model is overloaded',
+  server_error: 'Server error',
+  authentication_failed: 'Authentication failed',
+  billing_error: 'Billing error',
+  cloud_credential_error: 'Cloud credential error',
+  invalid_request: 'Invalid request',
+  model_not_found: 'Model not found',
+};
+
+/**
+ * THR-09: the "Retrying" line of a Claude SDK `api_retry` message, in the Pi backend's shape:
+ * "Rate limited (429). Retrying in 5s (attempt 2/10)...". A connection error has no status.
+ */
+export function claudeRetryLine(msg: { attempt?: unknown; max_retries?: unknown; retry_delay_ms?: unknown; error_status?: unknown; error?: unknown; no_response?: unknown }): string {
+  const status = typeof msg.error_status === 'number' ? msg.error_status : null;
+  const reason = msg.no_response
+    ? 'No response from the API'
+    : (typeof msg.error === 'string' && RETRY_REASONS[msg.error]) || (status === null ? 'Connection error' : 'API error');
+  const delay = typeof msg.retry_delay_ms === 'number' && msg.retry_delay_ms > 0 ? ` in ${Math.max(1, Math.round(msg.retry_delay_ms / 1000))}s` : '';
+  const attempt = typeof msg.attempt === 'number' ? ` (attempt ${msg.attempt}${typeof msg.max_retries === 'number' ? `/${msg.max_retries}` : ''})` : '';
+  return `${reason}${status !== null ? ` (${status})` : ''}. Retrying${delay}${attempt}...`;
 }

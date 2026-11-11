@@ -1,0 +1,28 @@
+# Bundled workflow recipe: run the tests and fix what fails, again and again, until they pass
+# (a loop with at most 5 iterations); if they still fail, report what is left.
+# Run: /workflow-run fix-until-tests-pass test_command="bun test"
+id: fix-until-tests-pass
+title: Fix until tests pass
+goal: Run the tests, fix what fails, and repeat until they pass.
+params:
+  - name: test_command
+    type: string
+    default: bun test
+nodes:
+  - id: fix
+    title: Fix failing tests
+    prompt: |
+      Run `${params.test_command}`. If tests fail, fix the code under test (not the tests) and run
+      them again. End your reply with exactly one line: TESTS: PASS or TESTS: FAIL.
+    loop:
+      until: 'contains(output, "TESTS: PASS")'
+      max: 5
+      carry: |
+        This is attempt ${iteration}. The previous attempt ended with:
+        ${previous}
+        Continue from there.
+      else: report-failure
+  - id: report-failure
+    title: Report what still fails
+    depends_on: [fix]
+    prompt: Summarize which tests still fail after the attempts above, and what was tried.

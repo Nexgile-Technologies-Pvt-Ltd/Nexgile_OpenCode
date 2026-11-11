@@ -35,10 +35,21 @@ export const SESSION_PERSISTENT_FIELDS = [
   'lastReadMessageId', 'hasUnread',
   // Config
   'enabledSourceSlugs', 'permissionMode', 'previousPermissionMode', 'workingDirectory',
+  // Multi-root (E2-10): more folders the session works in besides its working directory
+  'additionalDirectories',
   // Model/Connection
   'model', 'llmConnection', 'connectionLocked', 'thinkingLevel',
   // Coding mode (lean coding prompt + tool profile; fixed once the session has messages)
   'codingMode',
+  // Memory: the session's own switch (stored only when off) and sub-agent read-only access
+  'memoryEnabled',
+  'memoryReadOnly',
+  // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
+  'agentId',
+  // Mode (MSH-01): the role the session works in (modes/builtin.ts; 'code' when unset)
+  'modeSlug',
+  // Supervised mode (#35): pause after each step that edits files (stored only when on)
+  'supervised',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -72,6 +83,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'taskNodeCount',
   'taskDraft',
   'taskContextFingerprint',
+  // Browser (BRW-15): screens checked as text only, by this model
+  'browserTextOnly',
 ] as const;
 
 export type SessionPersistentField = typeof SESSION_PERSISTENT_FIELDS[number];
@@ -154,6 +167,8 @@ export interface SessionConfig {
   enabledSourceSlugs?: string[];
   /** Working directory for this session (used by agent for bash commands and context) */
   workingDirectory?: string;
+  /** More folders the session works in besides its working directory (multi-root, E2-10) */
+  additionalDirectories?: string[];
   /** SDK cwd for session storage - set once at creation, never changes. Ensures SDK can find session transcripts regardless of workingDirectory changes. */
   sdkCwd?: string;
   /** Shared viewer URL (if shared via viewer) */
@@ -170,6 +185,16 @@ export interface SessionConfig {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -252,6 +277,8 @@ export interface SessionConfig {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
 }
 
 /**
@@ -302,6 +329,8 @@ export interface SessionHeader {
   enabledSourceSlugs?: string[];
   /** Working directory for this session (used by agent for bash commands and context) */
   workingDirectory?: string;
+  /** More folders the session works in besides its working directory (multi-root, E2-10) */
+  additionalDirectories?: string[];
   /** SDK cwd for session storage - set once at creation, never changes */
   sdkCwd?: string;
   /** Shared viewer URL (if shared via viewer) */
@@ -318,6 +347,16 @@ export interface SessionHeader {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -375,6 +414,8 @@ export interface SessionHeader {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
   // Pre-computed fields for fast list loading
   /** Number of messages in session */
   messageCount: number;
@@ -423,6 +464,8 @@ export interface SessionMetadata {
   sharedId?: string;
   /** Working directory for this session */
   workingDirectory?: string;
+  /** More folders the session works in besides its working directory (multi-root, E2-10) */
+  additionalDirectories?: string[];
   /** SDK cwd for session storage - set once at creation, never changes */
   sdkCwd?: string;
   /** Role/type of the last message (for badge display without loading messages) */
@@ -437,6 +480,16 @@ export interface SessionMetadata {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -479,4 +532,6 @@ export interface SessionMetadata {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
 }

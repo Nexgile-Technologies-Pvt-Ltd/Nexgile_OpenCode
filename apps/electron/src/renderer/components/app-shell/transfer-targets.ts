@@ -1,11 +1,8 @@
 /**
  * Target eligibility for "Send to Workspace".
  *
- * A session can be sent to any workspace other than the one it lives in —
- * remote targets are pushed to over an outbound WS connection, local targets
- * import in-process on the embedded server. Remote targets additionally need a
- * connectivity check before they are selectable; local targets are always
- * reachable.
+ * A session can be sent to any workspace other than the one it lives in; the
+ * import runs in-process on the embedded server.
  */
 
 import type { Workspace } from '../../../shared/types'

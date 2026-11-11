@@ -9,11 +9,14 @@ import { AbortReason } from '@nexgile/shared/agent'
 import { updateSessionMetadata } from '@nexgile/shared/sessions'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
+import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
+import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
+import { stopDelegationsOf } from './delegation'
 
 /**
  * Centralized setter for session processing state.
@@ -65,6 +68,10 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Prompts of the stopped turn can no longer be answered, and a turn still being prepared must
   // not start (see the risk-badge path and sendMessage).
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
+  this.denyPendingComputerUsePrompts(managed.id)
+  this.cancelPendingMcpElicitations(managed.id)
+  // Sub-tasks this session waits for (new_task, MSH-07) stop with it
+  stopDelegationsOf(this, managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short
@@ -132,7 +139,7 @@ export function onSessionComplete(this: SessionManager, listener: (evt: SessionC
  * tool calls, status). Lets a caller time out only a turn that has stalled, not one that is
  * slow but working. In-process only. Returns an unsubscribe function.
  */
-export function onSessionActivity(this: SessionManager, sessionId: string, listener: () => void): () => void {
+export function onSessionActivity(this: SessionManager, sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
   let listeners = this.sessionActivityListeners.get(sessionId)
   if (!listeners) {
     listeners = new Set()
@@ -146,12 +153,12 @@ export function onSessionActivity(this: SessionManager, sessionId: string, liste
   }
 }
 
-export function notifySessionActivity(this: SessionManager, sessionId: string): void {
+export function notifySessionActivity(this: SessionManager, sessionId: string, event?: SessionActivityEvent): void {
   const listeners = this.sessionActivityListeners.get(sessionId)
   if (!listeners) return
   for (const listener of [...listeners]) {
     try {
-      listener()
+      listener(event)
     } catch (err) {
       sessionLog.error(`onSessionActivity listener threw for session ${sessionId}:`, err)
     }
@@ -229,6 +236,8 @@ export async function onProcessingStopped(
   // 1. Cleanup state
   this.setProcessing(managed, false)
   managed.stopRequested = false  // Reset for next turn
+  // A question turn's "changes ask first" ends with the turn (a retry sets it again).
+  endTurnIntent(sessionId)
   // The request is over unless a source activation is about to re-send it.
   if (!managed.autoRetryTimer && managed.pendingActivationResend === undefined) {
     this.finishSuggestionTrace(managed)
@@ -355,11 +364,29 @@ export async function onProcessingStopped(
         && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
       void this.applyTurnOutcome(managed, currentFinalMessageId)
       if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
+      // Suggest skills from my work (SKL-08): after the task, never awaited by it
+      void this.proposeSkillAfterTurn(managed)
     }
   }
 
   // 6. Always persist
   this.persistSession(managed)
+
+  // 7. The agent switched mode with switch_mode (MSH-02): continue the task in the new mode,
+  // whose tools reach the model only with a new message. A stopped or failed turn does not.
+  const continuation = managed.pendingModeContinuation
+  managed.pendingModeContinuation = undefined
+  if (continuation && reason === 'complete' && managed.messageQueue.length === 0 && managed.modeSlug === continuation.slug) {
+    const messageCountAtSchedule = managed.messages.length
+    setTimeout(() => {
+      const current = this.sessions.get(sessionId)
+      // A message the user sent meanwhile goes first, and carries the switch notice itself
+      if (!current || current.isProcessing || current.messages.length > messageCountAtSchedule) return
+      this.sendMessage(sessionId, `Continue the task in ${continuation.name} mode.`, undefined, undefined, { hidden: true }).catch(err => {
+        sessionLog.error(`Mode continuation failed for ${sessionId}:`, err)
+      })
+    }, 100)
+  }
 }
 
 /**

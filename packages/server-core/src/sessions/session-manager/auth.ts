@@ -5,6 +5,8 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+// Registers the Vertex credentials-file writer resolveAuthEnvVars uses (PRV-01).
+import '@nexgile/shared/config/provider-credentials'
 import { basename } from 'path'
 import type { AuthRequest, AuthResult, CredentialAuthRequest } from '@nexgile/shared/agent'
 import { getLlmConnection, getDefaultLlmConnection, resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'
@@ -18,6 +20,7 @@ import { resetSummarizationClient } from '@nexgile/shared/utils'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { isSourceOnForSession } from './project-tools'
 
 /**
  * Reinitialize authentication environment variables.
@@ -164,7 +167,8 @@ export async function completeAuthRequest(this: SessionManager, sessionId: strin
   // Auto-enable the source in the session after successful auth
   if (result.success && result.sourceSlug) {
     const slugSet = new Set(managed.enabledSourceSlugs || [])
-    if (!slugSet.has(result.sourceSlug)) {
+    // Not when the source is switched off for the session's project (PRJ-08)
+    if (!slugSet.has(result.sourceSlug) && isSourceOnForSession(managed, result.sourceSlug)) {
       slugSet.add(result.sourceSlug)
       managed.enabledSourceSlugs = Array.from(slugSet)
       sessionLog.info(`Auto-enabled source ${result.sourceSlug} in session ${sessionId} after auth`)

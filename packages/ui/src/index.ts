@@ -223,6 +223,14 @@ export {
   type MultiDiffPreviewOverlayProps,
   type FileChange,
   type DiffViewerSettings,
+  isTurnReviewUsable,
+  fileHasPendingChanges,
+  type TurnReview,
+  type TurnReviewFile,
+  type TurnReviewHunk,
+  type TurnReviewAction,
+  type TurnReviewControls,
+  type AskAboutHunkRequest,
   type TerminalPreviewOverlayProps,
   type GenericOverlayProps,
   type JSONPreviewOverlayProps,
@@ -232,6 +240,8 @@ export {
   type PDFPreviewOverlayProps,
   ActivityCardsOverlay,
   type ActivityCardsOverlayProps,
+  HTMLPreviewOverlay,
+  type HTMLPreviewOverlayProps,
 } from './components/overlay'
 
 // File classification (for link interceptor)

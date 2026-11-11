@@ -13,7 +13,6 @@
  */
 
 import { RPC_CHANNELS } from './types'
-import { FEATURE_FLAGS } from '@nexgile/shared/feature-flags'
 import { getDocsIndexUrl } from '@nexgile/shared/docs/doc-links'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -193,6 +192,30 @@ export const VIEW_MENU: MenuSection = {
       shortcutDisplayOther: 'Ctrl+B',
       ipcChannel: RPC_CHANNELS.menu.TOGGLE_SIDEBAR,
       icon: 'PanelLeft',
+    },
+    // No default shortcut. The in-app menu names the move ("Move Sidebar Right"); the native
+    // menu, which is not rebuilt when the layout changes, uses the toggle label.
+    {
+      type: 'action',
+      id: 'toggleSidebarPosition',
+      actionId: 'view.toggleSidebarPosition',
+      labelKey: 'menu.toggleSidebarPosition',
+      shortcut: '',
+      shortcutDisplayMac: '',
+      shortcutDisplayOther: '',
+      ipcChannel: RPC_CHANNELS.menu.TOGGLE_SIDEBAR_POSITION,
+      icon: 'ArrowLeftRight',
+    },
+    {
+      type: 'action',
+      id: 'toggleEditorPosition',
+      actionId: 'view.toggleEditorPosition',
+      labelKey: 'menu.toggleEditorPosition',
+      shortcut: '',
+      shortcutDisplayMac: '',
+      shortcutDisplayOther: '',
+      ipcChannel: RPC_CHANNELS.menu.TOGGLE_EDITOR_POSITION,
+      icon: 'Columns2',
     },
   ],
 }
@@ -383,15 +406,30 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   app: 'ToggleRight',
   ai: 'Sparkles',
   appearance: 'Palette',
+  browser: 'Globe',
   input: 'Keyboard',
+  editor: 'FileCode2',
+  extensions: 'Blocks',
   workspace: 'Building2',
   permissions: 'ShieldCheck',
   labels: 'Tag',
-  messaging: 'MessageSquare',
-  server: 'Server',
+  modes: 'Shapes',
+  skills: 'Zap',
+  'slash-commands': 'SquareTerminal',
+  plugins: 'Puzzle',
+  hooks: 'Webhook',
+  directory: 'Store',
+  mcp: 'Server',
+  'mcp-marketplace': 'Server',
+  'skills-marketplace': 'Store',
+  office: 'FileSpreadsheet',
   enterprise: 'Activity',
+  account: 'BadgeCheck',
   shortcuts: 'Keyboard',
+  output: 'ScrollText',
   preferences: 'UserCircle',
+  memory: 'Brain',
+  threads: 'GitFork',
 }
 
 /**
@@ -399,7 +437,6 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
  * Order is determined by SETTINGS_PAGES in settings-registry.ts
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
-  .filter(page => page.id !== 'server' || FEATURE_FLAGS.embeddedServer)
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,

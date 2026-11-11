@@ -367,6 +367,23 @@ For `SchedulerTick` events, use cron expressions instead of regex:
 
 **Timezone:** Use IANA timezone names (e.g., `Europe/Budapest`, `America/New_York`). Defaults to system timezone if not specified.
 
+### Project Schedules
+
+A scheduled task can run inside a project. Add `projectId` (the `id` in the project's `config.json`) and every run starts a session in that project, with its working folder, instructions, files and links:
+
+```json
+{
+  "name": "Nightly digest",
+  "cron": "0 22 * * *",
+  "projectId": "proj_ab12cd34",
+  "actions": [
+    { "type": "prompt", "prompt": "Write the nightly digest for this project" }
+  ]
+}
+```
+
+In the app, open the project and use **Scheduled → New scheduled task**. The tab lists the project's scheduled tasks, where you can pause or delete them; open one to see its runs. If the project is deleted, its scheduled tasks stop running and their history shows why. Scheduled tasks run while Nexgile Code is open or running in the background.
+
 ## Conditions
 
 Conditions are optional filters that run **after** the matcher/cron matches but **before** actions fire. All conditions in the array must pass (implicit AND). If the array is empty or omitted, actions fire unconditionally.
@@ -536,45 +553,6 @@ Prompt actions can specify labels that will be applied to the session they creat
 ```
 
 This creates a session with the "Scheduled" and "morning-briefing" labels applied automatically.
-
-## Telegram Topic Routing
-
-When a Telegram supergroup is paired in **Settings → Messaging → Telegram**, set
-`telegramTopic` on a matcher to route its spawned sessions into a dedicated
-forum topic. The topic is created on first use and reused thereafter.
-
-```json
-{
-  "matcher": "^urgent$",
-  "telegramTopic": "Urgent Alerts",
-  "actions": [
-    { "type": "prompt", "prompt": "Look at the urgent issue: $LABEL" }
-  ]
-}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `telegramTopic` | string (1–128 chars) | Topic name. Created on first use, reused thereafter. Multiple matchers using the same value share one topic. |
-
-**Activation requirements** (all must hold; otherwise the field is silently ignored):
-
-- A Telegram supergroup is paired in Settings → Messaging → Telegram
-- The Telegram bot is connected
-- The bot has the **Manage Topics** admin permission
-
-Names are case-sensitive: `"Reports"` and `"reports"` create separate topics.
-
-### Setting up the Telegram supergroup
-
-If you haven't paired a supergroup yet:
-
-1. **Create / convert a supergroup with Topics enabled.** In Telegram, open the group → tap the group name → Edit (pencil icon) → toggle **Topics** on → Save. The group must be a forum supergroup; regular groups can't host topics.
-2. **Add the bot to the supergroup.** Group name → Add members → search for your bot's username → add.
-3. **Promote the bot to admin with "Manage Topics".** Group name → Edit → Administrators → Add Administrator → pick the bot → toggle on **Manage Topics** → Save. This is the step most people miss; without it, topic creation fails with `400: not enough rights to create a topic`.
-4. **Pair the supergroup.** In Nexgile Code: Settings → Messaging → Telegram → **Pair Supergroup**. Copy the 6-digit code, then in any topic of the supergroup type `/pair <code>`. The bot confirms and the Settings row updates with the group's title.
-
-Verify by checking the supergroup row in Settings shows the group title. If automation runs fail later, `~/.nexgile/logs/messaging-gateway.log` will show `automation_topic_bind_failed` with the underlying Telegram error.
 
 ## Complete Examples
 

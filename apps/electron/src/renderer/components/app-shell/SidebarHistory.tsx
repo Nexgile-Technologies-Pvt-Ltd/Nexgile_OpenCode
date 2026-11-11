@@ -16,7 +16,8 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
-import { Check, ChevronDown, CodeXml, FolderKanban, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
+import { Check, ChevronDown, CodeXml, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
+import { ProjectIcon } from "@/components/projects/ProjectIcon"
 import { Spinner } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import { navigate, routes } from "@/lib/navigate"
@@ -38,6 +39,8 @@ import {
 } from "@/components/ui/styled-dropdown"
 import { ContextMenuProvider, DropdownMenuProvider, useMenuComponents } from "@/components/ui/menu-context"
 import type { SessionMeta } from "@/atoms/sessions"
+import { DEFAULT_MODE_SLUG, normalizeSessionModeSlug } from "@nexgile/shared/modes"
+import { modeNameForSlug } from "./input/mode-text"
 import type { SessionStatus, SessionStatusId } from "@/config/session-status-config"
 import type { LabelConfig } from "@nexgile/shared/labels"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
@@ -87,6 +90,8 @@ interface SidebarHistoryProps {
   onSelectSession: (sessionId: string) => void
   onSelectProject: (projectSlug: string) => void
   onSetProjectPinned: (projectSlug: string, pinned: boolean) => void
+  /** Archive a project from its pinned row's menu (PRJ-04). */
+  onArchiveProject?: (projectSlug: string) => void
   actions: HistorySessionActions
   view: HistoryViewOptions
   onViewChange: (view: HistoryViewOptions) => void
@@ -119,6 +124,8 @@ interface HistoryGroup {
   rank?: number
   /** What "+" starts in this group; undefined = no "+" (a folder can't be preset on a new session) */
   newSession?: HistoryGroupNewSession
+  /** A project group whose project has an icon (PRJ-11): shown before the title */
+  projectIcon?: { icon: string; color?: string }
 }
 
 export interface HistoryBuildOptions {
@@ -159,7 +166,8 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
   for (const list of children.values()) list.sort(byRecent)
 
   const pinnedSessions = topLevel.filter(s => s.isFlagged).sort(byRecent)
-  const projectById = new Map(projects.map(p => [p.config.id, p]))
+  // An archived project has no group: its sessions stay readable under Recents (PRJ-04)
+  const projectById = new Map(projects.filter(p => !p.config.archivedAt).map(p => [p.config.id, p]))
   const statusIndex = new Map(opts.statuses.map((st, i) => [st.id, i]))
   const groups = new Map<string, HistoryGroup>()
   // Sessions with no project (project grouping) or no folder (folder grouping) go last
@@ -189,7 +197,10 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
     const project = s.projectId ? projectById.get(s.projectId) : undefined
     if (!project) return rest
     const id = historyProjectGroupId(project.config.id)
-    return groups.get(id) ?? { id, title: project.config.name, rows: [], lastActivity: 0, newSession: { project: project.config.slug } }
+    return groups.get(id) ?? {
+      id, title: project.config.name, rows: [], lastActivity: 0, newSession: { project: project.config.slug },
+      ...(project.config.icon ? { projectIcon: { icon: project.config.icon, ...(project.config.color ? { color: project.config.color } : {}) } } : {}),
+    }
   }
 
   for (const s of topLevel) {
@@ -225,6 +236,7 @@ export function SidebarHistory({
   onSelectSession,
   onSelectProject,
   onSetProjectPinned,
+  onArchiveProject,
   actions,
   view,
   onViewChange,
@@ -286,6 +298,7 @@ export function SidebarHistory({
               isSelected={selectedProjectSlug === p.config.slug}
               onSelect={() => onSelectProject(p.config.slug)}
               onUnpin={() => onSetProjectPinned(p.config.slug, false)}
+              onArchive={onArchiveProject ? () => onArchiveProject(p.config.slug) : undefined}
               itemProps={getItemProps?.(historyProjectItemId(p.config.slug))}
             />
           ))}
@@ -298,6 +311,7 @@ export function SidebarHistory({
           key={group.id}
           id={group.id}
           title={group.title}
+          icon={group.projectIcon ? <ProjectIcon icon={group.projectIcon.icon} color={group.projectIcon.color} fallbackColor={null} className="size-3.5" /> : undefined}
           isExpanded={isExpanded}
           toggleExpanded={toggleExpanded}
           groupActions={groupActions}
@@ -339,6 +353,7 @@ interface GroupActions {
 function HistorySection({
   id,
   title,
+  icon,
   isExpanded,
   toggleExpanded,
   groupActions,
@@ -347,6 +362,8 @@ function HistorySection({
 }: {
   id: string
   title: string
+  /** Shown before the title (a project's icon, PRJ-11) */
+  icon?: React.ReactNode
   isExpanded: (id: string) => boolean
   toggleExpanded: (id: string) => void
   /** Group-and-sort menu + "+" on the heading (history groups; not Pinned) */
@@ -366,6 +383,7 @@ function HistorySection({
           aria-expanded={expanded}
           className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-label font-medium text-tertiary select-none hover:text-secondary"
         >
+          {icon}
           <span className="truncate">{title}</span>
           <ChevronDown
             aria-hidden="true"
@@ -532,6 +550,8 @@ function HistorySessionRow({
     />
   )
 
+  const sessionModeSlug = normalizeSessionModeSlug(item.modeSlug)
+
   const handleClick = (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey) {
       // Cmd/Ctrl-click: open beside the current panel
@@ -567,6 +587,16 @@ function HistorySessionRow({
             >
               {title}
             </span>
+            {/* Mode (MSH-01): named when it is not the default, Code */}
+            {sessionModeSlug !== DEFAULT_MODE_SLUG && (
+              <span
+                className="shrink-0 rounded-sm bg-fill-hover px-1 text-label-sm text-tertiary whitespace-nowrap"
+                data-history-mode={sessionModeSlug}
+                title={t("modes.picker.label")}
+              >
+                {modeNameForSlug(sessionModeSlug)}
+              </span>
+            )}
             {subSessionCount > 0 && (
               <span
                 role="button"
@@ -635,12 +665,14 @@ function PinnedProjectRow({
   isSelected,
   onSelect,
   onUnpin,
+  onArchive,
   itemProps,
 }: {
   project: LoadedProject
   isSelected: boolean
   onSelect: () => void
   onUnpin: () => void
+  onArchive?: () => void
   itemProps?: Record<string, unknown>
 }) {
   const { t } = useTranslation()
@@ -652,13 +684,10 @@ function PinnedProjectRow({
           {...itemProps}
           onClick={onSelect}
           data-selected={isSelected}
+          data-testid="pinned-project-row"
           className={ROW_CLASS}
         >
-          <FolderKanban
-            className="size-4 shrink-0"
-            style={{ color: project.config.color ?? "var(--text-secondary)" }}
-            aria-hidden="true"
-          />
+          <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
           <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
             {project.config.name}
           </span>
@@ -667,6 +696,7 @@ function PinnedProjectRow({
       <StyledContextMenuContent>
         <ContextMenuProvider>
           <UnpinMenuItem onUnpin={onUnpin} label={t("historyMenu.unpin")} />
+          {onArchive && <UnpinMenuItem onUnpin={onArchive} label={t("projectArchive.archive")} />}
         </ContextMenuProvider>
       </StyledContextMenuContent>
     </ContextMenu>

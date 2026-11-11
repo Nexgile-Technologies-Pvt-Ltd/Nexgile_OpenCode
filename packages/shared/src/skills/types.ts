@@ -15,6 +15,11 @@ export interface SkillMetadata {
   description: string;
   /** Optional file patterns that trigger this skill */
   globs?: string[];
+  /**
+   * `paths` (SKL-06): globs of the files the skill applies to, relative to the folder. Such a
+   * skill is left out of the agent's skill list until it works on a matching file.
+   */
+  paths?: string[];
   /** Optional tools to always allow when skill is active */
   alwaysAllow?: string[];
   /**
@@ -26,10 +31,54 @@ export interface SkillMetadata {
   icon?: string;
   /** Optional source slugs to auto-enable when this skill is invoked */
   requiredSources?: string[];
+  /**
+   * Hooks in Claude Code's shape (an object keyed by event), registered for
+   * the session once the skill is used (MSH-16, hooks/skill-hooks.ts).
+   */
+  hooks?: Record<string, unknown>;
+  /**
+   * `disable-model-invocation: true` (Claude Code's key, also written by `/migrate-to-skills`):
+   * the skill is kept out of the agent's skill list, as Slash only; `/name` still runs it.
+   */
+  disableModelInvocation?: boolean;
+  /**
+   * The modes the skill is offered in (SKL-09: front matter `modeSlugs`, `modes` or `mode`).
+   * Missing means Any mode. See mode-availability.ts.
+   */
+  modeSlugs?: string[];
+  /**
+   * Configured MCP servers (sources, by slug) the skill claims, from front matter `mcp-servers`
+   * (MCP-11): their tools are offered only to a session that loaded the skill.
+   */
+  mcpServers?: string[];
 }
 
-/** Source of a loaded skill */
-export type SkillSource = 'global' | 'workspace' | 'project';
+/**
+ * Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts;
+ * 'builtin': shipped with Nexgile, below every other; 'org': an organisation skills repository,
+ * above every other, SKL-06)
+ */
+export type SkillSource = 'global' | 'workspace' | 'project' | 'plugin' | 'builtin' | 'org';
+
+/** Where an organisation skill comes from (SKL-06): its repository and the commit in use. */
+export interface SkillOrgOrigin {
+  /** The entry's id (a hash of URL, ref and folder). */
+  id: string;
+  /** The repository URL, without credentials. */
+  repository: string;
+  ref: string;
+  sha: string;
+  /** When the commit was last synced (ms since the epoch). */
+  syncedAt: number;
+}
+
+/** A subfolder's skill (SKL-06): `apps/web/.nexgile/skills/<name>`, called `<scope>:<name>`. */
+export interface SkillNestedOrigin {
+  /** The subfolder, relative to the folder, `/`-separated (`apps/web`). */
+  folder: string;
+  /** Its skills' scope (`apps-web`). */
+  scope: string;
+}
 
 /**
  * Plugin name for project-level and global skills.
@@ -56,4 +105,15 @@ export interface LoadedSkill {
   path: string;
   /** Where this skill was loaded from */
   source: SkillSource;
+  /** Plugin that provides this skill (source 'plugin' only) */
+  pluginName?: string;
+  /** The organisation repository it comes from (source 'org' only) */
+  org?: SkillOrgOrigin;
+  /** A subfolder's skill: offered only for files under its folder */
+  nested?: SkillNestedOrigin;
+  /**
+   * Settings → Skills' choice for it (SKL-05), set by the server on the skills it sends the app
+   * (`annotateSkillOverrides`). Missing means On. Off skills are not offered in the composer.
+   */
+  overrideState?: import('./overrides.ts').SkillOverrideState;
 }

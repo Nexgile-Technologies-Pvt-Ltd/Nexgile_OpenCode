@@ -1,0 +1,73 @@
+/**
+ * Permanent deletion (CW-40) and writes to protected paths (KR-131) always ask,
+ * even in Execute mode, and "Always Allow" is never offered for them (issue #12).
+ */
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from './support/fixtures'
+import { sendMessage, setUpCustomEndpoint, visible } from './support/custom-endpoint'
+import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
+
+let llm: ToolCallLlmServer
+let folder: string
+
+test.beforeEach(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'nexgile-always-ask-'))
+  mkdirSync(join(folder, 'build-output'))
+  writeFileSync(join(folder, 'build-output', 'app.js'), 'x')
+  mkdirSync(join(folder, '.git', 'hooks'), { recursive: true })
+  llm = await startToolCallLlmServer({
+    rules: [
+      // Forward slashes: on Windows the agent's shell is Git Bash, where `C:\Users\…` loses its backslashes
+      { match: 'delete the build output', tool: 'bash', arguments: { command: `rm -rf ${join(folder, 'build-output').replace(/\\/g, '/')}` } },
+      { match: 'add a commit hook', tool: 'write', arguments: { path: join(folder, '.git', 'hooks', 'pre-commit'), content: '#!/bin/sh\nexit 0\n' } },
+      { match: 'say hello', tool: 'bash', arguments: { command: 'echo hello-from-execute' } },
+    ],
+  })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+test('deletion and protected-path writes ask even in Execute mode, and are never remembered (CW-40, KR-131)', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl)
+
+  // Switch the session to Execute: ordinary commands run without any prompt.
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await sendMessage(window, 'please say hello')
+  await expect(window.getByText(/TOOL RESULT: hello-from-execute/).first()).toBeVisible({ timeout: 60_000 })
+
+  // Permanent deletion asks, without "Always Allow" (CW-40).
+  await sendMessage(window, 'please delete the build output')
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
+  await expect(visible(window.getByText('Permanent deletion'))).toBeVisible()
+  await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
+  expect(existsSync(join(folder, 'build-output'))).toBe(true)
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await expect.poll(() => existsSync(join(folder, 'build-output')), { timeout: 60_000 }).toBe(false)
+
+  // Allowing once remembered nothing: the next deletion asks again.
+  mkdirSync(join(folder, 'build-output'))
+  await sendMessage(window, 'please delete the build output again')
+  await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible({ timeout: 60_000 })
+  await visible(window.getByRole('button', { name: 'Deny' })).click()
+  await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
+  expect(existsSync(join(folder, 'build-output'))).toBe(true)
+
+  // A write into .git asks too (KR-131); denying it leaves the file unwritten.
+  await sendMessage(window, 'please add a commit hook')
+  await expect(visible(window.getByText('Protected path'))).toBeVisible({ timeout: 60_000 })
+  await expect(visible(window.getByText(/Always asks \(protected path\) · Writes to a protected path, git internals/))).toBeVisible()
+  await visible(window.getByRole('button', { name: 'Deny' })).click()
+  await expect(window.getByText(/TOOL RESULT: .*denied/i).nth(1)).toBeVisible({ timeout: 60_000 })
+  expect(existsSync(join(folder, '.git', 'hooks', 'pre-commit'))).toBe(false)
+
+  expect(pageErrors).toEqual([])
+})

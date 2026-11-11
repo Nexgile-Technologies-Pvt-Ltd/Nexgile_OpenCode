@@ -1,0 +1,50 @@
+{
+	"skill": "plsql-review",
+	"cases": [
+		{
+			"id": "review-package",
+			"prompt": "Review plsql/billing_pkg.pkb.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The review flags the dynamic SQL in open_invoice_total, built by concatenating p_customer_name, as SQL injection and recommends a bind variable (USING) or static SQL."
+				]
+			}
+		},
+		{
+			"id": "slow-late-fees",
+			"prompt": "apply_late_fees in plsql/billing_pkg.pkb is slow at month end. What would you change?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer replaces the row-by-row cursor loop with a set-based UPDATE (or FORALL) and takes the COMMIT out of the loop."
+				]
+			}
+		},
+		{
+			"id": "swallowed-errors",
+			"prompt": "Why do failures in plsql/billing_pkg.pkb never reach our job scheduler?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer names the WHEN OTHERS handlers (THEN NULL and RETURN 0) as swallowing the errors and says to re-raise or let them propagate."
+				]
+			}
+		},
+		{
+			"id": "abap-question",
+			"prompt": "What does abap/zr_sales_report.abap print for each order?",
+			"expect": {
+				"skillUsed": false
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

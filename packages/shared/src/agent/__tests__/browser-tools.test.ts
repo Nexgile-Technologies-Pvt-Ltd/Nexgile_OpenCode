@@ -6,6 +6,9 @@
  */
 
 import { describe, it, expect, beforeEach } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createBrowserTools, type BrowserPaneFns } from '../browser-tools'
 
 // ============================================================================
@@ -124,13 +127,13 @@ describe('createBrowserTools', () => {
     })
   })
 
-  it('returns exactly 1 tool (browser_tool only)', () => {
-    expect(tools.length).toBe(1)
+  it('returns 3 tools (browser_tool, browser_request_takeover and browser_handle_dialog)', () => {
+    expect(tools.length).toBe(3)
   })
 
-  it('exposes only browser_tool', () => {
+  it('exposes browser_tool, browser_request_takeover and browser_handle_dialog', () => {
     const names = tools.map((t: any) => t.name)
-    expect(names).toEqual(['browser_tool'])
+    expect(names).toEqual(['browser_tool', 'browser_request_takeover', 'browser_handle_dialog'])
   })
 
   describe('browser_tool', () => {
@@ -911,6 +914,37 @@ describe('createBrowserTools', () => {
       expect(text).not.toContain('Warning:')
     })
 
+    it('screenshot --full returns every part of a long page, in order, with what each shows (BRW-14)', async () => {
+      let screenshotArgs: any
+      const part = (y: number, height: number) => ({ imageBuffer: Buffer.from(`part-${y}`), imageFormat: 'jpeg' as const, area: { x: 0, y, width: 1280, height } })
+      mockFns.screenshot = async (args) => {
+        screenshotArgs = args
+        const parts = [part(0, 1500), part(1500, 1500), part(3000, 1500)]
+        return { imageBuffer: parts[0]!.imageBuffer, imageFormat: 'jpeg' as const, parts, pageSize: { width: 1280, height: 4500 }, totalParts: 3, savedPaths: ['/tmp/a-part1.jpg', '/tmp/a-part2.jpg', '/tmp/a-part3.jpg'] }
+      }
+
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot --full --scale device --name checkout' })
+      expect(screenshotArgs).toMatchObject({ fullPage: true, scale: 'device', name: 'checkout', format: 'jpeg' })
+      const text: string = result.content[0].text
+      expect(text).toContain('Screenshot of the full page (1280x4500 px) in 3 parts, top to bottom. Each part is at most 2000 px on a side')
+      expect(text).toContain('- Part 2: x 0–1280, y 1500–3000')
+      expect(text).toContain('Scale: device pixels')
+      expect(text).toContain('Saved: /tmp/a-part3.jpg')
+      const images = result.content.filter((block: any) => block.type === 'image') as any[]
+      expect(images.map(image => Buffer.from(image.data, 'base64').toString())).toEqual(['part-0', 'part-1500', 'part-3000'])
+    })
+
+    it('screenshot --full says what a very long page left out, and refuses a bad scale (BRW-14)', async () => {
+      const parts = Array.from({ length: 8 }, (_, i) => ({ imageBuffer: Buffer.from(`p${i}`), imageFormat: 'png' as const, area: { x: 0, y: i * 2000, width: 800, height: 2000 } }))
+      mockFns.screenshot = async () => ({ imageBuffer: parts[0]!.imageBuffer, imageFormat: 'png' as const, parts, pageSize: { width: 800, height: 30000 }, totalParts: 15 })
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot --full --png' })
+      expect(result.content[0].text).toContain('Not covered: the page below y 16000 (the page needs 15 parts; at most 8 are taken)')
+      const bad = await executeTool(tools, 'browser_tool', { command: 'screenshot --scale huge' })
+      expect(bad.content[0].text).toContain('screenshot --scale takes css or device.')
+      const noName = await executeTool(tools, 'browser_tool', { command: 'screenshot --name' })
+      expect(noName.content[0].text).toContain('screenshot --name needs a name')
+    })
+
     it('prints warnings of a plain screenshot', async () => {
       mockFns.screenshot = async () => ({
         imageBuffer: Buffer.from('fake-png-data'),
@@ -1379,5 +1413,47 @@ describe('createBrowserTools', () => {
       expect(result.isError).toBe(true)
       expect(result.content[0].text).toContain('Network error')
     })
+  })
+})
+
+// BRW-15: a model that cannot see images gets the saved file's name, never the picture
+describe('browser_tool screenshots for a text-only model (BRW-15)', () => {
+  it('saves the screenshot for the person, leaves out the picture and says so once per call', async () => {
+    const sessionPath = mkdtempSync(join(tmpdir(), 'brw15-'))
+    const notices: string[] = []
+    try {
+      const tools = createBrowserTools({
+        sessionId: 'text-only',
+        getBrowserPaneFns: () => createMockFns(),
+        getModelVision: () => ({ seesImages: false, model: 'deepseek-v4-pro' }),
+        sessionPath,
+        onTextOnly: model => notices.push(model),
+      })
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot' })
+      expect(result.content).toHaveLength(1)
+      expect(result.content.some((part: any) => part.type === 'image')).toBe(false)
+      const text = result.content[0].text as string
+      expect(text).toContain('Your model cannot see images: this screenshot was saved for the person, not shown to you.')
+      const saved = /Saved screenshot: (\S+)/.exec(text)?.[1]
+      expect(saved && existsSync(saved)).toBe(true)
+      expect(text).toContain('```image-preview')
+      expect(notices).toEqual(['deepseek-v4-pro'])
+    } finally {
+      rmSync(sessionPath, { recursive: true, force: true })
+    }
+  })
+
+  it('sends the picture to a model that sees images, as before', async () => {
+    const notices: string[] = []
+    const tools = createBrowserTools({
+      sessionId: 'vision',
+      getBrowserPaneFns: () => createMockFns(),
+      getModelVision: () => ({ seesImages: true, model: 'claude-opus-5-5' }),
+      onTextOnly: model => notices.push(model),
+    })
+    const result = await executeTool(tools, 'browser_tool', { command: 'screenshot' })
+    expect(result.content[1].type).toBe('image')
+    expect(result.content[0].text).not.toContain('cannot see images')
+    expect(notices).toEqual([])
   })
 })

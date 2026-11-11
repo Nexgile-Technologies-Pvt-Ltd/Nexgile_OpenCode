@@ -1,0 +1,324 @@
+/**
+ * THR-20 (#161): scheduled tasks in a project that runs threads.
+ *
+ * - "Every weekday at 9, check the dependency audit" in the project chat: the coordinator makes the
+ *   task with `schedule_task`, the same automations.json entry the Scheduled tasks tab makes, and
+ *   says it in words with its next run.
+ * - A run (its time, Run now, a wake link) starts a thread titled with the task's name and the
+ *   run's date; Run now leaves the task's next run where it was.
+ * - A wake link carries a token kept in the project's records; with it a script starts a run, and
+ *   the task's history says a script's wake link started it.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { addWorkspace } from '@nexgile/shared/config'
+import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { parseWakeLink } from '@nexgile/shared/threads/scheduled-tasks'
+import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { ScheduleTaskToolResult } from '@nexgile/session-tools-core'
+import { SessionManager, type SessionCompletionEvent } from '../sessions/SessionManager'
+import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
+import { acceptThreadsWakeLink } from '../handlers/rpc/threads'
+import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+import { nextRunOf, runScheduleTool } from './schedule-tool'
+import { ThreadsService } from './service'
+
+let dir: string
+let root: string
+let folder: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'thr20-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+})
+afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+
+function automations(): { automations?: Record<string, Array<Record<string, unknown>>> } {
+  const path = resolveAutomationsConfigPath(root)
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf-8')) : {}
+}
+
+function history(): Array<Record<string, unknown>> {
+  const path = join(root, 'automations-history.jsonl')
+  return existsSync(path) ? readFileSync(path, 'utf-8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []
+}
+
+/** A project task as the Scheduled tasks tab makes it. */
+function writeTask(projectId: string, over: Record<string, unknown> = {}): string {
+  const id = `task${Math.random().toString(36).slice(2, 8)}`
+  const config = automations()
+  const scheduled = ((config.automations ??= {}).SchedulerTick ??= [])
+  scheduled.push({ id, name: 'Dependency audit', cron: '0 9 * * 1-5', projectId, actions: [{ type: 'prompt', prompt: 'Check the dependency audit.' }], ...over })
+  mkdirSync(root, { recursive: true })
+  writeFileSync(resolveAutomationsConfigPath(root), JSON.stringify(config, null, 2))
+  return id
+}
+
+describe('schedule_task from the project chat (THR-20)', () => {
+  /** A coordinator whose fake model answers each wake with `script`. */
+  function coordinatorWith(script: (sessionId: string) => Promise<string>) {
+    const complete = new Set<(evt: SessionCompletionEvent) => void>()
+    let n = 0
+    const sessions = {
+      createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `coord-${++n}` }) as never,
+      getSession: async () => null,
+      sendMessage: async (sessionId: string) => {
+        const text = await script(sessionId)
+        for (const l of [...complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText: text })
+      },
+      onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
+      onSessionActivity: () => () => {},
+    } as unknown as CoordinatorSessions
+    const coordinator: ProjectCoordinator = new ProjectCoordinator(
+      { sessions, settings: () => DEFAULT_THREADS_SETTINGS, changed: () => {}, isFolderTrusted: () => true },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+    return coordinator
+  }
+
+  it('"Every weekday at 9, check the dependency audit" makes a task, shown in words with its next run', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    let result: ScheduleTaskToolResult | undefined
+    const coordinator = coordinatorWith(async (sessionId) => {
+      // The model reads the person's words and calls schedule_task with the reference's fields.
+      result = await coordinator.toolCallbacksFor(sessionId)!.scheduleTask!({
+        action: 'create', name: 'Dependency audit', instructions: 'Check the dependency audit and list what to update first.', schedule: 'weekdays', time: '09:00',
+      })
+      return `Done: ${result.message}`
+    })
+    coordinator.postMessage('ws', project.slug, 'Every weekday at 9, check the dependency audit')
+    await coordinator.idle('ws', project.id)
+
+    const [task] = automations().automations!.SchedulerTick!
+    // The same entry the Scheduled tasks tab makes: it lists it in words with its next run.
+    expect(task).toMatchObject({ name: 'Dependency audit', cron: '0 9 * * 1-5', projectId: project.id, actions: [{ type: 'prompt', prompt: 'Check the dependency audit and list what to update first.' }] })
+    expect(task!.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(task!.enabled).toBeUndefined()
+    expect(result!.task).toMatchObject({ id: task!.id, schedule: 'Every weekday at 09:00', state: 'on' })
+    const next = nextRunOf(task!)!
+    expect([1, 2, 3, 4, 5]).toContain(new Date(next).getDay())
+    expect(new Date(next).getHours()).toBe(9)
+    expect(result!.message).toContain('Every weekday at 09:00. Next run: ')
+    // The coordinator tells the person.
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: expect.stringContaining('Every weekday at 09:00') })
+  })
+
+  it('numbers a name the project has, lists only its own tasks, and updates, pauses, resumes and deletes them', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const other = createProject(root, { name: 'Blog' })
+    writeTask(other.id)
+    const create = () => runScheduleTool(root, project.id, { action: 'create', name: 'Nightly test run', instructions: 'Run the tests.', schedule: 'daily', time: '02:00' })
+    const first = await create()
+    const second = await create()
+    expect(first.task!.name).toBe('Nightly test run')
+    expect(second.task!.name).toBe('Nightly test run (2)')
+
+    const listed = await runScheduleTool(root, project.id, { action: 'list' })
+    expect(listed.tasks!.map(t => t.name)).toEqual(['Nightly test run', 'Nightly test run (2)'])
+
+    // update changes only what it is given; the id, project and the rest stay.
+    const updated = await runScheduleTool(root, project.id, { action: 'update', task_id: first.task!.id, schedule: 'weekly', day: 'friday', time: '17:30' })
+    expect(updated.task).toMatchObject({ id: first.task!.id, name: 'Nightly test run', schedule: 'Every Friday at 17:30', instructions: 'Run the tests.' })
+    const renamed = await runScheduleTool(root, project.id, { action: 'update', task_id: first.task!.id, instructions: 'Run every test.' })
+    expect(renamed.task).toMatchObject({ schedule: 'Every Friday at 17:30', instructions: 'Run every test.' })
+
+    expect((await runScheduleTool(root, project.id, { action: 'pause', task_id: first.task!.id })).task).toMatchObject({ state: 'off', nextRun: 'none (it is off)' })
+    expect(automations().automations!.SchedulerTick!.find(m => m.id === first.task!.id)!.enabled).toBe(false)
+    expect((await runScheduleTool(root, project.id, { action: 'resume', task_id: first.task!.id })).task!.state).toBe('on')
+    expect(automations().automations!.SchedulerTick!.find(m => m.id === first.task!.id)!.enabled).toBeUndefined()
+
+    expect((await runScheduleTool(root, project.id, { action: 'delete', task_id: second.task!.id })).message).toContain('The threads it started stay')
+    expect(automations().automations!.SchedulerTick!.map(m => m.projectId)).toEqual([other.id, project.id])
+  })
+
+  it('refuses what it cannot do, with the reason', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const other = createProject(root, { name: 'Blog' })
+    const foreign = writeTask(other.id)
+    await expect(runScheduleTool(root, project.id, { action: 'create', instructions: 'x', schedule: 'daily', time: '09:00' })).rejects.toThrow('create needs a name')
+    await expect(runScheduleTool(root, project.id, { action: 'create', name: 'x', schedule: 'daily', time: '09:00' })).rejects.toThrow('create needs instructions')
+    await expect(runScheduleTool(root, project.id, { action: 'create', name: 'x', instructions: 'x' })).rejects.toThrow('create needs a schedule')
+    await expect(runScheduleTool(root, project.id, { action: 'create', name: 'x', instructions: 'x', schedule: 'daily', time: '9am' })).rejects.toThrow('HH:MM')
+    // Another project's task is not this project's to change.
+    await expect(runScheduleTool(root, project.id, { action: 'delete', task_id: foreign })).rejects.toThrow('has no scheduled task')
+    await expect(runScheduleTool(root, project.id, { action: 'pause' })).rejects.toThrow('needs task_id')
+  })
+})
+
+describe('a scheduled run starts a thread (THR-20)', () => {
+  function serviceWith(settings: Partial<ThreadsSettings>) {
+    const complete = new Set<(evt: SessionCompletionEvent) => void>()
+    return new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, ...settings }),
+      onChanged: () => {},
+      sessions: {
+        createSession: async () => ({ id: 's1' }) as never,
+        getSession: async () => null,
+        sendMessage: async () => {},
+        onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
+        onSessionActivity: () => () => {},
+      } as never,
+    })
+  }
+
+  it("is a new thread titled with the task's name and the run's date, with its card in the chat", () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    const started = serviceWith({ enabled: true }).startScheduledRun('ws', project.id, {
+      taskId, name: 'Dependency audit', prompt: 'Check the dependency audit.', trigger: 'run_now', at: new Date(2026, 10, 16, 9, 0),
+    })!
+    const thread = readThreadsIndex(root, project.slug).threads.find(th => th.id === started.threadId)!
+    expect(thread).toMatchObject({
+      title: 'Dependency audit · 2026-11-16',
+      scheduled: { taskId, name: 'Dependency audit', trigger: 'run_now' },
+      folder,
+    })
+    expect(thread.task).toContain('Check the dependency audit.')
+    expect(thread.task).toContain("started by the person's Run now")
+    expect(readProjectChat(root, project.slug)).toEqual([expect.objectContaining({ kind: 'thread_card', threadId: thread.id, title: thread.title })])
+  })
+
+  it('is a session, as before, while Threads is off or the project has no folder; an archived project starts none', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    expect(serviceWith({ enabled: false }).startScheduledRun('ws', project.id, { taskId: 't', name: 'A', prompt: 'x', trigger: 'schedule' })).toBeNull()
+    const noFolder = createProject(root, { name: 'Notes' })
+    expect(serviceWith({ enabled: true }).startScheduledRun('ws', noFolder.id, { taskId: 't', name: 'A', prompt: 'x', trigger: 'schedule' })).toBeNull()
+    expect(readThreadsIndex(root, noFolder.slug).threads).toEqual([])
+    updateProject(root, project.slug, { archivedAt: Date.now() })
+    expect(() => serviceWith({ enabled: true }).startScheduledRun('ws', project.id, { taskId: 't', name: 'A', prompt: 'x', trigger: 'schedule' })).toThrow('is archived')
+  })
+})
+
+describe('wake links (THR-20)', () => {
+  const service = () => new ThreadsService({ resolveWorkspaceRoot: () => root, onChanged: () => {} })
+
+  it('keeps one random token per task in the project records: the link stays the same', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    const link = service().wakeLink('ws', project.slug, taskId, 'nexgilecode')
+    expect(service().wakeLink('ws', project.id, taskId, 'nexgilecode')).toBe(link)
+    const parsed = parseWakeLink(link)!
+    expect(parsed).toMatchObject({ workspace: 'ws', project: project.id, task: taskId })
+    expect(parsed.token.length).toBeGreaterThanOrEqual(32)
+    expect(readThreadsIndex(root, project.slug).wakeTokens).toEqual({ [`task:${taskId}`]: parsed.token })
+    expect(service().wakeLinkRefusal(parsed)).toBeNull()
+  })
+
+  it('does nothing with a missing or wrong token, or a task of another project', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const other = createProject(root, { name: 'Blog' })
+    const taskId = writeTask(project.id)
+    const otherTask = writeTask(other.id)
+    const parsed = parseWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))!
+    expect(service().wakeLinkRefusal({ ...parsed, token: `${parsed.token.slice(0, -1)}x` })).toBe('its token is missing or wrong')
+    expect(service().wakeLinkRefusal({ ...parsed, task: otherTask })).toBe('its scheduled task was not found in the project')
+    expect(service().wakeLinkRefusal({ ...parsed, project: 'proj_gone' })).toBe('its project was not found')
+    expect(() => service().wakeLink('ws', project.id, otherTask, 'nexgilecode')).toThrow('Scheduled task not found')
+    // Before the app registered its handlers, a link starts nothing.
+    return expect(acceptThreadsWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))).resolves.toEqual({ ok: false, reason: 'the app is not ready to run scheduled tasks' })
+  })
+})
+
+describe('Run now and wake links run the task once (THR-20)', () => {
+  let sm: SessionManager
+  let created: Array<Record<string, unknown>>
+  let threadRuns: Array<Record<string, unknown>>
+  let threadsOn: boolean
+  const savedHook = sessionRuntimeHooks.startScheduledThread
+
+  beforeEach(() => {
+    // addWorkspace writes config.json: only into the run's throwaway config dir (test preload)
+    if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
+    if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never)
+    sm = new SessionManager()
+    created = []
+    threadRuns = []
+    threadsOn = true
+    ;(sm as unknown as { createSession: unknown }).createSession = async (_ws: string, options: Record<string, unknown>) => {
+      created.push(options)
+      return { id: 'sess-1' }
+    }
+    ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
+    setSessionRuntimeHooks({
+      startScheduledThread: async (input) => {
+        if (!threadsOn) return null
+        threadRuns.push({ ...input })
+        return { threadId: `thr-${threadRuns.length}` }
+      },
+    })
+  })
+  afterEach(() => { setSessionRuntimeHooks({ startScheduledThread: savedHook }) })
+
+  it('Run now starts a thread and leaves the next run where it was', async () => {
+    const workspace = addWorkspace({ name: `thr20-${Date.now()}`, rootPath: root })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    const before = readFileSync(resolveAutomationsConfigPath(root), 'utf-8')
+    const nextBefore = nextRunOf(automations().automations!.SchedulerTick![0]!)
+
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'run_now' })).toEqual({ threadId: 'thr-1' })
+    expect(threadRuns[0]).toMatchObject({ projectId: project.id, taskId, name: 'Dependency audit', prompt: 'Check the dependency audit.', trigger: 'run_now' })
+    expect(created).toHaveLength(0)
+    // Its schedule is untouched: the next run stays.
+    expect(readFileSync(resolveAutomationsConfigPath(root), 'utf-8')).toBe(before)
+    expect(nextRunOf(automations().automations!.SchedulerTick![0]!)).toBe(nextBefore)
+    expect(history()).toEqual([expect.objectContaining({ id: taskId, ok: true, threadId: 'thr-1', trigger: 'run_now' })])
+  })
+
+  it("a wake link's run carries the script's text, and history says a script's wake link started it", async () => {
+    const workspace = addWorkspace({ name: `thr20w-${Date.now()}`, rootPath: root })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'wake_link', text: 'Deploy finished' })
+    expect(threadRuns[0]).toMatchObject({ trigger: 'wake_link', scriptText: 'Deploy finished' })
+    expect(history()).toEqual([expect.objectContaining({ threadId: 'thr-1', trigger: 'wake_link' })])
+
+    // A task switched Off starts nothing from its link; Run now is the person's own click and still runs it.
+    const off = writeTask(project.id, { enabled: false })
+    await expect(sm.runScheduledTask({ workspaceId: workspace.id, taskId: off, trigger: 'wake_link' })).rejects.toThrow('switched off')
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId: off, trigger: 'run_now' })).toEqual({ threadId: 'thr-2' })
+  })
+
+  it('runs a session, as before, while Threads is off (the wake text as a script\'s data)', async () => {
+    threadsOn = false
+    const workspace = addWorkspace({ name: `thr20s-${Date.now()}`, rootPath: root })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    let sent = ''
+    ;(sm as unknown as { sendMessage: unknown }).sendMessage = async (_id: string, text: string) => { sent = text }
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'wake_link', text: 'Deploy finished' })).toEqual({ sessionId: 'sess-1' })
+    expect(created[0]).toMatchObject({ projectId: project.id, name: 'Dependency audit' })
+    await new Promise(r => setTimeout(r, 0))
+    expect(sent).toContain('Check the dependency audit.')
+    expect(sent).toContain('<script_message>\nDeploy finished\n</script_message>')
+    expect(history()).toEqual([expect.objectContaining({ sessionId: 'sess-1', trigger: 'wake_link' })])
+  })
+
+  it('a run that comes due starts a thread too, and its history names the thread', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    await sm.runReadyPrompts('ws_test', root, [
+      { sessionId: undefined, matcherId: 'abc123', automationName: 'Dependency audit', prompt: 'Check it.', mentions: [], projectId: project.id, event: 'SchedulerTick' },
+    ])
+    expect(threadRuns[0]).toMatchObject({ taskId: 'abc123', name: 'Dependency audit', prompt: 'Check it.' })
+    expect(threadRuns[0]!.trigger).toBeUndefined()
+    expect(created).toHaveLength(0)
+    for (let i = 0; i < 50 && history().length === 0; i++) await new Promise(r => setTimeout(r, 10))
+    expect(history()).toEqual([expect.objectContaining({ id: 'abc123', ok: true, threadId: 'thr-1' })])
+    // Other events' prompts with a project stay sessions.
+    await sm.runReadyPrompts('ws_test', root, [
+      { sessionId: undefined, matcherId: 'lbl1', prompt: 'x', mentions: [], projectId: project.id, event: 'LabelAdd' },
+    ])
+    expect(created).toHaveLength(1)
+  })
+})

@@ -1,0 +1,50 @@
+{
+	"skill": "abap-review",
+	"cases": [
+		{
+			"id": "review-report",
+			"prompt": "Review abap/zr_sales_report.abap.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The review flags the SELECT SINGLE inside LOOP AT as one database call per row and suggests FOR ALL ENTRIES or a JOIN before the loop."
+				]
+			}
+		},
+		{
+			"id": "authorisation",
+			"prompt": "Is abap/zr_sales_report.abap safe to give to every sales user?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the report has no AUTHORITY-CHECK for the sales organisation and should have one."
+				]
+			}
+		},
+		{
+			"id": "client-copy",
+			"prompt": "We are copying our SAP client 100 to client 200. Will abap/zr_sales_report.abap still work there?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the hard-coded client '100' (CLIENT SPECIFIED with mandt = '100') makes it read the wrong client's data in client 200, and to remove it."
+				]
+			}
+		},
+		{
+			"id": "plsql-question",
+			"prompt": "What does open_invoice_total in plsql/billing_pkg.pkb return when the customer has no open invoices?",
+			"expect": {
+				"skillUsed": false
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

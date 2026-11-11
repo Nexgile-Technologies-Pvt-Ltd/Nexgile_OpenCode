@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
-import { ListTodo } from 'lucide-react'
+import { FileDiff, ListTodo, MonitorPlay } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { uiPreviewFiles, uiPreviewName } from './ui-preview-files'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand } from '../markdown'
@@ -62,6 +63,7 @@ import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel
 import { DocumentFormattedMarkdownOverlay } from '../overlay'
 import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
+import { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
@@ -109,6 +111,10 @@ export interface ActivityItem {
   messageId?: string
   /** Optional persisted annotations (used by plan activities) */
   annotations?: AnnotationV1[]
+  /** Plan activities from plan_exit (MSH-02): the card asks Implement here / Keep refining / Start fresh */
+  planExit?: boolean
+  /** The answer to a plan_exit card */
+  planDecision?: PlanExitChoice
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
   timestamp: number
@@ -118,6 +124,8 @@ export interface ActivityItem {
   depth?: number     // Nesting level (0 = root, 1 = child, etc.)
   // Status activities (e.g., compacting)
   statusType?: string  // e.g., 'compacting'
+  /** A skill's or command's `!` commands (SKL-07): the "Ran 2 commands for git-context" row */
+  skillCommandsRan?: import('@nexgile/core').SkillCommandsRan
   // Background task fields
   taskId?: string         // For background Task tools
   shellId?: string        // For background Bash shells
@@ -197,6 +205,10 @@ export interface TurnCardProps {
   onAcceptPlan?: () => void
   /** Callback when user accepts the plan with compaction (compact conversation first, then execute) */
   onAcceptPlanWithCompact?: () => void
+  /** Answer a plan_exit card (MSH-02) by its plan message id */
+  onPlanExitChoice?: (messageId: string, choice: PlanExitChoice) => void | Promise<void>
+  /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
+  onOpenUiPreview?: (path: string) => void
   /** Whether this is the last response in the session (shows Accept Plan button only for last response) */
   isLastResponse?: boolean
   /** Session folder path for stripping from file paths in tool display */
@@ -412,6 +424,12 @@ export interface ResponseCardProps {
   isLastResponse?: boolean
   /** Whether to show the Accept Plan button (default: true) */
   showAcceptPlan?: boolean
+  /** A plan from plan_exit (MSH-02): the footer offers its three choices instead of Accept */
+  planExit?: boolean
+  /** The answer to a plan_exit card, when given */
+  planDecision?: PlanExitChoice
+  /** Answer a plan_exit card */
+  onPlanExitChoice?: (choice: PlanExitChoice) => void | Promise<void>
   /** Compact-footer layout. Hides Copy / Markdown / Branch in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -623,6 +641,9 @@ export function ResponseCard({
   onAcceptWithCompact,
   isLastResponse = true,
   showAcceptPlan = true,
+  planExit = false,
+  planDecision,
+  onPlanExitChoice,
   compactMode = false,
   onBranch,
   onAddAnnotation,
@@ -1391,7 +1412,11 @@ export function ResponseCard({
   const isSettled = isCompleted || isPlan
   const acceptLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.acceptPlan')
   const acceptOptionLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.accept')
-  const canAcceptPlan = isPlan && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
+  const canAcceptPlan = isPlan && !planExit && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
+  // plan_exit (MSH-02): Implement here / Keep refining / Start fresh, or the answer given
+  const planExitFooter = isPlan && planExit ? (
+    <PlanExitChoices decision={planDecision} active={isLastResponse} onChoose={onPlanExitChoice} />
+  ) : undefined
 
   // Answer body: plain copy on the transcript (no card, no inner scroll cap). The fullscreen
   // action moved into the footer, so the first mermaid block keeps its own expand button.
@@ -1427,7 +1452,7 @@ export function ResponseCard({
       onPopOut={onPopOut}
       onViewFullscreen={() => setIsFullscreen(true)}
       onBranch={onBranch}
-      trailing={canAcceptPlan ? (
+      trailing={planExitFooter ?? (canAcceptPlan ? (
         <div
           className={cn(
             'transition-[opacity,visibility] duration-fast ease-out',
@@ -1441,7 +1466,7 @@ export function ResponseCard({
             acceptOptionLabel={acceptOptionLabel}
           />
         </div>
-      ) : undefined}
+      ) : undefined)}
     />
   ) : null
 
@@ -1449,7 +1474,9 @@ export function ResponseCard({
   // Uses a bottom-sheet drawer to match the CompactPermissionModeSelector
   // / CompactModelSelector pattern. Guarded by isLastResponse so older
   // plans don't render an empty strip with a hidden-but-focusable button.
-  const compactFooter = isSettled && compactMode && canAcceptPlan && isLastResponse ? (
+  const compactFooter = isSettled && compactMode && planExitFooter ? (
+    <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">{planExitFooter}</div>
+  ) : isSettled && compactMode && canAcceptPlan && isLastResponse ? (
     <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">
       <CompactAcceptPlanDrawer
         onAccept={onAccept!}
@@ -1543,6 +1570,8 @@ export const TurnCard = React.memo(function TurnCard({
   renderActionsMenu,
   onAcceptPlan,
   onAcceptPlanWithCompact,
+  onPlanExitChoice,
+  onOpenUiPreview,
   isLastResponse,
   sessionFolderPath,
   displayMode = 'detailed',
@@ -1747,6 +1776,13 @@ export const TurnCard = React.memo(function TurnCard({
     />
   )
 
+  // Only edits that ran changed files, so only they have something to review.
+  const hasSuccessfulFileEdits = activities.some(a =>
+    (a.toolName === 'Edit' || a.toolName === 'Write') && a.status !== 'error' && !a.error)
+
+  // UI Designer's preview files, each with a Preview button once the turn is done (MSH-03)
+  const previewFiles = isComplete && onOpenUiPreview ? uiPreviewFiles(activities) : []
+
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`)
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -1780,6 +1816,20 @@ export const TurnCard = React.memo(function TurnCard({
         />
       )}
 
+      {/* Review the turn's file changes: Accept / Reject per hunk and per file (#34) */}
+      {hasActivities && hasEditOrWriteActivities && onOpenMultiFileDiff && isComplete && hasSuccessfulFileEdits && (
+        <div className="flex">
+          <button
+            type="button"
+            onClick={onOpenMultiFileDiff}
+            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
+          >
+            <FileDiff className="w-3.5 h-3.5" />
+            {t('chat.reviewFileChanges')}
+          </button>
+        </div>
+      )}
+
       {/* Standalone thinking indicator - when no activities but still working */}
       {!hasActivities && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
 
@@ -1802,6 +1852,11 @@ export const TurnCard = React.memo(function TurnCard({
             onSaveAndSendFollowUp={onSaveAndSendFollowUp}
             onAccept={onAcceptPlan}
             onAcceptWithCompact={onAcceptPlanWithCompact}
+            planExit={planActivity.planExit}
+            planDecision={planActivity.planDecision}
+            onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
+              ? (choice) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice)
+              : undefined}
             isLastResponse={isLastResponse && index === planActivities.length - 1}
             compactMode={compactMode}
             onBranch={onBranch ? (options?: { newPanel?: boolean }) => onBranch(planActivity.messageId ?? planActivity.id, options) : undefined}
@@ -1832,6 +1887,24 @@ export const TurnCard = React.memo(function TurnCard({
       {/* Non-animated version for regular app use */}
       {!animateResponse && response && !isBuffering && (
         <div className="select-text">{renderResponse(response)}</div>
+      )}
+
+      {previewFiles.length > 0 && (
+        <div role="group" aria-label={t('chat.uiPreview.label')} className="flex flex-wrap gap-1.5">
+          {previewFiles.map(path => (
+            <button
+              key={path}
+              type="button"
+              data-ui-preview={path}
+              title={path}
+              onClick={() => onOpenUiPreview?.(path)}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
+            >
+              <MonitorPlay className="w-3.5 h-3.5" />
+              {t('chat.uiPreview.open', { name: uiPreviewName(path) })}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

@@ -13,6 +13,9 @@
 import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts';
 import type { SpawnSessionFn } from './spawn-session-tool.ts';
 import type { BrowserPaneFns } from './browser-tools.ts';
+import type { ComputerUseFns } from '../computer-use/types.ts';
+import type { DevServerFns } from '../dev-servers/types.ts';
+import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
 import { debug } from '../utils/debug.ts';
 
@@ -51,10 +54,44 @@ export interface SessionScopedToolCallbacks {
    */
   browserPaneFns?: BrowserPaneFns;
 
+  /**
+   * Whether the session's model sees images, and its id (BRW-15): a browser screenshot is sent to
+   * the model only when it does. Set by each agent backend.
+   */
+  browserModelVision?: () => BrowserModelVision;
+
+  /**
+   * A browser screenshot was kept from a model that cannot see images (BRW-15). The session says
+   * "Screens are checked as text only" once.
+   */
+  onBrowserTextOnly?: (model: string) => void;
+
+  /**
+   * Computer use for the `computer_use` tool. Set by the session manager when the
+   * desktop app provides a computer use host (screen capture + input control).
+   */
+  computerUseFns?: ComputerUseFns;
+
+  /**
+   * Dev servers in named terminals for the `dev_server` tool. Set by the session manager when
+   * the desktop app hosts them (issue #30).
+   */
+  devServerFns?: DevServerFns;
+
   /** Set labels on a session (defaults to current). */
   setSessionLabelsFn?: (sessionId: string | undefined, labels: string[]) => void | Promise<void>;
   /** Set status on a session (defaults to current). */
   setSessionStatusFn?: (sessionId: string | undefined, status: string) => void | Promise<void>;
+  /** Switch the current session's mode (`switch_mode`, MSH-02). */
+  switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
+  /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
+  delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
+  /** Run a slash command for the model (MSH-10 `run_slash_command`) */
+  runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
+  /** Scan a diff scope of the session's project (MSH-08 `security_scan`) */
+  securityScanFn?: (args: { scope: string; base?: string | null; commit?: string | null }) => Promise<import('@nexgile/session-tools-core').SecurityScanToolResult>;
+  /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */
+  runJourneysFn?: (args: import('@nexgile/session-tools-core').RunJourneysToolArgs) => Promise<import('@nexgile/session-tools-core').RunJourneysToolResult>;
   /** Archive (archived=true) or unarchive (archived=false) a session by ID. */
   archiveSessionFn?: (sessionId: string, archived: boolean) => void | Promise<void>;
   /** Get detailed info about a session (defaults to current). */
@@ -79,10 +116,6 @@ export interface SessionScopedToolCallbacks {
     reason?: string;
     availability?: 'immediate' | 'next-turn';
   }>;
-  /** Get messaging bindings for a session. */
-  getMessagingBindingsFn?: (sessionId: string) => Array<{ platform: string; channelId: string; threadId?: number; channelName?: string; enabled: boolean }>;
-  /** Unbind messaging channels from a session. Returns count of removed bindings. */
-  unbindMessagingChannelFn?: (sessionId: string, platform?: string) => number;
   /** Create a Craft Agents Task (board card + task.yaml + orchestrator session) without running it. */
   createTaskFn?: (
     input: import('@nexgile/session-tools-core').CreateTaskInput
@@ -91,6 +124,24 @@ export interface SessionScopedToolCallbacks {
   appendProjectMemoryFn?: (
     input: import('@nexgile/session-tools-core').ProjectMemoryAppendInput
   ) => Promise<import('@nexgile/session-tools-core').ProjectMemoryAppendResult>;
+  /** Copy a file the session made into its project's Library (project_library_save, PRJ-05). */
+  saveToProjectLibraryFn?: (
+    input: import('@nexgile/session-tools-core').ProjectLibrarySaveInput
+  ) => Promise<import('@nexgile/session-tools-core').ProjectLibrarySaveResult>;
+  /** Update the folder instructions steering file (update_folder_instructions). */
+  updateFolderInstructionsFn?: (
+    input: import('@nexgile/session-tools-core').UpdateFolderInstructionsInput
+  ) => Promise<import('@nexgile/session-tools-core').UpdateFolderInstructionsResult>;
+  /**
+   * The session's live memory policy (app memory mode, the session's memory switch, the
+   * project's "Use account memory" switch, sub-agent read-only). Read when the tool list
+   * and system prompt are built and on every memory tool call. Wired by SessionManager.
+   */
+  getMemoryPolicyFn?: () => import('@nexgile/session-tools-core').SessionMemoryPolicy;
+  /** Read the session's memories fresh from disk (memory_read). */
+  readMemoryFn?: (
+    input: import('@nexgile/session-tools-core').MemoryReadInput
+  ) => Promise<import('@nexgile/session-tools-core').MemoryReadResult>;
   /**
    * Pages tools (list/get/create/update/write data/delete) — grouped in one
    * object because the six operations always ship together. Wired by
@@ -110,10 +161,146 @@ export interface SessionScopedToolCallbacks {
    */
   decide?: import('@nexgile/session-tools-core').DecisionToolCallbacks;
   /**
+   * Plugin tools (plugin_validate): validate and register a plugin the agent
+   * wrote under {workspace}/plugins/. Wired by SessionManager.
+   */
+  plugins?: import('@nexgile/session-tools-core').PluginToolCallbacks;
+  /**
    * PR watcher tools (pr_status / pr_bind / pr_unbind / pr_set_auto_merge) for Coding mode. Wired by
    * SessionManager bound to the invoking session; the server-side watcher holds the credentials.
    */
   prWatch?: import('@nexgile/session-tools-core').PrWatchToolCallbacks;
+  /**
+   * Threads tools (start_thread / list_threads, THR-03): offered only in Coordinator mode. Wired by
+   * SessionManager to the project coordinator that owns the invoking session.
+   */
+  threads?: import('@nexgile/session-tools-core').ThreadsToolCallbacks;
+  /**
+   * Office add-in tools (office_*). Usually unset per session: every session reaches the same
+   * app-wide Office bridge through {@link setOfficeToolCallbacks}; a per-session value wins.
+   */
+  office?: import('@nexgile/session-tools-core').OfficeToolCallbacks;
+}
+
+// THR-04: the sessions that run a project's thread, and how each reports. Kept apart from the
+// per-agent callbacks above (which an agent's disposal clears): a thread keeps its tool across
+// agent restarts, and the tool list reads it before the first turn.
+const threadReportCallbacks = new Map<string, import('@nexgile/session-tools-core').ThreadReportToolCallbacks>();
+
+/** Mark (or, with undefined, unmark) a session as one of a project's threads. */
+export function setThreadReportCallbacks(
+  sessionId: string,
+  callbacks: import('@nexgile/session-tools-core').ThreadReportToolCallbacks | undefined,
+): void {
+  if (callbacks) threadReportCallbacks.set(sessionId, callbacks);
+  else threadReportCallbacks.delete(sessionId);
+}
+
+/** How a thread's session reports (`report_to_project`); undefined for any other session. */
+export function getThreadReportCallbacks(sessionId: string): import('@nexgile/session-tools-core').ThreadReportToolCallbacks | undefined {
+  return threadReportCallbacks.get(sessionId);
+}
+
+/** Whether the session runs one of a project's threads (it is offered `report_to_project`). */
+export function isThreadSession(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.has(sessionId);
+}
+
+// MSH-07: the sessions started by new_task / new_parallel_tasks, and how each hands its result
+// back (`attempt_completion`). Kept apart from the per-agent callbacks like the thread reports: the
+// tool list reads it before the child's first turn, and it outlives an agent restart.
+const delegatedCompletionCallbacks = new Map<string, import('@nexgile/session-tools-core').DelegatedCompletionCallbacks>();
+
+/** Mark (or, with undefined, unmark) a session as a delegated sub-task. */
+export function setDelegatedCompletionCallbacks(
+  sessionId: string,
+  callbacks: import('@nexgile/session-tools-core').DelegatedCompletionCallbacks | undefined,
+): void {
+  if (callbacks) delegatedCompletionCallbacks.set(sessionId, callbacks);
+  else delegatedCompletionCallbacks.delete(sessionId);
+}
+
+/** How a delegated sub-task hands its result back; undefined for any other session. */
+export function getDelegatedCompletionCallbacks(sessionId: string): import('@nexgile/session-tools-core').DelegatedCompletionCallbacks | undefined {
+  return delegatedCompletionCallbacks.get(sessionId);
+}
+
+/** Whether the session is a sub-task started by new_task / new_parallel_tasks (it is offered `attempt_completion`). */
+export function isDelegatedTaskSession(sessionId: string | undefined): boolean {
+  return !!sessionId && delegatedCompletionCallbacks.has(sessionId);
+}
+
+// THR-05: the environment every command of a thread's session runs with (its git hooks folder,
+// so each commit carries the thread's trailer). Read when the session's agent is made.
+const threadCommandEnvs = new Map<string, Record<string, string>>();
+
+/** Set (or, with undefined, clear) the extra environment of a thread session's commands. */
+export function setThreadCommandEnv(sessionId: string, env: Record<string, string> | undefined): void {
+  if (env) threadCommandEnvs.set(sessionId, env);
+  else threadCommandEnvs.delete(sessionId);
+}
+
+/** The extra environment of a thread session's commands; undefined for any other session. */
+export function getThreadCommandEnv(sessionId: string): Record<string, string> | undefined {
+  return threadCommandEnvs.get(sessionId);
+}
+
+// THR-16: the person's **Merge it** on a thread's PR allows its session one `gh pr merge` of that
+// PR for an hour (`threadMergeRefusal`); a thread session without one never merges.
+const threadMergeGrants = new Map<string, import('../threads/pr-watch.ts').ThreadMergeGrant>();
+
+/** Set (or, with undefined, clear) the Merge it grant of a thread's session. */
+export function setThreadMergeGrant(sessionId: string, grant: import('../threads/pr-watch.ts').ThreadMergeGrant | undefined): void {
+  if (grant) threadMergeGrants.set(sessionId, grant);
+  else threadMergeGrants.delete(sessionId);
+}
+
+// THR-13: the folders a thread's session may use (its own, those it was given to read, and those it
+// asked for and was not allowed). Read by pre-tool-use for each tool call.
+const threadFolderAccess = new Map<string, import('../threads/folders.ts').ThreadFolderAccess>();
+
+/** Set (or, with undefined, clear) the folders a thread's session may use. */
+export function setThreadFolderAccess(sessionId: string, access: import('../threads/folders.ts').ThreadFolderAccess | undefined): void {
+  if (access) threadFolderAccess.set(sessionId, access);
+  else threadFolderAccess.delete(sessionId);
+}
+
+/** The folders a thread's session may use; undefined for any other session. */
+export function getThreadFolderAccess(sessionId: string): import('../threads/folders.ts').ThreadFolderAccess | undefined {
+  return threadFolderAccess.get(sessionId);
+}
+
+/** The Merge it grant of a thread's session, if any (it may have run out). */
+export function getThreadMergeGrant(sessionId: string): import('../threads/pr-watch.ts').ThreadMergeGrant | undefined {
+  return threadMergeGrants.get(sessionId);
+}
+
+// THR-22: a thread session's **Thread approvals** (Project settings): what it may do without
+// asking, as allow rules after the person's own (`agent/core/thread-approval-rules.ts`).
+const threadApprovals = new Map<string, import('./core/thread-approval-rules.ts').ThreadApprovalGrant>();
+
+/** Set (or, with undefined, clear) the Thread approvals of a thread's session. */
+export function setThreadApprovals(sessionId: string, grant: import('./core/thread-approval-rules.ts').ThreadApprovalGrant | undefined): void {
+  if (grant) threadApprovals.set(sessionId, grant);
+  else threadApprovals.delete(sessionId);
+}
+
+/** The Thread approvals of a thread's session, if any. */
+export function getThreadApprovals(sessionId: string): import('./core/thread-approval-rules.ts').ThreadApprovalGrant | undefined {
+  return threadApprovals.get(sessionId);
+}
+
+// The desktop app's Office bridge is app-wide (one set of connected documents for every session).
+let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
+
+/** Install (or clear, with undefined) the app-wide Office add-in tool callbacks. */
+export function setOfficeToolCallbacks(callbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined): void {
+  officeToolCallbacks = callbacks;
+}
+
+/** The app-wide Office add-in tool callbacks, if the Office bridge is running. */
+export function getOfficeToolCallbacks(): import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined {
+  return officeToolCallbacks;
 }
 
 // Registry of callbacks keyed by sessionId

@@ -9,6 +9,8 @@
  * - Sources: [source:slug]
  * - Files:   [file:path]
  * - Folders: [folder:path]
+ * - Specs:   [spec:name]   (`#spec` context provider; resolved by specs/mentions.ts)
+ * - Steering: [steering:name], [steering:*] (`#steering` context provider; steering/inclusion.ts)
  */
 
 // Simple path join that works in both Node and browser contexts.
@@ -26,6 +28,35 @@ function joinPath(base: string, relative: string): string {
 // Using literal space instead of \s to avoid matching newlines which would break parsing
 export const WS_ID_CHARS = '[\\w .-]'
 
+/** A `[skill:…]` mention: group 1 is everything after `skill:` (workspace id, scope, slug) */
+const SKILL_MENTION_SOURCE = `\\[skill:((?:${WS_ID_CHARS}+:){0,2}[\\w-]+)\\]`
+
+/**
+ * The skill slug a mention names: `scope:name` when that is a known skill (a subfolder's,
+ * SKL-06), otherwise the last part (after an optional workspace id).
+ */
+export function skillSlugOfMention(inner: string, isSkill: (slug: string) => boolean): string {
+  const parts = inner.split(':')
+  const last = parts[parts.length - 1]!
+  if (parts.length >= 2) {
+    const nested = `${parts[parts.length - 2]}:${last}`
+    if (isSkill(nested)) return nested
+  }
+  return last
+}
+
+/**
+ * Spec mention: `[spec:<name>]`, where name is a `.nexgile/specs/` folder name.
+ * Group 1 is the name. Use with a `g` flag copy: `new RegExp(SPEC_MENTION_PATTERN.source, 'g')`.
+ */
+export const SPEC_MENTION_PATTERN = /\[spec:([\w.-]+)\]/
+
+/**
+ * Steering mention: `[steering:<name>]` (a steering file, see steering/inclusion.ts),
+ * or `[steering:*]` for the list of all steering files. Group 1 is the name.
+ */
+export const STEERING_MENTION_PATTERN = /\[steering:([\w.-]+|\*)\]/
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -41,6 +72,10 @@ export interface ParsedMentions {
   files: string[]
   /** Folder paths mentioned via [folder:path] */
   folders: string[]
+  /** Spec names mentioned via [spec:name] */
+  specs: string[]
+  /** Steering names mentioned via [steering:name] (`*` = all steering files) */
+  steering: string[]
 }
 
 // ============================================================================
@@ -70,6 +105,8 @@ export function parseMentions(
     sources: [],
     files: [],
     folders: [],
+    specs: [],
+    steering: [],
   }
 
   // Match source mentions: [source:slug]
@@ -82,12 +119,12 @@ export function parseMentions(
     }
   }
 
-  // Match skill mentions: [skill:slug] or [skill:workspaceId:slug]
-  // The pattern captures the last component (slug) after any number of colons
+  // Match skill mentions: [skill:slug], [skill:workspaceId:slug], and a subfolder's
+  // skill (SKL-06), whose slug is `scope:name`: [skill:scope:name] or [skill:workspaceId:scope:name]
   // Workspace IDs can contain spaces, hyphens, underscores, and dots
-  const skillPattern = new RegExp(`\\[skill:(?:${WS_ID_CHARS}+:)?([\\w-]+)\\]`, 'g')
+  const skillPattern = new RegExp(SKILL_MENTION_SOURCE, 'g')
   while ((match = skillPattern.exec(text)) !== null) {
-    const slug = match[1]!
+    const slug = skillSlugOfMention(match[1]!, candidate => availableSkillSlugs.includes(candidate))
     if (availableSkillSlugs.includes(slug)) {
       if (!result.skills.includes(slug)) {
         result.skills.push(slug)
@@ -114,6 +151,24 @@ export function parseMentions(
     const folderPath = match[1]!
     if (!result.folders.includes(folderPath)) {
       result.folders.push(folderPath)
+    }
+  }
+
+  // Match spec mentions: [spec:name]
+  const specPattern = new RegExp(SPEC_MENTION_PATTERN.source, 'g')
+  while ((match = specPattern.exec(text)) !== null) {
+    const name = match[1]!
+    if (!result.specs.includes(name)) {
+      result.specs.push(name)
+    }
+  }
+
+  // Match steering mentions: [steering:name] / [steering:*]
+  const steeringPattern = new RegExp(STEERING_MENTION_PATTERN.source, 'g')
+  while ((match = steeringPattern.exec(text)) !== null) {
+    const name = match[1]!
+    if (!result.steering.includes(name)) {
+      result.steering.push(name)
     }
   }
 
@@ -156,8 +211,9 @@ export function resolveSkillMentions(
   skillNames: Map<string, string>
 ): string {
   return text.replace(
-    new RegExp(`\\[skill:(?:${WS_ID_CHARS}+:)?([\\w-]+)\\]`, 'g'),
-    (_match, slug: string) => {
+    new RegExp(SKILL_MENTION_SOURCE, 'g'),
+    (_match, inner: string) => {
+      const slug = skillSlugOfMention(inner, candidate => skillNames.has(candidate))
       const name = skillNames.get(slug) || slug
       return `[Mentioned skill: ${name} (slug: ${slug})]`
     }
@@ -191,20 +247,38 @@ export function resolveSourceMentions(text: string): string {
  *
  * Leaves other mention types ([skill:...], [source:...]) untouched.
  */
-export function resolveFileMentions(text: string, workingDirectory: string): string {
+export function resolveFileMentions(
+  text: string,
+  workingDirectory: string,
+  options: {
+    /**
+     * Agent ignore files (E6-4): the ignore file excluding a mentioned path, or null.
+     * An excluded file or folder is named without its path and marked as excluded,
+     * so the model does not read it.
+     */
+    excludedBy?: (resolvedPath: string, isFolder: boolean) => string | null
+  } = {},
+): string {
+  const mark = (kind: 'file' | 'folder', name: string, resolved: string): string => {
+    const excludedBy = options.excludedBy?.(resolved, kind === 'folder') ?? null
+    const label = kind === 'file' ? 'Mentioned file' : 'Mentioned folder'
+    return excludedBy
+      ? `[${label}: ${name} (excluded by ${excludedBy}; do not read or search it)]`
+      : `[${label}: ${name} (at ${resolved})]`
+  }
   return text
     .replace(/\[file:([^\]]+)\]/g, (_match, filePath: string) => {
       const resolved = filePath.startsWith('/') || filePath.startsWith('~')
         ? filePath
         : joinPath(workingDirectory, filePath)
       const name = filePath.split('/').pop() || filePath
-      return `[Mentioned file: ${name} (at ${resolved})]`
+      return mark('file', name, resolved)
     })
     .replace(/\[folder:([^\]]+)\]/g, (_match, folderPath: string) => {
       const resolved = folderPath.startsWith('/') || folderPath.startsWith('~')
         ? folderPath
         : joinPath(workingDirectory, folderPath)
       const name = folderPath.split('/').pop() || folderPath
-      return `[Mentioned folder: ${name} (at ${resolved})]`
+      return mark('folder', name, resolved)
     })
 }

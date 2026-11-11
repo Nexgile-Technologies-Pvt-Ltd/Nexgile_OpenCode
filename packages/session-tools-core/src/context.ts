@@ -273,6 +273,24 @@ export interface SessionToolContext {
    */
   validateMcpConnection?(config: HttpMcpConfig): Promise<McpValidationResult>;
 
+  /**
+   * Whether a project folder's MCP servers are approved as their files are now (MCP-03).
+   * Without it, project-declared sources are never started by source_test.
+   */
+  isProjectMcpApproved?(projectRoot: string): boolean;
+
+  /**
+   * Expand `${VAR}` references in a source's MCP config, approved variables only (issue #17).
+   * `message` explains the references that did not expand (empty when all did).
+   */
+  expandMcpEnv?(sourceSlug: string, mcp: McpSourceConfig): { mcp: McpSourceConfig; message: string };
+
+  /**
+   * The MCP config with the secret values of a marketplace install added (MCP-02): they live in
+   * the credential store, never in mcp.json. Returns `mcp` as it is for other sources.
+   */
+  addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================
@@ -315,6 +333,43 @@ export interface SessionToolContext {
   /** Set status on a session. Defaults to current session if no ID given. Injected by backend. */
   setSessionStatus?(sessionId: string | undefined, status: string): void | Promise<void>;
 
+  /**
+   * Switch the current session to another mode (MSH-02 `switch_mode`). Refuses hidden and
+   * unknown modes. Injected by backend (SessionManager).
+   */
+  switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
+
+  /**
+   * Delegation into modes (MSH-07 `new_task` / `new_parallel_tasks`): starts child sessions of
+   * this one in the named modes and resolves with their results. Injected by backend
+   * (SessionManager).
+   */
+  delegation?: DelegationToolCallbacks;
+
+  /**
+   * MSH-07 `attempt_completion`: how a sub-task hands its result to the session that delegated
+   * it. Wired only for a session started by `new_task` / `new_parallel_tasks`.
+   */
+  delegatedCompletion?: DelegatedCompletionCallbacks;
+
+  /**
+   * Run a slash command for the model (MSH-10 `run_slash_command`): a command file, a built-in
+   * prompt command or an MCP prompt. Injected by backend (SessionManager).
+   */
+  runSlashCommand?(name: string, args: string): Promise<RunSlashCommandResult>;
+
+  /**
+   * Run the security scan over one diff scope of the session's project (MSH-08 `security_scan`,
+   * called by `/security-review`). Injected by backend (SessionManager).
+   */
+  securityScan?(args: { scope: string; base?: string | null; commit?: string | null }): Promise<SecurityScanToolResult>;
+
+  /**
+   * Rerun saved journeys per environment and return the grid (BRW-09 `run_journeys`). Injected by
+   * backend (SessionManager): it runs the project's own Playwright Test in the session's folder.
+   */
+  runJourneys?(args: import('./handlers/run-journeys.ts').RunJourneysToolArgs): Promise<RunJourneysToolResult>;
+
   /** Archive (archived=true) or unarchive (archived=false) another session by ID. Injected by backend. */
   archiveSession?(sessionId: string, archived: boolean): void | Promise<void>;
 
@@ -353,6 +408,33 @@ export interface SessionToolContext {
    */
   appendProjectMemory?(input: ProjectMemoryAppendInput): Promise<ProjectMemoryAppendResult>;
 
+  /**
+   * Copy a file the session made into its project's Library, named after the session
+   * (project_library_save, PRJ-05). Throws when the session has no project or the file is
+   * not where the session works. Injected by SessionManager.
+   */
+  saveToProjectLibrary?(input: ProjectLibrarySaveInput): Promise<ProjectLibrarySaveResult>;
+
+  /**
+   * The session's memory policy (Settings → Memory, the session's memory switch, the
+   * project's "Use account memory" switch, sub-agent read-only). Read at call time so a
+   * switch flipped mid-session applies to the next memory tool call. Memory write
+   * handlers refuse when it says so; undefined means no restriction is known.
+   */
+  getMemoryPolicy?(): import('./memory.ts').SessionMemoryPolicy;
+
+  /**
+   * Read the session's memories fresh from disk (memory_read): the account memory and
+   * the project MEMORY.md, as far as the memory policy allows. Injected by SessionManager.
+   */
+  readMemory?(input: MemoryReadInput): Promise<MemoryReadResult>;
+
+  /**
+   * Update the folder instructions (`.nexgile/steering/folder-instructions.md` in the
+   * session's project root) — update_folder_instructions. Injected by SessionManager.
+   */
+  updateFolderInstructions?(input: UpdateFolderInstructionsInput): Promise<UpdateFolderInstructionsResult>;
+
   // ============================================================
   // Pages (list_pages / get_page / create_page / update_page /
   //        write_page_data / delete_page)
@@ -366,6 +448,30 @@ export interface SessionToolContext {
    * gracefully.
    */
   pages?: PagesToolCallbacks;
+
+  /**
+   * Threads tools (THR-03): `start_thread` / `list_threads` of a project's coordinator. Bound by
+   * the backend to the project whose coordinator chat this session is; absent (or refusing) in
+   * any other session.
+   */
+  threads?: ThreadsToolCallbacks;
+  /**
+   * THR-04: `report_to_project`, a thread's report to its project. Wired by the backend only for
+   * a session that runs one of a project's threads; absent in any other session.
+   */
+  threadReport?: ThreadReportToolCallbacks;
+
+  // ============================================================
+  // Office add-ins (office_list_documents / office_get_context /
+  //   office_excel / office_powerpoint)
+  // ============================================================
+
+  /**
+   * Excel and PowerPoint documents connected through the Nexgile Office add-ins. Injected by the
+   * backend (the desktop app's Office bridge); undefined where no bridge runs — handlers explain
+   * how to connect a document.
+   */
+  office?: OfficeToolCallbacks;
 
   // ============================================================
   // MCP source resources & prompts (source_list_resources /
@@ -392,6 +498,18 @@ export interface SessionToolContext {
    * Answers are hints for the agent and never grant authority.
    */
   decide?: DecisionToolCallbacks;
+
+  // ============================================================
+  // Plugins (plugin_validate)
+  // ============================================================
+
+  /**
+   * Plugin package callbacks for the "create plugin" flow: validate a plugin
+   * folder the agent wrote under {workspace}/plugins/{name} and register it
+   * (create its sources, list it in the app). Injected by the backend
+   * (SessionManager); undefined elsewhere — the handler says so.
+   */
+  plugins?: PluginToolCallbacks;
 
   // ============================================================
   // PR watcher (pr_status / pr_bind / pr_unbind / pr_set_auto_merge)
@@ -436,23 +554,6 @@ export interface SessionToolContext {
     reason?: string;
     availability?: 'next-turn';
   }>;
-
-  // ============================================================
-  // Messaging Gateway (for list/unbind messaging channels)
-  // ============================================================
-
-  /** Get messaging bindings for a session. Injected by backend when messaging is configured. */
-  getMessagingBindings?(sessionId: string): Array<{
-    platform: string;
-    channelId: string;
-    /** Telegram supergroup forum topic id; undefined for DMs / non-Telegram. */
-    threadId?: number;
-    channelName?: string;
-    enabled: boolean;
-  }>;
-
-  /** Unbind messaging channels from a session. Returns count of removed bindings. */
-  unbindMessagingChannel?(sessionId: string, platform?: string): number;
 
   // ============================================================
   // Session Paths (for transform_data / render_template)
@@ -536,6 +637,53 @@ export interface CreateTaskInput {
 export interface ProjectMemoryAppendInput {
   /** Markdown note; the backend adds a dated heading naming the session. */
   note: string;
+  /** What kind of knowledge the note holds; shown as its type in the memory view. */
+  type?: import('./memory.ts').ProjectMemoryType;
+}
+
+/** Input for project_library_save. */
+export interface ProjectLibrarySaveInput {
+  /** The file: absolute, or relative to the session's working directory. */
+  path: string;
+}
+
+/** Result of project_library_save. */
+export interface ProjectLibrarySaveResult {
+  /** Name of the copy in the Library (the project's assets folder). */
+  name: string;
+  /** Absolute path of the copy. */
+  path: string;
+  /** The session had saved this file before: its copy was replaced. */
+  replaced: boolean;
+}
+
+/** Input for memory_read. */
+export interface MemoryReadInput {
+  /** Which memory to read (default: all the session may read). */
+  scope?: 'all' | 'account' | 'project';
+}
+
+/** Result of memory_read. */
+export interface MemoryReadResult {
+  /** Markdown text of the memories, or a note saying there are none. */
+  text: string;
+}
+
+/** Input for update_folder_instructions. */
+export interface UpdateFolderInstructionsInput {
+  /** `## <section>` the content goes under (default "Learned facts"). */
+  section?: string;
+  /** Markdown content; with mode `replace`, an empty string removes the section. */
+  content: string;
+  /** `append` (default) adds to the end of the section, `replace` replaces its body. */
+  mode?: 'append' | 'replace';
+}
+
+/** Result of update_folder_instructions. */
+export interface UpdateFolderInstructionsResult {
+  path: string;
+  section: string;
+  action: 'appended' | 'replaced' | 'removed' | 'created';
 }
 
 /** Result of project_memory_append. */
@@ -703,6 +851,287 @@ export interface PagesToolCallbacks {
 }
 
 // ============================================================
+// Threads tools (THR-03)
+// ============================================================
+
+/** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+export interface StartThreadToolInput {
+  title: string;
+  task: string;
+  /** The person's message it was started for (its `entry` id): its card sits under it. */
+  message_id?: string;
+  /** How its result is checked, one line each. */
+  done_when?: string[];
+  /** The mode it runs in (absent: code; "chat" answers without changing files). */
+  mode?: string;
+  /** Threads of the project it waits for. */
+  waits_for?: string[];
+  /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
+  budget?: number | string;
+  /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
+  repositories?: string[];
+}
+
+export interface StartThreadToolResult {
+  threadId: string;
+  /** Queued: it waits for a place (Threads at once) or for THR-04's runner. */
+  state: string;
+  message: string;
+}
+
+/** What `list_threads` is asked: with `detail`, each thread's task and its last report in full (THR-03). */
+export interface ListThreadsToolInput {
+  detail?: boolean;
+}
+
+export interface ThreadListToolRow {
+  id: string;
+  title: string;
+  state: string;
+  folder: string;
+  mode?: string;
+  createdAt: string;
+  lastReport?: { outcome: string; summary: string };
+  /** detail: what it was asked (its task in your words), and from its last report what it did, assumed, could not reach and waits on. */
+  task?: string;
+  branch?: string;
+  waitsFor?: string[];
+  doneWhen?: string[];
+  report?: {
+    outcome: string;
+    summary: string;
+    asked: string;
+    did: string;
+    assumed: string[];
+    couldNotReach: string[];
+    waitsOn?: string;
+    doneWhen: Array<{ line: string; met: boolean; how: string }>;
+  };
+  pr?: { number: number; state: string; checks: string; review: string };
+  /** THR-10: why it did not start when a thread it waits for failed, and its budget ("$1.20 of $5.00"). */
+  didNotStart?: string;
+  budget?: string;
+}
+
+/** THR-03: what `change_instructions` is asked: the whole new text, and a line saying what changes. */
+export interface ChangeInstructionsToolInput {
+  text: string;
+  why: string;
+  message_id?: string;
+}
+
+/** THR-03: what `add_folder` / `remove_folder` are asked. */
+export interface FolderToolInput {
+  path: string;
+  message_id?: string;
+}
+
+/** THR-08: a thread on a Suggested threads or Plan card, by its key on the card. */
+export interface CardThreadToolInput {
+  key: string;
+  title: string;
+  task: string;
+  /** Keys of threads on the same card it waits for (a plan only). */
+  waits_for?: string[];
+  done_when?: string[];
+  mode?: string;
+}
+
+/** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */
+export interface ProposeThreadsToolInput {
+  operation: 'post' | 'start';
+  threads?: CardThreadToolInput[];
+  /** post: the person's message it answers. start: the person's message that said to start. */
+  message_id?: string;
+  card_id?: string;
+  /** start: the suggestions the person named; none: all that are left. */
+  keys?: string[];
+}
+
+/** THR-08: what `plan_threads` is asked: post a Plan card, or start it on the person's words. */
+export interface PlanThreadsToolInput {
+  operation: 'post' | 'start';
+  summary?: string;
+  threads?: CardThreadToolInput[];
+  message_id?: string;
+  card_id?: string;
+}
+
+/**
+ * THR-17: what `start_attempts` is asked: without `card_id`, an attempts card (2 to 4 attempts at
+ * one task, each on a profile and effort of its own; nothing starts); with `card_id`, start that
+ * card's attempts once the person said go in their own message after it.
+ */
+export interface StartAttemptsToolInput {
+  card_id?: string | null;
+  title?: string | null;
+  task?: string | null;
+  attempts?: Array<{ profile?: string | null; effort?: string | null }> | null;
+  mode?: string | null;
+  /** Without card_id: the person's message it answers. With card_id: the person's message that said go. */
+  message_id?: string | null;
+}
+
+/** THR-08: what `ask_person` is asked: one Decision card. */
+export interface AskPersonToolInput {
+  question: string;
+  context?: string;
+  options: Array<{ label: string; consequence: string }>;
+  /** The index of the recommended option, from 0. */
+  recommended: number;
+  /** The thread that put the choice to the person: the chosen option goes to it too. */
+  thread_id?: string;
+}
+
+/** THR-24: what `recommend_setup` is asked: one Setup recommendations card. */
+export interface RecommendSetupToolInput {
+  items: Array<{
+    kind: 'folder' | 'thread' | 'schedule' | 'setup_command' | 'run_command' | 'worktree_include';
+    label: string;
+    detail?: string | null;
+    path?: string | null;
+    title?: string | null;
+    task?: string | null;
+    mode?: string | null;
+    schedule?: {
+      name: string;
+      instructions: string;
+      schedule: 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'once' | 'interval';
+      time?: string | null;
+      minute?: number | null;
+      day?: string | null;
+      at?: string | null;
+      every_minutes?: number | null;
+    } | null;
+    command?: string | null;
+    lines?: string[] | null;
+  }>;
+  message_id?: string | null;
+}
+
+/** THR-08: what a card tool answers. */
+export interface CardToolResult {
+  cardId?: string;
+  message: string;
+  started?: Array<{ threadId: string; title: string; state: string }>;
+}
+
+/**
+ * THR-20: what `schedule_task` is asked (the reference's flat schedule fields): create, update,
+ * pause, resume, delete or list the project's scheduled tasks.
+ */
+export interface ScheduleTaskToolInput {
+  action: 'create' | 'update' | 'pause' | 'resume' | 'delete' | 'list';
+  task_id?: string | null;
+  name?: string | null;
+  instructions?: string | null;
+  schedule?: string | null;
+  time?: string | null;
+  minute?: number | null;
+  day?: string | null;
+  at?: string | null;
+  every_minutes?: number | null;
+}
+
+/** THR-20: one scheduled task as `schedule_task` lists it. */
+export interface ScheduleTaskToolRow {
+  id: string;
+  name: string;
+  /** The schedule in words, as the Scheduled tasks tab says it. */
+  schedule: string;
+  state: 'on' | 'off';
+  /** The next run in words, or why there is none. */
+  nextRun: string;
+  instructions: string;
+}
+
+/** THR-20: what `schedule_task` answers. */
+export interface ScheduleTaskToolResult {
+  message: string;
+  task?: ScheduleTaskToolRow;
+  tasks?: ScheduleTaskToolRow[];
+}
+
+export interface ThreadsToolCallbacks {
+  startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
+  listThreads(input?: ListThreadsToolInput): Promise<ThreadListToolRow[]>;
+  /** THR-03: what the coordinator can change when asked: the instructions (a card), and the folder. */
+  changeInstructions?(input: ChangeInstructionsToolInput): Promise<CardToolResult>;
+  addFolder?(input: FolderToolInput): Promise<CardToolResult>;
+  removeFolder?(input: FolderToolInput): Promise<CardToolResult>;
+  /** THR-08 */
+  proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
+  planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
+  askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
+  /** THR-24 */
+  recommendSetup?(input: RecommendSetupToolInput): Promise<CardToolResult>;
+  /** THR-17 */
+  startAttempts?(input: StartAttemptsToolInput): Promise<CardToolResult>;
+  /** THR-20 */
+  scheduleTask?(input: ScheduleTaskToolInput): Promise<ScheduleTaskToolResult>;
+}
+
+/** What `report_to_project` is given (the Coding Agent's report fields used here). */
+export interface ReportToProjectToolInput {
+  outcome: 'finished' | 'blocked' | 'failed';
+  summary: string;
+  asked?: string | null;
+  did: string;
+  assumed?: string[];
+  could_not_reach?: string[];
+  waits_on?: string | null;
+  /** THR-22: a question for the person (blocked only), with up to four suggested answers. */
+  question?: { text: string; suggestions?: string[] | null } | null;
+  done_when?: Array<{ line: string; met: boolean; how: string }>;
+  /** THR-19: files it made for the person to keep, where it works: copied into the project's Library. */
+  delivered?: string[] | null;
+  /** THR-14: the screenshots it took of the pages it changed (files the browser saved). */
+  screenshots?: string[] | null;
+}
+
+/** THR-14: what `run_app` is given. */
+export interface RunAppToolInput {
+  /** Stop the app and start it again (after a change it does not reload by itself). */
+  restart?: boolean | null;
+}
+
+/** THR-14: one rerun of saved journeys, as a thread's recordings read it (BRW-09's grid). */
+export interface ThreadJourneyRun {
+  columns: Array<{ key: string; environment: string; device: string; browser: string }>;
+  journeys: Array<{ file: string; title: string; cells: Record<string, { status: string; trace?: string; video?: string }> }>;
+}
+
+export interface ThreadReportToolCallbacks {
+  /** Records the thread's report; it shows under the thread's card when the turn ends. */
+  report(input: ReportToProjectToolInput): Promise<{ message: string }>;
+  /** THR-10: `message_project`: a message to the coordinator or a thread it waits for (or that waits for it). */
+  message?(input: MessageProjectToolInput): Promise<{ message: string }>;
+  /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
+  requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
+  /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
+  runApp?(input: RunAppToolInput): Promise<{ message: string }>;
+  /** THR-14: the thread reran saved journeys (`run_journeys`): what passed becomes its recordings. */
+  journeysRan?(run: ThreadJourneyRun): void;
+  /** THR-14: the recording files (video, trace) an open thread's reports show: its journey runs are never pruned while they do. */
+  shownRecordings?(): string[];
+}
+
+/** THR-13: what `request_folder` is given. */
+export interface RequestFolderToolInput {
+  /** Full path or `~` form. */
+  path: string;
+  reason: string;
+  access: 'read' | 'change';
+}
+
+/** THR-10: what `message_project` is given. */
+export interface MessageProjectToolInput {
+  /** "coordinator", or the id of a thread it waits for or that waits for it. */
+  to: string;
+  message: string;
+}
+
+// ============================================================
 // MCP Source Resources & Prompts Types
 // ============================================================
 // Plain JSON shapes mirroring the MCP SDK types — duplicated so this package
@@ -837,6 +1266,49 @@ export type DecisionToolResult =
  */
 export interface DecisionToolCallbacks {
   decide(request: DecisionToolRequest): Promise<DecisionToolResult>;
+}
+
+/** One problem found in a plugin folder */
+export interface PluginToolIssue {
+  severity: 'error' | 'warning';
+  /** File, relative to the plugin folder */
+  file: string;
+  message: string;
+}
+
+/** Result of validating and registering a plugin */
+export interface PluginToolRegisterResult {
+  success: boolean;
+  /** Plugin folder */
+  path: string;
+  issues: PluginToolIssue[];
+  error?: string;
+  /** What the plugin provides, when registered */
+  summary?: {
+    skills: string[];
+    commands: string[];
+    agents: string[];
+    sources: string[];
+    keywords: string[];
+  };
+  /** Security scan of the plugin folder (#66) */
+  security?: PluginToolSecurity;
+}
+
+/** What the security scan found in a plugin the agent registered (#66) */
+export interface PluginToolSecurity {
+  verdict: 'clean' | 'review' | 'blocked';
+  findings: Array<{ severity: string; file: string; line?: number; message: string }>;
+  /** The plugin stays off until the user reviews the findings in Settings → Plugins */
+  pendingReview: boolean;
+  /** Critical findings and the organization does not allow turning it on anyway */
+  blockedByPolicy?: boolean;
+}
+
+/** Plugin callbacks, injected by the backend (SessionManager) */
+export interface PluginToolCallbacks {
+  /** Validate {workspace}/plugins/{name} and, when valid, register it */
+  register(name: string): Promise<PluginToolRegisterResult>;
 }
 
 export interface SessionInfo {
@@ -1051,6 +1523,9 @@ export interface StdioMcpConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -1064,7 +1539,7 @@ export interface StdioMcpConfig {
  */
 export type HttpMcpConfig = Required<Pick<McpSourceConfig, 'url'>>
   & Pick<McpSourceConfig, 'authType' | 'headers' | 'headerNames' | 'transport'>
-  & { accessToken?: string };
+  & { accessToken?: string; slug?: string; name?: string };
 
 /**
  * Result from stdio MCP validation
@@ -1128,3 +1603,87 @@ export function createNodeFileSystem(): FileSystemInterface {
     },
   };
 }
+
+// ============================================================
+// Office add-ins (kept dependency-free, same rule as pages)
+// ============================================================
+
+/** Office application an add-in runs in. */
+export type OfficeHost = 'excel' | 'powerpoint';
+
+/** One Excel workbook or PowerPoint presentation connected through the add-in. */
+export interface OfficeDocumentSummary {
+  /** Stable id of the connected document (pass to the office_* tools) */
+  id: string;
+  host: OfficeHost;
+  /** Document name as Office reports it (file name or title) */
+  name: string;
+  /** Whether the add-in's task pane is open and polling right now */
+  connected: boolean;
+  /** Last time the add-in checked in (epoch ms) */
+  lastSeenAt: number;
+  /** Short description of what is selected, e.g. "Sheet1!A1:D10" or "slide 3" */
+  selection?: string;
+  /** When the add-in last shared its context (epoch ms) */
+  contextUpdatedAt?: number;
+}
+
+/** A command for the add-in to run in its document with Office.js. */
+export interface OfficeActionRequest {
+  /** Target document; may be omitted when exactly one document of `host` is connected */
+  documentId?: string;
+  host: OfficeHost;
+  action: string;
+  params: Record<string, unknown>;
+}
+
+export interface OfficeToolCallbacks {
+  listDocuments(): Promise<OfficeDocumentSummary[]>;
+  /** The latest shared context (selection, values, slide text…) of one document, or of all */
+  getContext(documentId?: string): Promise<{ documents: Array<OfficeDocumentSummary & { context: unknown }> }>;
+  /** Sends the action to the add-in and waits for its result */
+  runAction(request: OfficeActionRequest): Promise<{ documentId: string; result: unknown }>;
+}
+
+/** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
+export type RunSlashCommandResult =
+  | { ok: true; name: string; prompt: string; mode?: string }
+  | { ok: false; error: string };
+
+/** What `securityScan` gave: the scan wrapped in `<untrusted_scanner_output>`, or why it refused. */
+export type SecurityScanToolResult =
+  | { ok: true; text: string }
+  | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult =
+  | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
+  | { ok: false; error: string };
+
+/** What `switchMode` did: the mode's display name, or why it refused. */
+/** One sub-task of `new_task` / `new_parallel_tasks` (MSH-07). */
+export interface DelegationTaskInput {
+  mode: string;
+  message: string;
+  /** A Markdown checklist the sub-task starts with. */
+  todos?: string;
+  /** A short name (new_parallel_tasks). */
+  name?: string;
+}
+
+/** What a delegation answers: the text the caller reads, or why nothing was started. */
+export type DelegationToolResult = { ok: true; text: string } | { ok: false; error: string };
+
+export interface DelegationToolCallbacks {
+  newTask(task: DelegationTaskInput): Promise<DelegationToolResult>;
+  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean }): Promise<DelegationToolResult>;
+}
+
+export interface DelegatedCompletionCallbacks {
+  /** Records the sub-task's result; it reaches the delegating session once this turn ends. */
+  complete(result: string): Promise<{ message: string }>;
+}
+
+export type SwitchModeResult =
+  | { ok: true; slug: string; name: string; unchanged?: boolean }
+  | { ok: false; error: string };

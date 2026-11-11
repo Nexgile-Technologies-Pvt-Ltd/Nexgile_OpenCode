@@ -158,6 +158,17 @@ export const routes = {
       return `skills/skill/${skillSlug}` as const
     },
 
+    /** Specs view (specs navigator). Pass a spec folder name for its detail view. */
+    specs: (specName?: string) => {
+      if (!specName) return 'specs' as const
+      return `specs/spec/${specName}` as const
+    },
+    /** Steering view (steering navigator). Pass scope + name for one steering file. */
+    steering: (file?: { scope: 'workspace' | 'global' | 'team'; name: string }) => {
+      if (!file) return 'steering' as const
+      return `steering/file/${file.scope}/${file.name}` as const
+    },
+
     /** Automations view (automations navigator) - supports type filtering */
     automations: (params?: { automationId?: string; type?: 'scheduled' | 'event' | 'agentic' }) => {
       const { automationId, type } = params ?? {}
@@ -177,6 +188,12 @@ export const routes = {
     /** Agentic automations view (automations navigator, agentic filter) */
     automationsAgentic: (automationId?: string) =>
       automationId ? `automations/agentic/automation/${automationId}` as const : 'automations/agentic' as const,
+
+    /** Hooks view (hooks navigator). Pass a scope and id for a hook's detail view. */
+    hooks: (scope?: 'project' | 'global' | 'automation', hookId?: string) =>
+      scope && hookId
+        ? `hooks/hook/${scope}/${hookId}` as const
+        : 'hooks' as const,
 
     /** Settings view (settings navigator) - uses SettingsSubpage from registry */
     settings: (subpage?: SettingsSubpage) =>
@@ -198,6 +215,12 @@ export const routes = {
 
     /** Kanban board view (sessions navigator, board view mode, all sessions) */
     board: () => 'board' as const,
+
+    /** Workflows view (workflows + runs, full width). Pass a workflow slug and run id to open that run's step tree. */
+    workflows: (run?: { workflowSlug: string; runId: string }) =>
+      run
+        ? `workflows/run/${run.workflowSlug}/${run.runId}` as const
+        : 'workflows' as const,
   },
 } as const
 

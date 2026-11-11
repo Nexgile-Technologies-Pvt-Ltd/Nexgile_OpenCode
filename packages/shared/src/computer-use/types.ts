@@ -1,0 +1,218 @@
+/**
+ * Computer use: shared types and constants (pure, safe to import from the renderer).
+ *
+ * The agent operates desktop apps through screen capture and input control. The
+ * desktop app hosts the platform code ({@link ComputerUseHost}); the session layer
+ * adds the policy (on/off switch, mode, per-app permission, blocklist) in
+ * {@link ../controller.ts}.
+ */
+
+/**
+ * How the agent uses the apps the user allows.
+ * - `background`: the agent works with one app window at a time (window screenshots,
+ *   window-relative coordinates). It waits while the user is typing or moving the mouse,
+ *   and gives the pointer and the focused window back after each action. Seeing the
+ *   whole screen needs the user's permission once per session.
+ * - `full`: "Full control". The agent sees the entire screen and its input goes to
+ *   screen coordinates; nothing is given back between actions.
+ */
+export type ComputerUseMode = 'background' | 'full';
+
+export interface ComputerUseSettings {
+  /** Master switch. Off by default: the `computer_use` tool is only offered while on. */
+  enabled: boolean;
+  mode: ComputerUseMode;
+  /** Apps the user chose "Always allow" for (display names, matched case-insensitively). */
+  allowedApps: string[];
+  /** Apps the agent may never control or see (requests are denied without asking). */
+  blockedApps: string[];
+}
+
+/**
+ * Off-limits by default: password managers and other credential stores, banking,
+ * trading and cryptocurrency apps. Users can remove entries in Settings.
+ */
+export const DEFAULT_COMPUTER_USE_BLOCKED_APPS: readonly string[] = [
+  '1Password',
+  'Bitwarden',
+  'Dashlane',
+  'KeePassXC',
+  'Keychain Access',
+  'LastPass',
+  'Passwords',
+  'Coinbase',
+  'Binance',
+  'Exodus',
+  'Ledger Live',
+  'Trezor Suite',
+  'Electrum',
+  'MetaMask',
+  'Robinhood',
+  'Interactive Brokers',
+  'Trader Workstation',
+  'thinkorswim',
+  'MetaTrader',
+];
+
+export const DEFAULT_COMPUTER_USE_SETTINGS: ComputerUseSettings = {
+  enabled: false,
+  mode: 'background',
+  allowedApps: [],
+  blockedApps: [...DEFAULT_COMPUTER_USE_BLOCKED_APPS],
+};
+
+/** The pseudo-app the per-session "see the entire screen" permission is asked for. */
+export const ENTIRE_SCREEN_APP = 'Entire screen';
+
+/** Permission request `type` used for computer-use prompts. */
+export const COMPUTER_USE_PERMISSION_TYPE = 'computer_use' as const;
+
+/** Prefix of computer-use permission request ids (routes the user's answer to the controller). */
+export const COMPUTER_USE_PERMISSION_ID_PREFIX = 'cu-perm-';
+
+// ---------------------------------------------------------------------------
+// Host (desktop platform layer)
+// ---------------------------------------------------------------------------
+
+export interface ComputerUseRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A top-level window of another app. */
+export interface ComputerUseWindow {
+  /** Native id as a string (X11 window id, CGWindowID, HWND). */
+  id: string;
+  /** App display name (Linux WM_CLASS class, macOS process name, Windows process name). */
+  app: string;
+  title: string;
+  pid?: number;
+  /** Bounds in screen coordinates (logical pixels). */
+  bounds: ComputerUseRect;
+  focused?: boolean;
+  /** A window of this app (Nexgile Code). Only {@link ComputerUseHost.activeWindow} returns these. */
+  own?: boolean;
+}
+
+export interface ComputerUseCapture {
+  png: Buffer;
+  /** Image size in pixels. */
+  width: number;
+  height: number;
+  /** What the image shows, in screen coordinates. */
+  bounds: ComputerUseRect;
+}
+
+export type ComputerUseMouseButton = 'left' | 'right' | 'middle';
+export type ComputerUseScrollDirection = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * Platform layer implemented by the desktop app (Electron main). Coordinates are
+ * screen coordinates in logical pixels. Windows of the app itself are never listed.
+ */
+export interface ComputerUseHost {
+  /** Short platform note when computer use cannot work here (missing tool, permission), else null. */
+  unavailableReason(): Promise<string | null>;
+  listWindows(): Promise<ComputerUseWindow[]>;
+  /** The focused window, which may be one of this app's own windows (`own: true`). */
+  activeWindow(): Promise<ComputerUseWindow | null>;
+  focusWindow(windowId: string): Promise<void>;
+  captureScreen(): Promise<ComputerUseCapture>;
+  captureWindow(window: ComputerUseWindow): Promise<ComputerUseCapture>;
+  pointerPosition(): Promise<{ x: number; y: number }>;
+  mouseMove(x: number, y: number): Promise<void>;
+  click(x: number, y: number, options?: { button?: ComputerUseMouseButton; count?: number }): Promise<void>;
+  drag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>;
+  scroll(x: number, y: number, direction: ComputerUseScrollDirection, amount: number): Promise<void>;
+  typeText(text: string): Promise<void>;
+  /** Key combination such as `Return`, `ctrl+a`, `cmd+shift+t`. */
+  pressKey(combo: string): Promise<void>;
+  /** Seconds since the user last used the keyboard or mouse. */
+  userIdleSeconds(): number;
+}
+
+// ---------------------------------------------------------------------------
+// Tool request / result
+// ---------------------------------------------------------------------------
+
+export const COMPUTER_USE_ACTIONS = [
+  'list_apps',
+  'screenshot',
+  'click',
+  'double_click',
+  'right_click',
+  'move',
+  'drag',
+  'scroll',
+  'type',
+  'key',
+  'focus',
+  'cursor_position',
+] as const;
+
+export type ComputerUseAction = typeof COMPUTER_USE_ACTIONS[number];
+
+/** Actions that only look (allowed in Explore mode). */
+export const COMPUTER_USE_READ_ONLY_ACTIONS: ReadonlySet<ComputerUseAction> = new Set([
+  'list_apps',
+  'screenshot',
+  'cursor_position',
+]);
+
+export interface ComputerUseRequest {
+  action: ComputerUseAction;
+  /** Target app (name as listed by `list_apps`). */
+  app?: string;
+  /** Target window id when the app has several windows. */
+  window?: string;
+  x?: number;
+  y?: number;
+  to_x?: number;
+  to_y?: number;
+  direction?: ComputerUseScrollDirection;
+  amount?: number;
+  text?: string;
+  keys?: string;
+}
+
+export interface ComputerUseResult {
+  text: string;
+  image?: { data: string; mimeType: 'image/png'; width: number; height: number };
+}
+
+/** The user's answer to a per-app prompt. */
+export type ComputerUsePermissionAnswer = 'once' | 'always' | 'deny';
+
+/** Session-bound entry point the `computer_use` tool calls (registered per session). */
+export interface ComputerUseFns {
+  execute(request: ComputerUseRequest): Promise<ComputerUseResult>;
+}
+
+// ---------------------------------------------------------------------------
+// Transcript helpers (pure)
+// ---------------------------------------------------------------------------
+
+export const COMPUTER_USE_TOOL_NAME = 'computer_use';
+
+/** Title of the transcript's screenshot previews (also the thumbnail's alt text). */
+export const COMPUTER_USE_SCREENSHOT_TITLE = 'Computer use screenshot';
+
+/** True for `computer_use` with or without a namespace (`mcp__session__computer_use`). */
+export function isComputerUseToolName(toolName: string): boolean {
+  return /(?:^|__)computer_use$/.test(toolName.trim());
+}
+
+/** Saved screenshot path from a `computer_use` result (for the transcript thumbnail). */
+export function extractComputerUseScreenshotPath(resultText: string | undefined): string | null {
+  if (!resultText) return null;
+  const match = resultText.match(/```image-preview\s*\n([\s\S]*?)\n```/);
+  if (!match) return null;
+  try {
+    const spec = JSON.parse(match[1]!) as { src?: unknown };
+    return typeof spec.src === 'string' ? spec.src : null;
+  } catch {
+    return null;
+  }
+}

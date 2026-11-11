@@ -3,6 +3,7 @@ import { PiAgent } from '../pi-agent.ts'
 import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { GuardedModeCheck } from '../core/guarded-mode.ts'
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts'
 
 const SESSION = 'pi-guard-session'
 
@@ -26,9 +27,11 @@ const pushRequest = { requestId: 'req-1', toolName: 'Bash', input: { command: 'm
 describe('PiAgent Guarded mode', () => {
   beforeEach(() => {
     initializeModeState(SESSION, 'guarded')
+    addTrustedFolder('/tmp/pi-guard-project') // untrusted folders ask before every command (#15)
   })
   afterEach(() => {
     cleanupModeState(SESSION)
+    removeTrustedFolder('/tmp/pi-guard-project')
   })
 
   it('turns a flagged call into a prompt without "Always Allow"', async () => {
@@ -42,7 +45,7 @@ describe('PiAgent Guarded mode', () => {
     await (agent as any).handlePreToolUseRequest(pushRequest)
     expect(prompts).toHaveLength(1)
     expect(prompts[0]!.canRemember).toBe(false)
-    expect(prompts[0]!.description).toContain('Guarded mode (reaches other people or services)')
+    expect(prompts[0]!.description).toContain('Guarded (reaches other people or services)')
     expect(sent.at(-1)).toMatchObject({ type: 'pre_tool_use_response', requestId: 'req-1', action: 'block' })
   })
 

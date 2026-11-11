@@ -13,6 +13,8 @@ import type {
   TypedErrorEvent,
   SourcesChangedEvent,
   CodingModeChangedEvent,
+  AgentChangedEvent,
+  ModeChangedEvent,
   LabelsChangedEvent,
   ProjectIdChangedEvent,
   SessionStatusChangedEvent,
@@ -25,6 +27,9 @@ import type {
   PermissionRequestEvent,
   CredentialRequestEvent,
   PlanSubmittedEvent,
+  HookConfirmEvent,
+  SkillProposalEvent,
+  SkillCommandsRanEvent,
   StatusEvent,
   RetryEvent,
   InfoEvent,
@@ -38,6 +43,8 @@ import type {
   LLMConnectionChangedEvent,
   UserMessageEvent,
   MessageAnnotationsUpdatedEvent,
+  UserMessageIntentEvent,
+  TurnModelRoutedEvent,
   SessionSharedEvent,
   SessionUnsharedEvent,
   AuthRequestEvent,
@@ -534,10 +541,14 @@ export function handleConnectionChanged(
         ...session,
         llmConnection: event.connectionSlug,
         ...(event.supportsBranching !== undefined && { supportsBranching: event.supportsBranching }),
+        ...(event.thinkingLevel && { thinkingLevel: event.thinkingLevel }),
       },
       streaming,
     },
-    effects: [],
+    // The chosen profile's reasoning effort became the session's level (PRV-03)
+    effects: event.thinkingLevel
+      ? [{ type: 'thinking_level_changed', sessionId: event.sessionId, thinkingLevel: event.thinkingLevel }]
+      : [],
   }
 }
 
@@ -599,6 +610,8 @@ export function handleUserMessage(
         return {
           ...m,
           ...(status === 'processing' ? { timestamp: message.timestamp } : {}),
+          // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
+          ...(m.id !== message.id ? { serverId: message.id } : {}),
           isPending: false,
           isQueued: status === 'queued',
         }
@@ -632,6 +645,30 @@ export function handleUserMessage(
 }
 
 /**
+ * Handle user_message_intent - mark the user message the backend read as a question.
+ */
+export function handleUserMessageIntent(
+  state: SessionState,
+  event: UserMessageIntentEvent
+): ProcessResult {
+  const { session, streaming } = state
+  const index = session.messages.findIndex(m =>
+    m.role === 'user' && (m.id === event.messageId || (!!event.optimisticMessageId && m.id === event.optimisticMessageId))
+  )
+  if (index === -1 || session.messages[index]!.intent === event.intent) return { state, effects: [] }
+  return {
+    state: {
+      session: {
+        ...session,
+        messages: session.messages.map((m, i) => (i === index ? { ...m, intent: event.intent } : m)),
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
  * Handle message_annotations_updated - update annotations on a specific message.
  */
 export function handleMessageAnnotationsUpdated(
@@ -657,6 +694,34 @@ export function handleMessageAnnotationsUpdated(
 }
 
 /**
+ * Handle turn_model_routed - show which model "Auto" picked on the turn's user message.
+ */
+export function handleTurnModelRouted(
+  state: SessionState,
+  event: TurnModelRoutedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  // The bubble may still carry its optimistic id (handleUserMessage keeps it).
+  const matches = (m: Message) => m.id === event.messageId || (!!event.optimisticMessageId && m.id === event.optimisticMessageId)
+  if (!session.messages.some(matches)) return { state, effects: [] }
+
+  return {
+    state: {
+      session: {
+        ...session,
+        messages: session.messages.map(m =>
+          matches(m)
+            ? { ...m, modelRoute: event.route }
+            : m
+        ),
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
  * Handle sources_changed - update session's enabled sources
  */
 export function handleSourcesChanged(
@@ -670,6 +735,46 @@ export function handleSourcesChanged(
       session: {
         ...session,
         enabledSourceSlugs: event.enabledSourceSlugs,
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle agent_changed - the session's agent (composer agent picker, Specs panel)
+ */
+export function handleAgentChanged(
+  state: SessionState,
+  event: AgentChangedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  return {
+    state: {
+      session: {
+        ...session,
+        agentId: event.agentId ?? undefined,
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle mode_changed - the session's mode (MSH-01: composer mode picker, session list, header)
+ */
+export function handleModeChanged(
+  state: SessionState,
+  event: ModeChangedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  return {
+    state: {
+      session: {
+        ...session,
+        modeSlug: event.modeSlug,
       },
       streaming,
     },
@@ -894,6 +999,24 @@ export function handleCredentialRequest(
 }
 
 /**
+ * Handle hook_confirm - add an Agent Stop hook's confirm card, or replace it
+ * with its new state (answered, running, done)
+ */
+export function handleHookConfirm(
+  state: SessionState,
+  event: HookConfirmEvent | SkillProposalEvent | SkillCommandsRanEvent
+): ProcessResult {
+  const { session, streaming } = state
+  const index = session.messages.findIndex(m => m.id === event.message.id)
+  if (index === -1) {
+    return { state: { session: appendMessage(session, event.message), streaming }, effects: [] }
+  }
+  const messages = session.messages.slice()
+  messages[index] = { ...messages[index]!, ...event.message }
+  return { state: { session: { ...session, messages }, streaming }, effects: [] }
+}
+
+/**
  * Handle plan_submitted - add plan message to session
  */
 export function handlePlanSubmitted(
@@ -901,6 +1024,13 @@ export function handlePlanSubmitted(
   event: PlanSubmittedEvent
 ): ProcessResult {
   const { session, streaming } = state
+  // A plan_exit answer re-sends the plan message with its decision (MSH-02): replace it
+  const index = session.messages.findIndex(m => m.id === event.message.id)
+  if (index !== -1) {
+    const messages = session.messages.slice()
+    messages[index] = { ...messages[index]!, ...event.message }
+    return { state: { session: { ...session, messages }, streaming }, effects: [] }
+  }
 
   return {
     state: {

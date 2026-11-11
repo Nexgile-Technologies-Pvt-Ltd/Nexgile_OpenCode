@@ -31,6 +31,8 @@ import { validateAutomationsConfig } from '../automations/validation.ts'
 import { generateShortId } from '../automations/resolve-config-path.ts'
 import { VALID_EVENTS } from '../automations/schemas.ts'
 import { debug } from '../utils/debug.ts'
+import { scanPackage, summarizeReport } from '../security-scan/scanner.ts'
+import { recordSkillScan } from '../skills/scans.ts'
 
 import type { FolderSourceConfig } from '../sources/types.ts'
 import type { AutomationMatcher } from '../automations/types.ts'
@@ -781,6 +783,18 @@ function importSkills(
           continue
         }
 
+        // Security scan (#66): a bundle import has no review step, so critical
+        // findings stop the skill; other findings are kept with the skill
+        const scan = scanPackage(tmpDir, { kind: 'skill', name: entry.slug })
+        if (scan.verdict === 'blocked') {
+          result.failed.push({ id: entry.slug, error: `Security scan found critical issues (${summarizeReport(scan)}). Install it from Settings → Plugins to review them.` })
+          rmSync(tmpDir, { recursive: true })
+          continue
+        }
+        if (scan.verdict === 'review') {
+          result.warnings.push(`Skill "${entry.slug}": security scan findings to review (${summarizeReport(scan)})`)
+        }
+
         // On overwrite: remove old dir
         if (exists) {
           rmSync(targetDir, { recursive: true })
@@ -788,6 +802,7 @@ function importSkills(
 
         // Atomic replace: rename temp → target
         renameSync(tmpDir, targetDir)
+        recordSkillScan(workspaceRootPath, entry.slug, { scan, installedAt: Date.now() })
         result.imported.push(entry.slug)
       } catch (err) {
         // Clean up temp dir on failure

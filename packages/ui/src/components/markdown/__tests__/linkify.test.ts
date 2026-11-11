@@ -262,6 +262,19 @@ describe('isFilePathTarget', () => {
     expect(isFilePathTarget('apps/electron/resources/docs/browser-tools.md')).toBe(true)
   })
 
+  it('accepts Windows absolute paths (backslashes, forward slashes, spaces, UNC)', () => {
+    expect(isFilePathTarget('C:\\Users\\me\\AppData\\Local\\Temp\\project\\spec.md')).toBe(true)
+    expect(isFilePathTarget('C:/Users/me/project/spec.md')).toBe(true)
+    expect(isFilePathTarget('D:\\Work Files\\John Smith\\notes.md')).toBe(true)
+    expect(isFilePathTarget('\\\\server\\share\\docs\\plan.md')).toBe(true)
+  })
+
+  it('rejects Windows-looking targets that are not files', () => {
+    expect(isFilePathTarget('C:\\Users\\me\\project')).toBe(false)
+    expect(isFilePathTarget('C:\\Users\\me\\what?.md')).toBe(false)
+    expect(isFilePathTarget('c:spec.md')).toBe(false)
+  })
+
   it('rejects web URLs', () => {
     expect(isFilePathTarget('https://example.com/image.jpg')).toBe(false)
   })
@@ -272,5 +285,20 @@ describe('isFilePathTarget', () => {
 
   it('rejects non-file strings', () => {
     expect(isFilePathTarget('not a link at all')).toBe(false)
+  })
+})
+
+describe('Windows file links in chat replies (QA run F12)', () => {
+  it('links bare drive paths with either separator', () => {
+    expect(preprocessLinks('Open C:/NexgileQA/project/server.js now')).toBe('Open [C:/NexgileQA/project/server.js](C:/NexgileQA/project/server.js) now')
+    expect(preprocessLinks('Open C:\\NexgileQA\\project\\README.md.')).toBe('Open [C:\\NexgileQA\\project\\README.md](C:\\NexgileQA\\project\\README.md).')
+  })
+
+  it('treats a bare file name as a file, not a country domain', () => {
+    expect(preprocessLinks('Read spec.md first')).toBe('Read [spec.md](spec.md) first')
+    expect(preprocessLinks('Run deploy.sh now')).toBe('Run [deploy.sh](deploy.sh) now')
+    // Real web addresses are unchanged
+    expect(preprocessLinks('Visit example.com')).toBe('Visit [example.com](http://example.com)')
+    expect(preprocessLinks('Visit www.site.md')).toBe('Visit [www.site.md](http://www.site.md)')
   })
 })

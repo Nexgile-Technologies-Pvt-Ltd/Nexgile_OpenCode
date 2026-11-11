@@ -7,7 +7,8 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1 } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, SkillProposalCard } from '@nexgile/core/types'
+import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AuthResult } from '@nexgile/shared/agent'
@@ -19,9 +20,9 @@ import type {
   SendMessageOptions,
   PermissionResponseOptions,
   CredentialResponse,
+  McpElicitationAnswer,
   PermissionModeState,
   UnreadSummary,
-  ShareResult,
   BackgroundTaskOutput,
   StopBackgroundTaskResult,
   BoundPr,
@@ -30,7 +31,22 @@ import type {
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { EventSink } from '../transport'
 
+/** Answers a `/workflow-run` chat command: the user-facing result line. */
+export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
+
+/** What `onSessionActivity` listeners are given: the agent's event (its `type`, and a `retry` event's phase and line). */
+export interface SessionActivityEvent {
+  type: string
+  phase?: string
+  message?: string
+}
+
 export interface ISessionManager {
+  /** The desktop app's dev-server host (named terminals); null when headless. Also runs a project's Run command (PRJ-07). */
+  devServerHost?: import('@nexgile/shared/dev-servers').DevServerHost | null
+  /** A project's usage and cost limit (PRJ-10); null for an unknown project or workspace. */
+  getProjectUsage?(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/projects').ProjectUsageSummary | null>
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
@@ -61,6 +77,9 @@ export interface ISessionManager {
   /** Resolved working directory of a live session (Tasks Conductor uses it so children inherit
    *  the orchestrator's cwd). */
   getSessionWorkingDirectory(sessionId: string): string | undefined
+  /** One-off completion with the session's model connection (its mini model), e.g. an AI commit
+   *  message. `purpose` labels the temporary agent in logs. Rejects without a model connection. */
+  runSessionMiniCompletion?(sessionId: string, prompt: string, purpose: string): Promise<string | null>
   /** Parent of a live sub-session (the Tasks Conductor refuses to run on one). */
   getSessionParentId(sessionId: string): string | undefined
   /** Calls `listener(sessionId)` each time a session's turn completes; returns an unsubscribe.
@@ -91,6 +110,11 @@ export interface ISessionManager {
   setSessionPermissionMode(sessionId: string, mode: PermissionMode): void
   setSessionThinkingLevel(sessionId: string, level: ThinkingLevel): void
   setSessionCodingMode(sessionId: string, enabled: boolean): void
+  /** Turn memory on or off for one session (CW-44); applies from the session's next turn. */
+  setSessionMemoryEnabled(sessionId: string, enabled: boolean): void
+  setSessionAgent(sessionId: string, agentId: string | null): void
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<import('@nexgile/shared/modes').ModeProfileOutcome | undefined>
+  setSessionSupervised(sessionId: string, enabled: boolean): void
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
   getSessionBoundPrs(sessionId: string): BoundPr[]
@@ -108,7 +132,13 @@ export interface ISessionManager {
   getSessionSnapshot(sessionId: string): Session | null
   /** Start a hidden, app-labelled turn in an idle session; false (nothing sent) when missing or busy. */
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
+  /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
+  respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null>
+  /** A skill suggestion's buttons (SKL-08). Review returns what to show; the others the card's new state. */
+  respondSkillProposal(sessionId: string, messageId: string, action: 'review' | 'save' | 'dismiss' | 'turnOff', scope?: 'project' | 'workspace' | 'global'): Promise<SkillProposalCard | SkillProposalReview>
   updateWorkingDirectory(sessionId: string, path: string): void
+  /** Multi-root (E2-10): the session's extra folders besides its working directory. Returns those kept. */
+  setSessionAdditionalDirectories(sessionId: string, dirs: string[]): string[]
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void>
   setSessionLabels(sessionId: string, labels: string[]): void
   /** Apply the reserved Task labeling (mint / inherit the per-task item label under the Task
@@ -164,10 +194,44 @@ export interface ISessionManager {
   onSessionComplete(
     listener: (evt: import('../sessions/SessionManager').SessionCompletionEvent) => void,
   ): () => void
-  /** Called for every event a session's agent emits; lets callers time out only a stalled turn. */
-  onSessionActivity(sessionId: string, listener: () => void): () => void
+  /**
+   * Route `/workflow-run …` messages to the Workflows service (set by the tasks RPC handlers):
+   * the message is recorded and answered with an info message instead of reaching the model.
+   */
+  setWorkflowCommandHandler?(handler: WorkflowCommandHandler): void
+  /**
+   * Called for every event a session's agent emits, with the event; lets callers time out only a
+   * stalled turn (and THR-09: show the coordinator's "Retrying" line from its `retry` events).
+   */
+  onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
+  /** Whether the session waits for someone to answer a permission prompt. */
+  isWaitingForPerson(sessionId: string): boolean
+  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
+  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }>
+  /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
+  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string }): Promise<string>
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
   removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
+  /** Editor commands (MSH-09): `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills` */
+  runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
+    sessionId: string,
+    request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+  ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+  /** Per-prompt checkpoints (KR-107/108), in transcript order. */
+  listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
+  previewCheckpointRestore(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
+  /** KR-107: files and conversation back to just before this prompt. */
+  /** `files: false` (THR-12 Conversation only, or a thread whose worktree git already put back): the conversation alone. */
+  /** `keepUndo` (THR-12): keep what **Undo rewind** needs to put the conversation back, until `dropCheckpointRestoreUndo`. */
+  restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  /** THR-12: whether the last `keepUndo` restore can still be undone (the conversation has not moved on). */
+  canUndoCheckpointRestore(sessionId: string): Promise<boolean>
+  /** THR-12: **Undo rewind**: the conversation and the backend's context back as before the last `keepUndo` restore. */
+  undoCheckpointRestore(sessionId: string): Promise<{ restoredMessageCount: number }>
+  /** THR-12: lets go of what an undo would need (the dropped turns' checkpoints too). */
+  dropCheckpointRestoreUndo(sessionId: string): Promise<void>
+  /** KR-108: undo the latest turn's file changes. */
+  revertLatestTurn(sessionId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   updateMessageAnnotation(
     sessionId: string,
     messageId: string,
@@ -187,6 +251,8 @@ export interface ISessionManager {
     options?: PermissionResponseOptions,
   ): boolean
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
+  /** Answer an MCP server's request for input (MCP-07) */
+  respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 
   // ---------------------------------------------------------------------------
@@ -205,18 +271,16 @@ export interface ISessionManager {
    * If the session is in Explore (safe) mode, also switches it to allow-all
    * so the plan can actually run without per-tool prompts.
    *
-   * Used by the messaging gateway so Telegram/WhatsApp accept buttons produce
-   * the same server-side effect as the desktop accept button.
+   * Lets callers other than the plan card (e.g. automations) produce the same
+   * server-side effect as the desktop accept button.
    */
+  choosePlanExit(sessionId: string, messageId: string, choice: 'implement' | 'refine' | 'fresh'): void
   acceptPlan(sessionId: string, planPath?: string): Promise<void>
 
   // ---------------------------------------------------------------------------
   // Sharing
   // ---------------------------------------------------------------------------
 
-  shareToViewer(sessionId: string): Promise<ShareResult>
-  updateShare(sessionId: string): Promise<ShareResult>
-  revokeShare(sessionId: string): Promise<ShareResult>
 
   // ---------------------------------------------------------------------------
   // Export / Import
@@ -274,6 +338,18 @@ export interface ISessionManager {
   /** Return client-safe workspace list (no rootPath) for remote clients. */
   getWorkspacesInfo(): WorkspaceInfo[]
   setupConfigWatcher(workspaceRootPath: string, workspaceId: string): void
+  /** Project MCP servers (MCP-03): folders of the workspace that declare servers, with their approval. */
+  listProjectMcpStates(workspaceId: string, workspaceRootPath: string): import('@nexgile/shared/mcp-config').ProjectMcpState[]
+  /** Approve a folder's project MCP servers as they are now, or keep them disabled. */
+  decideProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<import('@nexgile/shared/mcp-config').ProjectMcpState>
+  /** Re-read a folder's project MCP files now (after the app wrote one). */
+  syncProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string): Promise<import('@nexgile/shared/mcp-config').ProjectMcpState>
+  /** Watch a folder's project MCP files (default: the workspace's default folder) and sync them now. */
+  watchProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot?: string | null): import('@nexgile/shared/mcp-config').ProjectMcpState
+  /** The folder whose project MCP files a session uses. */
+  getSessionProjectRoot(sessionId: string): string | null
+  /** Rebuild the sources of every idle session with an agent in a workspace (MCP-04's switches). */
+  reloadSourcesForWorkspace(workspaceRootPath: string): Promise<void>
   /**
    * Manually notify the ConfigWatcher of a file change.
    * Workaround for Bun's fs.watch on Linux not detecting atomic renames.
@@ -322,18 +398,8 @@ export interface ISessionManager {
     boundRequests?: Array<{ sessionId: string; authRequestId: string }>,
   ): string[]
   executePromptAutomation(input: ExecutePromptAutomationInput): Promise<{ sessionId: string }>
-
-  /**
-   * Install a callback invoked from `executePromptAutomation` after a session
-   * is created when the matcher declared `telegramTopic`. Wired by the
-   * messaging-gateway bootstrap so the SessionManager doesn't need to import
-   * the messaging package (avoids a circular package-level import).
-   *
-   * The callback should be best-effort: failures must not block the session.
-   */
-  setAutomationBinder?(
-    fn: (input: { workspaceId: string; sessionId: string; topicName: string }) => Promise<void>,
-  ): void
+  /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
+  runScheduledTask?(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link'; text?: string }): Promise<{ threadId?: string; sessionId?: string }>
 }
 
 /**
@@ -347,6 +413,8 @@ export interface ExecutePromptAutomationInput {
   workspaceRootPath: string
   prompt: string
   labels?: string[]
+  /** Bind the new session to this project (it starts in the project's working directory). */
+  projectId?: string
   permissionMode?: PermissionMode
   mentions?: string[]
   llmConnection?: string
@@ -361,11 +429,10 @@ export interface ExecutePromptAutomationInput {
   /** Chain depth of the new session (see `automationLoopGuard`); 1 when omitted. */
   chainDepth?: number
   /**
-   * Optional Telegram forum-topic name. When set and the workspace has a
-   * paired supergroup, the new session is bound to a topic of this name
-   * (created on first use). Silently ignored when prerequisites aren't met.
+   * Working directory of the new session (hooks run their agent action in the
+   * hook's project root). Workspace default when omitted.
    */
-  telegramTopic?: string
+  workingDirectory?: string
   /**
    * When `false`, `executePromptAutomation` returns as soon as the session is
    * created and the prompt is dispatched, instead of awaiting the whole turn.

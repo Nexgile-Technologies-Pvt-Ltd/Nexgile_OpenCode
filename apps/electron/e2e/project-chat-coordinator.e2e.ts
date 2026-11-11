@@ -1,0 +1,246 @@
+/**
+ * THR-03 (issue #144): the project chat and its coordinator.
+ *
+ * - A question is answered in the chat without starting a thread.
+ * - "Add a health endpoint" starts one thread whose card appears under the message.
+ * - A new project's first open posts the first-look line when Threads: Explore on first open is
+ *   on, and not when it is off.
+ *
+ * - The message box attaches files, mentions a file of the folder with `@`, and runs a command
+ *   file of the folder from the `/` menu; the coordinator's wake carries all three.
+ *
+ * The coordinator is a hidden Coordinator-mode chat; the fake model answers its wake, and calls
+ * `start_thread` for the piece of work.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm } from './support/setup'
+import { trustFolder } from './support/trust'
+
+const ANSWER = 'It is a small shop: a bun server and a React front end.'
+let llm: FakeLlmServer
+
+/** The person's message the wake is for (the text after its last person event), if any. */
+function wokenFor(body: any): string {
+  const text = lastUserText(body)
+  const at = text.lastIndexOf('<event source="person"')
+  return at < 0 ? '' : text.slice(at)
+}
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({
+    reply: 'ok',
+    respond: (body) => {
+      const startThread = offeredToolName(body, /start_thread$/)
+      if (!startThread) return undefined // not the coordinator
+      const event = wokenFor(body)
+      if (event.includes('What does this project do?')) return { content: ANSWER, delayMs: 800 }
+      if (event.includes('Add a health endpoint')) {
+        if (lastMessageRole(body) === 'user') {
+          return { toolCalls: [{ name: startThread, arguments: { title: 'Add a health endpoint', task: 'Add GET /health that returns 200 with {"ok":true}, with a test.' } }] }
+        }
+        return { content: 'NO_REPLY' }
+      }
+      if (lastUserText(body).includes('kind="first_open"')) return { content: 'Looking around the folder now.' }
+      return undefined
+    },
+  })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+const answerOpenDialog = (app: ElectronApplication, paths: string[]) =>
+  app.evaluate(({ dialog }, filePaths) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog
+  }, paths)
+
+async function screenshot(window: Page, name: string): Promise<void> {
+  const dir = process.env.E2E_SCREENSHOT_DIR
+  if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
+}
+
+/** New project → Use an existing folder → Create; the app opens its chat (THR-02). */
+async function createProjectWithFolder(app: ElectronApplication, window: Page, folder: string, name: string): Promise<void> {
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  const dialog = window.getByRole('dialog')
+  await answerOpenDialog(app, [folder])
+  await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(window.getByRole('heading', { name })).toBeVisible()
+  await expect(window.getByTestId('project-chat')).toBeVisible()
+}
+
+async function setExploreOnFirstOpen(window: Page, on: boolean): Promise<void> {
+  await window.evaluate(value => (window as unknown as { electronAPI: { threads: { setSettings(patch: object): Promise<unknown> } } })
+    .electronAPI.threads.setSettings({ exploreOnFirstOpen: value }), on)
+}
+
+function repo(home: string, name: string): string {
+  const dir = join(home, 'code', name)
+  mkdirSync(dir, { recursive: true })
+  execFileSync('git', ['init', '-q', dir])
+  writeFileSync(join(dir, 'README.md'), `# ${name}\n`)
+  return dir
+}
+
+test('the coordinator answers a question in the chat and starts a thread for a piece of work (THR-03)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  // First look off here: this test is about messages.
+  await setExploreOnFirstOpen(window, false)
+  await createProjectWithFolder(app, window, repo(profile.home, 'shop'), 'shop')
+  await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
+
+  const input = window.getByTestId('project-chat-input')
+  const entries = window.getByTestId('project-chat-entries').locator('> li')
+
+  // A question: answered in the chat, no thread.
+  await input.fill('What does this project do?')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(window.locator('[data-chat-kind="user"]')).toHaveText(/What does this project do\?/)
+  await expect(window.getByTestId('project-chat-working')).toBeVisible()
+  await screenshot(window, 'thr03-1-working')
+  await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText(ANSWER)
+  await expect(window.getByTestId('project-chat-working')).toHaveCount(0)
+  await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(0)
+  await screenshot(window, 'thr03-2-answered')
+
+  // A piece of work: one thread, its card right under the message.
+  await input.fill('Add a health endpoint')
+  await window.getByTestId('project-chat-send').click()
+  const card = window.locator('[data-chat-kind="thread-card"]')
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('Add a health endpoint')
+  await expect(card.locator('[data-thread-state]')).toHaveText('Queued')
+  await expect(window.getByTestId('project-chat-working')).toHaveCount(0)
+  await expect(entries).toHaveCount(4)
+  await expect(entries.nth(2)).toHaveAttribute('data-chat-kind', 'user')
+  await expect(entries.nth(2)).toContainText('Add a health endpoint')
+  await expect(entries.nth(3)).toHaveAttribute('data-chat-kind', 'thread-card')
+  const messageId = await entries.nth(2).getAttribute('data-entry-id')
+  await expect(entries.nth(3)).toHaveAttribute('data-reply-to', messageId!)
+  // NO_REPLY: the card is the answer, nothing else is posted.
+  await expect(window.locator('[data-chat-kind="coordinator"]')).toHaveCount(1)
+  await screenshot(window, 'thr03-3-thread-card')
+
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Threads', exact: true }).click()
+  await expect(window.getByTestId('project-threads').locator('li')).toHaveCount(1)
+
+  // The coordinator ran in its own Coordinator-mode chat, which does not show among the sessions.
+  await expect(window.getByText('shop · Coordinator')).toHaveCount(0)
+  await expect(window.getByText('New chat', { exact: true })).toHaveCount(0)
+  const coordinatorRequests = llm.requests.filter(r => offeredToolName(r.body, /start_thread$/))
+  expect(coordinatorRequests.length).toBeGreaterThanOrEqual(3)
+  expect(lastUserText(coordinatorRequests[0]!.body)).toContain('<project>')
+  expect(llm.requests.filter(r => offeredToolName(r.body, /start_thread$/) === undefined && Array.isArray(r.body?.tools) && r.body.tools.length > 0)).toEqual([])
+  expect(pageErrors).toEqual([])
+})
+
+test('a new project takes a first look when Explore on first open is on, and not when it is off (THR-03)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  // On (the default): the line, then the coordinator's answer.
+  const shop = repo(profile.home, 'shop')
+  await createProjectWithFolder(app, window, shop, 'shop')
+  const look = window.locator('[data-chat-kind="first-look"]')
+  await expect(look).toHaveText(`Taking a first look at ${shop} to suggest how to set up this project. It uses your model provider, like any chat.`)
+  await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Looking around the folder now.')
+  await expect(window.getByText('New chat', { exact: true })).toHaveCount(0)
+  await screenshot(window, 'thr03-4-first-look')
+
+  // Opened again: no second look.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await expect(look).toHaveCount(1)
+
+  // Off: no line, no coordinator turn.
+  await setExploreOnFirstOpen(window, false)
+  const wakes = llm.requests.filter(r => offeredToolName(r.body, /start_thread$/)).length
+  await createProjectWithFolder(app, window, repo(profile.home, 'blog'), 'blog')
+  await expect(window.getByTestId('project-chat')).toContainText('Write to the coordinator here.')
+  await window.waitForTimeout(1500)
+  await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
+  expect(llm.requests.filter(r => offeredToolName(r.body, /start_thread$/)).length).toBe(wakes)
+  await screenshot(window, 'thr03-5-no-first-look')
+  expect(pageErrors).toEqual([])
+})
+
+test('the message box attaches files, mentions a file with @ and runs a / command file (THR-03)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await setExploreOnFirstOpen(window, false)
+  const shop = repo(profile.home, 'shop')
+  mkdirSync(join(shop, '.nexgile', 'commands'), { recursive: true })
+  writeFileSync(join(shop, '.nexgile', 'commands', 'audit.md'), '---\ndescription: Audit a part of the app\nargument-hint: <part>\n---\nAudit $ARGUMENTS for missing input checks.\n')
+  mkdirSync(join(shop, 'src'), { recursive: true })
+  writeFileSync(join(shop, 'src', 'login-form.tsx'), 'export {}\n')
+  const mock = join(profile.home, 'mock.png')
+  writeFileSync(mock, 'not really a png')
+  await trustFolder(window, shop)
+  await createProjectWithFolder(app, window, shop, 'shop')
+
+  const input = window.getByTestId('project-chat-input')
+  // Attach files: a chip per file, which can be taken off again.
+  await answerOpenDialog(app, [mock])
+  await window.getByTestId('project-chat-attach').click()
+  const chips = window.getByTestId('project-chat-files').locator('li')
+  await expect(chips).toHaveCount(1)
+  await expect(chips.first()).toHaveText('mock.png')
+  await window.getByRole('button', { name: 'Remove mock.png' }).click()
+  await expect(window.getByTestId('project-chat-files')).toHaveCount(0)
+  await window.getByTestId('project-chat-attach').click()
+  await expect(chips).toHaveCount(1)
+
+  // / lists the folder's command files; Enter picks one.
+  await input.click()
+  await input.pressSequentially('/au')
+  const menu = window.getByTestId('project-chat-commands')
+  await expect(menu.locator('[data-command]')).toHaveCount(1)
+  await expect(menu).toContainText('/audit')
+  await expect(menu).toContainText('Audit a part of the app')
+  await screenshot(window, 'thr03-6-commands')
+  await input.press('Enter')
+  await expect(input).toHaveValue('/audit ')
+  await expect(menu).toHaveCount(0)
+
+  // @ mentions a file of the folder.
+  await input.pressSequentially('the @login')
+  const mention = window.locator('[data-inline-menu]')
+  await expect(mention).toContainText('login-form.tsx')
+  await screenshot(window, 'thr03-7-mention')
+  await input.press('Enter')
+  await expect(input).toHaveValue('/audit the [file:src/login-form.tsx] ')
+
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(window.getByTestId('project-chat-files')).toHaveCount(0)
+  const sent = window.locator('[data-chat-kind="user"]')
+  await expect(sent).toContainText('/audit the [file:src/login-form.tsx]')
+  await expect(sent.getByTestId('chat-message-command')).toHaveText('Ran /audit')
+  await expect(sent.getByTestId('chat-message-files')).toHaveText('mock.png')
+  await screenshot(window, 'thr03-8-sent')
+
+  // The coordinator's wake carries the files and the command's text.
+  await expect.poll(() => llm.requests.filter(r => wokenFor(r.body).includes('/audit the')).length).toBeGreaterThan(0)
+  const wake = wokenFor(llm.requests.find(r => wokenFor(r.body).includes('/audit the'))!.body)
+  expect(wake).toContain(`[Attached: ${mock}]`)
+  expect(wake).toContain('[The person ran the /audit command. It reads:]')
+  // The mention reaches the coordinator as the file's place in the folder.
+  const mentioned = `[Mentioned file: login-form.tsx (at ${join(shop, 'src', 'login-form.tsx')})]`
+  expect(wake).toContain(`/audit the ${mentioned}`)
+  expect(wake).toContain(`Audit the ${mentioned} for missing input checks.`)
+  expect(pageErrors).toEqual([])
+})

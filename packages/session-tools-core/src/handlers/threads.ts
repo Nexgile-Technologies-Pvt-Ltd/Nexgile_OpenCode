@@ -1,0 +1,168 @@
+/**
+ * Threads tool handlers (THR-03): `start_thread` and `list_threads`, the project tools of a
+ * Threads coordinator; THR-04: `report_to_project`, a thread's report. The thread records live behind the injected `ctx.threads` callbacks
+ * (server-core `threads/coordinator.ts`), bound to the project whose coordinator chat calls them;
+ * THR-10: `message_project`, a thread's message to the coordinator or a linked thread;
+ * this package stays free of @nexgile/shared, as for pages.
+ */
+
+import type {
+  AskPersonToolInput,
+  RecommendSetupToolInput,
+  CardToolResult,
+  ChangeInstructionsToolInput,
+  FolderToolInput,
+  ListThreadsToolInput,
+  MessageProjectToolInput,
+  PlanThreadsToolInput,
+  ProposeThreadsToolInput,
+  ReportToProjectToolInput,
+  RequestFolderToolInput,
+  RunAppToolInput,
+  ScheduleTaskToolInput,
+  SessionToolContext,
+  StartAttemptsToolInput,
+  StartThreadToolInput,
+} from '../context.ts';
+import type { ToolResult } from '../types.ts';
+import { errorResponse, successResponse } from '../response.ts';
+
+const THREADS_UNAVAILABLE = 'Threads tools are only available to a project\'s coordinator.';
+
+function toError(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown error';
+}
+
+export async function handleStartThread(ctx: SessionToolContext, args: StartThreadToolInput): Promise<ToolResult> {
+  if (!ctx.threads) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    const result = await ctx.threads.startThread(args);
+    return successResponse(JSON.stringify(result, null, 2));
+  } catch (error) {
+    return errorResponse(`start_thread refused: ${toError(error)}`);
+  }
+}
+
+export async function handleListThreads(ctx: SessionToolContext, args: ListThreadsToolInput): Promise<ToolResult> {
+  if (!ctx.threads) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    const threads = await ctx.threads.listThreads(args?.detail ? { detail: true } : {});
+    return successResponse(JSON.stringify({ total: threads.length, threads }, null, 2));
+  } catch (error) {
+    return errorResponse(`Failed to list threads: ${toError(error)}`);
+  }
+}
+
+export async function handleReportToProject(ctx: SessionToolContext, args: ReportToProjectToolInput): Promise<ToolResult> {
+  if (!ctx.threadReport) return errorResponse('report_to_project is only available to a thread of a project.');
+  try {
+    const result = await ctx.threadReport.report(args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`report_to_project refused: ${toError(error)}`);
+  }
+}
+
+/** THR-10: `message_project`: a thread writes to the coordinator, or to a thread it waits for or that waits for it. */
+export async function handleMessageProject(ctx: SessionToolContext, args: MessageProjectToolInput): Promise<ToolResult> {
+  const send = ctx.threadReport?.message;
+  if (!send) return errorResponse('message_project is only available to a thread of a project.');
+  try {
+    const result = await send.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`message_project refused: ${toError(error)}`);
+  }
+}
+
+/** THR-13: `request_folder`: a thread asks the person for another folder; only the person answers. */
+export async function handleRequestFolder(ctx: SessionToolContext, args: RequestFolderToolInput): Promise<ToolResult> {
+  const request = ctx.threadReport?.requestFolder;
+  if (!request) return errorResponse('request_folder is only available to a thread of a project.');
+  try {
+    const result = await request.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`request_folder refused: ${toError(error)}`);
+  }
+}
+
+/** THR-14: `run_app`: a thread starts the project's run command where it works, on its own port. */
+export async function handleRunApp(ctx: SessionToolContext, args: RunAppToolInput): Promise<ToolResult> {
+  const run = ctx.threadReport?.runApp;
+  if (!run) return errorResponse('run_app is only available to a thread of a project.');
+  try {
+    const result = await run.call(ctx.threadReport, args ?? {});
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`run_app refused: ${toError(error)}`);
+  }
+}
+
+async function cardTool(name: string, run: (() => Promise<CardToolResult>) | undefined): Promise<ToolResult> {
+  if (!run) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    return successResponse(JSON.stringify(await run(), null, 2));
+  } catch (error) {
+    return errorResponse(`${name} refused: ${toError(error)}`);
+  }
+}
+
+/** THR-08: `propose_threads`: post a Suggested threads card, or start the rows the person named in words. */
+export async function handleProposeThreads(ctx: SessionToolContext, args: ProposeThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('propose_threads', tools?.proposeThreads ? () => tools.proposeThreads!(args) : undefined);
+}
+
+/** THR-08: `plan_threads`: post a Plan card, or start it when the person says go. */
+export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('plan_threads', tools?.planThreads ? () => tools.planThreads!(args) : undefined);
+}
+
+/** THR-17: `start_attempts`: an attempts card with each attempt's expected cost, or start one when the person says go. */
+export async function handleStartAttempts(ctx: SessionToolContext, args: StartAttemptsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('start_attempts', tools?.startAttempts ? () => tools.startAttempts!(args) : undefined);
+}
+
+/** THR-08: `ask_person`: a Decision card. */
+export async function handleAskPerson(ctx: SessionToolContext, args: AskPersonToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('ask_person', tools?.askPerson ? () => tools.askPerson!(args) : undefined);
+}
+
+/** THR-24: `recommend_setup`: a Setup recommendations card the person applies with Update setup. */
+export async function handleRecommendSetup(ctx: SessionToolContext, args: RecommendSetupToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('recommend_setup', tools?.recommendSetup ? () => tools.recommendSetup!(args) : undefined);
+}
+
+/** THR-03: `change_instructions`: a Project instructions card the person saves or dismisses. */
+export async function handleChangeInstructions(ctx: SessionToolContext, args: ChangeInstructionsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('change_instructions', tools?.changeInstructions ? () => tools.changeInstructions!(args) : undefined);
+}
+
+/** THR-03: `add_folder`: the folder the person named in their own message becomes the project's. */
+export async function handleAddFolder(ctx: SessionToolContext, args: FolderToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('add_folder', tools?.addFolder ? () => tools.addFolder!(args) : undefined);
+}
+
+/** THR-03: `remove_folder`: a card naming the threads still working there; the person removes it. */
+export async function handleRemoveFolder(ctx: SessionToolContext, args: FolderToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('remove_folder', tools?.removeFolder ? () => tools.removeFolder!(args) : undefined);
+}
+
+/** THR-20: `schedule_task`: the project's scheduled tasks. */
+export async function handleScheduleTask(ctx: SessionToolContext, args: ScheduleTaskToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  if (!tools?.scheduleTask) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    return successResponse(JSON.stringify(await tools.scheduleTask(args), null, 2));
+  } catch (error) {
+    return errorResponse(`schedule_task refused: ${toError(error)}`);
+  }
+}

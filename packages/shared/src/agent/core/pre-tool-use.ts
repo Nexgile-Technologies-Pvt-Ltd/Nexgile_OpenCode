@@ -10,13 +10,20 @@
  *
  * Pipeline steps:
  * 1. Permission mode check: Block tools disallowed by current mode
+ * 1b. Custom agent tools: Block tools outside the selected agent's tools or in its deny list
  * 2. Source blocking: Block tools from inactive MCP sources
  * 3. Prerequisite check: Block source tools until guide.md is read
  * 4. call_llm detection: Intercept mcp__session__call_llm
- * 5. Input transforms: Path expansion, config validation, skill qualification, metadata stripping
+ * 5. Input transforms: Path expansion, agent ignore files, config validation, skill qualification,
+ *    metadata stripping, rtk rewrite, terminal command timeout
  * 6. Ask-mode prompt decision: Determine if user approval is needed
+ *
+ * Permission rules (issue #13, `permission-rules.ts`) cut across these: a deny rule
+ * blocks before step 1, an allow rule can let a connector tool through Explore's
+ * step 1, and ask/allow rules decide before step 6 (after the always-ask class).
  */
 
+import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -36,11 +43,12 @@ import {
 } from '../../config/cli-domains.ts';
 import { FEATURE_FLAGS } from '../../feature-flags.ts';
 import { AGENTS_PLUGIN_NAME } from '../../skills/types.ts';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from '../../skills/storage.ts';
+import { globalSkillsDirs, projectSkillsDirs, withModeSkillsDirs } from '../../skills/storage.ts';
 import {
   shouldAllowToolInMode,
   isReadOnlyBashCommandWithConfig,
   getPermissionModeDiagnostics,
+  resolveSessionPermissionMode,
   PERMISSION_MODE_CONFIG,
   matchesAllowedWritePath,
   type PermissionMode,
@@ -50,6 +58,42 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
+import { withHookEnv } from '../../hooks/env-file.ts';
+import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
+import {
+  evaluatePermissionRules,
+  permissionRuleAskBlockReason,
+  permissionRuleBlockReason,
+  permissionRulePromptDescription,
+  suggestDenyRule,
+  type PermissionRuleDecision,
+} from './permission-rules.ts';
+import type { PermissionRule } from '../mode-types.ts';
+import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
+import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
+import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
+import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isDevServerToolName } from '../../dev-servers/types.ts';
+import { devServerStartCommand } from '../../dev-servers/tool.ts';
+import { isFolderTrusted } from '../../config/trusted-folders.ts';
+import { readBrowserProjectFile } from '../../config/browser-project-approval.ts';
+import {
+  folderScopeBlockReason,
+  folderScopePromptDescription,
+  folderScopeRememberKey,
+  getFolderScopeViolation,
+} from './folder-scope.ts';
+import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
+import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
+import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
+import { delegationApprovalPrompt } from './delegation-approval.ts';
+import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { threadApprovalRules, threadAutoModeRefusal } from './thread-approval-rules.ts';
+import { threadFolderRefusal } from '../../threads/folders.ts';
+import { mcpServerNamesOf } from '../../sources/server-names.ts';
+import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
+import { skillSwitchKey } from '../../projects/tools.ts';
 
 // ============================================================
 // TYPES
@@ -200,8 +244,8 @@ export function expandToolPaths(
  * The SDK resolves skills as `pluginName:skillSlug` where the plugin name is
  * read from `.claude-plugin/plugin.json` `name` field. Skills can live in 3 tiers:
  *   1. Workspace: {workspaceRoot}/skills/{slug}/ → plugin name from plugin.json
- *   2. Project:   {workingDir}/.agents/skills/{slug}/ → plugin name = ".agents"
- *   3. Global:    ~/.agents/skills/{slug}/ → plugin name = ".agents"
+ *   2. Project:   {workingDir}/.nexgile/skills/{slug}/ or .agents/skills/{slug}/ → plugin name = ".agents"
+ *   3. Global:    ~/.nexgile/skills/{slug}/ or ~/.agents/skills/{slug}/ → plugin name = ".agents"
  *
  * This function resolves the bare slug to the correct plugin prefix by checking
  * which directory actually contains the skill. It also handles re-qualifying
@@ -264,8 +308,9 @@ function resolveSkillPlugin(
 ): string {
   // Priority order matches loadAllSkills: project (highest) > workspace > global (lowest)
 
-  // 1. Project: {workingDir}/.agents/skills/{slug}/SKILL.md
-  if (workingDirectory && existsSync(join(workingDirectory, PROJECT_AGENT_SKILLS_DIR, bareSlug, 'SKILL.md'))) {
+  // 1. Project: {workingDir}/.nexgile/skills/{slug}/SKILL.md or .agents/skills (NAM-06)
+  // …and their `skills-<mode>` folders (SKL-09)
+  if (workingDirectory && withModeSkillsDirs(projectSkillsDirs(workingDirectory)).some(({ dir }) => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 
@@ -274,8 +319,8 @@ function resolveSkillPlugin(
     return `${workspaceSlug}:${bareSlug}`;
   }
 
-  // 3. Global: ~/.agents/skills/{slug}/SKILL.md
-  if (existsSync(join(GLOBAL_AGENT_SKILLS_DIR, bareSlug, 'SKILL.md'))) {
+  // 3. Global: ~/.nexgile/skills/{slug}/SKILL.md or ~/.agents/skills (NAM-06)
+  if (withModeSkillsDirs(globalSkillsDirs()).some(({ dir }) => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 
@@ -581,8 +626,8 @@ export function getConfigDomainBashRedirect(
  * Each agent translates these into its SDK-specific format via a simple switch.
  */
 export type PreToolUseCheckResult =
-  | { type: 'allow' }
-  | { type: 'modify'; input: Record<string, unknown> }
+  | { type: 'allow'; byRule?: string }
+  | { type: 'modify'; input: Record<string, unknown>; byRule?: string }
   | { type: 'block'; reason: string; source?: 'prerequisite' }
   | {
       type: 'prompt';
@@ -599,6 +644,10 @@ export type PreToolUseCheckResult =
       approvalTtlSeconds?: number;
       /** What an "Always Allow" answer stores. Absent: the prompt cannot be remembered. */
       remember?: PermissionRemember;
+      /** Set for the always-ask class (issue #12): asks in every mode, never remembered. */
+      alwaysAsk?: AlwaysAskKind;
+      /** The rule an "Always Deny" answer saves to the workspace permissions.json (issue #13). */
+      denyRule?: PermissionRule;
     }
   | { type: 'source_activation_needed'; sourceSlug: string; sourceExists: boolean }
   | { type: 'call_llm_intercept'; input: Record<string, unknown> }
@@ -627,12 +676,18 @@ export interface PreToolUseInput {
   dataFolderPath?: string;
   /** Working directory override (for skill resolution) */
   workingDirectory?: string;
+  /** Multi-root (E2-10): the session's extra folders. Connected like the working directory. */
+  additionalDirectories?: string[];
   /** Currently active source slugs */
   activeSourceSlugs: string[];
   /** All available sources (for source-exists check) */
   allSourceSlugs: string[];
   /** Whether the agent supports source activation (has onSourceActivationRequest callback) */
   hasSourceActivation: boolean;
+  /** Project tools (PRJ-08): false for a skill switched off for the session's project */
+  isSkillAllowed?: (slug: string) => boolean;
+  /** Why a skill is not available in the session's mode (SKL-09), else undefined */
+  skillRefusal?: (slug: string) => string | undefined;
   /** PermissionManager for session-scoped whitelists */
   permissionManager: PermissionManagerLike;
   /** PrerequisiteManager for guide.md checking */
@@ -643,6 +698,20 @@ export interface PreToolUseInput {
   keepSourceToolIntent?: boolean;
   /** RTK Bash-rewrite context (undefined when toggle is off or rtk binary missing) */
   rtkContext?: import('./rtk-rewrite.ts').RtkContext;
+  /** Terminal command timeout (Settings): caps Bash `timeout`. Undefined when the setting is off. */
+  commandTimeout?: CommandTimeoutContext;
+  /**
+   * Default terminal profile (#32) the agent's commands run in. `wrapBash` (Claude): rewrite the
+   * Bash command so the bash host starts the profile's shell; Pi runs its tool through the
+   * profile itself and only passes the profile so rtk stays off for non-POSIX shells.
+   */
+  shellProfile?: { profile: TerminalProfile; wrapBash: boolean; platform?: NodeJS.Platform };
+  /**
+   * Claude: the folder of the variables hooks keep for the agent's commands (`CLAUDE_ENV_FILE`,
+   * hooks/env-file.ts). Bash and Monitor commands run its files first, as in Claude Code.
+   * Pi applies them in its shell tool instead and leaves this unset.
+   */
+  hookEnvDir?: string;
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -667,7 +736,8 @@ export interface PrerequisiteManagerLike {
 }
 
 /** Built-in MCP servers that are always available (not user sources) */
-const BUILT_IN_MCP_SERVERS = new Set(['session']);
+// The app's own servers: the tool-script server (MCP-09) is not a source to activate
+const BUILT_IN_MCP_SERVERS = new Set(['session', TOOL_SCRIPT_SERVER]);
 
 /** File write tools that require permission in ask mode */
 const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -701,7 +771,147 @@ function withPermissionModeContext(reason: string, sessionId: string, effectiveM
   ].join('\n');
 }
 
+/** Why a skill call is refused in a project that has the skill switched off (PRJ-08). */
+export function projectSkillOffReason(slug: string): string {
+  return `The skill "${slug}" is switched off for this project. It can be switched on in the project's Settings, under Tools.`;
+}
+
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
+  if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
+  const result = runChecks(ctx);
+  // THR-22: a thread in auto mode is never left waiting on the person for an approval.
+  if (result.type === 'prompt' && isThreadSession(ctx.sessionId)) {
+    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), ctx.permissionMode, result.description || `${ctx.toolName} needs an approval`);
+    if (refused) return refused;
+  }
+  if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
+  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
+    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
+    workspaceRootPath: ctx.workspaceRootPath,
+  });
+  return denyRule ? { ...result, denyRule } : result;
+}
+
+/**
+ * A hooks.json PreToolUse hook answered `ask` (MSH-14): a call the checks
+ * allowed shows the approval card instead, in every permission mode. A block
+ * stays a block, a prompt stays a prompt. Never remembered.
+ */
+export function forceHookPermissionPrompt(result: PreToolUseCheckResult, toolName: string, input: Record<string, unknown>, reason: string): PreToolUseCheckResult {
+  if (result.type !== 'allow' && result.type !== 'modify') return result;
+  const name = toolName;
+  const finalInput = result.type === 'modify' ? result.input : input;
+  const detail = ruleCallDetail(name, finalInput);
+  return {
+    type: 'prompt',
+    promptType: rulePromptType(name),
+    description: `${detail} (${reason})`,
+    command: detail,
+    reason,
+    ...(result.type === 'modify' ? { modifiedInput: result.input } : {}),
+  };
+}
+
+/** Prompt type for a rule's "needs approval" prompt. */
+function rulePromptType(toolName: string): 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' {
+  if (toolName === 'Bash' || toolName === 'Monitor') return 'bash';
+  if (FILE_WRITE_TOOLS.has(toolName)) return 'file_write';
+  if (toolName.startsWith('api_')) return 'api_mutation';
+  return 'mcp_mutation';
+}
+
+function ruleCallDetail(toolName: string, input: Record<string, unknown>): string {
+  if (typeof input.command === 'string') return input.command;
+  const path = input.file_path ?? input.notebook_path;
+  if (typeof path === 'string') return `${toolName}: ${path}`;
+  if (toolName.startsWith('api_')) return `${String(input.method ?? 'GET').toUpperCase()} ${String(input.path ?? '/')}`;
+  return toolName;
+}
+
+/**
+ * `dev_server` (issue #30): starting one runs its command in a shell, so it is judged exactly as
+ * that Bash command would be (permission rules, mode, Ask prompts, remembered approvals); the
+ * tool's own input is kept. Listing, reading output and stopping only touch servers the session
+ * started, so they are allowed.
+ */
+function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const command = devServerStartCommand(ctx.input);
+  if (command === null || !command.trim()) return { type: 'allow' };
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` } });
+  switch (shell.type) {
+    case 'allow':
+    case 'block':
+      return shell;
+    case 'modify':
+      // A rewrite of the Bash input (timeouts, rtk) does not apply to the tool's input
+      return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
+    case 'prompt':
+      return { ...shell, description: `Start a dev server: ${command}`, modifiedInput: undefined };
+    default:
+      return { type: 'allow' };
+  }
+}
+
+function isRunJourneysToolName(toolName: string): boolean {
+  return toolName === 'run_journeys' || toolName.endsWith('__run_journeys');
+}
+
+/** The command `run_journeys` runs, as the user would type it: `npx playwright test e2e/a.spec.ts …`. */
+export function runJourneysCommand(input: Record<string, unknown>): string {
+  const files = Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === 'string') : [];
+  const environments = Array.isArray(input.environments) ? input.environments.filter((e): e is string => typeof e === 'string') : [];
+  const quoted = files.map(f => /^[A-Za-z0-9._@+/-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`);
+  const where = environments.length ? ` (environments: ${environments.join(', ')})` : '';
+  return `npx playwright test ${quoted.join(' ')}${input.update_baselines === true ? ' --update-snapshots=changed' : ''}${where ? ` # ${where.trim()}` : ''}`;
+}
+
+/** The environments a `run_journeys` call names that the project file marks as production. */
+export function runJourneysProductionEnvironments(input: Record<string, unknown>, folder: string | undefined): string[] {
+  const names = Array.isArray(input.environments) ? input.environments.filter((e): e is string => typeof e === 'string').map(e => e.trim()) : [];
+  if (!names.length || !folder) return [];
+  try {
+    const environments = readBrowserProjectFile(folder).parsed.environments;
+    return names.filter(name => environments.some(e => e.name === name && e.kind === 'production'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `run_journeys` (BRW-09) runs the project's Playwright Test, which runs the journeys' code, so it
+ * is judged exactly as that Bash command would be (permission rules, mode, Ask prompts); the
+ * tool's own input is kept.
+ */
+function checkRunJourneysCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const command = runJourneysCommand(ctx.input);
+  const description = 'Rerun saved journeys with Playwright Test';
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description } });
+  if (shell.type === 'block') return shell;
+  // A rerun against production asks every time, in every mode (it is never remembered).
+  const production = runJourneysProductionEnvironments(ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
+  if (production.length) {
+    return {
+      type: 'prompt',
+      promptType: 'bash',
+      description: `${description} against production (${production.join(', ')}): ${command}`,
+      command,
+      reason: `Production environments run only journeys tagged @smoke, but they still act on the live site.`,
+    };
+  }
+  switch (shell.type) {
+    case 'allow':
+      return shell;
+    case 'modify':
+      return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
+    case 'prompt':
+      return { ...shell, description: `${description}: ${command}`, modifiedInput: undefined };
+    default:
+      return { type: 'allow' };
+  }
+}
+
+function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const {
     toolName,
     input,
@@ -730,13 +940,34 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   // Canonical mode source of truth for this session.
   // Keep incoming permissionMode only for mismatch diagnostics.
   const diagnostics = getPermissionModeDiagnostics(sessionId);
-  const effectivePermissionMode = diagnostics.permissionMode;
+  // A turn ceiling (a question: changes ask first) lowers the mode for this turn only.
+  const effectivePermissionMode = resolveSessionPermissionMode(sessionId, diagnostics.permissionMode);
 
   if (permissionMode !== effectivePermissionMode) {
     onDebug?.(
       `[ModeSync] sessionId=${sessionId} incomingMode=${permissionMode} effectiveMode=${effectivePermissionMode} ` +
       `modeVersion=${diagnostics.modeVersion} changedBy=${diagnostics.lastChangedBy} changedAt=${diagnostics.lastChangedAt}`
     );
+  }
+
+  // ============================================================
+  // 0. PERMISSION RULES: deny (issue #13)
+  // ============================================================
+  // Judged on the agent's own input with `~` expanded, in every mode.
+  const ruleContext = { workingDirectory: workingDirectory ?? workspaceRootPath, workspaceRootPath };
+  let ruleDecision: PermissionRuleDecision | null = null;
+  try {
+    const rules = permissionsConfigCache.getMergedConfig(permissionsContext).rules ?? [];
+    // THR-22: a thread's Thread approvals come after the person's own rules (theirs still win).
+    const threadGrant = isThreadSession(sessionId) ? getThreadApprovals(sessionId) : undefined;
+    const allRules = threadGrant ? [...rules, ...threadApprovalRules(threadGrant)] : rules;
+    ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, allRules, ruleContext);
+  } catch (error) {
+    onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (ruleDecision?.effect === 'deny') {
+    onDebug?.(`Permission rule denies ${toolName}`);
+    return { type: 'block', reason: permissionRuleBlockReason(ruleDecision, toolName) };
   }
 
   // ============================================================
@@ -748,11 +979,75 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
     effectivePermissionMode,
     { plansFolderPath, dataFolderPath, permissionsContext }
   );
+  // An allow rule lets a connector tool run in Explore, like allowedMcpPatterns does.
+  const connectorAllowedByRule = ruleDecision?.effect === 'allow'
+    && (ruleDecision.capability === 'mcp' || ruleDecision.capability === 'api');
 
-  if (!modeResult.allowed) {
+  if (!modeResult.allowed && !connectorAllowedByRule) {
     const reasonWithContext = withPermissionModeContext(modeResult.reason, sessionId, effectivePermissionMode);
     onDebug?.(`Permission mode ${effectivePermissionMode}: blocking ${toolName} — ${reasonWithContext}`);
     return { type: 'block', reason: reasonWithContext };
+  }
+
+  // ============================================================
+  // 1b. CUSTOM AGENT TOOLS (E9-7: the selected agent's tools / deny list)
+  // ============================================================
+  const agentToolDecision = evaluateAgentToolPolicy(getSessionAgentToolPolicy(sessionId), toolName);
+  if (agentToolDecision.type === 'block') {
+    onDebug?.(`Custom agent: blocking ${toolName} — ${agentToolDecision.reason}`);
+    return { type: 'block', reason: agentToolDecision.reason };
+  }
+
+  // ============================================================
+  // 1c. MODE (MSH-01): the tool's group must be one of the session mode's groups, and an
+  // edit must match the mode's fileRegex. Independent of the permission level above.
+  // ============================================================
+  const modeDecision = evaluateSessionModeToolUse(sessionId, toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory: workingDirectory ?? workspaceRootPath,
+    plansFolderPath,
+    projectRoot: resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory }),
+    mcpServerNames: (slug) => mcpServerNamesOf(workspaceRootPath, slug),
+  });
+  if (modeDecision.type === 'block') {
+    onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);
+    return { type: 'block', reason: modeDecision.reason };
+  }
+
+  // ============================================================
+  // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
+  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // ============================================================
+  if (isThreadSession(sessionId) && typeof input.command === 'string') {
+    const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
+    if (mergeRefusal) {
+      onDebug?.(`Thread: blocking ${toolName} — ${mergeRefusal}`);
+      return { type: 'block', reason: mergeRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1d'. THREADS (THR-13): a thread reads, lists and searches only its own folders, those the
+  // person allowed it to read, and the app's own; a folder it asked for and was not allowed (its
+  // request waits, or was denied) is used by no tool and no command.
+  // ============================================================
+  const folderAccess = isThreadSession(sessionId) ? getThreadFolderAccess(sessionId) : undefined;
+  if (folderAccess) {
+    const base = workingDirectory ?? workspaceRootPath;
+    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => resolve(base, expandPath(path, base)));
+    if (folderRefusal) {
+      onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
+      return { type: 'block', reason: folderRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1e. MODE SWITCH AND DELEGATION APPROVAL (MSH-07): switch_mode, new_task and
+  // new_parallel_tasks ask in Explore and Ask, and run at once in Guarded and Execute.
+  // ============================================================
+  const delegationPrompt = delegationApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  if (delegationPrompt) {
+    onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
+    return { type: 'prompt', ...delegationPrompt };
   }
 
   // ============================================================
@@ -790,6 +1085,15 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   }
 
   // ============================================================
+  // 3b. SPEC APPROVAL GATES (E5-2): no spec document past an unapproved phase
+  // ============================================================
+  const specGate = checkSpecWriteGate(toolName, input, workingDirectory || workspaceRootPath);
+  if (specGate.blocked) {
+    onDebug?.(`Spec gate: blocking ${toolName} — ${specGate.reason}`);
+    return { type: 'block', reason: specGate.reason };
+  }
+
+  // ============================================================
   // 4. CALL_LLM / SPAWN_SESSION INTERCEPTION
   // ============================================================
   if (toolName === 'mcp__session__call_llm') {
@@ -810,6 +1114,19 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   if (pathResult.modified) {
     currentInput = pathResult.input;
     wasModified = true;
+  }
+
+  // 5a2. Agent ignore files (.nexgileignore, the global nexgileignore, agentIgnoreFiles):
+  // block file tools on ignored paths, searches inside ignored folders, and Bash
+  // commands that name an ignored path (best-effort). Never fails the pipeline.
+  try {
+    const ignoreBlock = checkToolAgainstAgentIgnore(toolName, currentInput, { workspaceRootPath, workingDirectory });
+    if (ignoreBlock) {
+      onDebug?.(`Agent ignore: blocking ${toolName} on ${ignoreBlock.match.relativePath} (${ignoreBlock.match.source}: ${ignoreBlock.match.pattern})`);
+      return { type: 'block', reason: ignoreBlock.reason };
+    }
+  } catch (error) {
+    onDebug?.(`Agent ignore check failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   // 5b. Config-domain Bash guard (block direct labels/automations path operations unless using craft-agent)
@@ -834,7 +1151,17 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
     }
   }
 
-  // 5e. Skill qualification
+  // 5e. Skill qualification. A skill switched off for the session's project (PRJ-08) is refused,
+  // even when the agent names it from memory.
+  if (toolName === 'Skill' && ctx.isSkillAllowed && typeof currentInput.skill === 'string') {
+    const slug = skillSwitchKey(currentInput.skill);
+    if (slug && !ctx.isSkillAllowed(slug)) {
+      // A skill limited to other modes (SKL-09) says so; otherwise it is the project's choice
+      const modeReason = ctx.skillRefusal?.(slug);
+      onDebug?.(modeReason ? `Skill "${slug}" is not available in this mode` : `Skill "${slug}" is switched off for this project`);
+      return { type: 'block', reason: modeReason ?? projectSkillOffReason(slug) };
+    }
+  }
   if (toolName === 'Skill') {
     const skillResult = qualifySkillName(
       currentInput,
@@ -863,7 +1190,9 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   // ORIGINAL `input` parameter, so the LLM still believes it ran the original
   // command and our permission system gates the original command — only the
   // SDK's actual execution sees the rewritten form.
-  if (ctx.rtkContext?.enabled && ctx.rtkContext.path) {
+  // rtk rewrites commands for a POSIX shell; PowerShell, cmd and WSL profiles run them as written.
+  const posixShell = !ctx.shellProfile || ctx.shellProfile.profile.family === 'posix';
+  if (posixShell && ctx.rtkContext?.enabled && ctx.rtkContext.path) {
     const rtkResult = rewriteBashWithRtk(
       toolName,
       currentInput,
@@ -877,9 +1206,166 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
     }
   }
 
+  // 5g2. Terminal command timeout (KR-44): cap the Bash call's own `timeout` at the setting, so
+  // the backend's shell tool stops it there. Like rtk, it only changes what runs, not what the
+  // permission checks see.
+  const timeoutResult = applyCommandTimeout(toolName, currentInput, ctx.commandTimeout, onDebug);
+  if (timeoutResult.modified) {
+    currentInput = timeoutResult.input;
+    wasModified = true;
+  }
+
+  // 5g3. Default terminal profile (#32, Claude): the Bash tool's host shell starts the profile's
+  // shell with the command. Last, so rtk and the permission checks above see the agent's command.
+  if (ctx.shellProfile?.wrapBash && toolName === 'Bash' && typeof currentInput.command === 'string') {
+    const wrapped = wrapCommandForBashHost(ctx.shellProfile.profile, currentInput.command, ctx.shellProfile.platform ?? process.platform);
+    if (wrapped !== null) {
+      onDebug?.(`Shell profile ${ctx.shellProfile.profile.id}: running Bash through ${ctx.shellProfile.profile.path}`);
+      currentInput = { ...currentInput, command: wrapped };
+      wasModified = true;
+    }
+  }
+
+  // 5g4. Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE, Claude): the command
+  // runs the session's files first, as Claude Code does. Outermost, so a profile's shell
+  // started by the bash host inherits them too.
+  if (ctx.hookEnvDir && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
+    const withEnv = withHookEnv(currentInput.command, ctx.hookEnvDir, ctx.shellProfile?.platform ?? process.platform);
+    if (withEnv !== currentInput.command) {
+      onDebug?.(`Hook variables: ${toolName} runs the session's hook env files first`);
+      currentInput = { ...currentInput, command: withEnv };
+      wasModified = true;
+    }
+  }
+
+  // ============================================================
+  // 5h. ALWAYS-ASK CLASS (issue #12): permanent deletion and protected paths
+  // ============================================================
+  // Every mode, before any remembered "Always Allow" or allow rule can skip it.
+  // Judged on the agent's own input (an rtk rewrite only changes how it runs).
+  const alwaysAsk = getAlwaysAskMatch(toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory: workingDirectory ?? workspaceRootPath,
+    workspaceRootPath,
+  });
+  if (alwaysAsk) {
+    if (effectivePermissionMode === 'safe') {
+      const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
+      onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    onDebug?.(`Always-ask (${alwaysAsk.kind}): prompting for ${toolName}`);
+    const isShell = toolName === 'Bash' || toolName === 'Monitor';
+    return {
+      type: 'prompt',
+      promptType: isShell ? 'bash' : FILE_WRITE_TOOLS.has(toolName) ? 'file_write' : 'mcp_mutation',
+      description: alwaysAskPromptDescription(alwaysAsk),
+      command: isShell ? String(input.command ?? '') : FILE_WRITE_TOOLS.has(toolName) ? (alwaysAsk.targets[0] ?? toolName) : toolName,
+      modifiedInput: wasModified ? currentInput : undefined,
+      alwaysAsk: alwaysAsk.kind,
+    };
+  }
+
+  // ============================================================
+  // 5i. PERMISSION RULES: ask / allow (issue #13)
+  // ============================================================
+  if (ruleDecision?.effect === 'ask') {
+    if (effectivePermissionMode === 'safe') {
+      const reason = permissionRuleAskBlockReason(ruleDecision, toolName, PERMISSION_MODE_CONFIG.safe.displayName);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    onDebug?.(`Permission rule asks for ${toolName}`);
+    const promptType = rulePromptType(toolName);
+    const detail = ruleCallDetail(toolName, input);
+    return {
+      type: 'prompt',
+      promptType,
+      description: permissionRulePromptDescription(ruleDecision, detail),
+      command: promptType === 'bash' ? String(input.command ?? '') : detail,
+      modifiedInput: wasModified ? currentInput : undefined,
+    };
+  }
+  if (ruleDecision?.effect === 'allow') {
+    const byRule = `${ruleDecision.rule.rule.effect} ${ruleDecision.rule.rule.capability} "${ruleDecision.rule.rule.match}"`;
+    onDebug?.(`Permission rule allows ${toolName} (${byRule})`);
+    return wasModified ? { type: 'modify', input: currentInput, byRule } : { type: 'allow', byRule };
+  }
+
+  // ============================================================
+  // 5j. WORKSPACE TRUST (issue #15, KR-130)
+  // ============================================================
+  // Until the session's folder is trusted, shell commands that are not read-only ask,
+  // also in Guarded and Execute (Ask asks anyway; Explore blocks them at step 1).
+  const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all')
+    && workingDirectory && !isFolderTrusted(workingDirectory)) {
+    const command = String(input.command ?? '');
+    const readOnly = isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext));
+    const rememberKey = getBashRememberKey(command);
+    if (!readOnly && !(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`Untrusted folder ${workingDirectory}: asking before ${command}`);
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `Untrusted folder (trust it to run commands without asking) · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
+
+  // ============================================================
+  // 5k. FOLDER CONFINEMENT (issue #15, CW-41)
+  // ============================================================
+  // Reads and writes outside the connected folders ask, in every mode (Explore blocks).
+  const scope = getFolderScopeViolation(toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory,
+    additionalDirectories: ctx.additionalDirectories,
+    workspaceRootPath,
+    plansFolderPath,
+    dataFolderPath,
+    allowedWritePaths: permissionsConfigCache.getMergedConfig(permissionsContext).allowedWritePaths ?? [],
+  });
+  if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope))) {
+    if (effectivePermissionMode === 'safe') {
+      const reason = folderScopeBlockReason(scope, PERMISSION_MODE_CONFIG.safe.displayName);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    const detail = ruleCallDetail(toolName, input);
+    // Ask mode may prompt for this call anyway: one prompt, saying both.
+    const askPrompt = effectivePermissionMode === 'ask'
+      ? shouldPromptInAskMode(toolName, input, permissionManager, permissionsContext, plansFolderPath, onDebug)
+      : null;
+    onDebug?.(`Outside the connected folders (${scope.access}): ${scope.paths.join(', ')}`);
+    if (askPrompt && askPrompt.promptType !== 'admin_approval') {
+      return {
+        type: 'prompt',
+        promptType: askPrompt.promptType,
+        description: folderScopePromptDescription(scope, askPrompt.description),
+        command: askPrompt.command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        // "Always Allow" covers both checks, or neither when Ask mode would not remember this call.
+        remember: askPrompt.remember?.kind === 'command'
+          ? { kind: 'command', key: folderScopeRememberKey(scope), alsoKeys: [askPrompt.remember.key] }
+          : undefined,
+      };
+    }
+    if (!askPrompt) {
+      return {
+        type: 'prompt',
+        promptType: isShellTool ? 'bash' : 'file_write',
+        description: folderScopePromptDescription(scope, detail),
+        command: isShellTool ? String(input.command ?? '') : scope.paths[0] ?? detail,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: { kind: 'command', key: folderScopeRememberKey(scope) },
+      };
+    }
+  }
+
   // ============================================================
   // 6. ASK MODE PROMPT DECISION
   // ============================================================
+  // The selected custom agent's `permissions.allow` skips the Ask-mode prompt (never an admin prompt).
   if (effectivePermissionMode === 'ask') {
     const promptInfo = shouldPromptInAskMode(
       toolName,
@@ -889,7 +1375,9 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
       plansFolderPath,
       onDebug,
     );
-    if (promptInfo) {
+    if (promptInfo && agentToolDecision.type === 'auto_allow' && promptInfo.promptType !== 'admin_approval') {
+      onDebug?.(`Custom agent: ${toolName} runs without a prompt (allowed by the agent's permissions)`);
+    } else if (promptInfo) {
       const adminWrappedInput =
         promptInfo.promptType === 'admin_approval' &&
         promptInfo.command &&
@@ -1111,6 +1599,11 @@ export function shouldPromptInAskMode(
       command,
       remember,
     };
+  }
+
+  // --- Computer use: its own per-app prompt (allow / always / deny) is the approval ---
+  if (isComputerUseToolName(toolName)) {
+    return null;
   }
 
   // --- MCP mutations ---

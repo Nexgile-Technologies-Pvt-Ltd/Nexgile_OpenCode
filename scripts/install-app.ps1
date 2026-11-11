@@ -1,12 +1,25 @@
-# Craft Agents Windows Installer
-# Usage: irm https://thecraftagents.com/install-app.ps1 | iex
+# Nexgile Code Windows Installer
+# Usage:
+#   irm https://code.nexgile.com/install-app.ps1 | iex                          # newest release
+#   $env:NEXGILE_VERSION = "0.15.7"; irm https://code.nexgile.com/install-app.ps1 | iex   # a specific release
+#
+# NEXGILE_RELEASES_URL overrides the release area (default https://code.nexgile.com/releases).
+# Each release folder (latest\ or <version>\) holds latest.yml next to the installers
+# (Nexgile-Code-x64.exe and Nexgile-Code-arm64.exe, issue #88).
+#
+# This script installs for the current user (no admin rights). For an install for
+# all users of the machine (Program Files), run the installer yourself and pick
+# "Anyone who uses this computer", or deploy it silently with:
+#   Nexgile-Code-x64.exe /S /allusers
 
 & {
 $ErrorActionPreference = "Stop"
 
-$VERSIONS_URL = "https://thecraftagents.com/electron"
-$DOWNLOAD_DIR = "$env:TEMP\craft-agent-install"
-$APP_NAME = "Craft Agents"
+$VERSIONS_URL = if ($env:NEXGILE_RELEASES_URL) { $env:NEXGILE_RELEASES_URL.TrimEnd('/') } else { "https://code.nexgile.com/releases" }
+$REQUESTED_VERSION = if ($env:NEXGILE_VERSION) { $env:NEXGILE_VERSION.TrimStart('v') } else { "latest" }
+$RELEASE_URL = "$VERSIONS_URL/$REQUESTED_VERSION"
+$DOWNLOAD_DIR = "$env:TEMP\nexgile-code-install"
+$APP_NAME = "Nexgile Code"
 
 # Colors for output
 function Write-Info { Write-Host "> $args" -ForegroundColor Blue }
@@ -19,8 +32,19 @@ if ($env:OS -ne "Windows_NT") {
     Write-Err "This installer is for Windows only."
 }
 
-# Detect architecture
-$arch = if ([Environment]::Is64BitOperatingSystem) { "x64" } else { "x86" }
+# Detect architecture. The OS architecture, not this PowerShell's: an x64 PowerShell
+# runs emulated on ARM64 Windows, and the native ARM64 build is much faster there.
+$osArch = $null
+try { $osArch = [string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture } catch {}
+if (-not $osArch) { $osArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE } }
+$arch = switch -Regex ($osArch) {
+    '^(Arm64|ARM64)$' { "arm64"; break }
+    '^(X64|AMD64)$' { "x64"; break }
+    default { "unsupported" }
+}
+if ($arch -eq "unsupported") {
+    Write-Err "Unsupported architecture: $osArch (Nexgile Code runs on 64-bit Windows, x64 or ARM64)"
+}
 $platform = "win32-$arch"
 
 Write-Host ""
@@ -29,11 +53,11 @@ Write-Info "Detected platform: $platform (arch: $arch)"
 # Create download directory
 New-Item -ItemType Directory -Force -Path $DOWNLOAD_DIR | Out-Null
 
-# Fetch YAML manifest directly from /electron/latest/ (no version endpoint needed)
-Write-Info "Fetching release info..."
+# Fetch the electron-builder feed file of the requested release folder
+Write-Info "Fetching release info from $RELEASE_URL..."
 $yamlPath = Join-Path $DOWNLOAD_DIR "latest.yml"
 try {
-    Invoke-WebRequest -Uri "$VERSIONS_URL/latest/latest.yml" -OutFile $yamlPath -UseBasicParsing
+    Invoke-WebRequest -Uri "$RELEASE_URL/latest.yml" -OutFile $yamlPath -UseBasicParsing
 } catch {
     Write-Err "Failed to fetch release info: $_"
 }
@@ -53,12 +77,12 @@ if (-not $version) {
     Write-Err "Failed to extract version from manifest"
 }
 
-Write-Info "Latest version: $version"
+Write-Info "Version: $version"
 
 # Parse YAML to extract sha512, url (filename), and size for our architecture
 # YAML format:
 #   files:
-#     - url: Craft-Agents-x64.exe
+#     - url: Nexgile-Code-x64.exe
 #       sha512: <base64>
 #       size: 123456789
 #       arch: x64
@@ -83,7 +107,7 @@ function Get-YamlEntryForArch {
         }
         if ($line -match '^\s*arch:\s*(.+)') {
             $entryArch = $Matches[1].Trim()
-            if ($entryArch -eq $targetArch -and $currentSha512 -and $currentUrl) {
+            if ($entryArch -eq $targetArch -and $currentSha512 -and $currentUrl -and $currentUrl.EndsWith(".exe")) {
                 return @{ url = $currentUrl; sha512 = $currentSha512; size = $currentSize }
             }
         }
@@ -108,10 +132,10 @@ if (-not $checksum -or $checksum.Length -lt 80) {
 
 # Use default filename if not found
 if (-not $filename) {
-    $filename = "Craft-Agents-$arch.exe"
+    $filename = "Nexgile-Code-$arch.exe"
 }
 
-$installerUrl = "$VERSIONS_URL/latest/$filename"
+$installerUrl = "$RELEASE_URL/$filename"
 
 Write-Info "Expected sha512: $($checksum.Substring(0, 20))..."
 
@@ -192,18 +216,19 @@ if ($actualHash -ne $checksum) {
 Write-Success "Checksum verified!"
 
 # Close the app if it's running
-$process = Get-Process -Name "Craft Agents" -ErrorAction SilentlyContinue
+$process = Get-Process -Name $APP_NAME -ErrorAction SilentlyContinue
 if ($process) {
-    Write-Info "Closing Craft Agents..."
+    Write-Info "Closing $APP_NAME..."
     $process | Stop-Process -Force
     Start-Sleep -Seconds 2
 }
 
-# Run the installer
-Write-Info "Running installer (follow the installer prompts)..."
+# Run the installer: silent, for the current user (the assisted installer would
+# otherwise ask "Only for me" or "Anyone who uses this computer")
+Write-Info "Running installer..."
 
 try {
-    $installerProcess = Start-Process -FilePath $installerPath -PassThru
+    $installerProcess = Start-Process -FilePath $installerPath -ArgumentList "/S", "/currentuser" -PassThru
     $spinner = @('|', '/', '-', '\')
     $i = 0
 
@@ -227,11 +252,11 @@ Write-Info "Cleaning up..."
 Remove-Item -Path $installerPath -Force -ErrorAction SilentlyContinue
 
 # Add command line shortcut
-Write-Info "Adding 'craft-agents' command to PATH..."
+Write-Info "Adding 'nexgile-code' command to PATH..."
 
-$binDir = "$env:LOCALAPPDATA\Craft Agents\bin"
-$cmdFile = "$binDir\craft-agents.cmd"
-$exePath = "$env:LOCALAPPDATA\Programs\Craft Agents\Craft Agents.exe"
+$binDir = "$env:LOCALAPPDATA\Nexgile Code\bin"
+$cmdFile = "$binDir\nexgile-code.cmd"
+$exePath = "$env:LOCALAPPDATA\Programs\Nexgile Code\Nexgile Code.exe"
 
 # Create bin directory
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
@@ -245,9 +270,9 @@ $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($userPath -notlike "*$binDir*") {
     $newPath = "$userPath;$binDir"
     [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
-    Write-Success "Added to PATH (restart terminal to use 'craft-agents' command)"
+    Write-Success "Added to PATH (restart terminal to use 'nexgile-code' command)"
 } else {
-    Write-Success "Command 'craft-agents' is ready"
+    Write-Success "Command 'nexgile-code' is ready"
 }
 
 Write-Host ""
@@ -255,10 +280,10 @@ Write-Host "--------------------------------------------------------------------
 Write-Host ""
 Write-Success "Installation complete!"
 Write-Host ""
-Write-Host "  Craft Agents has been installed."
+Write-Host "  Nexgile Code has been installed."
 Write-Host ""
 Write-Host "  Launch from:"
 Write-Host "    - Start Menu or desktop shortcut"
-Write-Host "    - Command line: craft-agents (restart terminal first)"
+Write-Host "    - Command line: nexgile-code (restart terminal first)"
 Write-Host ""
 }

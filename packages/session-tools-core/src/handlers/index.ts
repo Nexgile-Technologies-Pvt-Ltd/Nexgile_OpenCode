@@ -5,6 +5,16 @@
  * These handlers are used by both Claude and Codex implementations.
  */
 
+// Modes (switch_mode, plan_exit)
+export { handleSwitchMode, handlePlanExit, PLAN_FILE_EXTENSIONS } from './modes.ts';
+export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-command.ts';
+export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
+export { handleRunJourneys, type RunJourneysToolArgs } from './run-journeys.ts';
+export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
+// Delegation into modes (new_task, new_parallel_tasks, attempt_completion; MSH-07)
+export { handleNewTask, handleNewParallelTasks, handleAttemptCompletion, parseMarkdownChecklist, MAX_PARALLEL_CHILDREN } from './delegation.ts';
+export type { NewTaskArgs, NewParallelTasksArgs, AttemptCompletionArgs, DelegatedTaskArgs, DelegatedTodo } from './delegation.ts';
+
 // SubmitPlan
 export { handleSubmitPlan } from './submit-plan.ts';
 export type { SubmitPlanArgs } from './submit-plan.ts';
@@ -16,6 +26,8 @@ export type { ConfigValidateArgs } from './config-validate.ts';
 // Skill Validate
 export { handleSkillValidate } from './skill-validate.ts';
 export type { SkillValidateArgs } from './skill-validate.ts';
+export { handlePluginValidate } from './plugin-validate.ts';
+export type { PluginValidateArgs } from './plugin-validate.ts';
 
 // Mermaid Validate
 export { handleMermaidValidate } from './mermaid-validate.ts';
@@ -90,8 +102,12 @@ export { handleListBackgroundTasks } from './list-background-tasks.ts';
 export type { ListBackgroundTasksArgs } from './list-background-tasks.ts';
 export { handleCreateTask } from './create-task.ts';
 export type { CreateTaskArgs } from './create-task.ts';
-export { handleProjectMemoryAppend } from './project-memory.ts';
-export type { ProjectMemoryAppendArgs } from './project-memory.ts';
+export { handleProjectMemoryAppend, handleMemoryRead } from './project-memory.ts';
+export type { ProjectMemoryAppendArgs, MemoryReadArgs } from './project-memory.ts';
+export { handleProjectLibrarySave } from './project-library.ts';
+export type { ProjectLibrarySaveArgs } from './project-library.ts';
+export { handleUpdateFolderInstructions } from './folder-instructions.ts';
+export type { UpdateFolderInstructionsArgs } from './folder-instructions.ts';
 export { handleArchiveSession } from './archive-session.ts';
 export type { ArchiveSessionArgs } from './archive-session.ts';
 
@@ -112,6 +128,17 @@ export type {
   WritePageDataArgs,
   DeletePageArgs,
 } from './pages.ts';
+
+// Office add-ins
+export {
+  handleOfficeListDocuments,
+  handleOfficeGetContext,
+  handleOfficeExcel,
+  handleOfficePowerPoint,
+  EXCEL_ACTIONS,
+  POWERPOINT_ACTIONS,
+} from './office.ts';
+export type { OfficeGetContextArgs, ExcelAction, PowerPointAction } from './office.ts';
 
 // Decision model
 export { handleDecide } from './decide.ts';

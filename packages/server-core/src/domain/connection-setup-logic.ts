@@ -229,6 +229,8 @@ export const BUILT_IN_CONNECTION_TEMPLATES: Record<string, {
 const PI_AUTH_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
+  'openai-eu': 'OpenAI EU',
+  'openai-us': 'OpenAI US',
   'openai-codex': 'OpenAI',
   google: 'Google AI Studio',
   openrouter: 'OpenRouter',
@@ -237,6 +239,7 @@ const PI_AUTH_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   'amazon-bedrock': 'Amazon Bedrock',
   groq: 'Groq',
   mistral: 'Mistral',
+  deepseek: 'DeepSeek',
   xai: 'xAI',
   cerebras: 'Cerebras',
   zai: 'z.ai',
@@ -244,6 +247,8 @@ const PI_AUTH_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   minimax: 'Minimax',
   'minimax-cn': 'Minimax CN',
   'kimi-coding': 'Kimi (Coding)',
+  moonshotai: 'Moonshot AI',
+  'moonshotai-cn': 'Moonshot AI (CN)',
   'vercel-ai-gateway': 'Vercel AI Gateway',
 }
 

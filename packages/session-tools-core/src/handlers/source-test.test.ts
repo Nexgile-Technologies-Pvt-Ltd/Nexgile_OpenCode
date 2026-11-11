@@ -24,6 +24,8 @@ interface CtxOverrides {
   validateStdioMcpConnection?: SessionToolContext['validateStdioMcpConnection'];
   validateMcpConnection?: SessionToolContext['validateMcpConnection'];
   credentialManager?: SessionToolContext['credentialManager'];
+  expandMcpEnv?: SessionToolContext['expandMcpEnv'];
+  addMcpSecrets?: SessionToolContext['addMcpSecrets'];
 }
 
 function createCtx(workspacePath: string, overrides: CtxOverrides = {}): SessionToolContext {
@@ -69,6 +71,8 @@ function createCtx(workspacePath: string, overrides: CtxOverrides = {}): Session
     validateMcpConnection: overrides.validateMcpConnection,
     credentialManager: overrides.credentialManager,
     activateSourceInSession: overrides.activateSourceInSession,
+    expandMcpEnv: overrides.expandMcpEnv,
+    addMcpSecrets: overrides.addMcpSecrets,
   } as unknown as SessionToolContext;
   // Expose saved for assertions (test-only — not on real ctx).
   (ctx as unknown as { _saved: typeof saved })._saved = saved;
@@ -949,5 +953,147 @@ describe('source_test header auth uses the runtime assembly (regression for #106
     expect(sentHeaders()['Content-Type']).toBe('application/x-www-form-urlencoded');
     expect(sentHeaders()['X-Key']).toBe('live');
     expect(captured?.init.body).toBe('grant=x');
+  });
+});
+
+describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-env-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  // Stand-in for the app's expansion: HOME is approved, anything else is not
+  const expandMcpEnv: NonNullable<SessionToolContext['expandMcpEnv']> = (slug, mcp) => {
+    const unapproved = new Set<string>();
+    const one = (value: string) => value.replace(/\$\{([A-Z_]+)\}/g, (match, name: string) => {
+      if (name === 'HOME') return '/home/kr113';
+      unapproved.add(name);
+      return match;
+    });
+    const out = {
+      ...mcp,
+      command: mcp.command ? one(mcp.command) : mcp.command,
+      env: mcp.env ? Object.fromEntries(Object.entries(mcp.env).map(([k, v]) => [k, one(v)])) : mcp.env,
+    };
+    const message = unapproved.size > 0
+      ? `Source "${slug}" refers to ${[...unapproved].map((n) => `\${${n}}`).join(', ')}, which is not on the approved list for MCP config variables, so it was not expanded.`
+      : '';
+    return { mcp: out, message };
+  };
+
+  it('tests the expanded config, warns about the reference that did not expand and saves nothing expanded', async () => {
+    writeSource(tempDir, 'github', {
+      mcp: { transport: 'stdio', command: '${HOME}/bin/gh-mcp', env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } },
+    } as Partial<SourceConfig>);
+    const calls: Array<{ command: string; args?: string[]; env?: Record<string, string>; slug?: string; name?: string }> = [];
+    const ctx = createCtx(tempDir, {
+      expandMcpEnv,
+      validateStdioMcpConnection: async (config) => {
+        calls.push(config);
+        return { success: false, error: 'Bad credentials' };
+      },
+    });
+
+    const result = await handleSourceTest(ctx, { sourceSlug: 'github', autoEnable: false });
+    const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
+
+    // slug and name: matched against the organization's MCP allow-list (managed settings, #79)
+    expect(calls).toEqual([{ command: '/home/kr113/bin/gh-mcp', args: [], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' }, slug: 'github', name: 'Test github' }]);
+    expect(text).toContain('⚠ Source "github" refers to ${GITHUB_TOKEN}, which is not on the approved list');
+    expect(text).toContain('Ask the user to approve the variable');
+    const persisted = JSON.parse(readFileSync(join(tempDir, 'sources', 'github', 'config.json'), 'utf-8')) as SourceConfig;
+    expect(persisted.mcp?.command).toBe('${HOME}/bin/gh-mcp');
+  });
+
+  it('adds no warning when every reference expands', async () => {
+    writeSource(tempDir, 'local', { mcp: { transport: 'stdio', command: '${HOME}/bin/local' } } as Partial<SourceConfig>);
+    const ctx = createCtx(tempDir, { expandMcpEnv, validateStdioMcpConnection: stubMcpOk() });
+    const result = await handleSourceTest(ctx, { sourceSlug: 'local', autoEnable: false });
+    const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
+    expect(text).not.toContain('approved list');
+    expect(text).toContain('MCP server started successfully');
+  });
+});
+
+describe('source_test and marketplace secrets (MCP-02)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-secrets-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('starts the server with the secrets from the credential store and saves none', async () => {
+    writeSource(tempDir, 'weather', {
+      mcp: { transport: 'stdio', command: 'npx', args: ['-y', 'weather'], env: { UNITS: 'metric' } },
+      mcpJson: { scope: 'user', name: 'weather' },
+    } as Partial<SourceConfig>);
+    const calls: Array<{ env?: Record<string, string> }> = [];
+    const ctx = createCtx(tempDir, {
+      addMcpSecrets: async (source, mcp) => source.mcpJson?.name === 'weather' ? { ...mcp, env: { ...mcp.env, API_KEY: 'sk-1' } } : mcp,
+      validateStdioMcpConnection: async (config) => {
+        calls.push(config);
+        return { success: true, toolCount: 1, toolNames: ['forecast'] };
+      },
+    });
+    await handleSourceTest(ctx, { sourceSlug: 'weather', autoEnable: false });
+    expect(calls[0]?.env).toEqual({ UNITS: 'metric', API_KEY: 'sk-1' });
+    expect(readFileSync(join(tempDir, 'sources', 'weather', 'config.json'), 'utf-8')).not.toContain('sk-1');
+  });
+});
+
+describe('source_test and project MCP servers (MCP-03)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-project-mcp-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const projectMcp = { projectRoot: '/repo', file: '.nexgile/mcp.json', name: 'team-db' };
+
+  it('never starts a project-declared server before approval', async () => {
+    writeSource(tempDir, 'team-db', { projectMcp });
+    let spawned = false;
+    const ctx = createCtx(tempDir, {
+      validateStdioMcpConnection: async () => {
+        spawned = true;
+        return { success: true, toolCount: 1, toolNames: ['q'] };
+      },
+    });
+    (ctx as { isProjectMcpApproved?: (root: string) => boolean }).isProjectMcpApproved = () => false;
+    const text = (await handleSourceTest(ctx, { sourceSlug: 'team-db' })).content[0]?.text ?? '';
+    expect(text).toContain('waiting for the user\'s approval');
+    expect(spawned).toBe(false);
+
+    // A context without the check fails closed too.
+    delete (ctx as { isProjectMcpApproved?: unknown }).isProjectMcpApproved;
+    await handleSourceTest(ctx, { sourceSlug: 'team-db' });
+    expect(spawned).toBe(false);
+  });
+
+  it('tests it once the folder is approved', async () => {
+    writeSource(tempDir, 'team-db', { projectMcp });
+    let spawned = false;
+    const ctx = createCtx(tempDir, {
+      validateStdioMcpConnection: async () => {
+        spawned = true;
+        return { success: true, toolCount: 1, toolNames: ['q'] };
+      },
+    });
+    (ctx as { isProjectMcpApproved?: (root: string) => boolean }).isProjectMcpApproved = (root) => root === '/repo';
+    await handleSourceTest(ctx, { sourceSlug: 'team-db' });
+    expect(spawned).toBe(true);
   });
 });

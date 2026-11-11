@@ -1,12 +1,12 @@
 /**
- * Small app state kept in config: dismissed update version, deferred setup and server config.
+ * Small app state kept in config: dismissed update version and deferred setup.
  *
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { DEFAULT_SERVER_CONFIG, type ServerConfig } from '../server-config.ts';
-import { randomUUID } from 'crypto';
 import { loadStoredConfig, saveConfig } from './config-file.ts';
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
+import type { UpdateChannel } from '../../managed-settings/types.ts';
 
 // ============================================
 // Auto-Update Dismissed Version
@@ -44,6 +44,51 @@ export function clearDismissedUpdateVersion(): void {
 }
 
 // ============================================
+// Last launched version (first launch after an update)
+// ============================================
+
+/** App version recorded at the previous launch, or null on a first launch. */
+export function getLastLaunchedVersion(): string | null {
+  return loadStoredConfig()?.lastLaunchedVersion ?? null;
+}
+
+/** Record the running app version. No-op until the config file exists. */
+export function setLastLaunchedVersion(version: string): void {
+  const config = loadStoredConfig();
+  if (!config || config.lastLaunchedVersion === version) return;
+  config.lastLaunchedVersion = version;
+  saveConfig(config);
+}
+
+// ============================================
+// Auto-Update Hold (after installing an earlier version)
+// ============================================
+
+/**
+ * Release the app must not update back to automatically. Set when the user
+ * installs an earlier version, so the launch check doesn't undo the downgrade.
+ * A newer release than this one, or a manual "Check Now", updates as usual.
+ */
+export function getUpdateHoldVersion(): string | null {
+  const config = loadStoredConfig();
+  return config?.updateHoldVersion ?? null;
+}
+
+export function setUpdateHoldVersion(version: string): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.updateHoldVersion = version;
+  saveConfig(config);
+}
+
+export function clearUpdateHoldVersion(): void {
+  const config = loadStoredConfig();
+  if (!config || config.updateHoldVersion === undefined) return;
+  delete config.updateHoldVersion;
+  saveConfig(config);
+}
+
+// ============================================
 // Setup Deferred (user skipped onboarding)
 // ============================================
 
@@ -62,28 +107,38 @@ export function setSetupDeferred(deferred: boolean): void {
   saveConfig(config);
 }
 
-/**
- * Get the current server configuration.
- * Returns defaults if not yet configured.
- */
-export function getServerConfig(): ServerConfig {
-  const config = loadStoredConfig();
-  return config?.serverConfig ?? { ...DEFAULT_SERVER_CONFIG };
+// ============================================
+// Update channel (issue #79)
+// ============================================
+
+export interface UpdateChannelState {
+  /** The channel the app follows. */
+  channel: UpdateChannel;
+  /** True when the organization's managed settings set it (the user cannot change it). */
+  managed: boolean;
 }
 
-/**
- * Persist server configuration.
- * Auto-generates a stable auth token on first enable if none exists.
- */
-export function setServerConfig(serverConfig: ServerConfig): void {
+/** The update channel in force: the managed setting, else the user's choice, else stable. */
+export function getUpdateChannelState(): UpdateChannelState {
+  const managed = getRuntimeManagedSettings().updateChannel;
+  if (managed) return { channel: managed, managed: true };
+  const stored = loadStoredConfig()?.updateChannel;
+  return { channel: stored === 'beta' ? 'beta' : 'stable', managed: false };
+}
+
+export function getUpdateChannel(): UpdateChannel {
+  return getUpdateChannelState().channel;
+}
+
+/** Save the user's update channel. Refused while the organization manages it. */
+export function setUpdateChannel(channel: UpdateChannel): void {
+  if (channel !== 'stable' && channel !== 'beta') throw new Error(`Unknown update channel: ${String(channel)}`);
+  if (getRuntimeManagedSettings().updateChannel) {
+    throw new Error('The update channel is managed by your organization.');
+  }
   const config = loadStoredConfig();
   if (!config) return;
-
-  // Generate a stable token when first enabled (or if token is missing)
-  if (serverConfig.enabled && !serverConfig.token) {
-    serverConfig.token = randomUUID();
-  }
-
-  config.serverConfig = serverConfig;
+  if (channel === 'stable') delete config.updateChannel;
+  else config.updateChannel = channel;
   saveConfig(config);
 }

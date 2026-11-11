@@ -1,0 +1,394 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  checkRepoPaths,
+  commit,
+  createBranch,
+  discard,
+  fetchRemotes,
+  fileDiff,
+  getStatus,
+  initRepository,
+  listBranches,
+  pull,
+  push,
+  stage,
+  switchBranch,
+  sync,
+  unstage,
+} from './operations'
+import { parsePorcelainV2 } from './status'
+import { buildCommitMessagePrompt, collectCommitContext, CONVENTIONAL_HEADER, normalizeCommitMessage } from './commit-message'
+
+const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' }
+const savedEnv: Record<string, string | undefined> = {}
+let base: string
+
+const sh = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...IDENTITY } }).trim()
+
+function freshRepo(name: string): string {
+  const dir = join(base, name)
+  mkdirSync(dir)
+  sh(dir, 'init', '-q', '-b', 'main')
+  // Windows runners default to autocrlf, which would rewrite the checked-out files compared below
+  sh(dir, 'config', 'core.autocrlf', 'false')
+  return dir
+}
+
+async function repoStatus(dir: string) {
+  const result = await getStatus(dir)
+  if (result.kind !== 'repo') throw new Error(`expected a repository, got ${result.kind}`)
+  return result.status
+}
+
+beforeAll(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'source-control-')))
+  // The service runs git with the server's environment: give commits an identity
+  for (const [key, value] of Object.entries(IDENTITY)) {
+    savedEnv[key] = process.env[key]
+    process.env[key] = value
+  }
+})
+
+afterAll(() => {
+  for (const [key, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  rmSync(base, { recursive: true, force: true })
+})
+
+describe('parsePorcelainV2', () => {
+  it('reads branch headers, staged, unstaged, renamed, untracked and conflicted entries', () => {
+    const output = [
+      '# branch.oid 0123456789abcdef0123456789abcdef01234567',
+      '# branch.head feature/x',
+      '# branch.upstream origin/feature/x',
+      '# branch.ab +2 -1',
+      '1 M. N... 100644 100644 100644 aaa bbb src/staged only.ts',
+      '1 .M N... 100644 100644 100644 aaa aaa src/unstaged.ts',
+      '1 MM N... 100644 100644 100644 aaa bbb both.ts',
+      '1 A. N... 000000 100644 100644 000 bbb added.ts',
+      '1 .D N... 100644 100644 000000 aaa aaa gone.ts',
+      '2 R. N... 100644 100644 100644 aaa aaa R100 new name.ts',
+      'old name.ts',
+      'u UU N... 100644 100644 100644 100644 a b c conflict.ts',
+      '? new file.txt',
+      '! ignored.log',
+      '',
+    ].join('\0')
+    const parsed = parsePorcelainV2(output)
+    expect(parsed.branch).toBe('feature/x')
+    expect(parsed.head).toBe('0123456')
+    expect(parsed.upstream).toBe('origin/feature/x')
+    expect([parsed.ahead, parsed.behind]).toEqual([2, 1])
+    expect(parsed.staged).toEqual([
+      { path: 'src/staged only.ts', status: 'modified' },
+      { path: 'both.ts', status: 'modified' },
+      { path: 'added.ts', status: 'added' },
+      { path: 'new name.ts', origPath: 'old name.ts', status: 'renamed' },
+    ])
+    expect(parsed.unstaged).toEqual([
+      { path: 'src/unstaged.ts', status: 'modified' },
+      { path: 'both.ts', status: 'modified' },
+      { path: 'gone.ts', status: 'deleted' },
+      { path: 'new file.txt', status: 'untracked' },
+    ])
+    expect(parsed.conflicts).toEqual([{ path: 'conflict.ts', status: 'conflicted' }])
+  })
+
+  it('reports a detached HEAD and a repository without commits', () => {
+    expect(parsePorcelainV2('# branch.oid abcdef1234\0# branch.head (detached)\0').branch).toBeNull()
+    const initial = parsePorcelainV2('# branch.oid (initial)\0# branch.head main\0')
+    expect(initial.head).toBeNull()
+    expect(initial.branch).toBe('main')
+    expect(initial.upstream).toBeNull()
+  })
+})
+
+describe('checkRepoPaths', () => {
+  it('accepts repository-relative paths and rejects ones that leave the repository', () => {
+    expect(checkRepoPaths(['a/b.ts', 'c\\d.ts', './e.ts'])).toEqual(['a/b.ts', 'c/d.ts', 'e.ts'])
+    expect(() => checkRepoPaths(['../outside'])).toThrow()
+    expect(() => checkRepoPaths(['a/../../outside'])).toThrow()
+    expect(() => checkRepoPaths(['/etc/passwd'])).toThrow()
+    expect(() => checkRepoPaths(['C:/Windows'])).toThrow()
+    expect(() => checkRepoPaths([])).toThrow()
+    expect(() => checkRepoPaths('a.ts')).toThrow()
+  })
+})
+
+describe('status, staging and commits', () => {
+  it('explains a folder outside a repository and initializes one there', async () => {
+    const dir = join(base, 'plain')
+    mkdirSync(dir)
+    expect(await getStatus(dir)).toEqual({ kind: 'not-a-repo' })
+    expect((await getStatus(join(base, 'missing'))).kind).toBe('unavailable')
+    const result = await initRepository(dir)
+    expect(result.kind).toBe('repo')
+  })
+
+  it('lists changes, stages and unstages files, and commits the staged ones', async () => {
+    const dir = freshRepo('basic')
+    writeFileSync(join(dir, 'a.txt'), 'one\n')
+    writeFileSync(join(dir, 'b [glob].txt'), 'two\n')
+    mkdirSync(join(dir, 'sub'))
+    writeFileSync(join(dir, 'sub', 'c.txt'), 'three\n')
+
+    // Before the first commit: untracked files listed one by one, no HEAD
+    let status = await repoStatus(dir)
+    expect(status.branch).toBe('main')
+    expect(status.head).toBeNull()
+    expect(status.unstaged.map(c => [c.path, c.status]).sort()).toEqual([
+      ['a.txt', 'untracked'], ['b [glob].txt', 'untracked'], ['sub/c.txt', 'untracked'],
+    ])
+
+    // Paths are literal: "b [glob].txt" is not a pattern
+    await stage(dir, ['b [glob].txt'])
+    status = await repoStatus(dir)
+    expect(status.staged).toEqual([{ path: 'b [glob].txt', status: 'added' }])
+
+    // Unstaging works before the first commit too
+    await unstage(dir, ['b [glob].txt'])
+    expect((await repoStatus(dir)).staged).toEqual([])
+
+    await stage(dir, 'all')
+    expect((await repoStatus(dir)).staged).toHaveLength(3)
+    await unstage(dir, 'all')
+    expect((await repoStatus(dir)).staged).toHaveLength(0)
+
+    await expect(commit(dir, 'feat: nothing staged')).rejects.toThrow(/no staged changes/)
+    await stage(dir, ['a.txt', 'sub/c.txt'])
+    await expect(commit(dir, '   ')).rejects.toThrow(/commit message/)
+    const first = await commit(dir, 'feat: add a and c\n\nBody line.')
+    expect(first.summary).toBe('feat: add a and c')
+    expect(first.commit).toMatch(/^[0-9a-f]{7,}$/)
+    expect(sh(dir, 'log', '-1', '--format=%B').trim()).toBe('feat: add a and c\n\nBody line.')
+
+    status = await repoStatus(dir)
+    expect(status.head).toBe(first.commit.slice(0, 7))
+    expect(status.staged).toEqual([])
+    expect(status.unstaged).toEqual([{ path: 'b [glob].txt', status: 'untracked' }])
+
+    // Modify, stage, then modify again: one file in both lists
+    writeFileSync(join(dir, 'a.txt'), 'one\nmore\n')
+    await stage(dir, ['a.txt'])
+    writeFileSync(join(dir, 'a.txt'), 'one\nmore\nagain\n')
+    status = await repoStatus(dir)
+    expect(status.staged).toEqual([{ path: 'a.txt', status: 'modified' }])
+    expect(status.unstaged).toContainEqual({ path: 'a.txt', status: 'modified' })
+
+    // Staged diff: HEAD -> index; unstaged diff: index -> working tree
+    expect(await fileDiff(dir, 'a.txt', true)).toEqual({ path: 'a.txt', original: 'one\n', modified: 'one\nmore\n' })
+    expect(await fileDiff(dir, 'a.txt', false)).toEqual({ path: 'a.txt', original: 'one\nmore\n', modified: 'one\nmore\nagain\n' })
+    expect(await fileDiff(dir, 'b [glob].txt', false)).toEqual({ path: 'b [glob].txt', original: '', modified: 'two\n' })
+    await expect(fileDiff(dir, '../escape.txt', false)).rejects.toThrow(/outside the repository/)
+
+    // Deleting a tracked file and staging the deletion
+    rmSync(join(dir, 'sub', 'c.txt'))
+    await stage(dir, ['sub/c.txt'])
+    expect((await repoStatus(dir)).staged).toContainEqual({ path: 'sub/c.txt', status: 'deleted' })
+    expect(await fileDiff(dir, 'sub/c.txt', true)).toEqual({ path: 'sub/c.txt', original: 'three\n', modified: '' })
+  })
+
+  it('shows renames with their old name, and flags binary files', async () => {
+    const dir = freshRepo('rename')
+    writeFileSync(join(dir, 'old.txt'), 'content\n')
+    writeFileSync(join(dir, 'image.bin'), Buffer.from([0, 1, 2, 3, 0, 255]))
+    await stage(dir, 'all')
+    await commit(dir, 'chore: initial')
+    sh(dir, 'mv', 'old.txt', 'new.txt')
+    const status = await repoStatus(dir)
+    expect(status.staged).toEqual([{ path: 'new.txt', origPath: 'old.txt', status: 'renamed' }])
+    expect(await fileDiff(dir, 'new.txt', true, 'old.txt')).toEqual({ path: 'new.txt', original: 'content\n', modified: 'content\n' })
+
+    // Unstaging a rename takes both names
+    await unstage(dir, ['new.txt', 'old.txt'])
+    const after = await repoStatus(dir)
+    expect(after.staged).toEqual([])
+    expect(after.unstaged.map(c => [c.path, c.status]).sort()).toEqual([['new.txt', 'untracked'], ['old.txt', 'deleted']])
+
+    writeFileSync(join(dir, 'image.bin'), Buffer.from([0, 9, 9, 9]))
+    expect((await fileDiff(dir, 'image.bin', false)).binary).toBe(true)
+  })
+
+  it('discards unstaged changes: tracked files revert, untracked files are deleted, staged work stays', async () => {
+    const dir = freshRepo('discard')
+    writeFileSync(join(dir, 'keep.txt'), 'original\n')
+    await stage(dir, 'all')
+    await commit(dir, 'chore: initial')
+
+    writeFileSync(join(dir, 'keep.txt'), 'staged edit\n')
+    await stage(dir, ['keep.txt'])
+    writeFileSync(join(dir, 'keep.txt'), 'staged edit\nunstaged edit\n')
+    writeFileSync(join(dir, 'scratch.txt'), 'temp\n')
+
+    await discard(dir, ['keep.txt'])
+    expect(readFileSync(join(dir, 'keep.txt'), 'utf8')).toBe('staged edit\n')
+    expect(existsSync(join(dir, 'scratch.txt'))).toBe(true)
+
+    await discard(dir, 'all')
+    expect(existsSync(join(dir, 'scratch.txt'))).toBe(false)
+    const status = await repoStatus(dir)
+    expect(status.unstaged).toEqual([])
+    expect(status.staged).toEqual([{ path: 'keep.txt', status: 'modified' }])
+  })
+
+  it('serializes concurrent changes to one repository', async () => {
+    const dir = freshRepo('concurrent')
+    for (let i = 0; i < 8; i++) writeFileSync(join(dir, `f${i}.txt`), `${i}\n`)
+    await Promise.all(Array.from({ length: 8 }, (_, i) => stage(dir, [`f${i}.txt`])))
+    expect((await repoStatus(dir)).staged).toHaveLength(8)
+  })
+})
+
+describe('branches', () => {
+  it('creates, lists and switches branches, including before the first commit', async () => {
+    const dir = freshRepo('branches')
+    // Unborn: creating a branch renames the branch the first commit will make
+    await createBranch(dir, 'trunk')
+    expect((await repoStatus(dir)).branch).toBe('trunk')
+    expect(await listBranches(dir)).toEqual([{ name: 'trunk', remote: false, current: true }])
+
+    writeFileSync(join(dir, 'a.txt'), 'a\n')
+    await stage(dir, 'all')
+    await commit(dir, 'chore: initial')
+
+    await createBranch(dir, 'feature/one')
+    expect((await repoStatus(dir)).branch).toBe('feature/one')
+    await expect(createBranch(dir, 'bad name')).rejects.toThrow(/not a valid branch name/)
+    await expect(createBranch(dir, '-x')).rejects.toThrow()
+    await expect(createBranch(dir, 'feature/one')).rejects.toThrow(/already exists/)
+
+    const branches = await listBranches(dir)
+    expect(branches.map(b => [b.name, b.current]).sort()).toEqual([['feature/one', true], ['trunk', false]])
+
+    await switchBranch(dir, 'trunk')
+    expect((await repoStatus(dir)).branch).toBe('trunk')
+    await expect(switchBranch(dir, 'does-not-exist')).rejects.toThrow()
+  })
+})
+
+describe('sync with a remote', () => {
+  it('publishes a branch, pushes and pulls commits, and fetches remote branches', async () => {
+    const remote = join(base, 'remote.git')
+    sh(base, 'init', '-q', '--bare', '-b', 'main', remote)
+    const mine = freshRepo('mine')
+    await expect(sync(mine)).rejects.toThrow(/no remote/)
+    sh(mine, 'remote', 'add', 'origin', remote)
+    writeFileSync(join(mine, 'a.txt'), 'a\n')
+    await stage(mine, 'all')
+    await commit(mine, 'chore: initial')
+
+    // No upstream yet: sync publishes the branch
+    expect(await sync(mine)).toEqual({ published: true, pulled: false, pushed: true })
+    let status = await repoStatus(mine)
+    expect(status.upstream).toBe('origin/main')
+    expect([status.ahead, status.behind]).toEqual([0, 0])
+    expect(status.remotes).toEqual(['origin'])
+
+    // Someone else pushes a commit and a new branch
+    const theirs = join(base, 'theirs')
+    sh(base, 'clone', '-q', remote, theirs)
+    writeFileSync(join(theirs, 'b.txt'), 'b\n')
+    sh(theirs, 'add', '.')
+    sh(theirs, 'commit', '-q', '-m', 'feat: add b')
+    sh(theirs, 'push', '-q', 'origin', 'main')
+    sh(theirs, 'push', '-q', 'origin', 'main:topic')
+
+    // A local commit too: sync pulls (merging) and pushes the result
+    writeFileSync(join(mine, 'c.txt'), 'c\n')
+    await stage(mine, ['c.txt'])
+    await commit(mine, 'feat: add c')
+    expect(await sync(mine)).toEqual({ published: false, pulled: true, pushed: true })
+    expect(existsSync(join(mine, 'b.txt'))).toBe(true)
+    status = await repoStatus(mine)
+    expect([status.ahead, status.behind]).toEqual([0, 0])
+    expect(sh(remote, 'log', '-1', '--format=%s', 'main')).toBe(sh(mine, 'log', '-1', '--format=%s'))
+
+    // Fetch brings the remote branch; switching to it creates a tracking branch
+    await fetchRemotes(mine)
+    expect((await listBranches(mine)).some(b => b.remote && b.name === 'origin/topic')).toBe(true)
+    await switchBranch(mine, 'origin/topic', true)
+    status = await repoStatus(mine)
+    expect(status.branch).toBe('topic')
+    expect(status.upstream).toBe('origin/topic')
+
+    // Push and pull on their own
+    writeFileSync(join(mine, 'd.txt'), 'd\n')
+    await stage(mine, ['d.txt'])
+    await commit(mine, 'feat: add d')
+    expect(await push(mine)).toEqual({ published: false })
+    sh(theirs, 'fetch', '-q')
+    expect(sh(theirs, 'log', '-1', '--format=%s', 'origin/topic')).toBe('feat: add d')
+    sh(theirs, 'checkout', '-q', '-b', 'topic', 'origin/topic')
+    writeFileSync(join(theirs, 'e.txt'), 'e\n')
+    sh(theirs, 'add', '.')
+    sh(theirs, 'commit', '-q', '-m', 'feat: add e')
+    sh(theirs, 'push', '-q', 'origin', 'topic')
+    await pull(mine)
+    expect(existsSync(join(mine, 'e.txt'))).toBe(true)
+
+    // A new local branch is published by push
+    await createBranch(mine, 'feature/new')
+    expect(await push(mine)).toEqual({ published: true })
+    expect((await repoStatus(mine)).upstream).toBe('origin/feature/new')
+  })
+})
+
+describe('AI commit message', () => {
+  it('builds the prompt from the staged changes only', async () => {
+    const dir = freshRepo('message')
+    writeFileSync(join(dir, 'README.md'), '# Hello\n')
+    await stage(dir, 'all')
+    await commit(dir, 'docs(readme): add title')
+    writeFileSync(join(dir, 'README.md'), '# Hello\n\nUsage notes.\n')
+    writeFileSync(join(dir, 'unstaged.txt'), 'not staged\n')
+
+    await expect(collectCommitContext(dir)).rejects.toThrow(/Stage the changes/)
+    await stage(dir, ['README.md'])
+    const context = await collectCommitContext(dir)
+    expect(context.branch).toBe('main')
+    expect(context.recentSubjects).toEqual(['docs(readme): add title'])
+    expect(context.stat).toContain('README.md')
+    expect(context.diff).toContain('+Usage notes.')
+    expect(context.diff).not.toContain('unstaged.txt')
+
+    const prompt = buildCommitMessagePrompt(context)
+    expect(prompt).toContain('Conventional Commits')
+    expect(prompt).toContain('- docs(readme): add title')
+    expect(prompt).toContain('+Usage notes.')
+    expect(prompt).toContain('Branch: main')
+  })
+
+  it('cuts a very large diff', async () => {
+    const dir = freshRepo('large')
+    writeFileSync(join(dir, 'big.txt'), 'x'.repeat(100).concat('\n').repeat(400))
+    await stage(dir, 'all')
+    const context = await collectCommitContext(dir)
+    expect(context.diffTruncated).toBe(true)
+    expect(buildCommitMessagePrompt(context)).toContain('cut at')
+  })
+
+  it('cleans model replies into Conventional Commits messages', () => {
+    expect(normalizeCommitMessage('feat(api): add search endpoint')).toBe('feat(api): add search endpoint')
+    expect(normalizeCommitMessage('```\nfix: handle empty input.\n\nThe parser crashed on "".\n```')).toBe('fix: handle empty input\n\nThe parser crashed on "".')
+    expect(normalizeCommitMessage('Here is a commit message:\n\nrefactor!: drop the v1 API\n\n\n\nBREAKING CHANGE: v1 is gone.')).toBe('refactor!: drop the v1 API\n\nBREAKING CHANGE: v1 is gone.')
+    expect(normalizeCommitMessage('<think>the diff adds docs</think>docs: describe setup')).toBe('docs: describe setup')
+    expect(normalizeCommitMessage('"chore(deps): bump bun"')).toBe('chore(deps): bump bun')
+    expect(normalizeCommitMessage('Commit message: test: cover the parser')).toBe('test: cover the parser')
+    // No Conventional Commits header in the reply: made into one
+    expect(normalizeCommitMessage('Update the README')).toBe('chore: update the README')
+    expect(normalizeCommitMessage('')).toBeNull()
+    expect(normalizeCommitMessage(null)).toBeNull()
+    expect(normalizeCommitMessage('   \n  ')).toBeNull()
+    for (const message of ['feat(api): add search endpoint', 'refactor!: drop the v1 API', 'chore: update the README']) {
+      expect(CONVENTIONAL_HEADER.test(message)).toBe(true)
+    }
+    expect(CONVENTIONAL_HEADER.test('feature: nope')).toBe(false)
+  })
+})

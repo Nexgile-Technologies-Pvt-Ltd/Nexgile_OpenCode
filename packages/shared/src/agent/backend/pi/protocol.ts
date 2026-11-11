@@ -1,4 +1,5 @@
 import type { LargeResultExcerpt } from '../../../utils/large-response.ts';
+import type { AgentIgnoreSnapshot } from '../../../ignore/checker.ts';
 
 /** Raw Pi SDK context metadata on JSONL events/responses. No runtime imports. */
 export interface PiContextUsagePayload {
@@ -34,4 +35,17 @@ export interface PiLargeResultGateResponse {
   type: 'large_result_gate_response';
   requestId: string;
   excerpt: LargeResultExcerpt | null;
+}
+
+/**
+ * Main → subprocess, on an allowed `pre_tool_use_response` for a search / list
+ * tool (grep, find, ls): drop result lines that point at paths excluded by the
+ * agent ignore files (E6-4). The subprocess rebuilds the checker from the
+ * snapshot (`ignore/checker.ts`) and filters the tool's text output.
+ */
+export interface PiIgnoreResultFilter {
+  snapshot: AgentIgnoreSnapshot;
+  kind: 'paths' | 'entries' | 'grep';
+  /** Folder the result's relative paths are relative to. */
+  baseDir: string;
 }

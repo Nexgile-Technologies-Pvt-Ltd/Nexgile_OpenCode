@@ -12,8 +12,8 @@
  * (`always-ask.ts`) and folder confinement.
  */
 
-/// <reference path="../bash-parser.d.ts" />
-import bashParser from 'bash-parser';
+import { tmpdir } from 'node:os';
+import { parseBash } from '../bash-parse.ts';
 
 export interface ShellRedirect {
   /** `>`, `>>`, `<`, `>|`, `&>` ... */
@@ -135,7 +135,7 @@ function expandNestedScript(cmd: ShellCommand, out: ShellCommand[], depth: numbe
 function collectInner(script: string, depth: number): ShellCommand[] {
   const out: ShellCommand[] = [];
   try {
-    walk(bashParser(script), out, depth);
+    walk(parseBash(script), out, depth);
   } catch {
     out.push(...tokenizeFallback(script));
   }
@@ -160,7 +160,10 @@ function tokenizeFallback(command: string): ShellCommand[] {
     if (match[0].trim() === '' && !match[1]) break;
     if (match[1]) { flush(); continue; }
     if (match[2]) { pendingRedirect = match[2].replace(/^\d+/, ''); continue; }
-    const word = match[3] ?? match[4] ?? match[5] ?? '';
+    // Bash quote removal: inside "..." a backslash quotes only $ ` " \ ; outside quotes any character
+    const word = match[3]
+      ?? (match[4] !== undefined ? match[4].replace(/\\([$`"\\])/g, '$1') : undefined)
+      ?? (match[5] ?? '').replace(/\\(.)/g, '$1');
     if (pendingRedirect) {
       redirects.push({ op: pendingRedirect, target: word });
       pendingRedirect = null;
@@ -222,4 +225,27 @@ export function unwrapCommand(argv: readonly string[]): { wrappers: string[]; ar
     rest = rest.slice(i);
   }
   return { wrappers, argv: rest };
+}
+
+/** Device files commands write to as a matter of course; never a path in a folder. */
+const DEVICE_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty', '/dev/zero', '/dev/random', '/dev/urandom']);
+
+/** `2>/dev/null`, `>/dev/stderr`, `>nul` (cmd/Git Bash on Windows), `/dev/fd/3`. */
+export function isDeviceTarget(word: string): boolean {
+  return DEVICE_TARGETS.has(word) || /^\/dev\/fd\/\d+$/.test(word) || /^nul$/i.test(word);
+}
+
+/**
+ * A path word as the shell that runs it means it. On Windows the Bash tool is
+ * Git Bash (MSYS), where `/c/x` and `/cygdrive/c/x` are `C:\x` and `/tmp` is the
+ * user's temp folder; Node's path functions read `/c/x` as `C:\c\x` (Windows QA
+ * run, item 5). Other words, and every word on other systems, come back as given.
+ */
+export function shellPathToNative(word: string, platform: NodeJS.Platform = process.platform, tempDir: string = tmpdir()): string {
+  if (platform !== 'win32') return word;
+  const drive = /^\/(?:cygdrive\/)?([a-zA-Z])(\/.*)?$/.exec(word);
+  if (drive) return `${drive[1]!.toUpperCase()}:${(drive[2] ?? '/').replace(/\//g, '\\')}`;
+  const tmp = /^\/tmp(\/.*)?$/.exec(word);
+  if (tmp) return `${tempDir.replace(/[\\/]+$/, '')}${(tmp[1] ?? '').replace(/\//g, '\\')}`;
+  return word;
 }

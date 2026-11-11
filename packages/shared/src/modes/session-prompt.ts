@@ -1,0 +1,149 @@
+/**
+ * A session's mode as prompt text, with what this app adds to the mode's instructions
+ * (MSH-02): the project's specs folder for the modes that write specs (Spec mode shares
+ * the Spec agent's storage, Specs panel and approval gates; Bug Fix and Quick Spec use
+ * the agents' own instructions), and the plan file for Plan.
+ *
+ * Node only (it resolves the project's specs folder).
+ */
+
+import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
+import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
+import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
+import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
+import { readModeRules } from './mode-sources.ts';
+import { resolveConfigDir } from '../config/paths.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
+import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
+import { modeHasGroup, type ModeConfig } from './types.ts';
+
+export interface ModePromptContext {
+  /** Workspace folder */
+  workspaceRootPath?: string;
+  /** Session working directory, when there is one */
+  workingDirectory?: string;
+  /**
+   * What the "Check UI changes in the browser" section depends on (BRW-15). Missing: no section
+   * (callers outside a session).
+   */
+  browser?: SessionBrowserContext;
+}
+
+/** The session's browser, as the mode's browser check sees it. */
+export interface SessionBrowserContext {
+  /** Settings > Browser > Check UI changes in the browser. */
+  checkUiChanges: boolean;
+  /** The session is offered browser_tool. */
+  browserAvailable: boolean;
+  /** The session's model sees images. */
+  seesImages: boolean;
+}
+
+/** The browser context of a session with this agent profile and model, from the current settings. */
+export function currentSessionBrowserContext(agentProfile: string | undefined, seesImages: boolean): SessionBrowserContext {
+  return {
+    checkUiChanges: getBrowserSettings().checkUiChanges,
+    browserAvailable: isBrowserToolAvailable(agentProfile),
+    seesImages,
+  };
+}
+
+function specsDirFor(ctx: ModePromptContext): string | undefined {
+  if (ctx.workspaceRootPath) {
+    return getProjectSpecsDir(resolveNexgileProjectRoot({ workspaceRootPath: ctx.workspaceRootPath, workingDirectory: ctx.workingDirectory }));
+  }
+  return ctx.workingDirectory ? getProjectSpecsDir(ctx.workingDirectory) : undefined;
+}
+
+/** How Spec mode's checkpoints work in this app (it has no `spec_checkpoint` tool). */
+export function specModeAppNote(specsDir: string): string {
+  const dir = specsDir.replace(/[\\/]+$/, '');
+  return `In this app: the specs folder is ${dir}/<name>/ (the project's .nexgile/specs, listed in the Specs panel); write the documents there with your file tools. When your first message starts a new spec, the app creates its folder with starter documents and tells you its name: fill those in. There is no spec_checkpoint tool. Where the instructions say to call spec_checkpoint, summarise the document you wrote, ask the user to review it, and end your reply. The user approves it on the spec's page (Approve) or by telling you it looks good, and a write to the next document is refused until the current one is approved (the spec's workflow.json): when a write is refused, stop and ask for approval. A Quick spec has no approval steps: write all three documents, then ask for one review.`;
+}
+
+/** Where Plan mode writes its plan (this app's Plan File reminder). */
+export const PLAN_MODE_APP_NOTE =
+  'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep refining it, or start fresh in a new session; end your reply after calling it.';
+
+/** The folder a session's `.nexgilemodes` is read from. */
+export function modesProjectRoot(ctx: ModePromptContext): string | undefined {
+  if (ctx.workspaceRootPath) return resolveNexgileProjectRoot({ workspaceRootPath: ctx.workspaceRootPath, workingDirectory: ctx.workingDirectory });
+  return ctx.workingDirectory;
+}
+
+/** The custom modes and changed built-in modes a session sees (MSH-05); pass as `customModes`. */
+export function loadSessionModesFor(ctx: ModePromptContext): ModeConfig[] {
+  let projectRoot: string | undefined;
+  try {
+    projectRoot = modesProjectRoot(ctx);
+  } catch {
+    // an unreadable folder: global modes only
+  }
+  return loadSessionModes({ projectRoot });
+}
+
+/** A session's mode, with custom modes and changed built-in texts (MSH-05). */
+export function resolveSessionModeIn(modeSlug: string | null | undefined, ctx: ModePromptContext): ModeConfig {
+  return resolveSessionMode(modeSlug, loadSessionModesFor(ctx));
+}
+
+/**
+ * The text of a mode's rules folders (MSH-06): `<config>/rules/` and the folder's `.nexgile/rules/`
+ * for every mode, then `<config>/rules-<slug>/` and the folder's `.nexgile/rules-<slug>/`; the
+ * folder's only once it is trusted ('' when there are none).
+ */
+export function modeRulesFor(mode: ModeConfig, ctx: ModePromptContext): string {
+  let projectRoot: string | undefined;
+  try {
+    projectRoot = modesProjectRoot(ctx);
+  } catch {
+    // an unreadable folder: global rules only
+  }
+  let projectTrusted = false;
+  try {
+    projectTrusted = !!projectRoot && isFolderTrusted(projectRoot);
+  } catch {
+    // the trusted-folders list could not be read: the folder's rules wait
+  }
+  return readModeRules(mode.slug, { projectRoot, configDir: resolveConfigDir(), projectTrusted });
+}
+
+/** This app's additions to a mode's instructions. */
+export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): ModePromptExtras {
+  const notes: string[] = [];
+  if (isPlanningModeSlug(mode.slug)) notes.push(PLAN_MODE_APP_NOTE);
+  if (mode.slug === 'spec' || mode.slug === 'bugfix' || mode.slug === 'quick-spec') {
+    const specsDir = specsDirFor(ctx);
+    if (specsDir) {
+      if (mode.slug === 'spec') notes.push(specModeAppNote(specsDir));
+      else if (mode.slug === 'bugfix') notes.push(getBugfixAgentPrompt({ specsDir }));
+      else notes.push(getQuickSpecAgentPrompt({ specsDir }));
+    }
+  }
+  if (ctx.browser) {
+    const check = browserCheckFor({
+      setting: ctx.browser.checkUiChanges,
+      browserAvailable: ctx.browser.browserAvailable,
+      mode: mode.slug,
+      modeUsesBrowser: modeHasGroup(mode, 'mcp'),
+      customMode: !!mode.source,
+      seesImages: ctx.browser.seesImages,
+    });
+    if (check) notes.push(getBrowserCheckSection(check));
+  }
+  return { appNotes: notes, globalInstructions: loadGlobalModeInstructions(), modeRules: modeRulesFor(mode, ctx) };
+}
+
+/** The system-prompt section of a session's mode. */
+export function getSessionModePromptSection(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
+  const mode = resolveSessionModeIn(modeSlug, ctx);
+  return getModePromptSection(mode, modePromptExtras(mode, ctx));
+}
+
+/** The one-time notice for the first message after a session's mode changed. */
+export function getSessionModeSwitchNotice(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
+  const mode = resolveSessionModeIn(modeSlug, ctx);
+  return getModeSwitchNotice(mode, modePromptExtras(mode, ctx));
+}

@@ -1,6 +1,8 @@
+import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
+import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { loadWorkspaceSources } from '@nexgile/shared/sources'
+import { expandSourceMcpEnv, loadWorkspaceSources } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -16,6 +18,13 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.GET_PERMISSIONS,
   RPC_CHANNELS.permissions.GET_DEFAULTS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
+  RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
+  RPC_CHANNELS.permissions.SET_PRESET,
+  RPC_CHANNELS.permissions.REMOVE_RULE,
+  RPC_CHANNELS.trust.LIST,
+  RPC_CHANNELS.trust.ADD,
+  RPC_CHANNELS.trust.REMOVE,
+  RPC_CHANNELS.trust.CHECK,
 ] as const
 
 export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -158,12 +167,17 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return { success: false, error: 'Workspace not found' }
 
+    let envMessage = ''
     try {
       const sources = await loadWorkspaceSources(workspace.rootPath)
       const source = sources.find(s => s.config.slug === sourceSlug)
       if (!source) return { success: false, error: 'Source not found' }
       if (source.config.type !== 'mcp') return { success: false, error: 'Source is not an MCP server' }
       if (!source.config.mcp) return { success: false, error: 'MCP config not found' }
+      // A server a project folder declares never starts before the user approves it (MCP-03).
+      if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) {
+        return { success: false, error: `Waiting for approval: review the MCP servers of ${source.config.projectMcp.projectRoot} to see its tools.` }
+      }
 
       if (source.config.connectionStatus === 'needs_auth') {
         return { success: false, error: 'Source requires authentication' }
@@ -177,20 +191,26 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
 
       const { CraftMcpClient } = await import('@nexgile/shared/mcp')
       let client: InstanceType<typeof CraftMcpClient>
+      // ${VAR} references expand for approved variables only (issue #17)
+      // Secrets of a marketplace install (MCP-02) come from the credential store
+      const withSecrets = await withMarketplaceSecrets(getCredentialManager(), source.config, source.config.mcp)
+      const expansion = expandSourceMcpEnv(sourceSlug, withSecrets)
+      envMessage = expansion.message
+      const mcp = expansion.config
 
-      if (source.config.mcp.transport === 'stdio') {
-        if (!source.config.mcp.command) {
+      if (mcp.transport === 'stdio') {
+        if (!mcp.command) {
           return { success: false, error: 'Stdio MCP source is missing required "command" field' }
         }
-        log.info(`Fetching MCP tools via stdio: ${source.config.mcp.command}`)
+        log.info(`Fetching MCP tools via stdio: ${mcp.command}`)
         client = new CraftMcpClient({
           transport: 'stdio',
-          command: source.config.mcp.command,
-          args: source.config.mcp.args,
-          env: source.config.mcp.env,
-        })
+          command: mcp.command,
+          args: mcp.args,
+          env: mcp.env,
+        }, { logSource: sourceSlug, serverName: source.config.name })
       } else {
-        if (!source.config.mcp.url) {
+        if (!mcp.url) {
           return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }
         }
 
@@ -204,12 +224,12 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           accessToken = credential?.value
         }
 
-        log.info(`Fetching MCP tools from ${source.config.mcp.url}`)
+        log.info(`Fetching MCP tools from ${mcp.url}`)
         client = new CraftMcpClient({
           transport: 'http',
-          url: source.config.mcp.url,
+          url: mcp.url,
           headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        })
+        }, { logSource: sourceSlug, serverName: source.config.name })
       }
 
       const tools = await client.listTools()
@@ -223,26 +243,119 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         activeSourceSlugs: [sourceSlug],
       })
 
+      const { evaluatePermissionRules, describePermissionRule, loadRawSourcePermissions } = await import('@nexgile/shared/agent')
+      const ownRules = (loadRawSourcePermissions(workspace.rootPath, sourceSlug)?.rules ?? [])
+        .filter(rule => rule.capability === 'mcp' && (!rule.source || rule.source === sourceSlug))
       const toolsWithPermission = tools.map(tool => {
         const allowed = mergedConfig.readOnlyMcpPatterns.some((pattern: RegExp) => pattern.test(tool.name))
+        const own = ownRules.filter(rule => rule.match === tool.name).pop()
+        const decision = evaluatePermissionRules(`mcp__${sourceSlug}__${tool.name}`, {}, mergedConfig.rules, { workingDirectory: workspace.rootPath, workspaceRootPath: workspace.rootPath })
+        const decidedByOther = decision && !(own && decision.rule.rule.match === own.match && decision.rule.origin === 'source')
         return {
           name: tool.name,
           description: tool.description,
           allowed,
+          ...(own ? { rule: own.effect } : {}),
+          ...(decision && decidedByOther ? { effectiveRule: { effect: decision.effect, description: `${describePermissionRule(decision.rule.rule)}${decision.rule.origin === 'preset' ? ' (preset)' : ''}` } } : {}),
         }
       })
 
       return { success: true, tools: toolsWithPermission }
     } catch (error) {
       log.error('Failed to get MCP tools:', error)
+      // A reference that did not expand is the likely cause, so say so first
+      const withEnv = (message: string) => envMessage ? `${envMessage}\n\n${message}` : message
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch tools'
       if (errorMessage.includes('404')) {
-        return { success: false, error: 'MCP server endpoint not found. The server may be offline or the URL may be incorrect.' }
+        return { success: false, error: withEnv('MCP server endpoint not found. The server may be offline or the URL may be incorrect.') }
       }
       if (errorMessage.includes('401') || errorMessage.includes('403')) {
-        return { success: false, error: 'Authentication failed. Please re-authenticate with this source.' }
+        return { success: false, error: withEnv('Authentication failed. Please re-authenticate with this source.') }
       }
-      return { success: false, error: errorMessage }
+      return { success: false, error: withEnv(errorMessage) }
+    }
+  })
+
+  // Per-tool connector permission (issue #13, CW-35): Always allow / Needs approval / Blocked,
+  // saved as an `mcp` rule in the source's permissions.json (null removes it).
+  server.handle(RPC_CHANNELS.sources.SET_TOOL_PERMISSION, async (_ctx, workspaceId: string, sourceSlug: string, toolName: string, effect: 'allow' | 'ask' | 'deny' | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    if (!/^[\w.-]+$/.test(sourceSlug) || !toolName || /[\s*?]/.test(toolName)) return { success: false, error: 'Invalid source or tool name' }
+    if (effect !== null && effect !== 'allow' && effect !== 'ask' && effect !== 'deny') return { success: false, error: 'Invalid effect' }
+    try {
+      const { setConnectorToolRule } = await import('@nexgile/shared/agent')
+      setConnectorToolRule(workspace.rootPath, sourceSlug, 'mcp', toolName, effect)
+      log.info(`Tool permission for ${sourceSlug}/${toolName}: ${effect ?? 'mode default'}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to set tool permission:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  // Trusted folders (issue #15, KR-130 / CW-41)
+  server.handle(RPC_CHANNELS.trust.LIST, async () => {
+    const { listTrustedFolders } = await import('@nexgile/shared/config')
+    return listTrustedFolders()
+  })
+  server.handle(RPC_CHANNELS.trust.ADD, async (_ctx, path: string) => {
+    try {
+      const { addTrustedFolder } = await import('@nexgile/shared/config')
+      const folders = addTrustedFolder(path)
+      log.info(`Trusted folder added: ${path}`)
+      return { success: true, folders }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  server.handle(RPC_CHANNELS.trust.REMOVE, async (_ctx, path: string) => {
+    try {
+      const { removeTrustedFolder } = await import('@nexgile/shared/config')
+      const folders = removeTrustedFolder(path)
+      log.info(`Trusted folder removed: ${path}`)
+      return { success: true, folders }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  server.handle(RPC_CHANNELS.trust.CHECK, async (_ctx, path: string) => {
+    const { isFolderTrusted } = await import('@nexgile/shared/config')
+    return isFolderTrusted(path)
+  })
+
+  // Workspace permission preset (issue #13, KR-129)
+  server.handle(RPC_CHANNELS.permissions.SET_PRESET, async (_ctx, workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    if (preset !== null && preset !== 'strict' && preset !== 'balanced' && preset !== 'trusted') return { success: false, error: 'Invalid preset' }
+    try {
+      const { setWorkspacePermissionPreset } = await import('@nexgile/shared/agent')
+      setWorkspacePermissionPreset(workspace.rootPath, preset)
+      log.info(`Permission preset for ${workspace.rootPath}: ${preset ?? 'none'}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to set permission preset:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  // Remove a saved rule (Settings → Permissions → Saved rules)
+  server.handle(RPC_CHANNELS.permissions.REMOVE_RULE, async (_ctx, workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    const { PermissionRuleSchema } = await import('@nexgile/shared/agent/modes')
+    const parsed = PermissionRuleSchema.safeParse(rule)
+    if (!parsed.success) return { success: false, error: 'Invalid rule' }
+    try {
+      const { removePermissionRule } = await import('@nexgile/shared/agent')
+      const removed = removePermissionRule(workspace.rootPath, parsed.data)
+      if (removed === false) return { success: false, error: 'Rule not found' }
+      log.info(`Removed permission rule ${parsed.data.effect} ${parsed.data.capability} "${parsed.data.match}" from ${workspace.rootPath}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to remove permission rule:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
   })
 }

@@ -12,6 +12,10 @@
  *   - source_oauth::{workspaceId}::{sourceId}
  *   - source_bearer::{workspaceId}::{sourceId}
  *   - decision_api_key::{provider}
+ *   - browser_secret::{key}, browser_signin::{folder digest|environment|session}
+ *   - project_secrets::{workspaceId}::{projectId}
+ *   - mcp_server_secrets::{installId}
+ *   - github_token::global
  *
  * Note: Using "::" as delimiter to avoid conflicts with "/" in URLs or paths.
  */
@@ -33,12 +37,27 @@ export type CredentialType =
   | 'source_bearer'      // Bearer tokens
   | 'source_apikey'      // API keys
   | 'source_basic'       // Basic auth (base64 encoded user:pass)
-  // Messaging gateway credentials (keyed by workspaceId + platform)
-  | 'messaging_bearer'   // Platform tokens (e.g., Telegram bot token)
+  // Legacy: tokens of the removed messaging gateway (issue #7). Kept only so
+  // startup clean-up can find and delete them (main/removed-surfaces.ts).
+  | 'messaging_bearer'
   // Page publication admin token (keyed by workspaceId + pageId)
   | 'page_publish_token' // Secret capability that authorizes publication update/unpublish
   // Decision layer (Jev / System One) API key, keyed by decision provider id via `name`
-  | 'decision_api_key';
+  | 'decision_api_key'
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  | 'nexgile_account'
+  // Browser test accounts: the value of a `secret:<key>` ref of .nexgile/browser.json, keyed by the key via `name` (BRW-01)
+  | 'browser_secret'
+  // Browser saved sign-ins: one environment's cookies and site storage, keyed via `name` (BRW-01)
+  | 'browser_signin'
+  // A project's secret environment variables (PRJ-07), one JSON map per project,
+  // keyed by workspaceId + projectId (in `name`)
+  | 'project_secrets'
+  // Secret environment variables and headers of an MCP server installed from the
+  // marketplace (MCP-02), one JSON map per install, keyed by the install id (in `name`)
+  | 'mcp_server_secrets'
+  // Optional GitHub token for the Skills Marketplace's GitHub requests (SKL-01): github_token::global
+  | 'github_token';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -56,6 +75,12 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'messaging_bearer',
   'page_publish_token',
   'decision_api_key',
+  'nexgile_account',
+  'browser_secret',
+  'browser_signin',
+  'project_secrets',
+  'mcp_server_secrets',
+  'github_token',
 ] as const;
 
 /** Check if a string is a valid CredentialType */
@@ -157,13 +182,17 @@ function isMessagingCredential(type: CredentialType): boolean {
 }
 
 /** Check if type is a page publication credential (workspaceId + pageId via `name`) */
+function isProjectSecretsCredential(type: CredentialType): boolean {
+  return type === 'project_secrets';
+}
+
 function isPageCredential(type: CredentialType): boolean {
   return type === 'page_publish_token';
 }
 
 /** Check if type is a decision-layer credential (decision provider id via `name`) */
 function isDecisionCredential(type: CredentialType): boolean {
-  return type === 'decision_api_key';
+  return type === 'decision_api_key' || type === 'browser_secret' || type === 'browser_signin' || type === 'mcp_server_secrets';
 }
 
 /** LLM connection credential types */
@@ -222,6 +251,14 @@ export function credentialIdToAccount(id: CredentialId): string {
   // Page-scoped format:
   // page_publish_token::{workspaceId}::{pageId}
   if (isPageCredential(id.type) && id.workspaceId && id.name) {
+    parts.push(id.workspaceId);
+    parts.push(id.name);
+    return parts.join(CREDENTIAL_DELIMITER);
+  }
+
+  // Project-secrets format:
+  // project_secrets::{workspaceId}::{projectId}
+  if (isProjectSecretsCredential(id.type) && id.workspaceId && id.name) {
     parts.push(id.workspaceId);
     parts.push(id.name);
     return parts.join(CREDENTIAL_DELIMITER);
@@ -305,6 +342,12 @@ export function accountToCredentialId(account: string): CredentialId | null {
   // Page-scoped format:
   // page_publish_token::{workspaceId}::{pageId}
   if (isPageCredential(type) && parts.length === 3) {
+    return { type, workspaceId: parts[1], name: parts[2] };
+  }
+
+  // Project-secrets format:
+  // project_secrets::{workspaceId}::{projectId}
+  if (isProjectSecretsCredential(type) && parts.length === 3) {
     return { type, workspaceId: parts[1], name: parts[2] };
   }
 

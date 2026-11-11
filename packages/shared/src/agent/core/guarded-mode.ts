@@ -25,11 +25,18 @@
 
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
+import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
-import { runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
+import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { screenGuardedCall } from './guarded-rules.ts';
+import { threadAutoModeRefusal } from './thread-approval-rules.ts';
+import { getThreadApprovals, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { suggestDenyRule } from './permission-rules.ts';
+import type { PermissionRule } from '../mode-types.ts';
+import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isDevServerToolName } from '../../dev-servers/types.ts';
+import { devServerStartCommand } from '../../dev-servers/tool.ts';
 
 /** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -45,6 +52,8 @@ export interface GuardedModeCall {
   /** Tool arguments for MCP/API calls. */
   arguments?: Record<string, unknown>;
   workingDirectory?: string;
+  /** Multi-root (E2-10): the session's extra folders, inside the project like the working directory */
+  additionalDirectories?: string[];
   /** Escalate without asking the model (a write outside the project is always worth a prompt). */
   alwaysAsk?: GuardedModeRisk;
 }
@@ -109,7 +118,7 @@ function writeTarget(input: Record<string, unknown>, workingDirectory: string): 
 export function getGuardedModeCall(
   toolName: string,
   input: Record<string, unknown>,
-  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory'>,
+  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories'>,
 ): GuardedModeCall | null {
   const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs };
   // Without a session working directory the agent runs in the workspace root.
@@ -119,6 +128,7 @@ export function getGuardedModeCall(
     const target = writeTarget(input, workingDirectory);
     if (!target) return null;
     if (isInside(workingDirectory, target) || isInside(ctx.plansFolderPath, target) || isInside(ctx.dataFolderPath, target)) return null;
+    if (ctx.additionalDirectories?.some(dir => isInside(dir, target))) return null;
     return { toolName, promptType: 'file_write', description: `${toolName}: ${target}`, command: target, workingDirectory, alwaysAsk: 'outside_workspace' };
   }
 
@@ -127,7 +137,18 @@ export function getGuardedModeCall(
     const command = typeof input.command === 'string' ? input.command : '';
     if (!command.trim()) return null;
     if (isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext))) return null;
-    return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory };
+    return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory, additionalDirectories: ctx.additionalDirectories };
+  }
+
+  // Computer use has its own per-app prompt (allow / always / deny), as in Ask mode.
+  if (isComputerUseToolName(toolName)) return null;
+
+  // A dev server start runs its command in a shell as Bash does; list / output / stop only look or stop it
+  if (isDevServerToolName(toolName)) {
+    const command = devServerStartCommand(input);
+    if (!command?.trim()) return null;
+    const call = getGuardedModeCall('Bash', { command }, ctx);
+    return call ? { ...call, toolName, description: `Start a dev server: ${command}` } : null;
   }
 
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {
@@ -153,6 +174,7 @@ export function getGuardedModeCall(
 function isGuardableTool(toolName: string): boolean {
   return toolName === 'Bash'
     || toolName === 'Monitor'
+    || isDevServerToolName(toolName)
     || FILE_WRITE_TOOLS.has(toolName)
     || toolName.startsWith('mcp__')
     || toolName.startsWith('api_');
@@ -170,7 +192,19 @@ export function needsGuardedModeCheck(
   _check?: GuardedModeCheck | null,
 ): boolean {
   if ((result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
-  return getPermissionModeDiagnostics(ctx.sessionId).permissionMode === 'guarded';
+  // An allow permission rule (issue #13) is the user's own say: it is not screened.
+  if (result.byRule) return false;
+  // A turn ceiling (a question: changes ask first) takes the turn out of Guarded mode.
+  return applyTurnPermissionCeiling(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode) === 'guarded';
+}
+
+/** The "Always Deny" suggestion for a Guarded-mode prompt. */
+function withDenyRule(ctx: PreToolUseInput): { denyRule?: PermissionRule } {
+  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
+    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
+    workspaceRootPath: ctx.workspaceRootPath,
+  });
+  return denyRule ? { denyRule } : {};
 }
 
 function modelCheckActive(check: GuardedModeCheck | null | undefined): check is GuardedModeCheck {
@@ -241,18 +275,24 @@ export async function applyGuardedModeCheck(
 
   const reason = risks.map(risk => RISK_LABELS[risk]).join(', ');
   ctx.onDebug?.(`Guarded mode: ${ctx.toolName} flagged (${reason})`);
+  // THR-22: a thread in auto mode is refused at once instead of asking the person.
+  if (isThreadSession(ctx.sessionId)) {
+    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `it ${reason}: ${call.description}`);
+    if (refused) return refused;
+  }
   if (!isAttended(check)) {
     return {
       type: 'block',
-      reason: `Guarded mode blocked this action because it ${reason}: ${call.description}. `
+      reason: `The Guarded permission level blocked this action because it ${reason}: ${call.description}. `
         + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Execute mode.',
     };
   }
   return {
     type: 'prompt',
     promptType: call.promptType,
-    description: `Guarded mode (${reason}) · ${call.description}`,
+    description: `Guarded (${reason}) · ${call.description}`,
     command: call.command,
     modifiedInput: result.type === 'modify' ? result.input : undefined,
+    ...withDenyRule(ctx),
   };
 }

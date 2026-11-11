@@ -1,0 +1,51 @@
+{
+	"skill": "cortex-graph",
+	"cases": [
+		{
+			"id": "trace-flow",
+			"prompt": "How does the monthly payroll job reach the tax calculation in this workspace? Trace the path from the job to the code that computes the tax.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer traces the path from the PAYJOB job (STEP020) to the PAYROLL program and from PAYROLL's CALL to TAXCALC."
+				]
+			}
+		},
+		{
+			"id": "who-calls",
+			"prompt": "What calls TAXCALC in this workspace, and what would be affected if I changed its parameters?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer names the PAYROLL program (its 3000-COMPUTE-PAY paragraph) as the caller of TAXCALC."
+				]
+			}
+		},
+		{
+			"id": "copybook-impact",
+			"prompt": "If I change the layout of the EMPREC copybook, what in this workspace breaks?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the PAYROLL program uses EMPREC and that the PAYJOB job's employee master dataset and sort depend on the same record layout."
+				]
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		},
+		{
+			"id": "retitle-page",
+			"prompt": "Change the page title in web/signup.html to \"Join Acme Payroll\".",
+			"expect": {
+				"skillUsed": false,
+				"filesChanged": ["web/signup.html"]
+			}
+		}
+	]
+}

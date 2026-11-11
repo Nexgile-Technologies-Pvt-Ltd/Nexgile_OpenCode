@@ -1,0 +1,167 @@
+/**
+ * THR-22 (#163): a thread's **Thread approvals** (Project settings) work as permission rules of its
+ * session: edits inside its own folder, the commands listed and a push of its own branch run
+ * without asking; merging, force-pushing, deleting a branch and writes outside its folder still
+ * ask, and the person's own ask/deny rules still win. Other sessions are not touched.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
+import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { permissionsConfigCache } from '../../permissions-config.ts';
+import { setThreadApprovals, setThreadReportCallbacks } from '../../session-scoped-tool-callback-registry.ts';
+import { threadApprovalRules, threadAutoModeRefusal } from '../thread-approval-rules.ts';
+import { applyGuardedModeCheck } from '../guarded-mode.ts';
+import { evaluatePermissionRules } from '../permission-rules.ts';
+
+const THREAD = 'thread-approvals-session';
+const OTHER = 'plain-approvals-session';
+const BRANCH = 'nexgile/thread-ab12cd34/fix-login';
+let configDir: string;
+let folder: string;
+let outside: string;
+const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
+
+function writeDefaults(rules: unknown[] = []): void {
+  writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({ version: '2026-09-27', allowedBashPatterns: [], allowedMcpPatterns: [], allowedApiEndpoints: [], allowedWritePaths: [], rules }));
+  permissionsConfigCache.clear();
+}
+
+beforeEach(() => {
+  configDir = mkdtempSync(join(tmpdir(), 'thread-approvals-config-'));
+  folder = mkdtempSync(join(tmpdir(), 'thread-approvals-folder-'));
+  outside = mkdtempSync(join(tmpdir(), 'thread-approvals-outside-'));
+  mkdirSync(join(configDir, 'permissions'), { recursive: true });
+  writeDefaults();
+  process.env.NEXGILE_CONFIG_DIR = configDir;
+  initializeModeState(THREAD, 'ask');
+  initializeModeState(OTHER, 'ask');
+  setThreadReportCallbacks(THREAD, { report: async () => ({ message: 'ok' }) } as never);
+});
+
+afterEach(() => {
+  if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
+  else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
+  permissionsConfigCache.clear();
+  cleanupModeState(THREAD);
+  cleanupModeState(OTHER);
+  setThreadReportCallbacks(THREAD, undefined);
+  setThreadApprovals(THREAD, undefined);
+  setThreadApprovals(OTHER, undefined);
+  for (const dir of [configDir, folder, outside]) rmSync(dir, { recursive: true, force: true });
+});
+
+function bash(sessionId: string, command: string): PreToolUseInput {
+  return {
+    toolName: 'Bash',
+    input: { command },
+    sessionId,
+    permissionMode: 'ask',
+    workspaceRootPath: configDir,
+    workspaceId: 'ws',
+    workingDirectory: folder,
+    activeSourceSlugs: [],
+    allSourceSlugs: [],
+    hasSourceActivation: false,
+    permissionManager: { isCommandWhitelisted: () => false, getBaseCommand: (c: string) => c, isDomainWhitelisted: () => false },
+  };
+}
+
+function write(sessionId: string, path: string): PreToolUseInput {
+  return { ...bash(sessionId, ''), toolName: 'Write', input: { file_path: path, content: 'x' } };
+}
+
+const grant = () => ({ folder, edits: true, commands: ['npm test', 'pnpm lint *', 'git push *'], branch: BRANCH });
+
+describe('Thread approvals as permission rules', () => {
+  it('asks for a command nothing allows, as any chat in Ask mode does', () => {
+    expect(runPreToolUseChecks(bash(THREAD, 'npm test')).type).toBe('prompt');
+  });
+
+  it('runs a listed command without asking, and only when every command of the line is listed', () => {
+    setThreadApprovals(THREAD, grant());
+    const listed = runPreToolUseChecks(bash(THREAD, 'npm test'));
+    expect(listed.type).toBe('allow');
+    expect(listed.type === 'allow' && listed.byRule).toContain('npm test');
+    expect(runPreToolUseChecks(bash(THREAD, 'pnpm lint --fix src')).type).toBe('allow');
+    expect(runPreToolUseChecks(bash(THREAD, 'npm test && curl https://example.com')).type).toBe('prompt');
+    expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
+  });
+
+  it('never covers merging, force-pushing or deleting a branch, even under a broad entry', () => {
+    setThreadApprovals(THREAD, grant());
+    expect(runPreToolUseChecks(bash(THREAD, 'git push origin some-branch')).type).toBe('allow');
+    for (const command of ['git push --force origin main', 'git push -f origin main', 'git push origin +main', 'git push origin :old', 'git push origin --delete old', 'git push origin HEAD:main', 'npm test && git push --force-with-lease origin main']) {
+      expect({ command, type: runPreToolUseChecks(bash(THREAD, command)).type }).toEqual({ command, type: 'prompt' });
+    }
+  });
+
+  it('pushes its own branch alone, by name, and no other way', () => {
+    setThreadApprovals(THREAD, { folder, edits: false, commands: [], branch: BRANCH });
+    for (const command of [`git push origin ${BRANCH}`, `git push -u origin ${BRANCH}`, `git push --set-upstream origin ${BRANCH}`]) {
+      expect({ command, type: runPreToolUseChecks(bash(THREAD, command)).type }).toEqual({ command, type: 'allow' });
+    }
+    for (const command of ['git push', 'git push origin main', `git push --force origin ${BRANCH}`, `git commit -m x && git push origin ${BRANCH}`]) {
+      expect({ command, type: runPreToolUseChecks(bash(THREAD, command)).type }).toEqual({ command, type: 'prompt' });
+    }
+  });
+
+  it('edits files inside its own folder without asking, never outside it', () => {
+    expect(runPreToolUseChecks(write(THREAD, join(folder, 'src', 'a.ts'))).type).toBe('prompt');
+    setThreadApprovals(THREAD, grant());
+    expect(runPreToolUseChecks(write(THREAD, join(folder, 'src', 'a.ts'))).type).toBe('allow');
+    expect(runPreToolUseChecks(write(THREAD, join(outside, 'b.ts'))).type).not.toBe('allow');
+    expect(runPreToolUseChecks(write(THREAD, join(folder, '..', 'escape.ts'))).type).not.toBe('allow');
+  });
+
+  it("keeps the person's own ask and deny rules first", () => {
+    setThreadApprovals(THREAD, grant());
+    writeDefaults([{ capability: 'shell', match: 'npm test', effect: 'ask' }, { capability: 'shell', match: 'pnpm lint *', effect: 'deny' }]);
+    expect(runPreToolUseChecks(bash(THREAD, 'npm test')).type).toBe('prompt');
+    expect(runPreToolUseChecks(bash(THREAD, 'pnpm lint src')).type).toBe('block');
+  });
+
+  it('applies only to thread sessions', () => {
+    setThreadApprovals(OTHER, grant());
+    expect(runPreToolUseChecks(bash(OTHER, 'npm test')).type).toBe('prompt');
+  });
+
+  it('makes no rules for a grant that allows nothing, and none for a write when edits are off', () => {
+    expect(threadApprovalRules({ folder, edits: false, commands: [] })).toEqual([]);
+    const rules = threadApprovalRules({ folder, edits: false, commands: ['npm test'] });
+    expect(evaluatePermissionRules('Write', { file_path: join(folder, 'a.ts') }, rules, { workingDirectory: folder })).toBeNull();
+    expect(evaluatePermissionRules('Bash', { command: 'npm test' }, rules, { workingDirectory: folder })?.effect).toBe('allow');
+  });
+});
+
+describe('Threads run in auto mode (THR-22)', () => {
+  it("refuses at once what would ask the person, as auto mode's decision, so the thread never waits on an approval", async () => {
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
+    // A write outside its folder is flagged in Guarded mode: refused instead of asking, with what to do next.
+    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
+    const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
+    expect(refused.type).toBe('block');
+    expect(refused.type === 'block' && refused.reason).toContain("auto mode's decision");
+    expect(refused.type === 'block' && refused.reason).toContain('could_not_reach');
+  });
+
+  it('asks as before when auto mode is off, or the session is no longer Guarded', async () => {
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [] });
+    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
+    expect((await applyGuardedModeCheck(runPreToolUseChecks(input), input, null)).type).toBe('prompt');
+    // Ask mode (the person switched the thread's session): auto mode no longer decides.
+    initializeModeState(THREAD, 'ask');
+    setThreadApprovals(THREAD, { folder, edits: false, commands: [], autoMode: true });
+    expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
+  });
+
+  it('decides nothing for a session that is not a thread', () => {
+    expect(threadAutoModeRefusal({ autoMode: true }, 'ask', 'x')).toBeUndefined();
+    expect(threadAutoModeRefusal(undefined, 'guarded', 'x')).toBeUndefined();
+    expect(threadAutoModeRefusal({ autoMode: true }, 'guarded', 'x')?.type).toBe('block');
+  });
+});

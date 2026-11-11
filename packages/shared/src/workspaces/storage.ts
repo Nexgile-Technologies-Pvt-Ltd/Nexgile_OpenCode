@@ -153,6 +153,11 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
   }
 }
 
+/** The workspace's "Use workflows" setting (Workflows view, /workflow-run, workflow runs). Default on. */
+export function areWorkflowsEnabled(rootPath: string): boolean {
+  return loadWorkspaceConfig(rootPath)?.workflows?.enabled !== false;
+}
+
 /**
  * Save workspace config.json to a workspace folder
  * @param rootPath - Absolute path to workspace root folder

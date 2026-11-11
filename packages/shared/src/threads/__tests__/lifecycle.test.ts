@@ -1,0 +1,124 @@
+/**
+ * THR-23 (#164): the rules around the app's life: which threads Resume carries on, what they and
+ * the coordinator are told, and which notifications a change to a project sends.
+ */
+
+import { describe, expect, it } from 'bun:test'
+import {
+  allNotificationsOff,
+  appClosedNoteText,
+  appClosedThreads,
+  noticeSnapshot,
+  notificationsAllOff,
+  projectNotices,
+  reminderNotice,
+  resumable,
+  resumeRefusal,
+  resumeText,
+  RUNNING_ELSEWHERE_REFUSAL,
+  type NoticeView,
+} from '../lifecycle.ts'
+import { DEFAULT_PROJECT_NOTIFICATIONS } from '../project-settings.ts'
+import { threadStateLabelKey } from '../waits.ts'
+import { threadSteps } from '../pane.ts'
+import type { ProjectChatEntry, ThreadRecord, ThreadReport } from '../types.ts'
+
+const AT = '2026-11-11T10:00:00.000Z'
+const base = (over: Partial<ThreadRecord> = {}): ThreadRecord => ({
+  id: 't1', title: 'Fix login', task: 'x', createdAt: AT, folder: '/w', isolation: 'folder', waitsFor: [], doneWhen: [], labels: [], sessionId: 's1', ...over,
+})
+const report = (outcome: ThreadReport['outcome']): ThreadReport => ({ outcome, summary: 'ok', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] })
+
+describe('Resume', () => {
+  it('carries on a thread the app closing, Pause or Archive stopped, and no other', () => {
+    const closed = base({ stopped: { reason: 'app_closed', at: AT } })
+    expect(resumable(closed)).toBe(true)
+    expect(resumable(base({ stopped: { reason: 'paused', at: AT } }))).toBe(true)
+    expect(resumable(base({ stopped: { reason: 'archived', at: AT } }))).toBe(true)
+    expect(resumable(base({ stopped: { reason: 'person', at: AT } }))).toBe(false)
+    expect(resumable({ ...closed, running: true })).toBe(false)
+    expect(resumable({ ...closed, resolvedAt: AT })).toBe(false)
+    expect(resumable({ ...closed, sessionId: undefined })).toBe(false)
+    expect(appClosedThreads([closed, base({ id: 't2', stopped: { reason: 'paused', at: AT } })]).map(t => t.id)).toEqual(['t1'])
+  })
+
+  it('says where it stopped, labels it, and tells the coordinator quietly', () => {
+    expect(resumeText('app_closed')).toContain('The app closed while you were working')
+    expect(resumeText('paused')).toContain('The project was paused')
+    expect(resumeText('archived')).toContain('archived')
+    expect(resumeText('app_closed')).toContain('Carry on from where you stopped')
+    expect(threadStateLabelKey(base({ stopped: { reason: 'app_closed', at: AT } }))).toBe('threads.state.stoppedAppClosed')
+    expect(threadStateLabelKey(base({ stopped: { reason: 'paused', at: AT } }))).toBe('threads.state.stoppedPaused')
+    expect(threadStateLabelKey(base({ stopped: { reason: 'archived', at: AT } }))).toBe('threads.state.stoppedArchived')
+    // The pane shows it as the app's message, not the person's.
+    const steps = threadSteps([{ id: 'a', role: 'user', content: 'Do it', timestamp: 1 }, { id: 'b', role: 'user', content: resumeText('app_closed'), timestamp: 2 }]).steps
+    expect(steps.map(s => s.kind)).toEqual(['task', 'project'])
+    const note = appClosedNoteText([{ id: 't1', title: 'Fix login' }])
+    expect(note).toContain('"Fix login" (id t1)')
+    expect(note).toContain('Do not start or message them')
+  })
+
+  it('is refused while the project is archived, paused, or runs in another window', () => {
+    expect(resumeRefusal({ archived: true, paused: true })).toContain('archived')
+    expect(resumeRefusal({ paused: true })).toContain('paused')
+    expect(resumeRefusal({ runningElsewhere: true })).toBe(RUNNING_ELSEWHERE_REFUSAL)
+    expect(resumeRefusal({})).toBeNull()
+  })
+})
+
+describe('notifications', () => {
+  const away: NoticeView = { focused: false, onScreen: false }
+  const looking: NoticeView = { focused: true, onScreen: true }
+  const elsewhere: NoticeView = { focused: true, onScreen: false }
+  const notices = (before: ThreadRecord[], after: ThreadRecord[], view: NoticeView, chat: ProjectChatEntry[] = [], settings = DEFAULT_PROJECT_NOTIFICATIONS, chatBefore: ProjectChatEntry[] = []) =>
+    projectNotices(noticeSnapshot(before, chatBefore), noticeSnapshot(after, chat), chat, settings, view)
+  const working = base({ running: true })
+
+  it('the first look tells nothing', () => {
+    expect(projectNotices(undefined, noticeSnapshot([base({ needsYou: true })], []), [], DEFAULT_PROJECT_NOTIFICATIONS, away)).toEqual([])
+  })
+
+  it('a thread that needs the person or hit an error, unless its project is on screen', () => {
+    const asks = base({ running: true, asks: [{ id: 'a1', kind: 'bash', command: 'npm test', at: AT } as never] })
+    expect(notices([working], [asks], away).map(n => [n.kind, n.english])).toEqual([['needs_you', '"Fix login" needs your input']])
+    expect(notices([working], [asks], looking)).toEqual([])
+    expect(notices([working], [asks], elsewhere).map(n => n.kind)).toEqual(['needs_you'])
+    const failed = base({ lastReport: { at: AT, report: report('failed') } })
+    expect(notices([working], [failed], away).map(n => [n.kind, n.key])).toEqual([['error', 'threads.notify.error']])
+    // Nothing new: nothing told again.
+    expect(notices([asks], [asks], away)).toEqual([])
+  })
+
+  it('a finished task: in the background by default, always, or never', () => {
+    const done = base({ lastReport: { at: AT, report: report('finished') } })
+    expect(notices([working], [done], away).map(n => n.kind)).toEqual(['finished'])
+    expect(notices([working], [done], elsewhere)).toEqual([])
+    expect(notices([working], [done], looking, [], { ...DEFAULT_PROJECT_NOTIFICATIONS, finished: 'always' }).map(n => n.kind)).toEqual(['finished'])
+    expect(notices([working], [done], away, [], { ...DEFAULT_PROJECT_NOTIFICATIONS, finished: 'never' })).toEqual([])
+    // Each time a thread finishes a turn: told when its task-finished notice is not.
+    expect(notices([working], [done], elsewhere, [], { ...DEFAULT_PROJECT_NOTIFICATIONS, threadTurns: true }).map(n => n.kind)).toEqual(['turn'])
+    const stopped = base({ lastReport: { at: AT, report: report('stopped') }, stopped: { reason: 'coordinator', at: AT } })
+    expect(notices([working], [stopped], away, [], { ...DEFAULT_PROJECT_NOTIFICATIONS, threadTurns: true }).map(n => n.kind)).toEqual(['turn'])
+  })
+
+  it('the coordinator\'s new posts, cut, unless switched off', () => {
+    const post: ProjectChatEntry = { id: 'm1', at: AT, kind: 'coordinator_message', text: `Started two threads. ${'x'.repeat(300)}` }
+    const told = notices([], [], away, [post])
+    expect(told.map(n => n.kind)).toEqual(['coordinator'])
+    expect(told[0]!.detail!.length).toBeLessThanOrEqual(140)
+    expect(notices([], [], away, [post], DEFAULT_PROJECT_NOTIFICATIONS, [post])).toEqual([])
+    expect(notices([], [], away, [post], { ...DEFAULT_PROJECT_NOTIFICATIONS, coordinatorPosts: false })).toEqual([])
+  })
+
+  it('Turn all off turns every one off', () => {
+    const off = notificationsAllOff(DEFAULT_PROJECT_NOTIFICATIONS)
+    expect(allNotificationsOff(off)).toBe(true)
+    expect(allNotificationsOff(DEFAULT_PROJECT_NOTIFICATIONS)).toBe(false)
+    const done = base({ lastReport: { at: AT, report: report('failed') } })
+    expect(notices([working], [done], away, [{ id: 'm', at: AT, kind: 'coordinator_message', text: 'hi' }], off)).toEqual([])
+  })
+
+  it('raises a waiting thread again with how long it waited', () => {
+    expect(reminderNotice('t1', 'Fix login', 15)).toMatchObject({ kind: 'reminder', english: '"Fix login" has waited on you for 15 minutes', values: { minutes: '15' } })
+  })
+})

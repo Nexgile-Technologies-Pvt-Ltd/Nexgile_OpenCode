@@ -315,3 +315,20 @@ describe('extractBadges - skill qualification with workspace slug', () => {
     expect(badges[0]!.type).toBe('source')
   })
 })
+
+describe('steering mentions (# context menu, KR-61)', () => {
+  it('parses [steering:name] and [steering:*]', () => {
+    expect(parseMentions('use [steering:api-style] and [steering:*]', [], []).steering).toEqual(['api-style', '*'])
+  })
+
+  it('finds, removes and badges them', () => {
+    const text = 'check [steering:api-style] then [steering:*]'
+    expect(findMentionMatches(text, [], []).map(m => [m.type, m.id])).toEqual([['steering', 'api-style'], ['steering', '*']])
+    expect(removeMention(text, 'steering', 'api-style')).toBe('check then [steering:*]')
+    const badges = extractBadges(text, [], [], 'ws')
+    expect(badges.map(b => [b.type, b.label, b.rawText])).toEqual([
+      ['steering', '#api-style', '[steering:api-style]'],
+      ['steering', '#steering', '[steering:*]'],
+    ])
+  })
+})

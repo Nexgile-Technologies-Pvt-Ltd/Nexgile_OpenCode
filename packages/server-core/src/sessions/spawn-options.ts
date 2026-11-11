@@ -16,6 +16,8 @@ export interface SpawnOverrides {
   labels?: string[]
   workingDirectory?: string
   projectId?: string
+  /** The child's mode (MSH-02); Code when omitted */
+  modeSlug?: string
 }
 
 /** The spawning session's fields a child inherits. */
@@ -29,6 +31,7 @@ export interface SpawnParent {
   projectId?: string
   workingDirectory?: string
   codingMode?: boolean
+  memoryEnabled?: boolean
 }
 
 /**
@@ -49,9 +52,14 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     // another project: createSession then uses that project's folder.
     workingDirectory: request.workingDirectory ?? (projectId === parent.projectId ? parent.workingDirectory : undefined),
     projectId,
+    ...(request.modeSlug ? { modeSlug: request.modeSlug } : {}),
     // The parent's mode both ways, never the workspace default (branches do the same).
     codingMode: parent.codingMode === true,
     // Spawned sessions become subtasks of the spawning session.
     parentSessionId: parent.id,
+    // Sub-agents read their parent's memory (same project) but never write it (KR-106), and a
+    // parent with memory off passes that on.
+    memoryReadOnly: true,
+    ...(parent.memoryEnabled === false ? { memoryEnabled: false } : {}),
   }
 }

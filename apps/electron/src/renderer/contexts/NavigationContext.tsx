@@ -69,13 +69,18 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
+  isSteeringNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
+  isHooksNavigation,
   isPagesNavigation,
+  isWorkflowsNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
+import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
 import { skillsAtom } from '@/atoms/skills'
 import {
   panelStackAtom,
@@ -94,7 +99,7 @@ export type { Route }
 
 // Re-export navigation state types for consumers
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isAutomationsNavigation, isProjectsNavigation, isPagesNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isWorkflowsNavigation }
 
 // =============================================================================
 // Context
@@ -147,8 +152,6 @@ interface NavigationProviderProps {
   isReady?: boolean
   /** Whether session metadata has been initialized (required for deterministic route restoration) */
   isSessionsReady?: boolean
-  /** Remote workspace ID — when set, sessions with this ID are also considered part of the workspace */
-  remoteWorkspaceId?: string | null
 }
 
 export function NavigationProvider({
@@ -162,7 +165,6 @@ export function NavigationProvider({
   onAutoDeleteEmptySession,
   isReady = true,
   isSessionsReady = true,
-  remoteWorkspaceId,
 }: NavigationProviderProps) {
   const { t } = useTranslation()
   const [, setSession] = useSession()
@@ -623,13 +625,12 @@ export function NavigationProvider({
     (newState: NavigationState, options?: { skipAutoSelect?: boolean }): NavigationState => {
       let nextState = newState
 
-      // Validate session exists in current workspace (local or remote ID)
+      // Validate session exists in current workspace
       if (isSessionsNavigation(nextState) && nextState.details) {
         const freshMetaMap = store.get(sessionMetaMapAtom)
         const meta = freshMetaMap.get(nextState.details.sessionId)
         const matchesWorkspace = !workspaceId
           || meta?.workspaceId === workspaceId
-          || (remoteWorkspaceId && meta?.workspaceId === remoteWorkspaceId)
         if (!meta || !matchesWorkspace) {
           nextState = { ...nextState, details: null }
         }
@@ -672,7 +673,7 @@ export function NavigationProvider({
 
       return nextState
     },
-    [store, workspaceId, remoteWorkspaceId, getLastSelectedSessionId, getFirstSessionId, getFirstSourceSlug, getFirstSkillSlug]
+    [store, workspaceId, getLastSelectedSessionId, getFirstSessionId, getFirstSourceSlug, getFirstSkillSlug]
   )
 
   // Ref keeps resolveAutoSelection fresh for reconcileFromUrlParams (defined earlier in the file)
@@ -1116,7 +1117,13 @@ export function NavigationProvider({
   useEffect(() => {
     if (!workspaceId) return
 
-    const cleanup = window.electronAPI.onDeepLinkNavigate((nav: DeepLinkNavigation) => {
+    const handleDeepLink = (nav: DeepLinkNavigation) => {
+      // nexgilecode://mcp/install (#69): ask before installing, never navigate
+      if (nav.action === MCP_INSTALL_ACTION) {
+        requestMcpInstall({ name: nav.actionParams?.name, config: nav.actionParams?.config })
+        return
+      }
+
       let route: string | null = null
 
       if (nav.view) {
@@ -1144,7 +1151,14 @@ export function NavigationProvider({
         }
         navigate(route as Route)
       }
-    })
+    }
+
+    const cleanup = window.electronAPI.onDeepLinkNavigate(handleDeepLink)
+    // Now listening: take the links that arrived before (the app was launched with one). They
+    // are handed over once, so handle them even if this effect has been cleaned up meanwhile.
+    void window.electronAPI.deepLinkListenerReady?.()
+      .then(waiting => { for (const nav of waiting ?? []) handleDeepLink(nav) })
+      .catch(() => {})
 
     return cleanup
   }, [workspaceId, navigate])

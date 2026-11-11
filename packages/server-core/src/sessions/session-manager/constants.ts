@@ -27,7 +27,7 @@ export const METADATA_WRITE_GUARD_MS = 5000
 
 /**
  * Text sent to the session when a plan is approved from outside the desktop
- * UI (e.g. Telegram button). Mirrors the English `plan.approved` i18n key
+ * UI (acceptPlan). Mirrors the English `plan.approved` i18n key
  * used by the desktop flow at `plan-approval-message.ts`. Not localized —
  * the agent reads this, not the end user.
  */

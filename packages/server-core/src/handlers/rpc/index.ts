@@ -5,31 +5,50 @@ import { registerAuthHandlers } from './auth'
 import { registerAutomationsHandlers } from './automations'
 import { registerDecisionsHandlers } from './decisions'
 import { registerFilesHandlers } from './files'
+import { registerHooksHandlers } from './hooks'
 import { registerLabelsHandlers } from './labels'
 import { registerLlmConnectionsHandlers } from './llm-connections'
 import { registerOAuthHandlers } from './oauth'
 import { registerResourcesHandlers } from './resources'
+import { registerReviewHandlers } from './review'
 import { registerOnboardingHandlers } from './onboarding'
 import { cleanupSessionFileWatchForClient, registerSessionsHandlers } from './sessions'
 export { registerSessionsHandlers, cleanupSessionFileWatchForClient } from './sessions'
 import { cleanupPrWatchForClient, registerPrWatchHandlers } from './pr-watch'
 import { registerCodingReposHandlers } from './coding-repos'
+import { registerSourceControlHandlers } from './source-control'
 import { registerServerHandlers } from './server'
 import type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
+import { registerThreadsHandlers, releaseThreadsClient } from './threads'
 import { registerPagesHandlers } from './pages'
 import { registerSkillsHandlers } from './skills'
+import { registerPluginsHandlers } from './plugins'
+import { registerCatalogHandlers } from './catalog'
+import { registerMcpConfigHandlers } from './mcp-config'
+import { registerMcpServersHandlers } from './mcp-servers'
+import { registerSpecsHandlers } from './specs'
+import { registerSteeringHandlers } from './steering'
+import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
+import { registerCustomAgentsHandlers } from './custom-agents'
+import { registerModesHandlers } from './modes'
+import { registerSteeringDocsHandlers } from './steering-docs'
 import { registerSourcesHandlers } from './sources'
 import { registerStatusesHandlers } from './statuses'
 import { registerSystemCoreHandlers } from './system'
 import { registerTasksHandlers } from './tasks'
 import { registerTransferHandlers } from './transfer'
 import { registerWorkspaceCoreHandlers } from './workspace'
-import { registerMessagingHandlers } from './messaging'
 import { registerTelemetryHandlers } from './telemetry'
+import { registerManagedSettingsHandlers } from './managed-settings'
+import { registerAccountHandlers } from './account'
+import { registerOfficeHandlers } from './office'
+import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
+import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
+import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
   server: RpcServer,
@@ -40,31 +59,54 @@ export function registerCoreRpcHandlers(
   registerAutomationsHandlers(server, deps)
   registerDecisionsHandlers(server, deps)
   registerFilesHandlers(server, deps)
+  registerHooksHandlers(server, deps)
   registerLabelsHandlers(server, deps)
   registerLlmConnectionsHandlers(server, deps)
   registerOAuthHandlers(server, deps)
   registerOnboardingHandlers(server, deps)
   registerResourcesHandlers(server, deps)
+  registerReviewHandlers(server, deps)
   registerSessionsHandlers(server, deps)
   if (serverCtx) registerServerHandlers(server, deps, serverCtx)
   registerSettingsHandlers(server, deps)
   registerProjectsHandlers(server, deps)
+  registerThreadsHandlers(server, deps)
   registerPagesHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
   registerCodingReposHandlers(server, deps)
+  registerSourceControlHandlers(server, deps)
   registerSkillsHandlers(server, deps)
+  registerPluginsHandlers(server, deps)
+  registerCatalogHandlers(server, deps)
+  registerMcpConfigHandlers(server, deps)
+  registerMcpServersHandlers(server, deps)
+  registerSpecsHandlers(server, deps)
+  registerSteeringHandlers(server, deps)
+  registerClaudeCodeSyncHandlers(server, deps)
+  registerCustomAgentsHandlers(server, deps)
+  registerModesHandlers(server, deps)
+  registerSteeringDocsHandlers(server, deps)
   registerSourcesHandlers(server, deps)
   registerStatusesHandlers(server, deps)
   registerSystemCoreHandlers(server, deps)
   registerTasksHandlers(server, deps)
   registerTransferHandlers(server)
   registerWorkspaceCoreHandlers(server, deps)
-  registerMessagingHandlers(server, deps)
   registerTelemetryHandlers(server, deps)
+  registerManagedSettingsHandlers(server, deps)
+  registerAccountHandlers(server, deps)
+  registerOfficeHandlers(server, deps)
+  registerWorkbenchHandlers(server, deps)
+  registerWorkbenchSearchHandlers(server, deps)
+  registerChatContextHandlers(server, deps)
 }
 
 /** Per-client server state to drop when a client disconnects (session file watches, PR watches). */
 export function cleanupRpcClientResources(clientId: string): void {
   cleanupSessionFileWatchForClient(clientId)
   cleanupPrWatchForClient(clientId)
+  cleanupWorkbenchWatchForClient(clientId)
+  cleanupWorkbenchSearchForClient(clientId)
+  // THR-23: the projects this window ran are free for the next window that opens them.
+  releaseThreadsClient(clientId)
 }

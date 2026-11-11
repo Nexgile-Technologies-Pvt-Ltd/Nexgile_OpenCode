@@ -153,6 +153,14 @@ export type {
   SessionListItem,
   ListSessionsOptions,
   ListSessionsResult,
+  SwitchModeResult,
+  DelegationTaskInput,
+  DelegationToolResult,
+  DelegationToolCallbacks,
+  DelegatedCompletionCallbacks,
+  RunSlashCommandResult,
+  SecurityScanToolResult,
+  RunJourneysToolResult,
   BackgroundTaskInfo,
   SendAgentMessageResult,
   ResolvedLabelsResult,
@@ -161,8 +169,42 @@ export type {
   CreateTaskResult,
   ProjectMemoryAppendInput,
   ProjectMemoryAppendResult,
+  ProjectLibrarySaveInput,
+  ProjectLibrarySaveResult,
+  MemoryReadInput,
+  MemoryReadResult,
+  UpdateFolderInstructionsInput,
+  UpdateFolderInstructionsResult,
+  // Threads tools (THR-03)
+  ThreadsToolCallbacks,
+  ThreadReportToolCallbacks,
+  MessageProjectToolInput,
+  RequestFolderToolInput,
+  RunAppToolInput,
+  ThreadJourneyRun,
+  ReportToProjectToolInput,
+  StartThreadToolInput,
+  CardThreadToolInput,
+  ProposeThreadsToolInput,
+  StartAttemptsToolInput,
+  PlanThreadsToolInput,
+  ScheduleTaskToolInput,
+  ScheduleTaskToolRow,
+  ScheduleTaskToolResult,
+  AskPersonToolInput,
+  RecommendSetupToolInput,
+  ChangeInstructionsToolInput,
+  FolderToolInput,
+  ListThreadsToolInput,
+  CardToolResult,
+  StartThreadToolResult,
+  ThreadListToolRow,
   // Pages types
   PagesToolCallbacks,
+  OfficeHost,
+  OfficeDocumentSummary,
+  OfficeActionRequest,
+  OfficeToolCallbacks,
   PageToolRefreshSpec,
   PageToolSummary,
   PageToolDataSummary,
@@ -180,6 +222,11 @@ export type {
   McpSourcePrompt,
   McpSourcePromptArgument,
   McpSourcePromptList,
+  // Plugin tool types
+  PluginToolCallbacks,
+  PluginToolIssue,
+  PluginToolRegisterResult,
+  PluginToolSecurity,
   // Decision tool types
   DecisionToolCallbacks,
   DecisionToolQuestionType,
@@ -204,8 +251,42 @@ export type {
 
 export { createNodeFileSystem } from './context.ts';
 
+// Memory policy, sensitive-topic filter and memory types
+export {
+  MEMORY_MODES,
+  isMemoryMode,
+  DEFAULT_MEMORY_SETTINGS,
+  DEFAULT_MEMORY_POLICY,
+  resolveMemoryPolicy,
+  memoryPolicyAllowsTool,
+  MEMORY_WRITE_TOOLS,
+  MEMORY_READ_TOOLS,
+  ACCOUNT_MEMORY_WRITE_TOOLS,
+  detectSensitiveTopics,
+  containsSecret,
+  checkMemoryWrite,
+  PROJECT_MEMORY_TYPES,
+} from './memory.ts';
+export type {
+  MemoryMode,
+  MemorySettings,
+  SessionMemoryPolicy,
+  MemoryPolicyInput,
+  SensitiveTopic,
+  MemoryWriteCheck,
+  ProjectMemoryType,
+  MemoryEntryType,
+} from './memory.ts';
+
 // Handlers
 export {
+  // Modes
+  handleSwitchMode,
+  handleRunSlashCommand,
+  handleSecurityScan,
+  handleRunJourneys,
+  handlePlanExit,
+  PLAN_FILE_EXTENSIONS,
   // SubmitPlan
   handleSubmitPlan,
   // Config Validate
@@ -251,6 +332,8 @@ export {
 
 export type {
   SubmitPlanArgs,
+  SwitchModeArgs,
+  PlanExitArgs,
   ConfigValidateArgs,
   SkillValidateArgs,
   MermaidValidateArgs,
@@ -282,6 +365,11 @@ export type {
 export {
   // Individual Zod schemas
   SubmitPlanSchema,
+  SwitchModeSchema,
+  NewTaskSchema,
+  NewParallelTasksSchema,
+  AttemptCompletionSchema,
+  PlanExitSchema,
   ConfigValidateSchema,
   SkillValidateSchema,
   MermaidValidateSchema,
@@ -301,6 +389,12 @@ export {
   RenderTemplateSchema,
   // Browser tool schema
   BrowserToolSchema,
+  BrowserRequestTakeoverSchema,
+  BrowserHandleDialogSchema,
+  BROWSER_SESSION_ARG_DESCRIPTION,
+  BROWSER_SESSION_ARG_PATTERN,
+  ComputerUseSchema,
+  DevServerSchema,
   // Developer feedback schema
   SendDeveloperFeedbackSchema,
   // Pages schemas
@@ -322,6 +416,8 @@ export {
   SESSION_TOOL_REGISTRY,
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
+  OFFICE_TOOLS,
+  THREAD_ONLY_TOOLS,
   // Filtered helper views
   getSessionToolDefs,
   getSessionToolNames,
@@ -361,3 +457,18 @@ export {
   isPathWithinDirectory,
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
+
+export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
+// Delegation into modes (MSH-07)
+export {
+  handleNewTask,
+  handleNewParallelTasks,
+  handleAttemptCompletion,
+  parseMarkdownChecklist,
+  MAX_PARALLEL_CHILDREN,
+  type DelegatedTaskArgs,
+  type DelegatedTodo,
+  type NewTaskArgs,
+  type NewParallelTasksArgs,
+  type AttemptCompletionArgs,
+} from './handlers/delegation.ts';

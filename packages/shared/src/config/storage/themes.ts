@@ -103,6 +103,7 @@ export function ensurePresetThemes(): void {
 
       // Skip if file exists and is valid (preserve user customizations)
       if (existsSync(destPath) && isValidThemeFile(destPath)) {
+        renameUpstreamPreset(destPath, srcPath);
         continue;
       }
 
@@ -112,6 +113,27 @@ export function ensurePresetThemes(): void {
     }
   } catch {
     // Ignore errors - themes are optional
+  }
+}
+
+/** Author of the presets copied before the Nexgile rename (QA 2026-11-10 item 16) */
+const UPSTREAM_PRESET_AUTHOR = 'Craft Agent';
+
+/**
+ * A preset copied by an earlier version still carries the upstream names ("Craft", author "Craft
+ * Agent"): take the bundled name, description and author, and keep its colors, which may be the
+ * user's own edits.
+ */
+export function renameUpstreamPreset(destPath: string, srcPath: string): void {
+  try {
+    const installed = JSON.parse(readFileSync(destPath, 'utf-8')) as Record<string, unknown>;
+    if (installed.author !== UPSTREAM_PRESET_AUTHOR) return;
+    const bundled = JSON.parse(readFileSync(srcPath, 'utf-8')) as Record<string, unknown>;
+    if (bundled.author === UPSTREAM_PRESET_AUTHOR) return;
+    const renamed = { ...installed, name: bundled.name, description: bundled.description, author: bundled.author };
+    writeFileSync(destPath, `${JSON.stringify(renamed, null, 2)}\n`, 'utf-8');
+  } catch {
+    // Leave the file as it is
   }
 }
 

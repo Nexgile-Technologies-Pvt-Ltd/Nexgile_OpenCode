@@ -1,6 +1,10 @@
 #!/usr/bin/env bun
 /**
- * @nexgile/server — standalone headless Craft Agent server.
+ * @nexgile/server — headless server, kept as an INTERNAL test tool only.
+ *
+ * Nexgile Code is a desktop app; this server is not shipped in any release
+ * (issue #7). It exists so the internal CLI (`apps/cli --validate-server`) can
+ * exercise the RPC handlers without launching Electron.
  *
  * Usage:
  *   NEXGILE_SERVER_TOKEN=<secret> bun run packages/server/src/index.ts
@@ -17,25 +21,14 @@
  *   NEXGILE_IS_PACKAGED          — 'true' for production (default: false)
  *   NEXGILE_VERSION              — app version (default: 0.0.0-dev)
  *   NEXGILE_DEBUG                — 'true' for debug logging
- *   NEXGILE_WEBUI_DIR            — path to built web UI assets (enables web UI on RPC port)
- *   NEXGILE_WEBUI_PASSWORD       — optional shorter password for web login (falls back to NEXGILE_SERVER_TOKEN)
- *   NEXGILE_WEBUI_SECURE_COOKIE  — optional true/false override for the session cookie Secure flag
- *   NEXGILE_WEBUI_WS_URL         — optional browser-facing ws:// or wss:// URL returned by /api/config
- *   NEXGILE_MESSAGING_WA_WORKER  — absolute path to worker.cjs (default: packages/messaging-whatsapp-worker/dist/worker.cjs)
- *   NEXGILE_MESSAGING_NODE_BIN   — Node binary used to spawn the WhatsApp worker (default: node)
  */
 
 import { join } from 'node:path'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { version as packageVersion } from '../package.json'
 import { enableDebug } from '@nexgile/shared/utils/debug'
 import { bootstrapServer, startHealthHttpServer, generateServerToken } from '@nexgile/server-core/bootstrap'
-import { validateSession, createWebuiHandler, nodeHttpAdapter } from '@nexgile/server-core/webui'
-import type { WebuiHandler } from '@nexgile/server-core/webui'
 import { getCredentialManager } from '@nexgile/shared/credentials'
-import { getWorkspaces } from '@nexgile/shared/config'
-import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { createMessagingBootstrap, type MessagingBootstrapHandle } from '@nexgile/messaging-gateway'
 
 // --generate-token: print a crypto-random token and exit
 if (process.argv.includes('--generate-token')) {
@@ -63,33 +56,6 @@ if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') {
   enableDebug()
 }
 
-function parseOptionalBooleanEnv(name: string, value: string | undefined): boolean | undefined {
-  if (value == null || value.trim() === '') return undefined
-
-  const normalized = value.trim().toLowerCase()
-  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true
-  if (['0', 'false', 'no', 'off'].includes(normalized)) return false
-
-  console.error(`Invalid ${name}: expected one of true/false/1/0/yes/no/on/off.`)
-  process.exit(1)
-}
-
-function parseOptionalWebSocketUrl(name: string, value: string | undefined): string | undefined {
-  if (value == null || value.trim() === '') return undefined
-
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
-      throw new Error('must use ws:// or wss://')
-    }
-    return value
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(`Invalid ${name}: ${message}`)
-    process.exit(1)
-  }
-}
-
 // In dev (monorepo), bundled assets root is the repo root (4 levels up from this file).
 // In packaged mode, use NEXGILE_BUNDLED_ASSETS_ROOT env or cwd.
 const bundledAssetsRoot = process.env.NEXGILE_BUNDLED_ASSETS_ROOT
@@ -111,73 +77,12 @@ if (tlsCertPath || tlsKeyPath) {
   }
 }
 
-// Web UI configuration
-const webuiDir = process.env.NEXGILE_WEBUI_DIR || undefined
-const webuiEnabled = webuiDir && existsSync(webuiDir)
-const webuiSecureCookies = parseOptionalBooleanEnv('NEXGILE_WEBUI_SECURE_COOKIE', process.env.NEXGILE_WEBUI_SECURE_COOKIE)
-const webuiWsUrl = parseOptionalWebSocketUrl('NEXGILE_WEBUI_WS_URL', process.env.NEXGILE_WEBUI_WS_URL)
-const serverToken = process.env.NEXGILE_SERVER_TOKEN
-
-// ---------------------------------------------------------------------------
-// Create WebUI handler early so it can be embedded in the WsRpcServer.
-// The handler is a pure function — it doesn't need the session manager yet
-// because health checks are injected lazily via getHealthCheck().
-// ---------------------------------------------------------------------------
-
-let webuiHandler: WebuiHandler | null = null
-let webuiNodeHandler: ReturnType<typeof nodeHttpAdapter> | undefined
-
-// Health check is injected lazily — the session manager isn't ready until
-// after bootstrap completes, but the handler captures the closure.
-let healthCheckFn: (() => { status: string }) | null = null
-
-if (webuiEnabled && serverToken) {
-  const rpcPort = parseInt(process.env.NEXGILE_RPC_PORT ?? '9100', 10)
-  const rpcProtocol = tls ? 'wss' as const : 'ws' as const
-
-  webuiHandler = createWebuiHandler({
-    webuiDir: webuiDir!,
-    secret: serverToken,
-    password: process.env.NEXGILE_WEBUI_PASSWORD || undefined,
-    secureCookies: webuiSecureCookies,
-    publicWsUrl: webuiWsUrl,
-    wsProtocol: rpcProtocol,
-    // WebUI is served on the same port as WS — wsPort matches the RPC port
-    wsPort: rpcPort,
-    getHealthCheck: () => healthCheckFn?.() ?? { status: 'starting' },
-    logger: { info: console.log, warn: console.warn, error: console.error } as any,
-  })
-
-  webuiNodeHandler = nodeHttpAdapter(webuiHandler.fetch)
-}
-
-// Resolve WhatsApp worker paths up-front so the helper + Docker env stay in sync.
-// The worker is a Node subprocess — Bun cannot run it directly — so we must
-// pass an explicit `nodeBin` (Electron defaults nodeBin to process.execPath
-// which is correct there but wrong under Bun).
-const waWorkerEntry = process.env.NEXGILE_MESSAGING_WA_WORKER
-  ?? join(bundledAssetsRoot, 'packages', 'messaging-whatsapp-worker', 'dist', 'worker.cjs')
-const waNodeBin = process.env.NEXGILE_MESSAGING_NODE_BIN ?? 'node'
-
-// Built inside createHandlerDeps (needs sessionManager), populated with the WS
-// publisher after bootstrapServer resolves.
-let messagingHandle: MessagingBootstrapHandle | null = null
-
 const instance = await (async () => {
   try {
     return await bootstrapServer<SessionManager, HandlerDeps>({
       bundledAssetsRoot,
       serverVersion: process.env.NEXGILE_VERSION ?? packageVersion,
       tls,
-      // When web UI is enabled, accept JWT session cookies on WebSocket upgrade
-      validateSessionCookie: webuiEnabled && serverToken
-        ? async (cookieHeader) => {
-            const session = await validateSession(cookieHeader, serverToken)
-            return session !== null
-          }
-        : undefined,
-      // Embed the WebUI HTTP handler on the WS server's port
-      httpHandler: webuiNodeHandler,
       applyPlatformToSubsystems: (platform) => {
         setFetcherPlatform(platform)
         setSessionPlatform(platform)
@@ -206,35 +111,14 @@ const instance = await (async () => {
       }),
       createSessionManager: () => new SessionManager(),
       bindRpcServer: (sm, server) => sm.setRpcServer(server),
-      createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => {
-        messagingHandle = createMessagingBootstrap({
-          sessionManager,
-          credentialManager: getCredentialManager(),
-          getMessagingDir: (wsId: string) =>
-            join(CONFIG_DIR, 'workspaces', wsId, 'messaging'),
-          // Headless has no legacy messaging dir — workspaces start clean.
-          whatsapp: {
-            workerEntry: waWorkerEntry,
-            nodeBin: waNodeBin,
-            pairingMode: 'qr',
-          },
-        })
-        return {
-          sessionManager,
-          platform,
-          oauthFlowStore,
-          messagingRegistry: messagingHandle.registry,
-        }
-      },
+      createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({
+        sessionManager,
+        platform,
+        oauthFlowStore,
+      }),
       registerAllRpcHandlers: registerCoreRpcHandlers,
       setSessionEventSink: (sessionManager, sink) => {
-        if (!messagingHandle) {
-          // createHandlerDeps always runs before setSessionEventSink, but be
-          // defensive in case bootstrapServer's ordering ever changes.
-          sessionManager.setEventSink(sink)
-          return
-        }
-        sessionManager.setEventSink(messagingHandle.wrapSink(sink))
+        sessionManager.setEventSink(sink)
       },
       initializeSessionManager: async (sessionManager) => {
         await sessionManager.initialize()
@@ -254,53 +138,6 @@ const instance = await (async () => {
   }
 })()
 
-// ---------------------------------------------------------------------------
-// Messaging post-bootstrap: bind the WS publisher and initialize local
-// workspaces. Remote-owned workspaces are skipped because their messaging
-// runs on the remote server.
-// ---------------------------------------------------------------------------
-// NEXGILE_DISABLE_MESSAGING lets a dev/test server share a config dir with a live app
-// without both processes fighting over the same Telegram/WhatsApp connections (409s).
-const messagingDisabled = process.env.NEXGILE_DISABLE_MESSAGING === 'true' || process.env.NEXGILE_DISABLE_MESSAGING === '1'
-if (messagingHandle !== null && !messagingDisabled) {
-  const handle: MessagingBootstrapHandle = messagingHandle
-  handle.setPublisher(instance.wsServer.push.bind(instance.wsServer))
-  try {
-    const localWorkspaceIds = getWorkspaces()
-      .filter((ws) => !ws.remoteServer)
-      .map((ws) => ws.id)
-    await handle.initializeWorkspaces(localWorkspaceIds)
-  } catch (error) {
-    console.error('[messaging] Workspace initialization failed:', error)
-  }
-} else if (messagingDisabled) {
-  console.log('[messaging] Disabled via NEXGILE_DISABLE_MESSAGING — skipping workspace messaging init')
-}
-
-// Wire up the lazy health check now that the session manager is ready
-if (webuiHandler) {
-  const { getHealthCheck } = await import('@nexgile/server-core/handlers/rpc/server')
-  const depsLike = { sessionManager: instance.sessionManager } as any
-  healthCheckFn = () => getHealthCheck(depsLike)
-
-  // Wire up OAuth callback deps so /api/oauth/callback works
-  const { getSourceCredentialManager, loadWorkspaceSources } = await import('@nexgile/shared/sources')
-  const { getWorkspaceByNameOrId } = await import('@nexgile/shared/config')
-  const { pushTyped } = await import('@nexgile/server-core/transport')
-  const { RPC_CHANNELS } = await import('@nexgile/shared/protocol')
-
-  webuiHandler.setOAuthCallbackDeps({
-    flowStore: instance.oauthFlowStore,
-    credManager: getSourceCredentialManager(),
-    sessionManager: instance.sessionManager,
-    pushSourcesChanged: (workspaceId: string) => {
-      const ws = getWorkspaceByNameOrId(workspaceId)
-      const sources = ws ? loadWorkspaceSources(ws.rootPath) : []
-      pushTyped(instance.wsServer, RPC_CHANNELS.sources.CHANGED, { to: 'workspace', workspaceId }, workspaceId, sources)
-    },
-  })
-}
-
 // Start HTTP health endpoint if NEXGILE_HEALTH_PORT is set
 const healthPort = parseInt(process.env.NEXGILE_HEALTH_PORT ?? '0', 10)
 const healthServer = await startHealthHttpServer({
@@ -310,12 +147,8 @@ const healthServer = await startHealthHttpServer({
   platform: instance.platform,
 })
 
-const serverProto = instance.protocol === 'wss' ? 'https' : 'http'
 console.log(`NEXGILE_SERVER_URL=${instance.protocol}://${instance.host}:${instance.port}`)
 console.log(`NEXGILE_SERVER_TOKEN=${instance.token}`)
-if (webuiHandler) {
-  console.log(`NEXGILE_WEBUI_URL=${serverProto}://0.0.0.0:${instance.port}`)
-}
 
 // Block binding to a non-localhost address without TLS — tokens would be sent in cleartext.
 // Override with --allow-insecure-bind for explicitly trusted networks.
@@ -341,15 +174,7 @@ if (!isLocalBind && instance.protocol === 'ws') {
 }
 
 const shutdown = async () => {
-  webuiHandler?.dispose()
   healthServer?.stop()
-  if (messagingHandle) {
-    try {
-      await messagingHandle.dispose()
-    } catch (error) {
-      console.error('[messaging] dispose failed:', error)
-    }
-  }
   await instance.stop()
   process.exit(0)
 }

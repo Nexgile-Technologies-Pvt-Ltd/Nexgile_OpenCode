@@ -1,14 +1,9 @@
 /**
  * SendToWorkspaceDialog — Transfer sessions to another workspace.
  *
- * Shows a picker over every other workspace: remote targets are pushed to over
- * an outbound WS connection (chunked for large bundles), local targets import
- * in-process — which is how a session moves from a remote workspace back to
- * this machine. Disconnected remote workspaces are shown as disabled with a
- * CloudOff icon; local workspaces are always available.
- *
- * The main process orchestrates the transfer: export bundle + summary from the
- * owning server, then import on the target (see session:transferToWorkspace).
+ * Shows a picker over every other workspace. The main process exports the
+ * bundle + summary and imports it into the target workspace in-process (see
+ * session:transferToWorkspace).
  */
 
 import * as React from 'react'
@@ -26,7 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
-import { WorkspaceTargetList, type RemoteHealth } from './WorkspaceTargetList'
+import { WorkspaceTargetList } from './WorkspaceTargetList'
 import type { Workspace } from '../../../shared/types'
 import { getTransferTargets } from './transfer-targets'
 
@@ -74,50 +69,8 @@ export function SendToWorkspaceDialog({
     return cleanup
   }, [isTransferring])
 
-  // Health check results for remote workspaces (checked on dialog open)
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, RemoteHealth>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  // Every other workspace is a valid target; only remote ones need a health check
+  // Every other workspace is a valid target
   const targetWorkspaces = getTransferTargets(workspaces, activeWorkspaceId)
-  const remoteTargets = targetWorkspaces.filter(w => w.remoteServer)
-
-  // Check connectivity for remote targets when dialog opens (locals are always reachable)
-  useEffect(() => {
-    if (!open) {
-      healthCheckAbort.current?.abort()
-      return
-    }
-
-    // Cancel any in-flight checks
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    if (remoteTargets.length === 0) return
-
-    // Mark all as checking
-    setRemoteHealthMap(() => {
-      const next = new Map<string, 'ok' | 'error' | 'checking'>()
-      for (const ws of remoteTargets) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteTargets) {
-      window.electronAPI.testRemoteConnection(ws.remoteServer!.url, ws.remoteServer!.token)
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-
-    return () => abort.abort()
-  }, [open, remoteTargets.map(w => w.id).join(',')])
 
   const handleTransfer = useCallback(async () => {
     if (!selectedWorkspaceId || sessionIds.length === 0) return
@@ -136,7 +89,7 @@ export function SendToWorkspaceDialog({
 
       for (let i = 0; i < sessionIds.length; i++) {
         const sessionId = sessionIds[i]
-        // Main process handles export + summary + transport (chunked for large bundles)
+        // Main process exports the session and imports it into the target workspace
         const result = await window.electronAPI.transferSessionToWorkspace(sessionId, selectedWorkspaceId, i, sessionIds.length)
         newSessionIds.push(result.sessionId)
       }
@@ -188,7 +141,6 @@ export function SendToWorkspaceDialog({
           selectedId={selectedWorkspaceId}
           onSelect={setSelectedWorkspaceId}
           disabled={isTransferring}
-          remoteHealth={remoteHealthMap}
           iconById={workspaceIconMap}
           emptyLabel={t("sendToWorkspace.noRemoteWorkspaces")}
         />

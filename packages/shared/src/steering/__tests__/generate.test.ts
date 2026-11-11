@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { analyzeProject, buildSteeringGenerationPrompt, generateSteeringDocs, readmeSummary } from '../generate.ts';
+
+const dirs: string[] = [];
+function project(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-steering-gen-'));
+  dirs.push(dir);
+  return dir;
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+function write(root: string, rel: string, content: string): void {
+  const path = join(root, rel);
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, content);
+}
+
+function nodeProject(): string {
+  const root = project();
+  write(root, 'package.json', JSON.stringify({
+    name: 'acme-shop',
+    description: 'An online shop for widgets',
+    scripts: { dev: 'vite', build: 'vite build', test: 'vitest run', release: 'x' },
+    dependencies: { react: '^19', zod: '^3' },
+    devDependencies: { vite: '^6', vitest: '^3', typescript: '^5' },
+  }));
+  write(root, 'bun.lock', '');
+  write(root, 'README.md', '# Acme\n\n[![ci](x)](y)\n\nAcme sells widgets to small businesses.\n');
+  write(root, 'src/App.tsx', 'export {}');
+  write(root, 'src/components/Cart.tsx', 'export {}');
+  write(root, 'src/util.ts', 'export {}');
+  write(root, 'tests/cart.test.ts', 'export {}');
+  write(root, 'node_modules/react/index.js', 'ignored');
+  return root;
+}
+
+describe('analyzeProject', () => {
+  it('reads manifests, scripts, languages and layout', () => {
+    const a = analyzeProject(nodeProject());
+    expect(a.name).toBe('acme-shop');
+    expect(a.description).toBe('An online shop for widgets');
+    expect(a.readmeExcerpt).toBe('Acme sells widgets to small businesses.');
+    expect(a.frameworks).toEqual(['React', 'TypeScript compiler', 'Vite', 'Vitest', 'Zod']);
+    expect(a.packageManager).toBe('bun');
+    expect(a.languages[0]).toEqual({ language: 'TypeScript', files: 4 });
+    expect(a.commands.map(c => c.name)).toEqual(['dev', 'build', 'test', 'release']);
+    expect(a.topLevel.find(e => e.name === 'src')).toEqual({ name: 'src', type: 'dir', files: 3 });
+    expect(a.topLevel.some(e => e.name === 'node_modules')).toBe(false);
+    expect(a.tree).toContain('src/');
+    expect(a.tree).toContain('  components/');
+  });
+
+  it('reads Python projects', () => {
+    const root = project();
+    write(root, 'pyproject.toml', '[project]\nname = "ml-tool"\ndescription = "Trains models"\ndependencies = ["fastapi>=0.1", "pydantic"]\n');
+    write(root, 'app/main.py', 'x = 1');
+    const a = analyzeProject(root);
+    expect(a.name).toBe('ml-tool');
+    expect(a.frameworks).toContain('FastAPI');
+    expect(a.frameworks).toContain('Pydantic');
+    expect(a.languages[0]?.language).toBe('Python');
+  });
+
+  it('summarizes a README', () => {
+    expect(readmeSummary('# T\n\n<p>x</p>\n\nFirst   real\nparagraph.\n\nSecond.')).toBe('First real paragraph.');
+    expect(readmeSummary('# Only a title')).toBeUndefined();
+  });
+});
+
+describe('generateSteeringDocs (KR-96)', () => {
+  it('writes product.md, tech.md and structure.md with inclusion: always', () => {
+    const root = nodeProject();
+    const result = generateSteeringDocs(root);
+    const dir = join(root, '.nexgile', 'steering');
+    expect(result.written).toEqual(['product', 'tech', 'structure'].map(n => join(dir, `${n}.md`)));
+    const product = readFileSync(join(dir, 'product.md'), 'utf-8');
+    const tech = readFileSync(join(dir, 'tech.md'), 'utf-8');
+    const structure = readFileSync(join(dir, 'structure.md'), 'utf-8');
+    for (const doc of [product, tech, structure]) expect(doc.startsWith('---\ninclusion: always\n---\n')).toBe(true);
+    expect(product).toContain('# Product: acme-shop');
+    expect(product).toContain('An online shop for widgets');
+    expect(tech).toContain('- Frameworks and libraries: React, TypeScript compiler, Vite, Vitest, Zod');
+    expect(tech).toContain('- `test` (package.json): `vitest run`');
+    expect(tech).not.toContain('release');
+    expect(structure).toContain('- `src/`: source code (3 files)');
+    expect(structure).toContain('- `tests/`: tests (1 files)');
+  });
+
+  it('keeps existing files unless asked to overwrite', () => {
+    const root = nodeProject();
+    write(root, '.nexgile/steering/product.md', 'mine');
+    const first = generateSteeringDocs(root);
+    expect(first.skipped).toEqual([join(root, '.nexgile', 'steering', 'product.md')]);
+    expect(readFileSync(join(root, '.nexgile', 'steering', 'product.md'), 'utf-8')).toBe('mine');
+    const second = generateSteeringDocs(root, { overwrite: true });
+    expect(second.written).toHaveLength(3);
+    expect(readFileSync(join(root, '.nexgile', 'steering', 'product.md'), 'utf-8')).toContain('# Product');
+  });
+
+  it('refuses a missing folder and builds the refine prompt', () => {
+    expect(() => generateSteeringDocs(join(project(), 'nope'))).toThrow();
+    const prompt = buildSteeringGenerationPrompt('/p');
+    expect(prompt).toContain('/p/.nexgile/steering/product.md');
+    expect(prompt).toContain('inclusion: always');
+  });
+});

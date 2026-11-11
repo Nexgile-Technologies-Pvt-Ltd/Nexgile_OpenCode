@@ -15,11 +15,14 @@ import {
 import { loadAllSources } from '@nexgile/shared/sources'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { redactBrowserPasswordFills } from '@nexgile/shared/agent'
-import { generateMessageId } from '@nexgile/shared/protocol'
+import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { addTurnUsage } from '../turn-usage'
+import { recordProjectTurnUsage } from './project-usage'
+import { noteToolOutcome, sessionModelSettings } from './model-settings'
+import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
@@ -29,11 +32,12 @@ import type { ManagedSession } from './managed-session'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
   const workspaceId = managed.workspace.id
-  this.notifySessionActivity(sessionId)
+  this.notifySessionActivity(sessionId, event)
   // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on
   agentTelemetry().observe(telemetryContext(managed), event)
 
@@ -90,7 +94,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       managed.messages.push(notice)
       this.persistSession(managed)
       this.sendEvent({ type: 'info', sessionId, message: event.message, level: 'warning', timestamp: notice.timestamp }, workspaceId)
-      if (event.fallbackModel && event.fallbackModel !== managed.model) {
+      // An "Auto" session stays on Auto: the next turn is routed again.
+      if (event.fallbackModel && event.fallbackModel !== managed.model && !isAutoModel(managed.model)) {
         sessionLog.info(`Session ${sessionId}: the model's safeguards stopped a reply; continuing on ${event.fallbackModel}`)
         await this.updateSessionModel(sessionId, workspaceId, event.fallbackModel)
       }
@@ -282,9 +287,12 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       )
 
       const overlayBpm = this.getBrowserPaneManagerForSession(sessionId)
-      if (overlayBpm && shouldActivateOverlay) {
+      // The browser session the call names (BRW-02); a name the tool will refuse opens nothing
+      const rawBrowserSession = (formattedToolInput as { session?: unknown } | undefined)?.session
+      const browserSession = normalizeBrowserSessionName(typeof rawBrowserSession === 'string' ? rawBrowserSession : undefined)
+      if (overlayBpm && shouldActivateOverlay && isValidBrowserSessionName(browserSession)) {
         // Ensure first browser action in a turn gets an instance before overlay activation.
-        overlayBpm.getOrCreateForSession(sessionId, { workspaceId })
+        overlayBpm.getOrCreateForSession(sessionId, { workspaceId, browserSession })
 
         const resolvedDisplayName = toolDisplayMeta?.displayName
           ?? event.displayName
@@ -292,7 +300,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         overlayBpm.setAgentControl(
           sessionId,
           { displayName: resolvedDisplayName, intent: event.intent },
-          { workspaceId },
+          { workspaceId, browserSession },
         )
       }
 
@@ -433,6 +441,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
       // Persist session after tool completes to prevent data loss on quit
       this.persistSession(managed)
+
+      // The profile's error limit (PRV-04): the main agent's own calls, each counted once
+      if (!wasAlreadyComplete && !parentToolUseId) {
+        await noteToolOutcome.call(this, managed, inferredError)
+      }
       break
     }
 
@@ -949,7 +962,14 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         // Each API call sends the full conversation history, so we use the latest value
         managed.tokenUsage.inputTokens = event.usage.inputTokens
         // outputTokens and costUsd are accumulated across all turns (total session usage)
-        addTurnUsage(managed.tokenUsage, event.usage)
+        const usageBefore = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
+        // The profile's custom prices (PRV-04) set the turn's cost when it has them
+        addTurnUsage(managed.tokenUsage, event.usage, profileModelPrices(sessionModelSettings(managed)))
+        // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
+        if (managed.projectId) {
+          void recordProjectTurnUsage(managed, usageBefore, event.usage)
+            .catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))
+        }
         managed.tokenUsage.totalTokens = managed.tokenUsage.inputTokens + managed.tokenUsage.outputTokens
         // Cache tokens reflect current state, not accumulated
         managed.tokenUsage.cacheReadTokens = event.usage.cacheReadTokens ?? 0
@@ -996,6 +1016,21 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
     case 'steer_undelivered':
       this.recoverUndeliveredSteer(managed, event)
       break
+
+    // An Agent Stop hook asks before it runs (E7-5): a card after the turn
+    case 'hook_confirm': {
+      const confirmMessage: Message = {
+        id: `hookconfirm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        role: 'info',
+        content: event.request.message,
+        timestamp: this.monotonic(),
+        hookConfirm: { ...event.request, status: 'pending' },
+      }
+      managed.messages.push(confirmMessage)
+      this.sendEvent({ type: 'hook_confirm', sessionId, message: confirmMessage }, workspaceId)
+      sessionLog.info(`Session ${sessionId}: Agent Stop hook "${event.request.hookName}" asks before running`)
+      break
+    }
 
     // Note: working_directory_changed is user-initiated only (via updateWorkingDirectory),
     // the agent no longer has a change_working_directory tool

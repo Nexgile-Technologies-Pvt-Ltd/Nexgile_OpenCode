@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Hand, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Ban, Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
+import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import {
@@ -46,8 +47,17 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
 
   // Risks a newer server may send that this client has no label for are left out.
   const risks = (request.risks ?? []).filter((risk) => Object.hasOwn(riskLabels, risk))
-  const canRemember = request.canRemember !== false
-  const tone: DecisionTone = risks.length > 0 ? 'danger' : 'info'
+  // Always-ask class (issue #12): permanent deletion or a protected path. Asks in every mode, never remembered.
+  const alwaysAsk = request.alwaysAsk
+  const canRemember = request.canRemember !== false && !alwaysAsk
+  const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
+  // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
+  const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
+  const title = !isComputerUse
+    ? t('chat.permissionRequired')
+    : request.appName === ENTIRE_SCREEN_APP
+      ? t('chat.computerUseScreenTitle')
+      : t('chat.computerUsePermissionTitle', { app: request.appName ?? '' })
 
   const handleAllow = () => {
     onResponse({ type: 'permission', allowed: true, alwaysAllow: false })
@@ -61,6 +71,12 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
     onResponse({ type: 'permission', allowed: false, alwaysAllow: false })
   }
 
+  // "Always Deny" (issue #13): saves a deny rule (e.g. `git push *`) to the workspace permissions.json
+  const denyRule = request.denyRule
+  const handleAlwaysDeny = () => {
+    onResponse({ type: 'permission', allowed: false, alwaysAllow: false, alwaysDeny: true })
+  }
+
   return (
     <DecisionCard tone={tone} standalone={!unstyled} data-tutorial="permission-banner">
       {/* Content - grows to fill available space and scrolls before actions disappear */}
@@ -68,7 +84,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         <DecisionHeader
           tone={tone}
           icon={tone === 'danger' ? <TriangleAlert /> : <Hand />}
-          title={t('chat.permissionRequired')}
+          title={title}
         />
         <DecisionDetails>
           <p className="text-label text-secondary">
@@ -84,6 +100,14 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
                   {riskLabels[risk]}
                 </span>
               ))}
+            </div>
+          )}
+
+          {alwaysAsk && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              <span className="inline-flex h-5 items-center rounded-full bg-destructive-tint px-2 text-label-sm font-medium text-destructive">
+                {alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : t('chat.alwaysAskProtectedPath')}
+              </span>
             </div>
           )}
 
@@ -116,6 +140,18 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           </Button>
         )}
         <DecisionSpacer />
+        {denyRule && (
+          <Button
+            variant="ghost"
+            size="lg"
+            className={DECISION_ACTION}
+            onClick={handleAlwaysDeny}
+            title={t('chat.permissionAlwaysDenyTitle', { rule: denyRule.match })}
+            data-testid="permission-always-deny"
+          >
+            {t('chat.permissionAlwaysDeny')}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="lg"
@@ -126,9 +162,21 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         </Button>
       </DecisionActions>
 
+      {/* What "Always Deny" saves */}
+      {denyRule && (
+        <DecisionFoot icon={<Ban />}>
+          {t('chat.permissionAlwaysDenyTip', { rule: denyRule.match })}
+        </DecisionFoot>
+      )}
+
+      {/* Why this asks even in Execute mode */}
+      {alwaysAsk && (
+        <DecisionFoot icon={<Lock />}>{t('chat.alwaysAskTip')}</DecisionFoot>
+      )}
+
       {/* What "Always Allow" does */}
       {canRemember && (
-        <DecisionFoot icon={<RefreshCw />}>{t('chat.permissionAlwaysAllowTip')}</DecisionFoot>
+        <DecisionFoot icon={<RefreshCw />}>{isComputerUse ? t('chat.computerUseAlwaysAllowTip') : t('chat.permissionAlwaysAllowTip')}</DecisionFoot>
       )}
     </DecisionCard>
   )

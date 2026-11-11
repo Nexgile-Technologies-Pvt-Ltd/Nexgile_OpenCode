@@ -1,100 +1,37 @@
-# Trademark Policy
+# Trademark Notice
 
-This trademark policy governs the use of the "Craft" and "Craft Agents" names, logos, and branding in connection with the Craft Agents open source project.
+## Nexgile names and logos
 
-## Trademarks
+"Nexgile" and "Nexgile Code", and the Nexgile logos and icons, are names and marks of Nexgile Technologies Pvt Ltd. The Apache License 2.0 that covers the source code does not grant permission to use them (Section 6 of the license).
 
-The following are trademarks of Craft Docs Ltd.:
+You may use the names to describe your relationship to the project accurately, for example:
 
-- **Craft** (word mark)
-- **Craft Agents** (word mark)
-- The Craft logo and icon
-- The Craft Agents logo and icon
+- "Based on Nexgile Code"
+- "Fork of Nexgile Code"
+- "Compatible with Nexgile Code"
 
-## What You Can Do
+If you distribute a modified version, please:
 
-### Use the Code Freely
+- Choose a different product name that does not include "Nexgile"
+- Remove or replace the Nexgile logos and icons
+- Change the bundle identifier and the `nexgilecode://` URL scheme to your own
+- Point update and sign-in addresses (`code.nexgile.com`) at your own services
+- Not imply that Nexgile Technologies Pvt Ltd endorses or supports your product
 
-The Craft Agents source code is licensed under the Apache License 2.0. You are free to:
+## Craft and Craft Agents
 
-- Use, modify, and distribute the code
-- Create derivative works
-- Use the software for any purpose, including commercial use
+Nexgile Code is based on [Craft Agents](https://github.com/craft-ai-agents/craft-agents-oss) by Craft Docs Ltd., used under the Apache License 2.0.
 
-### Make Factual Statements
+"Craft" and "Craft Agents", and the Craft logos and icons, are trademarks of Craft Docs Ltd. Nexgile Code follows the Craft Agents trademark policy for forks:
 
-You may make accurate, factual statements about your relationship to the project:
+- The product is named Nexgile Code and does not use "Craft" in its name
+- The Craft logos and icons have been replaced
+- The bundle identifier, URL scheme, configuration folder and package names are Nexgile's own
+- The app does not connect to `craft.do` services
+- "Craft Agents" is mentioned only to give attribution, for example "based on Craft Agents"
 
-- "Based on Craft Agents"
-- "Built with Craft Agents technology"
-- "Compatible with Craft Agents"
-- "Fork of Craft Agents"
-
-### Contribute to the Project
-
-Contributors to the official Craft Agents repository may use the trademarks when discussing their contributions.
-
-## What You Cannot Do
-
-### Use Craft Branding for Forks
-
-If you create a fork or derivative work, you **must**:
-
-- Choose a different name that does not include "Craft"
-- Remove or replace all Craft logos and icons
-- Update the bundle identifier (e.g., `com.lukilabs.craft-agent`) to your own
-- Remove references to `craft.do` domains unless connecting to official Craft services
-
-### Imply Official Endorsement
-
-You may not:
-
-- Use "Craft" or "Craft Agents" as your product name
-- Use the Craft logo as your application icon
-- Suggest that your fork is the official version
-- Imply that Craft Docs Ltd. or Craft endorses your product
-
-### Create Confusion
-
-You may not use the trademarks in any way that:
-
-- Suggests your product is created by or affiliated with Craft Docs Ltd.
-- Could cause confusion between your product and the official Craft Agents
-- Disparages Craft Docs Ltd. or the Craft Agents project
-
-## Branding Locations
-
-For those creating forks, the following files contain branding that should be updated:
-
-| File | Contains |
-|------|----------|
-| `apps/electron/electron-builder.yml` | Product name, bundle ID, copyright |
-| `apps/electron/resources/` | Application icons |
-| `packages/shared/src/branding.ts` | Service URLs |
-
-## Examples
-
-### Acceptable
-
-- "MyAgent - based on Craft Agents"
-- "This project is a fork of Craft Agents"
-- "Compatible with the Craft Agents ecosystem"
-
-### Not Acceptable
-
-- "Craft Agents Pro"
-- "Craft Agent for Linux"
-- "Better Craft Agents"
-- Using the Craft logo for your fork
+Nexgile Code is not affiliated with, sponsored by or endorsed by Craft Docs Ltd. For the full Craft Agents trademark policy, see the upstream repository.
 
 ## Questions
 
-If you have questions about this trademark policy or would like to request permission for a specific use, please open an issue in the repository or contact us at legal@craft.do.
-
-## Changes
-
-This policy may be updated from time to time. The current version will always be available in this repository.
-
----
-
-*This trademark policy is inspired by similar policies from Mozilla, WordPress, and the Apache Software Foundation.*
+For questions about this notice, or to ask permission for a specific use of the Nexgile names, open an issue in the [Nexgile Code repository](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode).

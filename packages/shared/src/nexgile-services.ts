@@ -9,16 +9,22 @@
  *
  * Layout of the site:
  *   /docs/<page>                 Product docs (rendered from apps/electron/resources/docs)
- *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json
+ *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json (stable channel)
+ *   /releases/beta/              The same for the beta channel: the newest release, beta or stable (issue #79)
  *   /releases/<version>/         The same files for one published version (downgrade)
  *   /releases/versions.json      Index of published versions
- *   /auth/slack/callback         Static Slack OAuth relay page (redirects to the loopback callback)
+ *   /releases/taa/...            The same layout for the TAA edition (PRV-07): latest/, beta/,
+ *                                <version>/ and versions.json. A TAA build reads only this tree, so
+ *                                an update never turns a TAA install into a standard one.
+ *   /auth/callback               Static OAuth relay page (Slack and self-hosted callbacks; see auth/oauth-relay.ts)
  *
  * Override the site for testing or self-hosting with NEXGILE_SITE_URL
  * (e.g. NEXGILE_SITE_URL=http://127.0.0.1:8787). Individual services can be
  * pointed elsewhere with NEXGILE_UPDATE_URL, NEXGILE_DOCS_URL and
  * NEXGILE_OAUTH_RELAY_URL.
  */
+
+import { NEXGILE_EDITION, type NexgileEdition } from './config/taa.ts';
 
 /** Default Nexgile site for the desktop app's hosted services. */
 export const DEFAULT_NEXGILE_SITE_URL = 'https://code.nexgile.com';
@@ -39,24 +45,46 @@ export function getNexgileSiteUrl(): string {
   return stripTrailingSlash(readEnv('NEXGILE_SITE_URL') ?? DEFAULT_NEXGILE_SITE_URL);
 }
 
-/** Base URL of the release area: `<site>/releases`. */
-export function getNexgileReleasesUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_UPDATE_URL') ?? `${getNexgileSiteUrl()}/releases`);
+/**
+ * Folder of an edition's release tree on the site (PRV-07): `releases` for the standard
+ * edition, `releases/taa` for the TAA edition. The edition is the build's, never the
+ * environment's (`config/taa.ts`).
+ */
+export function editionReleasesFolder(edition: NexgileEdition = NEXGILE_EDITION): string {
+  return edition === 'taa' ? 'releases/taa' : 'releases';
 }
 
-/** electron-updater generic feed for the newest release. */
-export function getNexgileUpdateFeedUrl(): string {
-  return `${getNexgileReleasesUrl()}/latest`;
+/**
+ * Base URL of the release area: `<site>/releases` (`<site>/releases/taa` in a TAA build).
+ * NEXGILE_UPDATE_URL replaces `<site>/releases`; a TAA build still adds `/taa` to it, so no
+ * environment variable can point it at the standard tree.
+ */
+export function getNexgileReleasesUrl(edition: NexgileEdition = NEXGILE_EDITION): string {
+  const base = stripTrailingSlash(readEnv('NEXGILE_UPDATE_URL') ?? `${getNexgileSiteUrl()}/releases`);
+  return edition === 'taa' ? `${base}/taa` : base;
+}
+
+/** Update channels (issue #79): stable follows /releases/latest/, beta /releases/beta/. */
+export type NexgileUpdateChannel = 'stable' | 'beta';
+
+/** Folder of the release area a channel's feed lives in. */
+export function updateChannelFolder(channel: NexgileUpdateChannel = 'stable'): string {
+  return channel === 'beta' ? 'beta' : 'latest';
+}
+
+/** electron-updater generic feed for the newest release of a channel (stable by default). */
+export function getNexgileUpdateFeedUrl(channel: NexgileUpdateChannel = 'stable', edition: NexgileEdition = NEXGILE_EDITION): string {
+  return `${getNexgileReleasesUrl(edition)}/${updateChannelFolder(channel)}`;
 }
 
 /** electron-updater generic feed pinned to one published version (used to downgrade). */
-export function getNexgileVersionFeedUrl(version: string): string {
-  return `${getNexgileReleasesUrl()}/${encodeURIComponent(version.replace(/^v/, ''))}`;
+export function getNexgileVersionFeedUrl(version: string, edition: NexgileEdition = NEXGILE_EDITION): string {
+  return `${getNexgileReleasesUrl(edition)}/${encodeURIComponent(version.replace(/^v/, ''))}`;
 }
 
 /** Index of published versions (JSON: { versions: [{ version, date, notes? }] }). */
-export function getNexgileVersionsIndexUrl(): string {
-  return `${getNexgileReleasesUrl()}/versions.json`;
+export function getNexgileVersionsIndexUrl(edition: NexgileEdition = NEXGILE_EDITION): string {
+  return `${getNexgileReleasesUrl(edition)}/versions.json`;
 }
 
 /** Base URL of the online docs (no trailing slash). */
@@ -70,5 +98,5 @@ export function getNexgileDocsUrl(): string {
  * (Slack). Every other provider redirects straight to the loopback server.
  */
 export function getNexgileOAuthRelayUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/slack/callback`);
+  return stripTrailingSlash(readEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/callback`);
 }

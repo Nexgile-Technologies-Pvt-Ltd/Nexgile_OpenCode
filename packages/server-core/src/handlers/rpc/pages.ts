@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -22,11 +23,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.pages.RELEASE_LEASE,
   RPC_CHANNELS.pages.EXECUTE_ACTION,
   RPC_CHANNELS.pages.CANCEL_ACTION,
-  RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES,
-  RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN,
-  RPC_CHANNELS.pages.PUBLISH,
-  RPC_CHANNELS.pages.SET_PUBLICATION_PASSWORD,
-  RPC_CHANNELS.pages.UNPUBLISH,
+  RPC_CHANNELS.pages.EXPORT_HTML,
   RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT,
   RPC_CHANNELS.pages.GET_THUMBNAIL,
   RPC_CHANNELS.pages.REGENERATE_THUMBNAIL,
@@ -34,6 +31,19 @@ export const HANDLED_CHANNELS = [
 
 /** Cap on action response bodies returned to the renderer */
 const ACTION_BODY_MAX_CHARS = 512 * 1024
+
+/**
+ * Options for the MCP pool a workspace's Pages actions use. Page actions start local (stdio) MCP
+ * servers too, so they follow Settings > Sandbox like a session's pool (issue #11), with the
+ * workspace folder as their writable directory.
+ */
+export function pagesMcpPoolOptions(workspaceRootPath: string, debug?: (msg: string) => void) {
+  return {
+    ...(debug ? { debug } : {}),
+    workspaceRootPath,
+    sandbox: { sessionId: `pages-${createHash('sha256').update(workspaceRootPath).digest('hex').slice(0, 12)}` },
+  }
+}
 
 export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
@@ -148,10 +158,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { createPagesScriptExecutor } = await import('../../pages/script-executor-bridge')
     let mcpPool = mcpPools.get(workspaceRootPath)
     if (!mcpPool) {
-      mcpPool = new McpClientPool({
-        debug: (msg) => log.debug(`[pages] ${msg}`),
-        workspaceRootPath,
-      })
+      mcpPool = new McpClientPool(pagesMcpPoolOptions(workspaceRootPath, (msg) => log.debug(`[pages] ${msg}`)))
       mcpPools.set(workspaceRootPath, mcpPool)
     }
 
@@ -227,17 +234,13 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     return updated
   })
 
-  // Delete a page (content, data, and grants go with the folder). A published
-  // page is unpublished first (best effort) so the public copy does not
-  // silently outlive the local page — deletePageWithUnpublish is shared
-  // verbatim with the delete_page session tool.
+  // Delete a page (content, data, and grants go with the folder). Shared with
+  // the delete_page session tool.
   server.handle(RPC_CHANNELS.pages.DELETE, async (_ctx, workspaceId: string, pageSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { deletePageWithUnpublish } = await import('@nexgile/shared/pages')
-    const { publicCopyMayRemain } = await deletePageWithUnpublish(workspace.rootPath, workspace.id, pageSlug, {
-      log: (message: string) => log.warn(message),
-    })
+    const { deleteLocalPage } = await import('@nexgile/shared/pages')
+    const { publicCopyMayRemain } = await deleteLocalPage(workspace.rootPath, pageSlug)
     deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Deleted page ${pageSlug}`)
@@ -362,80 +365,28 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
   })
 
   // ------------------------------------------------------------------
-  // Sharing (Cloudflare publication) — server-evaluated feature flag.
-  // Publish/password are gated; unpublish never is, so disabling the flag
-  // cannot strand a published page.
+  // Export (pages are not published online: issue #4)
   // ------------------------------------------------------------------
 
-  async function buildPublisher() {
-    const { PagePublisher, createCredentialPagePublishTokenStore } = await import('@nexgile/shared/pages')
-    return new PagePublisher({
-      tokenStore: createCredentialPagePublishTokenStore(),
-      log: (msg: string) => log.info(msg),
+  // Export a page as one offline HTML file (issue #4, CW-21): the page with its
+  // current data snapshot and a stand-in for the host bridge. The desktop app
+  // saves it, or prints it to PDF, where the user picks.
+  server.handle(RPC_CHANNELS.pages.EXPORT_HTML, async (_ctx, workspaceId: string, pageSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { loadPageConfig, loadPageContent, readPageDataSnapshot } = await import('@nexgile/shared/pages')
+    const config = loadPageConfig(workspace.rootPath, pageSlug)
+    if (!config) throw new Error(`Page not found: ${pageSlug}`)
+    const content = loadPageContent(workspace.rootPath, pageSlug)
+    if (content === null) throw new Error(`Page ${pageSlug} has no content yet`)
+    const { buildPageExportHtml } = await import('@nexgile/shared/export')
+    return buildPageExportHtml({
+      slug: config.slug,
+      title: config.name,
+      kind: config.kind,
+      content,
+      snapshot: config.kind === 'static' ? null : readPageDataSnapshot(workspace.rootPath, pageSlug),
     })
-  }
-
-  // Whether the renderer may offer publish/update UI for pages (unpublish is always allowed) and
-  // share/update UI for sessions (open, copy and revoke are always allowed)
-  server.handle(RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES, async () => {
-    const { isPagesSharingEnabled, isSessionSharingEnabled } = await import('@nexgile/shared/feature-flags')
-    return { sharingEnabled: isPagesSharingEnabled(), sessionSharingEnabled: isSessionSharingEnabled() }
-  })
-
-  // What would `includeData` publish, and does any of it look like a secret?
-  // Best-effort warning input for the Share dialog — never blocks publishing.
-  server.handle(RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN, async (_ctx, workspaceId: string, pageSlug: string) => {
-    const workspace = getWorkspaceByNameOrId(workspaceId)
-    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { scanPageShareData } = await import('@nexgile/shared/pages')
-    return scanPageShareData(workspace.rootPath, pageSlug)
-  })
-
-  // Publish (create) or republish (upload a new revision) a page
-  server.handle(RPC_CHANNELS.pages.PUBLISH, async (
-    _ctx,
-    workspaceId: string,
-    pageSlug: string,
-    options: { includeData: boolean; password?: string; viewOnlyAcknowledged?: boolean },
-  ) => {
-    const workspace = getWorkspaceByNameOrId(workspaceId)
-    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const publisher = await buildPublisher()
-    const updated = await publisher.publish(workspace.rootPath, workspace.id, pageSlug, {
-      includeData: options.includeData === true,
-      password: options.password,
-      viewOnlyAcknowledged: options.viewOnlyAcknowledged,
-    })
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
-    await broadcastChanged(workspaceId, workspace.rootPath)
-    return updated
-  })
-
-  // Set or clear the viewer password on an existing publication
-  server.handle(RPC_CHANNELS.pages.SET_PUBLICATION_PASSWORD, async (
-    _ctx,
-    workspaceId: string,
-    pageSlug: string,
-    password: string | null,
-  ) => {
-    const workspace = getWorkspaceByNameOrId(workspaceId)
-    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const publisher = await buildPublisher()
-    const updated = await publisher.setPassword(workspace.rootPath, workspace.id, pageSlug, password)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
-    await broadcastChanged(workspaceId, workspace.rootPath)
-    return updated
-  })
-
-  // Unpublish (revoke the public copy, clear the local pointer + vault token)
-  server.handle(RPC_CHANNELS.pages.UNPUBLISH, async (_ctx, workspaceId: string, pageSlug: string) => {
-    const workspace = getWorkspaceByNameOrId(workspaceId)
-    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const publisher = await buildPublisher()
-    const result = await publisher.unpublish(workspace.rootPath, workspace.id, pageSlug)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
-    await broadcastChanged(workspaceId, workspace.rootPath)
-    return { config: result.config, warning: result.warning }
   })
 
   // Publish (or update) the page as a claude.ai artifact through Claude Code's

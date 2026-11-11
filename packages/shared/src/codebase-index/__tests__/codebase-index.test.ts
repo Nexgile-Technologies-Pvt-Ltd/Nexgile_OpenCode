@@ -1,0 +1,205 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { CodebaseIndex, indexCacheFileName } from '../codebase-index.ts'
+import { IgnoreRules, walkIndexableFiles } from '../walker.ts'
+
+// KR-51 (#codebase): a local index of the workspace, built offline, kept up to date, honoring
+// .gitignore.
+
+let root: string
+let cacheDir: string
+const indexes: CodebaseIndex[] = []
+
+function write(rel: string, content: string) {
+  const abs = join(root, rel)
+  mkdirSync(dirname(abs), { recursive: true })
+  writeFileSync(abs, content)
+}
+
+function open(options: ConstructorParameters<typeof CodebaseIndex>[1] = {}) {
+  const index = new CodebaseIndex(root, { watch: false, cacheDir: null, ...options })
+  indexes.push(index)
+  return index
+}
+
+const PAYMENTS = `import { Money } from './money'
+
+/** Charges a customer card through the payment gateway. */
+export async function chargeCustomerCard(customerId: string, amount: Money) {
+  const gateway = createGateway()
+  const receipt = await gateway.charge(customerId, amount)
+  return receipt
+}
+
+export class RefundProcessor {
+  async refund(receiptId: string) {
+    return this.gateway.refund(receiptId)
+  }
+}
+`
+
+const MAILER = `export function sendWelcomeEmail(user) {
+  return mailer.send({ to: user.email, template: 'welcome' })
+}
+`
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'codebase-index-'))
+  cacheDir = mkdtempSync(join(tmpdir(), 'codebase-index-cache-'))
+  write('src/payments/charge.ts', PAYMENTS)
+  write('src/mail/welcome.js', MAILER)
+  write('README.md', '# Shop\n\nCheckout, payments and refunds.\n')
+  write('.gitignore', 'dist/\n*.log\nsecrets/*\n!secrets/README.md\n')
+  write('dist/bundle.js', 'export function chargeCustomerCard() {}')
+  write('debug.log', 'chargeCustomerCard failed')
+  write('secrets/token.txt', 'chargeCustomerCard token')
+  write('secrets/README.md', 'Keep keys out of git.')
+  write('node_modules/lib/index.js', 'export function chargeCustomerCard() {}')
+  write('packages/api/.gitignore', 'generated/\n')
+  write('packages/api/generated/client.ts', 'export function chargeCustomerCard() {}')
+  write('packages/api/server.ts', 'export function startServer(port: number) { listen(port) }\n')
+  write('logo.png', '\u0000\u0001binary')
+})
+
+afterEach(() => {
+  for (const index of indexes.splice(0)) index.dispose()
+  rmSync(root, { recursive: true, force: true })
+  rmSync(cacheDir, { recursive: true, force: true })
+})
+
+describe('walkIndexableFiles', () => {
+  it('honors nested .gitignore files, negation, and always-skipped folders', async () => {
+    const walk = await walkIndexableFiles(root, new IgnoreRules(root))
+    expect(walk.files.map(f => f.rel).sort()).toEqual([
+      '.gitignore',
+      'README.md',
+      'packages/api/.gitignore',
+      'packages/api/server.ts',
+      'secrets/README.md',
+      'src/mail/welcome.js',
+      'src/payments/charge.ts',
+    ].filter(p => !p.endsWith('.gitignore')))
+    expect(walk.truncated).toBe(false)
+  })
+
+  it('reports truncation at the file limit', async () => {
+    const walk = await walkIndexableFiles(root, new IgnoreRules(root), { maxFiles: 2, maxFileBytes: 1e6, maxDirs: 100 })
+    expect(walk.files).toHaveLength(2)
+    expect(walk.truncated).toBe(true)
+  })
+})
+
+describe('CodebaseIndex', () => {
+  it('builds an index of symbols and chunks', async () => {
+    const index = open()
+    await index.ensureReady()
+    const status = index.status()
+    expect(status.state).toBe('ready')
+    expect(status.fileCount).toBe(5)
+    expect(status.symbolCount).toBeGreaterThanOrEqual(5)
+    expect(status.watching).toBe(false)
+  })
+
+  it('finds the code a question is about, and none of the ignored files', async () => {
+    const index = open()
+    const result = await index.search('How do we charge the customer card?')
+    expect(result.hits[0]!.path).toBe('src/payments/charge.ts')
+    expect(result.hits[0]!.text).toContain('export async function chargeCustomerCard')
+    expect(result.hits[0]!.symbols).toContain('chargeCustomerCard')
+    const paths = [...result.hits.map(h => h.path), ...result.otherFiles]
+    for (const ignored of ['dist/bundle.js', 'debug.log', 'secrets/token.txt', 'node_modules/lib/index.js', 'packages/api/generated/client.ts']) {
+      expect(paths).not.toContain(ignored)
+    }
+  })
+
+  it('ranks the definition named in the query first', async () => {
+    const index = open()
+    const result = await index.search('sendWelcomeEmail')
+    expect(result.hits[0]!.path).toBe('src/mail/welcome.js')
+    expect(result.hits[0]!.startLine).toBe(1)
+  })
+
+  it('returns no hits for a query without known terms', async () => {
+    const index = open()
+    expect((await index.search('zzqx unknownword')).hits).toEqual([])
+  })
+
+  it('searches symbols by name', async () => {
+    const index = open()
+    const symbols = await index.searchSymbols('refund')
+    expect(symbols[0]).toMatchObject({ name: 'refund', kind: 'method', path: 'src/payments/charge.ts' })
+    expect(symbols.map(s => s.name)).toContain('RefundProcessor')
+  })
+
+  it('updates incrementally: changed, new, deleted files and folders', async () => {
+    const index = open()
+    await index.ensureReady()
+
+    write('src/mail/welcome.js', 'export function sendGoodbyeEmail(user) { return mailer.send(user) }\n')
+    write('src/inventory/stock.ts', 'export function reserveStockForOrder(orderId: string) { return orderId }\n')
+    await index.applyChanges(['src/mail/welcome.js', 'src/inventory'])
+    expect((await index.search('sendGoodbyeEmail')).hits[0]?.path).toBe('src/mail/welcome.js')
+    // The old definition is gone from the index (the file still matches "send")
+    expect((await index.search('sendWelcomeEmail')).hits.some(h => h.text.includes('sendWelcomeEmail'))).toBe(false)
+    expect((await index.search('reserve stock for an order')).hits[0]?.path).toBe('src/inventory/stock.ts')
+
+    rmSync(join(root, 'src/payments'), { recursive: true })
+    await index.applyChanges(['src/payments'])
+    expect((await index.search('chargeCustomerCard')).hits).toEqual([])
+    expect(index.status().fileCount).toBe(5)
+  })
+
+  it('re-applies ignore rules when a .gitignore changes', async () => {
+    const index = open()
+    await index.ensureReady()
+    write('.gitignore', 'dist/\n*.log\nsecrets/*\n!secrets/README.md\nsrc/mail/\n')
+    await index.applyChanges(['.gitignore'])
+    expect((await index.search('sendWelcomeEmail')).hits).toEqual([])
+    // Changes to ignored files are ignored
+    write('debug.log', 'sendWelcomeEmail')
+    await index.applyChanges(['debug.log'])
+    expect((await index.search('sendWelcomeEmail')).hits).toEqual([])
+  })
+
+  it('persists the index and re-reads only files changed meanwhile', async () => {
+    const first = open({ cacheDir })
+    await first.ensureReady()
+    await first.save()
+    expect(existsSync(join(cacheDir, indexCacheFileName(root)))).toBe(true)
+    first.dispose()
+
+    write('src/mail/welcome.js', 'export function sendPasswordReset(user) { return user }\n')
+    const second = open({ cacheDir })
+    await second.ensureReady()
+    expect(second.status().fileCount).toBe(5)
+    expect((await second.search('sendPasswordReset')).hits[0]?.path).toBe('src/mail/welcome.js')
+    expect((await second.search('chargeCustomerCard')).hits[0]?.path).toBe('src/payments/charge.ts')
+  })
+
+  it('keeps itself current with a file watcher', async () => {
+    const index = open({ watch: true, watchDebounceMs: 50 })
+    await index.ensureReady()
+    expect(index.status().watching).toBe(true)
+
+    write('src/payments/charge.ts', 'export function issueStoreCredit(customerId: string) { return customerId }\n')
+    write('src/shipping/label.ts', 'export function printShippingLabel(orderId: string) { return orderId }\n')
+    const deadline = Date.now() + 5000
+    let found = false
+    while (Date.now() < deadline && !found) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      const credit = await index.search('issueStoreCredit')
+      const label = await index.search('printShippingLabel')
+      found = credit.hits[0]?.path === 'src/payments/charge.ts' && label.hits[0]?.path === 'src/shipping/label.ts'
+    }
+    expect(found).toBe(true)
+  })
+
+  it('reports an error for a folder that does not exist', async () => {
+    const index = new CodebaseIndex(join(root, 'missing'), { watch: false })
+    indexes.push(index)
+    await expect(index.ensureReady()).rejects.toThrow()
+    expect(index.status().state).toBe('error')
+  })
+})

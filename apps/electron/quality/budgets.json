@@ -1,0 +1,39 @@
+{
+  "$comment": "Accessibility targets and performance budgets for the desktop app (issue #92). Checked by scripts/check-bundle-budgets.ts (bundle) and apps/electron/e2e/{accessibility,performance}.e2e.ts (runtime) on Linux, macOS and Windows in CI. See docs/quality.md before raising a budget.",
+  "accessibility": {
+    "standard": "WCAG 2.2 AA",
+    "axeTags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22aa"
+    ],
+    "failOnImpact": [
+      "serious",
+      "critical"
+    ]
+  },
+  "bundle": {
+    "rendererInitialJsKb": 9800,
+    "rendererInitialJsGzipKb": 2800,
+    "rendererInitialCssKb": 300,
+    "mainProcessKb": 52000,
+    "preloadKb": 700,
+    "lazyOnly": [
+      {
+        "name": "Code editor (Monaco)",
+        "marker": "MonacoEnvironment"
+      }
+    ]
+  },
+  "runtime": {
+    "coldStartToOnboardingMs": 10000,
+    "warmStartToComposerMs": 10000,
+    "firstReplyMs": 6000,
+    "editorOpenMs": 3000,
+    "searchPaletteOpenMs": 1000,
+    "keystrokeToPaintMs": 50,
+    "totalMemoryMb": 1400
+  }
+}

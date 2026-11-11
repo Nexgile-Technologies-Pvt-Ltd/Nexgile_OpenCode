@@ -6,6 +6,7 @@ const original = {
   ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
   ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH,
   CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: process.env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK,
+  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
 };
 
 afterEach(() => {
@@ -59,5 +60,14 @@ describe('buildClaudeSubprocessEnv', () => {
     expect(buildClaudeSubprocessEnv({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }).CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK).toBeUndefined();
     expect(buildClaudeSubprocessEnv({ ANTHROPIC_BASE_URL: 'https://openrouter.ai/api' }).CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK).toBe('1');
     expect(buildClaudeSubprocessEnv({ ANTHROPIC_BASE_URL: 'https://gateway.example.com', CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: '0' }).CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK).toBe('0');
+  });
+
+  // COW-03: on Microsoft Foundry models are deployment names, so the fallback model is no deployment.
+  it('ends a refused turn instead of switching to a fallback model on Microsoft Foundry', () => {
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK;
+    delete process.env.CLAUDE_CODE_USE_FOUNDRY;
+    expect(buildClaudeSubprocessEnv({ CLAUDE_CODE_USE_FOUNDRY: '1' }).CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK).toBe('1');
+    expect(buildClaudeSubprocessEnv({ CLAUDE_CODE_USE_FOUNDRY: '1', CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: '0' }).CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK).toBe('0');
   });
 });

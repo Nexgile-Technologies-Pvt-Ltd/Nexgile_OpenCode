@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'bun:test'
+import { HOOK_TRIGGERS } from '@nexgile/shared/hooks/types'
+import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
+
+describe('confirm options field (E7-5)', () => {
+  it('parses labels, Label=value pairs and drops duplicates', () => {
+    expect(parseConfirmOptionsField('')).toEqual([])
+    expect(parseConfirmOptionsField('Unit tests=unit, All tests ,  , Lint=lint, Again=unit')).toEqual([
+      { label: 'Unit tests', value: 'unit' },
+      { label: 'All tests', value: 'all-tests' },
+      { label: 'Lint', value: 'lint' },
+    ])
+    expect(parseConfirmOptionsField('Deploy=env=prod')).toEqual([{ label: 'Deploy', value: 'env=prod' }])
+  })
+
+  it('round-trips through the one-line text', () => {
+    const options = [{ label: 'Unit tests', value: 'unit' }, { label: 'All tests', value: 'all-tests' }]
+    expect(confirmOptionsText(options)).toBe('Unit tests=unit, All tests')
+    expect(parseConfirmOptionsField(confirmOptionsText(options))).toEqual(options)
+    expect(confirmOptionValue('  Ship it! ')).toBe('ship-it')
+  })
+})
+
+describe('spec task triggers (E7-4)', () => {
+  it('take spec name matchers and explain themselves', () => {
+    expect(triggerTakesMatcher('preTaskExecution')).toBe('spec')
+    expect(triggerTakesMatcher('postTaskExecution')).toBe('spec')
+    expect(triggerTakesMatcher('fileSave')).toBe('file')
+    expect(triggerTakesMatcher('agentStop')).toBeNull()
+    const t = ((key: string) => key) as never
+    expect(hookTriggerHint(t, 'preTaskExecution', true)).toBe('hooks.form.preTaskHint')
+    expect(hookTriggerHint(t, 'postTaskExecution', false)).toBe('hooks.form.postTaskHint')
+    expect(hookTriggerHint(t, 'preToolUse', true)).toBe('hooks.form.blockingHint')
+    expect(hookTriggerHint(t, 'agentStop', false)).toBeUndefined()
+  })
+})
+
+describe('hook vocabulary (NAM-03)', () => {
+  it('names each trigger by its hooks.json event', () => {
+    expect(hookEventLabel('promptSubmit')).toBe('UserPromptSubmit')
+    expect(hookEventLabel('agentStop')).toBe('Stop')
+    expect(hookEventLabel('sessionStart')).toBe('TaskStart')
+    expect(hookEventLabel('preToolUse')).toBe('PreToolUse')
+    expect(hookEventLabel('fileSave')).toBe('PostFileSave')
+    // OpenCode extensions keep their names
+    expect(hookEventLabel('preTaskExecution')).toBe('preTaskExecution')
+    expect(hookEventLabel('manual')).toBe('manual')
+    // Every trigger of the form has one, and no two share it
+    const events = HOOK_TRIGGERS.map(hookEventLabel)
+    expect(events.every(Boolean)).toBe(true)
+    expect(new Set(events).size).toBe(events.length)
+  })
+
+  it('names actions as hooks.json types', () => {
+    expect(hookActionTypeName('shell')).toBe('command')
+    expect(hookActionTypeName('agent')).toBe('agent')
+  })
+})

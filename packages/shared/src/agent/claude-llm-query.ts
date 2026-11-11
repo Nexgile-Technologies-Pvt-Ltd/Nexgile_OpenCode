@@ -6,7 +6,7 @@
  */
 
 import type { SDKMessage, SDKResultError, SDKResultSuccess } from '@anthropic-ai/claude-agent-sdk';
-import type { LLMQueryResult } from './llm-tool.ts';
+import type { LLMQueryOptions, LLMQueryResult } from './llm-tool.ts';
 
 type SdkResultErrorSubtype = SDKResultError['subtype'];
 
@@ -38,13 +38,22 @@ export function summarizeSdkError(r: SDKResultError): string {
 export async function consumeLlmQueryMessages(
   iter: AsyncIterable<SDKMessage>,
   onDebug?: (msg: string) => void,
+  options?: Pick<LLMQueryOptions, 'onTextDelta'>,
 ): Promise<LLMQueryResult> {
   let text = '';
   let structuredOutput: unknown = undefined;
   let warning: string | undefined;
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
 
   try {
     for await (const msg of iter) {
+      // Partial messages (only sent with includePartialMessages): stream the answer text
+      if (msg.type === 'stream_event' && options?.onTextDelta) {
+        const event = (msg as { event?: { type?: string; delta?: { type?: string; text?: string } } }).event;
+        if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
+          options.onTextDelta(event.delta.text);
+        }
+      }
       if (msg.type === 'assistant') {
         for (const block of msg.message.content) {
           if (block.type === 'text') {
@@ -54,6 +63,11 @@ export async function consumeLlmQueryMessages(
       }
       if (msg.type === 'result') {
         const resultMsg = msg as SDKResultSuccess | SDKResultError;
+        usage = {
+          ...(typeof resultMsg.usage?.input_tokens === 'number' ? { inputTokens: resultMsg.usage.input_tokens } : {}),
+          ...(typeof resultMsg.usage?.output_tokens === 'number' ? { outputTokens: resultMsg.usage.output_tokens } : {}),
+          ...(typeof resultMsg.total_cost_usd === 'number' ? { costUsd: resultMsg.total_cost_usd } : {}),
+        };
         if (resultMsg.subtype === 'success') {
           structuredOutput = (resultMsg as SDKResultSuccess).structured_output;
         } else {
@@ -78,7 +92,7 @@ export async function consumeLlmQueryMessages(
   }
 
   if (structuredOutput !== undefined) {
-    return { text: JSON.stringify(structuredOutput, null, 2), warning };
+    return { text: JSON.stringify(structuredOutput, null, 2), warning, ...usage };
   }
-  return { text: text.trim(), warning };
+  return { text: text.trim(), warning, ...usage };
 }

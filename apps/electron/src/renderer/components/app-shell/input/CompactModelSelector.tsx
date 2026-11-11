@@ -1,4 +1,7 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { useExtendedContext } from '@/hooks/useExtendedContext'
+import { isContext1MModelId, withContext1MEntries, withoutContext1M } from '@config/context-1m'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -34,7 +37,8 @@ import {
   type LlmConnectionWithStatus,
 } from '@config/llm-connections'
 import {
-  THINKING_LEVELS,
+  thinkingLevelsForModel,
+  recommendedThinkingLevel,
   type ThinkingLevel,
 } from '@nexgile/shared/agent/thinking-levels'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
@@ -77,6 +81,8 @@ export function CompactModelSelector({
   contextStatus,
 }: CompactModelSelectorProps) {
   const { t } = useTranslation()
+  // Only models the organization allows (managed settings, issue #79)
+  const allowedModels = useAllowedModels()
   const [open, setOpen] = React.useState(false)
   const [expandedConnection, setExpandedConnection] = React.useState<string | null>(null)
 
@@ -112,11 +118,13 @@ export function CompactModelSelector({
     connectionCount: llmConnections.length,
   })
 
+  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
+  const extendedContext = useExtendedContext()
   const availableModels = React.useMemo(() => {
     if (connectionUnavailable) return []
     if (!effectiveConnectionDetails) return ANTHROPIC_MODELS
-    return effectiveConnectionDetails.models || ANTHROPIC_MODELS
-  }, [effectiveConnectionDetails, connectionUnavailable])
+    return withContext1MEntries(allowedModels.filter(effectiveConnectionDetails.models || ANTHROPIC_MODELS), effectiveConnectionDetails, extendedContext)
+  }, [effectiveConnectionDetails, connectionUnavailable, allowedModels, extendedContext])
 
   const currentModelDisplayName = React.useMemo(() => {
     const modelToDisplay = connectionDefaultModel ?? currentModel
@@ -125,8 +133,18 @@ export function CompactModelSelector({
     )
     if (!model) return stripPiPrefixForDisplay(getModelDisplayName(modelToDisplay))
     if (typeof model === 'string') return stripPiPrefixForDisplay(model)
-    return model.name ?? stripPiPrefixForDisplay(model.id)
-  }, [availableModels, currentModel, connectionDefaultModel])
+    const name = model.name ?? stripPiPrefixForDisplay(model.id)
+    // The 1M context entry shows as "Opus 4.8 · 1M" (COW-04)
+    return isContext1MModelId(model.id) ? t('chat.modelPicker.context1MName', { model: getModelDisplayName(withoutContext1M(model.id)) }) : name
+  }, [availableModels, currentModel, connectionDefaultModel, t])
+
+  // Minimal only for models that take it (PRV-04)
+  const thinkingLevels = React.useMemo(() => {
+    const model = availableModels.find(m => (typeof m === 'string' ? m : m.id) === currentModel)
+    return thinkingLevelsForModel(model ?? currentModel)
+  }, [availableModels, currentModel])
+  // "Default" marks the model's recommended effort (COW-04)
+  const recommendedLevel = recommendedThinkingLevel(currentModel)
 
   const thinkingDisabled = React.useMemo(() => {
     const model = availableModels.find(
@@ -290,7 +308,7 @@ export function CompactModelSelector({
                       </button>
                       {isAuthenticated && isExpanded && (
                         <div className="pl-6 flex flex-col gap-0.5">
-                          {(conn.models || ANTHROPIC_MODELS).map(model => {
+                          {withContext1MEntries(allowedModels.filter(conn.models || ANTHROPIC_MODELS), conn, extendedContext).map(model => {
                             const modelId = typeof model === 'string' ? model : model.id
                             const modelName = typeof model === 'string'
                               ? stripPiPrefixForDisplay(getModelShortName(model))
@@ -312,7 +330,12 @@ export function CompactModelSelector({
                                       : 'hover:bg-fill-hover active:bg-fill-pressed',
                                   )}
                                 >
-                                  <span className="text-copy font-medium truncate">{modelName}</span>
+                                  <span className="min-w-0">
+                                    <span className="block text-copy font-medium truncate">{modelName}</span>
+                                    {typeof model !== 'string' && model.descriptionKey === 'chat.modelPicker.context1M' && (
+                                      <span className="block text-label text-tertiary">{t(model.descriptionKey)}</span>
+                                    )}
+                                  </span>
                                   <div className="flex items-center gap-1 ml-3 shrink-0">
                                     {showVision && (
                                       <VisionToggle
@@ -406,12 +429,12 @@ export function CompactModelSelector({
           )}
 
           {/* === Thinking section === */}
-          {THINKING_LEVELS.length > 0 && pickerMode !== 'unavailable' && (
+          {thinkingLevels.length > 0 && pickerMode !== 'unavailable' && (
             <>
               <div className={SHEET_SECTION}>
                 {t('chat.modelPicker.thinkingSection')}
               </div>
-              {THINKING_LEVELS.map(({ id, nameKey, descriptionKey }) => {
+              {thinkingLevels.map(({ id, nameKey, descriptionKey }) => {
                 const isSelected = thinkingLevel === id
                 return (
                   <DrawerClose asChild key={id}>
@@ -428,7 +451,12 @@ export function CompactModelSelector({
                       )}
                     >
                       <div className="min-w-0">
-                        <div className="text-copy font-medium">{t(nameKey)}</div>
+                        <div className="flex items-center gap-1.5 text-copy font-medium">
+                          {t(nameKey)}
+                          {id === recommendedLevel && (
+                            <span data-testid="thinking-level-recommended" className="rounded bg-fill-hover px-1 text-caption font-normal text-tertiary">{t('thinking.recommended')}</span>
+                          )}
+                        </div>
                         <div className={cn('text-label', thinkingDisabled ? 'text-disabled' : 'text-tertiary')}>
                           {t(descriptionKey)}
                         </div>

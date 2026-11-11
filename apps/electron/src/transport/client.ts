@@ -14,4 +14,4 @@ export {
   type TransportConnectionError,
   type TransportCloseInfo,
   type TransportConnectionState,
-} from '@nexgile/server-core/transport'
+} from '@nexgile/server-core/transport/client'

@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
+import { PermissionManager } from '../permission-manager.ts';
+import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../../config/trusted-folders.ts';
+import type { TerminalProfile } from '../../../terminal/profiles.ts';
+
+const SESSION = 'shell-profile-pretooluse-test';
+const zsh: TerminalProfile = { id: 'zsh', label: 'zsh', path: '/bin/zsh', family: 'posix', terminalArgs: [] };
+const powershell: TerminalProfile = { id: 'powershell', label: 'Windows PowerShell', path: 'C:\\ps.exe', family: 'powershell', terminalArgs: [] };
+
+describe('default terminal profile in the PreToolUse pipeline (#32)', () => {
+  let workspace: string;
+
+  beforeEach(() => {
+    workspace = mkdtempSync(join(tmpdir(), 'shell-profile-'));
+    addTrustedFolder(workspace);
+    initializeModeState(SESSION, 'allow-all');
+  });
+
+  afterEach(() => {
+    cleanupModeState(SESSION);
+    removeTrustedFolder(workspace);
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  const check = (command: string, extra: Partial<PreToolUseInput>) => runPreToolUseChecks({
+    toolName: 'Bash',
+    input: { command },
+    sessionId: SESSION,
+    permissionMode: 'allow-all',
+    workspaceRootPath: workspace,
+    workspaceId: 'ws',
+    workingDirectory: workspace,
+    activeSourceSlugs: [],
+    allSourceSlugs: [],
+    hasSourceActivation: false,
+    permissionManager: new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: workspace }),
+    ...extra,
+  });
+
+  it('Claude: wraps the Bash command so the profile\'s shell runs it', () => {
+    const result = check('git status', { shellProfile: { profile: zsh, wrapBash: true, platform: 'linux' } });
+    expect(result).toEqual({ type: 'modify', input: { command: `/bin/zsh -c 'git status'` } });
+  });
+
+  it('Pi: leaves the command to the profile-aware bash tool', () => {
+    expect(check('git status', { shellProfile: { profile: zsh, wrapBash: false } }).type).toBe('allow');
+  });
+
+  it('rtk rewrites only for POSIX profiles', () => {
+    // A stand-in rtk: `rtk rewrite <command>` prints `rtk <command>`.
+    const rtkPath = join(workspace, 'rtk');
+    writeFileSync(rtkPath, '#!/bin/sh\necho "rtk $2"\n');
+    chmodSync(rtkPath, 0o755);
+    const rtkContext = { enabled: true, path: rtkPath, exclude: [] };
+    const posix = check('git status', { rtkContext, shellProfile: { profile: zsh, wrapBash: true, platform: 'linux' } });
+    expect(posix.type).toBe('modify');
+    expect((posix as unknown as { input: { command: string } }).input.command).toBe(`/bin/zsh -c 'rtk git status'`);
+    const ps = check('git status', { rtkContext, shellProfile: { profile: powershell, wrapBash: true, platform: 'win32' } });
+    expect(ps.type).toBe('modify');
+    const command = (ps as unknown as { input: { command: string } }).input.command;
+    expect(command).not.toContain('rtk');
+    expect(command).toContain(`MSYS2_ARG_CONV_EXCL='*'`);
+    expect(command).toContain('-EncodedCommand');
+  });
+
+  it('is judged on the agent\'s own command: a blocked command stays blocked', () => {
+    initializeModeState(SESSION, 'safe');
+    const result = check('rm -rf build', { permissionMode: 'safe', shellProfile: { profile: zsh, wrapBash: true, platform: 'linux' } });
+    expect(result.type).toBe('block');
+  });
+});

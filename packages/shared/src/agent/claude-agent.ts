@@ -10,9 +10,10 @@ import type { PostInitResult } from './backend/types.ts'
 import type { AgentError } from './errors.ts'
 import type { ClaudeSdkApiError } from './claude-sdk-error-mapper.ts'
 import { loadConfigDefaults, type Workspace, getLlmConnection } from '../config/storage.ts'
-import { DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
+import { createRequestRateLimiter } from './core/request-rate-limit.ts'
+import { AUTO_MODEL_ID, DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
 import type { FileAttachment } from '../utils/files.ts'
-import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import { debug } from '../utils/debug.ts'
 import { PendingSteers } from './backend/claude/pending-steers.ts'
 import type { RedirectMetadata, PendingSteer } from './backend/types.ts'
@@ -36,6 +37,7 @@ import {
   PERMISSION_MODE_CONFIG,
 } from './mode-manager.ts'
 import { getSessionPath } from '../sessions/storage.ts'
+import { SessionSandbox } from '../sandbox/session-sandbox.ts'
 import type { LoadedSource } from '../sources/types.ts'
 import type { ChatOptions, PermissionCallback } from './backend/types.ts'
 import { isExistingDirectory } from './spawn-helpers.ts'
@@ -45,8 +47,11 @@ import { ClaudeEventAdapter } from './backend/claude/event-adapter.ts'
 import { AbortReason, type RecoveryMessage } from './core/index.ts'
 import { HANDOFF_TOOL_NAMES, type ClaudeAgentConfig } from './claude-agent/constants.ts'
 import type { PendingPermission } from './claude-agent/global-permissions.ts'
+import { SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from './core/supervised-review.ts'
 import * as persistentQuery from './claude-agent/persistent-query.ts'
 import * as lifecycle from './claude-agent/lifecycle.ts'
+import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
+import { formatMemoryPolicyChangeNotice } from '../memory/prompt.ts'
 import * as chatTurnModule from './claude-agent/chat-turn.ts'
 import * as promptBuilding from './claude-agent/prompt-building.ts'
 import * as errors from './claude-agent/errors.ts'
@@ -108,6 +113,57 @@ export class ClaudeAgent extends BaseAgent {
 
   pendingPermissions: Map<string, PendingPermission> = new Map();
 
+  // Supervised mode (#35): the step (model response) each tool call belongs to.
+  supervisedLatestStep = '';
+  private supervisedStepByToolUse = new Map<string, string>();
+
+  /** Record the step of an assistant message's tool calls (main agent only). */
+  noteSupervisedStep(message: { id?: string; content?: unknown[] }): void {
+    const step = message.id ? `claude-${message.id}` : this.supervisedLatestStep;
+    if (!step) return;
+    this.supervisedLatestStep = step;
+    for (const block of message.content ?? []) {
+      const toolUse = block as { type?: string; id?: string };
+      if (toolUse?.type === 'tool_use' && toolUse.id) this.supervisedStepByToolUse.set(toolUse.id, step);
+    }
+    if (this.supervisedStepByToolUse.size > 500) {
+      const oldest = this.supervisedStepByToolUse.keys().next().value;
+      if (oldest) this.supervisedStepByToolUse.delete(oldest);
+    }
+  }
+
+  /**
+   * The step of a tool call. The SDK can run the PreToolUse hook before the turn loop has read
+   * the assistant message that holds the call, so wait briefly for it.
+   */
+  async supervisedStepFor(toolUseId: string): Promise<string> {
+    for (let waited = 0; waited < 3000; waited += 25) {
+      const step = this.supervisedStepByToolUse.get(toolUseId);
+      if (step) return step;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return this.supervisedLatestStep || `claude-call-${toolUseId}`;
+  }
+
+  /** Ask the user to review the run's file edits (Supervised mode, #35). */
+  askSupervisedReview(prompt: SupervisedReviewPrompt): Promise<boolean> {
+    if (!this.onPermissionRequest) return Promise.resolve(true);
+    const requestId = `review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const answer = new Promise<boolean>((resolve) => {
+      this.pendingPermissions.set(requestId, { resolve, toolName: SUPERVISED_REVIEW_TOOL_NAME, command: '' });
+    });
+    this.onPermissionRequest({
+      requestId,
+      toolName: SUPERVISED_REVIEW_TOOL_NAME,
+      description: prompt.description,
+      type: SUPERVISED_REVIEW_PERMISSION_TYPE,
+      canRemember: false,
+      reviewToolCallIds: prompt.reviewToolCallIds,
+      reviewFiles: prompt.reviewFiles,
+    });
+    return answer.finally(() => this.pendingPermissions.delete(requestId));
+  }
+
   // Permission whitelists are now managed by this.permissionManager (inherited from BaseAgent)
   // Source state tracking is now managed by this.sourceManager (inherited from BaseAgent)
   // Source MCP connections are managed by this.config.mcpPool (centralized in main process)
@@ -126,6 +182,9 @@ export class ClaudeAgent extends BaseAgent {
 
   pinnedProjectContext: import('../projects/types.ts').ProjectPromptContext | null = null;
 
+  /** Memory policy pinned with the system prompt; a later change is announced per turn. */
+  pinnedMemoryPolicy: import('@nexgile/session-tools-core').SessionMemoryPolicy | null = null;
+
   // Track if preference drift notification has been shown this session
   preferencesDriftNotified: boolean = false;
 
@@ -134,6 +193,18 @@ export class ClaudeAgent extends BaseAgent {
 
   /** Accepted text steers, owned by the foreground turn. */
   pendingSteers = new PendingSteers();
+  /** Isolated execution for the SDK's Bash tool (issue #11): network policy proxy and path rules. */
+  private sessionSandbox: SessionSandbox | null = null;
+
+  getSessionSandbox(sessionId: string): SessionSandbox {
+    this.sessionSandbox ??= new SessionSandbox({
+      sessionId,
+      sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
+      workspaceRootPath: this.workspaceRootPath,
+      log: (msg) => this.onDebug?.(msg),
+    });
+    return this.sessionSandbox;
+  }
 
   /**
    * WS2 keep-alive: when true, use one long-lived streaming-input `query()` per
@@ -171,6 +242,12 @@ export class ClaudeAgent extends BaseAgent {
    * is unknown (an update failed or timed out and may still land), so the next turn sets them all.
    */
   persistentMcpServers: LiveMcpServers | null = null;
+  /** The folders the live query was started with (persistentFoldersKey); null before one starts. */
+  persistentFoldersKey: string | null = null;
+  /** The tools the live query was started without (persistentToolsKey); null before one starts. */
+  persistentToolsKey: string | null = null;
+  /** Whether the live query was started with the 1M context window on (persistentContextKey, COW-04); null before one starts. */
+  persistentContextKey: string | null = null;
 
   /** True while the single always-on consumer loop is running. */
   /** The iterator the running consumer drains; a consumer only ever serves its own query. */
@@ -254,8 +331,20 @@ export class ClaudeAgent extends BaseAgent {
     return this.config.workspace.rootPath;
   }
 
-  resolveProjectContext(): import('../projects/types.ts').ProjectPromptContext | null {
-    return lifecycle.resolveProjectContext.call(this)
+  resolveProjectContext(
+    memoryPolicy?: import('@nexgile/session-tools-core').SessionMemoryPolicy,
+  ): import('../projects/types.ts').ProjectPromptContext | null {
+    return lifecycle.resolveProjectContext.call(this, memoryPolicy)
+  }
+
+  /** The session's memory policy now (live from SessionManager when registered). */
+  currentMemoryPolicy(): import('@nexgile/session-tools-core').SessionMemoryPolicy {
+    return getSessionMemoryPolicy(this.config.session?.id, this.workspaceRootPath, this.config.session)
+  }
+
+  /** Per-turn notice when the memory policy changed since the prompt was pinned. */
+  memoryPolicyNotice(): string | null {
+    return formatMemoryPolicyChangeNotice(this.pinnedMemoryPolicy, this.currentMemoryPolicy())
   }
 
   // Callback for permission requests - set by application to receive permission prompts
@@ -303,7 +392,9 @@ export class ClaudeAgent extends BaseAgent {
 
   constructor(config: ClaudeAgentConfig) {
     // Resolve model: prioritize session model > config model > current Anthropic default.
-    const model = config.session?.model ?? config.model ?? DEFAULT_MODEL;
+    // An "Auto" session picks its model per turn (setModel before each chat): start on the resolved one.
+    const sessionModel = config.session?.model === AUTO_MODEL_ID ? undefined : config.session?.model;
+    const model = sessionModel ?? config.model ?? DEFAULT_MODEL;
 
     // Context window from registry (1M for Opus/Sonnet 4.6, 200K for others)
     const CLAUDE_CONTEXT_WINDOW = getModelContextWindow(model) ?? 200_000;
@@ -364,6 +455,8 @@ export class ClaudeAgent extends BaseAgent {
       },
       queryFn: (request) => this.queryLlm(request),
       spawnSessionFn: (input) => this.preExecuteSpawnSession(input),
+      browserModelVision: () => this.browserModelVision(),
+      onBrowserTextOnly: (model) => this.onBrowserTextOnly?.(model),
     });
 
     // Start config watcher for hot-reloading source changes
@@ -383,10 +476,34 @@ export class ClaudeAgent extends BaseAgent {
   // "Always Allow" keys come with each prompt (PromptInfo.remember) and are applied via
   // this.permissionManager.remember(); see core/permission-remember.ts
 
+  /**
+   * The profile's rate limit (PRV-04): the main agent's requests start at least
+   * `modelSettings.rateLimitSeconds` apart. A request's start is recorded when its
+   * response begins (`noteRequestStarted`), and the hooks that run before the next
+   * request (UserPromptSubmit, PostToolUse) wait for the slot.
+   */
+  private readonly requestRateLimiter = createRequestRateLimiter(() => {
+    const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+    return connection?.modelSettings?.rateLimitSeconds;
+  });
+
+  /** Waits until the profile's rate limit lets the next request go. */
+  async waitForRequestSlot(): Promise<{ continue: true }> {
+    await this.requestRateLimiter.wait(undefined, false);
+    return { continue: true };
+  }
+
+  /** A main-agent model response began (its request went out). */
+  noteRequestStarted(): void {
+    this.requestRateLimiter.markStart();
+  }
+
   /** Whether this session talks to Anthropic directly, where the Agent tool's model aliases resolve. */
   usesFirstPartyClaude(): boolean {
     const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
-    return connection?.providerType === 'anthropic' && (connection.authType === 'oauth' || connection.authType === 'api_key');
+    // A Microsoft Foundry key is `api_key` too, but its models are deployment names (COW-03).
+    return connection?.providerType === 'anthropic' && !connection.foundry
+      && (connection.authType === 'oauth' || connection.authType === 'api_key');
   }
 
   respondToPermission(requestId: string, allowed: boolean, alwaysAllow: boolean = false): void {
@@ -485,11 +602,40 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.pinCreatedPrHook.call(this, input)
   }
 
+  enforceCommandTimeoutHook(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse'; additionalContext: string };
+  }> {
+    return turnControl.enforceCommandTimeoutHook.call(this, input)
+  }
+
   guardLargeMcpToolOutput(input: SdkAutomationInput): Promise<{
     continue: boolean;
     hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
   }> {
     return turnControl.guardLargeMcpToolOutput.call(this, input)
+  }
+
+  /** hooks.json PreToolUse `ask` answers by tool call id, read by the permission pipeline (MSH-14). */
+  readonly hooksJsonAsks = new Map<string, string>()
+
+  /** The SDK asks before an automatic condense; its PreCompact callback runs the hooks.json hooks. */
+  protected override firesAutoPreCompactItself(): boolean {
+    return true
+  }
+
+  agentPostToolUseHook(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse' | 'PostToolUseFailure'; additionalContext: string };
+  }> {
+    return turnControl.agentPostToolUseHook.call(this, input)
+  }
+
+  filterIgnoredSearchOutput(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+  }> {
+    return turnControl.filterIgnoredSearchOutput.call(this, input)
   }
 
   override interruptForHandoff(reason: AbortReason): void {
@@ -523,6 +669,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   stopTurn(reason: AbortReason = AbortReason.UserStop): boolean {
+    this.markTurnInterrupted()
     return turnControl.stopTurn.call(this, reason)
   }
 
@@ -545,6 +692,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   forceAbort(reason: AbortReason = AbortReason.UserStop): void {
+    this.markTurnInterrupted()
     return turnControl.forceAbort.call(this, reason)
   }
 
@@ -653,6 +801,8 @@ export class ClaudeAgent extends BaseAgent {
     // subprocess/background sub-agents leak past the agent's lifetime.
     this.teardownPersistentQuery('destroy');
     this.pendingPermissions.clear();
+    void this.sessionSandbox?.dispose();
+    this.sessionSandbox = null;
 
     // Clear pinned system prompt state
     this.pinnedPreferencesPrompt = null;
@@ -735,6 +885,8 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   runMiniCompletion(prompt: string): Promise<string | null> {
+    // Managed settings (issue #79): no completion when the organization allows none of this agent's models
+    if (!this.hasAllowedUtilityModel()) return Promise.resolve(null)
     return miniAgent.runMiniCompletion.call(this, prompt)
   }
 
@@ -783,8 +935,14 @@ export class ClaudeAgent extends BaseAgent {
     return miniAgent.generateBranchFallbackContext.call(this)
   }
 
-  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
-    return miniAgent.queryLlm.call(this, request)
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
+    let allowed: LLMQueryRequest
+    try {
+      allowed = this.applyManagedQueryModel(request)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return miniAgent.queryLlm.call(this, allowed, options)
   }
 }
 

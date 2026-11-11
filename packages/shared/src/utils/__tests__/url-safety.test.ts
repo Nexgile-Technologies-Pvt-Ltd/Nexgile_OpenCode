@@ -157,3 +157,13 @@ describe('isSafeExternalUrl', () => {
     expect(isSafeExternalUrl('not a url')).toBe(false)
   })
 })
+
+describe('Windows drive paths (QA run F12)', () => {
+  it('never hands a C:\\ path to the OS as a web address', () => {
+    for (const url of ['C:\\NexgileQA\\project\\README.md', 'C:%5CNexgileQA%5Cproject%5Capp.exe', 'd:/tools/run.bat']) {
+      const result = classifyExternalUrl(url)
+      expect(result.kind).toBe('dangerous')
+      expect(formatBlockedUrlError(result)).toContain('Windows file path')
+    }
+  })
+})

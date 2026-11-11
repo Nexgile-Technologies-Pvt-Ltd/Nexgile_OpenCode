@@ -1,0 +1,137 @@
+/** THR-24 (#165): the daily cap, trying a failed request again, the idle notice, and a chat brought into a project. */
+
+import { describe, expect, it } from 'bun:test'
+import {
+  chatTranscript,
+  continuedFromChatText,
+  dailyCapRefusal,
+  idleDuration,
+  idleMinutes,
+  isProviderLimitError,
+  nameFromChatTitle,
+  nextRetry,
+  PROVIDER_WAIT_TOTAL_MS,
+  retryMessage,
+  startOfLocalDay,
+  THREAD_RETRY_ATTEMPTS,
+  THREAD_RETRY_DELAYS_MS,
+  threadsMadeSince,
+} from '../limits.ts'
+import { projectLineParts, summarizeProjectThreads } from '../state.ts'
+
+const NOW = Date.parse('2026-11-10T15:30:00Z')
+
+describe('daily cap', () => {
+  it('counts the threads made since local midnight, resolved ones too', () => {
+    const midnight = startOfLocalDay(NOW)
+    expect(new Date(midnight).getHours()).toBe(0)
+    expect(midnight).toBeLessThanOrEqual(NOW)
+    const made = [
+      { createdAt: new Date(midnight - 1).toISOString() },
+      { createdAt: new Date(midnight).toISOString() },
+      { createdAt: new Date(NOW).toISOString() },
+    ]
+    expect(threadsMadeSince(made, midnight)).toBe(2)
+  })
+
+  it('refuses at the cap with the reason, and names both numbers when the cap was lowered', () => {
+    expect(dailyCapRefusal(3, 2)).toBeNull()
+    expect(dailyCapRefusal(3, 3)).toContain('The daily cap is reached: 3 new threads a day')
+    expect(dailyCapRefusal(3, 3)).toContain('Settings → Threads → Daily cap')
+    expect(dailyCapRefusal(3, 5)).toContain('5 threads were started today, over the cap of 3')
+  })
+})
+
+describe('trying again', () => {
+  it('tells a provider limit from another failure', () => {
+    for (const text of ['HTTP 429', 'Error 529 overloaded', 'rate_limit_error', 'Usage limit reached', 'Too Many Requests', 'quota exceeded', 'RESOURCE_EXHAUSTED']) {
+      expect(isProviderLimitError(text)).toBe(true)
+    }
+    expect(isProviderLimitError('ECONNRESET')).toBe(false)
+    expect(isProviderLimitError(undefined)).toBe(false)
+  })
+
+  it('tries a failed request again three times, each wait longer, then gives up', () => {
+    let retry = nextRetry(undefined, 'socket hang up', NOW)!
+    expect(retry).toMatchObject({ kind: 'failed', attempt: 1, detail: 'socket hang up' })
+    expect(Date.parse(retry.until) - NOW).toBe(THREAD_RETRY_DELAYS_MS[0])
+    const waits = [Date.parse(retry.until) - NOW]
+    for (let i = 2; i <= THREAD_RETRY_ATTEMPTS; i++) {
+      retry = nextRetry(retry, 'socket hang up', NOW)!
+      expect(retry.attempt).toBe(i)
+      waits.push(Date.parse(retry.until) - NOW)
+    }
+    expect(waits).toEqual([...THREAD_RETRY_DELAYS_MS])
+    expect(nextRetry(retry, 'socket hang up', NOW)).toBeNull()
+  })
+
+  it('waits longer and longer for a provider limit, for about a day', () => {
+    const first = nextRetry(undefined, '429 Too Many Requests', NOW)!
+    expect(first).toMatchObject({ kind: 'provider_limit', attempt: 1, since: new Date(NOW).toISOString() })
+    const second = nextRetry(first, '429', NOW + 60_000)!
+    expect(Date.parse(second.until) - (NOW + 60_000)).toBe(2 * (Date.parse(first.until) - NOW))
+    expect(second.since).toBe(first.since)
+    expect(nextRetry(second, '429', NOW + PROVIDER_WAIT_TOTAL_MS)).toBeNull()
+  })
+
+  it('starts a new run of tries when the kind of failure changes', () => {
+    const limit = nextRetry(undefined, '429', NOW)!
+    expect(nextRetry(limit, 'boom', NOW)).toMatchObject({ kind: 'failed', attempt: 1 })
+  })
+
+  it('says what the thread reads when it tries again', () => {
+    expect(retryMessage({ kind: 'failed', attempt: 2 })).toContain('(2/3)')
+    expect(retryMessage({ kind: 'provider_limit', attempt: 4 })).toContain('rate or usage limit')
+  })
+})
+
+describe('a thread idle for a long time', () => {
+  it('notices an hour or more of idle time', () => {
+    expect(idleMinutes({ createdAt: new Date(NOW - 59 * 60_000).toISOString() }, NOW)).toBeNull()
+    expect(idleMinutes({ createdAt: 'x', lastActivityAt: new Date(NOW - 185 * 60_000).toISOString() }, NOW)).toBe(185)
+    expect(idleDuration(185)).toEqual({ days: 0, hours: 3, minutes: 5 })
+    expect(idleDuration(3 * 24 * 60 + 61)).toEqual({ days: 3, hours: 1, minutes: 1 })
+  })
+})
+
+describe('a chat brought into a project', () => {
+  it('names a project after the chat, on one line of at most 80 characters', () => {
+    expect(nameFromChatTitle('  Fix   the\nlogin ', 'Chat')).toBe('Fix the login')
+    expect(nameFromChatTitle('', 'Chat')).toBe('Chat')
+    const long = nameFromChatTitle('a'.repeat(200), 'Chat')
+    expect(long).toHaveLength(80)
+    expect(long.endsWith('…')).toBe(true)
+  })
+
+  it('writes the transcript of the person\'s and the assistant\'s words, start and end of a long one', () => {
+    const messages = [
+      { role: 'user', content: 'Add a login page' },
+      { role: 'tool', content: 'ls' },
+      { role: 'assistant', content: 'Done.' },
+      { role: 'user', content: 'hidden', hidden: true },
+    ]
+    expect(chatTranscript(messages)).toBe('Person: Add a login page\n\nAssistant: Done.')
+    const long = chatTranscript([{ role: 'user', content: 'x'.repeat(5000) }, { role: 'assistant', content: 'y'.repeat(5000) }], 1000)
+    expect(long.length).toBeLessThanOrEqual(1000)
+    expect(long.startsWith('Person: x')).toBe(true)
+    expect(long.endsWith('y')).toBe(true)
+    expect(long).toContain('characters from the middle of the chat are not shown')
+  })
+
+  it('tells a new project\'s coordinator to recommend threads and start none', () => {
+    const text = continuedFromChatText({ title: 'Login', running: true, transcript: 'Person: hi', newProject: true })
+    expect(text).toContain('continues the chat "Login"')
+    expect(text).toContain('still running on its own')
+    expect(text).toContain('recommend_setup')
+    expect(text).toContain('Start nothing yourself')
+    expect(text.endsWith('Person: hi')).toBe(true)
+    expect(continuedFromChatText({ title: 'Login', running: false, transcript: '', newProject: false })).toContain('(The chat has no messages yet.)')
+  })
+})
+
+describe('a paused project\'s line', () => {
+  it('says Paused first', () => {
+    const summary = { ...summarizeProjectThreads([]), paused: true }
+    expect(projectLineParts(summary)[0]).toEqual({ key: 'paused' })
+  })
+})

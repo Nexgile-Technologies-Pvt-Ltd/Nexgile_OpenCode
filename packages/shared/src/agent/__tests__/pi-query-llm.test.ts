@@ -318,3 +318,64 @@ describe('PiAgent.queryLlm — subprocess RPC round-trip', () => {
     agent.destroy();
   });
 });
+
+describe('PiAgent.queryLlm — streaming and stop (MSH-19)', () => {
+  it('asks for a stream outside the request and passes each delta to onTextDelta', async () => {
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+    const request: LLMQueryRequest = { prompt: 'side question', systemPrompt: 'answer briefly' };
+    const deltas: string[] = [];
+
+    const pending = agent.queryLlm(request, { onTextDelta: d => deltas.push(d) });
+    await flushMicrotasks();
+    const outbound = sent[0]!;
+    expect(outbound.stream).toBe(true);
+    // The request itself is unchanged (the flag is on the envelope)
+    expect(JSON.stringify(outbound.request)).toBe(JSON.stringify(request));
+
+    (agent as any).handleLine(JSON.stringify({ type: 'llm_query_delta', id: outbound.id, delta: 'Hel' }));
+    (agent as any).handleLine(JSON.stringify({ type: 'llm_query_delta', id: outbound.id, delta: 'lo' }));
+    (agent as any).handleLine(JSON.stringify({ type: 'llm_query_result', id: outbound.id, result: { text: 'Hello', costUsd: 0.001 } }));
+
+    expect(await pending).toEqual({ text: 'Hello', costUsd: 0.001 });
+    expect(deltas).toEqual(['Hel', 'lo']);
+    agent.destroy();
+  });
+
+  it('does not ask for a stream without onTextDelta', async () => {
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+    const pending = agent.queryLlm({ prompt: 'hi' });
+    await flushMicrotasks();
+    expect(sent[0]!.stream).toBeUndefined();
+    (agent as any).handleLine(JSON.stringify({ type: 'llm_query_result', id: sent[0]!.id, result: { text: 'ok' } }));
+    await pending;
+    agent.destroy();
+  });
+
+  it('aborting cancels the subprocess query and rejects with an AbortError', async () => {
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+    const controller = new AbortController();
+
+    const pending = agent.queryLlm({ prompt: 'long answer' }, { signal: controller.signal, onTextDelta: () => {} });
+    await flushMicrotasks();
+    const id = sent[0]!.id;
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sent).toContainEqual({ type: 'cancel_ephemeral_query', id });
+    expect((agent as any).pendingLlmQueries.size).toBe(0);
+    agent.destroy();
+  });
+
+  it('an already aborted signal never starts the call', async () => {
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(agent.queryLlm({ prompt: 'x' }, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sent).toHaveLength(0);
+    agent.destroy();
+  });
+});

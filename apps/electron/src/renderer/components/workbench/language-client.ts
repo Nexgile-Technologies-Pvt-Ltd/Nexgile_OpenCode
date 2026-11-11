@@ -1,0 +1,253 @@
+/**
+ * The editor's side of the language servers (#28): tells the main process which files are open
+ * in the editor's folder and how they change, and shows what the servers report:
+ *
+ * - as Monaco markers on open files (squiggles, hovers), owned by `lsp.<server>`
+ * - in the problems list (lib/editor-status.ts) for every file a server reports on, open or not,
+ *   which the status bar, the Problems view and `#problems` read
+ *
+ * The servers run per folder: the focused chat's working directory (use-workbench-root.ts).
+ * Switching folders closes the files in the old folder's servers and opens them in the new one's.
+ */
+
+import * as React from 'react'
+import type { LspDiagnostic, LspFileDiagnostics, LspServerStatus } from '@nexgile/shared/protocol'
+import { clearProblems, setFileProblems, setProblemsRoot, type Problem } from '@/lib/editor-status'
+import { monaco } from './monaco'
+
+/** Marker owner (and problems reporter) prefix for language servers */
+export const LSP_OWNER_PREFIX = 'lsp.'
+
+interface TrackedModel {
+  path: string
+  model: monaco.editor.ITextModel
+  /** The folder it is open in on the servers' side, or null when not sent */
+  openIn: string | null
+  subscriptions: monaco.IDisposable[]
+}
+
+const tracked = new Map<string, TrackedModel>()
+let root: string | null = null
+/** path → server id → diagnostics, for the current folder */
+const diagnostics = new Map<string, Map<string, LspDiagnostic[]>>()
+const statuses = new Map<string, LspServerStatus>()
+const statusListeners = new Set<() => void>()
+let statusSnapshot: LspServerStatus[] = []
+let listening = false
+
+function api() {
+  return typeof window !== 'undefined' ? window.electronAPI?.lsp : undefined
+}
+
+// ── Diagnostics → markers and problems
+
+const MARKER_SEVERITY: Record<LspDiagnostic['severity'], monaco.MarkerSeverity> = {
+  error: monaco.MarkerSeverity.Error,
+  warning: monaco.MarkerSeverity.Warning,
+  info: monaco.MarkerSeverity.Info,
+  hint: monaco.MarkerSeverity.Hint,
+}
+
+/** Monaco markers for a server's diagnostics. Exported for tests. */
+export function markersFromDiagnostics(list: readonly LspDiagnostic[]): monaco.editor.IMarkerData[] {
+  return list.map((d) => {
+    const tags: monaco.MarkerTag[] = []
+    if (d.unnecessary) tags.push(monaco.MarkerTag.Unnecessary)
+    if (d.deprecated) tags.push(monaco.MarkerTag.Deprecated)
+    return {
+      severity: MARKER_SEVERITY[d.severity],
+      message: d.message,
+      startLineNumber: d.line,
+      startColumn: d.column,
+      endLineNumber: d.endLine,
+      endColumn: d.endLine === d.line && d.endColumn <= d.column ? d.column + 1 : d.endColumn,
+      ...(d.source ? { source: d.source } : {}),
+      ...(d.code ? { code: d.code } : {}),
+      ...(tags.length ? { tags } : {}),
+    }
+  })
+}
+
+/** Problems for the list; hints are not problems. Exported for tests. */
+export function problemsFromDiagnostics(path: string, list: readonly LspDiagnostic[]): Problem[] {
+  const problems: Problem[] = []
+  for (const d of list) {
+    if (d.severity === 'hint') continue
+    problems.push({
+      path,
+      line: d.line,
+      column: d.column,
+      severity: d.severity,
+      message: d.message,
+      ...(d.source ? { source: d.source } : {}),
+      ...(d.code ? { code: d.code } : {}),
+    })
+  }
+  return problems
+}
+
+function applyMarkers(path: string, serverId: string): void {
+  const model = tracked.get(path)?.model
+  if (!model || model.isDisposed()) return
+  monaco.editor.setModelMarkers(model, LSP_OWNER_PREFIX + serverId, markersFromDiagnostics(diagnostics.get(path)?.get(serverId) ?? []))
+}
+
+function applyDiagnostics(report: LspFileDiagnostics): void {
+  if (!root || report.root !== root) return
+  let byServer = diagnostics.get(report.path)
+  if (report.diagnostics.length === 0) {
+    byServer?.delete(report.serverId)
+    if (byServer?.size === 0) diagnostics.delete(report.path)
+  } else {
+    if (!byServer) diagnostics.set(report.path, byServer = new Map())
+    byServer.set(report.serverId, report.diagnostics)
+  }
+  setFileProblems(report.path, problemsFromDiagnostics(report.path, report.diagnostics), LSP_OWNER_PREFIX + report.serverId)
+  applyMarkers(report.path, report.serverId)
+}
+
+/** Forget the folder's diagnostics: its markers, problems and server states. */
+function clearFolder(): void {
+  for (const [path, byServer] of diagnostics) {
+    const model = tracked.get(path)?.model
+    if (model && !model.isDisposed()) for (const serverId of byServer.keys()) monaco.editor.setModelMarkers(model, LSP_OWNER_PREFIX + serverId, [])
+  }
+  diagnostics.clear()
+  clearProblems(LSP_OWNER_PREFIX)
+  statuses.clear()
+  publishStatuses()
+}
+
+// ── Server states (the Problems view says when a server is missing or failed)
+
+function publishStatuses(): void {
+  statusSnapshot = [...statuses.values()].sort((a, b) => a.name.localeCompare(b.name))
+  updateBuiltInDiagnostics()
+  for (const listener of statusListeners) listener()
+}
+
+function applyStatus(status: LspServerStatus): void {
+  if (!root || status.root !== root) return
+  statuses.set(status.serverId, status)
+  publishStatuses()
+}
+
+export function useLanguageServerStatuses(): LspServerStatus[] {
+  return React.useSyncExternalStore(
+    (listener) => {
+      statusListeners.add(listener)
+      return () => { statusListeners.delete(listener) }
+    },
+    () => statusSnapshot,
+  )
+}
+
+/**
+ * The TypeScript server reports syntax errors too: while it runs, Monaco's own TS/JS syntax
+ * check is off so a problem isn't listed twice.
+ */
+let builtInTsDiagnostics = true
+function updateBuiltInDiagnostics(): void {
+  const tsRunning = statusSnapshot.some(s => s.state === 'running' && s.languages.includes('typescript'))
+  if (tsRunning === !builtInTsDiagnostics) return
+  builtInTsDiagnostics = !tsRunning
+  for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) {
+    defaults.setDiagnosticsOptions({ ...defaults.getDiagnosticsOptions(), noSyntaxValidation: tsRunning })
+  }
+}
+
+// ── Documents
+
+function sendOpen(entry: TrackedModel): void {
+  const lsp = api()
+  if (!lsp || !root || entry.model.isDisposed()) return
+  entry.openIn = root
+  void lsp.didOpen({ root, path: entry.path, languageId: entry.model.getLanguageId(), version: entry.model.getVersionId(), text: entry.model.getValue() })
+    .catch((error: unknown) => console.warn('[lsp] didOpen failed:', error))
+}
+
+function sendClose(entry: TrackedModel): void {
+  const lsp = api()
+  const folder = entry.openIn
+  entry.openIn = null
+  if (!lsp || !folder) return
+  void lsp.didClose(folder, entry.path).catch(() => {})
+}
+
+function startListening(): void {
+  if (listening) return
+  const lsp = api()
+  if (!lsp) return
+  listening = true
+  lsp.onDiagnostics(applyDiagnostics)
+  lsp.onStatus(applyStatus)
+}
+
+/** A file model was created (file-models.ts): open it in the folder's servers. */
+export function trackModel(path: string, model: monaco.editor.ITextModel): void {
+  untrackModel(path)
+  startListening()
+  const entry: TrackedModel = { path, model, openIn: null, subscriptions: [] }
+  entry.subscriptions.push(model.onDidChangeContent((event) => {
+    const lsp = api()
+    if (!lsp || !entry.openIn) return
+    // Monaco lists an edit's changes last to first, so each applies to the text the previous left
+    const changes = event.changes.map(change => ({
+      range: {
+        startLine: change.range.startLineNumber,
+        startColumn: change.range.startColumn,
+        endLine: change.range.endLineNumber,
+        endColumn: change.range.endColumn,
+      },
+      text: change.text,
+    }))
+    void lsp.didChange(entry.openIn, path, event.versionId, changes).catch(() => {})
+  }))
+  // A language from an extension (#67) can change which server takes the file
+  entry.subscriptions.push(model.onDidChangeLanguage(() => {
+    sendClose(entry)
+    sendOpen(entry)
+  }))
+  tracked.set(path, entry)
+  sendOpen(entry)
+  // Diagnostics the server already reported (workspace-wide) show at once
+  for (const serverId of diagnostics.get(path)?.keys() ?? []) applyMarkers(path, serverId)
+}
+
+/** The file's model is going away (file-models.ts release). */
+export function untrackModel(path: string): void {
+  const entry = tracked.get(path)
+  if (!entry) return
+  tracked.delete(path)
+  for (const subscription of entry.subscriptions) subscription.dispose()
+  sendClose(entry)
+}
+
+/** The editor's folder (null before a chat is focused): servers run there. */
+export async function setLanguageClientRoot(next: string | null): Promise<void> {
+  if (next === root) return
+  for (const entry of tracked.values()) sendClose(entry)
+  clearFolder()
+  root = next
+  setProblemsRoot(next)
+  if (!next) return
+  startListening()
+  for (const entry of tracked.values()) sendOpen(entry)
+  const lsp = api()
+  if (!lsp) return
+  try {
+    // What the folder's servers already know (another window, or before a reload)
+    const state = await lsp.getState(next)
+    if (root !== next) return
+    for (const status of state.servers) applyStatus(status)
+    for (const report of state.diagnostics) applyDiagnostics(report)
+  } catch (error) {
+    console.warn('[lsp] getState failed:', error)
+  }
+}
+
+export function useLanguageClientRoot(next: string | null): void {
+  React.useEffect(() => {
+    void setLanguageClientRoot(next)
+  }, [next])
+}

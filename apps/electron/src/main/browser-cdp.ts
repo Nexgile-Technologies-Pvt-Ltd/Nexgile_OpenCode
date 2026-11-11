@@ -383,11 +383,43 @@ const VERIFY_SELECTION_FN = `function(popup, option, text) { /* craft:verify-sel
   return { ok: reflects || marked || closed }
 }`
 
+/**
+ * What the page is emulated as (BRW-10): a device's screen, touch and user agent, CSS media
+ * features, offline. Overrides last only while the debugger is attached, so the debugger stays
+ * attached while any is set, and they are sent again after it was detached (DevTools opened).
+ */
+export interface CdpEmulation {
+  device?: {
+    width: number
+    height: number
+    deviceScaleFactor: number
+    mobile: boolean
+    screenWidth?: number
+    screenHeight?: number
+    /** How much smaller the page is drawn to fit the panel (the page's CSS keeps the device's size). */
+    scale: number
+    touch: boolean
+    userAgent?: string
+    userAgentMetadata?: Record<string, unknown>
+  }
+  /** CSS media features by CSS name (`prefers-color-scheme`), and the media type. */
+  media?: { type?: string; features: Array<{ name: string; value: string }> }
+  offline?: boolean
+}
+
+function emulationIsActive(emulation: CdpEmulation | null): boolean {
+  return !!emulation && (!!emulation.device || !!emulation.media || !!emulation.offline)
+}
+
 export class BrowserCDP {
   private webContents: WebContents
   private attached = false
   private detachListenerRegistered = false
   private idleDetachTimer: ReturnType<typeof setTimeout> | null = null
+  private screencastListener: ((event: unknown, method: string, params: any) => void) | null = null
+  private emulation: CdpEmulation | null = null
+  /** What the page has now, so a change only sends what changed. */
+  private appliedEmulation: CdpEmulation | null = null
   // Map from "@eN" refs to backend node IDs for the current snapshot.
   private refMap: Map<string, number> = new Map()
   // Map from "@eN" refs to semantic details captured during snapshot.
@@ -395,6 +427,11 @@ export class BrowserCDP {
   // Stable mapping for backend DOM nodes across snapshots.
   private backendNodeRefMap: Map<number, string> = new Map()
   private nextRefCounter = 0
+
+  /** The role and name the last snapshot gave an `@eN` ref, for words about it (BRW-05). */
+  describeRef(ref: string): { role: string; name: string } | undefined {
+    return this.refDetails.get(ref.startsWith('@') ? ref : `@${ref}`)
+  }
 
   constructor(webContents: WebContents) {
     this.webContents = webContents
@@ -418,13 +455,151 @@ export class BrowserCDP {
       this.detachListenerRegistered = true
       this.webContents.debugger.on('detach', () => {
         this.attached = false
+        // The overrides went with the debugger: attach again (once DevTools let go) and send them
+        this.appliedEmulation = null
+        if (emulationIsActive(this.emulation)) {
+          setTimeout(() => {
+            if (this.attached || this.webContents.isDestroyed() || !emulationIsActive(this.emulation)) return
+            void this.ensureAttached().catch(() => {})
+          }, 1_000)
+        }
+      })
+      // The response log (BRW-14: network-request)
+      this.webContents.debugger.on('message', (_event, method, params) => {
+        this.onDebuggerMessage(method, params)
       })
     }
+
+    // A fresh attachment carries none of the page's overrides
+    this.appliedEmulation = null
+    if (emulationIsActive(this.emulation)) {
+      await this.applyEmulation().catch((error) => {
+        mainLog.warn(`[browser-cdp] emulation not applied: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    // The response log (BRW-14) lives in the debugger session: set it up again
+    await this.applyNetworkState().catch((error) => {
+      mainLog.warn(`[browser-cdp] could not set up the network state: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
+
+  // ==========================================================================
+  // Response bodies (BRW-14)
+  // ==========================================================================
+
+  /** `METHOD url` → the newest CDP request id with that response, for its body. */
+  private responseIds = new Map<string, string>()
+  private requestMethods = new Map<string, string>()
+
+  /** The Network domain, with buffers for the bodies `network-request` shows (BRW-14). */
+  private async applyNetworkState(): Promise<void> {
+    if (!this.attached) return
+    await this.webContents.debugger.sendCommand('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 })
+  }
+
+  private onDebuggerMessage(method: string, params: any): void {
+    if (method === 'Network.requestWillBeSent' && params?.requestId && params.request?.url) {
+      this.requestMethods.set(String(params.requestId), String(params.request.method ?? 'GET'))
+      if (this.requestMethods.size > 500) this.requestMethods.delete(this.requestMethods.keys().next().value as string)
+      return
+    }
+    if (method === 'Network.responseReceived' && params?.requestId && params.response?.url) {
+      const key = `${this.requestMethods.get(String(params.requestId)) ?? 'GET'} ${params.response.url}`
+      this.responseIds.delete(key)
+      this.responseIds.set(key, String(params.requestId))
+      if (this.responseIds.size > 500) this.responseIds.delete(this.responseIds.keys().next().value as string)
+    }
+  }
+
+  /** A response's body, when the debugger saw the request and the page still has it; undefined otherwise. */
+  async responseBody(method: string, url: string): Promise<{ body: string; base64Encoded: boolean } | undefined> {
+    const requestId = this.responseIds.get(`${method} ${url}`)
+    if (!requestId || !this.attached) return undefined
+    try {
+      const result = await this.send('Network.getResponseBody', { requestId })
+      return { body: String(result?.body ?? ''), base64Encoded: !!result?.base64Encoded }
+    } catch {
+      return undefined
+    }
+  }
+
+  /** The page's emulation (BRW-10); null gives the page its own screen, input, media and network back. */
+  async setEmulation(emulation: CdpEmulation | null): Promise<void> {
+    this.emulation = emulationIsActive(emulation) ? emulation : null
+    if (!this.attached && !this.appliedEmulation && !this.emulation) return
+    if (!this.attached) {
+      await this.ensureAttached()
+    } else {
+      await this.applyEmulation()
+    }
+    this.resetIdleDetachTimer()
+  }
+
+  /** Send the overrides that differ from what the page has (raw commands: called while attaching). */
+  private async applyEmulation(): Promise<void> {
+    const want = this.emulation
+    const had = this.appliedEmulation
+    const send = (method: string, params?: Record<string, unknown>) => this.webContents.debugger.sendCommand(method, params)
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+    if (!same(want?.device, had?.device)) {
+      const device = want?.device
+      if (device) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: device.width,
+          height: device.height,
+          deviceScaleFactor: device.deviceScaleFactor,
+          mobile: device.mobile,
+          scale: device.scale,
+          ...(device.screenWidth ? { screenWidth: device.screenWidth, screenHeight: device.screenHeight } : {}),
+        })
+        await send('Emulation.setTouchEmulationEnabled', { enabled: device.touch, ...(device.touch ? { maxTouchPoints: 5 } : {}) })
+        await send('Emulation.setEmitTouchEventsForMouse', { enabled: device.touch, ...(device.touch ? { configuration: 'mobile' } : {}) })
+        if (device.userAgent) {
+          await send('Emulation.setUserAgentOverride', {
+            userAgent: device.userAgent,
+            ...(device.userAgentMetadata ? { userAgentMetadata: device.userAgentMetadata } : {}),
+            platform: 'Linux armv81',
+          })
+        }
+      } else if (had?.device) {
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+        await send('Emulation.setEmitTouchEventsForMouse', { enabled: false })
+        // An empty user agent ends the override
+        await send('Emulation.setUserAgentOverride', { userAgent: '' })
+      }
+    }
+
+    if (!same(want?.media, had?.media)) {
+      const media = want?.media
+      await send('Emulation.setEmulatedMedia', {
+        media: media?.type ?? '',
+        features: ['prefers-color-scheme', 'prefers-reduced-motion', 'forced-colors', 'prefers-contrast'].map(name => ({
+          name,
+          value: media?.features.find(feature => feature.name === name)?.value ?? '',
+        })),
+      })
+    }
+
+    if (!!want?.offline !== !!had?.offline) {
+      // The Network domain stays on: the response log (BRW-14) reads it
+      await send('Network.enable').catch(() => {})
+      await send('Network.emulateNetworkConditions', { offline: !!want?.offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    }
+
+    this.appliedEmulation = want ? JSON.parse(JSON.stringify(want)) as CdpEmulation : null
+  }
+
 
   private resetIdleDetachTimer(): void {
     if (this.idleDetachTimer) {
       clearTimeout(this.idleDetachTimer)
+    }
+    // A screencast (BRW-08 recording) or emulation (BRW-10) keeps the debugger attached until it stops
+    if (this.screencastListener || emulationIsActive(this.emulation)) {
+      this.idleDetachTimer = null
+      return
     }
     this.idleDetachTimer = setTimeout(() => {
       if (this.attached) {
@@ -432,6 +607,53 @@ export class BrowserCDP {
         this.detach()
       }
     }, CDP_IDLE_DETACH_MS)
+  }
+
+  /**
+   * Start the page's CDP screencast (BRW-08): every frame the page paints, as a JPEG, until
+   * `stopScreencast`. Each frame is acknowledged at once, so the page keeps sending.
+   */
+  async startScreencast(
+    onFrame: (frame: { data: string; width: number; height: number }) => void,
+    options: { maxWidth: number; maxHeight: number; quality?: number },
+  ): Promise<void> {
+    await this.stopScreencast()
+    await this.ensureAttached()
+    const listener = (_event: unknown, method: string, params: any) => {
+      if (method !== 'Page.screencastFrame' || !params) return
+      void this.webContents.debugger.sendCommand('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {})
+      onFrame({ data: String(params.data ?? ''), width: Number(params.metadata?.deviceWidth ?? 0), height: Number(params.metadata?.deviceHeight ?? 0) })
+    }
+    this.screencastListener = listener
+    this.webContents.debugger.on('message', listener as any)
+    if (this.idleDetachTimer) {
+      clearTimeout(this.idleDetachTimer)
+      this.idleDetachTimer = null
+    }
+    try {
+      await this.webContents.debugger.sendCommand('Page.startScreencast', {
+        format: 'jpeg',
+        quality: options.quality ?? 80,
+        maxWidth: Math.round(options.maxWidth),
+        maxHeight: Math.round(options.maxHeight),
+        everyNthFrame: 1,
+      })
+    } catch (error) {
+      await this.stopScreencast()
+      throw error
+    }
+  }
+
+  /** Stop the screencast; the debugger detaches when idle again. */
+  async stopScreencast(): Promise<void> {
+    const listener = this.screencastListener
+    if (!listener) return
+    this.screencastListener = null
+    this.webContents.debugger.removeListener('message', listener as any)
+    if (this.attached && !this.webContents.isDestroyed()) {
+      await this.webContents.debugger.sendCommand('Page.stopScreencast').catch(() => {})
+    }
+    this.resetIdleDetachTimer()
   }
 
   detach(): void {
@@ -760,6 +982,31 @@ export class BrowserCDP {
       scrollX: Number(v.scrollX || 0),
       scrollY: Number(v.scrollY || 0),
     }
+  }
+
+  /** The document's whole size in CSS pixels (BRW-14: a full-page screenshot). */
+  async getPageContentSize(): Promise<{ width: number; height: number }> {
+    const metrics = await this.send('Page.getLayoutMetrics')
+    const content = metrics?.cssContentSize ?? metrics?.contentSize ?? {}
+    return { width: Math.max(1, Math.ceil(Number(content.width) || 1)), height: Math.max(1, Math.ceil(Number(content.height) || 1)) }
+  }
+
+  /**
+   * One part of the page, past the viewport when it must be (BRW-14). `clip` is in CSS pixels
+   * from the top left of the document; `scale` multiplies the device pixel ratio (1/dpr gives
+   * CSS pixels). Chrome can wait forever on a page that does not paint: the caller sets a time limit.
+   */
+  async captureClip(clip: { x: number; y: number; width: number; height: number; scale: number }, options: { format: 'png' | 'jpeg'; quality?: number }): Promise<Buffer> {
+    const result = await this.send('Page.captureScreenshot', {
+      format: options.format,
+      ...(options.format === 'jpeg' ? { quality: options.quality ?? 80 } : {}),
+      captureBeyondViewport: true,
+      fromSurface: true,
+      clip,
+    })
+    const data = typeof result?.data === 'string' ? result.data : ''
+    if (!data) throw new Error('Page.captureScreenshot returned no image')
+    return Buffer.from(data, 'base64')
   }
 
   async renderTemporaryOverlay(params: {
@@ -1106,6 +1353,110 @@ export class BrowserCDP {
   }
 
   // ---------------------------------------------------------------------------
+  // The mouse at a point, hover, drop and an element's facts (BRW-14)
+  // ---------------------------------------------------------------------------
+
+  /** Where the mouse is, as the agent's mouse commands left it (CSS pixels of the viewport). */
+  private mouse = { x: 0, y: 0, buttons: 0 }
+
+  private static buttonBit(button: 'left' | 'right' | 'middle'): number {
+    return button === 'left' ? 1 : button === 'right' ? 2 : 4
+  }
+
+  async mouseMove(x: number, y: number): Promise<void> {
+    this.mouse.x = Math.round(x)
+    this.mouse.y = Math.round(y)
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: this.mouse.x, y: this.mouse.y, button: 'none', buttons: this.mouse.buttons })
+  }
+
+  async mouseDown(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
+    this.mouse.buttons |= BrowserCDP.buttonBit(button)
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+  }
+
+  async mouseUp(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
+    this.mouse.buttons &= ~BrowserCDP.buttonBit(button)
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+  }
+
+  /** A click at a point: down and up `clickCount` times, `delayMs` between each down and up. */
+  async mouseClick(x: number, y: number, options: { button?: 'left' | 'right' | 'middle'; clickCount?: number; delayMs?: number } = {}): Promise<void> {
+    const button = options.button ?? 'left'
+    const count = Math.max(1, Math.min(3, Math.round(options.clickCount ?? 1)))
+    await this.mouseMove(x, y)
+    for (let click = 1; click <= count; click++) {
+      await this.mouseDown(button, click)
+      if (options.delayMs && options.delayMs > 0) await sleep(Math.min(options.delayMs, 5_000))
+      await this.mouseUp(button, click)
+    }
+  }
+
+  /** The mouse wheel where the mouse is: a positive deltaY scrolls down. */
+  async mouseWheel(deltaX: number, deltaY: number): Promise<void> {
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: this.mouse.x, y: this.mouse.y, deltaX, deltaY, button: 'none', buttons: this.mouse.buttons })
+  }
+
+  /** Move the mouse over an element (scrolled into view first), as a person hovering it. */
+  async hoverElement(ref: string): Promise<ElementGeometry> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      await this.callValue(objectId, SCROLL_INTO_VIEW_FN, [], true)
+    } finally {
+      await this.releaseObject(objectId)
+    }
+    const geometry = await this.getElementGeometry(ref)
+    await this.mouseMove(geometry.clickPoint.x, geometry.clickPoint.y)
+    return geometry
+  }
+
+  /**
+   * Drop files and/or MIME-typed data on an element, as if dragged in from outside the page:
+   * trusted drag events at its centre (dragenter, dragover, drop).
+   */
+  async dropOnElement(ref: string, drop: { files?: string[]; data?: Record<string, string> }): Promise<ElementGeometry> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      await this.callValue(objectId, SCROLL_INTO_VIEW_FN, [], true)
+    } finally {
+      await this.releaseObject(objectId)
+    }
+    const geometry = await this.getElementGeometry(ref)
+    const { x, y } = geometry.clickPoint
+    const data = {
+      items: Object.entries(drop.data ?? {}).map(([mimeType, value]) => ({ mimeType, data: value })),
+      ...(drop.files && drop.files.length > 0 ? { files: drop.files } : {}),
+      // Copy, link and move
+      dragOperationsMask: 1 | 2 | 16,
+    }
+    await this.mouseMove(x, y)
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await this.send('Input.dispatchDragEvent', { type, x: Math.round(x), y: Math.round(y), data })
+    }
+    return geometry
+  }
+
+  /** What an element is (BRW-14: verify and generate-locator): its role and name from the snapshot, the rest read in the page. */
+  async elementFacts(ref: string, factsFunction: string): Promise<Record<string, unknown> & { role?: string; name?: string }> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      const facts = (await this.callValue<Record<string, unknown>>(objectId, factsFunction)) ?? {}
+      const details = this.describeRef(ref)
+      return { ...facts, ...(details?.role ? { role: details.role } : {}), ...(details?.name ? { name: details.name } : {}) }
+    } finally {
+      await this.releaseObject(objectId)
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Element Interaction
   // ---------------------------------------------------------------------------
 
@@ -1353,6 +1704,17 @@ export class BrowserCDP {
     } finally {
       for (const id of held) await this.releaseObject(id)
     }
+  }
+
+  /**
+   * Set files on the file field a page card is for (BRW-11): the page preload marked it with an
+   * attribute the selector names. Fires the field's input and change events, as a file dialog does.
+   */
+  async setFileInputFilesBySelector(selector: string, filePaths: string[]): Promise<void> {
+    const doc = await this.send('DOM.getDocument', { depth: 0 })
+    const found = await this.send('DOM.querySelector', { nodeId: doc?.root?.nodeId, selector })
+    if (!found?.nodeId) throw new Error('The file field is no longer on the page.')
+    await this.send('DOM.setFileInputFiles', { files: filePaths, nodeId: found.nodeId })
   }
 
   async setFileInputFiles(ref: string, filePaths: string[]): Promise<ElementGeometry> {

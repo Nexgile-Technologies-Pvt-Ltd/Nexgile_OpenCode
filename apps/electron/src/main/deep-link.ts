@@ -23,6 +23,11 @@
  *   delete-session/{id}       - Delete session
  *   flag-session/{id}         - Flag session
  *   unflag-session/{id}       - Unflag session
+ *   install-mcp               - Ask to install an MCP server (?name=&config=); also written as
+ *                               nexgilecode://mcp/install?name=...&config=... (#69)
+ *
+ * Wake links (THR-20):
+ *   threads/wake?workspace=&project=&task=&token=[&text=]   - Run a project's scheduled task (no window opens)
  *
  * Examples:
  *   nexgilecode://allSessions                               (all sessions view)
@@ -39,6 +44,9 @@ import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { RPC_CHANNELS } from '../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
+
+/** Deep link action of nexgilecode://mcp/install links (the renderer opens the install dialog). */
+export const MCP_INSTALL_ACTION = 'install-mcp'
 
 export interface DeepLinkTarget {
   /** Workspace ID - undefined means use active window */
@@ -168,6 +176,17 @@ export function parseDeepLink(url: string): DeepLinkTarget | null {
       return result
     }
 
+    // nexgilecode://mcp/install?name=...&config=... (#69): install an MCP server after the user
+    // confirms it. The renderer shows the confirmation; nothing is written before that.
+    if (host === 'mcp' && pathParts[0] === 'install') {
+      const actionParams: Record<string, string> = {}
+      for (const key of ['name', 'config']) {
+        const value = parsed.searchParams.get(key)
+        if (value !== null) actionParams[key] = value
+      }
+      return { workspaceId: undefined, action: MCP_INSTALL_ACTION, actionParams, windowMode, rightSidebar }
+    }
+
     // nexgilecode://action/... (no workspace - uses active window)
     if (host === 'action') {
       const result: DeepLinkTarget = {
@@ -202,22 +221,75 @@ export function parseDeepLink(url: string): DeepLinkTarget | null {
 /**
  * Wait for window's renderer to signal ready
  */
-function waitForWindowReady(window: BrowserWindow): Promise<void> {
-  return new Promise((resolve) => {
-    if (window.webContents.isLoading()) {
-      window.webContents.once('did-finish-load', () => {
-        // TIMING NOTE: This 100ms delay allows React to mount and register
-        // IPC listeners before we send the deep link. `did-finish-load` fires
-        // when the HTML is loaded, but React's useEffect hooks haven't run yet.
-        // A proper handshake (renderer signals "ready") would be cleaner but
-        // adds complexity for minimal gain - this delay is sufficient for all
-        // practical cases and only affects reload scenarios.
-        setTimeout(resolve, 100)
-      })
-    } else {
-      resolve()
-    }
+// ---------------------------------------------------------------------------
+// Delivery: a window's renderer says when it listens for deep links
+// ---------------------------------------------------------------------------
+//
+// A link that launches the app (or opens a new window) arrives before the window's React app
+// has subscribed to deeplink:navigate; sent then, it is lost (UI audit: a cold-launch MCP install
+// link showed no dialog on a slower Windows machine). Each renderer reports when its listener is
+// up (deeplink:listenerReady) and takes the links that waited for it.
+
+/** webContents ids whose renderer listens for deep links right now. */
+const listeningRenderers = new Set<number>()
+/** Navigations waiting for a renderer to listen, by webContents id. */
+const queuedNavigations = new Map<number, DeepLinkNavigation[]>()
+/** webContents ids already watched for reloads. */
+const watchedRenderers = new Set<number>()
+
+interface DeepLinkWebContents {
+  id: number
+  on(event: 'did-start-navigation', listener: (details: { isMainFrame: boolean; isSameDocument: boolean }) => void): unknown
+  once(event: 'destroyed', listener: () => void): unknown
+}
+
+function watchRenderer(webContents: DeepLinkWebContents): void {
+  if (watchedRenderers.has(webContents.id)) return
+  watchedRenderers.add(webContents.id)
+  const id = webContents.id
+  // A reload replaces the React app: it is not listening until it says so again
+  webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) listeningRenderers.delete(id)
   })
+  webContents.once('destroyed', () => {
+    listeningRenderers.delete(id)
+    queuedNavigations.delete(id)
+    watchedRenderers.delete(id)
+  })
+}
+
+/**
+ * The renderer of `webContents` listens for deep links: returns (and forgets) the navigations
+ * that waited for it. Later ones are sent to it directly.
+ */
+export function rendererListensForDeepLinks(webContents: DeepLinkWebContents): DeepLinkNavigation[] {
+  watchRenderer(webContents)
+  listeningRenderers.add(webContents.id)
+  const queued = queuedNavigations.get(webContents.id) ?? []
+  queuedNavigations.delete(webContents.id)
+  if (queued.length > 0) mainLog.info('[DeepLink] Delivering links that waited for the window:', queued.length)
+  return queued
+}
+
+/**
+ * Sends `navigation` to the window's renderer now if it listens (`send`), else keeps it until
+ * the renderer says it listens.
+ */
+export function deliverDeepLinkNavigation(webContents: DeepLinkWebContents, navigation: DeepLinkNavigation, send: () => void): void {
+  watchRenderer(webContents)
+  if (listeningRenderers.has(webContents.id)) {
+    send()
+    return
+  }
+  mainLog.info('[DeepLink] Window not listening yet; link waits for it')
+  queuedNavigations.set(webContents.id, [...(queuedNavigations.get(webContents.id) ?? []), navigation])
+}
+
+/** Test helper: forget every renderer's state. */
+export function resetDeepLinkDelivery(): void {
+  listeningRenderers.clear()
+  queuedNavigations.clear()
+  watchedRenderers.clear()
 }
 
 /**
@@ -239,6 +311,15 @@ export async function handleDeepLink(
   resolveClientId?: (webContentsId: number) => string | undefined,
   preferredClientId?: string,
 ): Promise<DeepLinkResult> {
+  // THR-20: a scheduled task's wake link (`nexgilecode://threads/wake?...`) runs the task in the
+  // background: no window opens or takes focus, and why a link did nothing goes to the log.
+  if (/^[a-z][a-z0-9+.-]*:\/\/threads\/wake(\?|$)/i.test(url.trim())) {
+    const { acceptThreadsWakeLink } = await import('@nexgile/server-core/handlers/rpc/threads')
+    const result = await acceptThreadsWakeLink(url)
+    if (!result.ok) mainLog.warn('[DeepLink] Wake link did nothing:', result.reason)
+    return result.ok ? { success: true } : { success: false, error: result.reason }
+  }
+
   const target = parseDeepLink(url)
 
   if (!target) {
@@ -314,28 +395,28 @@ export async function handleDeepLink(
     window.focus()
   }
 
-  // 2. Wait for window to be ready (renderer loaded)
-  await waitForWindowReady(window)
-
-  // 3. Send navigation command to renderer
+  // 2. Send the navigation to the window's renderer, or keep it until the renderer listens
   if (target.view || target.action) {
     const navigation: DeepLinkNavigation = {
       view: target.view,
       action: target.action,
       actionParams: target.actionParams,
     }
-    const wsId = target.workspaceId ?? windowManager.getWorkspaceForWindow(window.webContents.id)
-    const resolvedClientId = resolveClientId?.(window.webContents.id)
+    const targetWindow = window
+    deliverDeepLinkNavigation(targetWindow.webContents, navigation, () => {
+      const wsId = target.workspaceId ?? windowManager.getWorkspaceForWindow(targetWindow.webContents.id)
+      const resolvedClientId = resolveClientId?.(targetWindow.webContents.id)
 
-    // Prefer the resolved target window client. Only use preferredClientId as
-    // fallback when no resolver was provided (legacy call sites).
-    const clientId = resolvedClientId ?? (!resolveClientId ? preferredClientId : undefined)
+      // Prefer the resolved target window client. Only use preferredClientId as
+      // fallback when no resolver was provided (legacy call sites).
+      const clientId = resolvedClientId ?? (!resolveClientId ? preferredClientId : undefined)
 
-    if (sink && clientId) {
-      sink(RPC_CHANNELS.deeplink.NAVIGATE, { to: 'client', clientId }, navigation)
-    } else if (sink && wsId) {
-      sink(RPC_CHANNELS.deeplink.NAVIGATE, { to: 'workspace', workspaceId: wsId }, navigation)
-    }
+      if (sink && clientId) {
+        sink(RPC_CHANNELS.deeplink.NAVIGATE, { to: 'client', clientId }, navigation)
+      } else if (sink && wsId) {
+        sink(RPC_CHANNELS.deeplink.NAVIGATE, { to: 'workspace', workspaceId: wsId }, navigation)
+      }
+    })
   }
 
   return { success: true, windowId: window.isDestroyed() ? -1 : window.webContents.id }

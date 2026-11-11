@@ -15,7 +15,12 @@ import { useTranslation } from 'react-i18next'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContext'
-import { type PermissionsConfigFile } from '@nexgile/shared/agent/modes'
+import { type PermissionsConfigFile, type PermissionPreset } from '@nexgile/shared/agent/modes'
+import { toast } from 'sonner'
+import { ConnectorToolPermissions } from './ConnectorToolPermissions'
+import { McpEnvVariablesSettings } from './McpEnvVariablesSettings'
+import { TrustedFoldersSettings } from './TrustedFoldersSettings'
+import { SavedPermissionRules } from './SavedPermissionRules'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -24,12 +29,14 @@ import {
   SettingsPage,
   SettingsSection,
   SettingsCard,
+  SettingsMenuSelectRow,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { getDocUrl } from '@nexgile/shared/docs/doc-links'
 import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { AgentIgnoreSettings } from './AgentIgnoreSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -89,7 +96,7 @@ function buildDefaultPermissionsData(config: PermissionsConfigFile | null): Perm
  * Build custom permissions data from workspace permissions.json.
  * These are user-added patterns that extend the defaults.
  */
-function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabels: { blockedTool: string; bashPattern: string; mcpPattern: string; apiEndpoint: string; writePath: string }): PermissionRow[] {
+function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabels: { blockedTool: string; bashPattern: string; mcpPattern: string; apiEndpoint: string; writePath: string; rule: string }): PermissionRow[] {
   const rows: PermissionRow[] = []
 
   // Additional blocked tools
@@ -127,6 +134,8 @@ function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabel
     rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
   })
 
+  // Permission rules (issue #13) have their own section with Remove buttons: SavedPermissionRules
+
   return rows
 }
 
@@ -151,7 +160,27 @@ export default function PermissionsSettingsPage() {
     mcpPattern: t("settings.permissions.customMcpPattern"),
     apiEndpoint: t("settings.permissions.customApiEndpoint"),
     writePath: t("settings.permissions.allowedWritePath"),
+    rule: t("settings.permissions.customRule"),
   }), [t])
+
+  // Workspace preset (issue #13): '' = none
+  const presetValue: PermissionPreset | '' = customConfig?.preset ?? ''
+  const presetOptions = useMemo(() => [
+    { value: '', label: t('settings.permissions.presetNone'), description: t('settings.permissions.presetNoneDesc') },
+    { value: 'strict', label: t('settings.permissions.presetStrict'), description: t('settings.permissions.presetStrictDesc') },
+    { value: 'balanced', label: t('settings.permissions.presetBalanced'), description: t('settings.permissions.presetBalancedDesc') },
+    { value: 'trusted', label: t('settings.permissions.presetTrusted'), description: t('settings.permissions.presetTrustedDesc') },
+  ], [t])
+  const handlePresetChange = async (value: string) => {
+    if (!activeWorkspaceId) return
+    const preset = value === '' ? null : (value as PermissionPreset)
+    const result = await window.electronAPI.setPermissionPreset(activeWorkspaceId, preset)
+    if (!result.success) {
+      toast.error(t('settings.permissions.presetSaveFailed'), { description: result.error })
+      return
+    }
+    setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))
+  }
 
   // Build custom permissions data from workspace permissions.json
   const customPermissionsData = useMemo(() => {
@@ -187,6 +216,16 @@ export default function PermissionsSettingsPage() {
     }
 
     loadPermissions()
+  }, [activeWorkspaceId])
+
+  // Re-read the workspace permissions.json when it changes on disk ("Always Deny"
+  // on a prompt, a hand edit, Remove in Saved rules)
+  useEffect(() => {
+    if (!activeWorkspaceId || !window.electronAPI?.onWorkspacePermissionsChanged) return
+    return window.electronAPI.onWorkspacePermissionsChanged(async (workspaceId) => {
+      if (workspaceId !== activeWorkspaceId) return
+      setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))
+    })
   }, [activeWorkspaceId])
 
   // Listen for default permissions changes (file watcher)
@@ -236,6 +275,44 @@ export default function PermissionsSettingsPage() {
               </div>
             </SettingsCard>
           </SettingsSection>
+
+          {/* Preset (issue #13) */}
+          {activeWorkspaceId && (
+            <SettingsSection title={t('settings.permissions.preset')} description={t('settings.permissions.presetDesc')}>
+              <SettingsCard>
+                <div data-testid="permission-preset" data-state={presetValue || 'none'}>
+                  <SettingsMenuSelectRow
+                    inCard
+                    label={t('settings.permissions.presetLabel')}
+                    value={presetValue}
+                    onValueChange={(value) => void handlePresetChange(value)}
+                    options={presetOptions}
+                    menuWidth={320}
+                  />
+                </div>
+              </SettingsCard>
+            </SettingsSection>
+          )}
+
+          {/* Saved rules, e.g. from "Always Deny" on a prompt (issue #13) */}
+          {activeWorkspaceId && (
+            <SavedPermissionRules
+              workspaceId={activeWorkspaceId}
+              rules={customConfig?.rules ?? []}
+              onChanged={async () => setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))}
+            />
+          )}
+
+          {/* Trusted folders (issue #15) */}
+          <TrustedFoldersSettings />
+
+          {/* Per-tool connector permissions (issue #13) */}
+          {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
+          {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
+          <AgentIgnoreSettings />
+
+          {/* Approved variables for ${VAR} in MCP source config (issue #17); app-wide */}
+          <McpEnvVariablesSettings />
 
           {/* Default Permissions Section */}
           <SettingsSection

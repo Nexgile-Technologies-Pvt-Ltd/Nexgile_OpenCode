@@ -7,6 +7,52 @@ import type {
   BrowserScreenshotRegionArgs,
   BrowserWaitArgs,
 } from './browser-tools.ts';
+import {
+  DEFAULT_BROWSER_SESSION,
+  browserSessionLostError,
+  browserSessionStartsOverNote,
+  isValidBrowserSessionName,
+  normalizeBrowserSessionName,
+} from '../protocol/browser-sessions.ts';
+import {
+  BROWSER_TAKEOVER_MAX_MINUTES,
+  BROWSER_TAKEOVER_STILL_DRIVING_MS,
+  browserTakeoverHandBackNote,
+  browserTakeoverMinutes,
+  browserTakeoverRecordingResult,
+  browserTakeoverRequestResult,
+  browserTakeoverWaitTimeoutError,
+  normalizeBrowserTakeoverReason,
+  BROWSER_PAUSE_WAIT_MINUTES,
+  browserPauseClosedError,
+  browserPausePassNote,
+  browserPauseWaitTimeoutError,
+  describeBrowserHeldCommand,
+  type BrowserHeldCall,
+  type BrowserTakeoverAction,
+  type BrowserTakeoverStatus,
+} from '../protocol/browser-takeover.ts';
+import { isBrowserStepCommand } from '../protocol/browser-steps.ts';
+import {
+  blockedByDialogNote,
+  describePageCardForAgent,
+  isBlockingPageCard,
+  resolvePickValue,
+  type BrowserPageCard,
+  type BrowserPageCardStatus,
+} from '../protocol/browser-page-cards.ts';
+import type { BrowserRecordingAction } from '../protocol/browser-recording.ts';
+import {
+  BROWSER_DEVICES,
+  BROWSER_MEDIA_VALUES,
+  isBrowserDevice,
+  type BrowserDevice,
+  type BrowserEmulationAction,
+  type BrowserMediaChanges,
+  type BrowserMediaFeature,
+} from '../protocol/browser-devices.ts';
+import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '../protocol/browser-mocks.ts';
+import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -18,6 +64,12 @@ export interface BrowserCommandResult {
   output: string;
   appendReleaseHint: boolean;
   image?: BrowserCommandImage;
+  /** A full-page screenshot's other parts, in order after `image` (BRW-14). */
+  moreImages?: BrowserCommandImage[];
+  /** The call stopped waiting because the page opened a dialog (BRW-11); its output says so. */
+  dialogOpened?: boolean;
+  /** The page's address when a screenshot was taken, when the caller asked for it (`pageUrlWithImage`). */
+  pageUrl?: string;
 }
 
 interface BrowserPageMetrics {
@@ -68,10 +120,15 @@ export function getBrowserToolHelp(): string {
     '  type <text>                                    type into focused element (no ref needed)',
     '  select <ref> <value> [--assert-text <text>] [--assert-value <value>] [--timeout <ms>]',
     '  upload <ref> <path> [path2...]                 attach local file(s) to a file input',
+    '  upload <path> [path2...] | upload --cancel      answer the page\'s open file chooser',
+    '  pick <value> [value2...] | pick --cancel|--clear  answer the open field picker (select, date, time, colour…)',
     '  set-clipboard <text>                           write text to page clipboard',
     '  get-clipboard                                  read clipboard text content',
     '  paste <text>                                   set clipboard + trigger Ctrl/Cmd+V',
     '  screenshot [--annotated|-a] [--png]            capture screenshot (JPEG default, --png for lossless)',
+    '  screenshot --full [--scale css|device] [--name <name>]',
+    '                                                 the whole scrollable page (over 2000 px: several images, in order);',
+    '                                                 --scale device keeps the device\'s pixels; --name keeps it as a file',
     '  screenshot-region <x> <y> <width> <height> [--png]',
     '  screenshot-region --ref <@eN> [--padding <px>] [--png]',
     '  screenshot-region --selector <css-selector> [--padding <px>] [--png]',
@@ -90,6 +147,17 @@ export function getBrowserToolHelp(): string {
     '  release [windowId|all]                         dismiss agent overlay (user keeps browsing)',
     '  close [windowId]                               close & destroy the browser window',
     '  hide [windowId]                                hide the window (keeps state, "open" re-shows)',
+    '  navigate <url> --device <phone|tablet|desktop>  open the page as a phone (Pixel 7) or tablet (Galaxy Tab S9)',
+    '  device <phone|tablet|desktop>                  make the session that device (keeps cookies and sign-ins)',
+    '  emulate-media [--color-scheme light|dark] [--reduced-motion reduce|no-preference] [--forced-colors active|none]',
+    '                [--contrast more|no-preference] [--media screen|print]   (value "default" or "reset" undoes)',
+    '  network-state <online|offline>                 take the session offline (every request fails)',
+    ...PARITY_HELP_LINES,
+    '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
+    '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
+    '  stop-video                                     save the recording; the step links the file',
+    '  start-tracing                                  keep each step with a picture, requests and console',
+    '  stop-tracing                                   save the trace (index.html viewer + trace.har)',
     '',
     'Batching (string mode, semicolon-separated, stops after navigation commands):',
     '  fill @e1 user@example.com; fill @e2 password123; click @e3',
@@ -113,6 +181,7 @@ export function getBrowserToolHelp(): string {
     '  evaluate document.title',
     '  screenshot --annotated',
     '  screenshot --png',
+    '  screenshot --full --name checkout-page',
     '  screenshot-region --ref @e9 --padding 12',
     '  screenshot-region --selector div[data-testid="chart"]',
     '  console 100 warn',
@@ -124,6 +193,12 @@ export function getBrowserToolHelp(): string {
     '  focus',
     '  focus browser-1',
     '  windows',
+    '  navigate http://localhost:3000 --device phone',
+    '  emulate-media --color-scheme dark',
+    '  network-state offline',
+    '  start-video webm --fps 15',
+    '  video-chapter "Checkout" --description "Pays with the test card"',
+    '  stop-video',
   ].join('\n');
 }
 
@@ -268,7 +343,16 @@ function countActionableNodes(nodes: Array<{ role: string; disabled?: boolean }>
  * Hands a blocking security challenge to the user, the only one who can solve it: drops
  * the agent overlay and brings the window up. Returns the line saying what happened.
  */
-async function handChallengeToUser(fns: BrowserPaneFns): Promise<string> {
+async function handChallengeToUser(fns: BrowserPaneFns, provider?: string): Promise<string> {
+  // The same takeover state as Take over (BRW-03): the agent's next call waits until the user hands it back
+  if (fns.takeover) {
+    try {
+      await fns.takeover({ op: 'challenge', reason: `Complete the security check${provider && provider !== 'none' ? ` (${provider})` : ''} on this page, then press Done.` });
+      return 'The page is handed to the user to complete the verification check; your next browser call waits until they press Done.';
+    } catch {
+      // Fall back to showing the window
+    }
+  }
   await fns.releaseControl();
   try {
     await fns.focusWindow();
@@ -410,6 +494,18 @@ function formatScreenshotTarget(target: unknown): string {
   return line;
 }
 
+/** The longest side of one part of a full-page screenshot (BRW-14): any provider takes it, at full size. */
+export const BROWSER_SCREENSHOT_PART_MAX_SIDE = 2000;
+
+/** The order a full-page screenshot's parts come in. */
+function describePartOrder(parts: Array<{ area: { x: number; y: number } }>): string {
+  const columns = new Set(parts.map(part => part.area.x)).size;
+  const rows = new Set(parts.map(part => part.area.y)).size;
+  if (columns === 1) return 'top to bottom';
+  if (rows === 1) return 'left to right';
+  return 'row by row, left to right then top to bottom';
+}
+
 /**
  * One short line per known screenshot metadata field; unknown fields are skipped.
  * Annotated captures carry up to 100 targets, which cost ~15k tokens as pretty JSON.
@@ -459,6 +555,7 @@ function formatScreenshotMetadata(metadata: Record<string, unknown> | undefined)
 const NAVIGATION_COMMANDS = new Set([
   'navigate',
   'click',
+  'mouse-click',
   'back',
   'forward',
 ]);
@@ -739,7 +836,386 @@ async function verifySelectResult(args: {
 }
 
 
+/**
+ * Run a browser_tool call in one of the task's browser sessions (BRW-02): `browserSession` names it
+ * (default "main"). A call on a session that ended since the last one (closed by the user in the
+ * Browser panel, or lost with its browser) starts it over and says so first; a call whose session
+ * is lost while it runs fails with what to do next.
+ */
 export async function executeBrowserToolCommand(args: {
+  command: string | string[];
+  fns: BrowserPaneFns;
+  sessionId: string;
+  platform?: NodeJS.Platform;
+  browserSession?: string;
+  /** Read the page's address when the result has a screenshot (BRW-15: is it the app running here?). */
+  pageUrlWithImage?: boolean;
+}): Promise<BrowserCommandResult> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) {
+      throw new Error(`This browser has a single session: call without "session" (or with "main") to use it. Named sessions such as "${name}" need the built-in browser (Settings > Browser).`);
+    }
+    fns = fns.forSession(name);
+  }
+
+  const ended = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: true }).catch(() => null) : null;
+  // While the user has the session (Take over, a request, a security check), the call waits (BRW-03);
+  // while they paused the agent's calls, it waits for Step or Resume (BRW-04)
+  const gateNotes = isHelpCommand(args.command) ? [] : await passBrowserGates(fns, name, heldCallOf(args.command));
+  const notes = [
+    ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
+    ...gateNotes,
+  ];
+  // A dialog holds the page (BRW-11): its scripts wait, so a call that needs the page would hang.
+  // Say what the page asks instead, and how to answer it.
+  const watchCards = !!fns.pageCards && reachesPage(args.command) && !answersPageCard(args.command);
+  if (watchCards) {
+    const open = await readPageCard(fns);
+    if (isBlockingPageCard(open)) {
+      const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+      return redactResult(fns, { output: [...notes, blockedByDialogNote(open), ...(health ? [health] : [])].join('\n\n'), appendReleaseHint: false });
+    }
+  }
+  let result: BrowserCommandResult;
+  try {
+    const run = executeBrowserCommandIn({ ...args, fns });
+    result = watchCards ? await untilDialogOpens(run, fns, args.command) : await run;
+  } catch (error) {
+    const lost = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: false }).catch(() => null) : null;
+    if (lost?.reason === 'lost') {
+      throw new Error(browserSessionLostError(name, lost.detail ?? (error instanceof Error ? error.message : String(error))));
+    }
+    // A navigation the page's "Leave this page?" question stopped fails: say so with the error
+    const card = watchCards ? await readPageCard(fns) : null;
+    if (card && error instanceof Error) error.message = `${error.message}\n\n${describePageCardForAgent(card)}`;
+    // An error that quotes the page (an evaluate, an assertion) never shows a value typed by name
+    if (fns.redactSecrets && error instanceof Error) error.message = await fns.redactSecrets(error.message).catch(() => error.message);
+    throw error;
+  }
+  if (args.pageUrlWithImage && result.image) {
+    const href = await fns.evaluate('location.href').catch(() => undefined);
+    if (typeof href === 'string') result = { ...result, pageUrl: href };
+  }
+  // A card the call opened (or one still open) ends the result, with how to answer it (BRW-11)
+  const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;
+  // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
+  const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
+  if (notes.length === 0 && !health && !card) return redactResult(fns, result);
+  const output = [...notes, result.output, ...(card ? [describePageCardForAgent(card)] : []), ...(health ? [health] : [])].join('\n\n');
+  return redactResult(fns, { ...result, output });
+}
+
+/** The page's open card, or null (none, no cards here, or the browser could not say). */
+async function readPageCard(fns: BrowserPaneFns): Promise<BrowserPageCard | null> {
+  if (!fns.pageCards) return null;
+  const status: BrowserPageCardStatus | null = await fns.pageCards({ op: 'status' }).catch(() => null);
+  return status?.card ?? null;
+}
+
+/** `upload <path>` / `upload --cancel` (no ref) and `pick` answer a card: they run while one is open. */
+function answersPageCard(command: string | string[]): boolean {
+  const parts = Array.isArray(command) ? command : tokenizeCommand(command.trim());
+  const name = parts[0]?.toLowerCase();
+  if (name === 'pick') return true;
+  return name === 'upload' && !!parts[1] && !parts[1].startsWith('@');
+}
+
+/** How often a running call looks whether the page opened a dialog (tests shorten it). */
+function pageCardPollMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_CARD_POLL_MS);
+  return Number.isFinite(env) && env > 0 ? env : 150;
+}
+
+/**
+ * Runs a call until it ends or the page opens a dialog. A click whose handler calls `confirm()`
+ * cannot end before the dialog is answered, and the dialog waits for the agent: the result then
+ * says what the page asks, and the call finishes on its own once the dialog is answered.
+ */
+async function untilDialogOpens(run: Promise<BrowserCommandResult>, fns: BrowserPaneFns, command: string | string[]): Promise<BrowserCommandResult> {
+  let settled = false;
+  const finished = run.finally(() => { settled = true; });
+  const opened = (async (): Promise<BrowserCommandResult | null> => {
+    while (!settled) {
+      await sleep(pageCardPollMs());
+      if (settled) return null;
+      const card = await readPageCard(fns);
+      if (isBlockingPageCard(card) && !settled) {
+        const what = Array.isArray(command) ? command[0] : command.trim();
+        return {
+          output: `The page opened a dialog while running "${shortText(what ?? '', 80)}", and waits for an answer before the command can finish.\n${describePageCardForAgent(card)}`,
+          appendReleaseHint: false,
+          dialogOpened: true,
+        };
+      }
+    }
+    return null;
+  })();
+  const first = await Promise.race([finished.then(r => ({ r })), opened.then(o => (o ? { o } : null))]);
+  if (first && 'o' in first) {
+    finished.catch(() => {}); // it ends once the dialog is answered; nobody waits for it
+    return first.o;
+  }
+  if (first && 'r' in first) return first.r;
+  return finished;
+}
+
+/**
+ * `browser_handle_dialog` (BRW-11): answer the page's dialog (or print request) in one of the
+ * task's browser sessions, then say what the page shows now.
+ */
+export async function executeBrowserDialogAnswer(args: {
+  accept: unknown;
+  promptText?: unknown;
+  browserSession?: string;
+  fns: BrowserPaneFns;
+}): Promise<{ output: string }> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  if (typeof args.accept !== 'boolean') throw new Error('browser_handle_dialog needs accept: true or false.');
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) throw new Error(`This browser has a single session: call without "session" (or with "main") to use it.`);
+    fns = fns.forSession(name);
+  }
+  if (!fns.pageCards) throw new Error('This browser shows no page dialogs here: the page answers them itself.');
+  // Like every call: it waits while the user has the session (BRW-03) or paused the agent (BRW-04)
+  const gateNotes = await passBrowserGates(fns, name, { command: 'handle_dialog' });
+  let status: BrowserPageCardStatus;
+  try {
+    status = await fns.pageCards({
+      op: 'dialog',
+      accept: args.accept,
+      ...(typeof args.promptText === 'string' ? { promptText: args.promptText } : {}),
+    });
+  } catch (error) {
+    // The user may have answered it while they had the page: say so with the error
+    if (gateNotes.length > 0 && error instanceof Error) error.message = [...gateNotes, error.message].join('\n\n');
+    throw error;
+  }
+  if (!status.exists) throw new Error(`The "${name}" browser session is not open.`);
+  const parts = [...gateNotes, status.result ?? 'Answered the dialog.'];
+  // The page runs again: give it a moment, then say where it is and what it asks next
+  await sleep(250);
+  const metrics = await Promise.race([getPageMetrics(fns), sleep(2_000).then(() => null)]);
+  if (metrics) parts.push(`Page: ${metrics.title ? `"${shortText(metrics.title, 80)}" ` : ''}${metrics.url}`);
+  const next = await readPageCard(fns);
+  if (next) parts.push(describePageCardForAgent(next));
+  const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+  if (health) parts.push(health);
+  return { output: (await redactResult(fns, { output: parts.join('\n'), appendReleaseHint: false })).output };
+}
+
+/**
+ * A result with every test-account value typed by name (BRW-12) replaced by `[NAME]`: a snapshot, an
+ * evaluate or a console line that echoes one never puts it in the transcript.
+ */
+async function redactResult(fns: BrowserPaneFns, result: BrowserCommandResult): Promise<BrowserCommandResult> {
+  if (!fns.redactSecrets || !result.output) return result;
+  const output = await fns.redactSecrets(result.output).catch(() => result.output);
+  return output === result.output ? result : { ...result, output };
+}
+
+/** Commands whose result reaches no page, so it has no page-health line. */
+const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows', 'route-list', 'tabs']);
+
+/** Whether a call (one command or a batch) acts on or reads a page. */
+function reachesPage(command: string | string[]): boolean {
+  const names = Array.isArray(command)
+    ? [command[0]]
+    : splitBatchCommands(command.trim()).map(part => tokenizeCommand(part)[0]);
+  return names.some(name => !!name && !NO_PAGE_COMMANDS.has(name.toLowerCase()));
+}
+
+function isHelpCommand(command: string | string[]): boolean {
+  const first = (Array.isArray(command) ? command[0] : command.trim().split(/\s+/)[0])?.toLowerCase();
+  return !first || first === '--help' || first === '-h' || first === 'help';
+}
+
+/** How often a waiting call looks again whether the user handed the session back. */
+function takeoverPollMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_TAKEOVER_POLL_MS);
+  return Number.isFinite(env) && env > 0 ? env : 400;
+}
+
+/** How long a call waits while the user has the session (30 minutes; tests shorten it). */
+function userControlWaitMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_TAKEOVER_WAIT_MS);
+  return Number.isFinite(env) && env > 0 ? env : BROWSER_TAKEOVER_MAX_MINUTES * 60_000;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits while the user has the session, up to 30 minutes, and returns the note for how they
+ * handed it back (undefined when they never had it). Fails when they keep it the whole time.
+ */
+async function waitForUserControl(fns: BrowserPaneFns, name: string, call?: Omit<BrowserHeldCall, 'since'>): Promise<string | undefined> {
+  if (!fns.takeover) return undefined;
+  // The waiting call names itself, so the panel can say what the agent waits to do (BRW-13)
+  const ask: BrowserTakeoverAction = call ? { op: 'status', awaiting: call } : { op: 'status' };
+  let status: BrowserTakeoverStatus = await fns.takeover(ask);
+  if (status.takeover) {
+    const waitMs = userControlWaitMs();
+    const deadline = Date.now() + waitMs;
+    while (status.takeover && Date.now() < deadline) {
+      await sleep(takeoverPollMs());
+      status = await fns.takeover(ask);
+    }
+    if (status.takeover) throw new Error(browserTakeoverWaitTimeoutError(name, Math.max(1, Math.round(waitMs / 60_000))));
+  }
+  if (!status.ended) return undefined;
+  const consumed = await fns.takeover({ op: 'consume' });
+  return consumed.ended ? browserTakeoverHandBackNote(name, consumed.ended) : undefined;
+}
+
+/** How long a call waits at Pause (30 minutes; tests shorten it). */
+function pauseWaitMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_PAUSE_WAIT_MS);
+  return Number.isFinite(env) && env > 0 ? env : BROWSER_PAUSE_WAIT_MINUTES * 60_000;
+}
+
+/** The call Pause would hold, from a browser_tool command (the first of a batch). */
+function heldCallOf(command: string | string[]): Omit<BrowserHeldCall, 'since'> {
+  if (Array.isArray(command)) return describeBrowserHeldCommand(command);
+  const first = splitBatchCommands(command.trim())[0] ?? '';
+  return describeBrowserHeldCommand(tokenizeCommand(first));
+}
+
+/**
+ * Pause (BRW-04): when the user paused the agent's calls on this session, the call waits in front of
+ * the browser until Step lets it through or Resume ends the pause, up to 30 minutes. Returns how it
+ * passed (undefined when nothing was paused). Fails when the user closed the session meanwhile, or
+ * kept it paused the whole time.
+ */
+async function waitAtPause(fns: BrowserPaneFns, name: string, call: Omit<BrowserHeldCall, 'since'>): Promise<'step' | 'resume' | undefined> {
+  if (!fns.takeover) return undefined;
+  // A browser from before Pause answers without a gate: nothing waits
+  const first = await fns.takeover({ op: 'gate', call }).catch(() => null);
+  if (!first?.gate) return undefined;
+  if (first.gate.pass) return first.gate.how;
+  const holdId = first.gate.holdId;
+  const waitMs = pauseWaitMs();
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await sleep(takeoverPollMs());
+    const status = await fns.takeover({ op: 'gate', call, holdId });
+    if (!status.exists) throw new Error(browserPauseClosedError(name));
+    if (!status.gate) return undefined;
+    if (status.gate.pass) return status.gate.how;
+  }
+  await fns.takeover({ op: 'unhold', holdId }).catch(() => undefined);
+  throw new Error(browserPauseWaitTimeoutError(name, Math.max(1, Math.round(waitMs / 60_000))));
+}
+
+/**
+ * Everything between a call and the browser, in order: the user having the session (BRW-03), then
+ * Pause (BRW-04). A call Pause let go waits again if the user took the session over meanwhile, but
+ * never at Pause twice. Returns the notes the result starts with.
+ */
+async function passBrowserGates(fns: BrowserPaneFns, name: string, call: Omit<BrowserHeldCall, 'since'>): Promise<string[]> {
+  const notes: string[] = [];
+  const handedBack = await waitForUserControl(fns, name, call);
+  if (handedBack) notes.push(handedBack);
+  const how = await waitAtPause(fns, name, call);
+  if (how) {
+    notes.push(browserPausePassNote(name, how));
+    const again = await waitForUserControl(fns, name, call);
+    if (again) notes.push(again);
+  }
+  return notes;
+}
+
+/**
+ * `browser_request_takeover` (BRW-03): hands the session to the user with the agent's reason and
+ * waits until they press Done or Skip, send a message, close the panel, or the time runs out. Done
+ * and a run-out request come with a fresh snapshot and what the page did while the user had it.
+ */
+export async function executeBrowserTakeoverRequest(args: {
+  reason: unknown;
+  timeoutMinutes?: unknown;
+  /** BRW-09: record what the user does as a journey test, saved in the chat's e2e folder on Done. */
+  record?: unknown;
+  /** The journey's name (its file is `e2e/<name>.spec.ts`); else named after the page it starts on. */
+  name?: unknown;
+  browserSession?: string;
+  fns: BrowserPaneFns;
+}): Promise<{ output: string }> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  const reason = normalizeBrowserTakeoverReason(args.reason);
+  if (!reason) throw new Error('browser_request_takeover needs a reason: what the user should do in the browser.');
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) throw new Error(`This browser has a single session: call without "session" (or with "main") to use it.`);
+    fns = fns.forSession(name);
+  }
+  if (!fns.takeover) {
+    throw new Error('Nobody can take over this browser: the user cannot hand it back from here. Tell the user in the chat what you need instead.');
+  }
+
+  // Pause holds this call too (BRW-04)
+  await waitAtPause(fns, name, { command: 'request_takeover' });
+  const minutes = browserTakeoverMinutes(args.timeoutMinutes);
+  const startedAt = Date.now();
+  const expiresAt = startedAt + minutes * 60_000;
+  // A starts-over note for this session belongs to its next browser call, not to this one
+  const record = args.record === true
+    ? { ...(typeof args.name === 'string' && args.name.trim() ? { name: args.name.replace(/\s+/g, ' ').trim().slice(0, 80) } : {}) }
+    : undefined;
+  let status = await fns.takeover({ op: 'request', reason, expiresAt, ...(record ? { record } : {}) });
+  while (status.exists && status.takeover?.kind === 'request' && !status.ended) {
+    if (Date.now() >= (status.takeover.expiresAt ?? expiresAt)) {
+      const lastInput = status.takeover.lastUserInputAt ?? 0;
+      const keep = Date.now() - lastInput < BROWSER_TAKEOVER_STILL_DRIVING_MS;
+      // A recording the user is still making is waited for, up to the longest wait (then it is saved as it is)
+      if (record && keep && Date.now() - startedAt < BROWSER_TAKEOVER_MAX_MINUTES * 60_000) {
+        await sleep(takeoverPollMs());
+        status = await fns.takeover({ op: 'status' });
+        continue;
+      }
+      status = await fns.takeover({ op: 'expire', keep: keep && !record });
+      if (keep && !record) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
+      break;
+    }
+    await sleep(takeoverPollMs());
+    status = await fns.takeover({ op: 'status' });
+  }
+
+  if (!status.exists) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'closed' }) };
+  const consumed = await fns.takeover({ op: 'consume' });
+  const ended = consumed.ended ?? status.ended;
+  if (!ended) {
+    // The request was replaced (the user pressed Take over meanwhile): it is theirs now
+    return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
+  }
+  const requestText = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by } });
+  const text = record ? `${requestText}\n\n${browserTakeoverRecordingResult(ended.recording)}` : requestText;
+  if (ended.end === 'skipped') return { output: text };
+
+  // Done or run out: the page as it is now, and what it did while the user had it
+  const parts = [text];
+  try {
+    const snapshot = await executeBrowserCommandIn({ command: 'snapshot', fns, sessionId: '' });
+    parts.push(snapshot.output);
+  } catch (error) {
+    parts.push(`(No snapshot: ${error instanceof Error ? error.message : String(error)}. Take one before going on.)`);
+  }
+  // What the page did while the user had it: the session's page-health line (BRW-06)
+  const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+  if (health) parts.push(health);
+  return { output: parts.join('\n\n') };
+}
+
+async function executeBrowserCommandIn(args: {
   command: string | string[];
   fns: BrowserPaneFns;
   sessionId: string;
@@ -750,7 +1226,7 @@ export async function executeBrowserToolCommand(args: {
     if (args.command.length === 0) {
       throw new Error('Missing command. Use "--help" to see supported browser_tool commands.');
     }
-    return executeSingleCommand(args);
+    return executeCommandAsStep(args);
   }
 
   // String mode: existing behavior unchanged
@@ -768,7 +1244,34 @@ export async function executeBrowserToolCommand(args: {
   }
 
   // Run the split command so a stray separator (`click @e1;`) never reaches the tokenizer.
-  return executeSingleCommand({ ...args, command: commands[0]! });
+  return executeCommandAsStep({ ...args, command: commands[0]! });
+}
+
+/**
+ * One command as a step of the Browser panel's step rail (BRW-05): the browser is told it starts
+ * and how it ended. The rail is the user's view only, so telling it never fails the command.
+ */
+async function executeCommandAsStep(args: {
+  command: string | string[];
+  fns: BrowserPaneFns;
+  sessionId: string;
+  platform?: NodeJS.Platform;
+}): Promise<BrowserCommandResult> {
+  const { fns } = args;
+  const parts = Array.isArray(args.command) ? args.command : tokenizeCommand(args.command.trim());
+  if (!fns.recordStep || !isBrowserStepCommand(parts)) return executeSingleCommand(args);
+  const startedAt = Date.now();
+  const started = await fns.recordStep({ op: 'start', command: parts }).catch(() => null);
+  const finish = (ok: boolean, error?: string) =>
+    fns.recordStep!({ op: 'finish', id: started?.id, command: parts, startedAt, ok, ...(error ? { error } : {}) }).catch(() => null);
+  try {
+    const result = await executeSingleCommand(args);
+    await finish(true);
+    return result;
+  } catch (error) {
+    await finish(false, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }
 
 async function executeBatchCommands(args: {
@@ -785,7 +1288,7 @@ async function executeBatchCommands(args: {
     const command = args.commands[i]!;
     let result: BrowserCommandResult;
     try {
-      result = await executeSingleCommand({ ...args, command });
+      result = await executeCommandAsStep({ ...args, command });
     } catch (error) {
       // Keep what the earlier commands did: the agent needs it, and a password fill's output line is
       // what lets the host redact the stored input. Same error object (its code survives); the
@@ -873,8 +1376,15 @@ async function executeSingleCommand(args: {
   }
 
   if (cmd === 'navigate') {
-    const url = parts.slice(1).join(' ').trim();
+    const { device, rest } = takeDeviceFlag(parts.slice(1));
+    const url = rest.join(' ').trim();
     if (!url) throw new Error('navigate requires a URL. Example: navigate https://example.com');
+    // The session becomes the device first, so the page loads as it (BRW-10)
+    let deviceLine: string | undefined;
+    if (device) {
+      if (!fns.emulation) throw new Error('--device is not available here: this browser cannot emulate devices.');
+      deviceLine = (await fns.emulation({ op: 'device', device })).text;
+    }
 
     const before = await getPageMetrics(fns);
     const started = Date.now();
@@ -886,7 +1396,7 @@ async function executeSingleCommand(args: {
     // Check for security challenge after navigation
     const challenge = await fns.detectChallenge();
     if (challenge.detected) {
-      const handOff = await handChallengeToUser(fns);
+      const handOff = await handChallengeToUser(fns, challenge.provider);
       return {
         output: [
           `Security verification detected (${challenge.provider}).`,
@@ -902,6 +1412,7 @@ async function executeSingleCommand(args: {
 
     const lines = [
       `Navigated to: ${result.url}`,
+      ...(deviceLine ? [deviceLine] : []),
       `Title: ${result.title}`,
       `Elapsed: ${elapsedMs}ms`,
       `URL changed: ${before ? before.url !== result.url : 'unknown'}`,
@@ -912,6 +1423,8 @@ async function executeSingleCommand(args: {
     }
     const challengeNote = suspectedChallengeNote(challenge);
     if (challengeNote) lines.push(challengeNote);
+    // Test accounts the agent may type by name, a sign-in the session opened with (BRW-12)
+    for (const note of result.notes ?? []) lines.push('', note);
 
     return { output: lines.join('\n'), appendReleaseHint: true };
   }
@@ -953,7 +1466,7 @@ async function executeSingleCommand(args: {
       // menus, consent screens and error cards are sparse too. Only the detector's verdict counts.
       const challenge = await fns.detectChallenge();
       if (challenge.detected) {
-        const handOff = await handChallengeToUser(fns);
+        const handOff = await handChallengeToUser(fns, challenge.provider);
 
         // Auto-take screenshot for visual confirmation
         let screenshotImage: BrowserCommandImage | undefined;
@@ -1074,7 +1587,7 @@ async function executeSingleCommand(args: {
     // Check challenge after click regardless of URL change (same-URL challenges are common)
     const challenge = await fns.detectChallenge();
     if (challenge.detected) {
-      const handOff = await handChallengeToUser(fns);
+      const handOff = await handChallengeToUser(fns, challenge.provider);
       return {
         output: [
           `Clicked element ${ref} — security challenge detected (${challenge.provider}).`,
@@ -1267,6 +1780,29 @@ async function executeSingleCommand(args: {
     };
   }
 
+  // The page's open file chooser (BRW-11): `upload <path…>` or `upload --cancel`, without a ref
+  if (cmd === 'upload' && parts[1] && !parts[1].startsWith('@')) {
+    if (!fns.pageCards) throw new Error('upload needs a ref here: upload @e3 /path/to/file.pdf');
+    const cancel = parts[1] === '--cancel';
+    const status = await fns.pageCards({ op: 'upload', paths: cancel ? [] : parts.slice(1) });
+    return { output: status.result ?? (cancel ? 'Cancelled the file chooser.' : 'Set the files.'), appendReleaseHint: true };
+  }
+
+  // The open field picker (BRW-11): a select's option (value or label), a date, time or colour
+  if (cmd === 'pick') {
+    if (!fns.pageCards) throw new Error('pick answers a field picker card, which this browser does not show. Use select or fill.');
+    const values = parts.slice(1);
+    if (values.length === 0) throw new Error('pick needs a value. Example: pick 2026-11-10, pick "United Kingdom", pick --cancel');
+    const open = await readPageCard(fns);
+    if (!open || open.type !== 'field') throw new Error('No field picker is open. Click a select, date, time or colour field first, or use select/fill.');
+    let value: string | string[] | null;
+    if (values[0] === '--cancel') value = null;
+    else if (values[0] === '--clear') value = '';
+    else value = resolvePickValue(open, values);
+    const status = await fns.pageCards({ op: 'pick', value });
+    return { output: status.result ?? 'Set the field.', appendReleaseHint: true };
+  }
+
   if (cmd === 'upload') {
     const ref = parts[1];
     const filePaths = parts.slice(2);
@@ -1351,9 +1887,27 @@ async function executeSingleCommand(args: {
     const annotate = parts.includes('--annotated') || parts.includes('-a');
     const usePng = parts.includes('--png');
     const format = usePng ? 'png' as const : 'jpeg' as const;
+    const fullPage = parts.includes('--full') || parts.includes('--full-page');
+    const valueOf = (flag: string): string | undefined => {
+      const at = parts.indexOf(flag);
+      return at >= 0 ? parts[at + 1] : undefined;
+    };
+    const scaleArg = valueOf('--scale');
+    if (scaleArg !== undefined && scaleArg !== 'css' && scaleArg !== 'device') {
+      throw new Error('screenshot --scale takes css or device.');
+    }
+    const nameArg = valueOf('--name');
+    if (parts.includes('--name') && (!nameArg || nameArg.startsWith('--'))) throw new Error('screenshot --name needs a name, such as --name login-page.');
+    if (fullPage && annotate) throw new Error('screenshot --full cannot be annotated: take the full page, then screenshot --annotated where you need refs.');
 
     const started = Date.now();
-    const result = await fns.screenshot({ annotate, format });
+    const result = await fns.screenshot({
+      annotate,
+      format,
+      ...(fullPage ? { fullPage: true } : {}),
+      ...(scaleArg ? { scale: scaleArg } : {}),
+      ...(nameArg ? { name: nameArg } : {}),
+    });
     const elapsedMs = Date.now() - started;
     const buf = result.imageBuffer;
     const base64 = buf.toString('base64');
@@ -1362,23 +1916,44 @@ async function executeSingleCommand(args: {
     }
 
     const ext = result.imageFormat === 'jpeg' ? 'JPG' : 'PNG';
-    const mimeType = result.imageFormat === 'jpeg' ? 'image/jpeg' as const : 'image/png' as const;
-    const lines = [
-      annotate
+    const mimeOf = (fmt: 'png' | 'jpeg') => fmt === 'jpeg' ? 'image/jpeg' as const : 'image/png' as const;
+    const shotParts = result.parts && result.parts.length > 1 ? result.parts : undefined;
+    const size = result.pageSize;
+    const lines: string[] = [];
+    if (shotParts && size) {
+      lines.push(`Screenshot of the full page (${size.width}x${size.height} px) in ${shotParts.length} parts, ${describePartOrder(shotParts)}. Each part is at most ${BROWSER_SCREENSHOT_PART_MAX_SIDE} px on a side, so you see it at full size:`);
+      shotParts.forEach(({ area }, index) => lines.push(`- Part ${index + 1}: x ${area.x}–${area.x + area.width}, y ${area.y}–${area.y + area.height}`));
+      if (result.totalParts && result.totalParts > shotParts.length) {
+        const last = shotParts[shotParts.length - 1]!.area;
+        lines.push(`Not covered: the page below y ${last.y + last.height} (the page needs ${result.totalParts} parts; at most ${shotParts.length} are taken). Scroll there and take a screenshot to see it.`);
+      }
+    } else if (fullPage && size) {
+      lines.push(`Screenshot of the full page (${size.width}x${size.height} px, ${formatBytes(buf.length)} ${ext})`);
+    } else {
+      lines.push(annotate
         ? `Annotated screenshot captured (${formatBytes(buf.length)} ${ext}) — element refs (@eN) are overlaid on interactive elements`
-        : `Screenshot captured (${formatBytes(buf.length)} ${ext})`,
-      `Capture time: ${elapsedMs}ms`,
-      ...formatScreenshotMetadata(result.metadata),
-    ];
+        : `Screenshot captured (${formatBytes(buf.length)} ${ext})`);
+    }
+    if (scaleArg === 'device') lines.push('Scale: device pixels (coordinates in it are not click-at coordinates: divide by the device pixel ratio).');
+    lines.push(`Capture time: ${elapsedMs}ms`);
+    if (result.savedPaths?.length) lines.push(...result.savedPaths.map(path => `Saved: ${path}`));
+    lines.push(...formatScreenshotMetadata(result.metadata));
 
     return {
       output: lines.join('\n'),
       appendReleaseHint: true,
       image: {
         data: base64,
-        mimeType,
+        mimeType: mimeOf(result.imageFormat),
         sizeBytes: buf.length,
       },
+      ...(shotParts ? {
+        moreImages: shotParts.slice(1).map(part => ({
+          data: part.imageBuffer.toString('base64'),
+          mimeType: mimeOf(part.imageFormat),
+          sizeBytes: part.imageBuffer.length,
+        })),
+      } : {}),
     };
   }
 
@@ -1554,8 +2129,12 @@ async function executeSingleCommand(args: {
     ];
 
     for (const entry of entries) {
-      lines.push(`[${new Date(entry.timestamp).toISOString()}] ${entry.method} ${entry.status} ${entry.resourceType} ${entry.url}`);
+      // `#n` is the request's number for network-request (BRW-14); what the session answered itself is marked
+      const number = entry.index !== undefined ? `#${entry.index} ` : '';
+      const mark = entry.answeredBy === 'mock' ? ' (mocked)' : entry.answeredBy === 'offline' ? ' (offline)' : '';
+      lines.push(`${number}[${new Date(entry.timestamp).toISOString()}] ${entry.method} ${entry.status} ${entry.resourceType} ${entry.url}${mark}`);
     }
+    if (entries.some(entry => entry.index !== undefined)) lines.push('Details of one request: network-request <n>');
     return { output: lines.join('\n'), appendReleaseHint: true };
   }
 
@@ -1721,6 +2300,8 @@ async function executeSingleCommand(args: {
   if (cmd === 'evaluate') {
     const expression = parts.slice(1).join(' ').trim();
     if (!expression) throw new Error('evaluate requires an expression. Example: evaluate document.title');
+    // A page that shows what the app never sent passes its checks on it: route is the way (BRW-14)
+    if (browserEvaluateAnswersRequests(expression)) throw new Error(BROWSER_EVALUATE_ANSWERS_REFUSAL);
     const result = await fns.evaluate(expression);
     const type = Array.isArray(result) ? 'array' : (result === null ? 'null' : typeof result);
 
@@ -1789,6 +2370,7 @@ async function executeSingleCommand(args: {
         `  lockState: ${lockState}`,
         `  availableToSession: ${availableToSession}`,
         `  agentControlActive: ${!!w.agentControlActive}`,
+        `  browserSession: ${w.browserSession ?? DEFAULT_BROWSER_SESSION}`,
       );
     }
 
@@ -1869,5 +2451,163 @@ async function executeSingleCommand(args: {
     };
   }
 
+  if (EMULATION_COMMANDS.has(cmd)) {
+    const action = parseEmulationCommand(parts);
+    if (!fns.emulation) throw new Error(`${cmd} is not available here: this browser cannot emulate devices, media or the network.`);
+    const result = await fns.emulation(action);
+    return { output: result.text, appendReleaseHint: false };
+  }
+
+  if (RECORDING_COMMANDS.has(cmd)) {
+    const action = parseRecordingCommand(parts);
+    if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
+    const result = await fns.recording(action);
+    return { output: result.text, appendReleaseHint: false };
+  }
+
+  // The Coding Agent's other browser tools, as commands (BRW-14: see browser-tool-parity.ts)
+  if (PARITY_COMMANDS.has(cmd)) {
+    return executeParityCommand({ parts, fns, sessionId: args.sessionId });
+  }
+
   throw new Error(`Unknown browser_tool command "${cmd}". Use "--help" to see supported commands.`);
+}
+
+/** The emulation commands (BRW-10): the Coding Agent's `device`, browser_emulate_media and browser_network_state_set. */
+export const EMULATION_COMMANDS: ReadonlySet<string> = new Set(['device', 'emulate-media', 'network-state']);
+
+/** `--device <phone|tablet|desktop>` out of a navigate's words. */
+export function takeDeviceFlag(args: string[]): { device?: BrowserDevice; rest: string[] } {
+  const at = args.findIndex((part) => part.toLowerCase() === '--device');
+  if (at < 0) return { rest: args };
+  const value = args[at + 1]?.toLowerCase();
+  if (!isBrowserDevice(value)) {
+    throw new Error(`--device takes ${BROWSER_DEVICES.join(', ')}${value ? `, not "${args[at + 1]}"` : ''}. Example: navigate https://example.com --device phone`);
+  }
+  return { device: value, rest: [...args.slice(0, at), ...args.slice(at + 2)] };
+}
+
+const MEDIA_FLAGS: Record<string, BrowserMediaFeature> = {
+  '--color-scheme': 'colorScheme',
+  '--reduced-motion': 'reducedMotion',
+  '--forced-colors': 'forcedColors',
+  '--contrast': 'contrast',
+  '--media': 'media',
+};
+
+/**
+ * `device <desktop|phone|tablet>`,
+ * `emulate-media [--color-scheme light|dark] [--reduced-motion reduce|no-preference]
+ * [--forced-colors active|none] [--contrast more|no-preference] [--media screen|print]` (a value of
+ * `default` gives that feature back to the page; `emulate-media reset` gives back all),
+ * `network-state <online|offline>`.
+ */
+export function parseEmulationCommand(parts: string[]): BrowserEmulationAction {
+  const cmd = parts[0]?.toLowerCase();
+  const rest = parts.slice(1);
+  if (cmd === 'device') {
+    const device = rest[0]?.toLowerCase();
+    if (!isBrowserDevice(device)) {
+      throw new Error(`device takes ${BROWSER_DEVICES.join(', ')}${rest[0] ? `, not "${rest[0]}"` : ''}. Example: device phone`);
+    }
+    return { op: 'device', device, reload: true };
+  }
+  if (cmd === 'network-state') {
+    const state = rest[0]?.toLowerCase();
+    if (state !== 'online' && state !== 'offline') throw new Error('network-state takes online or offline. Example: network-state offline');
+    return { op: 'network', state };
+  }
+  if (cmd === 'emulate-media') {
+    if (rest.length === 1 && rest[0]!.toLowerCase() === 'reset') return { op: 'media', changes: 'reset' };
+    const changes: BrowserMediaChanges = {};
+    for (let i = 0; i < rest.length; i += 2) {
+      const flag = rest[i]!.toLowerCase();
+      const feature = MEDIA_FLAGS[flag];
+      if (!feature) throw new Error(`emulate-media does not know "${rest[i]}". It takes ${Object.keys(MEDIA_FLAGS).join(', ')}, or reset.`);
+      const value = rest[i + 1]?.toLowerCase();
+      const allowed = BROWSER_MEDIA_VALUES[feature] as readonly string[];
+      if (value === 'default') {
+        (changes as Record<string, null>)[feature] = null;
+      } else if (value && allowed.includes(value)) {
+        (changes as Record<string, string>)[feature] = value;
+      } else {
+        throw new Error(`${flag} takes ${[...allowed, 'default'].join(', ')}${value ? `, not "${rest[i + 1]}"` : ''}.`);
+      }
+    }
+    if (Object.keys(changes).length === 0) throw new Error('emulate-media needs a feature. Example: emulate-media --color-scheme dark');
+    return { op: 'media', changes };
+  }
+  throw new Error(`"${parts[0]}" is not an emulation command.`);
+}
+
+/** The recording commands (BRW-08), the Coding Agent's browser_start_video / browser_video_chapter / browser_stop_video. */
+export const RECORDING_COMMANDS: ReadonlySet<string> = new Set(['start-video', 'video-chapter', 'stop-video', 'start-tracing', 'stop-tracing']);
+
+/** The value after `--flag` up to the next flag, joined: `--description Signs in and opens the cart`. */
+function flagValue(parts: string[], flag: string): string | undefined {
+  const at = parts.findIndex((part) => part.toLowerCase() === flag);
+  if (at < 0) return undefined;
+  const words: string[] = [];
+  for (const part of parts.slice(at + 1)) {
+    if (/^--[a-z]/i.test(part)) break;
+    words.push(part);
+  }
+  return words.join(' ');
+}
+
+function positiveNumber(raw: string | undefined, what: string): number | undefined {
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${what} must be a positive number, not "${raw}".`);
+  return value;
+}
+
+/**
+ * `start-video [gif|webm] [--name <file>] [--fps <n>] [--size <width>x<height>]`,
+ * `video-chapter <title> [--description <text>] [--duration <ms>]`, `stop-video`,
+ * `start-tracing`, `stop-tracing`.
+ */
+export function parseRecordingCommand(parts: string[]): BrowserRecordingAction {
+  const cmd = parts[0]?.toLowerCase();
+  const rest = parts.slice(1);
+  if (cmd === 'start-video') {
+    const format = rest[0] && !rest[0].startsWith('--') ? rest[0].toLowerCase() : undefined;
+    if (format !== undefined && format !== 'gif' && format !== 'webm') {
+      throw new Error(`start-video records "gif" or "webm", not "${rest[0]}". Example: start-video webm --fps 15`);
+    }
+    const size = flagValue(rest, '--size');
+    let width: number | undefined;
+    let height: number | undefined;
+    if (size !== undefined) {
+      const match = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(size.trim());
+      if (!match) throw new Error(`--size takes <width>x<height>, such as 800x600, not "${size}".`);
+      width = Number(match[1]);
+      height = Number(match[2]);
+    }
+    const name = flagValue(rest, '--name')?.trim();
+    const fps = positiveNumber(flagValue(rest, '--fps'), '--fps');
+    return {
+      op: 'start',
+      ...(format ? { format } : {}),
+      ...(name ? { name } : {}),
+      ...(fps !== undefined ? { fps } : {}),
+      ...(width !== undefined ? { width, height } : {}),
+    };
+  }
+  if (cmd === 'video-chapter') {
+    const titleWords: string[] = [];
+    for (const part of rest) {
+      if (/^--[a-z]/i.test(part)) break;
+      titleWords.push(part);
+    }
+    const title = titleWords.join(' ').trim();
+    if (!title) throw new Error('video-chapter needs a title. Example: video-chapter "Checkout" --description "Pays with the test card"');
+    const description = flagValue(rest, '--description')?.trim();
+    const durationMs = positiveNumber(flagValue(rest, '--duration'), '--duration');
+    return { op: 'chapter', title, ...(description ? { description } : {}), ...(durationMs !== undefined ? { durationMs } : {}) };
+  }
+  if (cmd === 'stop-video') return { op: 'stop' };
+  if (cmd === 'start-tracing') return { op: 'start-trace' };
+  if (cmd === 'stop-tracing') return { op: 'stop-trace' };
+  throw new Error(`"${parts[0]}" is not a recording command.`);
 }

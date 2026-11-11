@@ -147,10 +147,29 @@ export function formatStableGitDeveloperContext(workingDirectory?: string): stri
   return lines.join('\n');
 }
 
-export function formatVolatileGitDeveloperContext(workingDirectory?: string): string | null {
+/**
+ * The volatile git block. `isIgnored` (absolute path) leaves files the agent ignore files exclude
+ * out of `changedFilesSample`, so their names do not reach the model (QA 2026-11-10 item 1).
+ */
+export function formatVolatileGitDeveloperContext(
+  workingDirectory?: string,
+  isIgnored?: (absolutePath: string) => boolean,
+): string | null {
   const identity = collectGitDeveloperIdentity(workingDirectory, false);
   if (!identity) return null;
   const ctx = collectGitDeveloperStatus(identity.repoRoot);
+  if (isIgnored) {
+    ctx.changedFilesSample = ctx.changedFilesSample.filter((entry) =>
+      // A rename reads `old -> new`; leave it out when either side is ignored.
+      !entry.split(' -> ').some((file) => {
+        const unquoted = file.startsWith('"') && file.endsWith('"') ? file.slice(1, -1) : file;
+        try {
+          return isIgnored(join(identity.repoRoot, unquoted));
+        } catch {
+          return false;
+        }
+      }));
+  }
 
   const lines = [
     `<developer_context kind="git_repository" scope="volatile">`,

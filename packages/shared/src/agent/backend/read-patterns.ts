@@ -8,8 +8,7 @@
  * Used by event adapters to emit these as "Read" tool events for better UI display.
  */
 
-/// <reference path="../bash-parser.d.ts" />
-import bashParser from 'bash-parser';
+import { parseBash } from '../bash-parse.ts';
 import { looksLikePowerShell, extractPowerShellReadTarget } from '../powershell-validator.ts';
 
 // ============================================================
@@ -85,7 +84,7 @@ export function parseReadCommand(command: string): ReadCommandInfo | null {
   }
 
   try {
-    const ast = bashParser(command) as ScriptNode;
+    const ast = parseBash(command) as ScriptNode;
     const cmd = extractSimpleCommand(ast);
     if (!cmd) return null;
 

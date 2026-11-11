@@ -268,7 +268,10 @@ export class WindowManager {
         preload: join(__dirname, 'bootstrap-preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
+        // Sandboxed renderer (issue #9): the preload gets only Electron's sandbox
+        // modules; shell actions and OAuth callback servers go through
+        // main/preload-bridge.ts.
+        sandbox: true,
         webviewTag: false, // Browser integration uses WebContentsView, not <webview>
         // Tell the renderer which native material sits behind the window (ThemeContext data-vibrancy)
         additionalArguments: windowVibrancy ? [`--craft-window-vibrancy=${windowVibrancy}`] : [],
@@ -402,22 +405,15 @@ export class WindowManager {
       }
     })
 
-    // If an initial deep link was provided, navigate to it after the window is ready
+    // If an initial deep link was provided, the new window's renderer takes it once it listens
     if (initialDeepLink) {
-      window.once('ready-to-show', () => {
-        // Import parseDeepLink dynamically to avoid circular dependency
-        import('./deep-link').then(({ parseDeepLink }) => {
-          const target = parseDeepLink(initialDeepLink)
-          if (target && (target.view || target.action)) {
-            // Wait a bit for React to mount and register IPC listeners
-            setTimeout(() => {
-              this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, {
-                view: target.view,
-                action: target.action,
-                actionParams: target.actionParams,
-              })
-            }, 100)
-          }
+      // Import dynamically to avoid a circular dependency
+      void import('./deep-link').then(({ parseDeepLink, deliverDeepLinkNavigation }) => {
+        const target = parseDeepLink(initialDeepLink)
+        if (!target || (!target.view && !target.action) || window.isDestroyed()) return
+        const navigation = { view: target.view, action: target.action, actionParams: target.actionParams }
+        deliverDeepLinkNavigation(window.webContents, navigation, () => {
+          this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, navigation)
         })
       })
     }

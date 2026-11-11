@@ -1,7 +1,8 @@
 name: Tests
 
 # Full unit suite (bun test, including *.isolated.ts files) and the desktop
-# app's Playwright end-to-end tests on Linux, macOS and Windows.
+# app's Playwright end-to-end tests on Linux, macOS and Windows, including the
+# accessibility targets and performance budgets (docs/quality.md).
 # `validate.yml` keeps running typecheck, the shared tests and the i18n checks.
 
 on:
@@ -67,12 +68,30 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install virtual display (Linux)
+      # What the Linux e2e tests need besides the display: bubblewrap and socat (sandbox.e2e.ts),
+      # xdotool (computer-use.e2e.ts), a test keyring on D-Bus (credentials-keychain.e2e.ts).
+      # Without them those tests skip or fail, so CI would not cover issues #10, #11 and #73.
+      - name: Install virtual display and test tools (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb bubblewrap socat xdotool gnome-keyring libsecret-tools dbus-x11
+          # Ubuntu 24.04 runners forbid unprivileged user namespaces, which bubblewrap needs
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      # Chromium for chrome-extension.e2e.ts (the user's own Chrome with the Nexgile extension)
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Build the desktop app
         run: bun run electron:build
+
+      # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
+      # same on every OS, so one runner checks it. Runtime budgets and the accessibility targets
+      # are e2e tests (performance.e2e.ts, accessibility.e2e.ts) and run on all three.
+      - name: Check bundle budgets
+        if: runner.os == 'Linux'
+        run: bun run perf:bundle
 
       - name: Run end-to-end tests (Linux)
         if: runner.os == 'Linux'

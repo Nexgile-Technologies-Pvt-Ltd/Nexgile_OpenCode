@@ -10,6 +10,8 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
+import { rememberSessionChoice } from './session-choice'
+import { normalizeModeProfiles } from '@nexgile/shared/modes'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.SETTINGS_GET,
@@ -39,12 +41,36 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.GET_AUTO_COMPACT_WINDOW,
   RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW,
+  RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.GET_TERMINAL_PROFILES,
+  RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
+  RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE,
+  RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
+  RPC_CHANNELS.settings.GET_HOOK_MODEL,
+  RPC_CHANNELS.settings.SET_HOOK_MODEL,
+  RPC_CHANNELS.settings.GET_INTENT_DETECTION,
+  RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
+  RPC_CHANNELS.memory.GET_OVERVIEW,
+  RPC_CHANNELS.memory.SET_SETTINGS,
+  RPC_CHANNELS.memory.DELETE_ENTRY,
+  RPC_CHANNELS.memory.GET_PROJECT,
+  RPC_CHANNELS.memory.UPDATE_ENTRY,
+  RPC_CHANNELS.memory.CLEAR_PROJECT,
+  RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
+  RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
+  RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
+  RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
   RPC_CHANNELS.dialog.OPEN_FOLDER,
+  RPC_CHANNELS.agentIgnore.GET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE,
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
   RPC_CHANNELS.rtk.GET_STATUS,
@@ -85,6 +111,53 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     setAutoCompactWindow(tokens)
   })
 
+  // Terminal command timeout (KR-44), seconds; null = no limit. Read on every tool call, so it
+  // applies to running sessions too.
+  server.handle(RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT, async () => {
+    const { getTerminalCommandTimeoutSeconds } = await import('@nexgile/shared/config/storage')
+    return getTerminalCommandTimeoutSeconds()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT, async (_ctx, seconds: number | null) => {
+    const { setTerminalCommandTimeoutSeconds } = await import('@nexgile/shared/config/storage')
+    setTerminalCommandTimeoutSeconds(seconds)
+  })
+
+  // Default terminal profile (#32): the installed shells and the choice (null = Automatic). New
+  // terminals and new chats use it.
+  server.handle(RPC_CHANNELS.settings.GET_TERMINAL_PROFILES, async () => {
+    const { getDefaultTerminalProfileId } = await import('@nexgile/shared/config/storage')
+    const { listTerminalProfiles } = await import('@nexgile/shared/terminal/default-profile')
+    return {
+      platform: process.platform,
+      profiles: listTerminalProfiles().map(({ id, label, path, family }) => ({ id, label, path, family })),
+      selected: getDefaultTerminalProfileId(),
+    }
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE, async (_ctx, id: string | null) => {
+    const { setDefaultTerminalProfileId } = await import('@nexgile/shared/config/storage')
+    const { isTerminalProfileId } = await import('@nexgile/shared/terminal/profiles')
+    const { listTerminalProfiles } = await import('@nexgile/shared/terminal/default-profile')
+    if (id !== null) {
+      if (!isTerminalProfileId(id)) throw new Error(`Unknown terminal profile: ${String(id)}`)
+      if (!listTerminalProfiles().some(profile => profile.id === id)) throw new Error(`Terminal profile not installed: ${id}`)
+    }
+    setDefaultTerminalProfileId(id)
+  })
+
+  // COW-04: a new chat starts on the last model and effort chosen ('last') or always on the defaults
+  server.handle(RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE, async () => {
+    const { getNewSessionModelChoice } = await import('@nexgile/shared/config/storage')
+    return getNewSessionModelChoice()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE, async (_ctx, choice: string) => {
+    if (choice !== 'last' && choice !== 'default') throw new Error(`Invalid new session model choice: ${String(choice)}. Valid values: last, default`)
+    const { setNewSessionModelChoice } = await import('@nexgile/shared/config/storage')
+    setNewSessionModelChoice(choice)
+  })
+
   // Default model for Claude subagents; null = the session's model.
   server.handle(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL, async () => {
     const { getSubagentModel } = await import('@nexgile/shared/config/storage')
@@ -97,6 +170,32 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       throw new Error(`Invalid subagent model: ${model}. Valid values: ${SUBAGENT_MODELS.join(', ')}, or null`)
     }
     setSubagentModel(model as typeof SUBAGENT_MODELS[number] | null)
+  })
+
+  // Model of prompt and verifier hooks (MSH-13): 'fast' (the connection's utility model) or 'session'.
+  server.handle(RPC_CHANNELS.settings.GET_HOOK_MODEL, async () => {
+    const { getHookModel } = await import('@nexgile/shared/config/storage')
+    return getHookModel()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_HOOK_MODEL, async (_ctx, model: string | null) => {
+    const { HOOK_MODELS, setHookModel } = await import('@nexgile/shared/config/storage')
+    if (model !== null && !(HOOK_MODELS as readonly string[]).includes(model)) {
+      throw new Error(`Invalid hook model: ${model}. Valid values: ${HOOK_MODELS.join(', ')}, or null`)
+    }
+    setHookModel(model as typeof HOOK_MODELS[number] | null)
+  })
+
+  // Smart intent detection: questions are answered without changes (default on).
+  server.handle(RPC_CHANNELS.settings.GET_INTENT_DETECTION, async () => {
+    const { getIntentDetectionEnabled } = await import('@nexgile/shared/config/storage')
+    return getIntentDetectionEnabled()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_INTENT_DETECTION, async (_ctx, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('Intent detection: expected true or false')
+    const { setIntentDetectionEnabled } = await import('@nexgile/shared/config/storage')
+    setIntentDetectionEnabled(enabled)
   })
 
   // ============================================================
@@ -112,6 +211,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Set session-specific model (and optionally connection)
   server.handle(RPC_CHANNELS.sessions.SET_MODEL, async (_ctx, sessionId: string, workspaceId: string, model: string | null, connection?: string) => {
     await deps.sessionManager.updateSessionModel(sessionId, workspaceId, model, connection)
+    // COW-04: the next new chat starts on it
+    rememberSessionChoice(await deps.sessionManager.getSession(sessionId), 'model')
     deps.platform.logger.info(`Session ${sessionId} model updated to: ${model}${connection ? ` (connection: ${connection})` : ''}`)
   })
 
@@ -152,6 +253,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
       chatStarters: config?.chatStarters ?? [],
+      workflowsEnabled: config?.workflows?.enabled ?? true,
+      // Profile per mode (MSH-04)
+      modeProfiles: normalizeModeProfiles(config?.modeProfiles),
+      lockProfileAcrossModes: config?.lockProfileAcrossModes === true,
     }
   })
 
@@ -163,7 +268,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       : value
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'workflowsEnabled', 'lockProfileAcrossModes', 'modeProfiles']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -201,6 +306,19 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       config.defaults = config.defaults || {}
       if (normalizedValue === true) config.defaults.codingMode = true
       else delete config.defaults.codingMode
+    } else if (key === 'workflowsEnabled') {
+      // Top-level; stored only when off, so workspaces that never change it keep an unchanged config
+      if (normalizedValue === false) config.workflows = { enabled: false }
+      else delete config.workflows
+    } else if (key === 'lockProfileAcrossModes') {
+      // Top-level; stored only when on, so workspaces that never lock keep an unchanged config
+      if (normalizedValue === true) config.lockProfileAcrossModes = true
+      else delete config.lockProfileAcrossModes
+    } else if (key === 'modeProfiles') {
+      // Profile per mode (MSH-04), set from Settings → Modes → API Configuration (MSH-05)
+      const profiles = normalizeModeProfiles(normalizedValue)
+      if (Object.keys(profiles).length > 0) config.modeProfiles = profiles
+      else delete config.modeProfiles
     } else if (key === 'chatStarters') {
       // Top-level field, not in defaults
       config.chatStarters = (normalizedValue as Array<{ label: string; prompt: string }> | undefined) ?? []
@@ -360,6 +478,32 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // ============================================================
+  // Agent ignore files (E6-4)
+  // ============================================================
+
+  // Which ignore files the agent honours, plus the global ignore file's content
+  server.handle(RPC_CHANNELS.agentIgnore.GET_SETTINGS, async () => {
+    const { getAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView } = await import('@nexgile/shared/ignore')
+    return readAgentIgnoreSettingsView(getAgentIgnoreSettings())
+  })
+
+  // Update the ignore file names and/or the global file toggle
+  server.handle(RPC_CHANNELS.agentIgnore.SET_SETTINGS, async (_ctx, patch: { files?: unknown; globalFile?: unknown }) => {
+    const { setAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView } = await import('@nexgile/shared/ignore')
+    return readAgentIgnoreSettingsView(setAgentIgnoreSettings(patch ?? {}))
+  })
+
+  // Write the global ignore file (<config dir>/nexgileignore)
+  server.handle(RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE, async (_ctx, content: string) => {
+    const { getAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView, writeGlobalIgnoreFile } = await import('@nexgile/shared/ignore')
+    writeGlobalIgnoreFile(typeof content === 'string' ? content : '')
+    return readAgentIgnoreSettingsView(getAgentIgnoreSettings())
+  })
+
+  // ============================================================
   // RTK Token-Optimization Settings
   // ============================================================
 
@@ -401,6 +545,80 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     setBrowserToolEnabled(enabled)
   })
 
+  // Computer use: on/off, background-window vs Full control, allowed and blocked apps
+  server.handle(RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS, async () => {
+    const { getComputerUseSettings } = await import('@nexgile/shared/computer-use')
+    return getComputerUseSettings()
+  })
+
+  server.handle(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS, async (_ctx, patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>) => {
+    const { setComputerUseSettings } = await import('@nexgile/shared/computer-use')
+    return setComputerUseSettings(patch ?? {})
+  })
+
+  // ============================================================
+  // Memory (Settings → Memory: KR-104, KR-105, CW-45)
+  // ============================================================
+
+  // Memory view: settings, global (account) memory and each project's memory, read fresh
+  // from disk on every call (the view's Refresh button calls it again).
+  server.handle(RPC_CHANNELS.memory.GET_OVERVIEW, async (_ctx, workspaceId: string | null) => {
+    const { getMemoryOverview } = await import('@nexgile/shared/memory')
+    const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
+    return getMemoryOverview(workspace?.rootPath)
+  })
+
+  server.handle(RPC_CHANNELS.memory.SET_SETTINGS, async (
+    _ctx,
+    _workspaceId: string | null,
+    patch: Partial<import('@nexgile/shared/memory').MemorySettings>,
+  ) => {
+    const { setMemorySettings } = await import('@nexgile/shared/memory')
+    return setMemorySettings(patch ?? {})
+  })
+
+  server.handle(RPC_CHANNELS.memory.DELETE_ENTRY, async (
+    _ctx,
+    workspaceId: string | null,
+    input: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string },
+  ) => {
+    if (!input || typeof input.id !== 'string' || (input.scope !== 'global' && input.scope !== 'project')) {
+      throw new Error('Invalid memory entry')
+    }
+    const { deleteMemoryEntry } = await import('@nexgile/shared/memory')
+    const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
+    return deleteMemoryEntry(workspace?.rootPath, input)
+  })
+
+  // Memory section of a project's page (PRJ-03): its entries, edit, clear. The project is
+  // named by id, so a call can only ever read or change that one project's MEMORY.md.
+  server.handle(RPC_CHANNELS.memory.GET_PROJECT, async (_ctx, workspaceId: string, projectId: string) => {
+    if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project')
+    const { getProjectMemoryView } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return workspace ? getProjectMemoryView(workspace.rootPath, projectId) : null
+  })
+
+  server.handle(RPC_CHANNELS.memory.UPDATE_ENTRY, async (
+    _ctx,
+    workspaceId: string,
+    input: { projectId: string; id: string; content: string },
+  ) => {
+    if (!input || typeof input.projectId !== 'string' || typeof input.id !== 'string' || typeof input.content !== 'string') {
+      throw new Error('Invalid memory entry')
+    }
+    const { updateMemoryEntry } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return updateMemoryEntry(workspace?.rootPath, input)
+  })
+
+  server.handle(RPC_CHANNELS.memory.CLEAR_PROJECT, async (_ctx, workspaceId: string, projectId: string) => {
+    if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project')
+    const { clearProjectMemoryById } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return clearProjectMemoryById(workspace?.rootPath, projectId)
+  })
+
   // ============================================================
   // Network Proxy Settings
   // ============================================================
@@ -409,5 +627,26 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.settings.GET_NETWORK_PROXY, async () => {
     const { getNetworkProxySettings } = await import('@nexgile/shared/config/storage')
     return getNetworkProxySettings()
+  })
+
+  // Built-in browser site allow-list / block-list (issue #16). Saving is GUI-only: the Electron
+  // main process enforces it on the browser session.
+  server.handle(RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY, async () => {
+    const { getBrowserSitePolicy } = await import('@nexgile/shared/config/storage')
+    return getBrowserSitePolicy()
+  })
+
+  // Approved variables for ${VAR} expansion in MCP source config (issue #17). New connections
+  // read the list when they start; null resets it to the default list.
+  server.handle(RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS, async () => {
+    const { getMcpApprovedEnvVarSettings } = await import('@nexgile/shared/config/storage')
+    return getMcpApprovedEnvVarSettings()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS, async (_ctx, variables: string[] | null) => {
+    const { setMcpApprovedEnvVars } = await import('@nexgile/shared/config/storage')
+    const saved = setMcpApprovedEnvVars(variables)
+    deps.platform.logger.info(`MCP config variables: ${saved.isDefault ? 'default list' : `${saved.variables.length} approved`}`)
+    return saved
   })
 }

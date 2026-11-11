@@ -9,7 +9,7 @@ import type { HandlerDeps } from '../handler-deps'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @nexgile/shared/automations/constants
 const HISTORY_FILE = 'automations-history.jsonl'
-interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
+interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; threadId?: string; trigger?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
 
 // Per-workspace config mutex: serializes read-modify-write cycles on automations.json
 // to prevent concurrent IPC calls from clobbering each other's changes.
@@ -54,6 +54,33 @@ async function withAutomationMatcher(workspaceId: string, eventName: string, mat
   })
 }
 
+/**
+ * Read-modify-write automations.json under the workspace's config mutex (shared with the
+ * automations handlers above, so a project archive or delete never races a toggle).
+ * `mutate` gets the parsed file (an empty config when there is none) and says whether it
+ * changed it; only then is the file written. A file that is not valid JSON is not touched.
+ */
+export async function updateAutomationsFile<T>(
+  workspaceRoot: string,
+  mutate: (config: AutomationsConfigJson) => { changed: boolean; result: T },
+): Promise<T> {
+  return withConfigMutex(workspaceRoot, async () => {
+    const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
+    const configPath = resolveAutomationsConfigPath(workspaceRoot)
+    let config: AutomationsConfigJson = { version: 2, automations: {} }
+    try {
+      config = JSON.parse(await readFile(configPath, 'utf-8'))
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
+        throw new Error(`automations.json could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    const { changed, result } = mutate(config)
+    if (changed) await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+    return result
+  })
+}
+
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET,
   RPC_CHANNELS.automations.TEST,
@@ -63,6 +90,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET_HISTORY,
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
+  RPC_CHANNELS.automations.CREATE_SCHEDULE,
+  RPC_CHANNELS.automations.UPDATE_SCHEDULE,
+  RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
 ] as const
 
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -213,7 +243,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           model: action.model,
           thinkingLevel: action.thinkingLevel,
           automationName: payload.automationName,
-          telegramTopic: payload.telegramTopic,
+          projectId: payload.projectId,
           // Test = "did it launch + start producing output", not "did the whole
           // turn finish". Return once the session is created so a long run doesn't
           // trip the 30s RPC timeout (craft-agents-oss#943).
@@ -256,6 +286,99 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     }
 
     return { actions: results } satisfies import('@nexgile/shared/protocol').TestAutomationResult
+  })
+
+  // Add a scheduled task that belongs to a project (issue #78): a SchedulerTick matcher with
+  // `projectId`, whose prompt runs in a new session bound to that project. Without a projectId
+  // (`/schedule` outside a project, COW-02) it is a workspace scheduled task.
+  server.handle(RPC_CHANNELS.automations.CREATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').CreateProjectScheduleInput) => {
+    const workspace = getWorkspaceByNameOrId(input?.workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    const { buildScheduleMatcher, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
+    const { loadProjectById } = await import('@nexgile/shared/projects')
+    const project = input.projectId !== undefined && input.projectId !== null
+      ? (typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null)
+      : undefined
+    if (project === null) throw new Error('Project not found')
+    if (project?.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
+
+    return withConfigMutex(workspace.rootPath, async () => {
+      const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
+      const configPath = resolveAutomationsConfigPath(workspace.rootPath)
+      let config: AutomationsConfigJson = { version: 2, automations: {} }
+      try {
+        config = JSON.parse(await readFile(configPath, 'utf-8'))
+      } catch (error) {
+        // A missing file starts empty; a broken one is not overwritten
+        if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
+          throw new Error(`automations.json could not be read, so the schedule was not added: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      const eventMap = (config.automations ??= {})
+      const scheduled = (eventMap.SchedulerTick ??= [])
+      // A name another task of the same project (or of the workspace) has gets "(2)", "(3)", …
+      const projectId = project ? project.config.id : undefined
+      const taken = scheduled
+        .filter(m => (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .map(m => (typeof m.name === 'string' ? m.name : ''))
+        .filter(Boolean)
+      const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
+      const matcher = buildScheduleMatcher({
+        name,
+        prompt: input.prompt,
+        cron: input.cron,
+        timezone: input.timezone,
+        ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(project ? { projectId: project.config.id } : {}),
+      }, generateShortId(), Date.now())
+      scheduled.push(matcher as unknown as Record<string, unknown>)
+      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      log.info(`[Automations] Added scheduled task ${matcher.id} to ${project ? `project ${project.config.slug}` : 'the workspace'}`)
+      return { id: matcher.id, matcherIndex: scheduled.length - 1 }
+    })
+  })
+
+  // PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place (found by id,
+  // so a list that moved since it was read edits the right task). Everything else stays.
+  server.handle(RPC_CHANNELS.automations.UPDATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').UpdateProjectScheduleInput) => {
+    const workspace = getWorkspaceByNameOrId(input?.workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    if (typeof input.id !== 'string' || !input.id) throw new Error('Scheduled task not found')
+    const { applyScheduleEdit, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
+
+    return withConfigMutex(workspace.rootPath, async () => {
+      const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
+      const configPath = resolveAutomationsConfigPath(workspace.rootPath)
+      const config: AutomationsConfigJson = JSON.parse(await readFile(configPath, 'utf-8'))
+      const scheduled = config.automations?.SchedulerTick
+      const index = Array.isArray(scheduled) ? scheduled.findIndex(m => m?.id === input.id) : -1
+      if (!Array.isArray(scheduled) || index < 0) throw new Error('Scheduled task not found')
+      const existing = scheduled[index]
+      const projectId = typeof existing.projectId === 'string' && existing.projectId ? existing.projectId : undefined
+      const taken = scheduled
+        .filter((m, i) => i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .map(m => (typeof m.name === 'string' ? m.name : ''))
+        .filter(Boolean)
+      const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
+      scheduled[index] = applyScheduleEdit(existing, {
+        name,
+        prompt: input.prompt,
+        cron: input.cron,
+        timezone: input.timezone,
+        ...(input.runAt ? { runAt: input.runAt } : {}),
+      }, Date.now())
+      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      log.info(`[Automations] Edited scheduled task ${input.id}`)
+      return { id: input.id, matcherIndex: index }
+    })
+  })
+
+  // THR-20 Run now: one run of a scheduled task at once, its next run left where it was. A
+  // project's task starts a thread while Threads is on, else a session (PRJ-06).
+  server.handle(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW, async (_ctx, workspaceId: string, taskId: string) => {
+    if (typeof taskId !== 'string' || !taskId) throw new Error('Scheduled task not found')
+    if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
+    return deps.sessionManager.runScheduledTask({ workspaceId, taskId, trigger: 'run_now' })
   })
 
   // Automation enabled state management (toggle enabled/disabled in automations.json)

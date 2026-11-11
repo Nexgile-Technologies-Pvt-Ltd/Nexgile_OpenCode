@@ -19,15 +19,9 @@ import { useSessionListContext } from "@/context/SessionListContext"
 import { useAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
 import type { SessionMeta } from "@/atoms/sessions"
-import { messagingBindingsBySessionAtom } from "@/atoms/messaging"
-import { useAtomValue } from "jotai"
 import { extractLabelId } from "@nexgile/shared/labels"
-
-/** Messaging bindings are labelled by platform name; the chip itself is neutral (labels are taxonomy, not status). */
-const PLATFORM_LABEL: Record<'telegram' | 'whatsapp', string> = {
-  telegram: 'Telegram',
-  whatsapp: 'WhatsApp',
-}
+import { DEFAULT_MODE_SLUG, normalizeSessionModeSlug } from "@nexgile/shared/modes"
+import { modeNameForSlug } from "./input/mode-text"
 
 /** Plan-ready mark (paper plane) — same glyph the row used before, now on the subtitle line. */
 function PlanReadyIcon({ className }: { className?: string }) {
@@ -87,6 +81,7 @@ export function SessionItem({
   const canSendToWorkspace = hasTransferTargets(workspaces)
   const { hotkey: nextHotkey } = useActionLabel('chat.nextSearchMatch')
   const { hotkey: prevHotkey } = useActionLabel('chat.prevSearchMatch')
+  const sessionModeSlug = normalizeSessionModeSlug(item.modeSlug)
   const title = getSessionTitle(item)
   // For the active session, prefer logical match count over ripgrep count
   const activeMatch = ctx.activeChatMatchInfo
@@ -101,9 +96,6 @@ export function SessionItem({
   }))
   const hasPendingPrompt = ctx.hasPendingPrompt?.(item.id) ?? false
   const isUnread = hasUnreadMeta(item)
-  const messagingBindingsBySession = useAtomValue(messagingBindingsBySessionAtom)
-  const sessionBindings = messagingBindingsBySession.get(item.id) ?? []
-  const hasMessagingBinding = sessionBindings.length > 0
 
   // Run state owns the subtitle line; attention states win (spec §2.4).
   const runState: 'needs-you' | 'working' | 'failed' | 'plan' | null = hasPendingPrompt
@@ -298,10 +290,20 @@ export function SessionItem({
       subtitleLeading={subSessionToggle}
       subtitleTrailing={hasLabels && !needsAttention ? <SessionBadges item={item} hiddenLabels={inheritedLabels} /> : undefined}
       titleSuffix={
-        (projectName || hasMessagingBinding || item.codingMode) ? (
+        (projectName || item.codingMode || sessionModeSlug !== DEFAULT_MODE_SLUG) ? (
           <div className="flex items-center gap-1">
             {item.codingMode && (
               <CodeXml className="size-3.5 shrink-0 text-tertiary" aria-label={t("chat.codingMode.label")} />
+            )}
+            {/* Mode (MSH-01): named when it is not the default, Code */}
+            {sessionModeSlug !== DEFAULT_MODE_SLUG && (
+              <span
+                className="shrink-0 rounded-sm bg-fill-hover px-1 text-label-sm text-tertiary whitespace-nowrap"
+                data-session-mode={sessionModeSlug}
+                title={t("modes.picker.label")}
+              >
+                {modeNameForSlug(sessionModeSlug)}
+              </span>
             )}
             {projectName && (
               // Revealed on hover/focus only, and out of the layout otherwise: an invisible (opacity-0)
@@ -314,20 +316,6 @@ export function SessionItem({
                 {projectName}
               </span>
             )}
-            {hasMessagingBinding && sessionBindings.map((binding) => {
-              const label = PLATFORM_LABEL[binding.platform as 'telegram' | 'whatsapp']
-              if (!label) return null
-              return (
-                <EntityListBadge
-                  key={binding.id}
-                  variant="text"
-                  colorClass="bg-fill-hover text-secondary"
-                  tooltip={`Connected to ${label}`}
-                >
-                  {label}
-                </EntityListBadge>
-              )
-            })}
           </div>
         ) : undefined
       }

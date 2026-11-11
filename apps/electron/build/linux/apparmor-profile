@@ -1,0 +1,24 @@
+# AppArmor profile for Nexgile Code (issue #88).
+#
+# Ubuntu 23.10 and later only let programs that have an AppArmor profile create
+# unprivileged user namespaces. Electron's Chromium sandbox needs them, and so does
+# the agent sandbox (bubblewrap, Settings > App > Sandbox). This profile allows
+# that and nothing else: it is "unconfined", so it does not restrict what the app
+# can read or run. Processes the app starts (terminals, agent commands, bwrap)
+# stay under it.
+#
+# The .deb and .rpm copy it to /etc/apparmor.d/nexgile-code and load it, but only
+# when AppArmor is enabled and understands abi/4.0 (Ubuntu 24.04+, Debian 13+).
+# Older systems do not restrict user namespaces and skip it.
+#
+# Site-specific additions go in /etc/apparmor.d/local/nexgile-code.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile nexgile-code /opt/nexgile-code/nexgile-code flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/nexgile-code>
+}

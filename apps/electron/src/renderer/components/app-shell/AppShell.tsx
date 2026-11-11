@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation, Trans } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
-import { useAtomValue, useStore } from "jotai"
+import { useAtom, useAtomValue, useStore } from "jotai"
 import { motion, AnimatePresence } from "motion/react"
 import {
   Archive,
@@ -35,11 +35,24 @@ import {
   FolderKanban,
   PanelsTopLeft,
   Briefcase,
+  Store,
 } from "lucide-react"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"
-import { TitleBarNav, TitleBarActions, TitleBarFloatingToggle, TITLE_BAR_FLOATING_TOGGLE_INSET, TITLE_BAR_CAPTION_INSET } from "./TitleBar"
+import {
+  TitleBarNav,
+  TitleBarActions,
+  TitleBarFloatingToggle,
+  TITLE_BAR_FLOATING_TOGGLE_INSET,
+  TITLE_BAR_CAPTION_INSET,
+  TITLE_BAR_STOPLIGHT_INSET,
+  TITLE_BAR_STOPLIGHT_HEADER_INSET,
+  TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH,
+  titleBarFloatingToggleWidth,
+} from "./TitleBar"
+import { computeShellLayout } from "./shell-layout"
+import { sidebarPositionAtom, editorPositionAtom, toggleSidebarPositionAtom, toggleEditorPositionAtom } from "@/atoms/layout"
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
@@ -72,6 +85,11 @@ import { SessionList, type ChatGroupingMode } from "./SessionList"
 import { MainContentPanel } from "./MainContentPanel"
 import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
+import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
+import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
+import { McpInstallHost } from "@/components/mcp/McpInstallHost"
+import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
+import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -80,12 +98,21 @@ import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
+import { CommandPalette } from "./CommandPalette"
+import { SessionFoldersDialogHost } from "@/components/session-folders/SessionFoldersDialogHost"
+import { sessionFoldersDialogAtom } from "@/atoms/session-folders"
 import { RenameDialog } from "@/components/ui/rename-dialog"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
+import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
+import { terminalDockSessionsAtom, toggleTerminalDockAtom } from "@/atoms/terminal-dock"
+import { statusBarVisibleAtom } from "@/atoms/status-bar"
+import { StatusBar, STATUS_BAR_HEIGHT } from "./StatusBar"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
+import { useTerminalListSync } from "@/hooks/useTerminalListSync"
+import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
@@ -99,10 +126,12 @@ import { useSetAtom } from "jotai"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import { sourcesAtom } from "@/atoms/sources"
+import { workflowsEnabledAtom } from "@/atoms/workflows"
 import { DEFAULT_PERMISSION_MODES } from "@nexgile/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
+import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
 import { skillsAtom } from "@/atoms/skills"
-import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
+import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, movePanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
 import { useStatuses } from "@/hooks/useStatuses"
 import { useLabels } from "@/hooks/useLabels"
@@ -117,6 +146,7 @@ import { resolveEntityColor } from "@nexgile/shared/colors"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
 import { navigate, routes } from "@/lib/navigate"
+import { OPEN_WHATS_NEW_EVENT } from "./update-status/task-update-status"
 import {
   useNavigation,
   useNavigationState,
@@ -124,30 +154,52 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
+  isSteeringNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isHooksNavigation,
+  isWorkflowsNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
 import { SourcesListPanel } from "./SourcesListPanel"
 import { SkillsListPanel } from "./SkillsListPanel"
+import { SpecsListPanel } from "./SpecsListPanel"
+import { NewSpecDialog } from "../specs/NewSpecDialog"
+import { useSpecActions } from "../specs/useSpecActions"
+import { useSpecs, useSpecsList } from "@/hooks/useSpecs"
+import { useSpecsFolder } from "@/hooks/useSpecsFolder"
+import { getRecentWorkingDirs, normalizeRecentWorkingDirs } from "./input/working-directory-history"
+import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
+import { HooksListPanel } from "./HooksListPanel"
+import { NewHookButton } from "../hooks-panel/NewHookButton"
+import { HookReviewDialog } from "../hooks-panel/HookReviewDialog"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
+import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
-import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
+import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
+import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
+import { setProjectPaused } from "../projects/threads/ThreadLimitLines"
+import { useProjectActions } from "../projects/ProjectActions"
+import { newProjectRequestAtom } from "@/atoms/project-drafts"
+import { FeedbackDialog } from "../feedback/FeedbackDialog"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
 import {
   PANEL_GAP,
+  PANEL_MIN_WIDTH,
   PANEL_EDGE_INSET,
   PANEL_SASH_HALF_HIT_WIDTH,
   PANEL_SASH_HIT_WIDTH,
@@ -248,10 +300,21 @@ function AppShellContent({
   const [isSidebarVisible, setIsSidebarVisible] = React.useState(() => {
     return storage.get(storage.KEYS.sidebarVisible, !defaultCollapsed)
   })
-  const [sidebarWidth, setSidebarWidth] = React.useState(() => {
+  const [sidebarWidthSetting, setSidebarWidth] = React.useState(() => {
     // The sidebar holds the session history: 288px by default (resizable 180–400)
     return storage.get(storage.KEYS.sidebarWidth, 288)
   })
+  // Movable shell (View → Move Sidebar Right / Move Editor Left): persisted layout preferences
+  const sidebarPosition = useAtomValue(sidebarPositionAtom)
+  const editorPosition = useAtomValue(editorPositionAtom)
+  const toggleSidebarPosition = useSetAtom(toggleSidebarPositionAtom)
+  const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
+  const sidebarOnRight = sidebarPosition === "right"
+  // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
+  const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
+  // (on Windows that row, with the caption buttons, can need more than the usual 400px)
+  const maxSidebarWidth = Math.max(400, minSidebarWidth)
+  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
   const [titleBarRightInset, setTitleBarRightInset] = React.useState(0)
@@ -264,6 +327,8 @@ function AppShellContent({
   const [allSessionsListOpen, setAllSessionsListOpen] = useState(false)
   // Create Project dialog (sidebar, Projects page "New project")
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
+  const [resumeProjectDraft, setResumeProjectDraft] = useState(false)
+  const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
   // Search palette (sidebar "Search", ⌘K / Ctrl+K)
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
   // Rename dialog for a sidebar history row
@@ -360,18 +425,58 @@ function AppShellContent({
   // Pages behaves the same way: both the library grid and an open page render
   // full-width in the content area — there is no pages navigator list.
   const isPagesView = isPagesNavigation(navState)
+  // Workflows too: the workflow / run list and the run's step tree share the content area.
+  const isWorkflowsView = isWorkflowsNavigation(navState)
 
   // Desktop history lives in the sidebar: the default sessions view (all sessions) has no list
   // navigator, so a session fills the content area. Filtered views (status, label, pinned,
   // archived) keep the list. Projects render as a full-width grid / project page.
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
-  const isNavigatorCollapsed = isBoardView || isPagesView || isHistoryView || isProjectsView
+  const isNavigatorCollapsed = isBoardView || isPagesView || isWorkflowsView || isHistoryView || isProjectsView
   // The title row's browser actions (globe, open browser windows) appear in session views only;
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
+  const workbenchOpen = useAtomValue(workbenchOpenAtom)
+  const sourceControlDockSessions = useAtomValue(sourceControlDockSessionsAtom)
+  const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
+  const openSessionFolders = useSetAtom(sessionFoldersDialogAtom)
+  const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
+  const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
+  // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
+  useTerminalListSync()
+  // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
+  useBrowserPaneSync(!isAutoCompact)
+  const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
+
+  // Desktop shell arrangement (shell-layout.ts): sidebar and list on either window edge, the code
+  // editor on either side of the chat panels. Decides which headers clear the title-bar controls.
+  const editorVisible = !isAutoCompact && workbenchOpen
+  const shellLayout = React.useMemo(() => computeShellLayout({
+    sidebarPosition,
+    editorPosition,
+    hasSidebar: !effectiveSidebarAndNavigatorHidden && isSidebarVisible,
+    hasNavigator: !effectiveSidebarAndNavigatorHidden && !isNavigatorCollapsed,
+    editorOpen: editorVisible,
+  }), [sidebarPosition, editorPosition, effectiveSidebarAndNavigatorHidden, isSidebarVisible, isNavigatorCollapsed, editorVisible])
+  // Something sits at the window's top-left that the leftmost header must clear: the floating
+  // sidebar toggle (sidebar hidden on the left) or the macOS traffic lights
+  const leadingTitleBarInset = !sidebarOnRight || TITLE_BAR_STOPLIGHT_INSET > 0
+  const floatingSidebarToggle = !isSidebarVisible || effectiveSidebarAndNavigatorHidden
+  // The rightmost header clears the window actions / caption buttons, and the floating sidebar
+  // toggle when the hidden sidebar belongs on the right
+  const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
+    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
+  // Leave the chat at least a panel's minimum width beside the sidebar and list.
+  const editorMaxWidth = Math.max(320, shellWidth
+    - (effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0) + (isNavigatorCollapsed ? 0 : sessionListWidth))
+    - PANEL_MIN_WIDTH - 3 * PANEL_GAP)
+  const workbenchWidthSetting = useAtomValue(workbenchStateAtom).width
+  const editorPaneWidth = editorVisible ? getWorkbenchPaneWidth(workbenchWidthSetting, editorMaxWidth) : 0
+  // Popovers opened from sidebar rows anchor just inside the content, beside the sidebar
+  const sidebarPopoverAnchorX: React.CSSProperties = sidebarOnRight ? { right: sidebarWidth + 20 } : { left: sidebarWidth + 20 }
 
   // Derive source filter from navigation state (only when in sources navigator)
   const sourceFilter: SourceFilter | null = isSourcesNavigation(navState) ? navState.filter ?? null : null
@@ -691,6 +796,9 @@ function AppShellContent({
   // Enabled permission modes for Shift+Tab cycling (min 2 modes)
   const [enabledModes, setEnabledModes] = React.useState<PermissionMode[]>(DEFAULT_PERMISSION_MODES)
 
+  // "Use workflows": shows the Workflows entry and the /workflow-run command (atom read by the composer)
+  const [workflowsEnabled, setWorkflowsEnabled] = useAtom(workflowsEnabledAtom)
+
   // Load workspace settings (localMcpEnabled, cyclablePermissionModes, chatStarters) on workspace
   // change, and again when a settings page reports a change to the active workspace
   const loadWorkspaceSettings = React.useCallback(() => {
@@ -698,6 +806,7 @@ function AppShellContent({
     window.electronAPI.getWorkspaceSettings(activeWorkspaceId).then((settings) => {
       if (settings) {
         setLocalMcpEnabled(settings.localMcpEnabled ?? true)
+        setWorkflowsEnabled(settings.workflowsEnabled ?? true)
         // Load cyclablePermissionModes from workspace settings
         if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
           setEnabledModes(settings.cyclablePermissionModes)
@@ -707,7 +816,7 @@ function AppShellContent({
     }).catch((err) => {
       console.error('[Chat] Failed to load workspace settings:', err)
     })
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, setWorkflowsEnabled])
 
   React.useEffect(() => {
     loadWorkspaceSettings()
@@ -959,11 +1068,140 @@ function AppShellContent({
     setIsSidebarAndNavigatorHidden(v => !v)
   })
 
+  // mcp.json files (#69): open the user or workspace file in the editor, created when missing
+  const openMcpConfig = React.useCallback((scope: 'user' | 'workspace' | 'project') => {
+    if (!activeWorkspaceId) return
+    // The project file belongs to the focused session's folder (MCP-03)
+    window.electronAPI.openMcpConfigFile(activeWorkspaceId, scope, scope === 'project' ? effectiveSessionId ?? undefined : undefined)
+      .then((path) => openFileInWorkbench(path))
+      .catch((error) => toast.error(t('mcpInstall.openFailed'), { description: error instanceof Error ? error.message : String(error) }))
+  }, [activeWorkspaceId, effectiveSessionId, t])
+  useAction('mcp.openUserConfig', () => openMcpConfig('user'))
+  useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
+  useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
+  useAction('mcp.openMarketplace', () => navigate(routes.view.settings('mcp-marketplace')))
+  useAction('mcp.openServers', () => navigate(routes.view.settings('mcp')))
+  useAction('skills.openMarketplace', () => navigate(routes.view.settings('skills-marketplace')))
+
+  // Threads commands (THR-01): open the project on screen, or the focused session's project, on
+  // its Chat, Threads or Overview tab; with neither, the Projects list. Hidden while Threads is off.
+  const threadsEnabled = useThreadsEnabled()
+  const setProjectTabRequest = useSetAtom(projectPageTabRequestAtom)
+  const openProjectTab = React.useCallback((tab: ProjectPageTab) => {
+    const projectPageSlug = isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null
+    const sessionProjectId = effectiveSessionId ? store.get(sessionMetaMapAtom).get(effectiveSessionId)?.projectId : null
+    const slug = projectForThreadsCommand({ projectPageSlug, sessionProjectId, projects })
+    if (!slug) {
+      navigate(routes.view.projects())
+      return
+    }
+    setProjectTabRequest({ projectSlug: slug, tab })
+    navigate(routes.view.projects(slug))
+  }, [navState, effectiveSessionId, projects, setProjectTabRequest, store])
+  useAction('threads.openChat', () => openProjectTab('chat'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.openThreads', () => openProjectTab('threads'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.openOverview', () => openProjectTab('overview'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  // THR-11: Move This Chat to a Thread, for the chat on screen.
+  const setMoveChatRequest = useSetAtom(moveChatToThreadRequestAtom)
+  useAction('threads.moveChatToThread', () => {
+    if (effectiveSessionId) setMoveChatRequest({ sessionId: effectiveSessionId })
+    else toast.info(t('threads.move.noChat'))
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, effectiveSessionId, setMoveChatRequest, t])
+
+  // THR-24: the Coding Agent's Threads commands. Open shows the projects; New Project opens the
+  // New project form; Pause / Resume act on the project on screen (else the focused chat's);
+  // Open Wide shows the project in the full window (the sidebars hidden) and Back to Sidebar
+  // brings them back; Continue acts on the chat in focus (Move This Chat to a Thread is THR-11's, above).
+  const threadsProjectOnScreen = React.useCallback(() => {
+    const projectPageSlug = isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null
+    const sessionProjectId = effectiveSessionId ? store.get(sessionMetaMapAtom).get(effectiveSessionId)?.projectId : null
+    return projectForThreadsCommand({ projectPageSlug, sessionProjectId, projects })
+  }, [navState, effectiveSessionId, projects, store])
+  const [chatToProject, setChatToProject] = React.useState<ChatToProjectRequest | null>(null)
+  const openThreadsProject = React.useCallback((slug: string, message?: string) => {
+    setProjectTabRequest({ projectSlug: slug, tab: 'chat' })
+    navigate(routes.view.projects(slug))
+    if (message) toast.success(message)
+  }, [setProjectTabRequest])
+  const threadsChatInFocus = React.useCallback(() => {
+    if (!effectiveSessionId) {
+      toast.error(t('threads.commands.noChat'))
+      return null
+    }
+    const meta = store.get(sessionMetaMapAtom).get(effectiveSessionId)
+    return { sessionId: effectiveSessionId, title: meta?.name?.trim() || t('threads.continueChat.untitled') }
+  }, [effectiveSessionId, store, t])
+  const pauseFromCommand = React.useCallback((paused: boolean) => {
+    const slug = threadsProjectOnScreen()
+    if (!slug || !activeWorkspaceId) {
+      toast.error(t('threads.commands.noProject'))
+      return
+    }
+    void setProjectPaused(activeWorkspaceId, slug, paused, t).then(ok => {
+      if (ok) toast.success(t(paused ? 'threads.pause.paused' : 'threads.pause.resumed', { name: projects.find(p => p.config.slug === slug)?.config.name ?? slug }))
+    })
+  }, [threadsProjectOnScreen, activeWorkspaceId, projects, t])
+  useAction('threads.open', () => navigate(routes.view.projects()), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.newProject', () => setCreateProjectDialogOpen(true), { enabled: () => threadsEnabled && !!activeWorkspaceId }, [threadsEnabled, activeWorkspaceId])
+  useAction('threads.pause', () => pauseFromCommand(true), { enabled: () => threadsEnabled }, [threadsEnabled, pauseFromCommand])
+  useAction('threads.resume', () => pauseFromCommand(false), { enabled: () => threadsEnabled }, [threadsEnabled, pauseFromCommand])
+  useAction('threads.openWide', () => {
+    const slug = threadsProjectOnScreen()
+    if (slug) navigate(routes.view.projects(slug))
+    else navigate(routes.view.projects())
+    setAnimateShellLayout(false)
+    setIsSidebarAndNavigatorHidden(true)
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, threadsProjectOnScreen])
+  useAction('threads.backToSidebar', () => {
+    setAnimateShellLayout(false)
+    setIsSidebarAndNavigatorHidden(false)
+    setIsSidebarVisible(true)
+  }, { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.continueChatAsProject', () => {
+    const chat = threadsChatInFocus()
+    if (!chat) return
+    setChatToProject({ kind: 'continue', ...chat, projects: projects.filter(p => !p.config.archivedAt).map(p => ({ id: p.config.id, name: p.config.name })) })
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, threadsChatInFocus, projects])
+  // THR-24: **Continue as project…** from a chat's menu.
+  const [continueRequest, setContinueRequest] = useAtom(continueChatAsProjectRequestAtom)
+  React.useEffect(() => {
+    if (!continueRequest) return
+    setContinueRequest(null)
+    const meta = store.get(sessionMetaMapAtom).get(continueRequest.sessionId)
+    const title = continueRequest.title?.trim() || meta?.name?.trim() || t('threads.continueChat.untitled')
+    setChatToProject({ kind: 'continue', sessionId: continueRequest.sessionId, title, projects: projects.filter(p => !p.config.archivedAt).map(p => ({ id: p.config.id, name: p.config.name })) })
+  }, [continueRequest, setContinueRequest, store, projects, t])
+
+  // Terminal toggle (Ctrl+`) - the focused session's terminal panel
+  useAction('view.toggleTerminal', () => {
+    if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact })
+
+  // The status bar along the bottom of the window (desktop)
+  const showStatusBar = statusBarVisible && !isAutoCompact
+  useAction('view.toggleStatusBar', () => setStatusBarVisible(visible => !visible), {
+    enabled: () => !isAutoCompact,
+  })
+
   // Panel focus navigation (CMD+SHIFT+[ / ])
   const focusNextPanel = useSetAtom(focusNextPanelAtom)
   const focusPrevPanel = useSetAtom(focusPrevPanelAtom)
   useAction('panel.focusNext', focusNextPanel, { enabled: () => panelCount > 1 })
   useAction('panel.focusPrev', focusPrevPanel, { enabled: () => panelCount > 1 })
+
+  // Move the focused panel within the stack (also in each panel's menu)
+  const movePanel = useSetAtom(movePanelAtom)
+  const focusedPanelIdForMove = useAtomValue(focusedPanelIdAtom)
+  useAction('panel.moveLeft', () => {
+    if (focusedPanelIdForMove) movePanel({ id: focusedPanelIdForMove, direction: -1 })
+  }, { enabled: () => panelCount > 1 }, [focusedPanelIdForMove, movePanel])
+  useAction('panel.moveRight', () => {
+    if (focusedPanelIdForMove) movePanel({ id: focusedPanelIdForMove, direction: 1 })
+  }, { enabled: () => panelCount > 1 }, [focusedPanelIdForMove, movePanel])
+
+  // Sidebar / editor side (View menu, Settings → Appearance)
+  useAction('view.toggleSidebarPosition', () => toggleSidebarPosition())
+  useAction('view.toggleEditorPosition', () => toggleEditorPosition())
 
   // New chat
   useAction('app.newChat', () => handleNewChat())
@@ -974,6 +1212,9 @@ function AppShellContent({
 
   // Keyboard shortcuts
   useAction('app.keyboardShortcuts', onOpenKeyboardShortcuts)
+
+  // Output panel (MCP and hook logs)
+  useAction('app.output', () => navigate(routes.view.settings('output')))
 
   // New window
   useAction('app.newWindow', () => window.electronAPI.menuNewWindow())
@@ -996,6 +1237,21 @@ function AppShellContent({
   useAction('chat.prevSearchMatch', () => chatDisplayRef.current?.goToPrevMatch(), {
     enabled: () => searchActive && (chatMatchInfo.count ?? 0) > 0
   })
+
+  // Source Control pane of the open session (same key as the title bar's branch button)
+  useAction('view.toggleSourceControl', () => {
+    if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId })
+  }, {
+    enabled: () => !isAutoCompact && showTitleBarActions && !!effectiveSessionId
+  })
+
+  // Multi-root sessions (E2-10): add a folder to the focused session, or see its folders
+  useAction('chat.addFolderToSession', () => {
+    if (effectiveSessionId) openSessionFolders({ sessionId: effectiveSessionId, pickFolder: true })
+  }, { enabled: () => !!effectiveSessionId })
+  useAction('chat.sessionFolders', () => {
+    if (effectiveSessionId) openSessionFolders({ sessionId: effectiveSessionId })
+  }, { enabled: () => !!effectiveSessionId })
 
   // ESC to stop processing - requires double-press within 1 second
   // First press shows warning overlay, second press interrupts
@@ -1070,9 +1326,13 @@ function AppShellContent({
   React.useEffect(() => {
     if (!isResizing) return
 
+    // Widths grow away from the sidebar's edge: from the shell's left, or (sidebar on the right) its right
+    const shellRight = shellRef.current?.getBoundingClientRect().right ?? window.innerWidth
+    const fromEdge = (clientX: number) => sidebarOnRight ? shellRight - clientX : clientX
+
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizing === 'sidebar') {
-        const newWidth = Math.min(Math.max(e.clientX, 180), 400)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX), minSidebarWidth), maxSidebarWidth)
         setSidebarWidth(newWidth)
         if (resizeHandleRef.current) {
           const rect = resizeHandleRef.current.getBoundingClientRect()
@@ -1080,7 +1340,7 @@ function AppShellContent({
         }
       } else if (isResizing === 'session-list') {
         const offset = isSidebarVisible ? sidebarWidth : 0
-        const newWidth = Math.min(Math.max(e.clientX - offset, 240), 480)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX) - offset, 240), 480)
         setSessionListWidth(newWidth)
         if (sessionListHandleRef.current) {
           const rect = sessionListHandleRef.current.getBoundingClientRect()
@@ -1112,6 +1372,9 @@ function AppShellContent({
     sidebarWidth,
     sessionListWidth,
     isSidebarVisible,
+    sidebarOnRight,
+    minSidebarWidth,
+    maxSidebarWidth,
   ])
 
   // Spring transition config - shared between sidebar and header
@@ -1135,7 +1398,7 @@ function AppShellContent({
   const [workspaceUnreadMap, setWorkspaceUnreadMap] = useState<Record<string, boolean>>({})
 
   // Reload skills when active session's workingDirectory changes (for project-level skills)
-  // Skills are loaded from: global (~/.agents/skills/), workspace, and project ({workingDirectory}/.agents/skills/)
+  // Skills are loaded from: global (~/.nexgile/skills/ and ~/.agents/skills/), workspace, and the folder ({workingDirectory}/.nexgile/skills/ and .agents/skills/)
   const activeSessionWorkingDirectory = session.selected
     ? sessionMetaMap.get(session.selected)?.workingDirectory
     : undefined
@@ -1147,19 +1410,57 @@ function AppShellContent({
       console.error('[Chat] Failed to load skills:', err)
     })
   }, [activeWorkspaceId, activeSessionWorkingDirectory])
+  // The pushed list has no project skills: with a session folder, read them again with it
+  // (a marketplace install into the project, SKL-03, must show up)
+  React.useEffect(() => {
+    if (!activeWorkspaceId || !activeSessionWorkingDirectory) return
+    return window.electronAPI.onSkillsChanged((workspaceId) => {
+      if (workspaceId !== activeWorkspaceId) return
+      window.electronAPI.getSkills(activeWorkspaceId, activeSessionWorkingDirectory).then((loaded) => {
+        setSkills(loaded || [])
+      }).catch(() => {})
+    })
+  }, [activeWorkspaceId, activeSessionWorkingDirectory])
+
+  // Hook trust (MSH-15): review or revoke the focused chat's project hooks from the command palette
+  const [hookReviewOpen, setHookReviewOpen] = useState(false)
+  useAction('hooks.reviewWorkspaceHooks', () => setHookReviewOpen(true), { enabled: () => !!activeWorkspaceId })
+  useAction('hooks.revokeApproval', () => {
+    if (!activeWorkspaceId) return
+    window.electronAPI.revokeHookApprovals(activeWorkspaceId, activeSessionWorkingDirectory)
+      .then(() => toast.success(t('hooks.review.revokedToast')))
+      .catch((error) => toast.error(t('hooks.review.failed'), { description: error instanceof Error ? error.message : String(error) }))
+  }, { enabled: () => !!activeWorkspaceId })
+
+  // Specs of the focused chat's project, for the composer's # menu (specsAtom)
+  useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
+  // The Specs navigator keeps a folder of its own: the one picked in the panel, else the focused
+  // chat's, else the last chat folder seen (QA: a chat without a folder emptied the panel)
+  const specsFolder = useSpecsFolder(activeWorkspaceId, activeSessionWorkingDirectory)
+  const specsWorkingDirectory = specsFolder.folder
+  const specsState = useSpecsList(isSpecsNavigation(navState) ? activeWorkspaceId : null, specsWorkingDirectory)
+  const specActions = useSpecActions(activeWorkspaceId, specsWorkingDirectory)
+  const specsRecentFolders = React.useMemo(() => {
+    if (!isSpecsNavigation(navState) || !activeWorkspaceId) return []
+    const fromSessions = [...sessionMetaMap.values()]
+      .filter(meta => meta.workspaceId === activeWorkspaceId && meta.workingDirectory)
+      .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
+      .map(meta => meta.workingDirectory!)
+    return normalizeRecentWorkingDirs([...getRecentWorkingDirs(activeWorkspaceId), ...fromSessions], 8)
+  }, [navState, activeWorkspaceId, sessionMetaMap])
+  const handleBrowseSpecsFolder = React.useCallback(async () => {
+    const picked = await window.electronAPI.openFolderDialog()
+    if (picked) specsFolder.choose(picked)
+  }, [specsFolder])
+  const [newSpecOpen, setNewSpecOpen] = useState(false)
 
   // Filter session metadata by active workspace
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
-  // For remote workspaces, sessions have the remote workspace ID (not the local one),
-  // so we match against both the local and remote workspace IDs.
-  const remoteWorkspaceId = activeWorkspace?.remoteServer?.remoteWorkspaceId
   const workspaceSessionMetas = useMemo(() => {
     const metas = Array.from(sessionMetaMap.values())
     if (!activeWorkspaceId) return metas.filter(s => !s.hidden)
-    return metas.filter(s =>
-      !s.hidden && (s.workspaceId === activeWorkspaceId || (remoteWorkspaceId && s.workspaceId === remoteWorkspaceId))
-    )
-  }, [sessionMetaMap, activeWorkspaceId, remoteWorkspaceId])
+    return metas.filter(s => !s.hidden && s.workspaceId === activeWorkspaceId)
+  }, [sessionMetaMap, activeWorkspaceId])
 
   // Active sessions exclude archived - use this for all counts and filters except archived view
   const activeSessionMetas = useMemo(() => {
@@ -1435,6 +1736,7 @@ function AppShellContent({
     skills,
     chatStarters,
     activeSessionWorkingDirectory,
+    specsWorkingDirectory,
     labels: displayLabelConfigs,
     onSessionLabelsChange: handleSessionLabelsChange,
     enabledModes,
@@ -1456,7 +1758,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -1482,6 +1784,16 @@ function AppShellContent({
     })
     return cleanup
   }, [])
+
+  // Listen for the sidebar / editor side toggles from the native menu (View)
+  React.useEffect(() => {
+    const offSidebar = window.electronAPI.onMenuToggleSidebarPosition?.(() => toggleSidebarPosition())
+    const offEditor = window.electronAPI.onMenuToggleEditorPosition?.(() => toggleEditorPosition())
+    return () => {
+      offSidebar?.()
+      offEditor?.()
+    }
+  }, [toggleSidebarPosition, toggleEditorPosition])
 
   // Listen for sidebar toggle from menu (View → Toggle Sidebar)
   React.useEffect(() => {
@@ -1561,9 +1873,23 @@ function AppShellContent({
     navigate(routes.view.skills())
   }, [])
 
+  // Handler for specs view
+  const handleSpecsClick = useCallback(() => {
+    navigate(routes.view.specs())
+  }, [])
+  // Handler for steering view
+  const handleSteeringClick = useCallback(() => {
+    navigate(routes.view.steering())
+  }, [])
+
   // Handlers for automations view
   const handleAutomationsClick = useCallback(() => {
     navigate(routes.view.automations())
+  }, [])
+
+  // Handler for hooks view
+  const handleHooksClick = useCallback(() => {
+    navigate(routes.view.hooks())
   }, [])
 
   // Handler for projects view
@@ -1599,6 +1925,13 @@ function AppShellContent({
     navigate(routes.view.settings(subpage))
   }, [isAutoCompact])
 
+  // A settings page that sends the person elsewhere (a file in the editor, a new chat) closes the modal
+  useEffect(() => {
+    const close = () => setSettingsModalPage(null)
+    window.addEventListener('craft:close-settings', close)
+    return () => window.removeEventListener('craft:close-settings', close)
+  }, [])
+
   // Desktop: anything that routes to Settings (app menu, shortcuts, links between settings pages,
   // a restored URL) opens the modal instead, and the view underneath goes back to where it was.
   // One redirect per visit: navState can change identity before the back navigation lands.
@@ -1627,6 +1960,13 @@ function AppShellContent({
       storage.set(storage.KEYS.whatsNewLastSeenVersion, latestVersion)
     }
   }, [])
+
+  // The in-task update notice ("Updated to …") opens What's New through a window event
+  useEffect(() => {
+    const open = () => { void handleWhatsNewClick() }
+    window.addEventListener(OPEN_WHATS_NEW_EVENT, open)
+    return () => window.removeEventListener(OPEN_WHATS_NEW_EVENT, open)
+  }, [handleWhatsNewClick])
 
   // ============================================================================
   // EDIT POPOVER STATE
@@ -1762,17 +2102,23 @@ function AppShellContent({
     if (!activeWorkspace?.id) return
     setCreateProjectDialogOpen(true)
   }, [activeWorkspace?.id])
-  const handleCreateProjectSubmit = useCallback(async (name: string) => {
-    if (!activeWorkspace?.id) return
+  // The New project form creates the project itself (PRJ-01); open what it made.
+  const handleProjectCreated = useCallback((project: { slug: string }) => {
     setCreateProjectDialogOpen(false)
-    try {
-      const project = await window.electronAPI.createProject(activeWorkspace.id, { name })
-      navigate(routes.view.projects(project.slug))
-    } catch (err) {
-      console.error('[AppShell] Failed to create project:', err)
-      toast.error(t('projectsList.createFailed'))
-    }
-  }, [activeWorkspace?.id, navigate, t])
+    setResumeProjectDraft(false)
+    // While Threads is on, a new project opens on its chat (THR-02), as in the Coding Agent.
+    if (threadsEnabled) setProjectTabRequest({ projectSlug: project.slug, tab: 'chat' })
+    navigate(routes.view.projects(project.slug))
+  }, [navigate, threadsEnabled, setProjectTabRequest])
+  // Projects page → a draft's Resume opens the form on that draft.
+  const [newProjectRequest, setNewProjectRequest] = useAtom(newProjectRequestAtom)
+  useEffect(() => {
+    if (!newProjectRequest) return
+    setNewProjectRequest(null)
+    if (!activeWorkspace?.id) return
+    setResumeProjectDraft(newProjectRequest.resume)
+    setCreateProjectDialogOpen(true)
+  }, [newProjectRequest, setNewProjectRequest, activeWorkspace?.id])
 
   /**
    * Resolve the "inherit sole active filter" rule for new sessions. Only
@@ -1822,14 +2168,16 @@ function AppShellContent({
   // Delete Source - simplified since agents system is removed
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
     if (!activeWorkspace) return
+    // An MCP server is named a server, never a "source" (MCP-12)
+    const isMcpServer = sources.find(source => source.config.slug === sourceSlug)?.config.type === 'mcp'
     try {
       await window.electronAPI.deleteSource(activeWorkspace.id, sourceSlug)
-      toast.success(t('toast.deletedSource'))
+      toast.success(t(isMcpServer ? 'toast.deletedServer' : 'toast.deletedSource'))
     } catch (error) {
       console.error('[Chat] Failed to delete source:', error)
-      toast.error(t('toast.failedToDeleteSource'))
+      toast.error(t(isMcpServer ? 'toast.failedToDeleteServer' : 'toast.failedToDeleteSource'))
     }
-  }, [activeWorkspace])
+  }, [activeWorkspace, sources])
 
   // Delete Skill
   const handleDeleteSkill = useCallback(async (skillSlug: string) => {
@@ -2000,8 +2348,11 @@ function AppShellContent({
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
     // Sources navigator
+    // NAM-04: the MCP kind of source is "MCP Servers"; API and local sources stay "Sources"
     if (isSourcesNavigation(navState)) {
-      return t("sidebar.sources")
+      return navState.filter?.kind === 'type' && navState.filter.sourceType === 'mcp'
+        ? t("sidebar.mcps")
+        : t("sidebar.sources")
     }
 
     // Skills navigator
@@ -2009,9 +2360,23 @@ function AppShellContent({
       return t("sidebar.allSkills")
     }
 
+    // Specs navigator
+    if (isSpecsNavigation(navState)) {
+      return t("specs.title")
+    }
+    // Steering navigator
+    if (isSteeringNavigation(navState)) {
+      return t("sidebar.steering")
+    }
+
     // Projects navigator
     if (isProjectsNavigation(navState)) {
       return t("sidebar.allProjects")
+    }
+
+    // Hooks navigator
+    if (isHooksNavigation(navState)) {
+      return t("sidebar.hooks")
     }
 
     // Pages navigator
@@ -2084,13 +2449,16 @@ function AppShellContent({
       id: 'nav:customize',
       title: t("sidebar.customize"),
       icon: <Briefcase />,
-      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState),
+      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSpecsNavigation(navState) || isSteeringNavigation(navState),
       dataTutorial: "sources-nav",
       menu: (
         <SidebarCustomizeMenu
           onSources={handleSourcesClick}
           onSkills={handleSkillsClick}
+          onSpecs={handleSpecsClick}
           onAutomations={handleAutomationsClick}
+          onHooks={handleHooksClick}
+          onSteering={handleSteeringClick}
         />
       ),
     },
@@ -2098,7 +2466,7 @@ function AppShellContent({
       id: 'nav:more',
       title: t("sidebar.more"),
       icon: <MoreHorizontal />,
-      active: isSessionsNavigation(navState) && !!sessionFilter && sessionFilter.kind !== 'allSessions',
+      active: (isSessionsNavigation(navState) && !!sessionFilter && sessionFilter.kind !== 'allSessions') || isWorkflowsView,
       menu: (
         <SidebarMoreMenu
           sessionStatuses={effectiveSessionStatuses}
@@ -2109,8 +2477,11 @@ function AppShellContent({
           onPinned={handleFlaggedClick}
           onArchived={handleArchivedClick}
           onBoard={() => navigate(routes.view.board())}
+          onWorkflows={workflowsEnabled ? () => navigate(routes.view.workflows()) : undefined}
           onWhatsNew={handleWhatsNewClick}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
+          onSendFeedback={() => setFeedbackDialogOpen(true)}
+          onOutput={() => navigate(routes.view.settings('output'))}
         />
       ),
     },
@@ -2133,6 +2504,12 @@ function AppShellContent({
       toast.error(t('toast.failedToUpdateProject'))
     }
   }, [activeWorkspaceId, t])
+
+  const { archive: archiveProject } = useProjectActions(activeWorkspaceId)
+  const handleArchiveProject = useCallback((projectSlug: string) => {
+    const project = projects.find(p => p.config.slug === projectSlug)
+    if (project) void archiveProject(project)
+  }, [projects, archiveProject])
 
   const historyActions = useMemo<HistorySessionActions>(() => ({
     sessionStatuses: effectiveSessionStatuses,
@@ -2166,6 +2543,7 @@ function AppShellContent({
       onSelectSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
+      onArchiveProject={handleArchiveProject}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
@@ -2213,21 +2591,29 @@ function AppShellContent({
         />
         ) : null}
 
-      {/* === OUTER LAYOUT: Unified Panel Stack | Right Sidebar === */}
+      {/* === OUTER LAYOUT: Unified Panel Stack (sidebar · list · panels · editor, in either order) === */}
       <div
         ref={shellRef}
         data-shell-desktop={isAutoCompact ? undefined : ""}
+        data-sidebar-position={sidebarPosition}
         className="flex items-stretch relative"
         style={{
-          height: '100%',
+          height: showStatusBar ? `calc(100% - ${STATUS_BAR_HEIGHT}px)` : '100%',
           paddingRight: 0,
           paddingBottom: 0,
           paddingLeft: 0,
           gap: PANEL_GAP,
           ...(isAutoCompact ? {} : {
-            '--titlebar-right-inset': `${showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET}px`,
-            // Leading inset of the first header when the sidebar is hidden: the floating toggle
-            '--titlebar-left-inset': `${TITLE_BAR_FLOATING_TOGGLE_INSET}px`,
+            // The panel scroller runs a few px past the window's right edge (its scrollbar gutter).
+            // Clip that instead of letting it overflow into #root, which focus-into-view can then
+            // scroll (a row focused in a sidebar on the right nudged the whole window left).
+            overflowX: 'clip',
+            // Trailing inset of the rightmost header: the window actions and caption buttons, plus
+            // the floating sidebar toggle when the hidden sidebar belongs on the right
+            '--titlebar-right-inset': `${titleBarTrailingInset}px`,
+            // Leading inset of the leftmost header: the floating sidebar toggle (sidebar hidden on the
+            // left), otherwise just the macOS traffic lights
+            '--titlebar-left-inset': `${sidebarOnRight ? TITLE_BAR_STOPLIGHT_HEADER_INSET : TITLE_BAR_FLOATING_TOGGLE_INSET}px`,
           }),
         } as React.CSSProperties}
       >
@@ -2237,6 +2623,7 @@ function AppShellContent({
               paneRef={sidebarRef}
               titleBar={
                 <TitleBarNav
+                  side={sidebarPosition}
                   appMenu={{
                     onNewChat: () => handleNewChat(),
                     onNewWindow: () => window.electronAPI.menuNewWindow(),
@@ -2277,6 +2664,7 @@ function AppShellContent({
               }
               onOpenSettings={() => handleSettingsClick()}
               settingsActive={settingsModalPage !== null || isSettingsNavigation(navState)}
+              onSendFeedback={() => setFeedbackDialogOpen(true)}
             />
           }
           sidebarWidth={effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0)}
@@ -2287,7 +2675,7 @@ function AppShellContent({
             >
             <PanelHeader
               title={isSidebarVisible ? listTitle : undefined}
-              compensateForStoplight={!isSidebarVisible}
+              compensateForStoplight={shellLayout.leftmost === 'navigator' && leadingTitleBarInset}
               badge={automationFilter?.automationType === 'scheduled' ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -2360,6 +2748,15 @@ function AppShellContent({
                     />
                     )
                   )}
+                  {/* MCP marketplace (MCP-01): on the All and MCP sources lists */}
+                  {isSourcesNavigation(navState) && activeWorkspace && (!sourceFilter || (sourceFilter.kind === 'type' && sourceFilter.sourceType === 'mcp')) && (
+                    <HeaderIconButton
+                      icon={<Store className="h-4 w-4" />}
+                      tooltip={t("mcpMarketplace.browseButton")}
+                      aria-label={t("mcpMarketplace.browseButton")}
+                      onClick={() => navigate(routes.view.settings('mcp-marketplace'))}
+                    />
+                  )}
                   {/* Add Source button (only for sources mode) - uses filter-aware edit config */}
                   {isSourcesNavigation(navState) && activeWorkspace && (
                     <EditPopover
@@ -2376,6 +2773,15 @@ function AppShellContent({
                       )}
                     />
                   )}
+                  {/* Skills Marketplace (SKL-01) */}
+                  {isSkillsNavigation(navState) && activeWorkspace && (
+                    <HeaderIconButton
+                      icon={<Store className="h-4 w-4" />}
+                      tooltip={t("skillsMarketplace.browseButton")}
+                      aria-label={t("skillsMarketplace.browseButton")}
+                      onClick={() => navigate(routes.view.settings('skills-marketplace'))}
+                    />
+                  )}
                   {/* Add Skill button (only for skills mode) */}
                   {isSkillsNavigation(navState) && activeWorkspace && (
                     <EditPopover
@@ -2389,6 +2795,21 @@ function AppShellContent({
                       {...getEditConfig('add-skill', activeWorkspace.rootPath)}
                     />
                   )}
+                  {/* New Spec button (only for specs mode) */}
+                  {isSpecsNavigation(navState) && activeWorkspace && (
+                    <HeaderIconButton
+                      icon={<Plus className="h-4 w-4" />}
+                      tooltip={t("specs.newSpec")}
+                      onClick={() => setNewSpecOpen(true)}
+                    />
+                  )}
+                  {/* New steering file (only for steering mode) */}
+                  {isSteeringNavigation(navState) && activeWorkspaceId && (
+                    <>
+                      <GenerateSteeringDocsButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                      <NewSteeringFileButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                    </>
+                  )}
                   {/* Add Automation button (only for automations mode) */}
                   {isAutomationsNavigation(navState) && activeWorkspace && (
                     <EditPopover
@@ -2400,6 +2821,10 @@ function AppShellContent({
                       }
                       {...getEditConfig('automation-config', activeWorkspace.rootPath)}
                     />
+                  )}
+                  {/* New Hook button (only for hooks mode) */}
+                  {isHooksNavigation(navState) && activeWorkspaceId && (
+                    <NewHookButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
                   )}
                   {/* Add Project button (only for projects mode) */}
                   {isProjectsNavigation(navState) && activeWorkspace && (
@@ -2436,6 +2861,40 @@ function AppShellContent({
                 selectedSkillSlug={isSkillsNavigation(navState) && navState.details?.type === 'skill' ? navState.details.skillSlug : null}
               />
             )}
+            {isSpecsNavigation(navState) && activeWorkspaceId && (
+              /* Specs List */
+              <SpecsListPanel
+                specs={specsState.specs}
+                projectRoot={specsState.projectRoot}
+                specsDir={specsState.specsDir}
+                isWorkspaceFolder={specsState.isWorkspaceFolder}
+                folderSource={specsFolder.source}
+                recentFolders={specsRecentFolders}
+                onChooseFolder={specsFolder.choose}
+                onBrowseFolder={() => void handleBrowseSpecsFolder()}
+                selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
+                onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
+                onNewSpec={() => setNewSpecOpen(true)}
+                onDeleteSpec={(spec) => {
+                  void specActions.deleteSpec(spec.name).then((deleted) => {
+                    if (deleted && navState.details?.type === 'spec' && navState.details.specName === spec.name) {
+                      navigate(routes.view.specs())
+                    }
+                  })
+                }}
+                onOpenInEditor={(spec) => void specActions.openInEditor(spec.name)}
+                onShowInFolder={(spec) => void specActions.showInFolder(spec.name)}
+                canRevealLocally
+              />
+            )}
+            {isSteeringNavigation(navState) && activeWorkspaceId && (
+              /* Steering files (workspace + global) */
+              <SteeringListPanel
+                workspaceId={activeWorkspaceId}
+                workingDirectory={activeSessionWorkingDirectory}
+                selected={navState.details ? { scope: navState.details.scope, name: navState.details.name } : null}
+              />
+            )}
             {isProjectsNavigation(navState) && activeWorkspaceId && (
               /* Projects List */
               <ProjectsListPanel
@@ -2445,6 +2904,15 @@ function AppShellContent({
                 onAddProject={openAddProject}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) ? navState.details?.projectSlug ?? null : null}
+              />
+            )}
+            {isHooksNavigation(navState) && activeWorkspaceId && (
+              /* Hooks List */
+              <HooksListPanel
+                workspaceId={activeWorkspaceId}
+                workingDirectory={activeSessionWorkingDirectory}
+                selected={navState.details ? { scope: navState.details.scope, hookId: navState.details.hookId } : null}
+                onHookClick={(scope, hookId) => navigate(routes.view.hooks(scope, hookId))}
               />
             )}
             {isAutomationsNavigation(navState) && (
@@ -2537,17 +3005,33 @@ function AppShellContent({
           }
           navigatorWidth={isAutoCompact ? sessionListWidth : (effectiveSidebarAndNavigatorHidden || isNavigatorCollapsed ? 0 : sessionListWidth)}
           isSidebarAndNavigatorHidden={effectiveSidebarAndNavigatorHidden}
-          isRightSidebarVisible={false}
+          layout={shellLayout}
+          leadingInset={leadingTitleBarInset}
+          editorWidth={editorPaneWidth}
+          // Code editor beside the chat (hidden in compact layouts, which have room for one panel)
+          editorSlot={!isAutoCompact ? (
+            <WorkbenchPane
+              maxWidth={editorMaxWidth}
+              position={editorPosition}
+              order={shellLayout.order.editor}
+              isAtLeftEdge={shellLayout.leftmost === 'editor' && leadingTitleBarInset}
+              isAtRightEdge={shellLayout.rightmost === 'editor'}
+              // On the edge opposite the sidebar it stays put while the chat panels scroll (overflow)
+              sticky={sidebarPosition !== editorPosition}
+            />
+          ) : undefined}
           isCompact={isAutoCompact}
           isResizing={!!isResizing}
           animateLayout={animateShellLayout}
         />
 
-        {/* Seam handles (absolute, hidden in focused mode) — instant, never animated */}
+        {/* Seam handles (absolute, hidden in focused mode) — instant, never animated. Measured from
+            the edge the sidebar sits on. */}
         {!effectiveSidebarAndNavigatorHidden && (
           <ShellResizeHandle
             handleRef={resizeHandleRef}
-            left={isSidebarVisible ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : -PANEL_GAP}
+            from={sidebarPosition}
+            offset={isSidebarVisible ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : -PANEL_GAP}
             hoverY={sidebarHandleY}
             onHoverYChange={setSidebarHandleY}
             keepHoverOnLeave={!!isResizing}
@@ -2559,7 +3043,8 @@ function AppShellContent({
         {!effectiveSidebarAndNavigatorHidden && !isNavigatorCollapsed && (
           <ShellResizeHandle
             handleRef={sessionListHandleRef}
-            left={(isSidebarVisible ? sidebarWidth + PANEL_GAP : PANEL_EDGE_INSET) + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
+            from={sidebarPosition}
+            offset={(isSidebarVisible ? sidebarWidth + PANEL_GAP : PANEL_EDGE_INSET) + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
             hoverY={sessionListHandleY}
             onHoverYChange={setSessionListHandleY}
             keepHoverOnLeave={isResizing === 'session-list'}
@@ -2568,6 +3053,15 @@ function AppShellContent({
         )}
 
       </div>
+
+      {/* Status bar: branch, problems, agent, file and sandbox state (issue #24) */}
+      {showStatusBar && (
+        <StatusBar
+          sessionId={showTitleBarActions ? effectiveSessionId ?? null : null}
+          onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
+          onOpenSandboxSettings={() => handleSettingsClick('app')}
+        />
+      )}
 
       {/* Desktop title-bar controls floating over the panel headers. They come after the shell:
           Electron applies drag / no-drag regions in document order, so a later header drag region
@@ -2579,11 +3073,21 @@ function AppShellContent({
             <TitleBarActions
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
+              editorOpen={workbenchOpen}
+              onToggleEditor={() => toggleWorkbench()}
+              sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}
+              onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
+              terminalOpen={!!effectiveSessionId && terminalDockSessions.has(effectiveSessionId)}
+              onToggleTerminal={() => { if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId }) }}
               onInsetChange={setTitleBarRightInset}
             />
           )}
-          {(!isSidebarVisible || effectiveSidebarAndNavigatorHidden) && (
-            <TitleBarFloatingToggle onToggleSidebar={handleToggleSidebarFromPointer} />
+          {floatingSidebarToggle && (
+            <TitleBarFloatingToggle
+              onToggleSidebar={handleToggleSidebarFromPointer}
+              side={sidebarPosition}
+              rightOffset={showTitleBarActions ? titleBarRightInset : 0}
+            />
           )}
         </>
       )}
@@ -2607,7 +3111,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2627,7 +3131,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2663,7 +3167,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2687,7 +3191,7 @@ function AppShellContent({
               trigger={
                 <div
                   className="fixed w-0 h-0 pointer-events-none"
-                  style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                  style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                   aria-hidden="true"
                 />
               }
@@ -2704,7 +3208,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2720,7 +3224,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2736,7 +3240,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2795,6 +3299,19 @@ function AppShellContent({
         </DialogContent>
       </Dialog>
 
+      {/* New spec dialog (Specs panel "+") */}
+      {activeWorkspaceId && (
+        <NewSpecDialog
+          open={newSpecOpen}
+          onOpenChange={setNewSpecOpen}
+          workspaceId={activeWorkspaceId}
+          workingDirectory={specsWorkingDirectory}
+        />
+      )}
+
+      {/* THR-11: Move This Chat to a Thread (driven by moveChatToThreadRequestAtom) */}
+      <MoveToThreadDialog workspaceId={activeWorkspaceId} />
+
       {/* Send to Workspace dialog (driven by sendToWorkspaceAtom) */}
       <SendToWorkspaceDialog
         open={sendToWorkspaceIds.length > 0}
@@ -2825,6 +3342,20 @@ function AppShellContent({
         sessionActions={historyActions}
       />
 
+      {/* Command palette, Quick Open and Go to line — ⌘⇧P, ⌘P, Ctrl+G */}
+      <CommandPalette />
+      {activeWorkspaceId && (
+        <HookReviewDialog open={hookReviewOpen} onOpenChange={setHookReviewOpen} workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+      )}
+
+      {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
+      <McpInstallHost workspaceId={activeWorkspaceId} />
+      <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
+      <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
+
+      {/* Session Folders (multi-root sessions): loads on demand */}
+      <SessionFoldersDialogHost />
+
       {/* Settings (desktop) — over the current view */}
       <SettingsModal
         page={isAutoCompact ? null : settingsModalPage}
@@ -2847,18 +3378,32 @@ function AppShellContent({
       />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}
+      <FeedbackDialog
+        open={feedbackDialogOpen}
+        onClose={() => setFeedbackDialogOpen(false)}
+        sessionId={effectiveSessionId ?? undefined}
+        workspaceId={activeWorkspaceId ?? undefined}
+      />
+      {/* THR-24: Continue This Chat as a Project, and Move This Chat to a Thread with several projects */}
+      {activeWorkspaceId && (
+        <ChatToProjectDialog
+          workspaceId={activeWorkspaceId}
+          request={chatToProject}
+          onClose={() => setChatToProject(null)}
+          onDone={(slug, message) => { setChatToProject(null); openThreadsProject(slug, message) }}
+        />
+      )}
       <CreateProjectDialog
         open={createProjectDialogOpen}
-        onCancel={() => setCreateProjectDialogOpen(false)}
-        onSubmit={handleCreateProjectSubmit}
+        workspaceId={activeWorkspaceId ?? null}
+        resumeDraft={resumeProjectDraft}
+        onClose={() => { setCreateProjectDialogOpen(false); setResumeProjectDraft(false) }}
+        onCreated={handleProjectCreated}
       />
-
-      {/* Messaging dialogs (pairing-code + WA connect) — driven by messagingDialogAtom.
-          Mounted here so they survive context-menu / dropdown close. */}
-      <MessagingDialogHost />
 
       {/* Asks to update rtk when Token Optimization is on but the installed rtk corrupts output */}
       <RtkUpdatePrompt workspaceId={activeWorkspaceId} />
+      <CrashReportingConsentPrompt />
     </AppShellProvider>
   )
 }

@@ -9,7 +9,7 @@ import { cn } from '../../lib/utils'
 import { CodeBlock, InlineCode } from './CodeBlock'
 import { MarkdownDiffBlock } from './MarkdownDiffBlock'
 import { MarkdownJsonBlock } from './MarkdownJsonBlock'
-import { MarkdownMermaidBlock } from './MarkdownMermaidBlock'
+import { MarkdownMermaidBlock } from './LazyMarkdownMermaidBlock'
 import { MarkdownDatatableBlock } from './MarkdownDatatableBlock'
 import { MarkdownSpreadsheetBlock } from './MarkdownSpreadsheetBlock'
 import { MarkdownHtmlBlock } from './MarkdownHtmlBlock'
@@ -17,6 +17,7 @@ import { MarkdownImageBlock } from './MarkdownImageBlock'
 import { MarkdownLatexBlock } from './MarkdownLatexBlock'
 import { MarkdownPdfBlock } from './MarkdownPdfBlock'
 import { MarkdownDocBlock } from './MarkdownDocBlock'
+import { MarkdownDesignBlock, MarkdownSlidesBlock } from './MarkdownCanvasBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
@@ -203,7 +204,7 @@ function createComponents(
       const sanitized = trimmedHref ? defaultUrlTransform(trimmedHref) : ''
       const safeHref = sanitized ? sanitized : undefined
 
-      const handleClick = (e: React.MouseEvent) => {
+      const handleClick = (e: React.SyntheticEvent) => {
         e.preventDefault()
 
         // Some AI outputs include raw HTML anchors with empty href but path text content.
@@ -224,9 +225,22 @@ function createComponents(
         }
       }
 
+      // Without a DOM href (a file:// URL, a Windows path like C:\…) the anchor is still a link:
+      // focusable, announced as one, and opened with Enter.
+      const linkWithoutHref = safeHref
+        ? {}
+        : {
+            role: 'link' as const,
+            tabIndex: 0,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter') handleClick(e)
+            },
+          }
+
       return (
         <a
           href={safeHref}
+          {...linkWithoutHref}
           onClick={handleClick}
           className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current"
         >
@@ -289,6 +303,13 @@ function createComponents(
           // Spreadsheet code blocks → Excel-style grid
           if (match?.[1] === 'spreadsheet') {
             return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
+          }
+          // Slide decks and design canvases → rendered frames with presenter and export
+          if (match?.[1] === 'slides') {
+            return wrapBlock('slides', code, <MarkdownSlidesBlock code={code} className="my-2" />, props.node?.position)
+          }
+          if (match?.[1] === 'design') {
+            return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
           }
           // HTML preview blocks → sandboxed iframe
           if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {
@@ -427,6 +448,13 @@ function createComponents(
         // Spreadsheet code blocks → Excel-style grid
         if (match?.[1] === 'spreadsheet') {
           return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // Slide decks and design canvases → rendered frames with presenter and export
+        if (match?.[1] === 'slides') {
+          return wrapBlock('slides', code, <MarkdownSlidesBlock code={code} className="my-2" />, props.node?.position)
+        }
+        if (match?.[1] === 'design') {
+          return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
         }
         // HTML preview blocks → sandboxed iframe
         if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {

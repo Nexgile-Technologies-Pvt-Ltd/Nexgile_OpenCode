@@ -1,0 +1,149 @@
+/**
+ * Windows QA run (10 Nov 2026), items 4, 5 and 8:
+ * - `2>/dev/null` was read as a write to `C:\dev\null` outside the connected folders,
+ * - Git Bash drive paths (`/c/NexgileQA/project`) were read as `C:\c\NexgileQA\project`,
+ * - `rm "C:\NexgileQA\project\test.js"` was shown as deleting `C:\NexgileQA\project<tab>est.js`.
+ *
+ * The Windows path logic takes the platform as a parameter, so it runs here on any OS.
+ */
+import { describe, expect, it } from 'bun:test';
+import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
+import { getAlwaysAskMatch } from '../always-ask.ts';
+import { getFolderScopeViolation, shellPaths, shellWordToPath } from '../folder-scope.ts';
+import { getBashPathArguments } from '../ignore-guard.ts';
+import { collectShellCommands, isDeviceTarget, shellPathToNative } from '../shell-commands.ts';
+
+const argvOf = (command: string) => collectShellCommands(command).map(c => c.argv);
+
+describe('shell words keep their backslashes (item 8)', () => {
+  it('double, single and unquoted words follow bash, not JavaScript escapes', () => {
+    expect(argvOf(String.raw`rm "C:\NexgileQA\project\test.js"`)).toEqual([['rm', String.raw`C:\NexgileQA\project\test.js`]]);
+    expect(argvOf(String.raw`rm 'C:\new\test.js'`)).toEqual([['rm', String.raw`C:\new\test.js`]]);
+    // Unquoted, bash removes the backslash and keeps the next character
+    expect(argvOf(String.raw`rm C:\\a\\test.js a\ b`)).toEqual([['rm', String.raw`C:\a\test.js`, 'a b']]);
+    expect(argvOf(String.raw`echo "x\"y" "a\$b" "c\d"`)).toEqual([['echo', 'x"y', 'a$b', String.raw`c\d`]]);
+  });
+
+  it('commands inside $(...) and backticks are read from their own text', () => {
+    expect(argvOf(String.raw`echo $(rm 'C:\tmp\x') ` + '`rm "D:\\n.txt"`')).toEqual([
+      ['echo', String.raw`$(rm 'C:\tmp\x')`, '`rm "D:\\n.txt"`'],
+      ['rm', String.raw`C:\tmp\x`],
+      ['rm', String.raw`D:\n.txt`],
+    ]);
+  });
+
+  it('the fallback tokenizer (input bash-parser rejects) removes quotes like bash', () => {
+    // bash-parser cannot parse $'...'; the fallback still keeps Windows backslashes in quotes
+    const argv = argvOf(String.raw`printf $'x' ; rm "C:\NexgileQA\test.js" 'C:\b\t.js'`);
+    expect(argv.at(-1)).toEqual(['rm', String.raw`C:\NexgileQA\test.js`, String.raw`C:\b\t.js`]);
+  });
+
+  it('bashQuoteRemoval covers the quoting forms', () => {
+    expect(bashQuoteRemoval(String.raw`'a\tb'`)).toBe(String.raw`a\tb`);
+    expect(bashQuoteRemoval(String.raw`"a\tb\\c\"d"`)).toBe(String.raw`a\tb\c"d`);
+    expect(bashQuoteRemoval(String.raw`$'a\tb\'c'`)).toBe("a\tb'c");
+    expect(bashQuoteRemoval(String.raw`pre"mid"'end'\x`)).toBe('premidendx');
+    expect(bashQuoteRemoval('a\\\nb')).toBe('ab');
+  });
+
+  it('parseBash keeps the AST shape (no loc) for other callers', () => {
+    const ast = parseBash('ls -la') as { commands: Array<{ name: { text: string; loc?: unknown } }> };
+    expect(ast.commands[0]!.name.text).toBe('ls');
+    expect(ast.commands[0]!.name.loc).toBeUndefined();
+  });
+
+  it('the deletion prompt names the real file', () => {
+    const match = getAlwaysAskMatch('Bash', { command: String.raw`rm "/w/te\test.js"` }, { workingDirectory: '/w', workspaceRootPath: '/ws' });
+    expect(match?.kind).toBe('deletion');
+    expect(match?.description).toBe(String.raw`Permanently deletes /w/te\test.js`);
+    expect(match?.description).not.toContain('\t');
+  });
+
+  it('.nexgileignore checks see the real path, not one with a tab in it', () => {
+    // On Windows `secret\token.txt` is secret/token.txt; the old parsing made it `secret<tab>oken.txt`
+    expect(getBashPathArguments(String.raw`cat "secret\token.txt"`, '/w')).toEqual([String.raw`secret\token.txt`]);
+  });
+});
+
+describe('device targets are never folders (item 4)', () => {
+  it('knows the usual devices', () => {
+    for (const word of ['/dev/null', '/dev/stderr', '/dev/stdout', '/dev/tty', '/dev/fd/3', 'nul', 'NUL']) expect(isDeviceTarget(word)).toBe(true);
+    expect(isDeviceTarget('/dev/sda')).toBe(false);
+    expect(isDeviceTarget('null')).toBe(false);
+  });
+
+  it('`2>/dev/null` on Windows is not a write to C:\\dev\\null', () => {
+    const paths = shellPaths(String.raw`ls C:/NexgileQA/project 2>/dev/null; cat C:/NexgileQA/project/a.txt 2>/dev/null`, String.raw`C:\NexgileQA\project`, 'win32');
+    expect(paths.map(p => p.path)).toEqual([String.raw`C:\NexgileQA\project`, String.raw`C:\NexgileQA\project\a.txt`]);
+    expect(paths.some(p => p.access === 'write')).toBe(false);
+    expect(shellWordToPath('/dev/null', String.raw`C:\x`, 'win32')).toBeNull();
+    expect(shellWordToPath('NUL', String.raw`C:\x`, 'win32')).toBeNull();
+  });
+});
+
+describe('Git Bash paths on Windows (item 5)', () => {
+  it('converts drive and /tmp paths', () => {
+    expect(shellPathToNative('/c/NexgileQA/project', 'win32')).toBe(String.raw`C:\NexgileQA\project`);
+    expect(shellPathToNative('/d', 'win32')).toBe('D:\\');
+    expect(shellPathToNative('/cygdrive/e/x/y', 'win32')).toBe(String.raw`E:\x\y`);
+    expect(shellPathToNative('/tmp/build.log', 'win32', String.raw`C:\Users\q\AppData\Local\Temp`)).toBe(String.raw`C:\Users\q\AppData\Local\Temp\build.log`);
+    // Not drive paths: longer first segments, and every path on other systems
+    expect(shellPathToNative('/cd/x', 'win32')).toBe('/cd/x');
+    expect(shellPathToNative('/c/x', 'linux')).toBe('/c/x');
+    expect(shellPathToNative('/c/x', 'darwin')).toBe('/c/x');
+  });
+
+  it('`cd /c/NexgileQA/project && find .` stays inside the project', () => {
+    const paths = shellPaths('cd /c/NexgileQA/project && find . -name "*.ts"', String.raw`C:\NexgileQA\project`, 'win32');
+    expect(paths.map(p => p.path)).toEqual([String.raw`C:\NexgileQA\project`]);
+    expect(shellWordToPath('/c/Windows/System32', String.raw`C:\NexgileQA\project`, 'win32')).toBe(String.raw`C:\Windows\System32`);
+  });
+
+  it('a deletion prompt shows the Windows path', () => {
+    if (process.platform !== 'win32') return; // always-ask resolves with the host's path rules
+    const match = getAlwaysAskMatch('Bash', { command: 'rm /c/NexgileQA/project/test.js' }, { workingDirectory: String.raw`C:\NexgileQA\project`, workspaceRootPath: String.raw`C:\ws` });
+    expect(match?.description).toBe(String.raw`Permanently deletes C:\NexgileQA\project\test.js`);
+  });
+
+  it('POSIX paths are unchanged on Linux and macOS', () => {
+    expect(shellPaths('ls /c/x 2>/dev/null', '/home/u/p', 'linux').map(p => p.path)).toEqual(['/c/x']);
+  });
+});
+
+describe('cd follows the folder instead of counting as a write (F6)', () => {
+  it('reads the folder and resolves later relative paths inside it', () => {
+    expect(shellPaths('cd /c/NexgileQA/project && ls', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([
+      { path: String.raw`C:\NexgileQA\project`, access: 'read' },
+    ]);
+    expect(shellPaths('cd /etc && echo x > hosts.bak', '/home/u/p', 'linux')).toEqual([
+      { path: '/etc', access: 'read' },
+      { path: '/etc/hosts.bak', access: 'write' },
+    ]);
+    expect(shellPaths('cd src && cp a.ts ../out/a.ts', '/home/u/p', 'linux')).toEqual([
+      { path: '/home/u/p/src', access: 'read' },
+      { path: '/home/u/p/out/a.ts', access: 'write' },
+    ]);
+    expect(shellPaths('pushd /tmp/x && touch y/z', '/home/u/p', 'linux').map(p => p.path)).toEqual(['/tmp/x', '/tmp/x/y/z']);
+  });
+
+  it('a folder outside the home folder is a read, so system folders need no prompt', () => {
+    expect(getFolderScopeViolation('Bash', { command: 'cd /usr/share && ls' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' })).toBeNull();
+    const violation = getFolderScopeViolation('Bash', { command: 'cd /usr/share && echo x > note.txt' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' });
+    expect(violation).toMatchObject({ access: 'write', paths: ['/usr/share/note.txt'] });
+  });
+});
+
+describe('protected paths written with backslashes (F7)', () => {
+  it('keeps the redirect target intact', () => {
+    const [cmd] = collectShellCommands(String.raw`echo x > "C:\Users\Administrator\.nexgile\trusted-folders.json"`);
+    expect(cmd!.redirects).toEqual([{ op: '>', target: String.raw`C:\Users\Administrator\.nexgile\trusted-folders.json` }]);
+  });
+});
+
+describe('.nexgileignore sees Windows shell paths (F1)', () => {
+  it('converts Git Bash paths and keeps backslash paths', () => {
+    expect(getBashPathArguments('cat /c/NexgileQA/project/secret/key.txt', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\key.txt`]);
+    expect(getBashPathArguments(String.raw`cat "C:\NexgileQA\project\secret\token.txt"`, String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\token.txt`]);
+    expect(getBashPathArguments('cat /c/x/key.txt', '/home/u', 'linux')).toEqual(['/c/x/key.txt']);
+  });
+});

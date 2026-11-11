@@ -5,22 +5,26 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
+import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
-import {
-  loadProjectById,
-  getProjectAssetsPath,
-  listProjectAssets,
-  getProjectMemoryPath,
-  loadProjectMemory,
-} from '../../projects/storage.ts'
+import { getLlmConnection } from '../../config/storage.ts'
+import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { SESSION_BACKEND_TOOL_NAMES } from '@nexgile/session-tools-core'
-import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { isDelegatedTaskSession, isThreadSession } from '../session-scoped-tool-callback-registry.ts'
+import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
+import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
+import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
+import { estimateToolDefinitionTokens, getMcpToolSettings, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { getModelContextWindow } from '../../config/models.ts'
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
+import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } from '../tool-script/run-tool-script.ts'
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
@@ -31,28 +35,17 @@ import { PiAgent } from '../pi-agent.ts'
  * Mirrors ClaudeAgent.resolveProjectContext — safe to call on every turn since the
  * project config file is small.
  */
-export function resolveProjectContext(this: PiAgent): ProjectPromptContext | null {
+export function resolveProjectContext(this: PiAgent, memoryPolicy?: SessionMemoryPolicy): ProjectPromptContext | null {
   const projectId = this.config.session?.projectId;
+  // Memory off: the project block keeps its context and assets but no memory.
+  const memoryMode = memoryPolicy?.mode ?? 'learn';
   if (!projectId) return null;
 
   try {
     const root = this.config.workspace.rootPath;
     const project = loadProjectById(root, projectId);
     if (!project) return null;
-    const slug = project.config.slug;
-    return {
-      name: project.config.name,
-      description: project.config.description,
-      details: project.config.details,
-      assetsPath: getProjectAssetsPath(root, slug),
-      assets: listProjectAssets(root, slug).map((a) => ({
-        filename: a.filename,
-        mimeType: a.mimeType,
-        sizeBytes: a.sizeBytes,
-      })),
-      memoryPath: getProjectMemoryPath(root, slug),
-      memoryContent: loadProjectMemory(root, slug) ?? undefined,
-    };
+    return buildProjectPromptContext(root, project, memoryMode);
   } catch (error) {
     this.debug(`[resolveProjectContext] Failed to load project ${projectId}: ${error instanceof Error ? error.message : error}`);
     return null;
@@ -126,9 +119,12 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   this.resetSubprocessErrorDedup();
 
   // Set up ready promise before spawning
-  this.subprocessReady = new Promise<void>((resolve) => {
+  this.subprocessReady = new Promise<void>((resolve, reject) => {
     this.subprocessReadyResolve = resolve;
+    this.subprocessReadyReject = reject;
   });
+  // Callers awaiting it see a failure; an exit nobody waits for must not become an unhandled rejection
+  this.subprocessReady.catch(() => {});
 
   // Build session ID and session dir path upfront (used for spawn env + init command)
   const sessionId = this.config.session?.id || `agent-${Date.now()}`;
@@ -171,6 +167,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
+  const providerEnv = await this.buildProviderEnv(runtime);
 
   // Spawn the subprocess
   const child = spawn(nodePath, args, {
@@ -181,6 +178,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
       ...getProxyEnvVars(),
       ...this.config.envOverrides,
       ...awsEnv,
+      ...providerEnv,
       // Pass session dir for cross-process toolMetadataStore
       ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
       // Propagate debug mode
@@ -219,6 +217,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   child.on('error', (error) => {
     this.debug(`Subprocess error: ${error.message}`);
+    // e.g. the runtime could not be started at all: nothing will ever report ready
+    this.subprocessReadyReject?.(new Error(`Pi subprocess could not start: ${error.message}`));
     this.resetSubprocessErrorDedup();
     this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${error.message}` });
     this.eventQueue.complete();
@@ -241,6 +241,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     sessionId,
     sessionPath,
     workingDirectory,
+    // Multi-root (E2-10): folders the bash sandbox keeps writable besides the working directory
+    additionalDirectories: this.config.session?.additionalDirectories ?? [],
     plansFolderPath,
     miniModel: this.config.miniModel,
     providerType: this.config.providerType,
@@ -250,7 +252,13 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     baseUrl: runtime.baseUrl,
     customEndpoint: runtime.customEndpoint,
     customModels: runtime.customModels,
+    // Provider-specific options (PRV-02): applied to each request by the subprocess
+    providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
+    // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
+    modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
     autoCompactWindow: this.config.autoCompactWindow,
+    // Default terminal profile (#32): the bash tool runs commands in this shell.
+    shellProfile: this.shellProfile ?? undefined,
     // Branch params for Pi SDK session fork
     branchFromSdkSessionId: this.config.session?.branchFromSdkSessionId,
     branchFromSessionPath: this.config.session?.branchFromSessionPath,
@@ -287,6 +295,12 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     profile: this._agentProfile,
     hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
     hasProject: !!this.config.session?.projectId,
+    // A project's thread reports with report_to_project (THR-04)
+    includeThreadReport: isThreadSession(this.config.session?.id),
+    // A sub-task started by new_task hands its result back with attempt_completion (MSH-07)
+    includeAttemptCompletion: isDelegatedTaskSession(this.config.session?.id),
+    // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
+    memory: this.currentMemoryPolicy(),
   });
 
   // Patch call_llm description with provider-specific model hint
@@ -297,7 +311,58 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     }
   }
 
-  return [...sessionToolDefs, ...(this.mcpPool?.getProxyToolDefs() ?? [])];
+  // The session's mode (MSH-01) offers only its groups' tools
+  // (a mode limited to some MCP servers, only theirs: MCP-10)
+  const mode = this.getMode();
+  const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
+  return piToolDefsFor(this, sessionToolDefs, name => isToolOfferedInMode(mode, name, serverNames));
+}
+
+/**
+ * The session tools and the pool's tools as Pi gets them, after the MCP tool settings (MCP-09),
+ * read per call so a change reaches the session at its next prompt:
+ * - Call MCP tools as code: the MCP sources' tools give way to one `run_tool_script` tool.
+ * - Load tools when needed: the MCP sources' tools and the browser tool are sent `deferred`, for
+ *   `tool_search` (the Coding Agent defers MCP and browser tools together).
+ * API sources' tools are not MCP tools: both settings leave them as they are.
+ */
+function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], offered: (name: string) => boolean): ProxyToolDef[] {
+  const pool = agent.mcpPool ?? { getConnectedSlugs: () => [], isMcpSource: () => false, getProxyToolDefs: () => [] };
+  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()), sessionToolDefs, offered);
+}
+
+/**
+ * The session tools (`sessionDefs`, first) and the pool's tool defs after the MCP tool settings
+ * (see piToolDefsFor) that `offered` keeps (the session's mode). Auto measures the deferrable
+ * tools together: the MCP tools (unless a script replaces them) and the browser tool. Exported
+ * for tests.
+ */
+export function piMcpToolDefs(
+  pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'>,
+  settings: McpToolSettings,
+  scriptTools: () => ScriptTool[],
+  contextWindow: number | undefined,
+  sessionDefs: readonly ProxyToolDef[] = [],
+  offered: (name: string) => boolean = () => true,
+): ProxyToolDef[] {
+  const mcpPrefixes = pool.getConnectedSlugs().filter(slug => pool.isMcpSource(slug)).map(slug => proxyToolName(slug, ''));
+  const isMcpTool = (name: string) => mcpPrefixes.some(prefix => name.startsWith(prefix));
+  let defs = pool.getProxyToolDefs();
+  if (settings.toolScripting) {
+    defs = defs.filter(def => !isMcpTool(def.name));
+    const tools = scriptTools();
+    if (tools.length > 0) {
+      defs.push({
+        name: RUN_TOOL_SCRIPT_TOOL_NAME,
+        description: describeRunToolScript(tools),
+        inputSchema: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA, properties: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA.properties }, required: [...RUN_TOOL_SCRIPT_INPUT_SCHEMA.required] },
+      });
+    }
+  }
+  const all = [...sessionDefs, ...defs].filter(def => offered(def.name));
+  const isDeferrable = (name: string) => isMcpTool(name) || isCanonicalBrowserToolName(name);
+  const defer = shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(all.filter(def => isDeferrable(def.name))), contextWindow);
+  return defer ? all.map(def => (isDeferrable(def.name) ? { ...def, deferred: true } : def)) : all;
 }
 
 /**
@@ -310,9 +375,11 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
 export function syncProxyTools(this: PiAgent): void {
   if (!this.subprocess?.stdin?.writable) return;
   const tools = this.buildProxyToolDefs();
-  const json = JSON.stringify(tools);
+  // Pi's own tools the session's mode leaves out (MSH-01)
+  const disabledTools = piDisabledToolsForMode(this.getMode());
+  const json = JSON.stringify([tools, disabledTools]);
   if (json === this.sentProxyTools) return;
-  this.send({ type: 'register_tools', tools });
+  this.send({ type: 'register_tools', tools, disabledTools });
   this.sentProxyTools = json;
   this.debug(`Sent ${tools.length} proxy tools to the subprocess`);
 }

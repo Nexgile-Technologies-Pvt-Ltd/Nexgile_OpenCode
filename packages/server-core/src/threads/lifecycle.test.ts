@@ -1,0 +1,382 @@
+/**
+ * THR-23 (#164): around the app's life.
+ *
+ * - A thread the app's closing cut off shows Stopped when the app closed; the coordinator is told
+ *   quietly at its next turn (no turn of its own), and Resume carries the thread on from where it
+ *   stopped (refused while the project is paused).
+ * - One window runs a project: the first that opens it; another sees it read-only and is refused
+ *   changes, until the first closes.
+ * - Archive stops the coordinator and working threads, starts nothing and refuses the chat until
+ *   Unarchive; Resume then carries a stopped thread on.
+ * - Delete removes the threads' worktrees with nothing unpushed and keeps the others.
+ * - Notifications: a thread that needs the person, the coordinator's post, a finished task, a
+ *   waiting thread raised again once, and none while the project is on screen.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { createProject, updateProject } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadsService } from './service'
+import { threadIdKey } from '@nexgile/shared/threads/worktrees'
+import { ThreadWorktrees } from './worktrees'
+import type { ThreadNotification } from './notifier'
+
+interface Sent { sessionId: string; text: string; hidden?: boolean }
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent: Sent[] = []
+  readonly cancelled: string[] = []
+  readonly chats = new Map<string, { name: string; workingDirectory?: string; isProcessing?: boolean; projectId?: string; parentSessionId?: string; messages: Array<{ role: string; content: string }> }>()
+  usage: { spentUsd: number; limitUsd?: number; reached: boolean } | null = null
+  contextTokens = 0
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly turns = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: (sessionId: string, text: string, _a?: unknown, _b?: unknown, options?: { hidden?: boolean }) => {
+      this.sent.push({ sessionId, text, ...(options?.hidden ? { hidden: true } : {}) })
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async (sessionId: string) => {
+      this.cancelled.push(sessionId)
+      this.end(sessionId, 'interrupted')
+    },
+    isWaitingForPerson: () => false,
+    getSession: async (sessionId: string) => {
+      const chat = this.chats.get(sessionId)
+      return chat ? { id: sessionId, isProcessing: false, ...chat } as never : null
+    },
+    getSessionSnapshot: (sessionId: string) => (this.chats.has(sessionId) || sessionId ? { id: sessionId, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: this.contextTokens, costUsd: 0 } } as never : null),
+    getProjectUsage: async () => this.usage as never,
+    updateWorkingDirectory: (sessionId: string, path: string) => {
+      const chat = this.chats.get(sessionId)
+      if (chat) chat.workingDirectory = path
+    },
+    setSessionProjectId: async (sessionId: string, projectId: string | null) => {
+      const chat = this.chats.get(sessionId)
+      if (chat) chat.projectId = projectId ?? undefined
+    },
+    setSessionThinkingLevel: () => {},
+  }
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+
+  sentTo(sessionId: string): Sent[] { return this.sent.filter(s => s.sessionId === sessionId) }
+}
+
+let dir: string
+let root: string
+let otherRoot: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let service: ThreadsService
+const notified: ThreadNotification[] = []
+const timers: Array<{ fn: () => void; ms: number }> = []
+const cleared = new Set<number>()
+let focus: { focused: boolean; clientId: string | null } = { focused: false, clientId: null }
+
+const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'thr23-'))
+  root = join(dir, 'workspace')
+  otherRoot = join(dir, 'other-workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3, defaultIsolation: 'folder' }
+  service = new ThreadsService({
+    resolveWorkspaceRoot: () => root,
+    workspaceRoots: () => [root, otherRoot],
+    sessions: sessions.api as never,
+    settings: () => settings,
+    onChanged: () => {},
+    worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+    notify: (n) => { notified.push(n) },
+    focus: () => focus,
+    notifierTimers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimeout: (h) => { cleared.add(h as number) } },
+  })
+  notified.length = 0
+  timers.length = 0
+  cleared.clear()
+  focus = { focused: false, clientId: null }
+  // Every folder here is trusted.
+  addTrustedFolder(folder)
+})
+
+afterEach(() => {
+  removeTrustedFolder(folder)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function addThread(workspaceRoot: string, slug: string, over: Partial<ThreadRecord> = {}): ThreadRecord {
+  const thread: ThreadRecord = {
+    id: newThreadsId('thr'), title: over.title ?? 'Fix it', task: 'Fix it', createdAt: new Date().toISOString(),
+    folder, isolation: 'folder', waitsFor: [], doneWhen: [], labels: [], ...over,
+  }
+  updateThreads(workspaceRoot, slug, threads => { threads.push(thread) })
+  appendProjectChatEntry(workspaceRoot, slug, { id: newThreadsId('msg'), at: thread.createdAt, kind: 'thread_card', threadId: thread.id, title: thread.title })
+  return thread
+}
+
+const record = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(th => th.id === id)!
+const events = (slug: string) => readProjectChat(root, slug).flatMap(e => (e.kind === 'event' ? [e] : []))
+const until = async (check: () => boolean, ms = 3000) => {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
+
+
+/** Runs the notifier's timers that are due (its settle timers, then any raise timer up to `ms`). */
+function runTimers(upToMs = 1000): void {
+  for (let i = 0; i < timers.length; i++) {
+    const t = timers[i]!
+    if (cleared.has(i) || t.ms > upToMs || (t as { done?: boolean }).done) continue
+    ;(t as { done?: boolean }).done = true
+    t.fn()
+  }
+}
+
+describe('quitting the app mid-thread', () => {
+  it('shows Stopped when the app closed, tells the coordinator quietly, and Resume carries the thread on', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const cut = addThread(root, project.slug, { title: 'Cut off', sessionId: 'old-session', running: true })
+    // The app opens again: the project's page opens it.
+    await service.runner.schedule('ws', project.id)
+    expect(record(project.slug, cut.id).stopped?.reason).toBe('app_closed')
+    expect(threadState(record(project.slug, cut.id))).toBe('stopped')
+    // The coordinator did not start a turn for it.
+    expect(sessions.created).toHaveLength(0)
+
+    // Not while the project is paused.
+    await service.pauseProject('ws', project.id)
+    await expect(service.runner.resumeStopped('ws', project.id)).rejects.toThrow('paused')
+    await service.resumeProject('ws', project.id)
+
+    expect(await service.runner.resumeStopped('ws', project.id)).toEqual([cut.id])
+    await until(() => sessions.sentTo('old-session').length > 0)
+    expect(sessions.sentTo('old-session')[0]!.text).toContain('The app closed while you were working')
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
+    expect(record(project.slug, cut.id).stopped).toBeUndefined()
+    // A thread that reported is not resumed.
+    await expect(service.runner.resumeStopped('ws', project.id, [cut.id])).rejects.toThrow('nothing to resume')
+
+    // The coordinator reads it at its next turn, with the person's message.
+    service.coordinator.postMessage('ws', project.id, 'How is it going?')
+    await until(() => sessions.sent.some(s => s.sessionId !== 'old-session'))
+    const wake = sessions.sent.find(s => s.sessionId !== 'old-session')!.text
+    expect(wake).toContain('Stopped when the app closed, before reporting: "Cut off"')
+    expect(wake).toContain('How is it going?')
+  })
+})
+
+describe('several windows', () => {
+  it('runs a project in the first window that opens it; another is read-only until it closes', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    expect(service.claimProject('ws', project.id, 'window-1')).toBe(true)
+    expect(service.claimProject('ws', project.id, 'window-2')).toBe(false)
+    expect(service.runningElsewhere('ws', project.id, 'window-2')).toBe(true)
+    expect(service.runningElsewhere('ws', project.id, 'window-1')).toBe(false)
+    expect(() => service.refuseElsewhere('ws', project.id, 'window-2')).toThrow('running in another window')
+    expect(() => service.refuseElsewhere('ws', project.id, 'window-1')).not.toThrow()
+    // A caller that is no window (a test, a headless client) is never refused.
+    expect(service.runningElsewhere('ws', project.id, undefined)).toBe(false)
+
+    service.releaseClient('window-1')
+    expect(service.runningElsewhere('ws', project.id, 'window-2')).toBe(false)
+    expect(service.claimProject('ws', project.id, 'window-2')).toBe(true)
+    expect(service.claimProject('ws', project.id, 'window-1')).toBe(false)
+  })
+})
+
+describe('Archive and delete', () => {
+  it('Archive stops working threads and the chat, starts nothing; after Unarchive Resume carries a thread on', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const first = addThread(root, project.slug, { title: 'First' })
+    const next = addThread(root, project.slug, { title: 'Next' })
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, first.id))).toBe('working')
+
+    const appsStopped: string[] = []
+    ;(service.runner.apps as unknown as { stop: (id: string) => Promise<boolean> }).stop = async (id) => { appsStopped.push(id); return true }
+    updateProject(root, project.slug, { archivedAt: Date.now() })
+    await service.archiveProject('ws', project.id)
+    expect(record(project.slug, first.id).stopped?.reason).toBe('archived')
+    // Its threads' apps stop too.
+    expect(appsStopped.sort()).toEqual([first.id, next.id].sort())
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, next.id))).toBe('queued')
+    expect(() => service.coordinator.postMessage('ws', project.id, 'hello')).toThrow('"Shop" is archived. Unarchive it to send messages.')
+    await expect(service.runner.resumeStopped('ws', project.id, [first.id])).rejects.toThrow('archived')
+
+    updateProject(root, project.slug, { archivedAt: undefined })
+    expect(await service.runner.resumeStopped('ws', project.id, [first.id])).toEqual([first.id])
+    await until(() => sessions.sent.filter(s => s.sessionId === 's1').length > 1)
+    expect(sessions.sentTo('s1').at(-1)!.text).toContain('The project was archived while you were working')
+  })
+
+  it('Delete removes the thread worktrees with nothing unpushed and keeps one with changes', async () => {
+    git(folder, ['init', '-q', '-b', 'main'])
+    git(folder, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first'])
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const clean = addThread(root, project.slug, { title: 'Clean', isolation: 'worktree' })
+    const dirty = addThread(root, project.slug, { title: 'Dirty', isolation: 'worktree' })
+    await service.runner.schedule('ws', project.id)
+    await until(() => !!record(project.slug, clean.id).worktree && !!record(project.slug, dirty.id).worktree && sessions.created.length === 2)
+    const cleanTree = record(project.slug, clean.id).worktree!
+    const dirtyTree = record(project.slug, dirty.id).worktree!
+    writeFileSync(join(dirtyTree, 'notes.txt'), 'not committed')
+
+    const kept = await service.removeProjectThreads('ws', project.id)
+    expect(kept).toEqual([dirtyTree])
+    expect(existsSync(cleanTree)).toBe(false)
+    expect(existsSync(dirtyTree)).toBe(true)
+    // Its threads' chats were let go of, and stopped.
+    expect(sessions.cancelled.sort()).toEqual(['s1', 's2'])
+  })
+
+  it('Delete with Also delete worktrees with unpushed work removes them all, and the threads\' refs go', async () => {
+    git(folder, ['init', '-q', '-b', 'main'])
+    git(folder, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first'])
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const dirty = addThread(root, project.slug, { title: 'Dirty', isolation: 'worktree' })
+    await service.runner.schedule('ws', project.id)
+    await until(() => !!record(project.slug, dirty.id).worktree && sessions.created.length === 1)
+    const dirtyTree = record(project.slug, dirty.id).worktree!
+    writeFileSync(join(dirtyTree, 'notes.txt'), 'not committed')
+    git(dirtyTree, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'unpushed'])
+    // A Last turn snapshot, a rewind checkpoint and what a rewind kept, as the thread's work leaves them.
+    const head = git(folder, ['rev-parse', 'HEAD'])
+    const key = threadIdKey(dirty.id)
+    for (const ref of [`refs/nexgile/turns/${key}`, `refs/nexgile/points/${key}/${head}`, `refs/nexgile/rewind/${key}`]) git(folder, ['update-ref', ref, head])
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/'])).not.toBe('')
+
+    const kept = await service.removeProjectThreads('ws', project.id, { unpushed: true })
+    expect(kept).toEqual([])
+    expect(existsSync(dirtyTree)).toBe(false)
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/turns/', 'refs/nexgile/points/', 'refs/nexgile/rewind/'])).toBe('')
+  })
+})
+
+describe('notifications', () => {
+  it('tells what needs the person, the coordinator\'s post and a finished task, but not while the project is on screen', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const waits = addThread(root, project.slug, { title: 'Waits', sessionId: 'w', running: true })
+    service.watchProject('ws', project.id)
+
+    // A thread waits on an approval.
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === waits.id)!
+      th.asks = [{ id: 'a1', at: new Date().toISOString(), kind: 'bash', tool: 'Bash', command: 'npm test' }]
+    })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified.map(n => [n.kind, n.title, n.body])).toEqual([['needs_you', 'Shop', '"Waits" needs your input']])
+    expect(notified[0]).toMatchObject({ projectSlug: project.slug, threadId: waits.id })
+
+    // The project on screen in the focused window: nothing.
+    service.setViewing('window-1', 'ws', project.id)
+    focus = { focused: true, clientId: 'window-1' }
+    appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'On it.' })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified).toHaveLength(1)
+
+    // Another page in front: the coordinator's post is told.
+    service.setViewing('window-1', 'ws', null)
+    appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Two threads started.' })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified.at(-1)).toMatchObject({ kind: 'coordinator', body: 'The coordinator posted in the project chat: Two threads started.' })
+
+    // A finished task: told while the app is in the background.
+    focus = { focused: false, clientId: null }
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === waits.id)!
+      th.asks = undefined
+      th.running = undefined
+      th.lastReport = { at: new Date().toISOString(), report: { outcome: 'finished', summary: 'Done', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+    })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified.at(-1)).toMatchObject({ kind: 'finished', body: '"Waits" finished its task' })
+  })
+
+  it('raises a thread that waited on the person for its minutes once more, and says nothing with Turn all off', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, project.slug, { threadSettings: { notifications: { remindAfterMinutes: 5 } } })
+    addThread(root, project.slug, { title: 'Blocked', sessionId: 'b', lastReport: { at: new Date().toISOString(), report: { outcome: 'blocked', summary: 'Need a key', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
+    service.watchProject('ws', project.id)
+    const raise = timers.find(t => t.ms === 5 * 60_000)
+    expect(raise).toBeTruthy()
+    runTimers(5 * 60_000)
+    expect(notified.map(n => [n.kind, n.body])).toEqual([['reminder', '"Blocked" has waited on you for 5 minutes']])
+    // Once per wait: the same wait is not raised again.
+    service.changed('ws', project.id)
+    runTimers(5 * 60_000)
+    expect(notified).toHaveLength(1)
+
+    updateProject(root, project.slug, { threadSettings: { notifications: { needsYou: false, coordinatorPosts: false, threadTurns: false, finished: 'never' } } })
+    appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Hi' })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified).toHaveLength(1)
+  })
+
+  it('an archived project tells nothing', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    service.watchProject('ws', project.id)
+    updateProject(root, project.slug, { archivedAt: Date.now() })
+    appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Hi' })
+    service.changed('ws', project.id)
+    runTimers()
+    expect(notified).toEqual([])
+    expect(readProjectChat(root, project.slug).length).toBeGreaterThan(0)
+  })
+})
+
+describe('a recording plays as its thumbnail (THR-14)', () => {
+  it('gives the video a report names, and nothing else', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const video = join(dir, 'runs', 'checkout.webm')
+    mkdirSync(join(dir, 'runs'), { recursive: true })
+    writeFileSync(video, 'webm bytes')
+    const thread = addThread(root, project.slug)
+    appendProjectChatEntry(root, project.slug, {
+      id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'thread_report', threadId: thread.id,
+      report: { outcome: 'finished', summary: 'Checkout works.', asked: 'Fix it', did: 'Fixed it.', assumed: [], couldNotReach: [], doneWhen: [], recordings: [{ journey: 'checkout', environment: 'local', at: new Date().toISOString(), video }] },
+    })
+    expect(service.recordingPreview('ws', project.id, thread.id, video)).toEqual({ mime: 'video/webm', base64: Buffer.from('webm bytes').toString('base64') })
+    expect(() => service.recordingPreview('ws', project.id, thread.id, join(folder, 'secret.webm'))).toThrow("not one of this thread's recordings")
+    rmSync(video)
+    expect(service.recordingPreview('ws', project.id, thread.id, video)).toBeNull()
+  })
+})

@@ -2,13 +2,21 @@
  * Auto-update module using electron-updater
  *
  * Handles checking for updates, downloading, and installing via the standard
- * electron-updater library. Updates are served from https://thecraftagents.com/electron/latest
- * using the generic provider (YAML manifests + binaries on R2/S3).
+ * electron-updater library. Updates come only from the Nexgile release area
+ * (https://code.nexgile.com/releases, see @nexgile/shared/nexgile-services) using the
+ * generic provider: /releases/latest/ holds the newest release's latest*.yml manifests
+ * and installers, /releases/<version>/ the same for each published version (used to
+ * install an earlier version), and /releases/versions.json lists them.
+ * NEXGILE_SITE_URL / NEXGILE_UPDATE_URL point the app at another host (tests, staging).
  *
  * Platform behavior:
  * - macOS: Downloads zip, extracts and swaps app bundle atomically
- * - Windows: Downloads NSIS installer, runs silently on quit
- * - Linux: Downloads AppImage, replaces current file
+ * - Windows: Downloads the NSIS installer for this architecture (x64 or arm64), runs it
+ *   silently on quit in the same install mode (per-user or per-machine, elevating for the latter)
+ * - Linux: Updates in the format that was installed (issue #88): AppImage replaces the file;
+ *   .deb / .rpm / .pacman installs (resources/package-type) download the new package and
+ *   install it with dpkg / dnf|zypper|rpm / pacman through pkexec or sudo. The feed is
+ *   latest-linux.yml on x64 and latest-linux-arm64.yml on arm64.
  *
  * All platforms support download-progress events (electron-updater v6.8.0+).
  * quitAndInstall() handles restart natively — no external scripts.
@@ -20,14 +28,30 @@ import { platform } from 'os'
 import * as path from 'path'
 import * as fs from 'fs'
 import { mainLog, autoUpdateLog } from './logger'
-import { getAppVersion } from '@nexgile/shared/version'
+import { getAppVersion, listPublishedVersions, compareVersions, type PublishedVersion } from '@nexgile/shared/version'
+import { getNexgileUpdateFeedUrl, getNexgileVersionFeedUrl } from '@nexgile/shared/nexgile-services'
 import {
   getDismissedUpdateVersion,
   clearDismissedUpdateVersion,
+  getLastLaunchedVersion,
+  setLastLaunchedVersion,
+  getUpdateHoldVersion,
+  setUpdateHoldVersion,
+  clearUpdateHoldVersion,
+  getUpdateChannel,
+  getUpdateChannelState,
+  setUpdateChannel,
+  type UpdateChannelState,
 } from '@nexgile/shared/config'
+import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
+// Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
+import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
+
+/** Files electron-updater leaves in its cache when an update has been downloaded. */
+export const DOWNLOADED_UPDATE_EXTENSIONS = ['.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.dmg', '.nupkg']
 
 // Platform detection
 const PLATFORM = platform()
@@ -125,6 +149,42 @@ export function setAutoUpdateEventSink(sink: EventSink): void {
   eventSink = sink
 }
 
+// ─── First launch after an update ("Setting up workspace") ───────────────────
+
+/**
+ * Compare the running version with the one recorded at the previous launch.
+ * On the first launch after an update, `postUpdate` goes to `setting-up` until
+ * finishPostUpdateSetup() runs at the end of startup. Returns the status (or
+ * undefined when this is not a post-update launch).
+ *
+ * `previousVersion` / `currentVersion` are injectable for tests.
+ */
+export function beginPostUpdateSetup(
+  currentVersion: string = getAppVersion(),
+  previousVersion: string | null = getLastLaunchedVersion(),
+): UpdateInfo['postUpdate'] {
+  if (previousVersion && previousVersion !== currentVersion) {
+    updateInfo.postUpdate = { fromVersion: previousVersion, toVersion: currentVersion, state: 'setting-up' }
+    autoUpdateLog.info(`First launch after update ${previousVersion} → ${currentVersion}: setting up`)
+    broadcastUpdateInfo()
+  }
+  return updateInfo.postUpdate ? { ...updateInfo.postUpdate } : undefined
+}
+
+/** End of startup: record this version and mark the post-update setup done. */
+export function finishPostUpdateSetup(currentVersion: string = getAppVersion()): void {
+  try {
+    setLastLaunchedVersion(currentVersion)
+  } catch (error) {
+    mainLog.warn('[auto-update] could not record the launched version', error)
+  }
+  if (updateInfo.postUpdate?.state === 'setting-up') {
+    updateInfo.postUpdate = { ...updateInfo.postUpdate, state: 'done' }
+    autoUpdateLog.info(`Post-update setup for ${currentVersion} done`)
+    broadcastUpdateInfo()
+  }
+}
+
 /**
  * Get current update info (called by IPC handler)
  */
@@ -160,6 +220,49 @@ autoUpdater.autoDownload = true
 // Install on app quit (if update is downloaded but user hasn't clicked "Restart")
 autoUpdater.autoInstallOnAppQuit = true
 
+/**
+ * Point electron-updater at the newest Nexgile release of the update channel
+ * (the normal state). The channel is the organization's managed setting, else
+ * the user's choice in Settings, else stable (issue #79). Read on every check,
+ * so a channel change applies to the next one. Leaving beta never downgrades.
+ */
+function applyLatestReleaseFeed(): void {
+  const channel = getUpdateChannel()
+  autoUpdater.allowDowngrade = false
+  autoUpdater.allowPrerelease = channel === 'beta'
+  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileUpdateFeedUrl(channel) })
+}
+
+/** The update channel in force and whether the organization manages it. */
+export function getUpdateChannelInfo(): UpdateChannelState {
+  return getUpdateChannelState()
+}
+
+/** Save the user's update channel (refused while managed) and point the updater at it. */
+export function setUpdateChannelPreference(channel: UpdateChannel): UpdateChannelState {
+  setUpdateChannel(channel)
+  applyLatestReleaseFeed()
+  autoUpdateLog.info(`Update channel set to ${channel}`)
+  return getUpdateChannelState()
+}
+
+applyLatestReleaseFeed()
+
+// Unpackaged runs (dev, end-to-end tests) skip updates unless NEXGILE_FORCE_DEV_UPDATES=1.
+// A packaged app reads its updater cache settings from app-update.yml (written by
+// electron-builder from `publish`); an unpackaged one gets the same file written here.
+if (process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
+  autoUpdater.forceDevUpdateConfig = true
+  const devConfigPath = path.join(app.getPath('userData'), 'dev-app-update.yml')
+  try {
+    fs.mkdirSync(path.dirname(devConfigPath), { recursive: true })
+    fs.writeFileSync(devConfigPath, `provider: generic\nurl: ${getNexgileUpdateFeedUrl(getUpdateChannel())}\nupdaterCacheDirName: nexgile-code-updater\n`)
+    autoUpdater.updateConfigPath = devConfigPath
+  } catch (error) {
+    mainLog.warn('[auto-update] Could not write dev update config:', error)
+  }
+}
+
 // Use the logger for electron-updater internal logging
 autoUpdater.logger = {
   info: (msg: unknown) => mainLog.info('[electron-updater]', msg),
@@ -172,6 +275,11 @@ autoUpdater.logger = {
 
 autoUpdater.on('checking-for-update', () => {
   mainLog.info('[auto-update] Checking for updates...')
+  // A new check starts clean: an earlier failure is no longer what the user should see
+  if (updateInfo.downloadState === 'error' || updateInfo.error) {
+    updateInfo = { ...updateInfo, downloadState: 'idle', error: undefined }
+    broadcastUpdateInfo()
+  }
 })
 
 autoUpdater.on('update-available', (info) => {
@@ -211,7 +319,8 @@ autoUpdater.on('update-available', (info) => {
     ...updateInfo,
     available: true,
     latestVersion: info.version,
-    downloadState: 'downloading',
+    // A check without auto-download (launch check while an update is held) only reports it
+    downloadState: autoUpdater.autoDownload ? 'downloading' : 'idle',
     downloadProgress: 0,
   }
   broadcastUpdateInfo()
@@ -295,6 +404,8 @@ function checkElectronUpdaterState(): { ready: boolean; version?: string } {
 interface CheckOptions {
   /** If true, automatically start download when update is found (default: true) */
   autoDownload?: boolean
+  /** The user asked (Settings > Check Now): lifts the hold set after installing an earlier version */
+  manual?: boolean
 }
 
 /**
@@ -330,13 +441,7 @@ function checkForExistingDownload(): { exists: boolean; version?: string } {
     }
 
     // Fallback: check for any installer/zip/dmg file
-    const downloadFile = files.find(f =>
-      f.endsWith('.zip') ||
-      f.endsWith('.exe') ||
-      f.endsWith('.AppImage') ||
-      f.endsWith('.dmg') ||
-      f.endsWith('.nupkg')
-    )
+    const downloadFile = files.find(f => DOWNLOADED_UPDATE_EXTENSIONS.some(ext => f.endsWith(ext)))
     if (downloadFile) {
       mainLog.info(`[auto-update] Found existing download file: ${downloadFile}`)
       return { exists: true }
@@ -357,7 +462,10 @@ function checkForExistingDownload(): { exists: boolean; version?: string } {
  * @param options.autoDownload - If false, only checks without downloading (for manual "Check Now")
  */
 export async function checkForUpdates(options: CheckOptions = {}): Promise<UpdateInfo> {
-  const { autoDownload = true } = options
+  const { autoDownload = true, manual = false } = options
+
+  if (manual) clearUpdateHoldVersion()
+  applyLatestReleaseFeed()
 
   // Temporarily override autoDownload for this check if needed
   // (e.g., manual check from settings shouldn't auto-download on metered connections)
@@ -408,7 +516,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
  * Calls electron-updater's quitAndInstall which handles:
  * - macOS: Extracts zip and swaps app bundle
  * - Windows: Runs NSIS installer silently
- * - Linux: Replaces AppImage file
+ * - Linux: Replaces the AppImage, or installs the new .deb / .rpm / .pacman
  * Then relaunches the app automatically.
  */
 export async function installUpdate(): Promise<void> {
@@ -493,10 +601,24 @@ export interface UpdateOnLaunchResult {
 export async function checkForUpdatesOnLaunch(): Promise<UpdateOnLaunchResult> {
   autoUpdateLog.info('Checking for updates on launch...')
 
-  const info = await checkForUpdates({ autoDownload: true })
+  // After the user installed an earlier version, don't update straight back to the
+  // release they left; a newer one than that updates as usual.
+  const heldVersion = getUpdateHoldVersion()
+  const info = await checkForUpdates({ autoDownload: heldVersion === null })
 
   if (!info.available) {
     return { action: 'none' }
+  }
+
+  if (heldVersion !== null && info.latestVersion) {
+    if (compareVersions(info.latestVersion, heldVersion) <= 0) {
+      mainLog.info(`[auto-update] ${info.latestVersion} is held after a downgrade, not downloading`)
+      return { action: 'skipped', reason: 'held', version: info.latestVersion }
+    }
+    clearUpdateHoldVersion()
+    autoUpdater.downloadUpdate().catch(error => autoUpdateLog.error('Download after hold failed', error))
+    updateInfo = { ...updateInfo, downloadState: 'downloading', downloadProgress: 0 }
+    broadcastUpdateInfo()
   }
 
   // Check if this version was dismissed by user
@@ -512,4 +634,68 @@ export async function checkForUpdatesOnLaunch(): Promise<UpdateOnLaunchResult> {
 
   // Download in progress — will notify when ready via update-downloaded event
   return { action: 'downloading', version: info.latestVersion }
+}
+
+// ─── Earlier versions (downgrade) ─────────────────────────────────────────────
+
+export interface AvailableVersions {
+  currentVersion: string
+  /** Published Nexgile releases, newest first */
+  versions: PublishedVersion[]
+}
+
+/** Every published Nexgile release (from /releases/versions.json), newest first. */
+export async function listAvailableVersions(): Promise<AvailableVersions> {
+  // Beta releases are offered only on the beta channel (issue #79)
+  const channel = getUpdateChannel()
+  const versions = (await listPublishedVersions()).filter(v => channel === 'beta' || v.channel !== 'beta')
+  return { currentVersion: getAppVersion(), versions }
+}
+
+/**
+ * Download a specific published release (usually an earlier one) from
+ * /releases/<version>/ so "Restart to update" installs it. Installing an earlier
+ * version holds the newest release so the launch check doesn't undo the downgrade.
+ */
+export async function installVersion(version: string): Promise<UpdateInfo> {
+  const target = version.replace(/^v/, '')
+  const current = getAppVersion()
+  if (target === current) {
+    throw new Error(`Nexgile Code ${current} is already installed`)
+  }
+  const { versions } = await listAvailableVersions()
+  if (!versions.some(v => v.version === target)) {
+    throw new Error(`${target} is not a published Nexgile Code release`)
+  }
+  const newest = versions[0]!.version
+
+  autoUpdateLog.info(`Installing Nexgile Code ${target} (current ${current}, newest ${newest})`)
+  const previousAutoDownload = autoUpdater.autoDownload
+  autoUpdater.autoDownload = true
+  autoUpdater.allowDowngrade = true
+  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileVersionFeedUrl(target) })
+  try {
+    const result = await autoUpdater.checkForUpdates()
+    if (!result?.isUpdateAvailable || result.updateInfo.version !== target) {
+      throw new Error(`The ${target} release could not be found on the update server`)
+    }
+    await result.downloadPromise
+    if (compareVersions(target, newest) < 0) {
+      setUpdateHoldVersion(newest)
+    } else {
+      clearUpdateHoldVersion()
+    }
+  } catch (error) {
+    updateInfo = {
+      ...updateInfo,
+      downloadState: 'error',
+      error: error instanceof Error ? error.message : String(error),
+    }
+    broadcastUpdateInfo()
+    throw error
+  } finally {
+    autoUpdater.autoDownload = previousAutoDownload
+    applyLatestReleaseFeed()
+  }
+  return getUpdateInfo()
 }

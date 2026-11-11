@@ -2,14 +2,15 @@
  * Dropdown contents for the sidebar's "Customize" and "More" rows. Items only: SidebarPane wraps
  * them in a DropdownMenu. Every entry opens an existing view of the app.
  *
- * - Customize: what shapes the agent — Sources, Skills, Automations.
+ * - Customize: what shapes the agent — Sources, Skills, Specs, Automations, Hooks.
  * - More: the session views that have no row of their own (statuses, labels, pinned, archived,
- *   board), What's New and the keyboard shortcuts.
+ *   board), Workflows (task.yaml runs, next to the board; hidden while "Use workflows" is off),
+ *   What's New, the Output panel (MCP and hook logs), the keyboard shortcuts and Send feedback.
  */
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, Cake, CheckCircle2, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, Tag, Zap } from "lucide-react"
+import { Archive, Cake, CheckCircle2, ClipboardList, Compass, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Workflow, Zap } from "lucide-react"
 import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
@@ -24,11 +25,18 @@ import { LabelIcon } from "@/components/ui/label-icon"
 export function SidebarCustomizeMenu({
   onSources,
   onSkills,
+  onSpecs,
   onAutomations,
+  onHooks,
+  onSteering,
 }: {
   onSources: () => void
   onSkills: () => void
+  onSpecs: () => void
   onAutomations: () => void
+  onHooks: () => void
+  /** Steering files (E6-1) */
+  onSteering?: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -41,10 +49,24 @@ export function SidebarCustomizeMenu({
         <Zap />
         <span className="flex-1">{t("sidebar.skills")}</span>
       </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onSpecs}>
+        <ClipboardList />
+        <span className="flex-1">{t("specs.title")}</span>
+      </StyledDropdownMenuItem>
       <StyledDropdownMenuItem onClick={onAutomations}>
         <ListTodo />
         <span className="flex-1">{t("sidebar.automations")}</span>
       </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onHooks}>
+        <Workflow />
+        <span className="flex-1">{t("sidebar.hooks")}</span>
+      </StyledDropdownMenuItem>
+      {onSteering && (
+        <StyledDropdownMenuItem onClick={onSteering}>
+          <Compass />
+          <span className="flex-1">{t("sidebar.steering")}</span>
+        </StyledDropdownMenuItem>
+      )}
     </>
   )
 }
@@ -58,8 +80,11 @@ export function SidebarMoreMenu({
   onPinned,
   onArchived,
   onBoard,
+  onWorkflows,
   onWhatsNew,
   onKeyboardShortcuts,
+  onSendFeedback,
+  onOutput,
 }: {
   sessionStatuses: SessionStatus[]
   labelTree: LabelTreeNode[]
@@ -69,8 +94,13 @@ export function SidebarMoreMenu({
   onPinned: () => void
   onArchived: () => void
   onBoard: () => void
+  /** Absent while the workspace has "Use workflows" off: the entry is hidden. */
+  onWorkflows?: () => void
   onWhatsNew: () => void
   onKeyboardShortcuts: () => void
+  onSendFeedback?: () => void
+  /** Output panel: MCP server and hook logs */
+  onOutput: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -118,6 +148,12 @@ export function SidebarMoreMenu({
         <LayoutGrid />
         <span className="flex-1">{t("kanban.board")}</span>
       </StyledDropdownMenuItem>
+      {onWorkflows && (
+        <StyledDropdownMenuItem onClick={onWorkflows}>
+          <Workflow />
+          <span className="flex-1">{t("workflows.title")}</span>
+        </StyledDropdownMenuItem>
+      )}
 
       <StyledDropdownMenuSeparator />
 
@@ -128,10 +164,20 @@ export function SidebarMoreMenu({
         </span>
         <span className="flex-1">{t("sidebar.whatsNew")}</span>
       </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onOutput}>
+        <ScrollText />
+        <span className="flex-1">{t("menu.output")}</span>
+      </StyledDropdownMenuItem>
       <StyledDropdownMenuItem onClick={onKeyboardShortcuts}>
         <Keyboard />
         <span className="flex-1">{t("menu.keyboardShortcuts")}</span>
       </StyledDropdownMenuItem>
+      {onSendFeedback && (
+        <StyledDropdownMenuItem onClick={onSendFeedback}>
+          <MessageSquareHeart />
+          <span className="flex-1">{t("feedback.button")}</span>
+        </StyledDropdownMenuItem>
+      )}
     </>
   )
 }

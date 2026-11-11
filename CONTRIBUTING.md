@@ -102,19 +102,15 @@ How you tested these changes
 craft-agents-oss/
 ├── apps/
 │   ├── electron/                   # Desktop GUI (primary interface)
-│   ├── webui/                      # Browser UI served by the headless server
-│   ├── cli/                        # Terminal client for the headless server
-│   └── viewer/                     # Web viewer for shared session transcripts
+│   └── cli/                        # Internal test client for the headless server (not shipped)
 └── packages/
     ├── core/                       # @nexgile/core - Shared types
     ├── shared/                     # @nexgile/shared - Business logic
     ├── ui/                         # @nexgile/ui - React components
     ├── server-core/                # @nexgile/server-core - RPC transport, handlers, session management
-    ├── server/                     # @nexgile/server - Standalone headless server
+    ├── server/                     # @nexgile/server - Internal headless test server (not shipped)
     ├── pi-agent-server/            # Pi agent subprocess (JSONL over stdio)
-    ├── session-tools-core/         # Session-scoped tool implementations
-    ├── messaging-gateway/          # Telegram, WhatsApp and Lark messaging gateway
-    └── messaging-whatsapp-worker/  # WhatsApp worker subprocess
+    └── session-tools-core/         # Session-scoped tool implementations
 ```
 
 ## Key Areas

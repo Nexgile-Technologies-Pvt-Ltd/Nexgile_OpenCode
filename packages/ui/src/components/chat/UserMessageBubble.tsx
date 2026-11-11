@@ -12,8 +12,8 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Clock, Copy } from 'lucide-react'
-import type { StoredAttachment, ContentBadge } from '@nexgile/core'
+import { Check, Clock, Copy, MessageCircleQuestionMark } from 'lucide-react'
+import type { StoredAttachment, ContentBadge, MessageIntent } from '@nexgile/core'
 import { normalizePath } from '@nexgile/core/utils'
 import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
@@ -327,6 +327,8 @@ export interface UserMessageBubbleProps {
   isQueued?: boolean
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
+  /** Smart intent detection: 'question' shows a chip saying the turn answers without changes */
+  intent?: MessageIntent
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -344,6 +346,7 @@ export function UserMessageBubble({
   badges,
   isQueued,
   compactMode,
+  intent,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
@@ -539,6 +542,28 @@ export function UserMessageBubble({
           }
         </div>
       </div>
+
+      {/* Smart intent detection: the message was read as a question, so the turn answers
+          without changes (any change asks first). */}
+      {intent === 'question' && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                className={cn("flex items-center gap-1 text-tertiary", maxWidth)}
+                data-testid="user-message-intent"
+                data-intent="question"
+              >
+                <MessageCircleQuestionMark className="size-3" aria-hidden="true" />
+                <span className="text-caption font-normal">{t('chat.intent.question')}</span>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-[280px]">
+              {t('chat.intent.questionTooltip')}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
     </div>
   )
 }

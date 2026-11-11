@@ -14,22 +14,27 @@ import { hostname, homedir } from 'os'
 import * as Sentry from '@sentry/electron/main'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils'
 
+import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from './crash-reporting'
+
 // Initialize Sentry error tracking as early as possible after app import.
-// Only enabled in production (packaged) builds to avoid noise during development.
-// DSN is baked in at build time via esbuild --define (same pattern as OAuth secrets).
+// Crash reports go to Nexgile's own Sentry project (NEXGILE_SENTRY_DSN, baked in at
+// build time via esbuild --define) and are opt-in: the transport drops every envelope
+// until the user agrees in the consent prompt or Settings > App (issue #8, crash-reporting.ts).
 //
 // NOTE: Source map upload is intentionally disabled. Stack traces in Sentry will show
 // bundled/minified code. To enable source map upload in the future:
 //   1. Add SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT to CI secrets
 //   2. Re-enable the @sentry/vite-plugin in vite.config.ts (handles renderer maps)
 //   3. Add @sentry/esbuild-plugin to scripts/electron-build-main.ts (handles main process maps)
+const sentryDsn = getCrashReportingDsn()
 Sentry.init({
-  dsn: process.env.SENTRY_ELECTRON_INGEST_URL,
+  dsn: sentryDsn,
   environment: app.isPackaged ? 'production' : 'development',
   release: app.getVersion(),
-  // Enabled whenever the ingest URL is available — works in both production (baked via CI)
-  // and development (injected via .env / 1Password). Filter by environment in Sentry dashboard.
-  enabled: !!process.env.SENTRY_ELECTRON_INGEST_URL,
+  // No DSN in this build: the SDK stays off entirely.
+  enabled: !!sentryDsn,
+  // Every envelope (events, renderer errors, minidumps, sessions) passes this gate.
+  transport: consentGatedTransport(Sentry.makeElectronOfflineTransport()),
 
   // Scrub sensitive data before sending to Sentry.
   // Shared logic in @nexgile/shared/utils redaction.ts (also used by the
@@ -39,6 +44,9 @@ Sentry.init({
     if (event.request?.headers) {
       redactSensitiveHeadersInPlace(event.request.headers)
     }
+
+    // Activity from before the user opted in is not sent
+    dropBreadcrumbsBeforeConsent(event)
 
     // Scrub breadcrumb data that may contain sensitive values
     if (event.breadcrumbs) {
@@ -64,7 +72,10 @@ Sentry.init({
 // the system prompt's "Preferred language" line, and the native menu.
 import { setupI18n, i18n, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '@nexgile/shared/i18n'
 import { getPersistedUiLanguage, setPersistedUiLanguage } from '@nexgile/shared/config'
+import { editionSentinel } from '@nexgile/shared/config/taa'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { ChromeBrowserBridge, defaultExtensionInstallDir } from './chrome-extension'
+import { setChromeBrowserBridge } from './chrome-extension/instance'
 import { registerDefaultZoomIpc } from './zoom'
 setupI18n()
 const persistedUiLanguage = getPersistedUiLanguage()
@@ -79,24 +90,28 @@ const machineId = createHash('sha256').update(hostname() + homedir()).digest('he
 Sentry.setUser({ id: machineId })
 
 import { join, delimiter } from 'path'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { registerAllRpcHandlers } from './handlers/index'
-import { registerCoreRpcHandlers, cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
+import { closeAllTerminals, withTerminalCleanup } from './terminal'
+import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
+import { stopAllDebugSessions } from './debug'
+import { releaseLanguageClient, stopAllLanguageServers } from './lsp'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
 import { bootstrapServer, releaseServerLock } from '@nexgile/server-core/bootstrap'
-import { createMessagingBootstrap, type MessagingBootstrapHandle } from '@nexgile/messaging-gateway'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
 import { createApplicationMenu } from './menu'
+import { powerShellModuleAnalysisCachePath } from './terminal/shell'
 import { WindowManager } from './window-manager'
 import { loadWindowState, saveWindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, loadStoredConfig, addWorkspace, saveConfig } from '@nexgile/shared/config'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getDefaultWorkspacesDir } from '@nexgile/shared/workspaces'
 import { initializeDocs } from '@nexgile/shared/docs'
 import { initializeReleaseNotes } from '@nexgile/shared/release-notes'
@@ -106,15 +121,21 @@ import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { initializeBackendHostRuntime } from '@nexgile/shared/agent/backend'
 import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
 import { handleDeepLink } from './deep-link'
+import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
+import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
+import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
-import log, { isDebugMode, mainLog, getLogFilePath, getMessagingGatewayLogFilePath, messagingGatewayLog, autoUpdateLog } from './logger'
+import { createComputerUseHost } from './computer-use'
+import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logger'
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
-import { initNotificationService, initBadgeIcon, initInstanceBadge, updateBadgeCount } from './notifications'
-import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook } from './auto-update'
+import { initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
+import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
+import { startOutputLogBroadcast } from './diagnostics'
+import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-core/services'
 
@@ -135,6 +156,9 @@ if (legacyUserDataMigrationResult.status === 'failed') {
 } else {
   mainLog.info(`[config] legacy userData migration ${legacyUserDataMigrationResult.status}`, legacyUserDataMigrationResult)
 }
+
+// PRV-07: which edition this build is (baked in at build time, never read from the environment)
+mainLog.info(`[edition] ${editionSentinel}`)
 
 // Diagnostic: report main-process i18n hydration result. We log here (not inline
 // at the hydration site above) because mainLog is only available after this point.
@@ -174,6 +198,13 @@ if (isDebugMode) {
   process.env.NEXGILE_APP_ROOT = app.isPackaged ? app.getAppPath() : process.cwd()
 
   process.env.NEXGILE_UV = bundledUvExists ? uvBinary : (fallbackUv ?? uvBinary)
+
+  // PowerShell started by the agent or a terminal must not write its module analysis cache into
+  // the project when Windows can't resolve LocalApplicationData (QA 2026-11-10 item 17).
+  if (process.platform === 'win32') {
+    const psCache = powerShellModuleAnalysisCachePath(process.env)
+    if (psCache) process.env.PSModuleAnalysisCachePath = psCache
+  }
 
   // Bun runtime (packaged builds should prefer bundled runtime over PATH)
   const bunBinary = join(resourcesBase, 'vendor', 'bun', process.platform === 'win32' ? 'bun.exe' : 'bun')
@@ -227,15 +258,11 @@ let oauthFlowStore: OAuthFlowStore | null = null
 let moduleSink: EventSink | null = null
 let moduleClientResolver: ((webContentsId: number) => string | undefined) | null = null
 
-// Messaging gateway: the bootstrap handle is created once sessionManager is
-// available (inside createHandlerDeps) and populated with the WS publisher
-// after bootstrapServer resolves. Both hosts (Electron + standalone) wire
-// through createMessagingBootstrap — do not construct MessagingGatewayRegistry
-// directly.
-let messagingHandle: MessagingBootstrapHandle | null = null
-
-// Store pending deep link if app not ready yet (cold start)
-let pendingDeepLink: string | null = null
+// Store pending deep link if app not ready yet (cold start). On Windows and Linux a link
+// that launches the app arrives in argv (macOS delivers it through open-url instead).
+let pendingDeepLink: string | null = process.platform === 'darwin'
+  ? null
+  : process.argv.find(arg => arg.startsWith(`${DEEPLINK_SCHEME}://`)) ?? null
 
 // Set app name early (before app.whenReady) to ensure correct macOS menu bar title
 // Supports multi-instance dev: NEXGILE_APP_NAME env var (e.g., "Craft Agents [1]")
@@ -257,42 +284,8 @@ if (process.defaultApp) {
 import { applyConfiguredProxySettings } from './network-proxy'
 void applyConfiguredProxySettings()
 
-// Accept self-signed / untrusted certificates when connecting to a user-configured remote server.
-// Only bypasses cert validation for the exact NEXGILE_SERVER_URL origin — all other connections
-// use standard certificate verification. Without this, wss:// to self-signed servers fails with
-// ERR_CERT_AUTHORITY_INVALID because Chromium's WebSocket rejects untrusted certs.
-//
-// Electron's certificate-error always reports URLs with https:// scheme, so we normalize
-// wss:// → https:// (and ws:// → http://) to ensure origins compare correctly.
-function normalizeOriginForCert(urlStr: string): string {
-  const u = new URL(urlStr)
-  if (u.protocol === 'wss:') u.protocol = 'https:'
-  else if (u.protocol === 'ws:') u.protocol = 'http:'
-  return u.origin
-}
-
-if (process.env.NEXGILE_SERVER_URL) {
-  let serverOrigin: string | undefined
-  try {
-    serverOrigin = normalizeOriginForCert(process.env.NEXGILE_SERVER_URL)
-  } catch {
-    // Invalid URL — will fail later during connection, no need to handle here
-  }
-  if (serverOrigin) {
-    app.on('certificate-error', (event, _webContents, url, _error, _certificate, callback) => {
-      try {
-        if (normalizeOriginForCert(url) === serverOrigin) {
-          event.preventDefault()
-          callback(true)
-          return
-        }
-      } catch {
-        // URL parse failure — fall through to default rejection
-      }
-      callback(false)
-    })
-  }
-}
+// Nexgile Code is desktop-only (issue #7): it never connects to a remote server,
+// so certificate errors are always rejected (Electron's default).
 
 // Register thumbnail:// custom protocol for file preview thumbnails in the sidebar.
 // Must happen before app.whenReady() — Electron requires early scheme registration.
@@ -328,15 +321,86 @@ if (!gotTheLock) {
         mainLog.error('Failed to handle deep link:', err)
       })
     } else if (windowManager) {
-      // No deep link - just focus the first window
-      const windows = windowManager.getAllWindows()
-      if (windows.length > 0) {
-        const win = windows[0].window
-        if (win.isMinimized()) win.restore()
-        win.focus()
-      }
+      // No deep link - focus the window, or open one when the app runs in the
+      // background with every window closed (tray / menu bar, launch at login).
+      void showOrCreateMainWindow()
     }
   })
+}
+
+/**
+ * Bring the app's window to the front, or open one when none is open (the app
+ * keeps running in the tray / menu bar after its last window closes). Used by
+ * the tray menu, the macOS dock icon and a second launch of the app.
+ */
+async function showOrCreateMainWindow(): Promise<BrowserWindow | null> {
+  if (!windowManager) return null
+
+  const existing = windowManager.getLastActiveWindow()
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore()
+    existing.show()
+    existing.focus()
+    return existing
+  }
+
+  const workspaces = getWorkspaces()
+  if (workspaces.length === 0) {
+    // Started in the tray on the very first run: create the default workspace too.
+    await createInitialWindows()
+    return windowManager.getLastActiveWindow()
+  }
+  // Reopen the workspace the user had last focused, if it still exists.
+  const savedState = loadWindowState()
+  const wsId = savedState?.lastFocusedWorkspaceId
+  const workspaceId = wsId && workspaces.some(ws => ws.id === wsId) ? wsId : workspaces[0].id
+  return windowManager.createWindow({ workspaceId })
+}
+
+/** Tray menu "New Session": open the window and start a new chat in it. */
+async function newSessionFromTray(): Promise<void> {
+  if (!windowManager) return
+  const newChatLink = `${DEEPLINK_SCHEME}://action/new-chat`
+  if (windowManager.getAllWindows().length === 0) {
+    const workspaces = getWorkspaces()
+    if (workspaces.length === 0) {
+      await showOrCreateMainWindow()
+    } else {
+      const savedState = loadWindowState()
+      const wsId = savedState?.lastFocusedWorkspaceId
+      const workspaceId = wsId && workspaces.some(ws => ws.id === wsId) ? wsId : workspaces[0].id
+      windowManager.createWindow({ workspaceId, initialDeepLink: newChatLink })
+      return
+    }
+  }
+  await showOrCreateMainWindow()
+  await handleDeepLink(newChatLink, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined)
+}
+
+/** Tray (Windows, Linux) or menu-bar (macOS) icon with the background-running menu. */
+function setupAppTray(): void {
+  createAppTray({
+    getStatus: () => {
+      const schedule = sessionManager?.getScheduleSummary() ?? { scheduledCount: 0, nextRunAt: null }
+      return {
+        runningSessions: sessionManager?.getActiveSessionCount() ?? 0,
+        scheduledCount: schedule.scheduledCount,
+        nextRunAt: schedule.nextRunAt,
+        schedulesPaused: getSchedulesPaused(),
+      }
+    },
+    openWindow: () => {
+      void showOrCreateMainWindow().catch(err => mainLog.error('[tray] open window failed:', err))
+    },
+    newSession: () => {
+      void newSessionFromTray().catch(err => mainLog.error('[tray] new session failed:', err))
+    },
+    setSchedulesPaused: (paused) => {
+      setBackgroundSettings({ schedulesPaused: paused })
+    },
+    quit: () => app.quit(),
+  })
+  onBackgroundSettingsChanged(() => refreshAppTray())
 }
 
 // Helper to create initial windows on startup
@@ -393,6 +457,17 @@ async function createInitialWindows(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
+  // and migrate a machine-key credentials file on first launch (issue #10).
+  try {
+    const { registerOsCredentialProtection } = await import('./credential-keychain')
+    const registration = registerOsCredentialProtection()
+    const status = await getCredentialManager().getProtectionStatus()
+    mainLog.info('[credentials] protection', { ...status, linuxBackend: registration.linuxBackend })
+  } catch (error) {
+    mainLog.error('[credentials] could not set up OS keychain protection', error)
+  }
+
   // Export packaged state as env var so logger.ts (and headless Bun) don't need 'electron'
   process.env.NEXGILE_IS_PACKAGED = app.isPackaged ? 'true' : 'false'
 
@@ -474,14 +549,11 @@ app.whenReady().then(async () => {
     // Create the application menu (needs windowManager for New Window action)
     createApplicationMenu(windowManager)
 
-    // When NEXGILE_SERVER_URL is set, this Electron instance is a thin client —
-    // it only creates windows whose preload connects to the remote server.
-    // Skip server-side initialization (SessionManager, model refresh, platform injection).
-    const isClientOnly = !!process.env.NEXGILE_SERVER_URL
-    const isHeadless = !!process.env.NEXGILE_HEADLESS
-
-    if (isClientOnly) {
-      mainLog.info(`Client-only mode: NEXGILE_SERVER_URL=${process.env.NEXGILE_SERVER_URL} (server initialization skipped)`)
+    // Apply the persisted "Pause schedules" before any workspace scheduler ticks.
+    try {
+      initBackgroundMode()
+    } catch (err) {
+      mainLog.warn('[background] init failed (non-critical):', err instanceof Error ? err.message : err)
     }
 
     // Initialize notification service (always — triggered by server push events)
@@ -513,39 +585,11 @@ app.whenReady().then(async () => {
       e.returnValue = windowManager?.getWorkspaceForWindow(e.sender.id) ?? ''
     })
 
-    // Transport diagnostics bridge — preload reports remote WS connection state changes
-    // so failures are visible in terminal/main.log (not only renderer console).
-    ipcMain.on('__transport:status', (_event, payload: unknown) => {
-      if (!payload || typeof payload !== 'object') return
-      const p = payload as {
-        level?: 'info' | 'warn' | 'error'
-        message?: string
-        status?: string
-        attempt?: number
-        nextRetryInMs?: number
-        error?: unknown
-        close?: unknown
-        url?: string
-      }
-
-      const level = p.level ?? 'info'
-      const message = p.message ?? '[transport] status update'
-      const context = {
-        status: p.status,
-        attempt: p.attempt,
-        nextRetryInMs: p.nextRetryInMs,
-        error: p.error,
-        close: p.close,
-        url: p.url,
-      }
-
-      if (level === 'error') {
-        mainLog.error(message, context)
-      } else if (level === 'warn') {
-        mainLog.warn(message, context)
-      } else {
-        mainLog.info(message, context)
-      }
+    // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
+    // server run here because the main window's preload is sandboxed.
+    const { registerPreloadBridge } = await import('./preload-bridge')
+    registerPreloadBridge({
+      isTrustedSender: (event) => !!windowManager?.getWindowByWebContentsId(event.sender.id),
     })
 
     // Dialog bridge — preload capability handlers use ipcRenderer.invoke to
@@ -565,7 +609,9 @@ app.whenReady().then(async () => {
       return { canceled: result.canceled, filePaths: result.filePaths }
     })
 
-    if (!isClientOnly) {
+    // The app always runs its own embedded server: there is no thin-client,
+    // headless or "server mode" in the desktop-only product (issue #7).
+    {
       // Restore persisted Git Bash path on Windows (must happen before any SDK subprocess spawn)
       if (process.platform === 'win32') {
         const { getGitBashPath, clearGitBashPath } = await import('@nexgile/shared/config')
@@ -599,51 +645,31 @@ app.whenReady().then(async () => {
       }
 
       // Pre-import power manager (async import needed for applyPlatformToSubsystems)
-      const { onSessionStarted, onSessionStopped } = await import('./power-manager')
+      const { onSessionStarted, onSessionStopped, setThreadsKeepAwake } = await import('./power-manager')
 
       // Client ID tracking for Electron IPC bridge (webContentsId → clientId)
       const clientMap = new Map<number, string>()
       const resolveClientId = (wcId: number) => clientMap.get(wcId)
 
-      // Read embedded server config (Server settings page)
-      const { getServerConfig } = await import('@nexgile/shared/config')
-      const embeddedServerConfig = getServerConfig()
-      const serverModeEnabled = embeddedServerConfig.enabled && !isClientOnly
+      // Clear settings left over from the removed remote-server and messaging
+      // features (issue #7) before the session manager loads the workspaces.
+      const { cleanUpRemovedSurfaces } = await import('./removed-surfaces')
+      await cleanUpRemovedSurfaces(mainLog)
 
-      // Derive host/port/token from server config (or env overrides)
-      const serverToken = serverModeEnabled && embeddedServerConfig.token
-        ? embeddedServerConfig.token
-        : randomUUID()
-      const rpcHost = process.env.NEXGILE_RPC_HOST
-        ?? (serverModeEnabled ? '0.0.0.0' : '127.0.0.1')
+      // The embedded server only listens on loopback with a fresh random token,
+      // reachable by this app's own windows and nothing else (issue #7: no
+      // remote server mode). NEXGILE_RPC_PORT pins the port for local debugging.
+      const serverToken = randomUUID()
+      const rpcHost = '127.0.0.1'
       const rpcPort = process.env.NEXGILE_RPC_PORT
         ? parseInt(process.env.NEXGILE_RPC_PORT, 10)
-        : (serverModeEnabled ? embeddedServerConfig.port : 0)
-
-      // Load TLS certificates if configured
-      let tls: import('@nexgile/server-core/transport').WsRpcTlsOptions | undefined
-      if (serverModeEnabled && embeddedServerConfig.tlsCertPath && embeddedServerConfig.tlsKeyPath) {
-        try {
-          tls = {
-            cert: readFileSync(embeddedServerConfig.tlsCertPath),
-            key: readFileSync(embeddedServerConfig.tlsKeyPath),
-          }
-          mainLog.info('[server-mode] TLS enabled')
-        } catch (err) {
-          mainLog.error('[server-mode] Failed to load TLS certificates:', err)
-        }
-      }
-
-      if (serverModeEnabled) {
-        mainLog.info(`[server-mode] Enabled — binding ${rpcHost}:${rpcPort}${tls ? ' (TLS)' : ''}`)
-      }
+        : 0
 
       // Bootstrap the WS RPC server via shared bootstrap function.
       const instance = await bootstrapServer<SessionManager, HandlerDeps>({
         serverToken,
         rpcHost,
         rpcPort,
-        tls,
         bundledAssetsRoot: __dirname,
         serverId: 'local',
         serverVersion: app.getVersion(),
@@ -653,8 +679,37 @@ app.whenReady().then(async () => {
           setSessionPlatform(p)
           setSessionRuntimeHooks({
             updateBadgeCount,
-            onSessionStarted,
-            onSessionStopped,
+            // Power manager (keep awake while running) + tray "N sessions running" status
+            onSessionStarted: () => {
+              onSessionStarted()
+              refreshAppTray()
+            },
+            onSessionStopped: () => {
+              onSessionStopped()
+              refreshAppTray()
+            },
+            // THR-21: Keep the computer awake while threads work
+            keepThreadsAwake: (on) => {
+              try {
+                setThreadsKeepAwake(on)
+              } catch (err) {
+                mainLog.warn('[power] Could not keep the computer awake for threads:', err instanceof Error ? err.message : err)
+              }
+            },
+            // THR-23: a project's notifications, and which window has the focus (a project on
+            // screen there sends none).
+            notifyThreads: (notification) => {
+              try {
+                showProjectNotification(notification.title, notification.body, notification.workspaceId, notification.projectSlug)
+              } catch (err) {
+                mainLog.warn('[notifications] Could not show a project notification:', err instanceof Error ? err.message : err)
+              }
+            },
+            threadsFocus: () => {
+              const focused = BrowserWindow.getFocusedWindow()
+              if (!focused || focused.isDestroyed()) return { focused: false, clientId: null }
+              return { focused: true, clientId: resolveClientId(focused.webContents.id) ?? null }
+            },
             captureException: (error, context) => {
               Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
                 tags: {
@@ -670,6 +725,29 @@ app.whenReady().then(async () => {
         createSessionManager: () => {
           const sm = new SessionManager()
           sm.setBrowserPaneManager(browserPaneManager!)
+          // A project's .nexgile/browser.json applies to the browser of its sessions (BRW-01)
+          browserPaneManager!.setProjectFolderResolver((sessionId, workspaceId) => {
+            const managed = sessionId ? sm.sessions.get(sessionId) : undefined
+            const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
+            if (!workspace) return null
+            return resolveNexgileProjectRoot({
+              workspaceRootPath: workspace.rootPath,
+              workingDirectory: sessionId ? sm.getSessionWorkingDirectory(sessionId) : undefined,
+            })
+          })
+          // "Your Chrome" (issue #75): when chosen in Settings › Browser, browser_tool runs in the
+          // user's Chrome through the Nexgile Code extension instead of the built-in browser
+          const chromeBrowser = new ChromeBrowserBridge({
+            extensionSourceDir: join(__dirname, 'resources', 'chrome-extension'),
+            extensionInstallDir: defaultExtensionInstallDir(CONFIG_DIR),
+            workspaceForSession: (sessionId) => sm.sessions.get(sessionId)?.workspace.id ?? null,
+          })
+          setChromeBrowserBridge(chromeBrowser)
+          sm.setBrowserPaneFnsOverride((sessionId) => chromeBrowser.paneFnsFor(sessionId))
+          void chromeBrowser.apply()
+          // Computer use (desktop apps by screen): screen capture + input for the computer_use tool.
+          const computerUseHost = createComputerUseHost()
+          if (computerUseHost) sm.setComputerUseHost(computerUseHost)
           // Page preview posters: offscreen capture is Electron-main-only. On
           // capture, nudge the watcher so the pages:changed push carries the
           // fresh thumbnail pointer to open grids.
@@ -684,48 +762,16 @@ app.whenReady().then(async () => {
         },
         bindRpcServer: (sm, server) => sm.setRpcServer(server),
         createHandlerDeps: ({ sessionManager: sm, platform: p, oauthFlowStore: ofs }) => {
-          // The messaging handle is built here because it needs sessionManager.
-          // The WS publisher is attached after bootstrapServer resolves (via
-          // handle.setPublisher) because wsServer isn't available yet.
-          messagingHandle = createMessagingBootstrap({
-            sessionManager: sm,
-            credentialManager: getCredentialManager(),
-            getMessagingDir: (wsId: string) =>
-              join(CONFIG_DIR, 'workspaces', wsId, 'messaging'),
-            getLegacyMessagingDir: (wsId: string) => {
-              const ws = getWorkspaces().find((w) => w.id === wsId)
-              return ws ? join(ws.rootPath, 'messaging') : undefined
-            },
-            // Route messaging diagnostics through the dedicated messaging log
-            // at ~/.nexgile/logs/messaging-gateway.log.
-            logger: messagingGatewayLog,
-            // WhatsApp worker runs under Electron's embedded Node via
-            // ELECTRON_RUN_AS_NODE (WhatsAppAdapter defaults nodeBin to
-            // process.execPath). In dev we resolve worker.cjs from the
-            // monorepo; in packaged builds it's shipped via extraResources
-            // (see apps/electron/electron-builder.yml).
-            whatsapp: {
-              workerEntry: app.isPackaged
-                ? join(process.resourcesPath, 'messaging-whatsapp-worker', 'worker.cjs')
-                : join(process.cwd(), 'packages', 'messaging-whatsapp-worker', 'dist', 'worker.cjs'),
-              pairingMode: 'qr',
-            },
-          })
           return {
             sessionManager: sm,
             platform: p,
             windowManager: windowManager ?? undefined,
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
-            messagingRegistry: messagingHandle.registry,
           }
         },
-        // Headless: register only core handlers (no GUI handlers for browser, settings, etc.)
-        // GUI: register all handlers (core + GUI)
-        registerAllRpcHandlers: isHeadless
-          ? (server, deps, serverCtx) => registerCoreRpcHandlers(server, deps, serverCtx)
-          : registerAllRpcHandlers,
-        setSessionEventSink: (sm, sink) => sm.setEventSink(sink),
+        registerAllRpcHandlers,
+        setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(sink)),
         initializeSessionManager: (sm) => sm.initialize(),
         initModelRefreshService: () => initModelRefreshService(async (slug: string) => {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')
@@ -749,6 +795,7 @@ app.whenReady().then(async () => {
             if (cId === clientId) { clientMap.delete(wcId); break }
           }
           cleanupRpcClientResources(clientId)
+          releaseLanguageClient(clientId)
         },
       })
 
@@ -758,36 +805,6 @@ app.whenReady().then(async () => {
       moduleSink = instance.wsServer.push.bind(instance.wsServer)
       moduleClientResolver = resolveClientId
 
-      // -----------------------------------------------------------------------
-      // Messaging Gateway — attach the WS publisher, init local workspaces,
-      // install the fan-out event sink. The handle was created inside
-      // createHandlerDeps so the registry could be wired into HandlerDeps.
-      // -----------------------------------------------------------------------
-      try {
-        if (!messagingHandle) {
-          throw new Error('Messaging handle was not constructed in createHandlerDeps')
-        }
-
-        messagingHandle.setPublisher(instance.wsServer.push.bind(instance.wsServer))
-
-        // Skip remote-owned workspaces — messaging runs on the remote server.
-        const localWorkspaceIds = getWorkspaces()
-          .filter((ws) => !ws.remoteServer)
-          .map((ws) => ws.id)
-        await messagingHandle.initializeWorkspaces(localWorkspaceIds)
-
-        // Compose fan-out event sink: RPC push + messaging gateway dispatch.
-        // Always install — this lets workspaces enable messaging at runtime
-        // without a process restart.
-        const baseSink = instance.wsServer.push.bind(instance.wsServer)
-        instance.sessionManager.setEventSink(messagingHandle.wrapSink(baseSink))
-        if (messagingHandle.registry.size > 0) {
-          mainLog.info(`[messaging] Fan-out sink active for ${messagingHandle.registry.size} workspace(s)`)
-        }
-      } catch (err) {
-        mainLog.error('[messaging] Gateway initialization failed:', err)
-      }
-
       // IPC handlers — preload uses sendSync to get WS connection details
 
       // Remove workspace from config (cleanup stale entries)
@@ -796,35 +813,12 @@ app.whenReady().then(async () => {
         return remove(workspaceId)
       })
 
-      // Cross-server RPC — invoke a channel on an arbitrary remote server
-      ipcMain.handle('server:invokeOnServer', async (_event, url: string, token: string, channel: string, ...args: unknown[]) => {
-        const { connectToRemote } = await import('./handlers/workspace')
-        const { client, error } = await connectToRemote(url, token)
-        if (!client) throw new Error(error ?? 'Connection failed')
-        try {
-          return await client.invoke(channel, ...args)
-        } finally {
-          client.destroy()
-        }
-      })
-
-      // Transfer session to another workspace — orchestrated in main process so
-      // bundles can be moved directly between owning servers. Every connection is
-      // outbound from this process: remote sources/targets are reached over WS,
-      // a local target imports in-process on the embedded server — the local
-      // machine never needs to accept an inbound connection.
+      // Transfer a session to another workspace. Both workspaces are local
+      // (issue #7: no remote workspaces), so the bundle is exported and
+      // imported in-process on the embedded server.
       ipcMain.handle('session:transferToWorkspace', async (_event, sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number) => {
         const idx = sessionIndex ?? 0
         const count = sessionCount ?? 1
-        const { getWorkspaceByNameOrId } = await import('@nexgile/shared/config')
-        const { connectToRemote } = await import('./handlers/workspace')
-        const { CHUNKED_TRANSFER_THRESHOLD, getChunkCount, invokeChunked, prepareChunkedPayload } = await import('./chunked-rpc')
-
-        // The pull side (sessions:export) returns the whole bundle as a single
-        // unchunked response frame — up to MAX_BUNDLE_SIZE_BYTES over WAN — so
-        // the 30s default request timeout is not enough for transfer clients.
-        const TRANSFER_REQUEST_TIMEOUT_MS = 120_000
-
         const targetWorkspace = getWorkspaceByNameOrId(targetWorkspaceId)
         if (!targetWorkspace) throw new Error(`Workspace ${targetWorkspaceId} not found`)
         if (!sessionManager) throw new Error('Session manager not initialized')
@@ -835,48 +829,20 @@ app.whenReady().then(async () => {
         const sourceWorkspace = getWorkspaceByNameOrId(sourceWorkspaceLocalId)
         if (!sourceWorkspace) throw new Error(`Source workspace ${sourceWorkspaceLocalId} not found`)
 
-        let bundle: any = null
+        console.log(`[Transfer] Exporting session ${sessionId} from workspace ${sourceWorkspace.id}...`)
+        const bundle = await sessionManager.exportSession(sessionId, sourceWorkspace.id)
+        if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
 
-        if (sourceWorkspace.remoteServer) {
-          const { url: sourceUrl, token: sourceToken, remoteWorkspaceId: sourceRemoteWorkspaceId } = sourceWorkspace.remoteServer
-          console.log(`[Transfer] Exporting remote-owned session ${sessionId} from workspace ${sourceRemoteWorkspaceId}...`)
-          const { client: sourceClient, error: sourceError } = await connectToRemote(sourceUrl, sourceToken, sourceRemoteWorkspaceId, { requestTimeout: TRANSFER_REQUEST_TIMEOUT_MS })
-          if (!sourceClient) throw new Error(sourceError ?? 'Connection failed to source remote server')
-
-          try {
-            bundle = await sourceClient.invoke('sessions:export', sessionId)
-            if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
-
-            try {
-              console.log('[Transfer] Generating conversation summary on source server...')
-              const transferPayload = await sourceClient.invoke('sessions:exportRemoteTransfer', sessionId)
-              if (transferPayload?.summary && bundle.session?.header) {
-                ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
-                ;(bundle.session.header as any).transferredSessionSummaryApplied = false
-                console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
-              }
-            } catch (err) {
-              console.warn('[Transfer] Source-server summary generation failed:', err)
-            }
-          } finally {
-            sourceClient.destroy()
+        try {
+          console.log('[Transfer] Generating conversation summary...')
+          const transferPayload = await sessionManager.exportRemoteSessionTransfer(sessionId, sourceWorkspace.id)
+          if (transferPayload?.summary && bundle.session?.header) {
+            ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
+            ;(bundle.session.header as any).transferredSessionSummaryApplied = false
+            console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
           }
-        } else {
-          console.log(`[Transfer] Exporting local-owned session ${sessionId} from workspace ${sourceWorkspace.id}...`)
-          bundle = await sessionManager.exportSession(sessionId, sourceWorkspace.id)
-          if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
-
-          try {
-            console.log('[Transfer] Generating conversation summary...')
-            const transferPayload = await sessionManager.exportRemoteSessionTransfer(sessionId, sourceWorkspace.id)
-            if (transferPayload?.summary && bundle.session?.header) {
-              ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
-              ;(bundle.session.header as any).transferredSessionSummaryApplied = false
-              console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
-            }
-          } catch (err) {
-            console.warn('[Transfer] Summary generation failed:', err)
-          }
+        } catch (err) {
+          console.warn('[Transfer] Summary generation failed:', err)
         }
 
         console.log(`[Transfer] Export complete: ${bundle.session?.messages?.length ?? 0} messages, ${bundle.files?.length ?? 0} files`)
@@ -885,55 +851,11 @@ app.whenReady().then(async () => {
           try { _event.sender.send('transfer:progress', { sessionIndex: idx, sessionCount: count, chunkSent, chunkTotal }) } catch { /* renderer may be gone */ }
         }
 
-        if (!targetWorkspace.remoteServer) {
-          // Local target — import in-process on the embedded server. Same method
-          // the sessions:import RPC handler runs on a remote target, so the
-          // result shape matches the remote path.
-          console.log(`[Transfer] Target workspace ${targetWorkspace.id} is local → importing in-process`)
-          emitProgress(0, 1)
-          const result = await sessionManager.importSession(targetWorkspace.id, bundle, 'fork')
-          emitProgress(1, 1)
-          return result
-        }
-
-        const { url, token, remoteWorkspaceId } = targetWorkspace.remoteServer
-        console.log(`[Transfer] Connecting to target remote server: ${url}`)
-        const { client, error } = await connectToRemote(url, token, remoteWorkspaceId, { requestTimeout: TRANSFER_REQUEST_TIMEOUT_MS })
-        if (!client) throw new Error(error ?? 'Connection failed to target remote server')
-        console.log('[Transfer] Connected to target remote server')
-
-        try {
-          const preparedBundle = prepareChunkedPayload(bundle)
-          const payloadSize = preparedBundle.bytes.length
-          const payloadMB = (payloadSize / (1024 * 1024)).toFixed(1)
-
-          if (payloadSize < CHUNKED_TRANSFER_THRESHOLD) {
-            console.log(`[Transfer] Bundle size: ${payloadMB}MB (< 5MB threshold) → using direct RPC`)
-            emitProgress(0, 1)
-            const result = await client.invoke('sessions:import', remoteWorkspaceId, bundle, 'fork')
-            emitProgress(1, 1)
-            return result
-          }
-
-          const chunkCount = getChunkCount(payloadSize)
-          console.log(`[Transfer] Bundle size: ${payloadMB}MB (>= 5MB threshold) → using chunked transfer (${chunkCount} chunks)`)
-          return await invokeChunked(
-            client,
-            'sessions:import',
-            [remoteWorkspaceId, bundle, 'fork'],
-            1,
-            emitProgress,
-            preparedBundle,
-          )
-        } finally {
-          client.destroy()
-        }
-      })
-
-      // App relaunch (for server config changes — NOT an update install)
-      ipcMain.handle('app:relaunch', () => {
-        app.relaunch()
-        app.exit(0)
+        console.log(`[Transfer] Importing into workspace ${targetWorkspace.id}`)
+        emitProgress(0, 1)
+        const result = await sessionManager.importSession(targetWorkspace.id, bundle, 'fork')
+        emitProgress(1, 1)
+        return result
       })
 
       // Language change: sync from renderer to main process, persist, and rebuild native menu.
@@ -960,6 +882,7 @@ app.whenReady().then(async () => {
         })
         const { rebuildMenu } = await import('./menu')
         await rebuildMenu()
+        refreshAppTray()
       })
 
       ipcMain.on('__get-ws-port', (e) => {
@@ -968,100 +891,6 @@ app.whenReady().then(async () => {
       ipcMain.on('__get-ws-token', (e) => {
         e.returnValue = instance.token
       })
-      ipcMain.on('__get-workspace-remote-config', (e) => {
-        const wsId = windowManager?.getWorkspaceForWindow(e.sender.id)
-        if (!wsId) { e.returnValue = null; return }
-        const ws = getWorkspaceByNameOrId(wsId)
-        e.returnValue = ws?.remoteServer ?? null
-      })
-
-      // Server config RPC handlers (LOCAL_ONLY — Electron-specific)
-      const runningServerState = {
-        host: rpcHost,
-        port: instance.port,
-        tls: !!tls,
-        token: serverToken,
-        enabled: serverModeEnabled,
-      }
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.GET_SERVER_CONFIG, async () => {
-        const { getServerConfig: getConfig } = await import('@nexgile/shared/config')
-        return getConfig()
-      })
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.SET_SERVER_CONFIG, async (_ctx: unknown, config: unknown) => {
-        const { setServerConfig: setConfig } = await import('@nexgile/shared/config')
-        const cfg = config as import('@nexgile/shared/config/server-config').ServerConfig
-        // Validate port range
-        if (cfg.port < 1024 || cfg.port > 65535) {
-          throw new Error(`Port must be between 1024 and 65535, got ${cfg.port}`)
-        }
-        // Validate cert/key files exist if provided
-        if (cfg.tlsCertPath && !existsSync(cfg.tlsCertPath)) {
-          throw new Error(`Certificate file not found: ${cfg.tlsCertPath}`)
-        }
-        if (cfg.tlsKeyPath && !existsSync(cfg.tlsKeyPath)) {
-          throw new Error(`Private key file not found: ${cfg.tlsKeyPath}`)
-        }
-        setConfig(cfg)
-      })
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.GET_SERVER_STATUS, async () => {
-        const { getServerConfig: getConfig } = await import('@nexgile/shared/config')
-        const saved = getConfig()
-        const protocol = runningServerState.tls ? 'wss' : 'ws'
-
-        // Determine display host (LAN IP if bound to 0.0.0.0)
-        let displayHost = runningServerState.host
-        if (displayHost === '0.0.0.0' || displayHost === '::') {
-          const os = await import('os')
-          const nets = os.networkInterfaces()
-          for (const name of Object.keys(nets)) {
-            for (const net of nets[name] ?? []) {
-              if (net.family === 'IPv4' && !net.internal) {
-                displayHost = net.address
-                break
-              }
-            }
-            if (displayHost !== '0.0.0.0' && displayHost !== '::') break
-          }
-        }
-
-        // Only compare port/tls/token when at least one side has server mode enabled.
-        // When both are disabled, the running port is random — comparing it to the
-        // saved default (9100) would always produce a false "restart required" banner.
-        const needsRestart = saved.enabled !== runningServerState.enabled
-          || ((saved.enabled || runningServerState.enabled) && (
-            saved.port !== runningServerState.port
-            || (!!saved.tlsCertPath) !== runningServerState.tls
-            || (saved.token ?? '') !== runningServerState.token
-          ))
-
-        return {
-          running: true,
-          host: runningServerState.host,
-          port: runningServerState.port,
-          tls: runningServerState.tls,
-          url: `${protocol}://${displayHost}:${runningServerState.port}`,
-          token: runningServerState.token,
-          needsRestart,
-          insecureWarning: isInsecureBind,
-        }
-      })
-
-      // TLS enforcement — warn when server mode binds to a network address without TLS
-      // Mirrors the hard guard in packages/server/src/index.ts but warns instead of blocking,
-      // since the user explicitly enabled server mode via UI (may be on a trusted LAN).
-      const isInsecureBind = serverModeEnabled && !tls
-        && !['127.0.0.1', 'localhost', '::1'].includes(rpcHost)
-      if (isInsecureBind) {
-        mainLog.warn(
-          '[server-mode] WARNING: Listening on a network address without TLS. ' +
-          'Auth tokens will be sent in cleartext. ' +
-          'Configure TLS certificates in Settings > Server.'
-        )
-      }
-
       // Wire EventSink to Electron-specific services
       // Must happen BEFORE createInitialWindows() so event handlers use WS from the start
       windowManager.setRpcEventSink(moduleSink!, resolveClientId)
@@ -1070,23 +899,33 @@ app.whenReady().then(async () => {
       const { setNotificationEventSink } = await import('./notifications')
       setNotificationEventSink(moduleSink!, resolveClientId)
 
-      // Headless: print connection details
-      if (isHeadless) {
-        console.log(`NEXGILE_SERVER_URL=${instance.protocol}://${instance.host}:${instance.port}`)
-        console.log(`NEXGILE_SERVER_TOKEN=${instance.token}`)
-      }
     }
 
+    // Output panel (Settings → Output): push new MCP / hook log lines to every window
+    if (moduleSink) startOutputLogBroadcast(moduleSink)
+
+    // First launch after an update: the task shows "Setting up workspace" until
+    // startup finishes (finishPostUpdateSetup below)
+    if (moduleSink) setAutoUpdateEventSink(moduleSink)
+    beginPostUpdateSetup()
+
     // Create initial windows (restores from saved state or opens first workspace)
-    // In headless mode the server runs without any UI — skip window creation.
-    if (!isHeadless) {
-      await createInitialWindows()
+    {
+      // Started by the OS at login with background running on: stay in the
+      // tray / menu bar without a window until the user opens one.
+      const startInTray = wasLaunchedAtLogin() && shouldKeepRunningInBackground()
+      if (startInTray) {
+        mainLog.info('[background] Launched at login: starting in the tray without a window')
+      } else {
+        await createInitialWindows()
+      }
+      // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
+      setupAppTray()
     }
 
     // Run credential health check at startup to detect issues early
     // (corruption, machine migration, missing credentials for default connection)
-    // Skip in thin-client mode — credentials are managed by the remote server.
-    if (!isClientOnly) {
+    {
       try {
         const { getCredentialManager } = await import('@nexgile/shared/credentials')
         const credentialManager = getCredentialManager()
@@ -1128,7 +967,6 @@ app.whenReady().then(async () => {
 
     // Initialize auto-update (check immediately on launch)
     // Skip in dev mode to avoid replacing /Applications app and launching it instead
-    if (moduleSink) setAutoUpdateEventSink(moduleSink)
     // Snapshot multi-window state BEFORE quitAndInstall. electron-updater
     // (Squirrel.Mac) destroys BrowserWindows between quitAndInstall and
     // before-quit firing; saving from before-quit alone would overwrite
@@ -1143,7 +981,7 @@ app.whenReady().then(async () => {
       await performQuitCleanup()
     })
     // If quitAndInstall throws after the cleanup above already ran, the process
-    // is a zombie: sessions flushed but no watchers/messaging/lock, and isQuitting
+    // is a zombie: sessions flushed but no watchers/lock, and isQuitting
     // makes the next quit skip the flush. The only honest recovery is a controlled
     // relaunch into a fresh process (#891).
     setInstallQuitFailedHook(() => {
@@ -1157,7 +995,8 @@ app.whenReady().then(async () => {
       app.relaunch()
       app.exit(0)
     })
-    if (app.isPackaged) {
+    // NEXGILE_FORCE_DEV_UPDATES=1 runs the update flow unpackaged (end-to-end tests)
+    if (app.isPackaged || process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
       checkForUpdatesOnLaunch().catch(err => {
         mainLog.error('[auto-update] Launch check failed:', err)
       })
@@ -1176,37 +1015,33 @@ app.whenReady().then(async () => {
     if (isDebugMode) {
       mainLog.info('Debug mode enabled - logs at:', getLogFilePath())
     }
-    mainLog.info('Messaging gateway log path:', getMessagingGatewayLogFilePath())
   } catch (error) {
     mainLog.error('Failed to initialize app:', error instanceof Error ? error.message : error, (error as any)?.stack)
     // Continue anyway - the app will show errors in the UI
   }
 
+  // Startup is over (even when it failed): record this version, end "Setting up workspace"
+  finishPostUpdateSetup()
+
   // macOS: Re-create window when dock icon is clicked
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0 && windowManager) {
-      // Open first workspace or last focused
-      const workspaces = getWorkspaces()
-      if (workspaces.length > 0) {
-        const savedState = loadWindowState()
-        const wsId = savedState?.lastFocusedWorkspaceId || workspaces[0].id
-        // Verify workspace still exists
-        if (workspaces.some(ws => ws.id === wsId)) {
-          windowManager.createWindow({ workspaceId: wsId })
-        } else {
-          windowManager.createWindow({ workspaceId: workspaces[0].id })
-        }
-      }
+      // Open last focused workspace (or the first one)
+      void showOrCreateMainWindow()
     }
   })
 })
 
 app.on('window-all-closed', () => {
-  if (process.env.NEXGILE_HEADLESS) return  // headless server stays alive
   // On macOS, apps typically stay active until explicitly quit
-  if (process.platform !== 'darwin') {
-    app.quit()
+  if (process.platform === 'darwin') return
+  // Background running (default on): stay in the tray so scheduled automations
+  // keep firing; Quit in the tray menu ends the app.
+  if (shouldKeepRunningInBackground()) {
+    mainLog.info('[background] Last window closed: still running in the tray')
+    return
   }
+  app.quit()
 })
 
 // Track if we're in the process of quitting (to avoid re-entry)
@@ -1247,6 +1082,13 @@ async function performQuitCleanup(): Promise<void> {
   }
   quitCleanupRan = true
 
+  // Write Output panel lines still waiting in the batch
+  try {
+    getOutputLogStore().flush()
+  } catch {
+    // Best effort
+  }
+
   if (sessionManager) {
     try {
       await sessionManager.flushAllSessions()
@@ -1266,10 +1108,25 @@ async function performQuitCleanup(): Promise<void> {
     mainLog.error('Failed to flush OpenTelemetry export:', error)
   }
 
+  // Stop the Office add-ins bridge (#71)
+  try {
+    const { shutdownOfficeAddins } = await import('@nexgile/server-core/office')
+    await shutdownOfficeAddins()
+  } catch (error) {
+    mainLog.error('Failed to stop the Office add-ins bridge:', error)
+  }
+
   // Clean up browser pane instances
   if (browserPaneManager) {
     browserPaneManager.destroyAll()
   }
+
+  // End the session terminals' shells
+  closeAllTerminals()
+  // End debug sessions (their programs and debug adapters)
+  stopAllDebugSessions()
+  // Stop the editor's language servers (shutdown request, then kill), at most 2.5 seconds
+  await Promise.race([stopAllLanguageServers().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {
@@ -1279,18 +1136,12 @@ async function performQuitCleanup(): Promise<void> {
   // Stop all model refresh timers
   getModelRefreshService().stopAll()
 
-  // Stop messaging gateways so the WhatsApp worker subprocess exits cleanly.
-  if (messagingHandle) {
-    try {
-      await messagingHandle.dispose()
-    } catch (err) {
-      mainLog.error('[messaging] dispose failed:', err)
-    }
-  }
-
   // Clean up power manager (release power blocker)
   const { cleanup: cleanupPowerManager } = await import('./power-manager')
   cleanupPowerManager()
+
+  // Remove the tray / menu-bar icon
+  destroyAppTray()
 
   // Release the server lock file so the next launch doesn't see a stale PID.
   releaseServerLock()
@@ -1312,6 +1163,10 @@ app.on('before-quit', async (event) => {
     // hook already saved the real state — don't let this late save overwrite it.
     if (windows.length === 0 && isUpdating()) {
       mainLog.warn('[window-state] skip save: empty snapshot during update-quit (pre-update snapshot wins)')
+    } else if (windows.length === 0) {
+      // Quit from the tray / menu bar after closing every window: keep the last
+      // saved windows so the next launch reopens the workspace the user had open.
+      mainLog.info('[window-state] skip save: no open windows (quit while running in the background)')
     } else {
       captureAndSaveWindowState('before-quit')
     }

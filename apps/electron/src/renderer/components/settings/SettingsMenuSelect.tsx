@@ -137,7 +137,8 @@ export function SettingsMenuSelect({
         align="end"
         sideOffset={4}
         collisionPadding={8}
-        className="p-1"
+        // Above the settings dialog (z-modal), which otherwise covers the menu
+        className="p-1 z-floating-menu"
         style={{ width: menuWidth }}
         onMouseLeave={() => onHover?.(null)}
       >

@@ -37,9 +37,10 @@ import {
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
+import { assertAllowedInEdition } from '../../config/taa.ts';
 import type { ModelFetchResult } from '../../config/model-fetcher.ts';
 // Model resolution utilities
-import { getModelProvider, DEFAULT_MODEL, normalizeDeprecatedModelId } from '../../config/models.ts';
+import { getModelProvider, DEFAULT_MODEL, normalizeDeprecatedModelId, AUTO_MODEL_ID } from '../../config/models.ts';
 import { homedir } from 'node:os';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -162,6 +163,10 @@ export function createBackendFromResolvedContext(args: {
   providerOptions?: BackendProviderOptions;
 }): AgentBackend {
   const { context, coreConfig, hostRuntime, providerOptions } = args;
+  // PRV-07: the enforcement point of record. A TAA build refuses a connection to a
+  // Chinese-domiciled provider, or a Chinese-origin model, even when a saved or imported
+  // connection still names one (the settings and pickers already hide them).
+  assertAllowedInEdition(context.connection, context.resolvedModel);
   const { driver, resolvedPaths } = resolveDriverRuntime(context.provider, hostRuntime);
 
   const buildArgs = {
@@ -567,6 +572,7 @@ export function createBackendFromConnection(
     });
   }
 
+  assertAllowedInEdition(connection, context.resolvedModel);
   const config = createConfigFromConnection(connection, {
     ...baseConfig,
     model: context.resolvedModel,
@@ -629,6 +635,8 @@ export function resolveModelForProvider(
   managedModel: string | undefined,
   connection: LlmConnection | null
 ): string {
+  // "Auto" picks the model per turn (agent/model-router.ts); until then the connection default stands in.
+  if (managedModel === AUTO_MODEL_ID) managedModel = undefined;
   // Cross-provider guard: if the model belongs to a different provider, fall back
   // to the connection's default. This prevents e.g. sending a Claude model to Pi.
   if (managedModel) {
@@ -691,7 +699,7 @@ export async function testBackendConnection(args: {
   hostRuntime: BackendHostRuntimeContext;
   timeoutMs?: number;
   allowEmptyApiKey?: boolean;
-  connection?: Pick<LlmConnection, 'providerType' | 'piAuthProvider' | 'customEndpoint'>;
+  connection?: Pick<LlmConnection, 'providerType' | 'piAuthProvider' | 'customEndpoint' | 'providerOptions'>;
 }): Promise<{ success: boolean; error?: string }> {
   const trimmedKey = args.apiKey.trim();
   if (!trimmedKey && !args.allowEmptyApiKey) {
@@ -723,8 +731,12 @@ export async function testBackendConnection(args: {
       createdAt: now,
       piAuthProvider: args.connection?.piAuthProvider,
       customEndpoint: args.connection?.customEndpoint,
+      ...(args.connection?.providerOptions ? { providerOptions: args.connection.providerOptions } : {}),
       ...(args.baseUrl?.trim() ? { baseUrl: args.baseUrl.trim() } : {}),
     } as LlmConnection;
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = args.connection?.providerOptions?.anthropic;
+    const testBaseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl;
 
     const context: ResolvedBackendContext = {
       connection: syntheticConnection,
@@ -760,8 +772,10 @@ export async function testBackendConnection(args: {
         miniModel: testModel,
         envOverrides: args.provider === 'anthropic'
           ? {
-            ANTHROPIC_API_KEY: trimmedKey,
-            ...(args.baseUrl?.trim() ? { ANTHROPIC_BASE_URL: args.baseUrl.trim() } : {}),
+            ...(anthropicOptions?.useAuthToken
+              ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }
+              : { ANTHROPIC_API_KEY: trimmedKey }),
+            ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
           }
           : undefined,
       },
@@ -843,7 +857,8 @@ export async function validateConnection(
         model: connection.defaultModel || DEFAULT_MODEL,
         apiKey: credentials.apiKey,
         oauthToken: credentials.oauthToken,
-        baseUrl: connection.baseUrl,
+        baseUrl: connection.baseUrl || connection.providerOptions?.anthropic?.baseUrl,
+        useAuthToken: connection.providerOptions?.anthropic?.useAuthToken === true,
       });
     }
 

@@ -7,7 +7,10 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { PauseCircle, AlertCircle, Hash } from 'lucide-react'
+import { PauseCircle, AlertCircle, FolderKanban } from 'lucide-react'
+import { useAtomValue } from 'jotai'
+import { projectsAtom } from '@/atoms/projects'
+import { navigate, routes } from '@/lib/navigate'
 import {
   Info_Page,
   Info_Section,
@@ -57,26 +60,9 @@ export function AutomationInfoPage({
 }: AutomationInfoPageProps) {
   const { t } = useTranslation()
   const workspace = useActiveWorkspace()
+  const projects = useAtomValue(projectsAtom)
+  const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
   const nextRuns = automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
-
-  // Lightweight per-mount fetch — mirrors the pattern used in MessagingSettingsPage.
-  // Only fired when the matcher actually declares a topic to avoid unnecessary IPC.
-  const [hasSupergroup, setHasSupergroup] = React.useState<boolean | null>(null)
-  React.useEffect(() => {
-    if (!automation.telegramTopic) {
-      setHasSupergroup(null)
-      return
-    }
-    let cancelled = false
-    void window.electronAPI.getMessagingSupergroup().then((sg) => {
-      if (!cancelled) setHasSupergroup(Boolean(sg?.chatId))
-    }).catch(() => {
-      if (!cancelled) setHasSupergroup(false)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [automation.telegramTopic])
 
   const editActions = workspace?.rootPath ? (
     <EditPopover
@@ -225,6 +211,22 @@ export function AutomationInfoPage({
         {/* Section: Settings */}
         <Info_Section title={t('automations.sectionSettings')} actions={editActions}>
           <Info_Table>
+            {automation.projectId && (
+              <Info_Table.Row label={t('automations.labelProject')}>
+                {project ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 text-foreground hover:underline"
+                    onClick={() => navigate(routes.view.projects(project.config.slug))}
+                  >
+                    <FolderKanban className="size-3.5 text-tertiary" aria-hidden />
+                    {project.config.name}
+                  </button>
+                ) : (
+                  <span className="text-destructive">{t('automations.projectMissing')}</span>
+                )}
+              </Info_Table.Row>
+            )}
             <Info_Table.Row label={t('automations.labelAccessLevel')} value={getPermissionDisplayName(automation.permissionMode)} />
             <Info_Table.Row label={t('automations.labelStatus')}>
               {/* Enabled is not the same as running: a skipped entry is enabled but never fires */}
@@ -240,21 +242,6 @@ export function AutomationInfoPage({
                   {automation.labels.map((l) => (
                     <Info_Badge key={l} color="muted">{l}</Info_Badge>
                   ))}
-                </div>
-              </Info_Table.Row>
-            )}
-            {automation.telegramTopic && (
-              <Info_Table.Row label={t('automations.labelTelegramTopic')}>
-                <div className="flex flex-col gap-1">
-                  <div className="inline-flex items-center gap-1.5 text-foreground">
-                    <Hash className="size-3.5 text-tertiary" aria-hidden />
-                    <span className="font-mono text-mono-ui">{automation.telegramTopic}</span>
-                  </div>
-                  <span className="text-label-sm text-tertiary">
-                    {hasSupergroup === false
-                      ? t('automations.telegramTopicHintNoSupergroup')
-                      : t('automations.telegramTopicHintBound')}
-                  </span>
                 </div>
               </Info_Table.Row>
             )}
@@ -281,7 +268,6 @@ export function AutomationInfoPage({
                 timezone: automation.timezone,
                 permissionMode: automation.permissionMode,
                 labels: automation.labels,
-                telegramTopic: automation.telegramTopic,
                 enabled: automation.enabled,
                 actions: automation.actions,
               }, null, 2)}\n\`\`\``}

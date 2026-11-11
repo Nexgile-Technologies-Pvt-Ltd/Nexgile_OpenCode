@@ -5,14 +5,20 @@
  * Extracted from MainContentPanel for consistency with other pages.
  */
 
+import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
+import { BtwPane } from '@/components/editor-commands/BtwPane'
+import { EditorCommandHost } from '@/components/editor-commands/EditorCommandHost'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
+import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
 import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
+import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
+import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -24,8 +30,14 @@ import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/
 import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import { usePrWatch } from '@/hooks/usePrWatch'
+import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
+import { filterProjectTools } from '@nexgile/shared/projects/tools'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
+import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
+
+// The terminal (xterm) loads on first use, not at startup
+const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
 
 export interface ChatPageProps {
   sessionId: string
@@ -53,8 +65,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     hydrateDraftAttachments,
     onInputChange,
     onAttachmentsChange,
-    enabledSources,
-    skills,
+    enabledSources: workspaceSources,
+    skills: workspaceSkills,
     chatStarters,
     labels,
     onSessionLabelsChange,
@@ -70,6 +82,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     isFocusedPanel,
   } = useAppShellContext()
 
+  // Project tools (PRJ-08): a session in a project is offered only the sources and skills it has on
+  const projectTools = useSessionProjectTools(sessionId)
+  const enabledSources = React.useMemo(
+    () => workspaceSources && filterProjectTools(projectTools, 'sources', workspaceSources, s => s.config.slug),
+    [projectTools, workspaceSources],
+  )
+  const skills = React.useMemo(
+    () => workspaceSkills && filterProjectTools(projectTools, 'skills', workspaceSkills, s => s.slug),
+    [projectTools, workspaceSkills],
+  )
+
   // The session's browser, docked beside the transcript (desktop only)
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId) && !isCompactMode
   // Expanded pane: the browser takes the whole panel
@@ -78,6 +101,29 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const closeBrowserDock = React.useCallback(
     () => toggleBrowserDock({ sessionId, open: false }),
     [toggleBrowserDock, sessionId],
+  )
+
+  // The session's Source Control pane, beside the transcript (desktop only)
+  const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId) && !isCompactMode
+  const toggleSourceControl = useSetAtom(toggleSourceControlDockAtom)
+  const closeSourceControl = React.useCallback(
+    () => toggleSourceControl({ sessionId, open: false }),
+    [toggleSourceControl, sessionId],
+  )
+
+  // `/btw` side questions (MSH-09), beside the transcript
+  const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
+  const sendEditorCommandMessage = React.useCallback(
+    (text: string) => onSendMessage(sessionId, text),
+    [onSendMessage, sessionId],
+  )
+
+  // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
+  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode
+  const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
+  const closeTerminalDock = React.useCallback(
+    () => toggleTerminalDock({ sessionId, open: false }),
+    [toggleTerminalDock, sessionId],
   )
 
   // Use the unified session options hook for clean access
@@ -326,6 +372,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     () => workspaces.find((w) => w.id === activeWorkspaceId) || null,
     [workspaces, activeWorkspaceId]
   )
+  const additionalDirectories = session?.additionalDirectories
+  const sourceControlFolders = React.useMemo(() => {
+    const primary = workingDirectory && workingDirectory !== session?.sessionFolderPath ? [workingDirectory] : []
+    return [...primary, ...(additionalDirectories ?? [])]
+  }, [workingDirectory, session?.sessionFolderPath, additionalDirectories])
   const handleWorkingDirectoryChange = React.useCallback(async (path: string) => {
     if (!session) return
     await window.electronAPI.sessionCommand(session.id, { type: 'updateWorkingDirectory', dir: path })
@@ -362,7 +413,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           try {
             const matches = await window.electronAPI.searchFiles(parentDir, fileName)
             const files = matches.filter((m) => m.type === 'file' && m.name === fileName)
-            const exact = files.find((m) => m.path === resolved)
+            // `C:/a/notes.md` from a file:// link is the same file as `C:\a\notes.md` (Windows QA run, F12)
+            const comparable = (p: string) => {
+              const forward = p.replace(/\\/g, '/')
+              return /^[A-Za-z]:\//.test(forward) ? forward.toLowerCase() : forward
+            }
+            const exact = files.find((m) => m.path === resolved || comparable(m.path) === comparable(resolved))
             if (exact) {
               onOpenFile(exact.path)
               return
@@ -526,6 +582,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         onSetPrAutoFix={prWatch.setAutoFix}
         onPrCardOpenChange={prWatch.onCardOpenChange}
       />
+      <TaskUpdateStatusBar />
+      {/* Editor commands typed in this session's composer (MSH-09) */}
+      <EditorCommandHost
+        sessionId={sessionId}
+        workspaceId={activeWorkspaceId ?? null}
+        workingDirectory={workingDirectory}
+        onSendMessage={sendEditorCommandMessage}
+      />
       <div className="flex-1 flex min-h-0">
       <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
         <ChatDisplay
@@ -578,10 +642,30 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           compactMode={!!isCompactMode}
           enableCompactModelPicker={!!isCompactMode}
         />
+        {/* The session's terminal, under the transcript (title bar terminal button / Ctrl+`) */}
+        {terminalDockOpen && (
+          <React.Suspense fallback={null}>
+            <TerminalDock sessionId={sessionId} onClose={closeTerminalDock} />
+          </React.Suspense>
+        )}
       </div>
+      {/* `/btw` side questions (MSH-09), beside the transcript */}
+      {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe) */}
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} />
+      )}
+      {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
+      {sourceControlOpen && (
+        <SourceControlPanel
+          sessionId={sessionId}
+          // A session without a chosen folder works in its own data folder: nothing to show there
+          workingDirectory={workingDirectory && workingDirectory !== session?.sessionFolderPath ? workingDirectory : undefined}
+          // Multi-root (E2-10): the session's other folders can be picked in the pane
+          folders={sourceControlFolders}
+          onClose={closeSourceControl}
+          onOpenFile={handleOpenFile}
+        />
       )}
       </div>
     </div>

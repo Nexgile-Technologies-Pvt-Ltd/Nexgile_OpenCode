@@ -25,6 +25,10 @@ import type {
   TaskGetResult,
   TaskResultsDto,
   TaskResultNodeDto,
+  WorkflowListDto,
+  WorkflowRunDetailDto,
+  WorkflowStartRequest,
+  WorkflowStartResult,
 } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
@@ -38,6 +42,8 @@ import {
   readRunLog,
   readNodeOutput,
   readRunSpecSnapshot,
+  installWorkflowRecipe,
+  isSessionNode,
   nodeTitle,
   DEFAULT_REPAIR_ATTEMPTS,
   MAX_REPAIR_ATTEMPTS_CAP,
@@ -45,11 +51,10 @@ import {
 import { createLogger } from '@nexgile/shared/utils'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { getTaskRunner } from './task-runners'
 import type { ISessionManager } from '../session-manager-interface'
-import { TaskRunner, createTaskFromSpec, finishTaskOrchestrator } from '../../tasks'
-import { buildTaskVerdictDecider } from '../../decisions/task-verdict'
-import { buildNodeOutcomeClassifier } from '../../decisions/turn-outcome'
-import { buildRepairScopePicker } from '../../decisions/task-repairs'
+import { type TaskRunner, createTaskFromSpec, finishTaskOrchestrator, startWorkflow, runWorkflowCommand, listWorkflows, workflowRunDetail, WorkflowsDisabledError } from '../../tasks'
+import { areWorkflowsEnabled } from '@nexgile/shared/workspaces'
 
 const tasksLog = createLogger('tasks-generate')
 
@@ -64,6 +69,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.tasks.GET,
   RPC_CHANNELS.tasks.LIST,
   RPC_CHANNELS.tasks.GET_RESULTS,
+  RPC_CHANNELS.tasks.LIST_WORKFLOWS,
+  RPC_CHANNELS.tasks.GET_WORKFLOW_RUN,
+  RPC_CHANNELS.tasks.START_WORKFLOW,
+  RPC_CHANNELS.tasks.DECIDE_APPROVAL,
+  RPC_CHANNELS.tasks.INSTALL_RECIPE,
 ] as const
 
 /** Map a shared ValidationResult (+ parsed spec) onto the wire DTO. */
@@ -74,7 +84,7 @@ function toValidationDto(result: ReturnType<typeof parseTaskYaml>): TaskValidati
     severity: i.severity,
     ...(i.suggestion ? { suggestion: i.suggestion } : {}),
   })
-  const sessionNodeCount = result.spec?.nodes.filter((n) => n.kind === 'session').length ?? 0
+  const sessionNodeCount = result.spec?.nodes.filter(isSessionNode).length ?? 0
   return {
     valid: result.valid,
     errors: result.errors.map(issue),
@@ -152,8 +162,6 @@ function extractYaml(text: string): string {
 }
 
 export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): void {
-  // One Conductor per workspace, created on demand. Holds active runs in memory.
-  const runners = new Map<string, TaskRunner>()
 
   function workspaceOrThrow(workspaceId: string) {
     const ws = getWorkspaceByNameOrId(workspaceId)
@@ -161,26 +169,10 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
     return ws
   }
 
+  // One Conductor per workspace, shared with spec task runs (E5-7). Holds active runs in memory.
   function runnerFor(workspaceId: string): TaskRunner {
-    let runner = runners.get(workspaceId)
-    if (!runner) {
-      const ws = workspaceOrThrow(workspaceId)
-      runner = new TaskRunner({
-        host: deps.sessionManager,
-        workspaceId: ws.id,
-        workspaceRoot: ws.rootPath,
-        // Decision model (Jev) reads verdicts out of replies without a VERDICT line; gated per call,
-        // `null` when the layer is off → the runner re-asks exactly as before.
-        decide: buildTaskVerdictDecider(),
-        // Decision model reads how a child's turn ended; a child that asked for input or gave up
-        // is failed (retry / needs-review) instead of marked done. `null` → marked done as before.
-        classifyNodeOutcome: buildNodeOutcomeClassifier(),
-        // Decision model narrows a FAIL without named subtasks to the ones its reason implicates.
-        pickRepairNodes: buildRepairScopePicker(),
-      })
-      runners.set(workspaceId, runner)
-    }
-    return runner
+    workspaceOrThrow(workspaceId)
+    return getTaskRunner(deps, workspaceId)
   }
 
   // tasks:validate — lint/dry-run; no side effects.
@@ -362,8 +354,18 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
     return { orchestratorSessionId: sessionId }
   })
 
-  // tasks:run — start a run.
+  function workflowContext(workspaceId: string) {
+    const ws = workspaceOrThrow(workspaceId)
+    return { runner: runnerFor(workspaceId), sessionManager: deps.sessionManager, workspaceId: ws.id, workspaceRoot: ws.rootPath }
+  }
+
+  // `/workflow-run <id> key="value"` typed in a chat (or sent by an automation) starts a workflow
+  // instead of reaching the model; SessionManager hands the message here and posts the answer.
+  deps.sessionManager.setWorkflowCommandHandler?.(async ({ workspaceId, message }) => runWorkflowCommand(workflowContext(workspaceId), message))
+
+  // tasks:run — start a run. Refused while the workspace has "Use workflows" off.
   server.handle(RPC_CHANNELS.tasks.RUN, async (_ctx, workspaceId: string, req: TaskRunRequest) => {
+    if (!areWorkflowsEnabled(workspaceOrThrow(workspaceId).rootPath)) throw new WorkflowsDisabledError()
     return runnerFor(workspaceId).run(req.slug, {
       runId: req.runId,
       orchestratorSessionId: req.orchestratorSessionId,
@@ -376,11 +378,44 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
   })
 
   server.handle(RPC_CHANNELS.tasks.RESUME, async (_ctx, workspaceId: string, slug: string, runId: string) => {
+    if (!areWorkflowsEnabled(workspaceOrThrow(workspaceId).rootPath)) throw new WorkflowsDisabledError()
     runnerFor(workspaceId).resume(slug, runId)
   })
 
   server.handle(RPC_CHANNELS.tasks.STOP, async (_ctx, workspaceId: string, slug: string, runId: string) => {
     await runnerFor(workspaceId).stop(slug, runId)
+  })
+
+  // tasks:listWorkflows — the Workflows view: workflows, their runs (searchable), bundled recipes.
+  server.handle(RPC_CHANNELS.tasks.LIST_WORKFLOWS, async (_ctx, workspaceId: string, query?: string): Promise<WorkflowListDto> => {
+    return listWorkflows(workflowContext(workspaceId), query ?? '')
+  })
+
+  // tasks:getWorkflowRun — one run's step tree (nodes, map items, loop iterations, approvals).
+  server.handle(RPC_CHANNELS.tasks.GET_WORKFLOW_RUN, async (_ctx, workspaceId: string, slug: string, runId: string): Promise<WorkflowRunDetailDto | null> => {
+    return workflowRunDetail(workflowContext(workspaceId), slug, runId)
+  })
+
+  // tasks:startWorkflow — start a run with user-typed params (validated against the declared params).
+  server.handle(RPC_CHANNELS.tasks.START_WORKFLOW, async (_ctx, workspaceId: string, req: WorkflowStartRequest): Promise<WorkflowStartResult> => {
+    const { title: _title, ...started } = await startWorkflow(workflowContext(workspaceId), req.slug, req.params ?? {})
+    return started
+  })
+
+  // tasks:decideApproval — Approve / Reject a waiting approval gate.
+  server.handle(
+    RPC_CHANNELS.tasks.DECIDE_APPROVAL,
+    async (_ctx, workspaceId: string, slug: string, runId: string, nodeId: string, decision: 'approved' | 'rejected', note?: string) => {
+      if (decision !== 'approved' && decision !== 'rejected') throw new Error(`Invalid decision "${String(decision)}"`)
+      runnerFor(workspaceId).decide(slug, runId, nodeId, decision, note)
+    },
+  )
+
+  // tasks:installRecipe — "Use recipe": copy a bundled recipe into tasks/<id>/task.yaml.
+  server.handle(RPC_CHANNELS.tasks.INSTALL_RECIPE, async (_ctx, workspaceId: string, recipeId: string): Promise<{ slug: string }> => {
+    const ws = workspaceOrThrow(workspaceId)
+    if (!areWorkflowsEnabled(ws.rootPath)) throw new WorkflowsDisabledError()
+    return { slug: installWorkflowRecipe(ws.rootPath, recipeId).id }
   })
 
   // tasks:get — spec + (optional) active run-state.

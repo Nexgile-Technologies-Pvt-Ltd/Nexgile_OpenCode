@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Check, DatabaseZap } from 'lucide-react'
+import { Check, DatabaseZap, Store } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { FilterableSelectPopover } from '@nexgile/ui'
 
 import { cn } from '@/lib/utils'
@@ -13,6 +14,8 @@ export interface SourceSelectorPopoverProps {
   sources: LoadedSource[]
   selectedSlugs: string[]
   onToggleSlug: (slug: string) => void
+  /** Opens the connector directory (#63); shows a "Browse connectors" item under the list */
+  onBrowseConnectors?: () => void
 }
 
 export function SourceSelectorPopover({
@@ -22,9 +25,24 @@ export function SourceSelectorPopover({
   sources,
   selectedSlugs,
   onToggleSlug,
+  onBrowseConnectors,
 }: SourceSelectorPopoverProps) {
+  const { t } = useTranslation()
   return (
     <FilterableSelectPopover
+      footer={onBrowseConnectors ? (
+        <button
+          type="button"
+          onClick={() => {
+            onOpenChange(false)
+            onBrowseConnectors()
+          }}
+          className="flex w-full cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-left text-[13px] text-secondary hover:bg-foreground/5 hover:text-foreground"
+        >
+          <Store className="h-4 w-4 shrink-0" aria-hidden />
+          {t('chat.browseConnectors')}
+        </button>
+      ) : undefined}
       open={open}
       onOpenChange={onOpenChange}
       anchorRef={anchorRef}

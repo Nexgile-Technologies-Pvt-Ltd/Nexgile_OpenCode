@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { createSpec } from '@nexgile/shared/specs'
+import { formatSpecRequestContext, prepareSpecRequest, specNameFromRequest } from './session-manager/spec-request.ts'
+
+const dirs: string[] = []
+function tmp(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-spec-request-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+type Pushed = { channel: string; args: unknown[] }
+
+function setup(agentId: string | undefined, userMessages: number) {
+  const workspaceRoot = tmp()
+  const pushed: Pushed[] = []
+  const manager = { eventSink: (channel: string, _target: unknown, ...args: unknown[]) => pushed.push({ channel, args }) }
+  const managed = {
+    id: 's1',
+    agentId,
+    workspace: { id: 'ws1', rootPath: workspaceRoot },
+    workingDirectory: undefined as string | undefined,
+    messages: Array.from({ length: userMessages }, () => ({ role: 'user' })),
+  } as Record<string, unknown>
+  const run = (message: string, options?: Record<string, unknown>) =>
+    prepareSpecRequest.call(manager as never, managed as never, message, options as never)
+  return { workspaceRoot, pushed, managed, run }
+}
+
+describe('specNameFromRequest', () => {
+  it('uses the first words without mentions or markup', () => {
+    expect(specNameFromRequest('Add a **dark mode** toggle to the settings page please')).toBe('Add a dark mode toggle to')
+    expect(specNameFromRequest('[file:a.ts] fix <b>login</b>')).toBe('fix login')
+  })
+})
+
+describe('prepareSpecRequest (KR-66: "Spec" in chat)', () => {
+  it('creates a feature spec from the first message of a Spec agent session', () => {
+    const { workspaceRoot, pushed, managed, run } = setup('spec', 1)
+    const context = run('Dark mode toggle for the editor')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor')
+    expect(existsSync(join(dir, 'requirements.md'))).toBe(true)
+    expect(readFileSync(join(dir, 'requirements.md'), 'utf-8')).toContain('Dark mode toggle for the editor')
+    expect(context).toContain('<spec_request type="feature" name="dark-mode-toggle-for-the-editor"')
+    expect(context).toContain(dir)
+    expect(pushed).toEqual([{ channel: 'specs:changed', args: ['ws1', workspaceRoot] }])
+    // A retry of the same turn reuses the spec
+    expect(run('Dark mode toggle for the editor')).toBe(context)
+    expect(managed.specRequestName).toBe('dark-mode-toggle-for-the-editor')
+  })
+
+  it('creates a bugfix spec when the request is a bug', () => {
+    const { workspaceRoot, run } = setup('spec', 1)
+    const context = run('Login crashes on empty password', { specType: 'bugfix' })
+    expect(existsSync(join(workspaceRoot, '.nexgile', 'specs', 'login-crashes-on-empty-password', 'bugfix.md'))).toBe(true)
+    expect(context).toContain('type="bugfix"')
+    expect(context).toContain('bugfix.md')
+  })
+
+  it('does nothing for other agents, later messages, hidden messages and spec mentions', () => {
+    expect(setup(undefined, 1).run('Build a thing')).toBeNull()
+    expect(setup('my-custom-agent', 1).run('Build a thing')).toBeNull()
+    expect(setup('spec', 2).run('Build a thing')).toBeNull()
+    expect(setup('spec', 1).run('Build a thing', { hidden: true })).toBeNull()
+    const { workspaceRoot, run } = setup('spec', 1)
+    createSpec(workspaceRoot, 'existing', 'feature')
+    expect(run('Write the documents of [spec:existing]')).toBeNull()
+  })
+
+  it('starts a spec from the first message in Spec, Bug Fix and Quick Spec modes too (MSH-02)', () => {
+    const spec = setup(undefined, 1)
+    spec.managed.modeSlug = 'spec'
+    expect(spec.run('Dark mode toggle')).toContain('<spec_request type="feature" name="dark-mode-toggle"')
+    expect(existsSync(join(spec.workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle', 'requirements.md'))).toBe(true)
+    const bugfix = setup(undefined, 1)
+    bugfix.managed.modeSlug = 'bugfix'
+    expect(bugfix.run('Login crashes')).toContain('type="bugfix"')
+    const code = setup(undefined, 1)
+    code.managed.modeSlug = 'code'
+    expect(code.run('Dark mode toggle')).toBeNull()
+  })
+
+  it('formats the context for the agent', () => {
+    const text = formatSpecRequestContext('a"b', 'feature', '/p/.nexgile/specs/ab')
+    expect(text).toContain('name="a&quot;b"')
+    expect(text).toContain('requirements.md')
+  })
+})
+
+describe('prepareSpecRequest with the Bug Fix agent (E5-5, KR-71)', () => {
+  it('always starts a bugfix spec with bugfix.md, the fix design and the fix tasks', () => {
+    const { workspaceRoot, run } = setup('bugfix', 1)
+    const context = run('Export crashes on empty notes')
+    expect(context).toContain('<spec_request type="bugfix" name="export-crashes-on-empty-notes"')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'export-crashes-on-empty-notes')
+    const bugfix = readFileSync(join(dir, 'bugfix.md'), 'utf-8')
+    for (const heading of ['## Summary', '## Current Behaviour', '### Steps to Reproduce', '## Expected Behaviour', '## Unchanged Behaviour', '## Root Cause']) {
+      expect(bugfix).toContain(heading)
+    }
+    expect(bugfix).toContain('Export crashes on empty notes')
+    expect(existsSync(join(dir, 'requirements.md'))).toBe(false)
+    expect(readFileSync(join(dir, 'design.md'), 'utf-8')).toContain('## Regression Risk')
+    expect(readFileSync(join(dir, 'tasks.md'), 'utf-8')).toContain('- [ ] 1. Write a failing test that reproduces the bug')
+  })
+})
+
+describe('spec workflow turns (E5-2: approval gates)', () => {
+  it('binds the session that writes a new spec, and a short approval reply approves the current document', () => {
+    const { workspaceRoot, pushed, managed, run } = setup('spec', 1)
+    run('Dark mode toggle for the editor')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8'))).toMatchObject({ flow: 'requirements-first', sessionId: 's1' })
+
+    const messages = managed.messages as Array<Record<string, unknown>>
+    messages.push({ role: 'assistant', content: 'I wrote requirements.md. Please review it and approve it.' }, { role: 'user', content: 'looks good' })
+    pushed.length = 0
+    const context = run('Looks good, go ahead')
+    expect(context).toContain('<spec_gate spec="dark-mode-toggle-for-the-editor" approved="requirements.md" next="design.md">')
+    expect(context).toContain('Write .nexgile/specs/dark-mode-toggle-for-the-editor/design.md')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8')).approvals.requirements).toBeDefined()
+    expect(pushed).toEqual([{ channel: 'specs:changed', args: ['ws1', workspaceRoot] }])
+  })
+
+  it('does not treat feedback, or a reply to a question that asked for no review, as an approval', () => {
+    const { workspaceRoot, managed, run } = setup('spec', 1)
+    run('Dark mode toggle for the editor')
+    const messages = managed.messages as Array<Record<string, unknown>>
+    messages.push({ role: 'assistant', content: 'Please review requirements.md.' }, { role: 'user', content: '' })
+    expect(run('Looks good but change requirement 2')).toBeNull()
+    messages.push({ role: 'assistant', content: 'Should the toggle also follow the OS theme?' }, { role: 'user', content: '' })
+    expect(run('yes')).toBeNull()
+    const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor', 'workflow.json'), 'utf-8'))
+    expect(state.approvals).toEqual({})
+  })
+
+  it('binds an existing spec mentioned in a spec-writing session', () => {
+    const { workspaceRoot, run } = setup('spec', 1)
+    createSpec(workspaceRoot, 'existing', 'feature', { flow: 'design-first', designLevel: 'low-level' })
+    expect(run('Write the documents of [spec:existing]')).toBeNull()
+    const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'existing', 'workflow.json'), 'utf-8'))
+    expect(state).toMatchObject({ flow: 'design-first', designLevel: 'low-level', sessionId: 's1' })
+  })
+})
+
+describe('Quick Spec agent (E5-6)', () => {
+  it('starts a feature spec with the quick flow (no gates) and asks for all three documents', () => {
+    const { workspaceRoot, run } = setup('quick-spec', 1)
+    const context = run('Export notes as PDF')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'export-notes-as-pdf')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8'))).toMatchObject({ flow: 'quick', sessionId: 's1' })
+    expect(context).toContain('<spec_request type="feature" flow="quick"')
+    expect(context).toContain('without stopping for approval')
+  })
+})

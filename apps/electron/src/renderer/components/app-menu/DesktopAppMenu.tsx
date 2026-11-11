@@ -1,8 +1,16 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
+import { useAtomValue, useSetAtom } from "jotai"
 import * as Icons from "lucide-react"
 import { isMac } from "@/lib/platform"
-import { useActionLabel } from "@/actions"
+import { actions, useActionLabel, useActionRegistry, type ActionId } from "@/actions"
+import {
+  editorPositionAtom,
+  sidebarPositionAtom,
+  toggleEditorPositionAtom,
+  toggleSidebarPositionAtom,
+} from "@/atoms/layout"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -34,6 +42,12 @@ import type { AppMenuProps } from "./types"
 type MenuActionHandlers = {
   toggleFocusMode?: () => void
   toggleSidebar?: () => void
+  /** Current shortcut of a registry action (user overrides included), so the menu never shows a stale default */
+  actionShortcut?: (actionId: string) => string | null | undefined
+  toggleSidebarPosition?: () => void
+  toggleEditorPosition?: () => void
+  /** Per-item label override (i18n key), e.g. a toggle named after what it does now */
+  labelKeys?: Partial<Record<string, string>>
 }
 
 const roleHandlers: Record<string, () => void> = {
@@ -77,7 +91,10 @@ function renderSubmenuItem(
   }
 
   const Icon = getIcon(item.icon)
-  const shortcut = getShortcutDisplay(item, isMac)
+  const registryShortcut = item.type === 'action' && item.actionId
+    ? actionHandlers.actionShortcut?.(item.actionId)
+    : undefined
+  const shortcut = registryShortcut !== undefined ? registryShortcut : getShortcutDisplay(item, isMac)
 
   if (item.type === 'role') {
     const handler = roleHandlers[item.role]
@@ -98,11 +115,15 @@ function renderSubmenuItem(
       ? actionHandlers.toggleFocusMode
       : item.id === 'toggleSidebar'
         ? actionHandlers.toggleSidebar
-        : undefined
+        : item.id === 'toggleSidebarPosition'
+          ? actionHandlers.toggleSidebarPosition
+          : item.id === 'toggleEditorPosition'
+            ? actionHandlers.toggleEditorPosition
+            : undefined
     return (
-      <StyledDropdownMenuItem key={item.id} onClick={handler}>
+      <StyledDropdownMenuItem key={item.id} onClick={handler} data-menu-item={item.id}>
         {Icon && <Icon className="h-3.5 w-3.5" />}
-        {t(item.labelKey)}
+        {t(actionHandlers.labelKeys?.[item.id] ?? item.labelKey)}
         {shortcut && <DropdownMenuShortcut className="pl-6">{shortcut}</DropdownMenuShortcut>}
       </StyledDropdownMenuItem>
     )
@@ -154,15 +175,41 @@ export function DesktopAppMenu({
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
   const settingsHotkey = useActionLabel('app.settings').hotkey
   const keyboardShortcutsHotkey = useActionLabel('app.keyboardShortcuts').hotkey
+  const outputHotkey = useActionLabel('app.output').hotkey
+
+  const handleExportLogs = useCallback(async () => {
+    try {
+      const result = await window.electronAPI.exportLogs()
+      toast.success(t('settings.output.exported'), {
+        description: result.path,
+        action: { label: t('settings.output.showInFolder'), onClick: () => window.electronAPI.showInFolder(result.path) },
+      })
+    } catch (error) {
+      toast.error(t('settings.output.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [t])
   const quitHotkey = useActionLabel('app.quit').hotkey
 
   useEffect(() => {
     window.electronAPI.isDebugMode().then(setIsDebugMode)
   }, [])
 
+  const sidebarPosition = useAtomValue(sidebarPositionAtom)
+  const editorPosition = useAtomValue(editorPositionAtom)
+  const toggleSidebarPosition = useSetAtom(toggleSidebarPositionAtom)
+  const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
+
+  const { getHotkeyDisplay } = useActionRegistry()
   const actionHandlers: MenuActionHandlers = {
     toggleFocusMode: onToggleFocusMode,
     toggleSidebar: onToggleSidebar,
+    actionShortcut: (actionId) => (actionId in actions ? getHotkeyDisplay(actionId as ActionId) : undefined),
+    toggleSidebarPosition,
+    toggleEditorPosition,
+    labelKeys: {
+      toggleSidebarPosition: sidebarPosition === "left" ? "menu.moveSidebarRight" : "menu.moveSidebarLeft",
+      toggleEditorPosition: editorPosition === "left" ? "menu.moveEditorRight" : "menu.moveEditorLeft",
+    },
   }
 
   return (
@@ -243,6 +290,25 @@ export function DesktopAppMenu({
               <Icons.Keyboard className="h-3.5 w-3.5" />
               {t(ROOT_MENU.keyboardShortcuts.labelKey)}
               {keyboardShortcutsHotkey && <DropdownMenuShortcut className="pl-6">{keyboardShortcutsHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem onClick={() => onOpenSettingsSubpage('output')}>
+              <Icons.ScrollText className="h-3.5 w-3.5" />
+              {t("menu.output")}
+              {outputHotkey && <DropdownMenuShortcut className="pl-6">{outputHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => { window.electronAPI.openLogsFolder().catch(err => console.error('[AppMenu] Open logs folder failed:', err)) }}>
+              <Icons.FolderOpen className="h-3.5 w-3.5" />
+              {t("menu.openLogsFolder")}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={handleExportLogs}>
+              <Icons.Download className="h-3.5 w-3.5" />
+              {t("menu.exportLogs")}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
+              <Icons.Bug className="h-3.5 w-3.5" />
+              {t("menu.toggleDevTools")}
+              <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
             </StyledDropdownMenuItem>
           </StyledDropdownMenuSubContent>
         </DropdownMenuSub>

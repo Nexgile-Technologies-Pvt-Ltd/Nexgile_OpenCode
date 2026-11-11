@@ -1,10 +1,16 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { useExtendedContext } from '@/hooks/useExtendedContext'
+import { isContext1MModelId, withContext1MEntries, withoutContext1M } from '@config/context-1m'
+import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
 import {
   Paperclip,
   ChevronUp,
+  ClipboardList,
+  Compass,
   Plus,
 } from 'lucide-react'
 import { Icon_Home, consoleSnippetCommand } from '@nexgile/ui'
@@ -13,8 +19,20 @@ import { IconButton } from '@/components/ui/button'
 import {
   InlineSlashCommand,
   useInlineSlashCommand,
+  agentIdFromSlashCommand,
+  modeSlugFromSlashCommand,
+  type SlashModeItem,
+  type SlashAgentItem,
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
+import { useCustomAgents } from '@/hooks/useCustomAgents'
+import { useCustomModes } from '@/hooks/useCustomModes'
+import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
+import type { McpPromptGroup } from '@nexgile/shared/protocol'
+import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
+import { isProjectToolOn } from '@nexgile/shared/projects/tools'
+import { NewCustomAgentDialog } from './NewCustomAgentDialog'
+import { RESERVED_AGENT_IDS, type AgentDefinition } from '@nexgile/shared/agents'
 import {
   InlineMentionMenu,
   useInlineMention,
@@ -24,7 +42,25 @@ import {
 import {
   InlineLabelMenu,
   useInlineLabelMenu,
+  type InlineContextItem,
 } from '@/components/ui/label-menu'
+import {
+  InlineContextArgumentMenu,
+  contextMenuItems,
+  useContextArgumentMenu,
+  useContextProviderStatuses,
+} from '@/components/ui/context-provider-menu'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
+import { sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
+import { projectsAtom } from '@/atoms/projects'
+import { buildScheduleDraft, type ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
+import { parseEditorCommand, parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { buildMcpPromptCommandText, mcpPromptMissingArguments } from '@nexgile/shared/slash-commands/mcp-prompts'
+import { McpPromptArgumentsDialog, type McpPromptArgumentsRequest } from './McpPromptArgumentsDialog'
+import { ScheduleTaskDialog } from '@/components/automations/ScheduleTaskDialog'
+import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
+import { specsAtom } from '@/atoms/specs'
+import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -39,6 +75,8 @@ import { coerceInputText } from '@/lib/input-text'
 import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
+import { FolderTrustBanner } from './FolderTrustBanner'
+import { HookReviewBanner } from './HookReviewBanner'
 import { ANTHROPIC_MODELS, getModelDisplayName, getModelContextWindow } from '@config/models'
 import {
   resolveEffectiveConnectionSlug,
@@ -54,6 +92,7 @@ import type { FileAttachment, LoadedSource, LoadedSkill } from '../../../../shar
 import { isPermissionMode, planExecutionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
@@ -74,12 +113,20 @@ import {
 import { useModelVisionToggle } from './useModelVisionToggle'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { ComposerCodingChip } from './ComposerCodingChip'
+import { ComposerAgentChip } from './ComposerAgentChip'
+import { ComposerSessionModeChip } from './ComposerSessionModeChip'
+import { useModeText } from './mode-text'
+import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
+import type { SpecType } from '@nexgile/shared/specs/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
+import { ChatContextChips } from './ChatContextChips'
+import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
 
 
@@ -199,6 +246,19 @@ export interface FreeFormInputProps {
   onCodingModeChange?: (enabled: boolean) => void
   /** Continue a started session in a new one with coding mode set to `enabled` */
   onContinueWithCodingMode?: (enabled: boolean) => void
+  // Mode (MSH-01, session-level: the role prompt and the tools offered)
+  /** The session's mode slug (undefined = Code) */
+  modeSlug?: string
+  /** Switch the session's mode. Shows the mode picker when set. */
+  onModeChange?: (modeSlug: string) => void
+  // Agent (session-level; applies from the next turn)
+  /** The session's agent (undefined = default; 'spec' = Spec agent) */
+  agentId?: string
+  /** Switch the session's agent (null = default). Shows the agent picker when set. */
+  onAgentChange?: (agentId: string | null) => void
+  /** Spec agent: Feature or Bug for the spec request (the first message) */
+  specType?: SpecType
+  onSpecTypeChange?: (type: SpecType) => void
   /** Context status for showing compaction indicator and token usage */
   contextStatus?: ContextStatus
   /** Follow-up annotations shown as context chips above the input */
@@ -291,6 +351,12 @@ export function FreeFormInput({
   codingMode = false,
   onCodingModeChange,
   onContinueWithCodingMode,
+  modeSlug,
+  onModeChange,
+  agentId,
+  onAgentChange,
+  specType = 'feature',
+  onSpecTypeChange,
   contextStatus,
   followUpItems = [],
   onFollowUpClick,
@@ -344,6 +410,9 @@ export function FreeFormInput({
     connectionCount: llmConnections.length,
   })
 
+  const allowedModels = useAllowedModels()
+  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
+  const extendedContext = useExtendedContext()
   // Compute available models from the effective connection.
   // All connections have models populated by backfillAllConnectionModels().
   const availableModels = React.useMemo(() => {
@@ -358,17 +427,30 @@ export function FreeFormInput({
       return ANTHROPIC_MODELS // Safety net — shouldn't happen
     }
 
-    return connection.models || ANTHROPIC_MODELS
-  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable])
+    // Only models the organization allows (managed settings, issue #79); each 1M entry after its model (COW-04)
+    return withContext1MEntries(allowedModels.filter(connection.models || ANTHROPIC_MODELS), connection, extendedContext)
+  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable, allowedModels, extendedContext])
+
+  // "Auto" picks the model per request; capability checks (thinking, images, context window) use
+  // the connection's default model, which Auto uses for substantial work.
+  const isAuto = isAutoModel(currentModel)
+  const capabilityModel = React.useMemo(() => {
+    if (!isAuto) return currentModel
+    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
+    const conn = llmConnections.find(c => c.slug === effectiveSlug)
+    const first = availableModels[0]
+    return conn?.defaultModel ?? (first ? (typeof first === 'string' ? first : first.id) : currentModel)
+  }, [isAuto, currentModel, currentConnection, workspaceDefaultConnection, llmConnections, availableModels])
 
   // Disable thinking selector when the current model explicitly doesn't support it
   const thinkingDisabled = React.useMemo(() => {
-    const model = availableModels.find(m => typeof m !== 'string' && m.id === currentModel)
+    const model = availableModels.find(m => typeof m !== 'string' && m.id === capabilityModel)
     return typeof model !== 'string' && model?.supportsThinking === false
-  }, [availableModels, currentModel])
+  }, [availableModels, capabilityModel])
 
   // Get display name for current model (full name, not short name)
   const currentModelDisplayName = React.useMemo(() => {
+    if (isAutoModel(currentModel) && !connectionDefaultModel) return t('chat.modelPicker.auto')
     const modelToDisplay = connectionDefaultModel ?? currentModel
     const model = availableModels.find(m =>
       typeof m === 'string' ? m === modelToDisplay : m.id === modelToDisplay
@@ -381,8 +463,10 @@ export function FreeFormInput({
     // Defensive: partial entries (custom-endpoint user-config or vision-toggle
     // promotions) may lack `name`. Fall back to the id so the trigger button
     // never goes blank.
-    return model.name ?? stripPiPrefixForDisplay(model.id)
-  }, [availableModels, currentModel, connectionDefaultModel])
+    const name = model.name ?? stripPiPrefixForDisplay(model.id)
+    // The 1M context entry shows as "Opus 4.8 · 1M" (COW-04)
+    return isContext1MModelId(model.id) ? t('chat.modelPicker.context1MName', { model: getModelDisplayName(withoutContext1M(model.id)) }) : name
+  }, [availableModels, currentModel, connectionDefaultModel, t])
 
   // Group connections by provider type for hierarchical dropdown.
   // Each provider (Anthropic, Pi) can have multiple connections (API Key, OAuth, etc.)
@@ -632,11 +716,14 @@ export function FreeFormInput({
   // Listen for craft:insert-text events (generic mechanism for inserting text into input)
   // Used by components that want to pre-fill the input with text
   React.useEffect(() => {
-    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string }>) => {
+    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string; append?: boolean }>) => {
       const targetSessionId = e.detail?.sessionId
       if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
 
-      const text = coerceInputText(e.detail?.text)
+      // `append` keeps what the user already typed (the Browser panel's Send to chat, BRW-06)
+      const inserted = coerceInputText(e.detail?.text)
+      const current = e.detail?.append ? inputRef.current.trimEnd() : ''
+      const text = current ? `${current}\n\n${inserted}` : inserted
       setInput(text)
       syncToParent(text)
       // Focus the input after inserting
@@ -650,6 +737,20 @@ export function FreeFormInput({
     window.addEventListener('craft:insert-text', handleInsertText as EventListener)
     return () => window.removeEventListener('craft:insert-text', handleInsertText as EventListener)
   }, [sessionId, isFocusedPanel, syncToParent, richInputRef])
+
+  // Listen for craft:add-attachments events: files another part of the app puts into this
+  // composer, such as the Browser panel's picked element or annotated picture (BRW-07)
+  React.useEffect(() => {
+    const handleAddAttachments = (e: CustomEvent<{ attachments: FileAttachment[]; sessionId?: string }>) => {
+      const targetSessionId = e.detail?.sessionId
+      if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
+      const incoming = Array.isArray(e.detail?.attachments) ? e.detail.attachments : []
+      const accepted = incoming.filter(attachment => !refuseOversizedAttachment(attachment))
+      if (accepted.length > 0) setAttachments(prev => [...prev, ...accepted])
+    }
+    window.addEventListener('craft:add-attachments', handleAddAttachments as EventListener)
+    return () => window.removeEventListener('craft:add-attachments', handleAddAttachments as EventListener)
+  }, [sessionId, isFocusedPanel, refuseOversizedAttachment])
 
   const clearInputDraft = React.useCallback(() => {
     setInput('')
@@ -880,14 +981,76 @@ export function FreeFormInput({
     const active: SlashCommandId[] = []
     // Add the currently active permission mode
     if (permissionMode) active.push(permissionMode)
+    // …and the session's mode (MSH-04)
+    if (onModeChange) active.push(`mode:${normalizeSessionModeSlug(modeSlug)}`)
     return active
-  }, [permissionMode])
+  }, [permissionMode, onModeChange, modeSlug])
 
   // Handle slash command selection (mode/feature commands)
+  // Custom agents (E9-7): the agent picker's User / Workspace groups and the `/agent-id` commands
+  const customAgents = useCustomAgents(onAgentChange ? workspaceId : null, workingDirectory)
+  const [newAgentOpen, setNewAgentOpen] = React.useState(false)
+  const customAgentList = React.useMemo(
+    () => customAgents.commandAgents.filter(agent => agent.scope !== 'builtin'),
+    [customAgents.commandAgents],
+  )
+  const pickerAgents = React.useMemo((): AgentDefinition[] => customAgentList.map(agent => ({
+    id: agent.id,
+    name: agent.name,
+    description: agent.description,
+    icon: 'user-cog',
+    builtin: false,
+    group: agent.scope === 'user' ? 'user' : 'workspace',
+    ...(agent.icon ? { emoji: agent.icon } : {}),
+  })), [customAgentList])
+  const slashAgents = React.useMemo((): SlashAgentItem[] => (onAgentChange ? customAgentList : []).map(agent => ({
+    id: agent.id,
+    name: agent.name,
+    description: agent.description,
+    ...(agent.icon ? { icon: agent.icon } : {}),
+  })), [customAgentList, onAgentChange])
+  // Agent files that did not load (a parse error, or an untrusted project folder)
+  const agentIssues = React.useMemo(() => customAgents.listing.issues.map(issue =>
+    `${issue.filePath.split(/[\\/]/).pop()}: ${issue.messages.join('; ')}`), [customAgents.listing.issues])
+  const handleSetDefaultAgent = React.useCallback(async (id: string) => {
+    if (!workspaceId) return
+    try {
+      await window.electronAPI.setDefaultCustomAgent(workspaceId, id)
+      await customAgents.refresh()
+      toast.success(t('agents.picker.defaultSet', { name: customAgentList.find(a => a.id === id)?.name ?? t(`agents.${id}.name`, { defaultValue: id }) }))
+    } catch (error) {
+      toast.error(t('agents.picker.defaultFailed'), { description: error instanceof Error ? error.message : undefined })
+    }
+  }, [workspaceId, customAgents, customAgentList, t])
+
+  const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
+
+  // The session's MCP prompts (MSH-10), read when the `/` menu opens or `/mcp__` is typed:
+  // sources connect with the agent
+  const [mcpPrompts, setMcpPrompts] = React.useState<McpPromptGroup[]>([])
+  const mcpPromptsRef = React.useRef(mcpPrompts)
+  mcpPromptsRef.current = mcpPrompts
+  // A prompt whose arguments are being asked for (MCP-08)
+  const [mcpArgsRequest, setMcpArgsRequest] = React.useState<McpPromptArgumentsRequest | null>(null)
+
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
-    if (isPermissionMode(commandId)) onPermissionModeChange?.(commandId)
+    // An MCP prompt with arguments (MCP-08): its command is typed, and its arguments asked for
+    if (commandId.startsWith('mcp:')) {
+      const rest = commandId.slice('mcp:'.length)
+      const sourceSlug = rest.slice(0, rest.indexOf(':'))
+      const promptName = rest.slice(rest.indexOf(':') + 1)
+      const group = mcpPromptsRef.current.find(g => g.sourceSlug === sourceSlug)
+      const prompt = group?.prompts.find(p => p.name === promptName)
+      if (group && prompt?.arguments?.length) setMcpArgsRequest({ sourceSlug, sourceName: group.sourceName, prompt, values: {} })
+      return
+    }
+    const slashAgentId = agentIdFromSlashCommand(commandId)
+    const slashModeSlug = modeSlugFromSlashCommand(commandId)
+    if (slashModeSlug) onModeChange?.(slashModeSlug)
+    else if (slashAgentId) onAgentChange?.(slashAgentId)
+    else if (isPermissionMode(commandId)) onPermissionModeChange?.(commandId)
     else if (commandId === 'compact' && !isProcessing) onSubmit('/compact', undefined)
-  }, [onPermissionModeChange, isProcessing, onSubmit])
+  }, [onPermissionModeChange, isProcessing, onSubmit, onAgentChange, onModeChange])
 
   // Handle folder selection from slash command menu
   const handleSlashFolderSelect = React.useCallback((path: string) => {
@@ -918,6 +1081,25 @@ export function FreeFormInput({
   }, [onWorkingDirectoryChange]))
   const { pickDirectory: pickCodingFolder } = codingFolderPicker
   const hasWorkingFolder = !!workingDirectory && workingDirectory !== sessionFolderPath
+
+  // Workspace trust (issue #15): until the session's folder is trusted, a banner offers to trust it.
+  const [folderTrusted, setFolderTrusted] = React.useState(true)
+  React.useEffect(() => {
+    if (!hasWorkingFolder || !workingDirectory || !window.electronAPI?.isFolderTrusted) {
+      setFolderTrusted(true)
+      return
+    }
+    let cancelled = false
+    window.electronAPI.isFolderTrusted(workingDirectory)
+      .then((trusted) => { if (!cancelled) setFolderTrusted(trusted) })
+      .catch(() => { if (!cancelled) setFolderTrusted(true) })
+    return () => { cancelled = true }
+  }, [hasWorkingFolder, workingDirectory])
+  const handleTrustFolder = React.useCallback(async () => {
+    if (!workingDirectory) return
+    const result = await window.electronAPI.addTrustedFolder(workingDirectory)
+    if (result.success) setFolderTrusted(true)
+  }, [workingDirectory])
   const handleCodingModeToggle = React.useCallback((enabled: boolean) => {
     onCodingModeChange?.(enabled)
   }, [onCodingModeChange])
@@ -928,15 +1110,68 @@ export function FreeFormInput({
     onUseExistingFolder: pickCodingFolder,
     onWorktreeCreated: onWorkingDirectoryChange,
   } : undefined), [onWorkingDirectoryChange, workspaceId, sessionId, hasWorkingFolder, workingDirectory, pickCodingFolder])
+  const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
+  // Skills, plugin commands and steering files for the `/` menu (E8-6)
+  const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)
+  // Project tools (PRJ-08): skills switched off for the session's project are not offered
+  const projectTools = useSessionProjectTools(sessionId)
+  // The session's mode: a skill limited to other modes (SKL-09) is not offered in `/` or `@`
+  const sessionModeSlug = normalizeSessionModeSlug(modeSlug)
+  const slashInvocations = React.useMemo(
+    () => slashSources.invocations.filter(inv => inv.kind !== 'skill'
+      || (isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name) && isSkillAvailableInMode(inv.modeSlugs, sessionModeSlug))),
+    [slashSources.invocations, projectTools, sessionModeSlug],
+  )
+  // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
+  const modeText = useModeText()
+  // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
+  const { customModes, listing: modesListing } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
+  // Mode files with problems (MSH-06), paths shown relative to the folder
+  const modeIssues = React.useMemo(() => {
+    if (!modesListing) return []
+    const folder = modesListing.folder
+    const shorten = (text: string) => (folder ? text.split(`${folder}/`).join('').split(`${folder}\\`).join('') : text)
+    return [...modesListing.errors, ...(modesListing.warnings ?? [])].map(shorten)
+  }, [modesListing])
+  const slashSessionModes = React.useMemo<SlashModeItem[]>(
+    () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
+    // modeText is rebuilt each render; its output only changes with the language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onModeChange, customModes, t],
+  )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
+    sessionModes: slashSessionModes,
     onSelectCommand: handleSlashCommand,
     onSelectFolder: handleSlashFolderSelect,
     activeCommands,
     recentFolders,
     homeDir,
+    workflowsEnabled,
+    agents: slashAgents,
+    invocations: slashInvocations,
+    steering: slashSources.steering,
+    // Editor commands (MSH-09) run in a session's chat page
+    editorCommands: !!sessionId,
+    mcpPrompts,
   })
+  const slashMenuOpen = inlineSlash.isOpen
+  // Typing a prompt's command reads the list too, so Send can check its arguments (MCP-08)
+  // …and so does any `/word` being typed: a search with no match yet closes the menu, and the
+  // prompts it is waiting for must still arrive (`/mcp` before the list came back)
+  const typingMcpPrompt = input.trimStart().startsWith('/mcp__') || /^\/\S*$/.test(input.trimStart())
+  React.useEffect(() => {
+    if (!(slashMenuOpen || typingMcpPrompt) || !sessionId || !window.electronAPI?.sessionCommand) return
+    let cancelled = false
+    window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'mcpPrompts' } })
+      .then((groups) => {
+        if (cancelled) return
+        setMcpPrompts(current => JSON.stringify(current) === JSON.stringify(groups) ? current : groups)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [slashMenuOpen, typingMcpPrompt, sessionId])
 
   // Handle mention selection (sources, skills, files)
   const handleMentionSelect = React.useCallback((item: MentionItem) => {
@@ -954,10 +1189,17 @@ export function FreeFormInput({
     // Skills also don't need special handling beyond text insertion.
   }, [optimisticSourceSlugs, onSourcesChange])
 
+  // Skills switched Off in Settings → Skills (SKL-05), or limited to other modes (SKL-09), are not
+  // offered as mentions
+  const offeredSkills = React.useMemo(
+    () => skills.filter(skill => skill.overrideState !== 'off' && isSkillAvailableInMode(skill.metadata.modeSlugs, sessionModeSlug)),
+    [skills, sessionModeSlug],
+  )
+
   // Inline mention hook (for skills, sources, and files)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
-    skills,
+    skills: offeredSkills,
     sources,
     basePath: workingDirectory,
     onSelect: handleMentionSelect,
@@ -970,6 +1212,40 @@ export function FreeFormInput({
     onLabelAdd?.(labelId)
   }, [onLabelAdd])
 
+  // `#` context providers: the active project's specs (KR-63) → [spec:<name>] mentions,
+  // then its steering files (KR-61) → [steering:<name>], plus [steering:*] for the list of all
+  const { specs } = useAtomValue(specsAtom)
+  const { result: steeringList, reload: reloadSteeringList } = useSteeringList(workspaceId, workingDirectory)
+  const contextItems = React.useMemo((): InlineContextItem[] => {
+    const specItems: InlineContextItem[] = specs.map(spec => ({
+      type: 'spec' as const,
+      id: spec.name,
+      label: spec.name,
+      description: spec.description,
+      icon: <ClipboardList className="size-4" />,
+      kindLabel: t('chat.contextMenu.spec'),
+    }))
+    const steeringFiles = (steeringList?.files ?? []).filter(f => !f.overridden)
+    const steeringItems: InlineContextItem[] = steeringFiles.map(file => ({
+      type: 'steering' as const,
+      id: file.name,
+      label: file.name,
+      description: file.description,
+      icon: <Compass className="size-4" />,
+      kindLabel: t('chat.contextMenu.steering'),
+    }))
+    if (steeringItems.length > 0) {
+      steeringItems.push({
+        type: 'steering' as const,
+        id: '*',
+        label: t('chat.contextMenu.allSteering'),
+        icon: <Compass className="size-4" />,
+        kindLabel: t('chat.contextMenu.steering'),
+      })
+    }
+    return [...specItems, ...steeringItems]
+  }, [specs, steeringList, t])
+
   const inlineLabel = useInlineLabelMenu({
     inputRef: richInputRef,
     labels,
@@ -978,6 +1254,21 @@ export function FreeFormInput({
     sessionStatuses,
     activeStateId: currentSessionStatus,
   })
+
+  // `#` context providers read the session's project folder, if it has one: live status in the
+  // # menu (`#codebase` index), and argument suggestions while typing after a token.
+  const contextComposerState = React.useMemo(
+    () => ({ sessionId, workingDirectory: hasWorkingFolder ? workingDirectory : undefined }),
+    [sessionId, hasWorkingFolder, workingDirectory],
+  )
+  const contextProviderStatuses = useContextProviderStatuses(contextComposerState, inlineLabel.isOpen)
+  const contextArgument = useContextArgumentMenu({ inputRef: richInputRef, ...contextComposerState })
+
+  // Steering files can change on disk without a broadcast (e.g. edited in another tool):
+  // refresh the list each time the `#` menu opens so it offers the current files
+  React.useEffect(() => {
+    if (inlineLabel.isOpen) void reloadSteeringList()
+  }, [inlineLabel.isOpen, reloadSteeringList])
 
   // "Add New Label" handler: cleans up the #trigger text and opens a controlled
   // EditPopover so the user can describe the label before the agent creates it.
@@ -1231,8 +1522,13 @@ export function FreeFormInput({
   }
 
   // Submit message - backend handles queueing and interruption
+  // `/schedule …` (COW-02) opens the new scheduled task form instead of sending a message
+  const jotaiStore = useStore()
+  const [scheduleDraft, setScheduleDraft] = React.useState<ScheduleDraft | null>(null)
+  const [scheduleProject, setScheduleProject] = React.useState<{ id: string; name: string } | undefined>(undefined)
+
   const submitMessage = React.useCallback(() => {
-    const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0
+    const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
     if (!hasContent || disabled) return false
 
     // Tutorial may disable sending to guide user through specific steps
@@ -1243,6 +1539,55 @@ export function FreeFormInput({
     if (sizeProblem) {
       showAttachmentSizeProblem(sizeProblem)
       return false
+    }
+
+    // `/schedule [when] [what]` (COW-02): the new scheduled task form, filled from the text and
+    // the conversation; inside a project the task belongs to it. Nothing is sent to the agent.
+    const scheduleCommand = attachments.length === 0 && workspaceId ? parseSlashCommandText(input.trim()) : null
+    if (scheduleCommand && scheduleCommand.name.toLowerCase() === 'schedule') {
+      const meta = sessionId ? jotaiStore.get(sessionMetaMapAtom).get(sessionId) : undefined
+      const session = sessionId ? jotaiStore.get(sessionAtomFamily(sessionId)) : null
+      const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
+      const project = meta?.projectId ? jotaiStore.get(projectsAtom).find(p => p.config.id === meta.projectId) : undefined
+      setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
+      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
+    }
+
+    // Editor commands (MSH-09: `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`,
+    // `/migrate-to-skills`) are caught here, before the session's queue and the agent: they open a
+    // pane or a card and are never sent as a message
+    const editorCommand = sessionId ? parseEditorCommand(input) : null
+    if (editorCommand && sessionId) {
+      dispatchEditorCommand({ sessionId, command: editorCommand })
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
+    }
+
+    // An MCP prompt sent without a required argument (MCP-08): ask for it; the draft stays
+    const mcpMissing = sessionId ? mcpPromptMissingArguments(input.trim(), mcpPrompts) : null
+    if (mcpMissing) {
+      setMcpArgsRequest({ sourceSlug: mcpMissing.group.sourceSlug, sourceName: mcpMissing.group.sourceName, prompt: mcpMissing.prompt, values: mcpMissing.values })
+      return false
+    }
+
+    // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
+    // selects the agent and sends the rest
+    const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(input.trim())
+    if (agentCommand && attachments.length === 0 && onAgentChange && customAgentList.some(a => a.id === agentCommand[1])) {
+      onAgentChange(agentCommand[1]!)
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
     }
 
     // Parse all @mentions (skills, sources, folders)
@@ -1280,7 +1625,23 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts])
+
+  // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
+  const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
+    const request = mcpArgsRequest
+    setMcpArgsRequest(null)
+    if (!request || disabled || disableSend) return
+    const text = buildMcpPromptCommandText(request.sourceSlug, request.prompt.name, values, request.prompt.arguments)
+    onSubmit(text, attachments.length > 0 ? attachments : undefined)
+    setInput('')
+    setAttachments([])
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    onInputChange?.('')
+    onAttachmentsChange?.([])
+    prevInputValueRef.current = ''
+    requestAnimationFrame(() => richInputRef.current?.focus())
+  }, [mcpArgsRequest, disabled, disableSend, onSubmit, attachments, onInputChange, onAttachmentsChange, richInputRef])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {
@@ -1337,6 +1698,18 @@ export function FreeFormInput({
       }
     }
 
+    // Don't submit when the context argument picker (`#codebase parseMen`) is showing suggestions
+    if (contextArgument.isOpen) {
+      if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        contextArgument.close()
+        return
+      }
+    }
+
     // Don't submit when label menu is open - let it handle navigation keys
     if (inlineLabel.isOpen) {
       if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -1365,7 +1738,7 @@ export function FreeFormInput({
       attachmentCount: attachments.length,
       loadingAttachmentCount: loadingCount,
       followUpItemCount: followUpItems.length,
-      inlineMenuOpen: inlineMention.isOpen || inlineSlash.isOpen || inlineLabel.isOpen,
+      inlineMenuOpen: inlineMention.isOpen || inlineSlash.isOpen || inlineLabel.isOpen || contextArgument.isOpen,
       disabled,
       disableSend,
     })) {
@@ -1448,6 +1821,9 @@ export function FreeFormInput({
     // Update inline label state (for #labels)
     inlineLabel.handleInputChange(nextValue, cursorPosition)
 
+    // Update the context argument picker (`#codebase parseMen`)
+    contextArgument.handleInputChange(nextValue, cursorPosition)
+
     // Auto-capitalize first letter (but not for slash commands, @mentions, or #labels)
     // Only if autoCapitalisation setting is enabled
     let newValue = nextValue
@@ -1472,14 +1848,26 @@ export function FreeFormInput({
       setInput(newValue)
       syncToParent(newValue)
     }
-  }, [inlineSlash, inlineMention, inlineLabel, syncToParent, autoCapitalisation])
+  }, [inlineSlash, inlineMention, inlineLabel, contextArgument, syncToParent, autoCapitalisation])
 
   // Handle inline slash command selection (removes the /command text)
   const handleInlineSlashCommandSelect = React.useCallback((commandId: SlashCommandId) => {
     const newValue = inlineSlash.handleSelectCommand(commandId)
+    const cursor = inlineSlash.lastSelectCursor()
+    // Caret after what the command typed (`/skill-name `), so the arguments follow it. Set it
+    // BEFORE the state update so the value sync places it there at once: the composer keeps
+    // focus while an entry is clicked, and keys typed before a deferred move would land at the
+    // old caret and then be split by it.
+    richInputRef.current?.setSelectionRange(cursor, cursor)
     setInput(newValue)
     syncToParent(newValue)
-    richInputRef.current?.focus()
+    setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursor, cursor)
+    }, 0)
   }, [inlineSlash, syncToParent])
 
   // Handle inline slash folder selection (inserts a directory badge)
@@ -1510,6 +1898,22 @@ export function FreeFormInput({
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent])
 
+  // Handle a context item from the # menu (e.g. a spec): insert its mention badge
+  const handleInlineContextItemSelect = React.useCallback((item: InlineContextItem) => {
+    const { value: newValue, cursorPosition } = inlineLabel.handleSelectContext(item)
+    // Caret after the badge BEFORE the state update, so keys typed right after the pick follow it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    setInput(newValue)
+    syncToParent(newValue)
+    setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    }, 0)
+  }, [inlineLabel, syncToParent])
+
   // Handle inline state selection from # menu (removes #text, changes session state)
   const handleInlineStateSelect = React.useCallback((stateId: string) => {
     const newValue = inlineLabel.handleSelect('')
@@ -1520,6 +1924,49 @@ export function FreeFormInput({
     }
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent, sessionId, onSessionStatusChange])
+
+  // `#code`, `#current`, `#codebase`… context providers offered at the top of the # menu
+  const contextProviderItems = React.useMemo(
+    () => contextMenuItems(listContextProviders(), contextProviderStatuses, (key, values) => t(key, values)),
+    [t, contextProviderStatuses],
+  )
+  const handleInlineContextSelect = React.useCallback(async (providerId: string) => {
+    const provider = listContextProviders().find(p => p.id === providerId)
+    // A provider with a picker (#folder) asks for its argument first; cancelling inserts the bare token.
+    let argument: string | null = null
+    if (provider?.pickArgument) {
+      try {
+        argument = await provider.pickArgument()
+      } catch {
+        argument = null
+      }
+    }
+    const token = `#${provider?.insertText ?? providerId}`
+    const quoted = argument ? (/\s/.test(argument) ? ` "${argument}"` : ` ${argument}`) : ''
+    const { value, cursorPosition } = inlineLabel.replaceTrigger(`${token}${quoted} `)
+    setInput(value)
+    syncToParent(value)
+    // Set the caret before the value syncs into the editor (same event), not a tick later:
+    // keys typed right after picking the item then land after the token, not inside it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    richInputRef.current?.focus()
+  }, [inlineLabel, syncToParent, richInputRef])
+
+  // A suggestion picked in the argument picker replaces what was typed after the token
+  const handleContextArgumentSelect = React.useCallback((argument: string) => {
+    const { value, cursorPosition } = contextArgument.handleSelect(argument)
+    // Caret after the argument BEFORE the state update, so keys typed right after the pick follow it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    setInput(value)
+    syncToParent(value)
+    setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    }, 0)
+  }, [contextArgument, syncToParent, richInputRef])
 
   const followUpLayoutKey = React.useMemo(
     () => followUpItems.map(item => [
@@ -1559,8 +2006,11 @@ export function FreeFormInput({
     hasStagedImages
     && !!effectiveConnectionDetails
     && isCompatProvider(effectiveConnectionDetails.providerType)
-    && !modelSupportsImages(effectiveConnectionDetails, currentModel)
-  const contextDisplay = getContextDisplay(contextStatus, getModelContextWindow(currentModel))
+    // Auto sends a message with images to a model that reads them, when the connection has one
+    && !(isAuto
+      ? availableModels.some(m => modelSupportsImages(effectiveConnectionDetails, typeof m === 'string' ? m : m.id))
+      : modelSupportsImages(effectiveConnectionDetails, currentModel))
+  const contextDisplay = getContextDisplay(contextStatus, getModelContextWindow(capabilityModel))
   const contextLabels = getContextDisplayLabels(contextDisplay, t)
 
   React.useLayoutEffect(() => {
@@ -1660,6 +2110,20 @@ export function FreeFormInput({
           states={inlineLabel.states}
           activeStateId={inlineLabel.activeStateId}
           onSelectState={handleInlineStateSelect}
+          contextProviders={contextProviderItems}
+          contextItems={contextItems}
+          onSelectContextItem={handleInlineContextItemSelect}
+          onSelectContext={handleInlineContextSelect}
+        />
+
+        {/* Suggestions while typing after a token, e.g. symbols for `#codebase parseMen` */}
+        <InlineContextArgumentMenu
+          open={contextArgument.isOpen}
+          providerId={contextArgument.providerId}
+          items={contextArgument.items}
+          position={contextArgument.position}
+          onSelect={handleContextArgumentSelect}
+          onClose={contextArgument.close}
         />
 
         {/* Controlled EditPopover for "Add New Label" — opens when user selects
@@ -1672,7 +2136,7 @@ export function FreeFormInput({
             Match the AppShell pattern (which already uses spread). */}
         {addLabelEditConfig && (
           <EditPopover
-            trigger={<span className="absolute top-0 left-0 w-0 h-0 overflow-hidden" />}
+            trigger={<span aria-hidden="true" className="absolute top-0 left-0 w-0 h-0 overflow-hidden" />}
             open={addLabelPopoverOpen}
             onOpenChange={setAddLabelPopoverOpen}
             {...addLabelEditConfig}
@@ -1703,10 +2167,18 @@ export function FreeFormInput({
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}
+        {hasWorkingFolder && workingDirectory && !folderTrusted && (
+          <FolderTrustBanner folder={workingDirectory} onTrust={() => void handleTrustFolder()} />
+        )}
+        {/* Project hooks run only once approved (MSH-15) */}
+        {workspaceId && folderTrusted && (
+          <HookReviewBanner workspaceId={workspaceId} workingDirectory={workingDirectory} />
+        )}
+
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
-            modelName={currentModelDisplayName}
-            onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, currentModel, true)}
+            modelName={isAuto ? stripPiPrefixForDisplay(capabilityModel) : currentModelDisplayName}
+            onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, capabilityModel, true)}
           />
         )}
 
@@ -1725,6 +2197,9 @@ export function FreeFormInput({
           onItemClick={onFollowUpClick}
           onIndexClick={onFollowUpIndexClick}
         />
+
+        {/* Editor selections and other context attached with Cmd/Ctrl+L */}
+        <ChatContextChips sessionId={sessionId} />
 
         {/* Rich Text Input with inline mention badges */}
         {/* In compact mode, hide input while the agent is processing — until the
@@ -1832,6 +2307,7 @@ export function FreeFormInput({
               sessionFolderPath={sessionFolderPath}
               isEmptySession={isEmptySession}
               workspaceId={workspaceId}
+              sessionId={sessionId}
             />
           ))}
 
@@ -1845,6 +2321,65 @@ export function FreeFormInput({
               onToggle={handleCodingModeToggle}
               onContinueInNewSession={onContinueWithCodingMode}
               workspaceSetup={codingWorkspaceSetup}
+            />
+          )}
+
+          {/* Mode picker (MSH-01) — the role the session works in, separate from permissions */}
+          {onModeChange && (
+            <ComposerSessionModeChip
+              modeSlug={modeSlug}
+              onModeChange={onModeChange}
+              customModes={customModes}
+              compact={compactMode}
+              disabled={disabled}
+              issues={modeIssues}
+              shortcutsActive={isFocusedPanel}
+            />
+          )}
+
+          {/* Agent picker — built-in agents, then User and Workspace custom agents (E9-7) */}
+          {onAgentChange && (
+            <ComposerAgentChip
+              agentId={agentId}
+              onAgentChange={onAgentChange}
+              extraAgents={pickerAgents}
+              defaultAgentId={customAgents.listing.defaultAgentId}
+              issues={agentIssues}
+              onOpen={() => { void customAgents.refresh() }}
+              {...(workspaceId ? { onSetDefault: (id: string) => { void handleSetDefaultAgent(id) }, onNewAgent: () => setNewAgentOpen(true) } : {})}
+              specType={specType}
+              onSpecTypeChange={(type) => onSpecTypeChange?.(type)}
+              canChooseSpecType={isEmptySession && !!onSpecTypeChange}
+              compact={compactMode}
+              disabled={disabled}
+            />
+          )}
+          <McpPromptArgumentsDialog
+            request={mcpArgsRequest}
+            onCancel={() => {
+              setMcpArgsRequest(null)
+              requestAnimationFrame(() => richInputRef.current?.focus())
+            }}
+            onRun={runMcpPromptWithArguments}
+          />
+          {workspaceId && (
+            <ScheduleTaskDialog
+              draft={scheduleDraft}
+              onClose={() => setScheduleDraft(null)}
+              workspaceId={workspaceId}
+              project={scheduleProject}
+            />
+          )}
+          {onAgentChange && workspaceId && (
+            <NewCustomAgentDialog
+              open={newAgentOpen}
+              onOpenChange={setNewAgentOpen}
+              workspaceId={workspaceId}
+              workingDirectory={workingDirectory}
+              reservedIds={[...RESERVED_AGENT_IDS, ...customAgents.listing.agents.map(a => a.id)]}
+              onCreated={(id) => {
+                void customAgents.refresh().then(() => onAgentChange(id))
+              }}
             />
           )}
           </div>
@@ -1969,12 +2504,15 @@ function WorkingDirectoryBadge({
   sessionFolderPath,
   isEmptySession = false,
   workspaceId,
+  sessionId,
 }: {
   workingDirectory?: string
   onWorkingDirectoryChange: (path: string) => void
   sessionFolderPath?: string
   isEmptySession?: boolean
   workspaceId?: string
+  /** Multi-root (E2-10): offers "Add Folder to Session…" for this session */
+  sessionId?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -1983,26 +2521,26 @@ function WorkingDirectoryBadge({
       onWorkingDirectoryChange={onWorkingDirectoryChange}
       sessionFolderPath={sessionFolderPath}
       workspaceId={workspaceId}
-      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch }) => (
-        <span className="shrink min-w-0 overflow-hidden">
-          <FreeFormInputContextBadge
-            icon={<Icon_Home className="h-4 w-4" />}
-            label={folderName ?? t('chat.workInFolder')}
-            isExpanded={isEmptySession}
-            hasSelection={hasFolder}
-            showChevron={true}
-            isOpen={open}
-            tooltip={
-              hasFolder ? (
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium">{t("chat.workingDirectory")}</span>
-                  <span className="text-label-sm text-secondary">{formatPathForDisplay(wd, homeDir)}</span>
-                  {gitBranch && <span className="text-label-sm text-secondary">{t("chat.onBranch", { branch: gitBranch })}</span>}
-                </span>
-              ) : t("chat.chooseWorkingDirectory")
-            }
-          />
-        </span>
+      sessionId={sessionId}
+      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch, extraFolderCount }) => (
+        <FreeFormInputContextBadge
+          className="min-w-0 overflow-hidden"
+          icon={<Icon_Home className="h-4 w-4" />}
+          label={`${folderName ?? t('chat.workInFolder')}${extraFolderCount > 0 ? ` +${extraFolderCount}` : ''}`}
+          isExpanded={isEmptySession}
+          hasSelection={hasFolder}
+          showChevron={true}
+          isOpen={open}
+          tooltip={
+            hasFolder ? (
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("chat.workingDirectory")}</span>
+                <span className="text-label-sm text-secondary">{formatPathForDisplay(wd, homeDir)}</span>
+                {gitBranch && <span className="text-label-sm text-secondary">{t("chat.onBranch", { branch: gitBranch })}</span>}
+              </span>
+            ) : t("chat.chooseWorkingDirectory")
+          }
+        />
       )}
     />
   )

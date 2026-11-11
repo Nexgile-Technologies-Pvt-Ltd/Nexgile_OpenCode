@@ -4,24 +4,37 @@
  * Stores credentials in an encrypted file at ~/.nexgile/credentials.enc
  * Uses AES-256-GCM for authenticated encryption.
  *
- * Encryption key is derived from OS-native hardware UUID using PBKDF2:
- * - macOS: IOPlatformUUID (tied to logic board, never changes)
- * - Windows: MachineGuid from registry (set at OS install)
- * - Linux: /var/lib/dbus/machine-id (set at OS install)
+ * Two ways to protect the file (issue #10):
  *
- * This is more stable than the previous hostname-based derivation, which could
- * change with network/DHCP. Legacy credentials are auto-migrated on first load.
+ * 1. OS keychain (desktop app, the default when available). The desktop app
+ *    registers an OsSecretProtector backed by Electron safeStorage (macOS
+ *    Keychain, Windows DPAPI, Linux Secret Service/KWallet). The payload is
+ *    encrypted with the OS-held key and header flag FLAG_OS_PROTECTED is set.
+ * 2. Machine key (fallback). AES-256-GCM with a key derived by PBKDF2 from the
+ *    OS hardware UUID (macOS IOPlatformUUID, Windows MachineGuid, Linux
+ *    machine-id). Used when no OS secret store is available, e.g. Linux without
+ *    a keyring, or outside the desktop app.
+ *
+ * Migration: a machine-key file is re-encrypted with the OS keychain the first
+ * time it is read while a protector is registered, so no credential has to be
+ * entered again. If the file is keychain-protected but the keychain is not
+ * available (locked keyring, different desktop session), the store is "locked":
+ * reads return nothing and writes are refused, so saved credentials are never
+ * overwritten. A keychain-protected file that cannot be decrypted is moved
+ * aside (credentials.enc.unreadable-<time>), not deleted.
  *
  * File format:
  *   [Header - 64 bytes]
  *   ├── Magic: "CRAFT01\0" (8 bytes)
- *   ├── Flags: uint32 LE (4 bytes) - reserved for future use
- *   ├── Salt: 32 bytes (PBKDF2 salt)
+ *   ├── Flags: uint32 LE (4 bytes) - bit 0: FLAG_OS_PROTECTED
+ *   ├── Salt: 32 bytes (PBKDF2 salt; unused when OS-protected)
  *   ├── Reserved: 20 bytes
- *   [Encrypted Payload]
+ *   [Encrypted Payload, machine key]
  *   ├── IV: 12 bytes (random per write)
  *   ├── Auth Tag: 16 bytes (GCM authentication)
  *   └── Ciphertext: variable (encrypted JSON)
+ *   [Encrypted Payload, OS-protected]
+ *   └── safeStorage ciphertext of the JSON (format owned by Electron)
  */
 
 import {
@@ -32,7 +45,7 @@ import {
   createHash,
 } from 'crypto';
 import { execSync } from 'child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, copyFileSync, chmodSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, copyFileSync, chmodSync, renameSync } from 'fs';
 import { hostname, userInfo, homedir } from 'os';
 import { join, dirname } from 'path';
 
@@ -40,6 +53,8 @@ import type { CredentialBackend } from './types.ts';
 import type { CredentialId, StoredCredential } from '../types.ts';
 import { credentialIdToAccount, accountToCredentialId } from '../types.ts';
 import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../../config/paths.ts';
+import { getOsSecretProtector, getOsProtectionUnavailableReason, onOsSecretProtectorChange, type OsProtectionUnavailableReason } from '../os-protection.ts';
+import { debug } from '../../utils/debug.ts';
 
 // File location
 const CREDENTIALS_FILE = join(CONFIG_DIR, 'credentials.enc');
@@ -69,6 +84,23 @@ const SALT_SIZE = 32;
 const IV_SIZE = 12;
 const AUTH_TAG_SIZE = 16;
 const KEY_SIZE = 32;
+
+/** Header flag: payload is encrypted by the OS secret store (safeStorage). */
+export const FLAG_OS_PROTECTED = 0x1;
+
+export const CREDENTIALS_LOCKED_MESSAGE =
+  'Saved credentials are protected by the OS keychain, which is not available right now. ' +
+  'Unlock your keychain (or sign in to your desktop session) and restart Nexgile Code.';
+
+/** How the credentials file is protected right now (shown in Settings). */
+export interface CredentialProtectionStatus {
+  /** os-keychain: OS secret store; machine-key: fallback file key; locked: keychain file but no keychain. */
+  mode: 'os-keychain' | 'machine-key' | 'locked';
+  /** OS store in use, e.g. "keychain", "dpapi", "gnome_libsecret" (os-keychain mode only). */
+  store?: string;
+  /** Why the OS keychain is not used (machine-key and locked modes). */
+  reason?: OsProtectionUnavailableReason;
+}
 
 // PBKDF2 iterations (balance security vs startup time)
 const PBKDF2_ITERATIONS = 100000;
@@ -131,6 +163,23 @@ export class SecureStorageBackend implements CredentialBackend {
   private cachedStore: CredentialStore | null = null;
   private encryptionKey: Buffer | null = null;
   private salt: Buffer | null = null;
+  /** The file is OS-protected but no OS protector is registered. */
+  private locked = false;
+
+  constructor() {
+    // A protector registered after this backend first read the file (app startup
+    // order) must take effect: re-read, which also migrates a machine-key file.
+    onOsSecretProtectorChange(() => this.clearCache());
+  }
+
+  /** How the credentials file is protected right now. Reads the file if needed. */
+  getProtectionStatus(): CredentialProtectionStatus {
+    this.loadStoreSync();
+    const protector = getOsSecretProtector();
+    if (this.locked) return { mode: 'locked', reason: getOsProtectionUnavailableReason() ?? undefined };
+    if (protector) return { mode: 'os-keychain', store: protector.name };
+    return { mode: 'machine-key', reason: getOsProtectionUnavailableReason() ?? undefined };
+  }
 
   async isAvailable(): Promise<boolean> {
     // File backend is always available - we can always write to filesystem
@@ -226,6 +275,19 @@ export class SecureStorageBackend implements CredentialBackend {
       return null;
     }
 
+    // Validate magic bytes
+    if (fileData.length < HEADER_SIZE || !fileData.subarray(0, MAGIC_SIZE).equals(MAGIC_BYTES)) {
+      this.handleCorruptedFile();
+      return null;
+    }
+
+    // OS-keychain protected file
+    const flags = fileData.readUInt32LE(MAGIC_SIZE);
+    if (flags & FLAG_OS_PROTECTED) {
+      return this.loadOsProtectedStore(fileData);
+    }
+    this.locked = false;
+
     // Validate minimum size
     if (fileData.length < HEADER_SIZE + IV_SIZE + AUTH_TAG_SIZE) {
       // File is corrupted, delete and return null
@@ -233,14 +295,7 @@ export class SecureStorageBackend implements CredentialBackend {
       return null;
     }
 
-    // Validate magic bytes
-    if (!fileData.subarray(0, MAGIC_SIZE).equals(MAGIC_BYTES)) {
-      this.handleCorruptedFile();
-      return null;
-    }
-
     // Parse header
-    // const flags = fileData.readUInt32LE(MAGIC_SIZE); // Reserved for future use
     const salt = fileData.subarray(MAGIC_SIZE + FLAGS_SIZE, MAGIC_SIZE + FLAGS_SIZE + SALT_SIZE);
     this.salt = salt;
 
@@ -253,6 +308,16 @@ export class SecureStorageBackend implements CredentialBackend {
 
     if (store) {
       this.cachedStore = store;
+      // Migration (issue #10): move a machine-key file into the OS keychain
+      if (getOsSecretProtector()) {
+        try {
+          this.saveStoreSync(store);
+          debug('[SecureStorage] Migrated credentials to the OS keychain');
+        } catch (error) {
+          // Keychain refused: keep the machine-key file as it is
+          debug(`[SecureStorage] Could not migrate credentials to the OS keychain: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       return store;
     }
 
@@ -292,6 +357,38 @@ export class SecureStorageBackend implements CredentialBackend {
     }
   }
 
+  private loadOsProtectedStore(fileData: Buffer): CredentialStore | null {
+    const protector = getOsSecretProtector();
+    if (!protector) {
+      // Keychain file, but no keychain: keep the file, read nothing, refuse writes.
+      this.locked = true;
+      debug('[SecureStorage] Credentials are keychain-protected but no OS secret store is available (locked)');
+      return null;
+    }
+    this.locked = false;
+    try {
+      const json = protector.decrypt(fileData.subarray(HEADER_SIZE));
+      const store = JSON.parse(json) as CredentialStore;
+      this.cachedStore = store;
+      return store;
+    } catch {
+      // The OS key changed or was reset: keep the old file for recovery, start empty.
+      this.quarantineUnreadableFile();
+      return null;
+    }
+  }
+
+  private quarantineUnreadableFile(): void {
+    try {
+      if (existsSync(CREDENTIALS_FILE)) {
+        renameSync(CREDENTIALS_FILE, `${CREDENTIALS_FILE}.unreadable-${Date.now()}`);
+      }
+    } catch {
+      // Ignore: a later write replaces it
+    }
+    this.cachedStore = null;
+  }
+
   private async saveStore(store: CredentialStore): Promise<void> {
     this.saveStoreSync(store);
   }
@@ -300,6 +397,23 @@ export class SecureStorageBackend implements CredentialBackend {
     // Ensure directory exists
     if (!existsSync(CONFIG_DIR)) {
       mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+    }
+
+    const protector = getOsSecretProtector();
+    if (protector) {
+      const header = Buffer.alloc(HEADER_SIZE);
+      MAGIC_BYTES.copy(header, 0);
+      header.writeUInt32LE(FLAG_OS_PROTECTED, MAGIC_SIZE);
+      randomBytes(SALT_SIZE).copy(header, MAGIC_SIZE + FLAGS_SIZE);
+      const payload = protector.encrypt(JSON.stringify(store));
+      writeFileSync(CREDENTIALS_FILE, Buffer.concat([header, payload]), { mode: 0o600 });
+      this.locked = false;
+      this.cachedStore = store;
+      return;
+    }
+    if (this.locked) {
+      // Never replace keychain-protected credentials we cannot read
+      throw new Error(CREDENTIALS_LOCKED_MESSAGE);
     }
 
     // Use existing salt or generate new one
@@ -384,5 +498,6 @@ export class SecureStorageBackend implements CredentialBackend {
     this.cachedStore = null;
     this.encryptionKey = null;
     this.salt = null;
+    this.locked = false;
   }
 }

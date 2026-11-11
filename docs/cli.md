@@ -1,6 +1,10 @@
-# craft-cli — CLI Reference
+# craft-cli — CLI Reference (internal test tool)
 
-Terminal client for Craft Agent server. Connects over WebSocket (`ws://` or `wss://`) to a running headless server.
+> **Internal only.** Nexgile Code is a desktop app. This CLI and the headless
+> server it talks to (`packages/server`) are private packages kept for
+> developer testing (`--validate-server`). They are not part of any release.
+
+Terminal client for the internal headless server. Connects over WebSocket (`ws://` or `wss://`) to a running headless server.
 
 ## Prerequisites
 
@@ -18,12 +22,8 @@ cd craft-agents-oss
 # Install dependencies
 bun install
 
-# Option A: Run directly
+# Run directly from the repository
 bun run apps/cli/src/index.ts <command>
-
-# Option B: Link globally (adds craft-cli to PATH)
-cd apps/cli && bun link
-craft-cli <command>
 ```
 
 ### Quick Start

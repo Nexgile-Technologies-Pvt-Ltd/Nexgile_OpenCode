@@ -20,7 +20,7 @@ import type { DecisionLayerStoredSettings } from '../../decisions/settings.ts';
 import type { Workspace } from '@nexgile/core/types';
 import type { LlmConnection } from '../llm-connections.ts';
 import { copyFileSync } from 'fs';
-import type { SubagentModel } from './preferences.ts';
+import type { HookModel, SubagentModel } from './preferences.ts';
 
 // Config stored in JSON file (credentials stored in encrypted file, not here)
 export interface StoredConfig {
@@ -34,45 +34,107 @@ export interface StoredConfig {
   activeSessionId: string | null;  // Currently active session (primary scope)
   // Notifications
   notificationsEnabled?: boolean;  // Desktop notifications for task completion (default: true)
+  feedbackUrl?: string;  // In-app feedback is POSTed here as JSON (NEXGILE_FEEDBACK_URL overrides). Unset: feedback is only saved locally
+  notificationTypes?: Partial<Record<import('../notification-types.ts').NotificationKind, boolean>>;  // Per-type switches under the master toggle (each defaults to true)
   // Appearance
   colorTheme?: string;  // ID of selected preset theme (e.g., 'dracula', 'nord'). Default: 'default'
   // Auto-update
   dismissedUpdateVersion?: string;  // Version that user dismissed (skip notifications for this version)
+  lastLaunchedVersion?: string;  // App version of the previous launch (detects the first launch after an update)
+  updateHoldVersion?: string;  // Release not to auto-update back to after the user installed an earlier version
+  updateChannel?: 'stable' | 'beta';  // Update channel the user chose (an organization's managed setting wins, issue #79)
   // Input settings
   autoCapitalisation?: boolean;  // Auto-capitalize first letter when typing (default: true)
   sendMessageKey?: 'enter' | 'cmd-enter';  // Key to send messages (default: 'enter')
   spellCheck?: boolean;  // Enable spell check in input (default: false)
   // Power settings
   keepAwakeWhileRunning?: boolean;  // Prevent screen sleep while sessions are running (default: false)
+  // Background running (tray / menu bar)
+  keepRunningInBackground?: boolean;  // Keep the app running when its last window closes, so schedules keep firing (default: true)
+  schedulesPaused?: boolean;  // Pause scheduled (SchedulerTick) automations app-wide (default: false)
   // Tool metadata
   richToolDescriptions?: boolean;  // Add intent/action metadata to all tool calls (default: true)
   // Tools
   browserToolEnabled?: boolean;  // Enable built-in browser tool (default: true). Disable for Playwright/Puppeteer.
-  allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: true).
+  agentBrowser?: 'builtin' | 'chrome';  // Browser the agent drives: the built-in one (default) or the user's Chrome through the extension (issue #75)
+  chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
+  officeAddins?: OfficeAddinsSettings;  // Excel/PowerPoint add-ins bridge (issue #71). Default: off.
+  computerUse?: Partial<import('../../computer-use/types.ts').ComputerUseSettings>;  // Computer use: on/off, mode, allowed and blocked apps (default: off)
   // Prompt caching & context
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)
   autoCompactWindow?: number;  // Auto-compact when the context reaches this many tokens (100000–1000000), in Claude and Pi sessions. Unset: each SDK's default, near the model's full window (1M on Opus 5.5)
+  newSessionModelChoice?: 'last' | 'default';  // COW-04: a new chat starts on the last model and effort chosen ('last', unset) or always on the defaults
+  lastSessionChoice?: { llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel };  // COW-04: the model and effort last chosen in a chat
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
+  hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's
+  hookProfile?: string;  // Profile (LLM connection slug) prompt and verifier hooks ask (MSH-17). Unset: the task's own
+  hooksEnabled?: boolean;  // Settings → Hooks → Enable hooks (MSH-17). Unset: on; false stops every hook
+  hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off
+  intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk
   rtkExcludeCommands?: string[];  // Base commands never routed through rtk, e.g. ["grep", "cat"] (default: none)
+  // Tools
+  terminalCommandTimeoutSeconds?: number;  // Max run time of one agent shell command, 1–600 s; 0 = no limit (default when unset: 120). See agent/core/command-timeout.ts
+  defaultTerminalProfile?: import('../../terminal/profiles.ts').TerminalProfileId;  // Default terminal profile (#32): the shell of the integrated terminal and the agents' commands. Unset: automatic. See terminal/profiles.ts
+  // Slash commands (Settings → Slash Commands, MSH-11)
+  runSlashCommand?: boolean;  // Enable model-initiated slash commands: the run_slash_command tool runs your commands. Default: true (unset)
+  skillShellEnabled?: boolean;  // Settings → Skills → Run commands in skills and commands (SKL-07): `!`cmd`` lines run before the agent reads them. Default: true (unset)
+  skillSuggestionsEnabled?: boolean;  // Settings → Skills → Suggest skills from my work (SKL-08): after a task, a suggested skill to review. Default: true (unset)
+  // Skills (Settings → Skills, SKL-05). See skills/overrides.ts and skills/skill-list.ts.
+  skillOverrides?: Record<string, import('../../skills/overrides.ts').SkillOverrideState>;  // This machine's choice per skill slug (missing = On)
+  skillOverridesMissingSince?: Record<string, string>;  // Day (YYYY-MM-DD) a choice's skill was first seen missing; forgotten after 90 days
+  skillListBudget?: number;  // Skill list size in characters, 2,000–200,000. Unset: automatic (about 1% of the model's context window, at least 4,000)
+  // Agent ignore files (E6-4): project-root ignore files the agent honours, in order (default: [".nexgileignore"])
+  agentIgnoreFiles?: string[];
+  agentIgnoreGlobalFile?: boolean;  // Also honour <config dir>/nexgileignore (default: true)
+  // Memory (Settings → Memory): mode and "Include sensitive topics in memory". See src/memory/.
+  memory?: { mode?: import('@nexgile/session-tools-core').MemoryMode; includeSensitive?: boolean };
   // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
   decisionLayer?: DecisionLayerStoredSettings;
+  // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.
+  crashReporting?: CrashReportingSettings;
+  /** Isolated execution for agent commands (issue #11). Missing fields use DEFAULT_SANDBOX_SETTINGS. */
+  sandbox?: Partial<import('../../sandbox/settings.ts').SandboxSettings>;
   // Network proxy
   networkProxy?: import('../types.ts').NetworkProxySettings;
   // OpenTelemetry export of agent activity (issue #80)
   openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
+  // Threads in projects (THR-01, issue #142): the Coding Agent's `threads.*` settings, same names and defaults. See ../../threads/settings.ts
+  threads?: Partial<import('../../threads/settings.ts').ThreadsSettings>;
+  // Built-in browser site allow-list / block-list (issue #16). See ../browser-site-policy.ts
+  browserSitePolicy?: import('../browser-site-policy.ts').BrowserSitePolicy;
+  // Settings > Browser switches (BRW-01, issue #127). See ../browser-settings.ts
+  browserSettings?: Partial<import('../browser-settings.ts').BrowserSettings>;
+  // Approved project .nexgile/browser.json files, one per folder, bound to a content digest (BRW-01). See ../browser-project-approval.ts
+  browserProjectApprovals?: import('../browser-project-approval.ts').BrowserProjectApproval[];
+  // Variables that ${VAR} references in MCP source config may expand (issue #17). Unset means the
+  // default list. See ../mcp-env-expansion.ts
+  mcpApprovedEnvVars?: string[];
+  // Enable MCP Servers (MCP-04): false leaves every MCP server's tools out of both backends. Default: true.
+  // See ../../mcp-config/servers-enabled.ts
+  mcpEnabled?: boolean;
+  // MCP tool settings (MCP-09): Load tools when needed, Call MCP tools as code, Enable MCP Server
+  // Creation. See ../../mcp-config/tool-settings.ts
+  mcpToolSearch?: import('../../mcp-config/tool-settings.ts').McpToolSearchMode;
+  mcpToolScripting?: boolean;
+  mcpServerCreation?: boolean;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch
   setupDeferred?: boolean;
-  // Server mode — embedded remote server settings
-  serverConfig?: import('../server-config.ts').ServerConfig;
   // One-shot migration markers. Used by migrations that should run at most
   // once per user (e.g. restoring a previously-removed model to connection
   // lists without re-adding it if the user later removes it deliberately).
   migrationsApplied?: string[];
+}
+
+/** Crash reporting consent. Absent means the user has not been asked yet, which counts as "no". */
+export interface CrashReportingSettings {
+  consent: 'granted' | 'denied';
+  /** Epoch ms when the user made the choice. */
+  decidedAt: number;
 }
 
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
@@ -103,7 +165,6 @@ export const FALLBACK_CONFIG_DEFAULTS: ConfigDefaults = {
     richToolDescriptions: true,
     extendedPromptCache: false,
     browserToolEnabled: true,
-    allowRemoteEvaluate: true,
   },
   workspaceDefaults: {
     thinkingLevel: 'medium',
@@ -381,4 +442,34 @@ export function ensureToolIcons(): void {
   } catch {
     // Ignore errors — tool icons are optional enhancement
   }
+
+  removeUpstreamCliToolIcon(join(toolIconsDir, 'tool-icons.json'));
+}
+
+/**
+ * Earlier versions installed a "Craft Agent" icon for the upstream `craft-agent` CLI, which the app
+ * no longer ships; Settings listed it (QA 2026-11-10 item 16). Drop that entry, unchanged as it was
+ * installed, from the user's copy; anything the user added or edited stays.
+ */
+export function removeUpstreamCliToolIcon(configPath: string): void {
+  try {
+    if (!existsSync(configPath)) return;
+    const config = JSON.parse(readFileSync(configPath, 'utf-8')) as { tools?: Array<Record<string, unknown>> };
+    if (!Array.isArray(config.tools)) return;
+    const tools = config.tools.filter(tool => !(tool?.id === 'craft-agent' && tool?.displayName === 'Craft Agent'));
+    if (tools.length === config.tools.length) return;
+    writeFileSync(configPath, `${JSON.stringify({ ...config, tools }, null, 2)}\n`, 'utf-8');
+  } catch {
+    // Leave the file as it is
+  }
+}
+
+/** Settings for the Excel and PowerPoint add-ins (the desktop app's local Office bridge). */
+export interface OfficeAddinsSettings {
+  /** Run the local HTTPS bridge the add-ins connect to (default: false) */
+  enabled: boolean;
+  /** Port on localhost (default: 47318) */
+  port?: number;
+  /** Workspace where questions asked from the add-ins start sessions (default: the first workspace) */
+  workspaceId?: string;
 }

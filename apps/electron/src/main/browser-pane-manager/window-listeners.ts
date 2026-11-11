@@ -6,17 +6,25 @@
  */
 
 import { mainLog } from '../logger'
+import { browserMockedState } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '../../shared/types'
 import {
   MAX_CONSOLE_LOG_ENTRIES,
   THEME_COLOR_SIGNAL_PREFIX,
   THEME_COLOR_NULL_SENTINEL,
   NEXGILE_DEEPLINK_SCHEME_PREFIX,
-  SESSION_PARTITION,
 } from './constants'
 import { originOf } from './sign-in-popups'
+import { noteUserInput, takeOverOnTouch } from './takeover'
+import { recordingInfo } from './recording'
+import { pauseStateOf } from './pause'
+import { pageCardState } from './page-cards'
+import { signInInfo } from './sign-ins'
+import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
+import { setupEnvironmentNetwork } from './environment-network'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
 
 export function isToolbarUiDocumentUrl(this: BrowserPaneManager, url: string): boolean {
   if (!url) return false
@@ -34,6 +42,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   const pageWc = instance.pageView.webContents
   const toolbarWc = instance.toolbarView.webContents
   const overlayWc = instance.nativeOverlayView.webContents
+
+  // The approved environment's sign-in challenge, certificates and proxy (BRW-12)
+  setupEnvironmentNetwork.call(this, instance)
 
   instance.window.on('close', (event) => {
     const explicitDestroy = this.destroyingIds.has(instance.id)
@@ -91,7 +102,20 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     this.reapplyAgentControlVisual(instance)
   })
 
+  // The page process went away (crashed, killed, out of memory): one of the agent's browser
+  // sessions is lost with its pages, and the next call starts it over and is told so (BRW-02)
+  pageWc.on('render-process-gone', (_event, details) => {
+    if (details?.reason === 'clean-exit') return
+    if (!instance.ownerSessionId || this.destroyingIds.has(instance.id) || !this.instances.has(instance.id)) return
+    this.markBrowserSessionLost(instance, `the page process ${details?.reason ?? 'ended'}`)
+  })
+
+  // A page's beforeunload asks to stay: the "Leave this page?" card (BRW-11)
+  pageWc.on('will-prevent-unload', (event) => this.handleWillPreventUnload(instance, event))
+
   pageWc.on('dom-ready', () => {
+    // Page speed for the page-health line (BRW-06); never on the app's own empty page
+    if (!instance.onInternalPage) void pageWc.executeJavaScript(PAGE_SPEED_SCRIPT).catch(() => {})
     this.installThemeObserver(instance)
     void this.extractThemeColor(instance)
   })
@@ -102,10 +126,27 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     }
   })
 
+  // While the user has the page (BRW-03), their input keeps a request that runs out theirs.
+  // Touching an agent session's own browser window takes it over (BRW-13).
+  pageWc.on('input-event', (_event, input) => {
+    if (!instance.agentControl?.active) takeOverOnTouch.call(this, instance, input?.type)
+    noteUserInput(instance)
+  })
+  // A press is not always reported as an input event: the mouse is seen before the page gets it
+  pageWc.on('before-mouse-event', (_event, mouse) => {
+    if (!instance.agentControl?.active) takeOverOnTouch.call(this, instance, mouse?.type)
+  })
+
   toolbarWc.on('before-input-event', (event) => {
     if (instance.lockState.active) {
       event.preventDefault()
     }
+  })
+
+  // While the agent works, its overlay's shield takes the pointer: touching the session's own
+  // browser window there takes it over (BRW-13)
+  overlayWc.on('input-event', (_event, input) => {
+    if (instance.agentControl?.active && !instance.toolbarMenuOverlayActive) takeOverOnTouch.call(this, instance, input?.type)
   })
 
   overlayWc.on('before-input-event', (event, input) => {
@@ -123,6 +164,8 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     if (!(details?.isMainFrame ?? isMainFrame) || (details?.isSameDocument ?? isInPlace) || !url) return
     instance.onInternalPage = this.isBrowserEmptyStateUrl(url)
     instance.pendingNavigation = { origin: originOf(url), startedAt: Date.now() }
+    // A file chooser or picker card belongs to the page that asked (BRW-11)
+    this.dropPageCard(instance, 'navigated')
   })
 
   pageWc.on('did-navigate', (_event, urlFromEvent) => {
@@ -148,6 +191,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     void this.pushToolbarState(instance)
     this.scheduleEarlyThemeExtraction(instance, url)
     this.reapplyAgentControlVisual(instance)
+    this.noteSignInPageCommitted(instance)
   })
 
   pageWc.on('did-redirect-navigation', (_event, url, isInPlace, isMainFrame) => {
@@ -162,6 +206,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     instance.title = normalized.title
     instance.canGoBack = pageWc.canGoBack()
     instance.canGoForward = pageWc.canGoForward()
+    this.noteSignInPageCommitted(instance)
 
     void this.maybeHandleEmptyStateLaunch(instance, url).then((handled) => {
       if (handled) {
@@ -204,7 +249,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     mainLog.warn(`[browser-pane] did-fail-load id=${instance.id} code=${errorCode} url=${validatedURL} error=${errorDescription}`)
   })
 
-  pageWc.on('console-message', (_event, level, message) => {
+  pageWc.on('console-message', (_event, level, message, line, sourceId) => {
+    // The page-speed script's reports (BRW-06) are not the page's console
+    if (notePageSpeedSignal(instance, pageWc.id, message)) return
     if (message.startsWith(THEME_COLOR_SIGNAL_PREFIX)) {
       const payload = message.slice(THEME_COLOR_SIGNAL_PREFIX.length)
       const delimiterIdx = payload.indexOf(':')
@@ -222,6 +269,8 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
       return
     }
 
+    // The workflow recorder's own reports (issue #76) are not the page's console
+    if (message.startsWith(WORKFLOW_SIGNAL_PREFIX)) return
     if (instance.onInternalPage) return
     const mappedLevel: BrowserConsoleEntry['level'] = level >= 3 ? 'error' : level === 2 ? 'warn' : level === 1 ? 'info' : 'log'
     instance.consoleLogs.push({
@@ -232,11 +281,17 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     if (instance.consoleLogs.length > MAX_CONSOLE_LOG_ENTRIES) {
       instance.consoleLogs.splice(0, instance.consoleLogs.length - MAX_CONSOLE_LOG_ENTRIES)
     }
+    // An error or warning is one of the page's issues (BRW-06)
+    const issue = consoleDiagnostic(level, message, { url: sourceId, line })
+    if (issue) this.recordDiagnostic(instance, { ...issue, pageUrl: pageWc.getURL() || undefined })
 
     if (level >= 2) {
       mainLog.warn(`[browser-pane] console id=${instance.id} level=${level}: ${message}`)
     }
   })
+
+  // Site allow-list / block-list (issue #16): explain a refused page load in place of the site.
+  this.watchBlockedLoads(pageWc)
 
   pageWc.on('will-navigate', (event, url) => {
     if (url.startsWith(NEXGILE_DEEPLINK_SCHEME_PREFIX)) {
@@ -297,7 +352,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
         parent: instance.window,
         modal: false,
         webPreferences: {
-          partition: SESSION_PARTITION,
+          partition: instance.partition,
           session: pageWc.session,
           contextIsolation: true,
           nodeIntegration: false,
@@ -337,6 +392,14 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   })
 }
 
+function mayOpenAnySite(manager: BrowserPaneManager, instance: BrowserInstance): boolean {
+  try {
+    return manager.getProjectSitePolicy(manager.projectFolderFor(instance)).allow.some(p => p.hostMatch === 'any')
+  } catch {
+    return false
+  }
+}
+
 export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): BrowserInstanceInfo {
   return {
     id: instance.id,
@@ -353,5 +416,35 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     agentControlActive: !!instance.agentControl?.active,
     themeColor: instance.themeColor,
     workspaceId: instance.workspaceId,
+    panelRequest: instance.panelRequest,
+    // BRW-13: shown in a Browser panel now, and Bring back picked in its own window
+    docked: !!instance.dock,
+    bringBackRequest: instance.bringBackRequest,
+    browserSession: instance.browserSession,
+    // The issues list (BRW-06) reads the issues again when this changes
+    diagnosticsRevision: instance.diagnosticsRevision,
+    // The step rail (BRW-05) reads the steps again when this changes
+    stepsRevision: instance.stepsRevision,
+    stepCount: instance.steps.size,
+    // The toolbar's recording time and Stop (BRW-08)
+    ...(instance.recording ? { recording: recordingInfo(instance.recording) } : {}),
+    ...(instance.trace ? { tracing: true } : {}),
+    // The session bar's device, media and offline badges (BRW-10)
+    ...(instance.device ? { device: instance.device } : {}),
+    ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
+    ...(instance.offline ? { offline: true } : {}),
+    issueCount: instance.diagnostics.length,
+    // The session bar's "Mocked" badge (BRW-14): requests the agent answers itself, and offline
+    ...(instance.mocks.length > 0 || instance.offline ? { mocked: browserMockedState(instance.mocks, instance.offline) } : {}),
+    // Pause (BRW-04): the session bar's Step / Resume and the call that waits
+    ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),
+    ...(instance.takeover
+      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt, ...(instance.takeover.record ? { record: instance.takeover.record } : {}), ...(instance.takeover.awaiting ? { awaiting: { ...instance.takeover.awaiting } } : {}) } }
+      : {}),
+    // The page's open dialog, file chooser or picker, shown as a card in the Browser panel (BRW-11)
+    ...(pageCardState(instance).card ? { pageCard: { ...pageCardState(instance).card! } } : {}),
+    ...(signInInfo(instance) ? { signIn: signInInfo(instance) } : {}),
+    // The session bar's "Any site" badge: the agent's session may open any site ("*" on its allow-list)
+    ...(instance.ownerSessionId && mayOpenAnySite(this, instance) ? { anySite: true } : {}),
   }
 }

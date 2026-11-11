@@ -7,7 +7,10 @@
  */
 
 import { CraftMcpClient } from './client.js';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
 import { debug } from '../utils/debug.ts';
+import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
 
@@ -118,6 +121,9 @@ export interface McpValidationConfig {
   mcpHeaders?: Record<string, string>;
   /** Access token for MCP server (OAuth or bearer) */
   mcpAccessToken?: string;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -149,6 +155,10 @@ export async function validateMcpConnection(
 
   const mcpUrl = normalizeMcpUrl(config.mcpUrl);
 
+  // Managed settings (issue #79): an MCP server the organization does not allow is not contacted.
+  const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), { url: mcpUrl, slug: config.slug, name: config.name });
+  if (notAllowed) return { success: false, error: notAllowed, errorType: 'disabled' };
+
   // Custom headers first, auth header overrides.
   const headers = {
     ...config.mcpHeaders,
@@ -161,7 +171,7 @@ export async function validateMcpConnection(
     transport: 'http',
     url: mcpUrl,
     headers: Object.keys(headers).length > 0 ? headers : undefined,
-  });
+  }, { managedCheckDone: true }); // checked above with the source's identity
 
   try {
     await mcpClient.connect();
@@ -224,6 +234,11 @@ export interface StdioValidationConfig {
   env?: Record<string, string>;
   /** Timeout in ms (default: 30000) */
   timeout?: number;
+  /** Name for the Output panel's MCP channel (default: "test: <command>") */
+  logSource?: string;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -314,7 +329,37 @@ function createConnectWatchdog(
 export async function validateStdioMcpConnection(
   config: StdioValidationConfig
 ): Promise<McpValidationResult> {
+  // Managed settings (issue #79): an MCP server the organization does not allow is not started.
+  const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), {
+    slug: config.slug ?? config.logSource, name: config.name, command: config.command, args: config.args ?? [],
+  });
+  const result: McpValidationResult = notAllowed
+    ? { success: false, error: notAllowed, errorType: 'disabled' }
+    : await runStdioValidation(config);
+  appendOutputLog({
+    channel: 'mcp',
+    level: result.success ? 'info' : 'error',
+    source: stdioLogSource(config),
+    message: result.success
+      ? `Test passed: ${result.tools?.length ?? 0} tools`
+      : `Test failed: ${result.error ?? 'unknown error'}`,
+  });
+  return result;
+}
+
+function stdioLogSource(config: StdioValidationConfig): string {
+  return config.logSource ?? `test: ${config.command.split(/[\\/]/).pop() || config.command}`;
+}
+
+async function runStdioValidation(
+  config: StdioValidationConfig
+): Promise<McpValidationResult> {
   const { command, args = [], env = {}, timeout = 30000 } = config;
+  const logSource = stdioLogSource(config);
+  appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `Testing stdio server: ${command}` });
+  const stderrLines = createLineSplitter((line) =>
+    appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
+  );
 
   // Two-watchdog connect phase. Most "MCP doesn't work" failures never
   // complete the `initialize` handshake, so we want fast diagnostics — but
@@ -402,6 +447,7 @@ export async function validateStdioMcpConnection(
     // timing out while they emit reassuring progress noise.
     transport.stderr?.on('data', (data: Buffer | string) => {
       stderrOutput += typeof data === 'string' ? data : data.toString();
+      stderrLines.write(data);
       if (stderrOutput.length > 10000) {
         stderrOutput = stderrOutput.slice(-10000);
       }

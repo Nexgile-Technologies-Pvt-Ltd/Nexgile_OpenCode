@@ -18,6 +18,8 @@ import {
   updateLlmConnection,
   isCompatProvider,
   getModelsForProviderType,
+  filterModelsForEdition,
+  isModelExcludedInEdition,
 } from '@nexgile/shared/config'
 import { MODEL_FETCHERS } from './registry'
 import { handlerLog } from './runtime'
@@ -77,6 +79,14 @@ class ModelRefreshService {
     if (isCompatProvider(connection.providerType)) {
       return
     }
+    // Claude on Vertex AI (PRV-01): no /v1/models there; the catalog list chosen at setup stays
+    if (connection.vertex && connection.providerType === 'anthropic') {
+      return
+    }
+    // Claude on Microsoft Foundry (COW-03): the models are the deployment names entered at setup
+    if (connection.foundry) {
+      return
+    }
 
     const providerType = connection.providerType as FetchableProvider
     const fetcher = this.fetchers[providerType]
@@ -93,8 +103,9 @@ class ModelRefreshService {
       const credentials = await this.getCredentials(slug)
       handlerLog.info(`Model refresh [${slug}]: fetching (provider=${connection.providerType}, piAuth=${connection.piAuthProvider}, hasOAuthRefresh=${!!credentials.oauthRefreshToken}, hasOAuthAccess=${!!credentials.oauthAccessToken})`)
       const result = await fetcher.fetchModels(connection, credentials)
-      newModels = result.models
-      serverDefault = result.serverDefault
+      // PRV-07: a TAA build keeps no Chinese-origin model a provider lists
+      newModels = filterModelsForEdition(result.models)
+      serverDefault = result.serverDefault && !isModelExcludedInEdition(result.serverDefault) ? result.serverDefault : undefined
       handlerLog.info(`Model refresh [${slug}]: fetched ${newModels.length} models from provider: ${newModels.map(m => m.id).join(', ')}`)
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -109,7 +120,7 @@ class ModelRefreshService {
 
     // Layer 3: MODEL_REGISTRY hardcoded fallback
     if (!newModels) {
-      const registryModels = getModelsForProviderType(providerType, connection.piAuthProvider)
+      const registryModels = filterModelsForEdition(getModelsForProviderType(providerType, connection.piAuthProvider))
       if (registryModels.length > 0) {
         newModels = registryModels
         handlerLog.info(`Model refresh [${slug}]: using ${newModels.length} models from MODEL_REGISTRY`)

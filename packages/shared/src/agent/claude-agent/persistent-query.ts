@@ -20,6 +20,7 @@ import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from '../b
 import { LIVE_THINKING_UPDATE_TIMEOUT_MS, LIVE_MCP_UPDATE_TIMEOUT_MS, LIVE_MCP_IDLE_WAIT_MS } from './constants.ts'
 import { claudeThinkingKey } from './thinking-options.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { DISABLE_1M_CONTEXT_ENV } from '../../config/context-1m.ts'
 
 /**
  * Tear down the persistent query. Idempotent, and the single funnel for ALL
@@ -43,12 +44,33 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.persistentThinkingKey = null;
   this.persistentModel = null;
   this.persistentMcpServers = null;
+  this.persistentFoldersKey = null;
+  this.persistentToolsKey = null;
+  this.persistentContextKey = null;
   this.activeTurnChannel = null;
   this.activeTurnState = null;
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
   this.stoppedTurn = null;
   // A dead query can't stop tasks: stopBackgroundTask must report "not running", not reject
   this.currentQuery = null;
+}
+
+/** What the live query knows of the session's folders: its extra folders and sandbox write list. */
+export function persistentFoldersKey(options: Pick<Options, 'additionalDirectories' | 'sandbox'>): string {
+  return JSON.stringify([options.additionalDirectories ?? [], options.sandbox?.filesystem?.allowWrite ?? []]);
+}
+
+/**
+ * The tools the live query leaves out (`disallowedTools`): they are fixed when the query starts,
+ * so a mode change (MSH-01) that offers other tools starts a new query that resumes the conversation.
+ */
+export function persistentToolsKey(options: Pick<Options, 'disallowedTools'>): string {
+  return JSON.stringify([...(options.disallowedTools ?? [])].sort());
+}
+
+/** Whether the live query runs with the 1M context window turned off (COW-04). */
+export function persistentContextKey(options: Pick<Options, 'env'>): string {
+  return options.env?.[DISABLE_1M_CONTEXT_ENV] ? 'standard' : '1m';
 }
 
 /**
@@ -65,6 +87,22 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
  * to the live query before its message is pushed.
  */
 export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMessage, options: Options, thinking: Partial<Options>): Promise<AsyncIterable<SDKMessage>> {
+  // The session's folders (multi-root, E2-10) and the sandbox built from them are fixed when the
+  // query starts: after a change, start a new one (the turn's options resume the same conversation).
+  const foldersKey = persistentFoldersKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentFoldersKey === 'string' && this.persistentFoldersKey !== foldersKey) {
+    this.teardownPersistentQuery('session-folders-changed');
+  }
+  const toolsKey = persistentToolsKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentToolsKey === 'string' && this.persistentToolsKey !== toolsKey) {
+    this.teardownPersistentQuery('session-tools-changed');
+  }
+  // The 1M context window (COW-04) is fixed when the CLI process starts: switching between a model's
+  // plain and 1M entries starts a new query that resumes the conversation.
+  const contextKey = persistentContextKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentContextKey === 'string' && this.persistentContextKey !== contextKey) {
+    this.teardownPersistentQuery('context-window-changed');
+  }
   if (!this.persistentInput || !this.currentQuery) {
     // First turn: create the persistent query + consumer.
     this.persistentInput = createPushableInputStream<SDKUserMessage>();
@@ -73,6 +111,9 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
     this.persistentThinkingKey = claudeThinkingKey(thinking);
     this.persistentModel = options.model ?? '';
     this.persistentMcpServers = liveMcpServers(options.mcpServers ?? {});
+    this.persistentFoldersKey = foldersKey;
+    this.persistentToolsKey = toolsKey;
+    this.persistentContextKey = contextKey;
     this.persistentIterator = this.currentQuery[Symbol.asyncIterator]();
     this.startPersistentConsumer();
   } else {

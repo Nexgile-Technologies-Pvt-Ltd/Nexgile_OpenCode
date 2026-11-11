@@ -9,7 +9,7 @@ import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { getLlmConnection, getPersistedUiLanguage, resolveTitleLanguageName } from '@nexgile/shared/config'
 import { i18n } from '@nexgile/shared/i18n'
 import { selectSpreadMessages } from '@nexgile/shared/utils'
-import { getMiniModel } from '@nexgile/shared/config'
+import { getUtilityModel } from '@nexgile/shared/config'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -87,7 +87,7 @@ export async function refreshTitle(this: SessionManager, sessionId: string, opti
   if (!agent && managed.llmConnection) {
     try {
       const connection = getLlmConnection(managed.llmConnection)
-      const resolvedMiniModel = connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined
+      const resolvedMiniModel = connection ? getUtilityModel(connection, managed.model) : undefined
 
       agent = createBackendFromConnection(managed.llmConnection, {
         workspace: managed.workspace,
@@ -193,7 +193,7 @@ export async function generateTitle(this: SessionManager, managed: ManagedSessio
       agent = createBackendFromConnection(managed.llmConnection, {
         workspace: managed.workspace,
         model: managed.model,
-        miniModel: connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined,
+        miniModel: connection ? getUtilityModel(connection, managed.model) : undefined,
         session: {
           id: `title-${managed.id}`,
           workspaceRootPath: managed.workspace.rootPath,

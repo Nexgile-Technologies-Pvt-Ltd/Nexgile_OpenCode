@@ -1,0 +1,85 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { createProject } from '@nexgile/shared/projects'
+import { loadAutomationsConfigLenient } from '@nexgile/shared/automations'
+import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+import { registerAutomationsHandlers } from './automations'
+
+// COW-02: `/schedule` creates a scheduled task from the composer. Inside a project it belongs
+// to the project (as the project page's tasks do); elsewhere it is a workspace scheduled task.
+
+const WORKSPACE_ID = 'ws-cow02-test'
+const configFile = join(CONFIG_DIR, 'config.json')
+let savedConfig: string | null = null
+
+function harness() {
+  const handlers = new Map<string, HandlerFn>()
+  const server: RpcServer = {
+    handle(channel, handler) { handlers.set(channel, handler) },
+    push() {},
+    async invokeClient() { return undefined },
+    hasClientCapability() { return false },
+    findClientsWithCapability() { return [] },
+  }
+  const noop = () => {}
+  registerAutomationsHandlers(server, {
+    sessionManager: {} as HandlerDeps['sessionManager'],
+    oauthFlowStore: {} as HandlerDeps['oauthFlowStore'],
+    platform: {
+      appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true,
+      logger: { info: noop, warn: noop, error: noop, debug: noop },
+      imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
+    },
+  } as HandlerDeps)
+  const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
+  return (input: unknown) => handlers.get(RPC_CHANNELS.automations.CREATE_SCHEDULE)!(ctx, input)
+}
+
+describe('automations:createSchedule from /schedule (COW-02)', () => {
+  let root: string
+
+  beforeAll(() => { savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null })
+  afterAll(() => {
+    if (savedConfig === null) rmSync(configFile, { force: true })
+    else writeFileSync(configFile, savedConfig)
+  })
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'cow02-ws-'))
+    mkdirSync(CONFIG_DIR, { recursive: true })
+    writeFileSync(configFile, JSON.stringify({
+      workspaces: [{ id: WORKSPACE_ID, name: 'COW-02 test', slug: 'cow02', rootPath: root, createdAt: 1 }],
+      activeWorkspaceId: WORKSPACE_ID,
+    }))
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  const scheduled = () => {
+    const raw = JSON.parse(readFileSync(join(root, 'automations.json'), 'utf-8'))
+    const { config, issues } = loadAutomationsConfigLenient(raw)
+    expect(issues).toEqual([])
+    return config.automations.SchedulerTick ?? []
+  }
+
+  it('adds a workspace scheduled task when no project is given', async () => {
+    const created = await harness()({ workspaceId: WORKSPACE_ID, prompt: 'summarise new issues', cron: '0 9 * * 1-5', timezone: 'UTC' }) as { id: string }
+    expect(scheduled()).toEqual([
+      { id: created.id, cron: '0 9 * * 1-5', timezone: 'UTC', actions: [{ type: 'prompt', prompt: 'summarise new issues' }] },
+    ])
+  })
+
+  it('binds the task to the project when one is given', async () => {
+    const project = createProject(root, { name: 'Release' })
+    await harness()({ workspaceId: WORKSPACE_ID, projectId: project.id, name: 'Digest', prompt: 'x', cron: '0 9 * * *' })
+    expect(scheduled()[0]).toMatchObject({ name: 'Digest', projectId: project.id })
+  })
+
+  it('refuses an unknown project and an invalid schedule', async () => {
+    await expect(harness()({ workspaceId: WORKSPACE_ID, projectId: 'proj_gone', prompt: 'x', cron: '0 9 * * *' })).rejects.toThrow('Project not found')
+    await expect(harness()({ workspaceId: WORKSPACE_ID, prompt: 'x', cron: '61 9 * * *' })).rejects.toThrow('Invalid schedule')
+  })
+})

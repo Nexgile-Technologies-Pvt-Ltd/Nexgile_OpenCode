@@ -105,6 +105,10 @@ export function updateNativeOverlayState(this: BrowserPaneManager, instance: Bro
   const shouldShow = agentActive || menuActive
 
   const host = this.getViewHost(instance)
+  if (!agentActive && instance.nativeOverlayReady && instance.lastActionVisual) {
+    instance.lastActionVisual = null
+    void instance.nativeOverlayView.webContents.executeJavaScript(CLEAR_AGENT_ACTIONS_SCRIPT).catch(() => {})
+  }
   if (!shouldShow || !instance.nativeOverlayReady || host.win.isDestroyed()) {
     instance.nativeOverlayView.setBounds({ x: 0, y: 0, width: 0, height: 0 })
     if (!host.win.isDestroyed()) {
@@ -172,4 +176,95 @@ export function applyAgentControlLock(this: BrowserPaneManager, instance: Browse
     instance.lockState.active = false
     mainLog.info(`[browser-pane] interaction lock released id=${instance.id}`)
   }
+}
+
+// ---------------------------------------------------------------------------
+// Show what the agent does in the browser (BRW-01): pointer, click ripple, target outline
+// ---------------------------------------------------------------------------
+
+export interface AgentActionVisual {
+  /** Where the pointer goes (page CSS pixels). */
+  point: { x: number; y: number }
+  /** The element acted on, outlined. */
+  box?: { x: number; y: number; width: number; height: number }
+  /** Draw a ripple: the action is a click. */
+  click?: boolean
+}
+
+/** The script the overlay page runs to draw one action. Never shows what the agent types. */
+export function buildAgentActionScript(visual: AgentActionVisual, accent: string): string {
+  const payload = JSON.stringify({ ...visual, accent })
+  return `(() => {
+    const v = ${payload};
+    let layer = document.getElementById('agent-actions');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'agent-actions';
+      layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;';
+      document.body.appendChild(layer);
+    }
+    let pointer = document.getElementById('agent-pointer');
+    if (!pointer) {
+      pointer = document.createElement('div');
+      pointer.id = 'agent-pointer';
+      pointer.style.cssText = 'position:absolute;width:18px;height:18px;transition:left 180ms ease-out,top 180ms ease-out;z-index:3;';
+      pointer.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 1l13 7-6 1.5L6 16z" fill="' + v.accent + '" stroke="white" stroke-width="1.2"/></svg>';
+      layer.appendChild(pointer);
+    }
+    pointer.style.left = v.point.x + 'px';
+    pointer.style.top = v.point.y + 'px';
+    let outline = document.getElementById('agent-target');
+    if (v.box) {
+      if (!outline) {
+        outline = document.createElement('div');
+        outline.id = 'agent-target';
+        outline.style.cssText = 'position:absolute;border-radius:4px;z-index:1;';
+        layer.appendChild(outline);
+      }
+      outline.style.border = '2px solid ' + v.accent;
+      outline.style.left = (v.box.x - 2) + 'px';
+      outline.style.top = (v.box.y - 2) + 'px';
+      outline.style.width = (v.box.width + 4) + 'px';
+      outline.style.height = (v.box.height + 4) + 'px';
+      outline.style.display = 'block';
+    } else if (outline) {
+      outline.style.display = 'none';
+    }
+    if (v.click) {
+      const ripple = document.createElement('div');
+      ripple.className = 'agent-ripple';
+      ripple.style.cssText = 'position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;z-index:2;opacity:0.7;transition:transform 400ms ease-out,opacity 400ms ease-out;';
+      ripple.style.left = v.point.x + 'px';
+      ripple.style.top = v.point.y + 'px';
+      ripple.style.background = v.accent;
+      layer.appendChild(ripple);
+      requestAnimationFrame(() => { ripple.style.transform = 'scale(4)'; ripple.style.opacity = '0'; });
+      setTimeout(() => ripple.remove(), 450);
+    }
+    return true;
+  })()`
+}
+
+/** Remove the pointer and outline (agent control ended, or the setting was turned off). */
+export const CLEAR_AGENT_ACTIONS_SCRIPT = `(() => { document.getElementById('agent-actions')?.remove(); return true })()`
+
+/**
+ * Draw an agent action on the overlay and pause briefly, when Settings > Browser > "Show what the
+ * agent does in the browser" is on and the agent is in control. Returns whether it was drawn.
+ */
+export async function showAgentAction(this: BrowserPaneManager, instance: BrowserInstance, visual: AgentActionVisual): Promise<boolean> {
+  const { getBrowserSettings } = await import('@nexgile/shared/config/storage')
+  const { SHOW_ACTIONS_PAUSE_MS } = await import('@nexgile/shared/config/browser-settings')
+  if (!getBrowserSettings().showActions) return false
+  if (!instance.agentControl?.active || !instance.nativeOverlayReady) return false
+  const overlayWc = instance.nativeOverlayView.webContents
+  if (overlayWc.isDestroyed()) return false
+  try {
+    await overlayWc.executeJavaScript(buildAgentActionScript(visual, this.getResolvedAccentColor()))
+  } catch {
+    return false
+  }
+  instance.lastActionVisual = { ...visual, at: Date.now() }
+  await new Promise(resolve => setTimeout(resolve, SHOW_ACTIONS_PAUSE_MS))
+  return true
 }

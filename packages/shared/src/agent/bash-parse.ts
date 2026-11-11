@@ -1,0 +1,141 @@
+/**
+ * The one entry point to `bash-parser` for safety checks.
+ *
+ * bash-parser removes quotes from a word and then runs JavaScript escape
+ * processing (`unescape-js`) on it, which bash never does: `rm 'C:\a\test.js'`
+ * came out as `C:\a<tab>est.js`, so a Windows path with `\t`, `\n`, `\b`, ... in it
+ * was shown wrongly in permission prompts and could slip past path checks
+ * (Windows QA run, item 8). `parseBash` re-reads every word without expansions
+ * from the original text with bash's own quote removal, and parses `$(...)` and
+ * backticks from their own text the same way.
+ *
+ * The returned AST has the same shape as `bashParser(command)` (no `loc`).
+ * Throws like bash-parser on input it cannot parse.
+ */
+
+/// <reference path="./bash-parser.d.ts" />
+import bashParser from 'bash-parser';
+
+interface AstNode {
+  type?: string;
+  text?: unknown;
+  loc?: { start?: { char?: number }; end?: { char?: number } };
+  expansion?: unknown;
+  command?: unknown;
+  commandAST?: unknown;
+  [key: string]: unknown;
+}
+
+const ANSI_C_ESCAPES: Record<string, string> = {
+  n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', v: '\v',
+  '\\': '\\', "'": "'", '"': '"', '?': '?',
+};
+
+/** Characters a backslash quotes inside double quotes. */
+const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n';
+
+/**
+ * Bash quote removal for one word without expansions: `'…'` is literal, `"…"`
+ * keeps a backslash unless it precedes `$`, `` ` ``, `"`, `\` or a newline, `$'…'`
+ * takes C escapes, and an unquoted backslash quotes the next character
+ * (backslash-newline is removed).
+ */
+export function bashQuoteRemoval(raw: string): string {
+  let out = '';
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i]!;
+    if (ch === "'") {
+      const close = raw.indexOf("'", i + 1);
+      if (close < 0) return out + raw.slice(i + 1);
+      out += raw.slice(i + 1, close);
+      i = close + 1;
+    } else if (ch === '$' && raw[i + 1] === "'") {
+      i += 2;
+      while (i < raw.length && raw[i] !== "'") {
+        if (raw[i] === '\\' && i + 1 < raw.length) {
+          const next = raw[i + 1]!;
+          out += ANSI_C_ESCAPES[next] ?? `\\${next}`;
+          i += 2;
+        } else {
+          out += raw[i];
+          i++;
+        }
+      }
+      i++;
+    } else if (ch === '"') {
+      i++;
+      while (i < raw.length && raw[i] !== '"') {
+        if (raw[i] === '\\' && i + 1 < raw.length && DOUBLE_QUOTE_ESCAPABLE.includes(raw[i + 1]!)) {
+          if (raw[i + 1] !== '\n') out += raw[i + 1];
+          i += 2;
+        } else {
+          out += raw[i];
+          i++;
+        }
+      }
+      i++;
+    } else if (ch === '\\' && i + 1 < raw.length) {
+      if (raw[i + 1] !== '\n') out += raw[i + 1];
+      i += 2;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function fixWords(node: unknown, source: string, depth: number): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) fixWords(child, source, depth);
+    return;
+  }
+  const n = node as AstNode;
+  // A word's `$(...)`/backticks: take the inner script from the word's own text,
+  // because bash-parser drops backslashes from backtick scripts.
+  if (n.type === 'Word' && typeof n.text === 'string' && Array.isArray(n.expansion)) {
+    for (const exp of n.expansion as AstNode[]) {
+      const loc = exp?.loc as unknown as { start?: unknown; end?: unknown } | undefined;
+      if (exp?.type !== 'CommandExpansion' || typeof loc?.start !== 'number' || typeof loc.end !== 'number') continue;
+      const raw = n.text.slice(loc.start, loc.end + 1);
+      if (raw.startsWith('$(') && raw.endsWith(')')) exp.command = raw.slice(2, -1);
+      // Inside backticks a backslash quotes only `$`, a backtick or a backslash
+      else if (raw.startsWith('`') && raw.endsWith('`') && raw.length >= 2) exp.command = raw.slice(1, -1).replace(/\\([$`\\])/g, '$1');
+    }
+  }
+  if (n.type === 'CommandExpansion' && typeof n.command === 'string' && depth < 8) {
+    try {
+      n.commandAST = parseAt(n.command, depth + 1);
+    } catch {
+      // keep bash-parser's own AST for it
+    }
+    delete n.loc;
+    return;
+  }
+  const start = n.loc?.start?.char;
+  const end = n.loc?.end?.char;
+  if (
+    n.type === 'Word' && typeof n.text === 'string' && !n.expansion
+    && typeof start === 'number' && typeof end === 'number' && start >= 0 && end >= start && end < source.length
+  ) {
+    n.text = bashQuoteRemoval(source.slice(start, end + 1));
+  }
+  delete n.loc;
+  for (const [key, value] of Object.entries(n)) {
+    if (key === 'text' || key === 'type') continue;
+    fixWords(value, source, depth);
+  }
+}
+
+function parseAt(command: string, depth: number): unknown {
+  const ast = bashParser(command, { insertLOC: true });
+  fixWords(ast, command, depth);
+  return ast;
+}
+
+/** `bashParser(command)` with bash's quote removal for words (see above). */
+export function parseBash(command: string): unknown {
+  return parseAt(command, 0);
+}

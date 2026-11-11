@@ -19,6 +19,16 @@ export type BrowserCapabilityMethod =
   | 'createForSession'
   | 'getOrCreateForSession'
   | 'focusBoundForSession'
+  | 'takeBrowserSessionEnd'
+  | 'browserTakeover'
+  | 'handBackBrowserForSession'
+  | 'takePageHealth'
+  | 'browserStep'
+  | 'pageCards'
+  | 'browserRecording'
+  | 'browserEmulation'
+  | 'redactSecrets'
+  | 'browserPageTool'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'
@@ -83,4 +93,9 @@ export interface ScreenshotResultWire {
   imageFormat: 'png' | 'jpeg'
   imageBytes: Uint8Array
   metadata?: Record<string, unknown>
+  /** A full-page screenshot's parts (BRW-14), the first being `imageBytes` */
+  parts?: Array<{ imageFormat: 'png' | 'jpeg'; imageBytes: Uint8Array; area: { x: number; y: number; width: number; height: number } }>
+  pageSize?: { width: number; height: number }
+  totalParts?: number
+  savedPaths?: string[]
 }

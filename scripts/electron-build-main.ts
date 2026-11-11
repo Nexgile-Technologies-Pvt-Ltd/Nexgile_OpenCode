@@ -4,20 +4,24 @@
  */
 
 import { spawn } from "bun";
-import { existsSync, readFileSync, statSync, mkdirSync } from "fs";
-import { join } from "path";
+import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
+import { EDITION_MARKER_FILE, editionBunDefineArgs, editionDefineFlag, editionMarker, resolveBuildEdition, type BuildEdition } from "./build/edition";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
 const OUTPUT_FILE = join(DIST_DIR, "main.cjs");
 const INTERCEPTOR_SOURCE = join(ROOT_DIR, "packages/shared/src/unified-network-interceptor.ts");
 const INTERCEPTOR_OUTPUT = join(DIST_DIR, "interceptor.cjs");
+const EXTENSION_HOST_SOURCE = join(ROOT_DIR, "apps/electron/src/extension-host/index.ts");
+const EXTENSION_HOST_OUTPUT = join(DIST_DIR, "extension-host.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
 const PI_AGENT_SERVER_DIR = join(ROOT_DIR, "packages/pi-agent-server");
 const PI_AGENT_SERVER_OUTPUT = join(PI_AGENT_SERVER_DIR, "dist/index.js");
-const WA_WORKER_DIR = join(ROOT_DIR, "packages/messaging-whatsapp-worker");
-const WA_WORKER_SOURCE = join(WA_WORKER_DIR, "src/worker.ts");
-const WA_WORKER_OUTPUT = join(WA_WORKER_DIR, "dist/worker.cjs");
+// Call MCP tools as code (MCP-09): the script sandbox's worker and QuickJS wasm, next to main.cjs
+// (packages/shared/src/agent/tool-script/run-tool-script.ts resolveCodemodeRuntime)
+const CODEMODE_WORKER_OUTPUT = join(DIST_DIR, "codemode-worker.mjs");
+const CODEMODE_WASM_OUTPUT = join(DIST_DIR, "quickjs.wasm");
 
 // Load .env file if it exists
 function loadEnvFile(): void {
@@ -53,7 +57,7 @@ function getBuildDefines(): string[] {
     "SLACK_OAUTH_CLIENT_SECRET",
     "MICROSOFT_OAUTH_CLIENT_ID",
     "MICROSOFT_OAUTH_CLIENT_SECRET",
-    "SENTRY_ELECTRON_INGEST_URL",
+    "NEXGILE_SENTRY_DSN",
     "NEXGILE_DEV_RUNTIME",
   ];
 
@@ -167,9 +171,67 @@ async function buildInterceptor(): Promise<void> {
   console.log("✅ Interceptor built successfully");
 }
 
+// Build the extension host (#67): runs VS Code extensions in an Electron utilityProcess
+async function buildExtensionHost(): Promise<void> {
+  console.log("🧩 Building extension host...");
+
+  const proc = spawn({
+    cmd: [
+      "bun", "run", "esbuild",
+      EXTENSION_HOST_SOURCE,
+      "--bundle",
+      "--platform=node",
+      "--format=cjs",
+      "--external:electron",
+      `--outfile=${EXTENSION_HOST_OUTPUT}`,
+    ],
+    cwd: ROOT_DIR,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+
+  const exitCode = await proc.exited;
+
+  if (exitCode !== 0 || !existsSync(EXTENSION_HOST_OUTPUT)) {
+    console.error("❌ Extension host build failed with exit code", exitCode);
+    process.exit(exitCode || 1);
+  }
+
+  console.log("✅ Extension host built successfully");
+}
+
+// The tool-script sandbox (MCP-09): pi-codemode starts its worker from a file and compiles the
+// QuickJS wasm from disk, neither of which exists inside the main.cjs bundle.
+async function buildCodemodeRuntime(): Promise<void> {
+  console.log("🧮 Building tool-script sandbox worker...");
+  // The package exports import conditions only, so resolve as an import would (Bun.resolveSync)
+  const workerSource = Bun.resolveSync("@earendil-works/pi-codemode/worker", join(ROOT_DIR, "packages/shared"));
+  const proc = spawn({
+    cmd: [
+      "bun", "run", "esbuild",
+      workerSource,
+      "--bundle",
+      "--platform=node",
+      "--format=esm",
+      `--outfile=${CODEMODE_WORKER_OUTPUT}`,
+    ],
+    cwd: ROOT_DIR,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const exitCode = await proc.exited;
+  if (exitCode !== 0 || !existsSync(CODEMODE_WORKER_OUTPUT)) {
+    console.error("❌ Tool-script worker build failed with exit code", exitCode);
+    process.exit(exitCode || 1);
+  }
+  const wasmSource = Bun.resolveSync("quickjs-wasi/quickjs.wasm", dirname(workerSource));
+  copyFileSync(wasmSource, CODEMODE_WASM_OUTPUT);
+  console.log("✅ Tool-script sandbox built successfully");
+}
+
 // Build the Pi Agent Server (subprocess for Pi SDK sessions)
 // Optional: skips if package directory is missing (e.g., not synced to OSS).
-async function buildPiAgentServer(): Promise<void> {
+async function buildPiAgentServer(edition: BuildEdition): Promise<void> {
   if (!existsSync(join(PI_AGENT_SERVER_DIR, "src"))) {
     console.log("⏭️  Pi agent server skipped (package not found)");
     return;
@@ -194,6 +256,8 @@ async function buildPiAgentServer(): Promise<void> {
       "--target", "bun",
       "--format", "esm",
       "--external", "koffi",
+      // PRV-07: the edition is baked into the Pi agent server too
+      ...editionBunDefineArgs(edition),
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -216,59 +280,6 @@ async function buildPiAgentServer(): Promise<void> {
   console.log("✅ Pi agent server built successfully");
 }
 
-// Build the WhatsApp worker (Baileys-backed subprocess spawned by WhatsAppAdapter)
-async function buildWhatsAppWorker(): Promise<void> {
-  if (!existsSync(WA_WORKER_SOURCE)) {
-    console.log("⏭️  WhatsApp worker skipped (package not found)");
-    return;
-  }
-
-  console.log("📨 Building WhatsApp worker...");
-
-  const workerDistDir = join(WA_WORKER_DIR, "dist");
-  if (!existsSync(workerDistDir)) {
-    mkdirSync(workerDistDir, { recursive: true });
-  }
-
-  // Baileys is bundled INTO worker.cjs (not external) so the packaged app is
-  // self-contained. Dynamic `import('@whiskeysockets/baileys')` is resolved
-  // at bundle time because the specifier is a literal.
-  const proc = spawn({
-    cmd: [
-      "bun", "run", "esbuild",
-      WA_WORKER_SOURCE,
-      "--bundle",
-      "--platform=node",
-      "--format=cjs",
-      "--target=node20",
-      `--outfile=${WA_WORKER_OUTPUT}`,
-      "--external:electron",
-      // Baileys' runtime-optional features — wrapped in try/catch at the
-      // call site and not used by Craft Agent (we send text + documents, no
-      // link previews, no inline image processing, no terminal QR).
-      "--external:link-preview-js",
-      "--external:qrcode-terminal",
-      "--external:jimp",
-    ],
-    cwd: ROOT_DIR,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-
-  const exitCode = await proc.exited;
-  if (exitCode !== 0) {
-    console.error("❌ WhatsApp worker build failed with exit code", exitCode);
-    process.exit(exitCode);
-  }
-
-  if (!existsSync(WA_WORKER_OUTPUT)) {
-    console.error("❌ WhatsApp worker output not found at", WA_WORKER_OUTPUT);
-    process.exit(1);
-  }
-
-  console.log("✅ WhatsApp worker built successfully");
-}
-
 async function main(): Promise<void> {
   loadEnvFile();
 
@@ -280,16 +291,23 @@ async function main(): Promise<void> {
   // Verify session tools core exists (shared utilities for session-scoped tools)
   verifySessionToolsCore();
 
+  // PRV-07: standard or TAA, fixed at build time (scripts/build/edition.ts)
+  const edition = resolveBuildEdition(process.argv, process.env);
+  console.log(`🏷️  Building the ${edition} edition`);
+
   // Build Pi agent server (subprocess for Pi SDK sessions)
-  await buildPiAgentServer();
+  await buildPiAgentServer(edition);
 
   // Build unified network interceptor (CJS bundle for Node.js --require)
   await buildInterceptor();
 
-  // Build WhatsApp worker (Baileys subprocess — optional package)
-  await buildWhatsAppWorker();
+  // Build the extension host (CJS bundle run by utilityProcess.fork)
+  await buildExtensionHost();
 
-  const buildDefines = getBuildDefines();
+  // Tool-script sandbox worker + wasm (Call MCP tools as code, MCP-09)
+  await buildCodemodeRuntime();
+
+  const buildDefines = [...getBuildDefines(), editionDefineFlag(edition)];
 
   console.log("🔨 Building main process...");
 
@@ -309,6 +327,8 @@ async function main(): Promise<void> {
       // Electron 39 ships Node 22.x which supports require() of ESM without TLA, so the
       // bundled main.cjs's `require('@anthropic-ai/claude-agent-sdk')` works.
       "--external:@anthropic-ai/claude-agent-sdk",
+      // node-pty (session terminals) is a native module: loaded from node_modules at runtime.
+      "--external:@lydell/node-pty",
       // Replace grammY's bundled polyfills (node-fetch@2 + abort-controller@3)
       // with native Node globals. esbuild otherwise renames the polyfill's
       // `class AbortSignal` to `_AbortSignal` to dodge collision with the
@@ -347,6 +367,9 @@ async function main(): Promise<void> {
     console.error("❌ Build verification failed:", verification.error);
     process.exit(1);
   }
+
+  // PRV-07: the marker that proves which edition this build is
+  writeFileSync(join(DIST_DIR, EDITION_MARKER_FILE), editionMarker(edition));
 
   console.log("✅ Build complete and verified");
   process.exit(0);

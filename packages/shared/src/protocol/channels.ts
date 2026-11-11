@@ -4,9 +4,6 @@
  * Key paths are internal and may be reorganized freely.
  */
 export const RPC_CHANNELS = {
-  remote: {
-    TEST_CONNECTION: 'remote:testConnection',
-  },
   server: {
     GET_WORKSPACES: 'server:getWorkspaces',
     CREATE_WORKSPACE: 'server:createWorkspace',
@@ -33,6 +30,7 @@ export const RPC_CHANNELS = {
     STOP_BACKGROUND_TASK: 'sessions:stopBackgroundTask',
     RESPOND_TO_PERMISSION: 'sessions:respondToPermission',
     RESPOND_TO_CREDENTIAL: 'sessions:respondToCredential',
+    RESPOND_TO_ELICITATION: 'sessions:respondToElicitation',
     COMMAND: 'sessions:command',
     GET_PENDING_PLAN_EXECUTION: 'sessions:getPendingPlanExecution',
     GET_PERMISSION_MODE_STATE: 'sessions:getPermissionModeState',
@@ -72,12 +70,17 @@ export const RPC_CHANNELS = {
     LIST: 'tasks:list',
     // Storage-backed read of a run's outcome (verdict + per-node output). Survives restart.
     GET_RESULTS: 'tasks:getResults',
+    // Workflows view: workflows + runs (from the run logs), one run's step tree, start / approve.
+    LIST_WORKFLOWS: 'tasks:listWorkflows',
+    GET_WORKFLOW_RUN: 'tasks:getWorkflowRun',
+    START_WORKFLOW: 'tasks:startWorkflow',
+    DECIDE_APPROVAL: 'tasks:decideApproval',
+    INSTALL_RECIPE: 'tasks:installRecipe',
   },
   workspaces: {
     GET: 'workspaces:get',
     CREATE: 'workspaces:create',
     CHECK_SLUG: 'workspaces:checkSlug',
-    UPDATE_REMOTE: 'workspaces:updateRemote',
   },
   window: {
     GET_WORKSPACE: 'window:getWorkspace',
@@ -108,9 +111,6 @@ export const RPC_CHANNELS = {
     SEARCH: 'fs:search',
     LIST_DIRECTORY: 'fs:listDirectory',
   },
-  debug: {
-    LOG: 'debug:log',
-  },
   theme: {
     GET_SYSTEM_PREFERENCE: 'theme:getSystemPreference',
     SYSTEM_CHANGED: 'theme:systemChanged',
@@ -139,8 +139,24 @@ export const RPC_CHANNELS = {
     INSTALL: 'update:install',
     DISMISS: 'update:dismiss',
     GET_DISMISSED: 'update:getDismissed',
+    /** Published Nexgile releases (for installing an earlier version) */
+    LIST_VERSIONS: 'update:listVersions',
+    /** Download a specific published release so "Restart to update" installs it */
+    INSTALL_VERSION: 'update:installVersion',
+    /** Update channel (stable / beta) and whether the organization manages it (issue #79) */
+    GET_CHANNEL: 'update:getChannel',
+    SET_CHANNEL: 'update:setChannel',
     AVAILABLE: 'update:available',
     DOWNLOAD_PROGRESS: 'update:downloadProgress',
+  },
+  /** Output panel (MCP and hook logs) and log export — Settings → Output */
+  output: {
+    LIST: 'output:list',
+    CLEAR: 'output:clear',
+    APPENDED: 'output:appended',
+    GET_LOGS_INFO: 'output:getLogsInfo',
+    EXPORT_LOGS: 'output:exportLogs',
+    OPEN_LOGS_FOLDER: 'output:openLogsFolder',
   },
   shell: {
     OPEN_URL: 'shell:openUrl',
@@ -152,8 +168,11 @@ export const RPC_CHANNELS = {
     NEW_WINDOW: 'menu:newWindow',
     OPEN_SETTINGS: 'menu:openSettings',
     KEYBOARD_SHORTCUTS: 'menu:keyboardShortcuts',
+    OPEN_OUTPUT: 'menu:openOutput',
     TOGGLE_FOCUS_MODE: 'menu:toggleFocusMode',
     TOGGLE_SIDEBAR: 'menu:toggleSidebar',
+    TOGGLE_SIDEBAR_POSITION: 'menu:toggleSidebarPosition',
+    TOGGLE_EDITOR_POSITION: 'menu:toggleEditorPosition',
     QUIT: 'menu:quit',
     MINIMIZE: 'menu:minimize',
     MAXIMIZE: 'menu:maximize',
@@ -171,6 +190,8 @@ export const RPC_CHANNELS = {
   },
   deeplink: {
     NAVIGATE: 'deeplink:navigate',
+    /** Client → server: this window listens for deep links now; returns the links that waited for it */
+    LISTENER_READY: 'deeplink:listenerReady',
   },
   docs: {
     /** Server → client: show a bundled docs page in-app ({ filePath, anchor? }) */
@@ -205,6 +226,10 @@ export const RPC_CHANNELS = {
     SET_DEFAULT: 'LLM_Connection:setDefault',
     SET_WORKSPACE_DEFAULT: 'LLM_Connection:setWorkspaceDefault',
     REFRESH_MODELS: 'LLM_Connection:refreshModels',
+    LIST_PROVIDER_MODELS: 'LLM_Connection:listProviderModels',
+    /** PRV-06: Codex rate limits or the OpenRouter / Requesty balance of a profile */
+    GET_USAGE: 'LLM_Connection:getUsage',
+    DUPLICATE: 'LLM_Connection:duplicate',
     CHANGED: 'LLM_Connection:changed',
   },
   chatgpt: {
@@ -228,13 +253,25 @@ export const RPC_CHANNELS = {
     SET_DEFAULT_THINKING_LEVEL: 'settings:setDefaultThinkingLevel',
     GET_AUTO_COMPACT_WINDOW: 'settings:getAutoCompactWindow',
     SET_AUTO_COMPACT_WINDOW: 'settings:setAutoCompactWindow',
+    GET_TERMINAL_COMMAND_TIMEOUT: 'settings:getTerminalCommandTimeout',
+    SET_TERMINAL_COMMAND_TIMEOUT: 'settings:setTerminalCommandTimeout',
+    GET_TERMINAL_PROFILES: 'settings:getTerminalProfiles',
+    SET_DEFAULT_TERMINAL_PROFILE: 'settings:setDefaultTerminalProfile',
+    GET_NEW_SESSION_MODEL_CHOICE: 'settings:getNewSessionModelChoice',
+    SET_NEW_SESSION_MODEL_CHOICE: 'settings:setNewSessionModelChoice',
     GET_SUBAGENT_MODEL: 'settings:getSubagentModel',
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
+    GET_HOOK_MODEL: 'settings:getHookModel',
+    SET_HOOK_MODEL: 'settings:setHookModel',
+    GET_INTENT_DETECTION: 'settings:getIntentDetection',
+    SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',
-    GET_SERVER_CONFIG: 'settings:getServerConfig',
-    SET_SERVER_CONFIG: 'settings:setServerConfig',
-    GET_SERVER_STATUS: 'settings:getServerStatus',
+    GET_BROWSER_SITE_POLICY: 'settings:getBrowserSitePolicy',
+    SET_BROWSER_SITE_POLICY: 'settings:setBrowserSitePolicy',
+    // Approved variables for ${VAR} expansion in MCP source config (issue #17)
+    GET_MCP_APPROVED_ENV_VARS: 'settings:getMcpApprovedEnvVars',
+    SET_MCP_APPROVED_ENV_VARS: 'settings:setMcpApprovedEnvVars',
   },
   pi: {
     GET_API_KEY_PROVIDERS: 'pi:getApiKeyProviders',
@@ -243,6 +280,10 @@ export const RPC_CHANNELS = {
   },
   dialog: {
     OPEN_FOLDER: 'dialog:openFolder',
+    /** Ask where to save a text file, then write it (local only). */
+    SAVE_TEXT_FILE: 'dialog:saveTextFile',
+    /** Ask where to save a PDF, print the given HTML to it (local only, issue #4). */
+    SAVE_PDF_FILE: 'dialog:savePdfFile',
   },
   preferences: {
     READ: 'preferences:read',
@@ -263,6 +304,7 @@ export const RPC_CHANNELS = {
     CHANGED: 'sources:changed',
     GET_PERMISSIONS: 'sources:getPermissions',
     GET_MCP_TOOLS: 'sources:getMcpTools',
+    SET_TOOL_PERMISSION: 'sources:setToolPermission',
   },
   oauth: {
     START: 'oauth:start',
@@ -281,6 +323,18 @@ export const RPC_CHANNELS = {
   permissions: {
     GET_DEFAULTS: 'permissions:getDefaults',
     DEFAULTS_CHANGED: 'permissions:defaultsChanged',
+    SET_PRESET: 'permissions:setPreset',
+    /** Remove one saved rule from the workspace permissions.json */
+    REMOVE_RULE: 'permissions:removeRule',
+    /** A workspace permissions.json changed on disk (Settings → Permissions re-reads it) */
+    WORKSPACE_CHANGED: 'permissions:workspaceChanged',
+  },
+  /** Workspace trust and the trusted-folders list (issue #15) */
+  trust: {
+    LIST: 'trust:list',
+    ADD: 'trust:add',
+    REMOVE: 'trust:remove',
+    CHECK: 'trust:check',
   },
   skills: {
     GET: 'skills:get',
@@ -289,6 +343,242 @@ export const RPC_CHANNELS = {
     OPEN_EDITOR: 'skills:openEditor',
     OPEN_FINDER: 'skills:openFinder',
     CHANGED: 'skills:changed',
+    /** Settings → Skills (SKL-05): skills with their choices and uses, the list size, problems */
+    GET_SETTINGS: 'skills:getSettings',
+    SET_OVERRIDE: 'skills:setOverride',
+    SET_LIST_BUDGET: 'skills:setListBudget',
+    /** (enabled: boolean): Settings → Skills' "Run commands in skills and commands" (SKL-07) */
+    SET_SHELL_ENABLED: 'skills:setShellEnabled',
+    SET_SUGGESTIONS_ENABLED: 'skills:setSuggestionsEnabled',
+    CREATE: 'skills:create',
+    DELETE_AT: 'skills:deleteAt',
+    /** (workspaceId, { slug, source, workingDirectory?, modeSlugs? }) → boolean: Mode availability (SKL-09) */
+    SET_MODES: 'skills:setModes',
+    /** (workspaceId, SkillsMarketplaceQuery) → SkillsMarketplacePage: the Skills Marketplace (SKL-01) */
+    MARKETPLACE_SEARCH: 'skills:marketplaceSearch',
+    /** (token: string | null) → { githubToken: boolean }: the optional GitHub token for the marketplace */
+    MARKETPLACE_SET_GITHUB_TOKEN: 'skills:marketplaceSetGithubToken',
+    /** (key) → SkillDetailResult: preview a catalog skill, pinned to a commit and downloaded to a temp folder (SKL-02) */
+    MARKETPLACE_DETAIL: 'skills:marketplaceDetail',
+    /** (workspaceId, SkillInstallRequest) → SkillInstallResult: install / update / uninstall a marketplace skill (SKL-03) */
+    MARKETPLACE_INSTALL: 'skills:marketplaceInstall',
+    MARKETPLACE_UPDATE: 'skills:marketplaceUpdate',
+    MARKETPLACE_UNINSTALL: 'skills:marketplaceUninstall',
+    /** (workspaceId, { workingDirectory?, checkRemote? }) → MarketplaceInstallState[] */
+    MARKETPLACE_INSTALLED: 'skills:marketplaceInstalled',
+    /** (url) → SkillResolveUrlResult: Add from GitHub URL */
+    MARKETPLACE_RESOLVE_URL: 'skills:marketplaceResolveUrl',
+    /** (requestId) → void: Cancel the scan of a running preview, install or update (SKL-04) */
+    MARKETPLACE_SCAN_CANCEL: 'skills:marketplaceScanCancel',
+    /** push (SkillScanProgressEvent): the progress line of a running preview, install or update */
+    MARKETPLACE_SCAN_PROGRESS: 'skills:marketplaceScanProgress',
+    /** (workspaceId, workingDirectory?) → SkillsPolicySummary: the organisation's skills policy (SKL-04) */
+    GET_POLICY: 'skills:getPolicy',
+    /** () → OrgSkillsState: sync the organisation skills repositories now (SKL-06) */
+    ORG_SYNC: 'skills:orgSync',
+    /** (OrgSkillsRepositoryInput) → { ok: true; id } | { ok: false; error }: add one of your own and sync it */
+    ORG_ADD: 'skills:orgAdd',
+    /** (id) → { ok: true } | { ok: false; error }: remove one of your own and its copy */
+    ORG_REMOVE: 'skills:orgRemove',
+    /** (workspaceId) → SkillMcpServerEntry[]: servers skills started in the workspace's sessions (MCP-11) */
+    MCP_LIST: 'skills:mcpList',
+    /** (SkillMcpDecision) → number: approve or decline a skill's server definition; returns the sessions it applied to */
+    MCP_DECIDE: 'skills:mcpDecide',
+    /** push (workspaceId): the servers skills started changed */
+    MCP_CHANGED: 'skills:mcpChanged',
+  },
+  /** Plugin packages (#62): bundles of skills, sources, commands and agents */
+  plugins: {
+    /** (workspaceId) → LoadedPlugin[] */
+    LIST: 'plugins:list',
+    /** (workspaceId, name) → LoadedPlugin | null */
+    GET: 'plugins:get',
+    /** (workspaceId, folderPath) → PluginInstallResult */
+    INSTALL_FROM_FOLDER: 'plugins:installFromFolder',
+    /** (workspaceId, name) → { removed, removedSources } */
+    UNINSTALL: 'plugins:uninstall',
+    /** (workspaceId, name, enabled) → LoadedPlugin | null */
+    SET_ENABLED: 'plugins:setEnabled',
+    /** (workspaceId, name, patch: PluginCustomizationPatch) → LoadedPlugin | null */
+    UPDATE_CUSTOMIZATION: 'plugins:updateCustomization',
+    /** (workspaceId, name) → PluginValidationResult */
+    VALIDATE: 'plugins:validate',
+    /** (workspaceId, workingDirectory?) → SlashInvocation[]: what the `/` menu can run */
+    LIST_INVOCATIONS: 'plugins:listInvocations',
+    /** push (workspaceId): a command file folder changed (MSH-10); clients list the invocations again */
+    COMMAND_FILES_CHANGED: 'plugins:commandFilesChanged',
+    /** (workspaceId, text, workingDirectory?) → SlashInvocationResolution | null */
+    RESOLVE_INVOCATION: 'plugins:resolveInvocation',
+    /** (workspaceId, workingDirectory?) → SlashCommandsSettingsView: Settings → Slash Commands (MSH-11) */
+    COMMANDS_LIST: 'plugins:commandsList',
+    /** (workspaceId, workingDirectory, request: CreateCommandFileRequest) → CreateCommandFileResult (MSH-11) */
+    COMMANDS_CREATE: 'plugins:commandsCreate',
+    /** (workspaceId, workingDirectory, path) → DeleteCommandFileResult (MSH-11) */
+    COMMANDS_DELETE: 'plugins:commandsDelete',
+    /** (enabled) → void: "Enable model-initiated slash commands" (MSH-11) */
+    COMMANDS_SET_RUN_SLASH_COMMAND: 'plugins:commandsSetRunSlashCommand',
+    /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */
+    OPEN_FOLDER: 'plugins:openFolder',
+    /** (workspaceId, url, { ref?, path?, acceptScan? }?) → PluginInstallResult: GitHub URL, clone URL or local repository (#63) */
+    INSTALL_FROM_GIT: 'plugins:installFromGit',
+    /** (workspaceId, fileName, base64, { acceptScan? }?) → PluginInstallResult: an uploaded .zip/.plugin file (#63) */
+    INSTALL_FROM_ARCHIVE: 'plugins:installFromArchive',
+    /** (workspaceId, names?) → PluginUpdateStatus[] (#63) */
+    CHECK_UPDATES: 'plugins:checkUpdates',
+    /** (workspaceId, name, { acceptScan? }?) → PluginInstallResult: reinstall from the recorded source (#63) */
+    UPDATE: 'plugins:update',
+    /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
+    APPROVE_REVIEW: 'plugins:approveReview',
+    /** push: (workspaceId, plugins: LoadedPlugin[]) */
+    CHANGED: 'plugins:changed',
+  },
+  /** Continuous two-way sync of skills and plugins with Claude Code (#65) */
+  claudeCodeSync: {
+    /** (workspaceId) → ClaudeCodeSyncStatus */
+    GET_STATUS: 'claudeCodeSync:getStatus',
+    /** (workspaceId, patch: ClaudeCodeSyncSettingsPatch) → ClaudeCodeSyncStatus; turning it on starts the watchers */
+    UPDATE_SETTINGS: 'claudeCodeSync:updateSettings',
+    /** (workspaceId) → ClaudeCodeSyncStatus after one pass */
+    SYNC_NOW: 'claudeCodeSync:syncNow',
+    /** (workspaceId, key, keep: 'claude' | 'nexgile') → ClaudeCodeSyncStatus */
+    RESOLVE_CONFLICT: 'claudeCodeSync:resolveConflict',
+    /** (workspaceId, key, decision: 'accept' | 'decline', contentHash) → ClaudeCodeSyncStatus: an item held for a security review (#66) */
+    REVIEW: 'claudeCodeSync:review',
+    /** push: (workspaceId, status: ClaudeCodeSyncStatus) */
+    CHANGED: 'claudeCodeSync:changed',
+  },
+  /** Catalog of plugins, MCP servers and APIs from registries (#63) */
+  mcpConfig: {
+    /** (workspaceId, scope: 'user' | 'workspace' | 'project', sessionId?) → path of that mcp.json (created when missing) (#69, MCP-03) */
+    OPEN_FILE: 'mcpConfig:openFile',
+    /** (workspaceId, name?, config?) → McpInstallPreview: what an install link would add */
+    PREVIEW_INSTALL: 'mcpConfig:previewInstall',
+    /** (workspaceId, scope, name, config) → McpInstallResult: add the server to mcp.json and sync */
+    INSTALL: 'mcpConfig:install',
+    /** (workspaceId) → ProjectMcpReview[]: project folders declaring MCP servers and their approval (MCP-03) */
+    PROJECT_LIST: 'mcpConfig:projectList',
+    /** (workspaceId, projectRoot, 'approve' | 'disable') → ProjectMcpReview */
+    PROJECT_DECIDE: 'mcpConfig:projectDecide',
+    /** push (workspaceId): a project folder's MCP files or approval changed */
+    PROJECT_CHANGED: 'mcpConfig:projectChanged',
+    /** (workspaceId, { registryId, entryId, sourceName?, sessionId? }) → McpInstallInfo | null: the marketplace install dialog (MCP-02) */
+    MARKETPLACE_INFO: 'mcpConfig:marketplaceInfo',
+    /** (workspaceId, McpInstallRequest) → McpInstallOutcome: install to the user or project mcp.json, secrets to the credential store */
+    MARKETPLACE_INSTALL: 'mcpConfig:marketplaceInstall',
+    /** (workspaceId, { sessionId? }) → McpInstalledItem[]: the Installed tab */
+    MARKETPLACE_INSTALLED: 'mcpConfig:marketplaceInstalled',
+    /** (workspaceId, installId) → McpInstallOutcome: update to the registry's newest version */
+    MARKETPLACE_UPDATE: 'mcpConfig:marketplaceUpdate',
+    /** (workspaceId, installId) → McpInstallOutcome: remove from its file, with its secrets */
+    MARKETPLACE_UNINSTALL: 'mcpConfig:marketplaceUninstall',
+    /** (workspaceId, sessionId?) → McpServersView: the MCP Servers page (MCP-04) */
+    SERVERS_LIST: 'mcpConfig:serversList',
+    /** (workspaceId, enabled) → void: Enable MCP Servers (config.json `mcpEnabled`) */
+    SERVERS_SET_ENABLED: 'mcpConfig:serversSetEnabled',
+    /** (workspaceId, Partial<McpToolSettings>) → McpToolSettings: Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09) */
+    SERVERS_SET_TOOL_SETTINGS: 'mcpConfig:serversSetToolSettings',
+    /** (workspaceId, sessionId?) → void: Refresh MCP Servers (re-read the files, restart running servers) */
+    SERVERS_REFRESH: 'mcpConfig:serversRefresh',
+    /** (workspaceId, slug) → McpServerActionResult: Start / Retry */
+    SERVER_START: 'mcpConfig:serverStart',
+    /** (workspaceId, slug, enabled) → McpServerActionResult: the row switch */
+    SERVER_SET_ENABLED: 'mcpConfig:serverSetEnabled',
+    /** (workspaceId, slug) → McpServerActionResult: Delete */
+    SERVER_DELETE: 'mcpConfig:serverDelete',
+    SERVER_DETAIL: 'mcpConfig:serverDetail',
+    SERVER_SET_TOOL_ENABLED: 'mcpConfig:serverSetToolEnabled',
+    SERVER_SET_TOOL_ALWAYS_ALLOW: 'mcpConfig:serverSetToolAlwaysAllow',
+    SERVER_SET_TIMEOUT: 'mcpConfig:serverSetTimeout',
+    /** push (workspaceId): a server started, stopped, failed or changed */
+    SERVERS_CHANGED: 'mcpConfig:serversChanged',
+  },
+  catalog: {
+    /** (workspaceId, { refresh? }) → CatalogListing */
+    LIST: 'catalog:list',
+    /** (workspaceId, registryId, entryId, { acceptScan?, sourceName? }) → CatalogInstallResult */
+    INSTALL: 'catalog:install',
+    /** (workspaceId, McpMarketplaceQuery) → McpMarketplacePage: the MCP marketplace (MCP-01) */
+    SEARCH_MCP: 'catalog:searchMcp',
+    /** () → CatalogSettingsView */
+    GET_SETTINGS: 'catalog:getSettings',
+    /** (name, url) → CatalogSettingsView */
+    ADD_REGISTRY: 'catalog:addRegistry',
+    /** (registryId) → CatalogSettingsView */
+    REMOVE_REGISTRY: 'catalog:removeRegistry',
+    /** (registryId, enabled) → CatalogSettingsView */
+    SET_REGISTRY_ENABLED: 'catalog:setRegistryEnabled',
+  },
+  /** Plugin marketplaces from Git repositories (#64) */
+  marketplaces: {
+    /** () → MarketplacesView */
+    LIST: 'marketplaces:list',
+    /** (input: owner/repo | Git URL | folder, { ref? }) → MarketplacesView */
+    ADD: 'marketplaces:add',
+    /** (marketplaceId) → MarketplacesView */
+    REMOVE: 'marketplaces:remove',
+    /** (marketplaceId, enabled) → MarketplacesView */
+    SET_ENABLED: 'marketplaces:setEnabled',
+    /** (marketplaceId?) → MarketplacesView: pulls the latest commit (all marketplaces that are on when no id) */
+    REFRESH: 'marketplaces:refresh',
+  },
+  specs: {
+    LIST: 'specs:list',
+    GET: 'specs:get',
+    CREATE: 'specs:create',
+    DELETE: 'specs:delete',
+    OPEN_EDITOR: 'specs:openEditor',
+    OPEN_FINDER: 'specs:openFinder',
+    // Workflow gates (E5-2): approve the current document / reopen an approved one
+    APPROVE_PHASE: 'specs:approvePhase',
+    REOPEN_PHASE: 'specs:reopenPhase',
+    // Spec task runs (E5-7): run one task or all of tasks.md on the Tasks Conductor / stop the run
+    RUN_TASKS: 'specs:runTasks',
+    STOP_TASKS: 'specs:stopTasks',
+    // Sync Files (E5-6): a read-only agent turn ticks the tasks the code already implements
+    SYNC_FILES: 'specs:syncFiles',
+    // Push: (workspaceId, SpecSyncFilesResult) when a Sync Files check finished
+    SYNCED: 'specs:synced',
+    // Property-based tests (E5-9): (workspaceId, name, workingDirectory?) → SpecPropertyTestsPrepared; writes properties.md
+    PREPARE_PROPERTY_TESTS: 'specs:preparePropertyTests',
+    // Push: (workspaceId, SpecTaskStoppedEvent) when a Pre Task Execution hook stopped a spec task (E7-4)
+    TASK_STOPPED: 'specs:taskStopped',
+    // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
+    CHANGED: 'specs:changed',
+  },
+  // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile/steering (global)
+  steering: {
+    LIST: 'steering:list',
+    GET: 'steering:get',
+    CREATE: 'steering:create',
+    SAVE: 'steering:save',
+    DELETE: 'steering:delete',
+    CHANGED: 'steering:changed',
+  },
+  steeringDocs: {
+    GENERATE: 'steeringDocs:generate',
+  },
+  customAgents: {
+    LIST: 'customAgents:list',
+    CREATE: 'customAgents:create',
+    SET_DEFAULT: 'customAgents:setDefault',
+  },
+  // Settings → Modes (MSH-05): custom modes, changed built-in texts, export / import
+  modes: {
+    LIST: 'modes:list',
+    SAVE: 'modes:save',
+    DELETE_CHECK: 'modes:deleteCheck',
+    DELETE: 'modes:delete',
+    SAVE_PROMPT: 'modes:savePrompt',
+    RESET_PROMPT_FIELD: 'modes:resetPromptField',
+    SET_INSTRUCTIONS: 'modes:setInstructions',
+    EXPORT: 'modes:export',
+    IMPORT: 'modes:import',
+    SYSTEM_PROMPT: 'modes:systemPrompt',
+    RULES_HAS_CONTENT: 'modes:rulesHasContent',
+    OPEN_CONFIG: 'modes:openConfig',
+    OPEN_RULES_FILE: 'modes:openRulesFile',
+    /** push (workspaceId): a mode file or rules folder changed (MSH-06); clients list the modes again */
+    CHANGED: 'modes:changed',
   },
   statuses: {
     LIST: 'statuses:list',
@@ -316,6 +606,8 @@ export const RPC_CHANNELS = {
     NAVIGATE: 'notification:navigate',
     GET_ENABLED: 'notification:getEnabled',
     SET_ENABLED: 'notification:setEnabled',
+    GET_TYPES: 'notification:getTypes',
+    SET_TYPE_ENABLED: 'notification:setTypeEnabled',
   },
   input: {
     GET_AUTO_CAPITALISATION: 'input:getAutoCapitalisation',
@@ -329,6 +621,69 @@ export const RPC_CHANNELS = {
     GET_KEEP_AWAKE: 'power:getKeepAwake',
     SET_KEEP_AWAKE: 'power:setKeepAwake',
   },
+  privacy: {
+    GET_CRASH_REPORTING: 'privacy:getCrashReporting',
+    SET_CRASH_REPORTING: 'privacy:setCrashReporting',
+    GET_CREDENTIAL_STORAGE: 'privacy:getCredentialStorage',
+  },
+  // Isolated execution for agent commands and local MCP servers (issue #11)
+  sandbox: {
+    GET_SETTINGS: 'sandbox:getSettings',
+    SET_SETTINGS: 'sandbox:setSettings',
+    GET_STATUS: 'sandbox:getStatus',
+  },
+  // Background running: tray / menu bar, launch at login, schedules with the window closed
+  background: {
+    GET_SETTINGS: 'background:getSettings',
+    SET_SETTINGS: 'background:setSettings',
+  },
+  // User keyboard-shortcut overrides in <config dir>/keybindings.json (KR-17)
+  keybindings: {
+    GET: 'keybindings:get',
+    UPDATE: 'keybindings:update',
+    RESET_ALL: 'keybindings:resetAll',
+    OPEN_FILE: 'keybindings:openFile',
+    CHANGED: 'keybindings:changed',
+  },
+  // Code editor and terminal settings in <config dir>/editor-settings.json, VS Code names (#26)
+  editorSettings: {
+    GET: 'editorSettings:get',
+    UPDATE: 'editorSettings:update',
+    OPEN_FILE: 'editorSettings:openFile',
+    CHANGED: 'editorSettings:changed',
+  },
+  // Import settings and keybindings from a local VS Code install (#26)
+  vscodeImport: {
+    DETECT: 'vscodeImport:detect',
+    CHOOSE_FOLDER: 'vscodeImport:chooseFolder',
+    PREVIEW: 'vscodeImport:preview',
+    RUN: 'vscodeImport:run',
+  },
+  // VS Code-compatible extensions from an Open VSX registry, run in the extension host (#67)
+  extensions: {
+    GET_STATE: 'extensions:getState',
+    SEARCH: 'extensions:search',
+    INSTALL: 'extensions:install',
+    INSTALL_VSIX: 'extensions:installVsix',
+    UNINSTALL: 'extensions:uninstall',
+    SET_ENABLED: 'extensions:setEnabled',
+    SET_REGISTRY: 'extensions:setRegistry',
+    SET_COLOR_THEME: 'extensions:setColorTheme',
+    LIST_VSCODE: 'extensions:listVsCode',
+    IMPORT_VSCODE: 'extensions:importVsCode',
+    GET_LOG: 'extensions:getLog',
+    GET_CONTRIBUTIONS: 'extensions:getContributions',
+    READ_GRAMMAR: 'extensions:readGrammar',
+    GET_THEME: 'extensions:getTheme',
+    ACTIVATE: 'extensions:activate',
+    EXECUTE_COMMAND: 'extensions:executeCommand',
+    PROVIDE: 'extensions:provide',
+    RESPOND: 'extensions:respond',
+    SET_WORKSPACE_FOLDERS: 'extensions:setWorkspaceFolders',
+    CHANGED: 'extensions:changed',
+    CONTRIBUTIONS_CHANGED: 'extensions:contributionsChanged',
+    REQUEST: 'extensions:request',
+  },
   appearance: {
     GET_RICH_TOOL_DESCRIPTIONS: 'appearance:getRichToolDescriptions',
     SET_RICH_TOOL_DESCRIPTIONS: 'appearance:setRichToolDescriptions',
@@ -336,12 +691,33 @@ export const RPC_CHANNELS = {
   tools: {
     GET_BROWSER_TOOL_ENABLED: 'tools:getBrowserToolEnabled',
     SET_BROWSER_TOOL_ENABLED: 'tools:setBrowserToolEnabled',
+    GET_COMPUTER_USE_SETTINGS: 'tools:getComputerUseSettings',
+    SET_COMPUTER_USE_SETTINGS: 'tools:setComputerUseSettings',
+  },
+  memory: {
+    /** Memory view: settings, global (account) memory and each project's memory, with types. */
+    GET_OVERVIEW: 'memory:getOverview',
+    /** Memory mode (Use and learn / Use only / Off) and "Include sensitive topics in memory". */
+    SET_SETTINGS: 'memory:setSettings',
+    /** Delete one memory entry from the view. */
+    DELETE_ENTRY: 'memory:deleteEntry',
+    /** One project's memory for the Memory section of its page (PRJ-03). */
+    GET_PROJECT: 'memory:getProject',
+    /** Change the text of one project memory entry (PRJ-03). */
+    UPDATE_ENTRY: 'memory:updateEntry',
+    /** Empty one project's memory (PRJ-03). */
+    CLEAR_PROJECT: 'memory:clearProject',
   },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
     SET_EXTENDED_PROMPT_CACHE: 'caching:setExtendedPromptCache',
     GET_ENABLE_1M_CONTEXT: 'caching:getEnable1MContext',
     SET_ENABLE_1M_CONTEXT: 'caching:setEnable1MContext',
+  },
+  agentIgnore: {
+    GET_SETTINGS: 'agentIgnore:getSettings',
+    SET_SETTINGS: 'agentIgnore:setSettings',
+    SAVE_GLOBAL_FILE: 'agentIgnore:saveGlobalFile',
   },
   rtk: {
     GET_ENABLED: 'rtk:getEnabled',
@@ -376,6 +752,58 @@ export const RPC_CHANNELS = {
     /** Creates a worktree (cloning first for a GitHub-only repo) for a new Coding session */
     CREATE_WORKTREE: 'git:createWorktree',
   },
+  /** `#folder`, `#git diff`, `#url`, `#repository`, `#docs`, `#codebase` context for a prompt: see protocol/chat-context.ts */
+  chatContext: {
+    RESOLVE: 'chatContext:resolve',
+    /** A provider's live status for the `#` menu (`#codebase`: index state and file count) */
+    STATUS: 'chatContext:status',
+    /** Argument suggestions while typing after a token (`#codebase` symbols) */
+    SUGGEST: 'chatContext:suggest',
+    /** Which files the agent ignore files exclude (`#current`, `#code`, Cmd/Ctrl+L editor content) */
+    CHECK_FILES: 'chatContext:checkFiles',
+  },
+  /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
+  workbench: {
+    READ_TEXT_FILE: 'workbench:readTextFile',
+    WRITE_TEXT_FILE: 'workbench:writeTextFile',
+    /** Replace the set of files the calling client watches (open editor tabs) */
+    WATCH_FILES: 'workbench:watchFiles',
+    /** Push to the watching client: absolute paths that changed on disk */
+    FILES_CHANGED: 'workbench:filesChanged',
+    /** Explorer: one folder's entries, with the ones git ignores marked */
+    READ_DIRECTORY: 'workbench:readDirectory',
+    /** Explorer: git status of every changed file under a folder, keyed by path relative to it */
+    EXPLORER_STATUS: 'workbench:explorerStatus',
+    /** Replace the set of folders the calling client watches (the explorer's expanded folders) */
+    WATCH_FOLDERS: 'workbench:watchFolders',
+    /** Push to the watching client: watched folders whose entries changed on disk */
+    FOLDERS_CHANGED: 'workbench:foldersChanged',
+    /** Files under a folder for Quick Open (ripgrep `--files`, .gitignore respected, capped) */
+    LIST_FILES: 'workbench:listFiles',
+    /** Search view: find text in a folder's files (see protocol/workbench-search.ts) */
+    SEARCH_TEXT: 'workbench:searchText',
+    /** Search view: replace matches in files, or preview what would change */
+    REPLACE_TEXT: 'workbench:replaceText',
+  },
+  /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
+  sourceControl: {
+    STATUS: 'sourceControl:status',
+    INIT: 'sourceControl:init',
+    STAGE: 'sourceControl:stage',
+    UNSTAGE: 'sourceControl:unstage',
+    DISCARD: 'sourceControl:discard',
+    FILE_DIFF: 'sourceControl:fileDiff',
+    COMMIT: 'sourceControl:commit',
+    BRANCHES: 'sourceControl:branches',
+    CREATE_BRANCH: 'sourceControl:createBranch',
+    SWITCH_BRANCH: 'sourceControl:switchBranch',
+    FETCH: 'sourceControl:fetch',
+    PULL: 'sourceControl:pull',
+    PUSH: 'sourceControl:push',
+    SYNC: 'sourceControl:sync',
+    /** AI commit message from the staged changes: (sessionId, dir) */
+    GENERATE_COMMIT_MESSAGE: 'sourceControl:generateCommitMessage',
+  },
   /** Coding mode PR watcher (chat header PR chip): see protocol/pr-watch.ts */
   prWatch: {
     SUBSCRIBE: 'prWatch:subscribe',
@@ -402,6 +830,19 @@ export const RPC_CHANNELS = {
   browserPane: {
     CREATE: 'browser-pane:create',
     DESTROY: 'browser-pane:destroy',
+    CLOSE_SESSION: 'browser-pane:close-session',
+    TAKEOVER: 'browser-pane:takeover',
+    ANSWER_PAGE_CARD: 'browser-pane:answer-page-card',
+    SIGN_IN: 'browser-pane:sign-in',
+    DIAGNOSTICS: 'browser-pane:diagnostics',
+    CLEAR_DIAGNOSTICS: 'browser-pane:clear-diagnostics',
+    STEPS: 'browser-pane:steps',
+    OPEN_STEP_ARTIFACT: 'browser-pane:open-step-artifact',
+    RECORD: 'browser-pane:record',
+    PICK_ELEMENT: 'browser-pane:pick-element',
+    CANCEL_PICK: 'browser-pane:cancel-pick',
+    ELEMENT_AT: 'browser-pane:element-at',
+    CAPTURE_FOR_ANNOTATE: 'browser-pane:capture-for-annotate',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',
     GO_BACK: 'browser-pane:go-back',
@@ -423,6 +864,114 @@ export const RPC_CHANNELS = {
     REMOVED: 'browser-pane:removed',
     INTERACTED: 'browser-pane:interacted',
   },
+  /** Cookie import into the built-in browser (issue #74) */
+  browserCookies: {
+    LIST_SOURCES: 'browser-cookies:list-sources',
+    IMPORT: 'browser-cookies:import',
+  },
+  /** The user's own Chrome as the agent's browser, through the extension (issue #75) */
+  chromeBrowser: {
+    GET_STATUS: 'chrome-browser:get-status',
+    SET_AGENT_BROWSER: 'chrome-browser:set-agent-browser',
+    RESET_CODE: 'chrome-browser:reset-code',
+    SHOW_EXTENSION_FOLDER: 'chrome-browser:show-extension-folder',
+  },
+  /** Settings > Browser (BRW-01): its switches, the project's .nexgile/browser.json, test accounts and saved sign-ins */
+  browserSettings: {
+    GET: 'browser-settings:get',
+    SET: 'browser-settings:set',
+    CHANGED: 'browser-settings:changed',
+    CHECK_BROWSER: 'browser-settings:check-browser',
+    GET_PROJECT_FILE: 'browser-settings:get-project-file',
+    APPROVE_PROJECT_FILE: 'browser-settings:approve-project-file',
+    REVOKE_PROJECT_FILE: 'browser-settings:revoke-project-file',
+    CREATE_PROJECT_FILE: 'browser-settings:create-project-file',
+    OPEN_PROJECT_FILE: 'browser-settings:open-project-file',
+    GET_SAVED_SECRETS: 'browser-settings:get-saved-secrets',
+    SET_SECRET: 'browser-settings:set-secret',
+    DELETE_SECRET: 'browser-settings:delete-secret',
+    LIST_SIGN_INS: 'browser-settings:list-sign-ins',
+    FORGET_SIGN_IN: 'browser-settings:forget-sign-in',
+    FORGET_ALL_SIGN_INS: 'browser-settings:forget-all-sign-ins',
+  },
+  /** Recording a workflow in the built-in browser for the agent to repeat (issue #76) */
+  browserWorkflow: {
+    START: 'browser-workflow:start',
+    STOP: 'browser-workflow:stop',
+    STATUS: 'browser-workflow:status',
+    SAVE: 'browser-workflow:save',
+    /** Record test (BRW-09): save the steps as a Playwright journey in the chat's e2e folder */
+    SAVE_TEST: 'browser-workflow:save-test',
+  },
+  /** Integrated terminal: one PTY per session, in the desktop app's main process */
+  terminal: {
+    /** Open (or reattach to) the session's terminal: (sessionId, { cols, rows }) → TerminalInfo */
+    OPEN: 'terminal:open',
+    /** Keyboard input: (sessionId, data) */
+    WRITE: 'terminal:write',
+    /** (sessionId, cols, rows) */
+    RESIZE: 'terminal:resize',
+    /** Stop the shell and start a fresh one in the same folder: (sessionId, { cols, rows }) → TerminalInfo */
+    RESTART: 'terminal:restart',
+    /** Stop the shell and forget the terminal: (sessionId) */
+    CLOSE: 'terminal:close',
+    /** Recent output as plain text, for #terminal context: (terminalId, { maxLines? }) → TerminalOutput | null */
+    GET_OUTPUT: 'terminal:getOutput',
+    /** A session's terminals, shell first, then dev servers: (sessionId) → TerminalSummary[] */
+    LIST: 'terminal:list',
+    /** Stop a dev server, keeping its tab and output: (terminalId) → TerminalSummary | null */
+    STOP: 'terminal:stop',
+    /** Server → client push when a session's terminals change: (sessionId, TerminalSummary[]) */
+    LIST_CHANGED: 'terminal:listChanged',
+    /** Server → client push: (sessionId, data) */
+    DATA: 'terminal:data',
+    /** Server → client push: (sessionId, exitCode) */
+    EXIT: 'terminal:exit',
+  },
+  /** Debug logging, and Run and Debug (issue #22): DAP debug sessions in the desktop app's main process (see protocol/debug.ts) */
+  debug: {
+    /** Renderer debug logging to the main log: (...args) */
+    LOG: 'debug:log',
+    /** Start a debug session, replacing the key's current one: (key, DebugStartRequest) → DebugSessionState */
+    START: 'debug:start',
+    /** Stop the key's session: (key) */
+    STOP: 'debug:stop',
+    /** Stop and start the key's session again with the same configuration: (key) → DebugSessionState | null */
+    RESTART: 'debug:restart',
+    /** Continue, step or pause: (key, DebugStepCommand) */
+    COMMAND: 'debug:command',
+    /** Replace a file's breakpoints in the running session: (key, path, DebugSourceBreakpoint[]) → DebugBreakpointResult[] */
+    SET_BREAKPOINTS: 'debug:setBreakpoints',
+    /** The key's session, if any: (key) → DebugSessionState | null */
+    GET_STATE: 'debug:getState',
+    /** Scopes of a stack frame: (key, frameId) → DebugScope[] */
+    SCOPES: 'debug:scopes',
+    /** Children of a scope or variable: (key, variablesReference) → DebugVariable[] */
+    VARIABLES: 'debug:variables',
+    /** Evaluate an expression (in a frame when stopped): (key, expression, frameId?) → DebugEvaluateResult */
+    EVALUATE: 'debug:evaluate',
+    /** Launch configurations of a folder's .vscode/launch.json: (root) → DebugLaunchConfigsResult */
+    LAUNCH_CONFIGS: 'debug:launchConfigs',
+    /** Server → client push: (DebugSessionState) */
+    STATE: 'debug:state',
+    /** Server → client push: (key, DebugOutput) */
+    OUTPUT: 'debug:output',
+  },
+  /** Language servers (issue #28): LSP servers in the desktop app's main process, per editor folder (see protocol/lsp.ts) */
+  lsp: {
+    /** The editor opened a file: (LspTextDocument) → LspOpenResult */
+    DID_OPEN: 'lsp:didOpen',
+    /** An open file was edited: (root, path, version, LspContentChange[]) */
+    DID_CHANGE: 'lsp:didChange',
+    /** The editor closed a file: (root, path) */
+    DID_CLOSE: 'lsp:didClose',
+    /** A folder's servers and diagnostics: (root) → LspRootState */
+    GET_STATE: 'lsp:getState',
+    /** Server → client push: (LspFileDiagnostics) */
+    DIAGNOSTICS: 'lsp:diagnostics',
+    /** Server → client push: (LspServerStatus) */
+    STATUS: 'lsp:status',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',
@@ -432,11 +981,40 @@ export const RPC_CHANNELS = {
     GET_HISTORY: 'automations:getHistory',
     GET_LAST_EXECUTED: 'automations:getLastExecuted',
     REPLAY: 'automations:replay',
+    /** Add a scheduled task that belongs to a project (issue #78) */
+    CREATE_SCHEDULE: 'automations:createSchedule',
+    UPDATE_SCHEDULE: 'automations:updateSchedule',
+    /** THR-20: Run now: one run of a scheduled task at once (a project's starts a thread while Threads is on). */
+    RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
     CHANGED: 'automations:changed',
+  },
+  hooks: {
+    LIST: 'hooks:list',
+    GET: 'hooks:get',
+    SAVE: 'hooks:save',
+    DELETE: 'hooks:delete',
+    SET_ENABLED: 'hooks:setEnabled',
+    RUN: 'hooks:run',
+    /** Project hook approvals (MSH-15): review, approve, never, revoke */
+    GET_TRUST: 'hooks:getTrust',
+    APPROVE: 'hooks:approve',
+    NEVER: 'hooks:never',
+    REVOKE: 'hooks:revoke',
+    /** Settings → Hooks (MSH-17): switches, model for prompt hooks, create/open hooks.json */
+    SET_SETTINGS: 'hooks:setSettings',
+    OPEN_FILE: 'hooks:openFile',
+    /** MSH-20: run the hook-file migration again after it failed */
+    RETRY_MIGRATION: 'hooks:retryMigration',
+    CHANGED: 'hooks:changed',
   },
   resources: {
     EXPORT: 'resources:export',
     IMPORT: 'resources:import',
+  },
+  review: {
+    /** Per-file / per-hunk review of the file changes an agent turn made (#34). */
+    GET_TURN: 'review:getTurn',
+    APPLY: 'review:apply',
   },
   projects: {
     GET: 'projects:get',
@@ -444,10 +1022,129 @@ export const RPC_CHANNELS = {
     CREATE: 'projects:create',
     UPDATE: 'projects:update',
     DELETE: 'projects:delete',
+    /** Hide a project and pause its scheduled tasks; its folder and sessions are kept (PRJ-04). */
+    ARCHIVE: 'projects:archive',
+    /** Bring an archived project back and restore its scheduled tasks' on/off state (PRJ-04). */
+    UNARCHIVE: 'projects:unarchive',
     LIST_ASSETS: 'projects:listAssets',
     UPLOAD_ASSET: 'projects:uploadAsset',
     DELETE_ASSET: 'projects:deleteAsset',
+    ADD_URL: 'projects:addUrl',
+    REMOVE_URL: 'projects:removeUrl',
+    CHECK_FOLDER: 'projects:checkFolder',
+    /** Environment (PRJ-07): variables and commands; secrets one by one (values never come back). */
+    SAVE_ENVIRONMENT: 'projects:saveEnvironment',
+    SET_SECRET: 'projects:setSecret',
+    DELETE_SECRET: 'projects:deleteSecret',
+    /** Run / Run setup on the project page (PRJ-07). */
+    RUN: 'projects:run',
+    RUN_STATUS: 'projects:runStatus',
+    STOP_RUN: 'projects:stopRun',
+    /** Library (PRJ-05): Context → Files. */
+    LIBRARY_LIST: 'projects:libraryList',
+    LIBRARY_ADD_FILES: 'projects:libraryAddFiles',
+    LIBRARY_ADD_FOLDER: 'projects:libraryAddFolder',
+    LIBRARY_REPLACE: 'projects:libraryReplace',
+    LIBRARY_REMOVE: 'projects:libraryRemove',
+    // Usage and cost limit (PRJ-10)
+    GET_USAGE: 'projects:getUsage',
     CHANGED: 'projects:changed',
+  },
+  // Threads in projects (THR-01): the threads.* settings and a project's chat and threads
+  threads: {
+    GET_SETTINGS: 'threads:getSettings',
+    SET_SETTINGS: 'threads:setSettings',
+    SETTINGS_CHANGED: 'threads:settingsChanged',
+    GET_PROJECT: 'threads:getProject',
+    CHANGED: 'threads:changed',
+    // THR-02: each project's thread line on the Projects page, and the gh check of New project
+    GET_SUMMARIES: 'threads:getSummaries',
+    CHECK_GITHUB_CLI: 'threads:checkGitHubCli',
+    // THR-03: the person's message to the coordinator, and a project page opening (its first look)
+    SEND_MESSAGE: 'threads:sendMessage',
+    OPEN_PROJECT: 'threads:openProject',
+    /** THR-04: Stop on a thread's card. */
+    STOP_THREAD: 'threads:stopThread',
+    /** THR-18: the person's Rename, Pin, Color and Snooze on an Overview row. */
+    SET_THREAD_MARKS: 'threads:setThreadMarks',
+    /** THR-18: a thread opened, or Mark all as read. */
+    MARK_READ: 'threads:markRead',
+    /** THR-05: Resolve (its worktree goes unless it must stay), Reopen (it comes back), Update from base, and a failed setup's Retry setup / Start anyway. */
+    RESOLVE_THREAD: 'threads:resolveThread',
+    REOPEN_THREAD: 'threads:reopenThread',
+    UPDATE_FROM_BASE: 'threads:updateFromBase',
+    RETRY_SETUP: 'threads:retrySetup',
+    START_ANYWAY: 'threads:startAnyway',
+    // THR-21: Project settings for threads
+    UPDATE_PROJECT_SETTINGS: 'threads:updateProjectSettings',
+    GET_SETTINGS_INFO: 'threads:getSettingsInfo',
+    RESTART_COORDINATOR: 'threads:restartCoordinator',
+    MEASURE_WORKTREES: 'threads:measureWorktrees',
+    /** THR-06: Edit / Add on a thread's card: its "Done when" lines. */
+    SET_DONE_WHEN: 'threads:setDoneWhen',
+    /** THR-08: the person's action on a card: a suggestion's arrow, Start all, a plan's Start, a Decision option, or Dismiss. */
+    CARD_ACTION: 'threads:cardAction',
+    /** THR-07: the thread pane (steps, Show more, its message box, Profile of this thread) and What went wrong?. */
+    GET_THREAD_STEPS: 'threads:getThreadSteps',
+    /** THR-12: Rewind to here (Files and conversation, or Conversation only) */
+    REWIND_THREAD: 'threads:rewindThread',
+    /** THR-12: Undo rewind, until the thread runs again */
+    UNDO_REWIND: 'threads:undoRewind',
+    /** THR-14: Run / Stop on a thread's card, the apps running, and Open trace on a recording. */
+    RUN_APP: 'threads:runApp',
+    STOP_APP: 'threads:stopApp',
+    GET_APPS: 'threads:getApps',
+    OPEN_TRACE: 'threads:openTrace',
+    /** THR-14: a recording's animation for its thumbnail on the report card */
+    RECORDING_PREVIEW: 'threads:recordingPreview',
+    GET_THREAD_STEP: 'threads:getThreadStep',
+    SEND_TO_THREAD: 'threads:sendToThread',
+    SET_THREAD_PROFILE: 'threads:setThreadProfile',
+    RUN_INSIGHTS: 'threads:runInsights',
+    USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
+    /** THR-15: a button on a thread's PR card (Resolve conflicts, Fix CI, Address comments, Merge it, Review PR, Create PR). */
+    PR_ACTION: 'threads:prAction',
+    /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
+    SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** THR-20: Copy wake link of a project's scheduled task. */
+    GET_WAKE_LINK: 'threads:getWakeLink',
+    /** THR-10: the person's Approve or Deny for a thread at its budget. */
+    ANSWER_BUDGET: 'threads:answerBudget',
+    /** THR-22: the person's answer to what a thread asks: Approve, Allow for this thread or Deny */
+    ANSWER_ASK: 'threads:answerAsk',
+    /** THR-13: the person's Allow reading / Allow changes / Deny on a thread's folder request. */
+    ANSWER_FOLDER_REQUEST: 'threads:answerFolderRequest',
+    // THR-23: Resume (a stopped thread, or Resume all) and which project page a window shows
+    RESUME_THREADS: 'threads:resumeThreads',
+    SET_VIEWING: 'threads:setViewing',
+    /** THR-09: Edit one of the person's messages in the project chat. */
+    EDIT_MESSAGE: 'threads:editMessage',
+    /** THR-09: Delete one of the person's messages in the project chat. */
+    DELETE_MESSAGE: 'threads:deleteMessage',
+    /** THR-09: Retry on a coordinator turn that failed. */
+    RETRY_COORDINATOR: 'threads:retryCoordinator',
+    /** THR-09: a /btw side question about the project. */
+    ASK_SIDE_QUESTION: 'threads:askSideQuestion',
+    /** THR-09: Stop a side answer. */
+    STOP_SIDE_QUESTION: 'threads:stopSideQuestion',
+    /** THR-09: the project's earlier side questions. */
+    GET_SIDE_QUESTIONS: 'threads:getSideQuestions',
+    /** THR-09: Clear the project's side questions. */
+    CLEAR_SIDE_QUESTIONS: 'threads:clearSideQuestions',
+    /** THR-11: Review changes, Apply to my folder, Move back to my folder, and Move This Chat to a Thread. */
+    GET_THREAD_CHANGES: 'threads:getThreadChanges',
+    APPLY_TO_FOLDER: 'threads:applyToFolder',
+    MOVE_BACK_TO_FOLDER: 'threads:moveBackToFolder',
+    GET_MOVE_TARGETS: 'threads:getMoveTargets',
+    MOVE_CHAT_TO_THREAD: 'threads:moveChatToThread',
+    /** THR-24: Threads: Pause / Resume the project on screen */
+    SET_PAUSED: 'threads:setPaused',
+    /** THR-24: Threads: Continue This Chat as a Project */
+    CONTINUE_CHAT: 'threads:continueChat',
+    /** THR-17: Compare side by side: each thread's result, changes and last steps. */
+    COMPARE_THREADS: 'threads:compareThreads',
+    /** THR-17: Keep this one: the other attempts of its card are resolved, their work saved. */
+    KEEP_ATTEMPT: 'threads:keepAttempt',
   },
   pages: {
     GET: 'pages:get',
@@ -465,73 +1162,53 @@ export const RPC_CHANNELS = {
     RELEASE_LEASE: 'pages:releaseLease',
     EXECUTE_ACTION: 'pages:executeAction',
     CANCEL_ACTION: 'pages:cancelAction',
-    GET_SHARE_CAPABILITIES: 'pages:getShareCapabilities',
-    GET_SHARE_DATA_SCAN: 'pages:getShareDataScan',
-    PUBLISH: 'pages:publish',
-    SET_PUBLICATION_PASSWORD: 'pages:setPublicationPassword',
-    UNPUBLISH: 'pages:unpublish',
+    EXPORT_HTML: 'pages:exportHtml',
     PUBLISH_CLAUDE_ARTIFACT: 'pages:publishClaudeArtifact',
     GET_THUMBNAIL: 'pages:getThumbnail',
     REGENERATE_THUMBNAIL: 'pages:regenerateThumbnail',
     CHANGED: 'pages:changed',
   },
-  messaging: {
-    // WhatsApp subprocess → Gateway (subprocess invokes on server)
-    WA_REGISTER: 'messaging:wa:register',
-    WA_INCOMING: 'messaging:wa:incoming',
-    WA_BUTTON_PRESS: 'messaging:wa:buttonPress',
-    WA_STATUS: 'messaging:wa:status',
-    WA_QR: 'messaging:wa:qr',
-    // Gateway → WhatsApp subprocess (server invokes on client)
-    WA_SEND: 'messaging:wa:send',
-    WA_SEND_BUTTONS: 'messaging:wa:sendButtons',
-    WA_SEND_TYPING: 'messaging:wa:sendTyping',
-    WA_SEND_FILE: 'messaging:wa:sendFile',
-    WA_CONNECT: 'messaging:wa:connect',
-    WA_DISCONNECT: 'messaging:wa:disconnect',
-    // Gateway → UI clients (broadcast)
-    BINDING_CHANGED: 'messaging:bindingChanged',
-    PLATFORM_STATUS: 'messaging:platformStatus',
-    /** Broadcast when the workspace's pending-senders list mutates. */
-    PENDING_CHANGED: 'messaging:pendingChanged',
-    // UI ↔ Server (config/binding CRUD)
-    GET_CONFIG: 'messaging:getConfig',
-    UPDATE_CONFIG: 'messaging:updateConfig',
-    TEST_TELEGRAM: 'messaging:testTelegram',
-    SAVE_TELEGRAM: 'messaging:saveTelegram',
-    TEST_LARK: 'messaging:testLark',
-    SAVE_LARK: 'messaging:saveLark',
-    DISCONNECT: 'messaging:disconnect',
-    FORGET: 'messaging:forget',
-    GET_BINDINGS: 'messaging:getBindings',
-    GENERATE_CODE: 'messaging:generateCode',
-    UNBIND: 'messaging:unbind',
-    UNBIND_BINDING: 'messaging:unbindBinding',
-    /** Workspace-supergroup pairing (Telegram forum support). UI ↔ Server. */
-    GENERATE_SUPERGROUP_CODE: 'messaging:generateSupergroupCode',
-    GET_SUPERGROUP: 'messaging:getSupergroup',
-    UNBIND_SUPERGROUP: 'messaging:unbindSupergroup',
-    // UI ↔ Server — WhatsApp pairing/connection flow (Baileys subprocess adapter)
-    WA_START_CONNECT: 'messaging:wa:startConnect',
-    WA_SUBMIT_PHONE: 'messaging:wa:submitPhone',
-    /** Broadcast to UI clients: QR string, pairing code, status, unavailable, error. */
-    WA_UI_EVENT: 'messaging:wa:uiEvent',
-    // UI ↔ Server — Access control (per-platform owners + per-binding allow-list)
-    GET_PLATFORM_OWNERS: 'messaging:access:getOwners',
-    SET_PLATFORM_OWNERS: 'messaging:access:setOwners',
-    GET_PLATFORM_ACCESS_MODE: 'messaging:access:getMode',
-    SET_PLATFORM_ACCESS_MODE: 'messaging:access:setMode',
-    GET_PENDING_SENDERS: 'messaging:access:getPending',
-    DISMISS_PENDING_SENDER: 'messaging:access:dismissPending',
-    ALLOW_PENDING_SENDER: 'messaging:access:allowPending',
-    SET_BINDING_ACCESS: 'messaging:access:setBindingAccess',
-  },
   // OpenTelemetry export of agent activity (#80)
+  /** Managed settings an organization sets with MDM / Group Policy / a policy file (issue #79) */
+  managedSettings: {
+    GET: 'managedSettings:get',
+    REFRESH: 'managedSettings:refresh',
+    CHANGED: 'managedSettings:changed',
+  },
   telemetry: {
     GET_OTEL_SETTINGS: 'telemetry:getOtelSettings',
     SET_OTEL_SETTINGS: 'telemetry:setOtelSettings',
     GET_OTEL_STATUS: 'telemetry:getOtelStatus',
     SEND_OTEL_TEST: 'telemetry:sendOtelTest',
+  },
+  // Office add-ins for Excel and PowerPoint (#71)
+  office: {
+    GET_STATE: 'office:getState',
+    SET_SETTINGS: 'office:setSettings',
+    NEW_PAIRING_CODE: 'office:newPairingCode',
+    TRUST_CERTIFICATE: 'office:trustCertificate',
+    INSTALL_ADDINS: 'office:installAddins',
+    SHOW_MANIFEST: 'office:showManifest',
+    DISCONNECT_DOCUMENT: 'office:disconnectDocument',
+    REVOKE_ALL: 'office:revokeAll',
+  },
+  // Audit export of sessions and tool calls (#81)
+  audit: {
+    EXPORT: 'audit:export',
+    VERIFY: 'audit:verify',
+  },
+  /** In-app feedback (issue #89), local only */
+  feedback: {
+    SUBMIT: 'feedback:submit',
+    GET_STATUS: 'feedback:getStatus',
+  },
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  account: {
+    GET_STATUS: 'account:getStatus',
+    START_SIGN_IN: 'account:startSignIn',
+    CANCEL_SIGN_IN: 'account:cancelSignIn',
+    SIGN_OUT: 'account:signOut',
+    CHECK_LICENSE: 'account:checkLicense',
   },
 } as const
 
@@ -549,4 +1226,48 @@ export function getAllChannelValues(): string[] {
     }
   }
   return values
+}
+
+/**
+ * How long a request may wait on a person answering a native dialog (a file picker, a save
+ * dialog, a confirmation). Nobody should lose their choice because they took a minute to find
+ * the file: the 30 s request timeout used to fail "Verify a file…" while the picker was still open.
+ */
+export const USER_DIALOG_TIMEOUT_MS = 60 * 60_000
+
+/** How long the onboarding/edit-form connection test (settings:testLlmConnectionSetup) waits for the provider */
+export const SETUP_CONNECTION_TEST_TIMEOUT_MS = 45_000
+
+/**
+ * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
+ * the server's handler timeout: network git commands and commit hooks run up to their own
+ * server-side limits, an AI commit message waits for the model, and the dialog channels wait for
+ * the person ({@link USER_DIALOG_TIMEOUT_MS}).
+ */
+export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  [RPC_CHANNELS.dialog.OPEN_FOLDER]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.dialog.SAVE_TEXT_FILE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.dialog.SAVE_PDF_FILE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.file.OPEN_DIALOG]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.gitbash.BROWSE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.auth.SHOW_LOGOUT_CONFIRMATION]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.auth.SHOW_DELETE_SESSION_CONFIRMATION]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.audit.EXPORT]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.modes.IMPORT]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.audit.VERIFY]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.extensions.INSTALL_VSIX]: USER_DIALOG_TIMEOUT_MS,
+  // The request must outlast the test itself, so the test's own error reaches onboarding rather
+  // than a bare request timeout (QA 2026-11-10 item 13).
+  [RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
+  [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
+  [RPC_CHANNELS.sourceControl.PULL]: 190_000,
+  [RPC_CHANNELS.sourceControl.PUSH]: 190_000,
+  [RPC_CHANNELS.sourceControl.SYNC]: 380_000,
+  [RPC_CHANNELS.sourceControl.COMMIT]: 70_000,
+  [RPC_CHANNELS.sourceControl.STAGE]: 70_000,
+  [RPC_CHANNELS.sourceControl.UNSTAGE]: 70_000,
+  [RPC_CHANNELS.sourceControl.DISCARD]: 70_000,
+  [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: 70_000,
+  [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
 }

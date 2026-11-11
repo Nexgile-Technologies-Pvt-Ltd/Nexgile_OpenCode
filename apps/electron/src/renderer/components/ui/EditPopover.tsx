@@ -81,6 +81,8 @@ export type EditContextKey =
   | 'add-source-mcp'   // Filter-specific: user is viewing MCPs
   | 'add-source-local' // Filter-specific: user is viewing Local Folders
   | 'add-skill'
+  | 'add-plugin'
+  | 'edit-plugin'
   | 'edit-statuses'
   | 'edit-labels'
   | 'edit-auto-rules'
@@ -133,7 +135,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'After editing, call config_validate with target "permissions" to verify the changes. ' +
         'Confirm clearly when done.',
     },
-    example: "Allow running 'make build' in Explore mode",
+    example: "Allow running 'make build' in Explore",
     displayLabelKey: 'editPopover.label.permissionSettings',
     exampleKey: 'editPopover.example.workspacePermissions',
     model: 'default',
@@ -251,7 +253,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'After editing, call config_validate with target "permissions" and the source slug to verify the changes. ' +
         'Confirm clearly when done.',
     },
-    example: 'Allow list operations in Explore mode',
+    example: 'Allow list operations in Explore',
     displayLabelKey: 'editPopover.label.sourcePermissions',
     exampleKey: 'editPopover.example.sourcePermissions',
     model: 'default',
@@ -399,6 +401,42 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
     displayLabelKey: 'editPopover.label.addSkill',
     exampleKey: 'editPopover.example.addSkill',
     overridePlaceholderKey: 'editPopover.placeholder.addSkill',
+  }),
+
+  'add-plugin': (location) => ({
+    context: {
+      label: 'Create Plugin',
+      filePath: `${location}/plugins/`, // location is the workspace root path
+      context:
+        'The user wants to create a plugin: a package that bundles skills, sources (MCP servers and APIs), ' +
+        'slash commands and sub-agents, and activates when a message mentions one of its keywords. ' +
+        'Read ~/.nexgile/docs/plugins.md first (and ~/.nexgile/docs/skills.md, plus ~/.nexgile/docs/sources.md when it needs sources). ' +
+        'Ask clarifying questions if needed: what should it do, which services does it connect to, which keywords should activate it? ' +
+        'Create the plugin folder {name}/ in the workspace plugins directory with .claude-plugin/plugin.json and the parts it needs. ' +
+        'Then call plugin_validate with the plugin name, fix any problems it reports, and call it again until it passes. ' +
+        'Finish with a short summary of what the plugin contains and how to use it.',
+    },
+    example: 'Help me triage GitHub issues and draft release notes',
+    overridePlaceholder: 'What should the plugin do?',
+    displayLabelKey: 'editPopover.label.createPlugin',
+    exampleKey: 'editPopover.example.createPlugin',
+    overridePlaceholderKey: 'editPopover.placeholder.createPlugin',
+  }),
+
+  'edit-plugin': (location) => ({
+    context: {
+      label: 'Customize Plugin',
+      filePath: location, // location is the plugin folder
+      context:
+        'The user wants to customize this installed plugin (its skills, commands, agents, sources or manifest). ' +
+        'Read ~/.nexgile/docs/plugins.md first. Edit the files in the plugin folder. ' +
+        'Activation keywords and turning single parts on or off are also available in Settings > Plugins. ' +
+        'After editing, call plugin_validate with the plugin name (the folder name) to check and re-register it. ' +
+        'Confirm clearly when done.',
+    },
+    example: 'Add a command that drafts release notes',
+    displayLabelKey: 'editPopover.label.customizePlugin',
+    exampleKey: 'editPopover.example.customizePlugin',
   }),
 
   // Status configuration context
@@ -1024,7 +1062,8 @@ export function EditPopover({
             side={side}
             align={align}
             sticky="always"
-            className="p-0"
+            // Above the Settings modal (z-modal): edit buttons live on settings pages shown in it
+            className="p-0 z-overlay"
             style={{
               width: containerSize.width,
               height: containerSize.height,

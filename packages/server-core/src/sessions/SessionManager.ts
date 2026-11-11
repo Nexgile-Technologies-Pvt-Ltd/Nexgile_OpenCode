@@ -1,5 +1,5 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -8,11 +8,12 @@ import {
   type AuthRequest,
   type AuthResult,
   resolveKeepBackgroundTasksAlive,
+  type BrowserPaneFns,
 } from '@nexgile/shared/agent'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
-import type { Workspace, WorkspaceInfo } from '@nexgile/shared/config'
+import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
 import type { ActiveSessionInfo } from '@nexgile/core/types'
 import type {
   SessionBundle,
@@ -23,7 +24,7 @@ import type {
 } from '@nexgile/shared/sessions'
 import type { LoadedSource } from '@nexgile/shared/sources'
 import type { SessionTaskInfo } from '@nexgile/session-tools-core'
-import { ConfigWatcher } from '@nexgile/shared/config'
+import { ConfigWatcher, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type {
   Session,
   SessionEvent,
@@ -36,26 +37,38 @@ import type {
   StopBackgroundTaskResult,
   BoundPr,
   PrMonitorState,
+  SessionCheckpoint,
+  CheckpointRestorePreview,
+  CheckpointRestoreOutcome,
 } from '@nexgile/shared/protocol'
-import type { Message, StoredAttachment } from '@nexgile/core/types'
+import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
+
+import type { HookConfirmState, Message, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
 import { candidatesUsedBy } from '../decisions/suggestions'
 import type { DecisionLayerFeature } from '@nexgile/shared/decisions'
 import type { LabelConfig } from '@nexgile/shared/labels'
-import { AutomationSystem, type PendingPrompt } from '@nexgile/shared/automations'
+import { AutomationSystem, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import type { BranchParent } from './turn-usage'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog } from './session-manager/runtime'
+import type { ModeProfileOutcome } from '@nexgile/shared/modes'
 import { HANDOFF_SUMMARY_WAIT_MS } from './session-manager/constants'
 import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './session-manager/managed-session'
 import type { PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
 import * as decisionLayer from './session-manager/decision-layer'
+import * as autoModel from './session-manager/auto-model'
+import * as miniCompletion from './session-manager/mini-completion'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
 import * as permissions from './session-manager/permissions'
 import * as configWatcher from './session-manager/config-watcher'
+import * as projectMcp from './session-manager/project-mcp'
+import { sessionProjectRoot } from './session-manager/source-servers'
+import type { ProjectMcpState } from '@nexgile/shared/mcp-config'
 import * as persistence from './session-manager/persistence'
 import * as auth from './session-manager/auth'
 import * as queries from './session-manager/queries'
@@ -64,18 +77,30 @@ import * as agentRuntime from './session-manager/agent-runtime'
 import * as agentFactory from './session-manager/agent-factory'
 import * as sessionState from './session-manager/session-state'
 import * as planExecution from './session-manager/plan-execution'
-import * as sharing from './session-manager/sharing'
 import * as readState from './session-manager/read-state'
 import * as titles from './session-manager/titles'
 import * as messageEdits from './session-manager/message-edits'
+import * as checkpoints from './session-manager/checkpoints'
+import * as editorCommands from './session-manager/editor-commands'
 import * as sendMessageModule from './session-manager/send-message'
 import * as turnLifecycle from './session-manager/turn-lifecycle'
 import * as backgroundTasks from './session-manager/background-tasks'
 import * as handoff from './session-manager/handoff'
 import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
+import * as hookConfirm from './session-manager/hook-confirm'
+import * as skillProposals from './session-manager/skill-proposals'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
+import * as computerUse from './session-manager/computer-use'
+import * as mcpElicitation from './session-manager/mcp-elicitation'
+import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
+import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
+import * as specRequest from './session-manager/spec-request'
+import { FileHookWatchers } from './session-manager/file-hooks'
+import { getProjectUsageSummary } from './session-manager/project-usage'
+import type { ProjectUsageSummary } from '@nexgile/shared/projects'
 
 export { sanitizeForTitle }
 export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
@@ -105,15 +130,41 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
+  fileHookWatchers = new FileHookWatchers({
+    startAgent: async (target, request) => {
+      const { parsePromptReferences } = await import('@nexgile/shared/automations')
+      return this.executePromptAutomation({
+        workspaceId: target.workspaceId,
+        workspaceRootPath: target.workspaceRootPath,
+        prompt: request.prompt,
+        mentions: parsePromptReferences(request.prompt).mentions,
+        automationName: request.hook.hook.name,
+        automationId: `hook:${request.hook.scope}:${request.hook.id}`,
+        triggerEvent: `hook:${request.trigger}`,
+        ...(target.projectRoot !== target.workspaceRootPath ? { workingDirectory: target.projectRoot } : {}),
+        waitForCompletion: false,
+      })
+    },
+    isSessionBusy: sessionId => this.sessions.get(sessionId)?.isProcessing ?? false,
+    log: sessionLog,
+  })
   // Pending credential request resolvers (keyed by requestId)
   pendingCredentialResolvers: Map<string, (response: import('@nexgile/shared/protocol').CredentialResponse) => void> = new Map()
   // Permission request metadata tracking (keyed by requestId)
   pendingPermissionRequests: Map<string, {
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
+    /** What "Always Deny" saves (issue #13) */
+    denyRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** THR-22: what the prompt says, so a thread's ask can be answered from the Overview and its pane */
+    command?: string
+    description?: string
+    alwaysAsk?: 'deletion' | 'protected_path'
+    at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
   privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
@@ -160,19 +211,22 @@ export class SessionManager implements ISessionManager {
   agentRefreshLocks: Map<string, Promise<void>> = new Map()
   /** Monotonic clock to ensure strictly increasing message timestamps */
   lastTimestamp = 0
-  /**
-   * Optional binder installed by the messaging-gateway bootstrap. When set,
-   * `executePromptAutomation` calls it after creating a session whose matcher
-   * declared `telegramTopic`, so the new session is bound to a Telegram forum
-   * topic in the workspace's paired supergroup. Best-effort — failures must
-   * not block the session.
-   */
-  automationBinder?: (input: {
-    workspaceId: string
-    sessionId: string
-    topicName: string
-  }) => Promise<void>
   browserPaneManager: IBrowserPaneManager | null = null
+  /**
+   * When set and it returns functions for a session, the agent's browser_tool uses them instead of
+   * the browser pane manager: the desktop app routes it to the user's own Chrome (issue #75).
+   * Checked on every command, so switching browsers in Settings applies to running sessions.
+   */
+  browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
+  /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
+  computerUseHost: ComputerUseHost | null = null
+  devServerHost: DevServerHost | null = null
+  /** Per-session computer use controllers (they hold the session's per-app answers). */
+  computerUseControllers = new Map<string, ComputerUseController>()
+  /** Open computer-use prompts, keyed by permission request id. */
+  pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
+  /** MCP servers' requests for input waiting for the user (MCP-07), by request id */
+  pendingMcpElicitations = new Map<string, mcpElicitation.PendingMcpElicitation>()
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   rpcServer: RpcServer | null = null
   remoteBpms = new Map<string, RemoteBrowserPaneManager>()
@@ -184,7 +238,7 @@ export class SessionManager implements ISessionManager {
    * Used by the Tasks Conductor; empty until something subscribes, so zero overhead otherwise.
    */
   sessionCompletionListeners = new Set<(evt: SessionCompletionEvent) => void>()
-  readonly sessionActivityListeners = new Map<string, Set<() => void>>()
+  readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
@@ -257,6 +311,24 @@ export class SessionManager implements ISessionManager {
     return decisionLayer.startPreTurnDecisions.call(this, managed, message, options, turn)
   }
 
+  startAutoModelRoute(
+    managed: ManagedSession,
+    message: string,
+    options: SendMessageOptions | undefined,
+    turn: { activationResend?: boolean; authRetry?: boolean; attachments?: FileAttachment[] },
+    preTurnDecisions: Promise<unknown> | null,
+  ): Promise<TurnModelRoute | null> | null {
+    return autoModel.startAutoModelRoute.call(this, managed, message, options, turn, preTurnDecisions)
+  }
+
+  resolveAutoModelConnection(managed: ManagedSession): LlmConnection | null {
+    return autoModel.resolveAutoModelConnection.call(this, managed)
+  }
+
+    applyTurnModelRoute(managed: ManagedSession, agent: AgentInstance, userMessage: Message, route: TurnModelRoute, optimisticMessageId?: string): void {
+    autoModel.applyTurnModelRoute.call(this, managed, agent, userMessage, route, optimisticMessageId)
+  }
+
   takeTaskSessionContext(managed: ManagedSession, authRetry?: boolean): string | null {
     return tasks.takeTaskSessionContext.call(this, managed, authRetry)
   }
@@ -285,19 +357,82 @@ export class SessionManager implements ISessionManager {
     return this.sessionsGate.wait()
   }
 
-  /**
-   * Install the automation→topic binder. Wired by the messaging-gateway
-   * bootstrap so SessionManager doesn't need to import the messaging
-   * package (avoids a package-level circular dependency).
-   */
-  setAutomationBinder(
-    fn: (input: { workspaceId: string; sessionId: string; topicName: string }) => Promise<void>,
-  ): void {
-    this.automationBinder = fn
-  }
-
   setEventSink(sink: EventSink): void {
     this.eventSink = sink
+  }
+
+  /** A project's usage and cost limit (PRJ-10): its sessions' spend plus the project's ledger. */
+  async getProjectUsage(workspaceId: string, projectIdOrSlug: string): Promise<ProjectUsageSummary | null> {
+    await this.waitForSessionsLoaded()
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return null
+    return getProjectUsageSummary(this.sessions.values(), { id: workspace.id, rootPath: workspace.rootPath }, projectIdOrSlug)
+  }
+
+  setBrowserPaneFnsOverride(fn: ((sessionId: string) => BrowserPaneFns | null) | null): void {
+    this.browserPaneFnsOverride = fn
+  }
+
+  /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
+  setComputerUseHost(host: ComputerUseHost): void {
+    this.computerUseHost = host
+  }
+
+  /** Dev servers in named terminals (issue #30): the desktop app hosts the processes. */
+  setDevServerHost(host: DevServerHost | null): void {
+    this.devServerHost = host
+  }
+
+  /** Binds the dev server host to a session for the `dev_server` tool. */
+  registerDevServerFns(managed: ManagedSession): void {
+    const host = this.devServerHost
+    if (!host) return
+    const fns = bindDevServerHost(host, managed.id)
+    // A project session's dev servers get the project's variables and secrets (PRJ-07)
+    const start = fns.start
+    fns.start = request => start(managed.projectEnv && Object.keys(managed.projectEnv).length > 0
+      ? { ...request, env: { ...managed.projectEnv, ...request.env } }
+      : request)
+    mergeSessionScopedToolCallbacks(managed.id, { devServerFns: fns })
+  }
+
+  registerComputerUseFns(managed: ManagedSession): void {
+    return computerUse.registerComputerUseFns.call(this, managed)
+  }
+
+  requestComputerUsePermission(managed: ManagedSession, prompt: ComputerUsePermissionPrompt): Promise<ComputerUsePermissionAnswer> {
+    return computerUse.requestComputerUsePermission.call(this, managed, prompt)
+  }
+
+  denyPendingComputerUsePrompts(sessionId: string): void {
+    return computerUse.denyPendingComputerUsePrompts.call(this, sessionId)
+  }
+
+  answerMcpElicitation(managed: ManagedSession, request: import('@nexgile/shared/mcp/elicitation').ElicitationRequest, signal: AbortSignal): Promise<import('@nexgile/shared/mcp/elicitation').ElicitationAnswer> {
+    return mcpElicitation.answerMcpElicitation.call(this, managed, request, signal)
+  }
+
+  askMcpElicitation(managed: ManagedSession, request: import('@nexgile/shared/mcp/elicitation').ElicitationRequest, signal: AbortSignal): Promise<import('@nexgile/shared/mcp/elicitation').ElicitationAnswer> {
+    return mcpElicitation.askMcpElicitation.call(this, managed, request, signal)
+  }
+
+  respondToMcpElicitation(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer): boolean {
+    return mcpElicitation.respondToMcpElicitation.call(this, sessionId, requestId, answer)
+  }
+
+  cancelPendingMcpElicitations(sessionId: string): void {
+    return mcpElicitation.cancelPendingMcpElicitations.call(this, sessionId)
+  }
+
+  disposeComputerUse(sessionId: string): void {
+    return computerUse.disposeComputerUse.call(this, sessionId)
+  }
+
+  /** `/workflow-run` chat commands go here instead of to the model (see session-manager/workflow-command). */
+  workflowCommandHandler: WorkflowCommandHandler | null = null
+
+  setWorkflowCommandHandler(handler: WorkflowCommandHandler): void {
+    this.workflowCommandHandler = handler
   }
 
   setBrowserPaneManager(bpm: IBrowserPaneManager): void {
@@ -400,6 +535,33 @@ export class SessionManager implements ISessionManager {
     return configWatcher.reloadSourcesForWorkspace.call(this, workspaceRootPath)
   }
 
+  // Project MCP servers (MCP-03)
+  watchProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot?: string | null): ProjectMcpState {
+    return projectMcp.watchProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot)
+  }
+
+  watchSessionProjectMcp(managed: ManagedSession, options?: { enableApproved?: boolean }): void {
+    return projectMcp.watchSessionProjectMcp.call(this, managed, options)
+  }
+
+  syncProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string): Promise<ProjectMcpState> {
+    return projectMcp.syncProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot)
+  }
+
+  listProjectMcpStates(workspaceId: string, workspaceRootPath: string): ProjectMcpState[] {
+    return projectMcp.listProjectMcpStates.call(this, workspaceId, workspaceRootPath)
+  }
+
+  decideProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpState> {
+    return projectMcp.decideProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot, decision)
+  }
+
+  /** The folder whose project MCP files a session uses. */
+  getSessionProjectRoot(sessionId: string): string | null {
+    const managed = this.sessions.get(sessionId)
+    return managed ? sessionProjectRoot(managed) : null
+  }
+
   broadcastSourcesChanged(workspaceId: string, sources: LoadedSource[]): void {
     return configWatcher.broadcastSourcesChanged.call(this, workspaceId, sources)
   }
@@ -428,8 +590,20 @@ export class SessionManager implements ISessionManager {
     return configWatcher.broadcastSkillsChanged.call(this, workspaceId, skills)
   }
 
+  broadcastPluginsChanged(workspaceId: string, plugins: import('@nexgile/shared/plugins').LoadedPlugin[]): void {
+    return configWatcher.broadcastPluginsChanged.call(this, workspaceId, plugins)
+  }
+
   broadcastPagesChanged(workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {
     return configWatcher.broadcastPagesChanged.call(this, workspaceId, pages)
+  }
+
+  broadcastSteeringChanged(workspaceId: string): void {
+    return configWatcher.broadcastSteeringChanged.call(this, workspaceId)
+  }
+
+  broadcastWorkspacePermissionsChanged(workspaceId: string): void {
+    return configWatcher.broadcastWorkspacePermissionsChanged.call(this, workspaceId)
   }
 
   broadcastDefaultPermissionsChanged(): void {
@@ -531,6 +705,11 @@ export class SessionManager implements ISessionManager {
 
   getWorkspaceAutomationSummary(workspaceId: string): { automationCount: number; schedulerRunning: boolean } {
     return automations.getWorkspaceAutomationSummary.call(this, workspaceId)
+  }
+
+  /** Scheduled automations across all workspaces (count and next run), for the tray / menu-bar status. */
+  getScheduleSummary(): ScheduleSummary {
+    return automations.getScheduleSummary.call(this)
   }
 
   getActiveSessionsInfo(): ActiveSessionInfo[] {
@@ -664,20 +843,12 @@ export class SessionManager implements ISessionManager {
     return planExecution.getPendingPlanExecution.call(this, sessionId)
   }
 
+  choosePlanExit(sessionId: string, messageId: string, choice: planExecution.PlanExitChoice): void {
+    return planExecution.choosePlanExit.call(this, sessionId, messageId, choice)
+  }
+
   acceptPlan(sessionId: string, _planPath?: string): Promise<void> {
     return planExecution.acceptPlan.call(this, sessionId, _planPath)
-  }
-
-  shareToViewer(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.shareToViewer.call(this, sessionId)
-  }
-
-  updateShare(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.updateShare.call(this, sessionId)
-  }
-
-  revokeShare(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.revokeShare.call(this, sessionId)
   }
 
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void> {
@@ -728,12 +899,56 @@ export class SessionManager implements ISessionManager {
     return sessionState.updateWorkingDirectory.call(this, sessionId, path)
   }
 
+  setSessionAdditionalDirectories(sessionId: string, dirs: string[]): string[] {
+    return sessionState.setSessionAdditionalDirectories.call(this, sessionId, dirs)
+  }
+
   updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
     return sessionState.updateSessionModel.call(this, sessionId, workspaceId, model, connection)
   }
 
   updateMessageContent(sessionId: string, messageId: string, content: string): void {
     return messageEdits.updateMessageContent.call(this, sessionId, messageId, content)
+  }
+
+  beginTurnCheckpoint(managed: ManagedSession, userMessage: Message, hidden: boolean): Promise<void> {
+    return checkpoints.beginTurnCheckpoint.call(this, managed, userMessage, hidden)
+  }
+
+  listSessionCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
+    return checkpoints.listSessionCheckpoints.call(this, sessionId)
+  }
+
+  previewCheckpointRestore(sessionId: string, messageId: string): Promise<CheckpointRestorePreview> {
+    return checkpoints.previewCheckpointRestore.call(this, sessionId, messageId)
+  }
+
+  restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }): Promise<CheckpointRestoreOutcome> {
+    return checkpoints.restoreCheckpoint.call(this, sessionId, messageId, options)
+  }
+
+  canUndoCheckpointRestore(sessionId: string): Promise<boolean> {
+    return checkpoints.canUndoCheckpointRestore.call(this, sessionId)
+  }
+
+  undoCheckpointRestore(sessionId: string): Promise<{ restoredMessageCount: number }> {
+    return checkpoints.undoCheckpointRestore.call(this, sessionId)
+  }
+
+  dropCheckpointRestoreUndo(sessionId: string): Promise<void> {
+    return checkpoints.dropCheckpointRestoreUndo.call(this, sessionId)
+  }
+
+  revertLatestTurn(sessionId: string): Promise<CheckpointRestoreOutcome> {
+    return checkpoints.revertLatestTurn.call(this, sessionId)
+  }
+
+  getCheckpointTurnBaseline(sessionId: string, turnId: string, path: string): Promise<TurnBaseline | null> {
+    return checkpoints.getCheckpointTurnBaseline.call(this, sessionId, turnId, path)
+  }
+
+  listCheckpointTurnFiles(sessionId: string, turnId: string): Promise<CheckpointFileEntry[]> {
+    return checkpoints.listCheckpointTurnFiles.call(this, sessionId, turnId)
   }
 
   addMessageAnnotation(sessionId: string, messageId: string, annotation: NonNullable<Message['annotations']>[number]): void {
@@ -801,12 +1016,30 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.onSessionComplete.call(this, listener)
   }
 
-  onSessionActivity(sessionId: string, listener: () => void): () => void {
+  /** Whether the session waits for someone to answer a permission prompt (task step failure reasons). */
+  isWaitingForPerson(sessionId: string): boolean {
+    for (const request of this.pendingPermissionRequests.values()) {
+      if (request.sessionId === sessionId) return true
+    }
+    return false
+  }
+
+  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
+  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> {
+    const asks: Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> = []
+    for (const [requestId, request] of this.pendingPermissionRequests) {
+      if (request.sessionId !== sessionId) continue
+      asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, alwaysAsk: request.alwaysAsk, at: request.at })
+    }
+    return asks
+  }
+
+  onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
 
-  notifySessionActivity(sessionId: string): void {
-    return turnLifecycle.notifySessionActivity.call(this, sessionId)
+  notifySessionActivity(sessionId: string, event?: SessionActivityEvent): void {
+    return turnLifecycle.notifySessionActivity.call(this, sessionId, event)
   }
 
   emitSessionComplete(evt: SessionCompletionEvent): void {
@@ -867,6 +1100,8 @@ export class SessionManager implements ISessionManager {
     alwaysAllow: boolean,
     options?: import('@nexgile/shared/protocol').PermissionResponseOptions,
   ): boolean {
+    // Computer use asks per app from the session layer, not the agent: its answers end here.
+    if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 
@@ -936,6 +1171,29 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionCodingMode.call(this, sessionId, enabled)
   }
 
+  setSessionSupervised(sessionId: string, enabled: boolean): void {
+    return sessionState.setSessionSupervised.call(this, sessionId, enabled)
+  }
+
+  setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
+    return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
+  }
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
+    return sessionState.setSessionMode.call(this, sessionId, modeSlug, options)
+  }
+
+  switchSessionModeFromAgent(sessionId: string, modeSlug: string): ReturnType<typeof sessionState.switchSessionModeFromAgent> {
+    return sessionState.switchSessionModeFromAgent.call(this, sessionId, modeSlug)
+  }
+
+  setSessionAgent(sessionId: string, agentId: string | null): void {
+    return sessionState.setSessionAgent.call(this, sessionId, agentId)
+  }
+
+  prepareSpecRequest(managed: ManagedSession, message: string, options: SendMessageOptions | undefined): string | null {
+    return specRequest.prepareSpecRequest.call(this, managed, message, options)
+  }
+
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }> {
     return handoff.continueSessionInNewSession.call(this, sessionId, codingMode)
   }
@@ -980,8 +1238,40 @@ export class SessionManager implements ISessionManager {
     return sendMessageModule.wakeIdleSessionWithNotice.call(this, sessionId, text)
   }
 
+  /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
+  respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null> {
+    return hookConfirm.respondHookConfirm.call(this, sessionId, messageId, value)
+  }
+
+  /** Suggest skills from my work (SKL-08): judge a completed turn, adding a card when there is a suggestion. */
+  proposeSkillAfterTurn(managed: ManagedSession): Promise<SkillProposalCard | undefined> {
+    return skillProposals.proposeSkillAfterTurn.call(this, managed)
+  }
+
+  /** A skill suggestion card's button (SKL-08). */
+  respondSkillProposal(sessionId: string, messageId: string, action: SkillProposalAction, scope?: SkillProposalScope): Promise<SkillProposalCard | SkillProposalReview> {
+    return skillProposals.respondSkillProposal.call(this, sessionId, messageId, action, scope)
+  }
+
   generateTitle(managed: ManagedSession, userMessage: string): Promise<void> {
     return titles.generateTitle.call(this, managed, userMessage)
+  }
+
+  /** Editor commands (MSH-09): `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills` */
+  runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
+    sessionId: string,
+    request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+  ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
+    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+  }
+
+  runSessionMiniCompletion(sessionId: string, prompt: string, purpose: string): Promise<string | null> {
+    return miniCompletion.runSessionMiniCompletion.call(this, sessionId, prompt, purpose)
+  }
+
+  /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
+  askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string }): Promise<string> {
+    return miniCompletion.askSessionModel.call(this, sessionId, request)
   }
 
   processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {
@@ -1012,6 +1302,11 @@ export class SessionManager implements ISessionManager {
     input: ExecutePromptAutomationInput,
   ): Promise<{ sessionId: string }> {
     return automations.executePromptAutomation.call(this, input)
+  }
+
+  /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
+  runScheduledTask(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link'; text?: string }): Promise<{ threadId?: string; sessionId?: string }> {
+    return automations.runScheduledTask.call(this, input)
   }
 
   resolveAutomationMentions(workspaceRootPath: string, mentions: string[]): { sourceSlugs: string[]; skillSlugs: string[] } | undefined {
@@ -1055,6 +1350,10 @@ export class SessionManager implements ISessionManager {
    */
   cleanup(): void {
     sessionLog.info('Cleaning up resources...')
+
+    // Stop the file hook watchers (E7-3)
+    this.fileHookWatchers?.dispose()
+    projectMcp.stopProjectMcpWatchers.call(this)
 
     // Stop all ConfigWatchers (file system watchers)
     for (const [path, watcher] of this.configWatchers) {

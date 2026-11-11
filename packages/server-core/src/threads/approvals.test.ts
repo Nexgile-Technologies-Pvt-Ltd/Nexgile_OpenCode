@@ -1,0 +1,203 @@
+/**
+ * THR-22 (#163): approvals from threads. A thread asking to run a command its settings do not
+ * allow waits under Needs you with what it asks; the person's Approve lets it go on, Deny refuses,
+ * and Allow for this thread approves this and every later ask until its chat stops. Thread
+ * approvals (Project settings) reach its session as permission rules.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getThreadApprovals, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+
+interface Pending { requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent = new Map<string, string>()
+  readonly answers: Array<{ sessionId: string; requestId: string; allowed: boolean }> = []
+  readonly pending = new Map<string, Pending[]>()
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly activity = new Map<string, () => void>()
+  private readonly turns = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: (sessionId: string, message: string) => {
+      this.sent.set(sessionId, message)
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: (sessionId: string, listener: () => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
+    cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
+    isWaitingForPerson: (sessionId: string) => (this.pending.get(sessionId)?.length ?? 0) > 0,
+    pendingPermissionAsks: (sessionId: string) => [...(this.pending.get(sessionId) ?? [])],
+    respondToPermission: (sessionId: string, requestId: string, allowed: boolean) => {
+      const list = this.pending.get(sessionId) ?? []
+      if (!list.some(p => p.requestId === requestId)) return false
+      this.pending.set(sessionId, list.filter(p => p.requestId !== requestId))
+      this.answers.push({ sessionId, requestId, allowed })
+      return true
+    },
+  } as unknown as ThreadRunnerSessions
+
+  /** The thread's agent asks the person (a permission prompt), and announces activity as the app does. */
+  ask(sessionId: string, request: Pending) {
+    this.pending.set(sessionId, [...(this.pending.get(sessionId) ?? []), { at: '2026-11-10T10:00:00.000Z', ...request }])
+    this.activity.get(sessionId)?.()
+  }
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+}
+
+let dir: string
+let root: string
+let folder: string
+let sessions: FakeSessions
+let runner: ThreadRunner
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'thread-asks-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  runner = new ThreadRunner(
+    { sessions: sessions.api, settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 1 }), changed: () => {}, isFolderTrusted: () => true },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function addThreads(slug: string, titles: string[]): ThreadRecord[] {
+  const made = titles.map((title, i) => ({
+    id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date(Date.UTC(2026, 10, 10, 0, 0, i)).toISOString(),
+    folder, isolation: 'worktree' as const, waitsFor: [], doneWhen: [], labels: [],
+  }))
+  updateThreads(root, slug, threads => { threads.push(...made) })
+  for (const th of made) appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title: th.title })
+  return made
+}
+
+const thread = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!
+const settle = () => Bun.sleep(250)
+
+async function startOne(threadSettings?: Parameters<typeof updateProject>[2]['threadSettings']) {
+  const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+  if (threadSettings) updateProject(root, project.slug, { threadSettings })
+  addThreads(project.slug, ['Tests', 'Next'])
+  await runner.schedule('ws', project.id)
+  return project
+}
+
+describe('approvals from threads', () => {
+  it('a thread asking to run a non-allowed command appears under Needs you and continues after approval', async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    expect(sessions.created[0]!.permissionMode).toBeUndefined()
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+
+    sessions.ask('s1', { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test', description: 'Run npm test' })
+    await settle()
+    const asking = thread(project.slug, 'Tests')
+    expect(threadState(asking)).toBe('needs_you')
+    expect(asking.asks).toEqual([{ id: 'req_1', at: '2026-11-10T10:00:00.000Z', kind: 'bash', tool: 'Bash', command: 'npm test', description: 'Run npm test' }])
+    // Waiting on the person frees its place: the next thread starts.
+    await runner.schedule('ws', project.id)
+    expect(threadState(thread(project.slug, 'Next'))).toBe('working')
+
+    const answered = runner.answerAsk('ws', project.slug, asking.id, 'req_1', 'approve')
+    expect(sessions.answers).toEqual([{ sessionId: 's1', requestId: 'req_1', allowed: true }])
+    expect(answered.asks).toBeUndefined()
+    expect(threadState(answered)).toBe('working')
+
+    // It goes on and finishes.
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Tests pass.', asked: 'Do Tests', did: 'Ran npm test', assumed: [], couldNotReach: [], doneWhen: [] } as never)
+    sessions.end('s1')
+    await runner.settled()
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('finished')
+  })
+
+  it('Deny refuses the ask, and an ask answered meanwhile is refused', async () => {
+    const project = await startOne()
+    sessions.ask('s1', { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'rm -rf build' })
+    await settle()
+    const id = thread(project.slug, 'Tests').id
+    runner.answerAsk('ws', project.slug, id, 'req_1', 'deny')
+    expect(sessions.answers).toEqual([{ sessionId: 's1', requestId: 'req_1', allowed: false }])
+    expect(() => runner.answerAsk('ws', project.slug, id, 'req_1', 'approve')).toThrow('answered already')
+    expect(thread(project.slug, 'Tests').needsYou).toBeUndefined()
+  })
+
+  it('Allow for this thread approves this ask and every later one until its chat stops, but not an admin prompt', async () => {
+    const project = await startOne()
+    sessions.ask('s1', { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    sessions.ask('s1', { requestId: 'req_2', type: 'file_write', toolName: 'Write', command: join(folder, 'a.ts') })
+    sessions.ask('s1', { requestId: 'req_3', type: 'admin_approval', toolName: 'Bash', command: 'sudo apt install jq' })
+    await settle()
+    const id = thread(project.slug, 'Tests').id
+    expect(thread(project.slug, 'Tests').asks?.map(a => a.id)).toEqual(['req_1', 'req_2', 'req_3'])
+
+    const after = runner.answerAsk('ws', project.slug, id, 'req_1', 'allow_thread')
+    expect(sessions.answers.map(a => [a.requestId, a.allowed])).toEqual([['req_1', true], ['req_2', true]])
+    expect(after.allowAll).toBe(true)
+    expect(after.asks?.map(a => a.id)).toEqual(['req_3'])
+    expect(threadState(after)).toBe('needs_you')
+    runner.answerAsk('ws', project.slug, id, 'req_3', 'deny')
+
+    // A later ask in the same run is approved without the person.
+    sessions.ask('s1', { requestId: 'req_4', type: 'bash', toolName: 'Bash', command: 'npm run build' })
+    await settle()
+    expect(sessions.answers.at(-1)).toEqual({ sessionId: 's1', requestId: 'req_4', allowed: true })
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+
+    // Its chat stops: the next run asks again.
+    sessions.end('s1')
+    await runner.settled()
+    expect(thread(project.slug, 'Tests').allowAll).toBeUndefined()
+    await runner.sendFromPerson('ws', project.slug, id, 'One more thing')
+    sessions.ask('s1', { requestId: 'req_5', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await settle()
+    expect(thread(project.slug, 'Tests').asks?.map(a => a.id)).toEqual(['req_5'])
+  })
+
+  it('gives its session the Thread approvals of the project as they are when it starts', async () => {
+    await startOne({ approvals: { edits: true, commands: ['npm test'], pushOwnBranch: true } })
+    // Not in git: no branch of its own, so no push rule.
+    // Threads run in auto mode is on by default: what would ask the person is refused instead.
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true })
+  })
+
+  it('gives only auto mode while Thread approvals allows nothing else', async () => {
+    await startOne()
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: false, commands: [], autoMode: true })
+  })
+
+  it('gives none while Thread approvals allows nothing and auto mode is off', async () => {
+    await startOne({ approvals: { autoMode: false } })
+    expect(getThreadApprovals('s1')).toBeUndefined()
+  })
+})

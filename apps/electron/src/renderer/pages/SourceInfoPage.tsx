@@ -15,7 +15,12 @@ import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { useAtomValue } from 'jotai'
+import { sourcesAtom } from '@/atoms/sources'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { findMcpEnvReferences } from '@nexgile/shared/config/mcp-env-expansion'
+import { MCP_APPROVED_ENV_VARS_CHANGED, notifyMcpApprovedEnvVarsChanged } from './settings/McpEnvVariablesSettings'
 import {
   Info_Page,
   Info_Section,
@@ -31,8 +36,11 @@ import {
   type StatePillTone,
   type ToolRow,
 } from '@/components/info'
-import type { LoadedSource, McpToolWithPermission } from '../../shared/types'
+import type { LoadedSource, McpApprovedEnvVarSettings, McpToolWithPermission } from '../../shared/types'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
+import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
+import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
+import { projectMcpReviewsAtom, requestProjectMcpReview, reviewForProjectRoot } from '@/atoms/project-mcp'
 
 interface SourceInfoPageProps {
   sourceSlug: string
@@ -204,6 +212,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const [mcpToolsLoading, setMcpToolsLoading] = useState(false)
   const [mcpToolsError, setMcpToolsError] = useState<string | null>(null)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
+  // Approved list for ${VAR} expansion in MCP config (issue #17)
+  const [approvedEnv, setApprovedEnv] = useState<McpApprovedEnvVarSettings | null>(null)
+  const [toolsReloadKey, setToolsReloadKey] = useState(0)
 
 
   // Load source data
@@ -244,11 +255,40 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     }
   }, [workspaceId, sourceSlug])
 
+  // Follow changes made outside this page (an mcp.json edit, another window): show the new
+  // config, or "not found" once the source is removed. The first value is the one loaded above.
+  const workspaceSources = useAtomValue(sourcesAtom)
+  const seenSourcesRef = React.useRef(workspaceSources)
+  useEffect(() => {
+    if (seenSourcesRef.current === workspaceSources) return
+    seenSourcesRef.current = workspaceSources
+    const latest = workspaceSources.find((s) => s.config.slug === sourceSlug)
+    if (!latest) {
+      setSource(null)
+      setError(t('sourceInfo.notFound'))
+      return
+    }
+    setError(null)
+    setSource((current) => (current && JSON.stringify(current.config) === JSON.stringify(latest.config) ? current : latest))
+  }, [workspaceSources, sourceSlug, t])
+
+  // A server a project folder declares (MCP-03): nothing connects to it before approval
+  const projectMcpReviews = useAtomValue(projectMcpReviewsAtom)
+  const projectMcp = source?.config.projectMcp
+  const projectStatus = projectMcp ? reviewForProjectRoot(projectMcpReviews, projectMcp.projectRoot)?.status : undefined
+  const projectMcpBlocked = !!projectMcp && projectStatus !== 'approved'
+
   // Load MCP tools when source is loaded and is MCP type
   useEffect(() => {
     if (!source || source.config.type !== 'mcp') {
       setMcpTools(null)
       setMcpToolsError(null)
+      return
+    }
+    if (projectMcpBlocked) {
+      setMcpTools(null)
+      setMcpToolsError(t('mcpProject.toolsAfterApproval'))
+      setMcpToolsLoading(false)
       return
     }
 
@@ -279,7 +319,46 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     return () => {
       isMounted = false
     }
-  }, [source, workspaceId, sourceSlug])
+  }, [source, workspaceId, sourceSlug, toolsReloadKey, projectMcpBlocked, t])
+
+  // Load the approved variable list, and follow changes made in Settings or here
+  useEffect(() => {
+    let isMounted = true
+    window.electronAPI.getMcpApprovedEnvVars()
+      .then((loaded) => { if (isMounted) setApprovedEnv(loaded) })
+      .catch((err) => console.error('[SourceInfoPage] Failed to load MCP config variables:', err))
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent<McpApprovedEnvVarSettings>).detail
+      if (detail) setApprovedEnv(detail)
+    }
+    window.addEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
+    return () => {
+      isMounted = false
+      window.removeEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
+    }
+  }, [])
+
+  // ${VAR} references in this source's MCP config that are not approved, so do not expand
+  const unapprovedEnvRefs = useMemo(() => {
+    if (!source?.config.mcp || !approvedEnv) return []
+    return findMcpEnvReferences(source.config.mcp, approvedEnv.variables).filter((ref) => !ref.approved)
+  }, [source, approvedEnv])
+  const unapprovedEnvVars = useMemo(() => [...new Set(unapprovedEnvRefs.map((ref) => ref.variable))], [unapprovedEnvRefs])
+
+  const handleApproveEnvVar = useCallback(async (variable: string) => {
+    if (!approvedEnv) return
+    try {
+      const saved = await window.electronAPI.setMcpApprovedEnvVars([...approvedEnv.variables, variable])
+      setApprovedEnv(saved)
+      notifyMcpApprovedEnvVarsChanged(saved)
+      setToolsReloadKey((key) => key + 1)
+      toast.success(t('sourceInfo.envVarApproved', { name: variable }))
+    } catch (err) {
+      toast.error(t('sourceInfo.envVarApproveFailed'), {
+        description: err instanceof Error ? err.message : undefined,
+      })
+    }
+  }, [approvedEnv, t])
 
   // Load workspace settings (for localMcpEnabled)
   useEffect(() => {
@@ -364,11 +443,11 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     if (!source) return
     try {
       await window.electronAPI.deleteSource(workspaceId, sourceSlug)
-      toast.success(t('sourceInfo.deletedSource', { name: source.config.name }))
+      toast.success(t(source.config.type === 'mcp' ? 'sourceInfo.deletedServer' : 'sourceInfo.deletedSource', { name: source.config.name }))
       navigateToSource() // Navigate to source list, preserving filter
       onDelete?.()
     } catch (err) {
-      toast.error(t('sourceInfo.failedToDelete'), {
+      toast.error(t(source.config.type === 'mcp' ? 'sourceInfo.failedToDeleteServer' : 'sourceInfo.failedToDelete'), {
         description: err instanceof Error ? err.message : undefined,
       })
     }
@@ -382,8 +461,16 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Get source name for header
   const sourceName = source?.config.name || sourceSlug
 
-  const statePill = source ? getStatePill(source, localMcpEnabled, t) : null
+  const isMcpServerAllowed = useMcpServerAllowed()
+  // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
+  const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
+  const statePill = source
+    ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') }
+      : projectMcpBlocked ? { tone: 'warn' as StatePillTone, label: t(projectStatus === 'disabled' ? 'mcpProject.statusDisabledShort' : 'mcpProject.waitingForApproval') }
+      : getStatePill(source, localMcpEnabled, t))
+    : null
   const typeLabelKey = source ? SOURCE_TYPE_LABEL_KEYS[source.config.type] : undefined
+  const tagline = projectMcp ? t('mcpProject.declaredBy', { file: projectMcp.file, tool: projectMcp.tool }) : source?.config.tagline
 
   return (
     <Info_Page
@@ -398,9 +485,10 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             <SourceMenu
               sourceSlug={sourceSlug}
               sourceName={sourceName}
+              isMcpServer={source?.config.type === 'mcp'}
               onOpenInNewWindow={handleOpenInNewWindow}
               onShowInFinder={handleOpenSourceFolder}
-              onDelete={handleDelete}
+              onDelete={projectMcp ? undefined : handleDelete}
             />
           </Info_HeaderMenu>
         }
@@ -414,14 +502,61 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             title={source.config.name}
             meta={statePill && <Info_StatePill tone={statePill.tone}>{statePill.label}</Info_StatePill>}
             // Type and tagline share one text run (mockup "MCP server · …") so a wrap never strands the dot
-            tagline={[typeLabelKey ? t(typeLabelKey) : null, source.config.tagline].filter(Boolean).join(' · ') || null}
+            tagline={[typeLabelKey ? t(typeLabelKey) : null, tagline].filter(Boolean).join(' · ') || null}
           />
+
+          {projectMcp && (
+            <Info_Alert variant={projectStatus === 'pending' ? 'info' : 'warning'} icon={<AlertCircle />} data-testid="source-project-mcp-alert">
+              <Info_Alert.Title>
+                {projectStatus === 'pending' ? t('mcpProject.waitingForApproval')
+                  : projectStatus === 'disabled' ? t('mcpProject.statusDisabled')
+                  : t('mcpProject.statusApproved')}
+              </Info_Alert.Title>
+              <Info_Alert.Description>
+                {t(projectMcp.readOnly ? 'mcpProject.sourceReadOnlyDesc' : 'mcpProject.sourceDesc', { file: projectMcp.file, tool: projectMcp.tool, folder: projectMcp.projectRoot })}
+              </Info_Alert.Description>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => requestProjectMcpReview(projectMcp.projectRoot)}>
+                  {t('mcpProject.review')}
+                </Button>
+              </div>
+            </Info_Alert>
+          )}
+
+          {blockedByOrganization && (
+            <Info_Alert variant="error" icon={<AlertCircle />} data-testid="source-blocked-alert">
+              <Info_Alert.Title>{t('sourceInfo.blockedByOrganizationTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>{t('sourceInfo.blockedByOrganizationDesc')}</Info_Alert.Description>
+            </Info_Alert>
+          )}
 
           {/* Connection error: plain banner, raw text under Technical details */}
           {source.config.connectionError && (
             <Info_Alert variant="error" icon={<AlertCircle />}>
               <Info_Alert.Title>{t('sourceInfo.connectionErrorTitle', { name: source.config.name })}</Info_Alert.Title>
               <Info_TechnicalDetails className="mt-1.5">{source.config.connectionError.trim()}</Info_TechnicalDetails>
+            </Info_Alert>
+          )}
+
+          {/* ${VAR} references that are not approved, so were not expanded (issue #17) */}
+          {unapprovedEnvRefs.length > 0 && (
+            <Info_Alert variant="info" icon={<AlertCircle />} data-testid="mcp-env-warning">
+              <Info_Alert.Title>{t('sourceInfo.envVarsNotExpandedTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>
+                {t('sourceInfo.envVarsNotExpandedDesc', {
+                  refs: unapprovedEnvRefs.map((ref) => `\${${ref.variable}} (${ref.field})`).join(', '),
+                })}
+              </Info_Alert.Description>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {unapprovedEnvVars.map((variable) => (
+                  <Button key={variable} variant="secondary" size="sm" onClick={() => void handleApproveEnvVar(variable)}>
+                    {t('sourceInfo.approveEnvVar', { name: variable })}
+                  </Button>
+                ))}
+                <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('permissions'))}>
+                  {t('sourceInfo.openEnvVarSettings')}
+                </Button>
+              </div>
             </Info_Alert>
           )}
 
@@ -506,7 +641,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
                 />
               }
             >
-              {mcpToolsError && mcpToolsError !== 'Source requires authentication' ? (
+              {projectMcpBlocked ? (
+                <p className="px-3.5 py-3 text-label text-secondary" data-testid="source-project-mcp-tools">{t('mcpProject.toolsAfterApproval')}</p>
+              ) : mcpToolsError && mcpToolsError !== 'Source requires authentication' ? (
                 // Plain message; the raw transport error stays under Technical details (never shown twice)
                 <div className="px-3.5 py-3">
                   <p className="text-label text-secondary">{t('sourceInfo.failedToLoadTools')}</p>

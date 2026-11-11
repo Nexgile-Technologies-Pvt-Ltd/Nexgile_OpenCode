@@ -7,7 +7,7 @@
 
 import { setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
-import { getDefaultThinkingLevel } from '@nexgile/shared/config'
+import { getDefaultThinkingLevel, resolveNewSessionThinkingLevel } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId, loadConfigDefaults } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -23,13 +23,51 @@ import {
 import type { Session } from '@nexgile/shared/protocol'
 import { normalizePath } from '@nexgile/shared/utils'
 import { getMiniModel } from '@nexgile/shared/config'
-import { normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { normalizeAgentId } from '@nexgile/shared/agents'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
+import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getClaudeTurnAnchor } from './turn-anchors'
 import { createManagedSession, managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
+import { sourceSlugsOnForSession } from './project-tools'
+import { getLlmConnection } from '@nexgile/shared/config'
+import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
+import { takesProjectSessionDefaults, type ProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
+
+/** PRJ-09: the defaults of the project a new session is bound to; a connection that no longer exists is left out, with its model. */
+async function projectSessionDefaultsFor(workspaceRootPath: string, projectId: string | undefined): Promise<ProjectSessionDefaults | undefined> {
+  if (!projectId) return undefined
+  const { loadProjectById, normalizeProjectSessionDefaults } = await import('@nexgile/shared/projects')
+  const defaults = normalizeProjectSessionDefaults(loadProjectById(workspaceRootPath, projectId)?.config.sessionDefaults)
+  if (!defaults) return undefined
+  if (defaults.llmConnection && !getLlmConnection(defaults.llmConnection)) {
+    const { llmConnection: _gone, model: _itsModel, ...rest } = defaults
+    return Object.keys(rest).length ? rest : undefined
+  }
+  return defaults
+}
+
+/**
+ * COW-04: the model and effort last chosen in a chat, for a new chat. None when new chats always
+ * start on the defaults, when the connection no longer exists, or when the project picks another
+ * connection. A model the connection no longer lists is left out.
+ */
+function rememberedSessionChoice(projectConnection: string | undefined): LastSessionChoice | undefined {
+  const last = getLastSessionChoice()
+  if (!last?.llmConnection) return undefined
+  const connection = getLlmConnection(last.llmConnection)
+  if (!connection) return undefined
+  if (projectConnection && projectConnection !== last.llmConnection) return undefined
+  const listed = connection.models?.map(m => typeof m === 'string' ? m : m.id)
+  const model = last.model && (isAutoModel(last.model) || !listed?.length || listed.includes(last.model)) ? last.model : undefined
+  return { llmConnection: last.llmConnection, ...(model ? { model } : {}), ...(last.thinkingLevel ? { thinkingLevel: last.thinkingLevel } : {}) }
+}
 
 export async function createSession(
   this: SessionManager,
@@ -48,6 +86,27 @@ export async function createSession(
   const wsConfig = loadWorkspaceConfig(workspaceRootPath)
   const globalDefaults = loadConfigDefaults()
 
+  // PRJ-09: the project's defaults for new sessions (Project Settings → New sessions) sit between
+  // the caller's choices and the workspace's. They are copied onto the session, so a later change
+  // to them leaves this session alone. A model or thinking level chosen for the project's own
+  // connection is not given to a session the caller put on another one.
+  const projectDefaults = takesProjectSessionDefaults(options)
+    ? await projectSessionDefaultsFor(workspaceRootPath, options?.projectId ?? (
+      (options?.parentSessionId ?? options?.branchFromSessionId)
+        ? this.sessions.get((options?.parentSessionId ?? options?.branchFromSessionId)!)?.projectId
+        : undefined))
+    : undefined
+  // COW-04: a new chat starts on the model and effort last chosen in a chat (unless Settings > AI
+  // says to always start on the defaults). Only for a chat the user starts with no choice of its
+  // own: not a subtask, branch, hidden or unattended session. A project's connection, model or
+  // effort comes first; the remembered model and effort only go with their own connection.
+  const remembered = takesProjectSessionDefaults(options) && !options?.parentSessionId && !options?.unattended
+    && !options?.llmConnection && !options?.model
+    ? rememberedSessionChoice(projectDefaults?.llmConnection)
+    : undefined
+  const sessionConnectionSlug = options?.llmConnection ?? projectDefaults?.llmConnection ?? remembered?.llmConnection
+  const projectChoicesApply = !!projectDefaults && (!options?.llmConnection || options.llmConnection === projectDefaults.llmConnection)
+
   // Read permission mode from workspace config, fallback to global defaults
   // Callers may pass canonical names (`craft run --mode execute`); an unknown mode would
   // otherwise fall through to Explore's checks, so it is rejected.
@@ -55,20 +114,31 @@ export async function createSession(
   if (options?.permissionMode && !requestedPermissionMode) {
     throw new Error(`Invalid permission mode: ${String(options.permissionMode)}. Valid values: explore, ask, guarded, execute`)
   }
+  // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
   const defaultPermissionMode = requestedPermissionMode
+    ?? getManagedSettings().defaultPermissionMode
+    ?? projectDefaults?.permissionMode
     ?? wsConfig?.defaults?.permissionMode
     ?? globalDefaults.workspaceDefaults.permissionMode
 
   const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
   // Resolve thinking level with caller-first precedence, matching permissionMode above:
-  //   caller override → workspace default → global default.
-  // normalizeThinkingLevel() tolerates undefined/unknown inputs.
-  const defaultThinkingLevel =
-    normalizeThinkingLevel(options?.thinkingLevel)
-    ?? normalizeThinkingLevel(wsConfig?.defaults?.thinkingLevel)
-    ?? getDefaultThinkingLevel()
+  //   caller override → the profile's reasoning effort (PRV-03) → workspace default → global default.
+  // Unknown inputs are ignored.
+  const defaultThinkingLevel = resolveNewSessionThinkingLevel({
+    requested: options?.thinkingLevel
+      ?? (projectChoicesApply ? projectDefaults?.thinkingLevel : undefined)
+      ?? remembered?.thinkingLevel,
+    profile: resolveSessionConnection(sessionConnectionSlug, wsConfig?.defaults?.defaultLlmConnection),
+    workspaceDefault: wsConfig?.defaults?.thinkingLevel,
+    appDefault: getDefaultThinkingLevel(),
+  })
   // Get default model from workspace config (used when no session-specific model is set)
-  const defaultModel = wsConfig?.defaults?.model
+  // (PRJ-09: the project's model; none when the project picks a connection but no model, as the
+  // workspace's model may belong to another connection.)
+  const defaultModel = (projectChoicesApply ? projectDefaults?.model : undefined)
+    ?? remembered?.model
+    ?? ((projectDefaults?.llmConnection || remembered?.llmConnection) && !options?.llmConnection ? undefined : wsConfig?.defaults?.model)
   // Get default enabled sources from workspace config
   const defaultEnabledSourceSlugs = options?.enabledSourceSlugs ?? wsConfig?.defaults?.enabledSourceSlugs
 
@@ -78,7 +148,7 @@ export async function createSession(
   let resolvedModelOption = options?.model || defaultModel
   if (resolvedModelOption === 'fast' || resolvedModelOption === 'default') {
     const tierConnection = resolveSessionConnection(
-      options?.llmConnection,
+      sessionConnectionSlug,
       wsConfig?.defaults?.defaultLlmConnection,
     )
     if (tierConnection) {
@@ -90,9 +160,23 @@ export async function createSession(
     }
   }
 
+  // Managed settings (issue #79): a default model the organization's allow-list excludes gives way to
+  // an allowed model of the same connection; a model the caller asked for by name is refused.
+  const managedModelSettings = getManagedSettings()
+  if (managedModelSettings.allowedModels) {
+    const modelConnection = resolveSessionConnection(sessionConnectionSlug, wsConfig?.defaults?.defaultLlmConnection)
+    const candidate = resolvedModelOption || modelConnection?.defaultModel
+    if (candidate && !isAutoModel(candidate) && !isModelAllowed(managedModelSettings, candidate)) {
+      const askedByName = !!options?.model && options.model !== 'fast' && options.model !== 'default'
+      if (askedByName) throw new Error(modelNotAllowedMessage(managedModelSettings, candidate)!)
+      const allowed = modelConnection ? getUtilityModelFallback(modelConnection) : undefined
+      if (allowed) resolvedModelOption = allowed
+    }
+  }
+
   // Resolve backend target early for branching policy checks.
   const targetBackendContext = resolveBackendContext({
-    sessionConnectionSlug: options?.llmConnection,
+    sessionConnectionSlug,
     workspaceDefaultConnectionSlug: wsConfig?.defaults?.defaultLlmConnection,
     managedModel: resolvedModelOption,
   })
@@ -151,6 +235,8 @@ export async function createSession(
   // This prevents creating sessions that claim to be branched but don't have copied history.
   // A branch keeps its parent's coding mode: an SDK fork carries the parent's pinned system prompt.
   let branchSourceCodingMode: boolean | undefined
+  let branchSourceAgentId: string | undefined
+  let branchSourceModeSlug: string | undefined
   let validatedBranch: {
     sourceSessionId: string
     sourceMessageId: string
@@ -193,6 +279,8 @@ export async function createSession(
 
     const sourceSession = loadStoredSession(workspaceRootPath, options.branchFromSessionId)
     branchSourceCodingMode = sourceManaged?.codingMode ?? sourceSession?.codingMode
+    branchSourceAgentId = sourceManaged?.agentId ?? sourceSession?.agentId
+    branchSourceModeSlug = sourceManaged?.modeSlug ?? sourceSession?.modeSlug
     if (!sourceSession) {
       sessionLog.warn('Branch validation failed: source session not found on disk', {
         workspaceId,
@@ -355,6 +443,9 @@ export async function createSession(
     taskRunId: options?.taskRunId,
     taskNodeId: options?.taskNodeId,
     taskDraft: options?.taskDraft,
+    // Memory: the session switch (off only when asked) and sub-agent read-only access.
+    memoryEnabled: options?.memoryEnabled,
+    memoryReadOnly: options?.memoryReadOnly,
     // Persist only an EXPLICIT selection (e.g. a task's spec.sources on its subtasks).
     // The workspace-default fallback stays dynamic — freezing it into the header would
     // pin every ordinary session to the defaults as of its creation time.
@@ -436,14 +527,25 @@ export async function createSession(
 
   const isBranch = !!validatedBranch
 
+  // Agent: branch source → caller → the workspace's default agent (E9-7; not for mini or sub-sessions)
+  const agentId = normalizeAgentId(validatedBranch
+    ? branchSourceAgentId
+    : options?.agentId ?? (options?.systemPromptPreset === 'mini' || options?.parentSessionId ? undefined : wsConfig?.defaults?.agentId))
+  // A custom agent brings its model, permission mode and sources (unless the caller set them)
+  const customAgent = validatedBranch ? null : resolveSessionCustomAgent(workspaceRootPath, resolvedWorkingDir, agentId)
+
   const managed = createManagedSession(storedSession, workspace, {
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,
     model: resolvedModel,
-    llmConnection: options?.llmConnection,
+    llmConnection: sessionConnectionSlug,
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
+    // Agent (e.g. the Spec agent or a custom agent). Stored only when not the default agent.
+    agentId,
+    // Mode (MSH-01): branch source → caller → Code
+    modeSlug: normalizeSessionModeSlug(validatedBranch ? branchSourceModeSlug : options?.modeSlug),
     systemPromptPreset: options?.systemPromptPreset,
     enabledSourceSlugs: defaultEnabledSourceSlugs,
     branchFromMessageId: validatedBranch?.sourceMessageId,
@@ -456,6 +558,18 @@ export async function createSession(
     messagesLoaded: !isBranch,  // Branched sessions: lazy-load messages from JSONL
   })
   if (options?.unattended) managed.unattended = true
+  if (customAgent) {
+    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = customAgent.permissions.mode
+    if (customAgent.model && !options?.model) managed.model = customAgent.model
+    if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
+    sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)
+  }
+  // Project MCP files (MCP-03): watch the session's folder; its approved servers join a new session.
+  this.watchSessionProjectMcp(managed, { enableApproved: !options?.enabledSourceSlugs && !validatedBranch })
+  // Project tools (PRJ-08): a source switched off for the project is not turned on in its sessions
+  if (resolvedProjectId && managed.enabledSourceSlugs?.length) {
+    managed.enabledSourceSlugs = sourceSlugsOnForSession({ workspace: { rootPath: workspaceRootPath }, projectId: resolvedProjectId }, managed.enabledSourceSlugs)
+  }
 
   // Eagerly load messages for branched sessions so the renderer gets the full
   // conversation immediately (needed for scroll-to-bottom on panel open)

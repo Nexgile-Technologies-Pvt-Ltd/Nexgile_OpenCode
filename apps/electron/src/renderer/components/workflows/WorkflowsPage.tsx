@@ -1,0 +1,475 @@
+import * as React from 'react'
+import { useAtomValue } from 'jotai'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, Workflow, X } from 'lucide-react'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { useNavigation } from '@/contexts/NavigationContext'
+import { routes } from '@/lib/navigate'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { workflowsEnabledAtom } from '@/atoms/workflows'
+import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
+import type {
+  WorkflowListDto,
+  WorkflowRunDetailDto,
+  WorkflowRunSummaryDto,
+  WorkflowStepDto,
+  WorkflowSummaryDto,
+} from '../../../shared/types'
+import { canPause, canResume, canStop, RUN_STATUS_LABEL_KEYS, formatParams } from './workflow-run-state'
+
+/** The view polls while it is open: runs advance in the background. */
+const POLL_MS = 1500
+
+/**
+ * Workflows view (full width): the workspace's workflows (task.yaml) with their runs, a run
+ * search, the bundled recipes, and — for the selected run — its step tree with Pause / Resume /
+ * Stop and Approve / Reject on approval steps.
+ */
+export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; runId: string } | null }) {
+  const { t } = useTranslation()
+  const { activeWorkspaceId } = useAppShellContext()
+  const { navigate } = useNavigation()
+  const enabled = useAtomValue(workflowsEnabledAtom)
+  const [query, setQuery] = React.useState('')
+  const [list, setList] = React.useState<WorkflowListDto | null>(null)
+  const [detail, setDetail] = React.useState<WorkflowRunDetailDto | null>(null)
+  const [runFormFor, setRunFormFor] = React.useState<string | null>(null)
+
+  const selectedSlug = selected?.workflowSlug
+  const selectedRunId = selected?.runId
+  const refresh = React.useCallback(async () => {
+    if (!activeWorkspaceId) return
+    try {
+      const next = await window.electronAPI.listWorkflows(activeWorkspaceId, query)
+      setList(next)
+      if (selectedSlug && selectedRunId) {
+        setDetail(await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId))
+      } else {
+        setDetail(null)
+      }
+    } catch (err) {
+      console.error('[Workflows] refresh failed:', err)
+    }
+  }, [activeWorkspaceId, query, selectedSlug, selectedRunId])
+
+  React.useEffect(() => {
+    void refresh()
+    const timer = setInterval(() => void refresh(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [refresh])
+
+  const act = React.useCallback(
+    async (action: () => Promise<unknown>) => {
+      try {
+        await action()
+      } catch (err) {
+        toast.error(t('workflows.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
+      }
+      await refresh()
+    },
+    [refresh, t],
+  )
+
+  const openRun = React.useCallback(
+    (workflowSlug: string, runId: string) => navigate(routes.view.workflows({ workflowSlug, runId })),
+    [navigate],
+  )
+
+  const installRecipe = React.useCallback(
+    (recipeId: string, title: string) =>
+      act(async () => {
+        if (!activeWorkspaceId) return
+        await window.electronAPI.installWorkflowRecipe(activeWorkspaceId, recipeId)
+        toast.success(t('workflows.recipeAdded', { title }))
+        setRunFormFor(recipeId)
+      }),
+    [act, activeWorkspaceId, t],
+  )
+
+  if (!enabled) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-gutter text-center">
+        <Workflow className="size-6 text-tertiary" />
+        <p className="max-w-md text-label text-secondary">{t('workflows.disabled')}</p>
+        <Button type="button" variant="secondary" onClick={() => navigate(routes.view.settings('workspace'))}>
+          {t('workflows.openSettings')}
+        </Button>
+      </div>
+    )
+  }
+
+  const workflows = list?.workflows ?? []
+  const recipes = list?.recipes ?? []
+  const totalRuns = workflows.reduce((n, w) => n + w.runs.length, 0)
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-gutter">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-label-lg font-semibold">{t('workflows.title')}</span>
+          <span className="text-label-sm tabular-nums text-tertiary">{totalRuns}</span>
+        </div>
+        <div className="relative w-64 max-w-[50%]">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" />
+          <Input
+            aria-label={t('workflows.searchRuns')}
+            placeholder={t('workflows.searchRuns')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-8 pl-7"
+          />
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-4 px-gutter pb-4">
+        {/* Workflows, their runs, and recipes */}
+        <div className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto" aria-label={t('workflows.title')} role="region">
+          {workflows.length === 0 && (
+            <p className="text-label text-tertiary">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
+          )}
+          {workflows.map((wf) => (
+            <WorkflowCard
+              key={wf.slug}
+              workflow={wf}
+              selected={selected}
+              formOpen={runFormFor === wf.slug}
+              onToggleForm={() => setRunFormFor((cur) => (cur === wf.slug ? null : wf.slug))}
+              onOpenRun={openRun}
+              onStart={(params) =>
+                act(async () => {
+                  if (!activeWorkspaceId) return
+                  const started = await window.electronAPI.startWorkflow(activeWorkspaceId, { slug: wf.slug, params })
+                  setRunFormFor(null)
+                  toast.success(t('workflows.started', { title: wf.title }))
+                  openRun(started.slug, started.runId)
+                })
+              }
+            />
+          ))}
+
+          {recipes.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h2 className="text-label-sm font-semibold uppercase tracking-wide text-tertiary">{t('workflows.recipes')}</h2>
+              {recipes.map((recipe) => (
+                <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-border-subtle p-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-label font-medium">{recipe.title}</div>
+                    <div className="line-clamp-2 text-label-sm text-tertiary">{recipe.goal}</div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={recipe.installed}
+                    aria-label={`${t('workflows.useRecipe')}: ${recipe.title}`}
+                    onClick={() => void installRecipe(recipe.id, recipe.title)}
+                  >
+                    {recipe.installed ? t('workflows.recipeInstalled') : t('workflows.useRecipe')}
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+
+        {/* The selected run's step tree */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-border-subtle">
+          {detail ? (
+            <RunDetail
+              run={detail}
+              onPause={() => act(() => window.electronAPI.pauseTask(activeWorkspaceId!, detail.slug, detail.runId))}
+              onResume={() => act(() => window.electronAPI.resumeTask(activeWorkspaceId!, detail.slug, detail.runId))}
+              onStop={() => act(() => window.electronAPI.stopTask(activeWorkspaceId!, detail.slug, detail.runId))}
+              onDecide={(nodeId, decision) =>
+                act(() => window.electronAPI.decideWorkflowApproval(activeWorkspaceId!, detail.slug, detail.runId, nodeId, decision))
+              }
+              onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center p-6 text-label text-tertiary">{t('workflows.selectRun')}</div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function StatusPill({ status }: { status: string }) {
+  const { t } = useTranslation()
+  const key = RUN_STATUS_LABEL_KEYS[status]
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded px-1.5 py-0.5 text-label-xs font-medium',
+        status === 'completed' && 'bg-success-tint text-success',
+        status === 'failed' && 'bg-destructive-tint text-destructive',
+        (status === 'running' || status === 'verifying') && 'bg-accent-tint text-accent',
+        (status === 'paused' || status === 'interrupted') && 'bg-info-tint text-info',
+        status === 'stopped' && 'bg-fill-hover text-secondary',
+      )}
+    >
+      {key ? t(key) : status}
+    </span>
+  )
+}
+
+function WorkflowCard({
+  workflow,
+  selected,
+  formOpen,
+  onToggleForm,
+  onOpenRun,
+  onStart,
+}: {
+  workflow: WorkflowSummaryDto
+  selected: { workflowSlug: string; runId: string } | null
+  formOpen: boolean
+  onToggleForm: () => void
+  onOpenRun: (slug: string, runId: string) => void
+  onStart: (params: Record<string, string>) => void
+}) {
+  const { t } = useTranslation()
+  const [values, setValues] = React.useState<Record<string, string>>({})
+  return (
+    <section className="flex flex-col gap-1.5" aria-label={workflow.title}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-label font-semibold">{workflow.title}</div>
+          <div className="truncate font-mono text-label-xs text-tertiary">{workflow.slug}</div>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!workflow.valid}
+          aria-label={`${t('workflows.run')}: ${workflow.title}`}
+          onClick={onToggleForm}
+        >
+          <Play /> {t('workflows.run')}
+        </Button>
+      </div>
+      {!workflow.valid && <div className="text-label-sm text-destructive">{workflow.errors.join('; ') || t('workflows.invalid')}</div>}
+      {formOpen && (
+        <form
+          className="flex flex-col gap-2 rounded-md bg-fill-hover p-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onStart(Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '')))
+          }}
+        >
+          {workflow.params.map((p) => (
+            <label key={p.name} className="flex flex-col gap-0.5 text-label-sm">
+              <span className="font-mono">{p.name}</span>
+              <Input
+                aria-label={p.name}
+                value={values[p.name] ?? ''}
+                placeholder={p.default !== undefined ? t('workflows.paramDefault', { value: String(typeof p.default === 'string' ? p.default : JSON.stringify(p.default)) }) : p.enum?.join(' | ') ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
+                className="h-8"
+              />
+            </label>
+          ))}
+          <Button type="submit" size="sm">
+            {t('workflows.startRun')}
+          </Button>
+        </form>
+      )}
+      {workflow.runs.length === 0 ? (
+        <div className="text-label-sm text-tertiary">{t('workflows.noRuns')}</div>
+      ) : (
+        <ul className="flex flex-col gap-0.5">
+          {workflow.runs.map((run) => (
+            <RunRow
+              key={run.runId}
+              run={run}
+              active={selected?.workflowSlug === run.slug && selected.runId === run.runId}
+              onOpen={() => onOpenRun(run.slug, run.runId)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function RunRow({ run, active, onOpen }: { run: WorkflowRunSummaryDto; active: boolean; onOpen: () => void }) {
+  const { t } = useTranslation()
+  const params = formatParams(run.params)
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${t('workflows.runLabel', { title: run.workflowTitle, runId: run.runId })}`}
+        aria-current={active ? 'true' : undefined}
+        className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-fill-hover', active && 'bg-fill-hover')}
+      >
+        <StatusPill status={run.status} />
+        <span className="min-w-0 flex-1 truncate text-label-sm">
+          <span className="font-mono">{run.runId}</span>
+          {params && <span className="text-tertiary"> · {params}</span>}
+        </span>
+        {run.waitingApproval && <span className="size-1.5 shrink-0 rounded-full bg-info" title={t('workflows.waitingApproval')} />}
+        <ChevronRight className="size-3.5 shrink-0 text-tertiary" />
+      </button>
+    </li>
+  )
+}
+
+function RunDetail({
+  run,
+  onPause,
+  onResume,
+  onStop,
+  onDecide,
+  onOpenSession,
+}: {
+  run: WorkflowRunDetailDto
+  onPause: () => void
+  onResume: () => void
+  onStop: () => void
+  onDecide: (nodeId: string, decision: 'approved' | 'rejected') => void
+  onOpenSession: (sessionId: string) => void
+}) {
+  const { t } = useTranslation()
+  const params = formatParams(run.params)
+  return (
+    <div className="flex flex-col gap-3 p-4" aria-label={t('workflows.runDetail')} role="region">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-label-lg font-semibold">{run.workflowTitle}</h2>
+            <StatusPill status={run.status} />
+          </div>
+          <div className="truncate font-mono text-label-xs text-tertiary">
+            {run.slug} · {run.runId}
+          </div>
+          {params && (
+            <div className="mt-1 text-label-sm text-secondary">
+              {t('workflows.params')}: <span className="font-mono">{params}</span>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.pause')} disabled={!canPause(run)} onClick={onPause}>
+            <CirclePause /> {t('workflows.pause')}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.resume')} disabled={!canResume(run)} onClick={onResume}>
+            <CirclePlay /> {t('workflows.resume')}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.stop')} disabled={!canStop(run)} onClick={onStop}>
+            <Square /> {t('workflows.stop')}
+          </Button>
+        </div>
+      </div>
+
+      <h3 className="text-label-sm font-semibold uppercase tracking-wide text-tertiary">{t('workflows.steps')}</h3>
+      <ol className="flex flex-col gap-1.5" aria-label={t('workflows.steps')}>
+        {run.steps.map((step) => (
+          <StepRow
+            key={step.id}
+            step={step}
+            canDecide={step.state === 'waiting' && run.status !== 'stopped'}
+            onDecide={onDecide}
+            onOpenSession={onOpenSession}
+          />
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+function StatePill({ state }: { state: string }) {
+  const { t } = useTranslation()
+  const pill = resolveNodeStatePill(state)
+  return <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-label-xs font-medium', pill.className)}>{pill.labelKey ? t(pill.labelKey) : state}</span>
+}
+
+function KindIcon({ kind }: { kind: string }) {
+  const className = 'size-3.5 shrink-0 text-tertiary'
+  if (kind === 'route') return <GitBranch className={className} />
+  if (kind === 'loop') return <Repeat className={className} />
+  if (kind === 'approval') return <Check className={className} />
+  if (kind === 'map') return <Workflow className={className} />
+  return <span className="size-3.5 shrink-0" />
+}
+
+function StepRow({
+  step,
+  canDecide,
+  onDecide,
+  onOpenSession,
+}: {
+  step: WorkflowStepDto
+  canDecide: boolean
+  onDecide: (nodeId: string, decision: 'approved' | 'rejected') => void
+  onOpenSession: (sessionId: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <li className="rounded-md border border-border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
+      <div className="flex items-center gap-2">
+        <KindIcon kind={step.iterations ? 'loop' : step.kind} />
+        <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
+        <span className="font-mono text-label-xs text-tertiary">{step.kind}</span>
+        <StatePill state={step.state} />
+        {step.sessionId && !step.items && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSession(step.sessionId!)}>
+            {t('workflows.openSession')}
+          </Button>
+        )}
+      </div>
+      {step.reason && <div className="mt-1 text-label-sm text-tertiary">{step.reason}</div>}
+      {step.chosen && <div className="mt-1 text-label-sm text-secondary">{t('workflows.routeChose', { targets: step.chosen.join(', ') || '—' })}</div>}
+      {canDecide && (
+        <div className="mt-2 flex items-center gap-2">
+          <span className="text-label-sm text-info">{t('workflows.waitingApproval')}</span>
+          <Button type="button" size="sm" aria-label={t('workflows.approve')} onClick={() => onDecide(step.id, 'approved')}>
+            <Check /> {t('workflows.approve')}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.reject')} onClick={() => onDecide(step.id, 'rejected')}>
+            <X /> {t('workflows.reject')}
+          </Button>
+        </div>
+      )}
+      {step.approval && step.approval !== 'waiting' && (
+        <div className="mt-1 text-label-sm text-secondary">{step.approval === 'approved' ? t('workflows.approved') : t('workflows.rejected')}</div>
+      )}
+      {step.items && step.items.length > 0 && (
+        <ul className="mt-1.5 flex flex-col gap-1 border-l border-border-subtle pl-3">
+          {step.items.map((item) => (
+            <li key={item.index} className="flex items-center gap-2 text-label-sm">
+              <span className="text-tertiary">{t('workflows.item', { n: item.index + 1 })}</span>
+              <span className="min-w-0 flex-1 truncate font-mono">{item.item}</span>
+              <StatePill state={item.state} />
+              {item.sessionId && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSession(item.sessionId!)}>
+                  {t('workflows.openSession')}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {step.iterations && step.iterations.length > 0 && (
+        <ul className="mt-1.5 flex flex-col gap-1 border-l border-border-subtle pl-3">
+          {step.iterations.map((it) => (
+            <li key={it.iteration} className="flex items-center gap-2 text-label-sm">
+              <span className="min-w-0 flex-1 text-tertiary">{t('workflows.iteration', { n: it.iteration })}</span>
+              <span className="font-mono text-label-xs text-secondary">{it.result}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {step.output && (
+        <details className="mt-1.5">
+          <summary className="cursor-pointer text-label-sm text-secondary">{t('workflows.output')}</summary>
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 text-label-sm">{step.output}</pre>
+        </details>
+      )}
+    </li>
+  )
+}

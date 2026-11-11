@@ -24,6 +24,8 @@ import { routes } from '@/lib/navigate'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
 import { cn } from '@/lib/utils'
 import { getSessionStatus } from '@/utils/session'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { modeNameForSlug } from '../input/mode-text'
 import { PanelHeader } from '../PanelHeader'
 import { SessionMenu } from '../SessionMenu'
 import { CompactSessionMenu } from '../CompactSessionMenu'
@@ -31,7 +33,7 @@ import { SessionInfoPopover } from '../SessionInfoPopover'
 import { deriveSelectionFlags } from '../input/use-working-directory-state'
 import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
-import { ChatShareMenu } from './ChatShareMenu'
+import { ChatExportMenu } from './ChatExportMenu'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
 import { isPrWatchVisible, type PrEntry, type PrMergeMethod, type PrWatchState } from './pr-watch/pr-watch-state'
@@ -255,6 +257,16 @@ export const ChatHeader = React.memo(function ChatHeader({
           <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
         </button>
       </h1>
+      {/* Mode (MSH-01): the role the session works in */}
+      {item && (
+        <span
+          className="shrink-0 rounded-sm bg-fill-hover px-1.5 py-0.5 text-label-sm text-tertiary whitespace-nowrap"
+          data-chat-header-mode={normalizeSessionModeSlug(item.modeSlug)}
+          title={t('modes.picker.label')}
+        >
+          {modeNameForSlug(item.modeSlug)}
+        </span>
+      )}
       {/* Truncates first: the title keeps its room until the meta has none left */}
       {meta && !compact && (
         <span className="min-w-0 shrink-[100] truncate text-label-sm text-tertiary" title={workingDirectory}>
@@ -308,7 +320,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           trigger={<PanelHeaderCenterButton icon={<Info className="h-4 w-4" />} aria-label={t('chat.sessionInfo')} />}
         />
       )}
-      {item && !compact && <ChatShareMenu item={item} />}
+      {item && !compact && <ChatExportMenu item={item} />}
       {item && !compact && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

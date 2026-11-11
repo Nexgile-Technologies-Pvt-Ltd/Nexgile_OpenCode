@@ -1,0 +1,700 @@
+/**
+ * A worktree per thread (THR-05, issue #146), after the Coding Agent's `ThreadWorktrees.ts`.
+ *
+ * A thread that changes code in a git repository works in a worktree of its own, on a branch of
+ * its own, so threads never change each other's files or the person's checkout:
+ *
+ *   ~/.nexgile/worktrees/thread-<repo>-<thread8>/     the thread's worktree
+ *     on nexgile/thread-<project8>/<slug>             its branch, from the base branch
+ *
+ * - The base is the repository's default branch (`origin/HEAD`, fetched first when the network
+ *   allows), else its current branch (`resolveBase`, as Coding sessions' worktrees use).
+ * - Files the repository's `.gitignore` leaves out are copied in when its `.worktreeinclude`
+ *   (written as `.gitignore` is) lists them.
+ * - `worktree add` runs with the repository's hooks off, and the worktree is locked with the
+ *   thread's name, so no `git worktree prune` removes it. A folder or branch that already exists
+ *   is never reused.
+ * - Every commit the thread makes ends with `Nexgile-Thread: <project8>/<thread8>`: its commands
+ *   run with `core.hooksPath` set (through `GIT_CONFIG_COUNT`, which no file holds) to a folder
+ *   of the thread's whose hooks run the repository's own hook first, then add the trailer.
+ *
+ * When a thread is resolved, its worktree is removed unless it is working or pinned, a merge is
+ * in progress there, its branch has commits no remote has, or its untracked files weigh more than
+ * 100 MB. Its uncommitted changes, new files included, are first saved as a commit under
+ * `refs/nexgile/snapshots/<thread8>`, which **Reopen** puts back. Branches are never deleted.
+ *
+ * Nothing here touches the person's checkout: the commands aimed at the repository are read-only
+ * queries, the fetch of the base, `worktree add|lock|unlock|remove` of the thread's own worktree
+ * and `update-ref` of the thread's own snapshot ref.
+ */
+
+import { execFile, spawn } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
+import {
+  MAX_BRANCH_ORDINAL,
+  MAX_SNAPSHOT_UNTRACKED_BYTES,
+  MAX_THREAD_WORKTREES_PER_REPO,
+  THREAD_SETUP_TIMEOUT_MS,
+  THREAD_TRAILER,
+  outputTail,
+  threadBranch,
+  threadIdKey,
+  threadLockOwner,
+  threadLockReason,
+  threadSnapshotRef,
+  threadTrailer,
+  threadWorktreeName,
+} from '@nexgile/shared/threads/worktrees'
+import { gitReason, resolveBase } from '../services/coding-repos/worktree'
+
+const GIT_TIMEOUT_MS = 30_000
+const FETCH_TIMEOUT_MS = 60_000
+const ADD_TIMEOUT_MS = 5 * 60_000
+/** After the timeout, how long a stopped setup command may take to end. */
+const SETUP_KILL_GRACE_MS = 5_000
+
+/**
+ * Every hook git runs, except `push-to-checkout` and `proc-receive`, whose mere presence changes
+ * what git does. Each runs the repository's own hook of its name.
+ */
+export const THREAD_HOOK_NAMES = [
+  'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit',
+  'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge',
+  'pre-push', 'pre-receive', 'update', 'post-receive', 'post-update', 'reference-transaction',
+  'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist',
+  'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit', 'post-index-change',
+] as const
+
+/** The hooks that add the trailer: `prepare-commit-msg` (which `--no-verify` does not skip) and `commit-msg` (what an editor left). */
+const TRAILER_HOOKS = new Set(['prepare-commit-msg', 'commit-msg'])
+
+export interface GitRun {
+  ok: boolean
+  code: number | null
+  stdout: string
+  stderr: string
+}
+
+export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<GitRun> {
+  return new Promise((done) => {
+    execFile(
+      'git',
+      ['-C', dir, ...args],
+      {
+        timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+        windowsHide: true,
+        env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0' },
+      },
+      (error, stdout, stderr) => {
+        const code = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
+          ? (error as unknown as { code: number }).code
+          : error ? null : 0
+        done({ ok: !error, code, stdout: String(stdout), stderr: String(stderr).trim() || (error ? error.message : '') })
+      },
+    )
+  })
+}
+
+export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string> }): Promise<string> {
+  const run = await git(dir, args, options)
+  if (!run.ok) throw new Error(gitReason(run.stderr) || `git ${args[0]} failed`)
+  return run.stdout.trim()
+}
+
+/** A path as two of them compare: resolved through links where it exists, case-folded on Windows. */
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    let out = resolve(p)
+    try { out = realpathSync.native(out) } catch { /* gone */ }
+    return process.platform === 'win32' ? out.toLowerCase() : out
+  }
+  return norm(a) === norm(b)
+}
+
+/** Where a thread works. */
+export type ThreadWorkplace =
+  | { kind: 'folder'; folder: string }
+  | { kind: 'worktree'; repoRoot: string; worktree: string; workDir: string; branch: string; base: string; startedFrom?: string[] }
+
+export type ThreadWorktreeRemoval =
+  | { outcome: 'removed'; snapshotRef?: string }
+  | { outcome: 'kept'; kept: Omit<ThreadWorktreeKept, 'at'> }
+
+export type UpdateFromBaseOutcome = 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'
+export interface UpdateFromBaseResult {
+  outcome: UpdateFromBaseOutcome
+  /** For `refused`: `dirty` (tracked files changed) or `merging`; for `conflict`: the files; for `failed`: git's reason. */
+  detail?: string
+}
+
+/** A thread worktree git lists for a repository. */
+interface WorktreeEntry {
+  path: string
+  branch?: string
+  locked?: string
+}
+
+export interface ThreadWorktreesOptions {
+  /** Where thread worktrees go: `~/.nexgile/worktrees` by default. */
+  base?: string
+  /** Where threads' hook folders go: `~/.nexgile/thread-hooks` by default. */
+  hooksBase?: string
+  /** Max Worktrees per repository (20). */
+  maxPerRepo?: number
+  log?: (line: string) => void
+}
+
+/** THR-15: a remote address on a host (`https://`, `ssh://`, `git@host:path`), not a folder or `file://`. */
+export function isHostedRemote(url: string): boolean {
+  if (!url) return false
+  if (/^(https?|ssh|git):\/\//i.test(url)) return true
+  return /^[^/\\\s]+@[^/\s:]+:/.test(url) || (/^[^/\\\s:]{2,}:[^/]/.test(url) && !/^[a-z]+:\/\//i.test(url))
+}
+
+export class ThreadWorktrees {
+  readonly base: string
+  readonly hooksBase: string
+  readonly maxPerRepo: number
+  private readonly noHooksDir: string
+
+  constructor(private readonly options: ThreadWorktreesOptions = {}) {
+    this.base = options.base ?? join(CONFIG_DIR, 'worktrees')
+    this.hooksBase = options.hooksBase ?? join(CONFIG_DIR, 'thread-hooks')
+    this.maxPerRepo = options.maxPerRepo ?? MAX_THREAD_WORKTREES_PER_REPO
+    this.noHooksDir = join(this.hooksBase, '.none')
+  }
+
+  private log(line: string): void {
+    this.options.log?.(`[threads] ${line}`)
+  }
+
+  /** `git -c core.hooksPath=<empty folder>`: the repository's hooks do not run for our own commands. */
+  private noHooks(): string[] {
+    mkdirSync(this.noHooksDir, { recursive: true })
+    return ['-c', `core.hooksPath=${this.noHooksDir}`]
+  }
+
+  /** The top of the git repository `folder` is in, or null for a plain folder. */
+  async repoRootOf(folder: string): Promise<string | null> {
+    const run = await git(folder, ['rev-parse', '--show-toplevel'])
+    return run.ok && run.stdout.trim() ? resolve(run.stdout.trim()) : null
+  }
+
+  /** Whether the repository has a commit to branch from (a fresh `git init` has none). */
+  async hasCommits(repoRoot: string): Promise<boolean> {
+    return (await git(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])).ok
+  }
+
+  /**
+   * THR-15: whether the checkout at `dir` has an `origin` on a host (`https://`, `ssh://`,
+   * `git@host:`), where a pull request can be looked up. A folder or `file://` remote has none.
+   * The address is read as configured, before any `insteadOf`.
+   */
+  async hasHostedRemote(dir: string): Promise<boolean> {
+    const url = (await gitText(dir, ['config', '--get', 'remote.origin.url']).catch(() => '')).trim()
+    return isHostedRemote(url)
+  }
+
+  /** The thread worktrees git lists for the repository (those locked by a thread). */
+  async threadWorktreesOf(repoRoot: string): Promise<WorktreeEntry[]> {
+    const listed = await gitText(repoRoot, ['worktree', 'list', '--porcelain'])
+    const entries: WorktreeEntry[] = []
+    let current: WorktreeEntry | null = null
+    for (const line of listed.split('\n')) {
+      if (line.startsWith('worktree ')) {
+        current = { path: line.slice('worktree '.length) }
+        entries.push(current)
+      } else if (current && line.startsWith('branch ')) {
+        current.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '')
+      } else if (current && (line === 'locked' || line.startsWith('locked '))) {
+        current.locked = line.slice('locked'.length).trim()
+      }
+    }
+    return entries.filter(entry => !!threadLockOwner(entry.locked))
+  }
+
+  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
+  private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
+    for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
+      const branch = threadBranch(projectId, title, n)
+      const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
+      if (!exists.ok) return branch
+    }
+    throw new Error(`Every branch name for "${title}" is taken`)
+  }
+
+  /**
+   * Where a new thread works: a new worktree and branch of the repository `folder` is in, or the
+   * folder itself when it is not in git. The project folder may be a subfolder of the
+   * repository: the thread then works in the same subfolder of its worktree. `base`: the branch to
+   * start from (default: the repository's default branch, `resolveBase`).
+   */
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; after?: readonly string[]; base?: string }): Promise<ThreadWorkplace> {
+    const repoRoot = await this.repoRootOf(request.folder)
+    if (!repoRoot) return { kind: 'folder', folder: request.folder }
+    const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
+    if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
+    // THR-11: a chat moved to a thread starts from exactly the branch the person is on (`base`).
+    const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot))
+    // THR-10: the branches of the threads it waited for, each checked to be there.
+    const after = [...new Set(request.after ?? [])]
+    for (const name of after) {
+      const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`])
+      if (!found.ok) throw new Error(`The branch ${name} of a thread it waits for is not in ${repoRoot}`)
+    }
+    const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
+    mkdirSync(this.base, { recursive: true })
+    // One thread it waited for: its branch is the start point. Several: the base, each merged in.
+    const startPoint = after.length === 1 ? `refs/heads/${after[0]}` : base
+    // --no-track: the thread's branch never pushes to its base by accident.
+    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
+    if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
+    if (after.length > 1) {
+      for (const name of after) {
+        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { timeoutMs: ADD_TIMEOUT_MS })
+        if (merged.ok) continue
+        const conflicted = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').map(f => f.trim()).filter(Boolean)
+        await git(worktree, ['merge', '--abort'])
+        await git(repoRoot, ['worktree', 'remove', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+        // The branch was made a moment ago and holds nothing of the thread's yet.
+        await git(repoRoot, ['branch', '-D', branch])
+        throw new Error(conflicted.length
+          ? `The branches of the threads it waits for conflict when merged (${name}): ${conflicted.join(', ')}`
+          : `Could not merge ${name}: ${gitReason(merged.stderr) || 'git merge failed'}`)
+      }
+    }
+    const locked = await git(repoRoot, ['worktree', 'lock', '--reason', threadLockReason(request.projectId, request.threadId), worktree])
+    if (!locked.ok) this.log(`could not lock ${worktree}: ${gitReason(locked.stderr)}`)
+    await this.copyIncluded(repoRoot, worktree)
+    return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base, ...(after.length ? { startedFrom: after } : {}) }
+  }
+
+  /**
+   * THR-05: the project's **Base branch**, by name: `origin/<name>` when the remote has it
+   * (fetched first, best effort), else the local branch. Throws when the repository has neither.
+   */
+  async namedBase(repoRoot: string, name: string): Promise<string> {
+    const branch = name.trim().replace(/^origin\//, '')
+    const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
+    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`"${name}" is not a branch name: change the base branch in Project settings > Folders`)
+    await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    for (const ref of [`origin/${branch}`, branch]) {
+      const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+      if (found.ok && found.stdout.trim()) return ref
+    }
+    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: change it in Project settings > Folders`)
+  }
+
+  /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */
+  async branchChoices(folder: string): Promise<{ default: string; names: string[] } | null> {
+    const repoRoot = await this.repoRootOf(folder)
+    if (!repoRoot) return null
+    const listed = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
+    const names = new Set<string>()
+    for (const ref of listed.ok ? listed.stdout.split('\n') : []) {
+      const name = ref.trim().replace(/^refs\/heads\//, '').replace(/^refs\/remotes\/origin\//, '')
+      if (name && name !== 'HEAD' && !ref.startsWith('refs/heads/nexgile/thread-')) names.add(name)
+    }
+    const head = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+    const current = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const fallback = ['main', 'master'].find(n => names.has(n))
+    const def = (head.ok && head.stdout.trim().replace(/^origin\//, '')) || fallback || (current.ok ? current.stdout.trim() : '') || 'HEAD'
+    return { default: def, names: [...names].filter(n => !n.startsWith('nexgile/thread-')).sort((a, b) => a.localeCompare(b)) }
+  }
+
+  /** The folder `folder` (inside `repoRoot`) is in `worktree`. */
+  workDirIn(repoRoot: string, worktree: string, folder: string): string {
+    let rel = ''
+    try {
+      rel = relative(realpathSync.native(repoRoot), realpathSync.native(resolve(folder)))
+    } catch {
+      rel = relative(repoRoot, resolve(folder))
+    }
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) return worktree
+    return join(worktree, rel)
+  }
+
+  /**
+   * Copies the ignored files `.worktreeinclude` lists from the repository's folder into the new
+   * worktree (`node_modules`, `.env`…). Only files git ignores: a tracked file is already there,
+   * and an untracked one that is not ignored is the person's own work in progress.
+   */
+  async copyIncluded(repoRoot: string, worktree: string): Promise<string[]> {
+    const includeFile = join(repoRoot, '.worktreeinclude')
+    if (!existsSync(includeFile)) return []
+    const listed = await git(repoRoot, ['ls-files', '-z', '--others', '--ignored', '--directory', `--exclude-from=${includeFile}`])
+    if (!listed.ok) {
+      this.log(`could not read ${includeFile}: ${gitReason(listed.stderr)}`)
+      return []
+    }
+    const candidates = listed.stdout.split('\0').filter(Boolean)
+    if (candidates.length === 0) return []
+    const ignored = await new Promise<string[]>((done) => {
+      const child = execFile('git', ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+        // Exit 1: none ignored.
+        done(String(stdout).split('\0').filter(Boolean))
+      })
+      child.stdin?.end(candidates.join('\0') + '\0')
+    })
+    const copied: string[] = []
+    for (const entry of ignored) {
+      const rel = entry.replace(/\/$/, '')
+      const from = join(repoRoot, rel)
+      const to = join(worktree, rel)
+      if (!from.startsWith(repoRoot + sep) || existsSync(to)) continue
+      try {
+        mkdirSync(dirname(to), { recursive: true })
+        cpSync(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: false, force: false })
+        copied.push(rel)
+      } catch (error) {
+        this.log(`could not copy ${from}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (copied.length) this.log(`copied ${copied.length} .worktreeinclude entr${copied.length === 1 ? 'y' : 'ies'} into ${worktree}`)
+    return copied
+  }
+
+  /**
+   * Runs the project's setup command once in a new worktree, through the shell, stopped after 5
+   * minutes. Its output (the tail) is kept for the thread's card.
+   */
+  runSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+    return new Promise((done) => {
+      let output = ''
+      let timedOut = false
+      let finished = false
+      const finish = (state: ThreadSetup['state']) => {
+        if (finished) return
+        finished = true
+        clearTimeout(timer)
+        done({ state, output: outputTail(output), at: new Date().toISOString() })
+      }
+      let child: ReturnType<typeof spawn>
+      try {
+        child = spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
+      } catch (error) {
+        output = error instanceof Error ? error.message : String(error)
+        done({ state: 'failed', output, at: new Date().toISOString() })
+        return
+      }
+      const add = (chunk: Buffer) => {
+        output += chunk.toString()
+        if (output.length > 4 * 16_000) output = output.slice(-2 * 16_000)
+      }
+      child.stdout?.on('data', add)
+      child.stderr?.on('data', add)
+      const kill = () => {
+        try {
+          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
+          else child.kill('SIGTERM')
+        } catch { /* already gone */ }
+      }
+      const timer = setTimeout(() => {
+        timedOut = true
+        kill()
+        setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
+      }, timeoutMs)
+      child.on('error', (error) => {
+        add(Buffer.from(`${error.message}\n`))
+        finish('failed')
+      })
+      child.on('close', (code) => {
+        if (timedOut) return finish('timed_out')
+        finish(code === 0 ? 'done' : 'failed')
+      })
+    })
+  }
+
+  // ─── The commit trailer ───────────────────────────────────────────────────
+
+  /** One thread's hook folder: `~/.nexgile/thread-hooks/<thread8>/`. */
+  hooksDir(threadId: string): string {
+    return join(this.hooksBase, threadIdKey(threadId))
+  }
+
+  /**
+   * Writes the thread's hook folder (each hook runs the repository's own hook of its name first,
+   * found as git finds it without the thread's setting, so the repository's hooks still run and
+   * can still refuse the commit; `prepare-commit-msg` and `commit-msg` then add the trailer) and
+   * returns the environment that points git at it, for every command the thread runs.
+   */
+  commandEnv(projectId: string, threadId: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+    const dir = this.hooksDir(threadId)
+    mkdirSync(dir, { recursive: true })
+    const existing = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10)
+    const index = Number.isFinite(existing) && existing > 0 ? existing : 0
+    const trailer = threadTrailer(projectId, threadId)
+    for (const name of THREAD_HOOK_NAMES) {
+      const lines = [
+        '#!/bin/sh',
+        `# Nexgile thread ${threadId}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? `, then adds "${THREAD_TRAILER}:"` : ''}.`,
+        `hooks_dir=$(GIT_CONFIG_COUNT=${index} git rev-parse --git-path hooks 2>/dev/null)`,
+      ]
+      if (TRAILER_HOOKS.has(name)) {
+        lines.push(
+          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
+          `  "$hooks_dir/${name}" "$@" || exit $?`,
+          'fi',
+          `git interpret-trailers --in-place --if-exists addIfDifferent --trailer '${trailer}' "$1" || exit $?`,
+          'exit 0',
+        )
+      } else {
+        lines.push(
+          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
+          `  exec "$hooks_dir/${name}" "$@"`,
+          'fi',
+          'exit 0',
+        )
+      }
+      const file = join(dir, name)
+      writeFileSync(file, lines.join('\n') + '\n')
+      chmodSync(file, 0o755)
+    }
+    return {
+      GIT_CONFIG_COUNT: String(index + 1),
+      [`GIT_CONFIG_KEY_${index}`]: 'core.hooksPath',
+      [`GIT_CONFIG_VALUE_${index}`]: dir,
+    }
+  }
+
+  // ─── Removal and Reopen ───────────────────────────────────────────────────
+
+  private async mergeInProgress(worktree: string): Promise<boolean> {
+    return (await git(worktree, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'])).ok
+  }
+
+  /**
+   * The commits at the worktree's HEAD that no remote-tracking branch has, nor the local base
+   * branch: "nothing unpushed". A branch pushed for its pull request counts as pushed.
+   */
+  async unpushedCommits(worktree: string, base?: string): Promise<number> {
+    const localBase = base && !base.includes('/') ? await git(worktree, ['rev-parse', '--verify', '--quiet', `refs/heads/${base}^{commit}`]) : null
+    const run = await git(worktree, ['rev-list', '--count', 'HEAD', '--not', '--remotes', ...(localBase?.ok ? [localBase.stdout.trim()] : []), '--'])
+    if (!run.ok) throw new Error(gitReason(run.stderr))
+    return Number(run.stdout.trim()) || 0
+  }
+
+  /** The bytes of the worktree's untracked (not ignored) files. */
+  private untrackedBytes(worktree: string, listed: string): number {
+    let bytes = 0
+    for (const rel of listed.split('\0').filter(Boolean)) {
+      try {
+        const stat = lstatSync(join(worktree, rel))
+        if (stat.isFile()) bytes += stat.size
+      } catch { /* gone meanwhile */ }
+    }
+    return bytes
+  }
+
+  /**
+   * Saves the worktree's uncommitted state (tracked changes and new files, not what git ignores)
+   * as a commit on top of HEAD, through an index of its own so the worktree's index is untouched.
+   * Undefined when nothing differs from HEAD.
+   */
+  async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
+    mkdirSync(this.base, { recursive: true })
+    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}.index`)
+    const env = { GIT_INDEX_FILE: indexFile }
+    try {
+      await gitText(worktree, ['read-tree', 'HEAD'], { env })
+      await gitText(worktree, [...this.noHooks(), 'add', '-A', '--', '.'], { env, timeoutMs: ADD_TIMEOUT_MS })
+      const tree = await gitText(worktree, ['write-tree'], { env })
+      const headTree = await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])
+      if (tree === headTree) return undefined
+      const commit = await gitText(worktree, [
+        '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+        'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree, saved before removal`,
+      ])
+      const ref = threadSnapshotRef(threadId)
+      await gitText(worktree, ['update-ref', '-m', "nexgile: a thread's worktree was removed", ref, commit])
+      return ref
+    } finally {
+      rmSync(indexFile, { force: true })
+    }
+  }
+
+  /**
+   * Removes a thread's worktree, keeping it when it must stay. `why`: `resolved` (the person or
+   * the coordinator resolved it) applies every rule; `cap` (Max Worktrees made room) skips the
+   * unpushed-commits rule, since the branch keeps them.
+   */
+  async remove(request: {
+    projectId: string
+    thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
+    /**
+     * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
+     * work**: it goes whatever it holds, with no snapshot (the project's records go too).
+     */
+    why: 'resolved' | 'cap' | 'delete'
+    /** The repository, for a worktree folder deleted by hand (git still lists it). */
+    repoRoot?: string
+  }): Promise<ThreadWorktreeRemoval> {
+    const { projectId, thread, why } = request
+    const worktree = thread.worktree
+    if (!worktree) return { outcome: 'removed' }
+    if (thread.running) return { outcome: 'kept', kept: { reason: 'working' } }
+    if (thread.pinned) return { outcome: 'kept', kept: { reason: 'pinned' } }
+    const failed = (detail: string): ThreadWorktreeRemoval => ({ outcome: 'kept', kept: { reason: 'failed', detail } })
+    const lock = threadLockReason(projectId, thread.id)
+
+    if (!existsSync(worktree)) {
+      // Deleted by hand: git forgets this one worktree, and no other (never `git worktree prune`).
+      const repoRoot = request.repoRoot ?? null
+      if (repoRoot) {
+        const entry = (await this.threadWorktreesOf(repoRoot).catch(() => [])).find(e => e.locked === lock)
+        if (entry) {
+          await git(repoRoot, ['worktree', 'unlock', entry.path])
+          await git(repoRoot, ['worktree', 'remove', '--force', entry.path])
+        }
+      }
+      return { outcome: 'removed' }
+    }
+    const repoRoot = await this.mainRepoOf(worktree)
+    if (!repoRoot) return failed(`${worktree} is not a git worktree`)
+    let entry: WorktreeEntry | undefined
+    try {
+      entry = (await this.threadWorktreesOf(repoRoot)).find(e => samePath(e.path, worktree))
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : String(error))
+    }
+    if (!entry || entry.locked !== lock) return failed(`${worktree} is not this thread's worktree`)
+
+    if (why === 'delete') {
+      await git(repoRoot, ['worktree', 'unlock', worktree])
+      const removed = await git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+      if (!removed.ok) {
+        await git(repoRoot, ['worktree', 'lock', '--reason', lock, worktree])
+        return failed(gitReason(removed.stderr))
+      }
+      this.log(`removed ${worktree} with its project`)
+      return { outcome: 'removed' }
+    }
+    try {
+      if (await this.mergeInProgress(worktree)) return { outcome: 'kept', kept: { reason: 'merging' } }
+      if (why !== 'cap') {
+        const unpushed = await this.unpushedCommits(worktree, thread.base)
+        if (unpushed > 0) return { outcome: 'kept', kept: { reason: 'unpushed', unpushed } }
+      }
+      const untracked = await gitText(worktree, ['ls-files', '-z', '--others', '--exclude-standard'])
+      if (this.untrackedBytes(worktree, untracked) > MAX_SNAPSHOT_UNTRACKED_BYTES) return { outcome: 'kept', kept: { reason: 'too_large' } }
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : String(error))
+    }
+
+    let snapshotRef: string | undefined
+    try {
+      snapshotRef = await this.snapshot(worktree, thread.id)
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : String(error))
+    }
+    await git(repoRoot, ['worktree', 'unlock', worktree])
+    const removed = await git(repoRoot, ['worktree', 'remove', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+    if (!removed.ok) {
+      await git(repoRoot, ['worktree', 'lock', '--reason', lock, worktree])
+      return failed(gitReason(removed.stderr))
+    }
+    this.log(`removed ${worktree}${snapshotRef ? `, its changes saved in ${snapshotRef}` : ''}`)
+    return { outcome: 'removed', ...(snapshotRef ? { snapshotRef } : {}) }
+  }
+
+  /** The main checkout of the repository a worktree belongs to. */
+  private async mainRepoOf(worktree: string): Promise<string | null> {
+    const common = await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    if (!common.ok) return null
+    const dir = common.stdout.trim()
+    return basename(dir) === '.git' ? dirname(dir) : dir
+  }
+
+  /**
+   * **Reopen**: brings a removed worktree back on the thread's branch, with the changes its
+   * snapshot saved (then drops the snapshot), and copies the `.worktreeinclude` files again.
+   */
+  async reopen(request: { projectId: string; thread: Pick<ThreadRecord, 'id' | 'worktree' | 'branch' | 'snapshotRef' | 'folder'> }): Promise<{ worktree: string }> {
+    const { projectId, thread } = request
+    if (!thread.worktree || !thread.branch) throw new Error('This thread has no worktree to bring back')
+    const worktree = thread.worktree
+    if (existsSync(worktree)) return { worktree }
+    const repoRoot = await this.repoRootOf(thread.folder)
+    if (!repoRoot) throw new Error(`${thread.folder} is not a git repository`)
+    mkdirSync(this.base, { recursive: true })
+    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', worktree, thread.branch], { timeoutMs: ADD_TIMEOUT_MS })
+    if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
+    await git(repoRoot, ['worktree', 'lock', '--reason', threadLockReason(projectId, thread.id), worktree])
+    if (thread.snapshotRef) {
+      const has = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${thread.snapshotRef}^{commit}`])
+      if (has.ok) {
+        // No overlay: files the snapshot lacks go, its new files come back untracked; the index stays at HEAD.
+        const restored = await git(worktree, [...this.noHooks(), 'restore', `--source=${thread.snapshotRef}`, '--worktree', '--', '.'], { timeoutMs: ADD_TIMEOUT_MS })
+        if (!restored.ok) throw new Error(gitReason(restored.stderr))
+        await git(repoRoot, ['update-ref', '-d', thread.snapshotRef])
+      }
+    }
+    await this.copyIncluded(repoRoot, worktree)
+    this.log(`brought back ${worktree}`)
+    return { worktree }
+  }
+
+  /**
+   * **Update from base**: fetches the thread's base and merges it into the thread's branch in its
+   * worktree. A pushed branch is never rebased. Refused while tracked files have uncommitted
+   * changes or a merge is in progress. A conflict stays in the worktree.
+   */
+  async updateFromBase(thread: Pick<ThreadRecord, 'worktree' | 'base'>, env: Record<string, string> = {}): Promise<UpdateFromBaseResult> {
+    const worktree = thread.worktree
+    if (!worktree || !existsSync(worktree) || !thread.base) return { outcome: 'failed', detail: 'This thread has no worktree' }
+    if (await this.mergeInProgress(worktree)) return { outcome: 'refused', detail: 'merging' }
+    const status = await git(worktree, ['status', '--porcelain', '--untracked-files=no'])
+    if (!status.ok) return { outcome: 'failed', detail: gitReason(status.stderr) }
+    if (status.stdout.trim()) return { outcome: 'refused', detail: 'dirty' }
+    const base = thread.base
+    const slash = base.indexOf('/')
+    if (slash > 0) {
+      const remote = base.slice(0, slash)
+      const remotes = (await git(worktree, ['remote'])).stdout.split('\n').map(s => s.trim())
+      if (remotes.includes(remote)) await git(worktree, ['fetch', '--quiet', remote, base.slice(slash + 1)], { timeoutMs: FETCH_TIMEOUT_MS })
+    }
+    const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
+    if (contained.ok) return { outcome: 'up_to_date' }
+    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env, timeoutMs: ADD_TIMEOUT_MS })
+    if (merged.ok) return { outcome: 'merged' }
+    if (await this.mergeInProgress(worktree)) {
+      const files = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.trim().split('\n').filter(Boolean)
+      return { outcome: 'conflict', detail: files.join(', ') }
+    }
+    return { outcome: 'failed', detail: gitReason(merged.stderr) || gitReason(merged.stdout) }
+  }
+
+  /**
+   * Max Worktrees: when the repository already has as many thread worktrees as allowed, removes
+   * those of `candidates` that may go (resolved threads first, then the longest idle; never a
+   * working or pinned one) until one more fits. Returns the threads whose worktree went, and
+   * whether there is room now. Nothing is removed when even all that may go would not make room.
+   */
+  async makeRoom<T extends Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running' | 'resolvedAt' | 'lastActivityAt' | 'createdAt'> & { pinned?: boolean }>(
+    repoRoot: string,
+    projectId: string,
+    candidates: readonly T[],
+  ): Promise<{ room: boolean; removed: Array<{ thread: T; snapshotRef?: string }> }> {
+    const entries = await this.threadWorktreesOf(repoRoot)
+    const over = entries.length - this.maxPerRepo + 1
+    if (over <= 0) return { room: true, removed: [] }
+    const onDisk = candidates.filter(th => th.worktree && !th.running && !th.pinned && entries.some(e => samePath(e.path, th.worktree!)))
+    const order = [...onDisk].sort((a, b) => {
+      if (!!a.resolvedAt !== !!b.resolvedAt) return a.resolvedAt ? -1 : 1
+      const at = (th: T) => Date.parse(th.lastActivityAt ?? th.createdAt) || 0
+      return at(a) - at(b)
+    })
+    if (order.length < over) return { room: false, removed: [] }
+    const removed: Array<{ thread: T; snapshotRef?: string }> = []
+    for (const thread of order) {
+      if (removed.length >= over) break
+      const result = await this.remove({ projectId, thread, why: 'cap' })
+      if (result.outcome === 'removed') removed.push({ thread, ...(result.snapshotRef ? { snapshotRef: result.snapshotRef } : {}) })
+    }
+    return { room: removed.length >= over, removed }
+  }
+}

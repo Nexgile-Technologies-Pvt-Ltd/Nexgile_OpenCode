@@ -14,7 +14,8 @@
 
 import { appendFile, readFile, writeFile } from 'fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'path';
+import { basename, join } from 'path';
+import { logAutomationHistoryEntry } from '../output-logs/automation-history.ts';
 import { createLogger } from '../utils/debug.ts';
 import {
   AUTOMATIONS_HISTORY_FILE,
@@ -59,6 +60,9 @@ export async function appendAutomationHistoryEntry(
   entry: Record<string, unknown>,
 ): Promise<void> {
   const historyPath = join(workspaceRootPath, AUTOMATIONS_HISTORY_FILE);
+
+  // Output panel → Hooks channel (live log of every automation run)
+  logAutomationHistoryEntry(entry, basename(workspaceRootPath));
 
   await withMutex(workspaceRootPath, async () => {
     await appendFile(historyPath, JSON.stringify(entry) + '\n', 'utf-8');

@@ -92,6 +92,22 @@ describe('models-pi filtering', () => {
     expect(providers.some(p => p.key === 'azure')).toBe(false);
   });
 
+  it('maps the OpenAI EU / US presets to the openai catalog, one way only (PRV-05)', () => {
+    expect(toPiProviderId('openai-eu')).toBe('openai');
+    expect(toPiProviderId('openai-us')).toBe('openai');
+    expect(fromPiProviderId('openai')).toBe('openai');
+    expect(getPiModelsForAuthProvider('openai-eu').map(m => m.id)).toEqual(getPiModelsForAuthProvider('openai').map(m => m.id));
+    expect(getPiApiKeyProviders().some(p => p.key === 'openai-eu' || p.key === 'openai-us')).toBe(false);
+  });
+
+  it('keeps Groq, Cerebras and Hugging Face with their labels and models (PRV-05)', () => {
+    const providers = getPiApiKeyProviders();
+    for (const [key, label] of [['groq', 'Groq'], ['cerebras', 'Cerebras'], ['huggingface', 'Hugging Face']]) {
+      expect(providers.some(p => p.key === key && p.label === label)).toBe(true);
+      expect(getPiModelsForAuthProvider(key).length).toBeGreaterThan(0);
+    }
+  });
+
   it('offers Cloudflare AI Gateway in the API key provider list with its Claude and GPT catalog', () => {
     expect(getPiApiKeyProviders().some(p => p.key === 'cloudflare-ai-gateway' && p.label === 'Cloudflare AI Gateway')).toBe(true);
     const ids = getPiModelsForAuthProvider('cloudflare-ai-gateway').map(m => m.id);

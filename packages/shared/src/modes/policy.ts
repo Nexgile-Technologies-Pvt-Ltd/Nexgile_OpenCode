@@ -1,0 +1,180 @@
+/**
+ * The mode check of the permission pipeline (MSH-01): a tool outside the session's
+ * mode is refused, and an edit outside the mode's `fileRegex` is refused with the
+ * mode's restriction description (the Coding Agent's `FileRestrictionError` text).
+ *
+ * The mode is held per session (set by the agent backend) and read by the centralized
+ * PreToolUse pipeline, so the Claude and Pi backends enforce it the same way.
+ */
+
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { currentGitBranch, protectedPushReason } from './git-push-guard.ts';
+import {
+  classifyModeTool,
+  isToolOfferedInMode,
+  modeListsMcpServer,
+  sourceSlugOfAppToolCall,
+  sourceSlugOfTool,
+  type McpServerNamesLookup,
+} from './tool-groups.ts';
+import { getGroupName, getGroupOptions, type ModeConfig } from './types.ts';
+
+const sessionModes = new Map<string, ModeConfig>();
+
+/** Set the mode a session's tool calls are checked against (null: back to the default, Code). */
+export function setSessionMode(sessionId: string, mode: ModeConfig | null): void {
+  if (mode) sessionModes.set(sessionId, mode);
+  else sessionModes.delete(sessionId);
+}
+
+/** The session's mode (Code when none was set). */
+export function getSessionMode(sessionId: string): ModeConfig {
+  return sessionModes.get(sessionId) ?? resolveSessionMode(undefined);
+}
+
+export type ModeToolDecision = { type: 'allow' } | { type: 'block'; reason: string };
+
+export interface ModeToolCheckContext {
+  /** The folder relative paths are taken from (the session's working directory or workspace). */
+  workingDirectory?: string;
+  /** The session's plans folder: planning modes may write their plans there too. */
+  plansFolderPath?: string;
+  /**
+   * The project root (where `.nexgile/` lives), when it differs from the working
+   * directory: patterns such as Spec's `^\.nexgile/specs/…` match against it too.
+   */
+  projectRoot?: string;
+  /** The names of a source's MCP server besides its slug, for `allowedMcpServers` (MCP-10). */
+  mcpServerNames?: McpServerNamesLookup;
+}
+
+/** The servers a mode is limited to, for a refusal ("playwright, github"). */
+function allowedServersText(mode: ModeConfig): string {
+  const allowed = mode.allowedMcpServers ?? [];
+  return allowed.length > 0 ? allowed.join(', ') : 'none';
+}
+
+/** Modes that never push to a protected branch (the Shipper). */
+const PROTECTED_PUSH_MODE_SLUGS = new Set(['shipper']);
+
+/** Input fields that hold a shell command. */
+const COMMAND_FIELDS = ['command'] as const;
+
+/** Input fields that name the file an edit tool changes. */
+const EDIT_PATH_FIELDS = ['file_path', 'path', 'notebook_path'] as const;
+
+function toPosix(path: string): string {
+  return path.split(sep).join('/').replace(/\\/g, '/');
+}
+
+/** `filePath` relative to `base`, or undefined when it resolves outside it. */
+function relativeInside(filePath: string, base: string | undefined): string | undefined {
+  if (!base) return isAbsolute(filePath) ? undefined : toPosix(filePath);
+  const absolute = isAbsolute(filePath) ? filePath : resolve(base, filePath);
+  const rel = relative(base, absolute);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined;
+  return toPosix(rel);
+}
+
+function matches(pattern: string, path: string): boolean {
+  try {
+    return new RegExp(pattern).test(path);
+  } catch {
+    return false;
+  }
+}
+
+/** The Coding Agent's FileRestrictionError message. */
+export function fileRestrictionMessage(
+  modeName: string,
+  pattern: string,
+  description: string | undefined,
+  filePath: string,
+  tool?: string,
+  detail?: string,
+): string {
+  const toolInfo = tool ? `Tool '${tool}' in mode '${modeName}'` : `This mode (${modeName})`;
+  return `${toolInfo} can only edit files matching pattern: ${pattern}${description ? ` (${description})` : ''}. Got: ${filePath}${detail ? ` (${detail})` : ''}`;
+}
+
+/** Decide one tool call against a mode: the tool's group first, then the edit group's `fileRegex`. */
+export function evaluateModeToolUse(
+  mode: ModeConfig,
+  toolName: string,
+  input: Record<string, unknown>,
+  ctx: ModeToolCheckContext = {},
+): ModeToolDecision {
+  if (!isToolOfferedInMode(mode, toolName, ctx.mcpServerNames)) {
+    // A tool of an MCP server the mode leaves out of `allowedMcpServers` (MCP-10)
+    const slug = sourceSlugOfTool(toolName);
+    if (slug && mode.allowedMcpServers && classifyModeTool(toolName) === 'mcp' && !modeListsMcpServer(mode, slug, ctx.mcpServerNames?.(slug))) {
+      return {
+        type: 'block',
+        reason: `Tool "${toolName}" belongs to the MCP server "${slug}", which ${mode.name} mode does not use (it uses only these MCP servers: ${allowedServersText(mode)}). Continue with the tools this mode has, or ask the user to switch modes.`,
+      };
+    }
+    return {
+      type: 'block',
+      reason: `Tool "${toolName}" is not allowed in ${mode.name} mode. Continue with the tools this mode has, or ask the user to switch modes.`,
+    };
+  }
+  // Resources and prompts of an MCP server the mode leaves out (MCP-10)
+  const reached = sourceSlugOfAppToolCall(toolName, input);
+  if (reached && !modeListsMcpServer(mode, reached, ctx.mcpServerNames?.(reached))) {
+    return {
+      type: 'block',
+      reason: `The MCP server "${reached}" is not used in ${mode.name} mode (it uses only these MCP servers: ${allowedServersText(mode)}). Continue with the tools this mode has, or ask the user to switch modes.`,
+    };
+  }
+  const cls = classifyModeTool(toolName);
+  if (cls === 'command' && PROTECTED_PUSH_MODE_SLUGS.has(mode.slug)) {
+    for (const field of COMMAND_FIELDS) {
+      const command = input[field];
+      if (typeof command !== 'string') continue;
+      const reason = protectedPushReason(command, currentGitBranch(ctx.workingDirectory));
+      if (reason) {
+        return {
+          type: 'block',
+          reason: `${mode.name} mode never pushes to main, master or develop, never force-pushes and never deletes a remote branch: this command was refused because ${reason}. Push the feature branch instead (create one with git checkout -b if you are on a protected branch).`,
+        };
+      }
+    }
+  }
+  if (cls !== 'edit') return { type: 'allow' };
+
+  const editGroup = mode.groups.find(group => getGroupName(group) === 'edit');
+  const options = editGroup ? getGroupOptions(editGroup) : undefined;
+  if (!options?.fileRegex) return { type: 'allow' };
+
+  const planning = isPlanningModeSlug(mode.slug);
+  for (const field of EDIT_PATH_FIELDS) {
+    const value = input[field];
+    if (typeof value !== 'string' || !value) continue;
+    const inWorkspace = relativeInside(value, ctx.workingDirectory);
+    const inProject = ctx.projectRoot && ctx.projectRoot !== ctx.workingDirectory ? relativeInside(value, ctx.projectRoot) : undefined;
+    const inPlans = planning && ctx.plansFolderPath ? relativeInside(value, ctx.plansFolderPath) : undefined;
+    const ok = (inWorkspace !== undefined && matches(options.fileRegex, inWorkspace))
+      || (inProject !== undefined && matches(options.fileRegex, inProject))
+      || (inPlans !== undefined && matches(options.fileRegex, inPlans));
+    if (ok) continue;
+    const detail = inWorkspace === undefined
+      ? (inPlans !== undefined ? undefined : 'it resolves outside the workspace')
+      : (inWorkspace !== toPosix(value) ? `it resolves to ${inWorkspace}` : undefined);
+    return {
+      type: 'block',
+      reason: fileRestrictionMessage(mode.name, options.fileRegex, options.description, value, toolName, detail),
+    };
+  }
+  return { type: 'allow' };
+}
+
+/** The pipeline's entry point: the session's mode decides the call. */
+export function evaluateSessionModeToolUse(
+  sessionId: string,
+  toolName: string,
+  input: Record<string, unknown>,
+  ctx: ModeToolCheckContext = {},
+): ModeToolDecision {
+  return evaluateModeToolUse(getSessionMode(sessionId), toolName, input, ctx);
+}

@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatedCollapsibleContent } from '@nexgile/ui'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { useAppShellContext } from '@/context/AppShellContext'
+import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
@@ -25,6 +25,7 @@ import { RenameDialog } from '@/components/ui/rename-dialog'
 import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import { useManagedSettings } from '@/hooks/useManagedSettings'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -68,6 +69,7 @@ export default function WorkspaceSettingsPage() {
   const [workingDirectory, setWorkingDirectory] = useState('')
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
+  const [workflowsEnabled, setWorkflowsEnabled] = useState(true)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
 
   // Default sources state
@@ -79,6 +81,8 @@ export default function WorkspaceSettingsPage() {
   const [modeCyclingError, setModeCyclingError] = useState<string | null>(null)
   // All four modes (Explore, Ask to Edit, Guarded, Execute) are always offered
   const defaultModeOptions = useAvailablePermissionModes(permissionMode)
+  // The organization's managed default (issue #79) wins over the workspace's: shown locked
+  const managedDefaultMode = useManagedSettings().settings.defaultPermissionMode
   const cyclingModeOptions = defaultModeOptions
 
   // Load workspace settings when active workspace changes
@@ -99,6 +103,7 @@ export default function WorkspaceSettingsPage() {
           setWorkingDirectory(settings.workingDirectory || '')
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
+          setWorkflowsEnabled(settings.workflowsEnabled ?? true)
           // Load cyclable permission modes from workspace settings
           if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
             setEnabledModes(settings.cyclablePermissionModes)
@@ -289,6 +294,19 @@ export default function WorkspaceSettingsPage() {
     [updateWorkspaceSetting]
   )
 
+  // "Use workflows": AppShell reloads the setting (sidebar entry, /workflow-run in the composer)
+  const handleWorkflowsEnabledChange = useCallback(
+    async (enabled: boolean) => {
+      setWorkflowsEnabled(enabled)
+      if (await updateWorkspaceSetting('workflowsEnabled', enabled)) {
+        window.dispatchEvent(new CustomEvent(WORKSPACE_SETTINGS_CHANGED_EVENT, { detail: { workspaceId: activeWorkspaceId } }))
+      } else {
+        setWorkflowsEnabled(!enabled)
+      }
+    },
+    [updateWorkspaceSetting, activeWorkspaceId]
+  )
+
   const handleLocalMcpEnabledChange = useCallback(
     async (enabled: boolean) => {
       setLocalMcpEnabled(enabled)
@@ -443,10 +461,11 @@ export default function WorkspaceSettingsPage() {
         <SettingsCard>
           <SettingsMenuSelectRow
             label={t("settings.workspace.defaultMode")}
-            description={t("settings.workspace.defaultModeDesc")}
-            value={permissionMode}
+            description={managedDefaultMode ? t("settings.workspace.defaultModeManaged") : t("settings.workspace.defaultModeDesc")}
+            value={managedDefaultMode ?? permissionMode}
             onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
-            options={defaultModeOptions.map((m) => {
+            disabled={!!managedDefaultMode}
+            options={(managedDefaultMode && !defaultModeOptions.includes(managedDefaultMode) ? [...defaultModeOptions, managedDefaultMode] : defaultModeOptions).map((m) => {
               const option: Record<PermissionMode, { label: string; description: string }> = {
                 'safe': { label: t("mode.explore"), description: t("mode.exploreDesc") },
                 'ask': { label: t("mode.ask"), description: t("mode.askDesc") },
@@ -543,6 +562,12 @@ export default function WorkspaceSettingsPage() {
             description={t("settings.workspace.codingModeDefaultDesc")}
             checked={codingModeDefault}
             onCheckedChange={handleCodingModeDefaultChange}
+          />
+          <SettingsToggle
+            label={t("settings.workspace.useWorkflows")}
+            description={t("settings.workspace.useWorkflowsDesc")}
+            checked={workflowsEnabled}
+            onCheckedChange={handleWorkflowsEnabledChange}
           />
           <SettingsToggle
             label={t("settings.workspace.localMcpServers")}

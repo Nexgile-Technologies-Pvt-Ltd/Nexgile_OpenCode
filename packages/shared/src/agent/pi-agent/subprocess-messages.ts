@@ -82,6 +82,18 @@ export function handleLine(this: PiAgent, line: string): void {
       });
       break;
 
+    case 'post_tool_use_request':
+      // A call whose pre-tool-use response asked for it: run the Post Tool Use hooks (E7-2)
+      void this.handlePostToolUseRequest(msg as unknown as {
+        requestId: string;
+        toolName: string;
+        toolCallId?: string;
+        input: Record<string, unknown>;
+        output: string;
+        isError: boolean;
+      });
+      break;
+
     case 'large_result_gate_request':
       // Subprocess asks whether a large tool result needs a summary (toggle `largeResults`)
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
@@ -105,6 +117,13 @@ export function handleLine(this: PiAgent, line: string): void {
       // Response to a mini_completion request
       this.handleMiniCompletionResult(msg);
       break;
+
+    case 'llm_query_delta': {
+      // A piece of a streamed queryLlm answer
+      const pending = this.pendingLlmQueries.get(msg.id as string);
+      if (pending?.onTextDelta && typeof msg.delta === 'string') pending.onTextDelta(msg.delta);
+      break;
+    }
 
     case 'llm_query_result': {
       // Response to an llm_query request. A result arriving after host timeout
@@ -270,6 +289,12 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // Its SDK end arrives before compact_result; only the correlated response
   // may report success (including after a timeout/stop discarded the request).
   if (eventType === 'compaction_end' && event.reason === 'manual') return;
+  // Each SDK turn is one model response and its tool calls: a step for Supervised mode (#35).
+  if (eventType === 'turn_start') {
+    this.supervisedStep += 1;
+    // A new model response: the hooks' per-turn budgets start again (MSH-12)
+    this.noteModelTurnStart();
+  }
   let adaptedEvent = event;
 
   if (eventType === 'tool_execution_start') {

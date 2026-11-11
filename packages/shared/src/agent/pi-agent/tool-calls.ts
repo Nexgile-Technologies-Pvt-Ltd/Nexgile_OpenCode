@@ -12,21 +12,44 @@ import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@ne
 import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
-import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
+import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
+import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
-import { getRtkEnabled, getRtkExcludeCommands } from '../../config/storage.ts'
+import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
+import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { executeBrowserToolCommand } from '../browser-tool-runtime.ts'
-import { saveBinaryResponse } from '../../utils/binary-detection.ts'
+import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime.ts'
+import { browserScreenshotResult } from '../browser-screenshot-result.ts'
+import { runComputerUseTool } from '../../computer-use/tool.ts'
+import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
  * Runs the centralized permission pipeline and sends the decision back.
  */
+/** The hooks.json PreToolUse context of each call already checked, per agent (a proxy tool asks twice). */
+const hooksJsonPreToolRuns = new WeakMap<object, Map<string, string | null>>();
+/** Calls the person already allowed on a prompt, per agent: a proxy tool's second check must not ask again. */
+const promptAllowedCalls = new WeakMap<object, Set<string>>();
+
+function rememberPromptAllowed(agent: object, toolCallId: string): void {
+  let calls = promptAllowedCalls.get(agent);
+  if (!calls) promptAllowedCalls.set(agent, (calls = new Set()));
+  calls.add(toolCallId);
+  if (calls.size > 500) {
+    const oldest = calls.values().next().value;
+    if (oldest !== undefined) calls.delete(oldest);
+  }
+}
+
 export async function handlePreToolUseRequest(
   this: PiAgent,
   req: {
@@ -36,7 +59,8 @@ export async function handlePreToolUseRequest(
   input: Record<string, unknown>;
 },
 ): Promise<void> {
-  const { requestId, toolName, toolCallId, input } = req;
+  const { requestId, toolName, toolCallId } = req;
+  let input = req.input;
   const turnSignal = this.turnAbort.signal;
   const debugSessionId = this.config.session?.id || this._sessionId;
   this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
@@ -61,9 +85,67 @@ export async function handlePreToolUseRequest(
     tool_input: input,
   });
 
+  // hooks.json PreToolUse (MSH-12), before the permission pipeline: a refusal stops the call
+  // before any approval. A proxy tool's second approval (same call id) does not run them again.
+  let hooksJsonContext: string | null = null;
+  // MSH-14: a hook's `updatedInput` replaces the arguments, and the pipeline below judges the
+  // rewritten call; `ask` shows the approval card in every mode.
+  let hooksJsonRewrote = false;
+  let hooksJsonAsk: { reason: string } | null = null;
+  const hooksJsonEarlier = toolCallId ? hooksJsonPreToolRuns.get(this)?.get(toolCallId) : undefined;
+  if (hooksJsonEarlier === undefined) {
+    const hooksJson = await this.runHooksJsonPreToolUse(toolName, input, toolCallId, turnSignal);
+    if (hooksJson.blockReason) {
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: hooksJson.blockReason });
+      return;
+    }
+    hooksJsonContext = hooksJson.context;
+    hooksJsonAsk = hooksJson.ask;
+    if (hooksJson.updatedInput) {
+      input = hooksJson.updatedInput;
+      hooksJsonRewrote = true;
+    }
+    if (toolCallId) {
+      let runs = hooksJsonPreToolRuns.get(this);
+      if (!runs) hooksJsonPreToolRuns.set(this, (runs = new Map()));
+      runs.set(toolCallId, hooksJsonContext);
+      if (runs.size > 500) {
+        const oldest = runs.keys().next().value;
+        if (oldest !== undefined) runs.delete(oldest);
+      }
+    }
+  }
+
   const rootPath = this.config.workspace.rootPath ?? this.workingDirectory;
   const workspaceSlug = extractWorkspaceSlug(rootPath, this.config.workspace.id);
   const sessionId = this.config.session?.id || this._sessionId;
+
+  // Supervised mode (#35): before a later step runs any tool, the user reviews the earlier
+  // steps' file edits. Runs first so the snapshot below sees the files as reviewed.
+  const step = `pi-${this.supervisedStep}`;
+  const sessionPathForReview = sessionId ? getSessionPath(rootPath, sessionId) : undefined;
+  const supervised = await runSupervisedReview({
+    gate: this.supervisedReview,
+    step,
+    sessionPath: sessionPathForReview,
+    ask: (prompt) => askSupervisedReview(this, prompt),
+    onDebug: (msg) => this.debug(msg),
+  });
+  if (supervised.type === 'block') {
+    this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: supervised.reason });
+    return;
+  }
+
+  // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
+  const baseline = await captureFileBaselineForTool({
+    workspaceRootPath: rootPath,
+    sessionId,
+    toolName,
+    toolCallId,
+    input,
+    workingDirectory: this.resolvedCwd(),
+    onDebug: (msg) => this.debug(msg),
+  });
   const plansFolderPath = sessionId
     ? getSessionPlansPath(rootPath, sessionId)
     : undefined;
@@ -77,6 +159,10 @@ export async function handlePreToolUseRequest(
     ? { enabled: true, path: getRtkPath(), exclude: getRtkExcludeCommands() }
     : undefined;
 
+  // Terminal command timeout, read per call so a Settings change reaches running sessions.
+  // Pi's `bash` takes seconds.
+  const commandTimeout = commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'seconds');
+
   // Recomputed per run: activating a source changes the active slugs.
   const buildCheckInput = (): PreToolUseInput => ({
     toolName,
@@ -88,12 +174,18 @@ export async function handlePreToolUseRequest(
     plansFolderPath,
     dataFolderPath,
     workingDirectory: this.config.session?.workingDirectory,
-    activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
+    additionalDirectories: this.config.session?.additionalDirectories,
+    activeSourceSlugs: this.activeToolServerSlugs(),
     allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
     hasSourceActivation: !!this.onSourceActivationRequest,
+    isSkillAllowed: this.config.isSkillAllowed,
+    skillRefusal: this.config.skillRefusal,
     permissionManager: this.permissionManager,
     prerequisiteManager: this.prerequisiteManager,
     rtkContext,
+    commandTimeout,
+    // Pi runs bash through the profile itself (pi-agent-server/src/profile-shell.ts).
+    shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: false } : undefined,
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 
@@ -149,14 +241,87 @@ export async function handlePreToolUseRequest(
     checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
   }
 
-  switch (checkResult.type) {
-    case 'allow':
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
-      return;
+  // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
+  // subprocess waits for this response before running the tool, so the snapshot is the original.
+  // Called for every allowed call: also records the edit for Supervised mode's next review.
+  const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+    if (baseline && toolCallId) this.supervisedReview.recordEdit(toolCallId, step);
+    return captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+  };
 
-    case 'modify':
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input });
+  // Search / list tools (grep, find, ls): the subprocess drops result lines that point at
+  // paths excluded by the agent ignore files (E6-4).
+  const ignoreFilterFor = (finalInput: Record<string, unknown>) => {
+    try {
+      const ignoreFilter = buildPiIgnoreResultFilter(toolName, finalInput, {
+        workspaceRootPath: rootPath,
+        workingDirectory: this.config.session?.workingDirectory,
+      });
+      return ignoreFilter ? { ignoreFilter } : {};
+    } catch (error) {
+      this.debug(`PreToolUse(sessionId=${sessionId}): agent ignore filter failed: ${error instanceof Error ? error.message : String(error)}`);
+      return {};
+    }
+  };
+
+  // Pre Tool Use hooks (E7-2, KR-84) on the call the pipeline allowed, with its final input:
+  // a failing shell hook blocks it; other output, and whether Post Tool Use hooks match, go
+  // back to the subprocess, which adds the hooks' output after the tool's result.
+  let hookFields: { hookContext?: string; postToolHooks?: boolean } = {};
+  const passesUserHooks = async (finalInput: Record<string, unknown>): Promise<boolean> => {
+    const earlier = toolCallId ? this.preToolHooksRunByCallId.get(toolCallId) : undefined;
+    if (earlier) {
+      // A proxy tool's second approval: the hooks ran on the first; the outer wrapper adds their output.
+      return true;
+    }
+    const { blockReason, context } = await this.runPreToolUseHooks(toolName, finalInput, turnSignal);
+    if (blockReason) {
+      this.debug(`PreToolUse(sessionId=${sessionId}): ${toolName} blocked by a hook`);
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: blockReason });
+      return false;
+    }
+    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
+    // Skills that apply only to some files (SKL-06): offered after the result of a call that works on one
+    const skillOffer = this.fileSkillOfferFor(finalInput);
+    const joined = [hooksJsonContext, context, skillOffer].filter(Boolean).join('\n');
+    if (toolCallId) {
+      this.preToolHooksRunByCallId.set(toolCallId, { context: joined || null, postToolHooks });
+      if (this.preToolHooksRunByCallId.size > 500) {
+        const oldest = this.preToolHooksRunByCallId.keys().next().value;
+        if (oldest !== undefined) this.preToolHooksRunByCallId.delete(oldest);
+      }
+    }
+    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
+    return true;
+  };
+
+  if (hooksJsonAsk) checkResult = forceHookPermissionPrompt(checkResult, toolName, input, hooksJsonAsk.reason);
+
+  // The subprocess still holds the model's arguments: a rewritten call goes back as `modify`
+  const allowAs = (finalInput: Record<string, unknown>) => (hooksJsonRewrote
+    ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
+    : { type: 'pre_tool_use_response' as const, requestId, action: 'allow' as const, ...ignoreFilterFor(finalInput), ...hookFields });
+
+  // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
+  const modifyAs = (finalInput: Record<string, unknown>) =>
+    ({ type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields });
+  const skillRead = (finalInput: Record<string, unknown>) => this.expandSkillFileRead(toolName, finalInput, turnSignal);
+
+  switch (checkResult.type) {
+    case 'allow': {
+      if (!await passesUserHooks(input)) return;
+      await captureCheckpoint(input);
+      const rendered = await skillRead(input);
+      this.send(rendered ? modifyAs(rendered) : allowAs(input));
       return;
+    }
+
+    case 'modify': {
+      if (!await passesUserHooks(checkResult.input)) return;
+      await captureCheckpoint(checkResult.input);
+      this.send(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
+      return;
+    }
 
     case 'block': {
       const diagnostics = getPermissionModeDiagnostics(sessionId);
@@ -191,6 +356,16 @@ export async function handlePreToolUseRequest(
         return;
       }
 
+      // A proxy tool is checked twice (wrapper, then the proxy): the first answer stands.
+      if (toolCallId && promptAllowedCalls.get(this)?.has(toolCallId)) {
+        promptAllowedCalls.get(this)?.delete(toolCallId);
+        const allowedInput = checkResult.modifiedInput ?? input;
+        this.send(checkResult.modifiedInput
+          ? { type: 'pre_tool_use_response', requestId, action: 'modify', input: allowedInput, ...ignoreFilterFor(allowedInput), ...hookFields }
+          : allowAs(input));
+        return;
+      }
+
       const permRequestId = `pi-perm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       this.debug(`PreToolUse(sessionId=${sessionId}): Prompting user for ${toolName} - ${checkResult.description}`);
 
@@ -215,6 +390,8 @@ export async function handlePreToolUseRequest(
         requiresSystemPrompt: checkResult.requiresSystemPrompt,
         // "Always Allow" only has something to remember when the check produced a key.
         canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember,
+        alwaysAsk: checkResult.alwaysAsk,
+        denyRule: checkResult.denyRule,
         rememberForMinutes: checkResult.rememberForMinutes,
         commandHash: checkResult.commandHash,
         approvalTtlSeconds: checkResult.approvalTtlSeconds,
@@ -227,15 +404,37 @@ export async function handlePreToolUseRequest(
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Permission denied by user.' });
         return;
       }
+      if (toolCallId) rememberPromptAllowed(this, toolCallId);
 
+      if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
+      await captureCheckpoint(checkResult.modifiedInput ?? input);
       if (checkResult.modifiedInput) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
       } else {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+        this.send(allowAs(input));
       }
       return;
     }
   }
+}
+
+/** Ask the user to review the run's file edits (Supervised mode, #35). */
+function askSupervisedReview(agent: PiAgent, prompt: SupervisedReviewPrompt): Promise<boolean> {
+  if (!agent.onPermissionRequest) return Promise.resolve(true);
+  const requestId = `pi-review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const answer = new Promise<boolean>((resolve) => {
+    agent.pendingPermissions.set(requestId, { resolve, toolName: SUPERVISED_REVIEW_TOOL_NAME });
+  });
+  agent.onPermissionRequest({
+    requestId,
+    toolName: SUPERVISED_REVIEW_TOOL_NAME,
+    description: prompt.description,
+    type: SUPERVISED_REVIEW_PERMISSION_TYPE,
+    canRemember: false,
+    reviewToolCallIds: prompt.reviewToolCallIds,
+    reviewFiles: prompt.reviewFiles,
+  });
+  return answer.finally(() => agent.pendingPermissions.delete(requestId));
 }
 
 /**
@@ -301,7 +500,7 @@ export async function routeToolCall(
   toolName: string,
   args: Record<string, unknown>,
   intent?: string,
-): Promise<{ content: string; isError: boolean }> {
+): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
   // Session-scoped tools — strip mcp__session__ prefix added by the Pi SDK
   // registration (tools are registered as mcp__session__SubmitPlan, etc.)
   const strippedName = toolName.startsWith('mcp__session__')
@@ -310,6 +509,11 @@ export async function routeToolCall(
 
   if (SESSION_TOOL_NAMES.has(strippedName)) {
     return this.executeSessionTool(strippedName, args);
+  }
+
+  // Call MCP tools as code (MCP-09): the script runs here, its MCP calls through the pool
+  if (toolName === RUN_TOOL_SCRIPT_TOOL_NAME) {
+    return this.runToolScriptCall(args, this.turnAbort.signal);
   }
 
   // MCP source tools — route through centralized pool
@@ -362,7 +566,7 @@ export async function executeSessionTool(
   this: PiAgent,
   toolName: string,
   args: Record<string, unknown>,
-): Promise<{ content: string; isError: boolean }> {
+): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
   try {
     // call_llm uses the shared pre-execution pipeline from BaseAgent
     if (toolName === 'call_llm') {
@@ -386,6 +590,27 @@ export async function executeSessionTool(
       }
     }
 
+    // computer_use — desktop apps by screen (the desktop app hosts capture and input)
+    if (toolName === 'computer_use') {
+      const output = await runComputerUseTool({
+        input: args,
+        fns: getSessionScopedToolCallbacks(this._sessionId)?.computerUseFns,
+        sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
+      });
+      // The transcript shows the screenshot through the saved file's image-preview block; the model gets the image.
+      return {
+        content: output.text,
+        isError: output.isError,
+        ...(output.image ? { images: [{ data: output.image.data, mimeType: output.image.mimeType }] } : {}),
+      };
+    }
+
+    // dev_server — long-running commands in named terminals (the desktop app hosts them)
+    if (toolName === 'dev_server') {
+      const output = await runDevServerTool({ input: args, fns: getSessionScopedToolCallbacks(this._sessionId)?.devServerFns });
+      return { content: output.text, isError: output.isError };
+    }
+
     // browser_tool — single CLI-like tool for all browser actions
     if (toolName === 'browser_tool') {
       const callbacks = getSessionScopedToolCallbacks(this._sessionId);
@@ -399,30 +624,26 @@ export async function executeSessionTool(
           command: (args.command as string | string[]) ?? '',
           fns: browserFns,
           sessionId: this._sessionId,
+          browserSession: typeof args.session === 'string' ? args.session : undefined,
+          pageUrlWithImage: callbacks?.browserModelVision?.()?.checksScreens === true,
         });
 
-        let content = result.output;
+        const content = result.output;
         if (result.image) {
-          const sessionPath = getSessionPath(this.config.workspace.rootPath, this._sessionId);
-          const imageBuffer = Buffer.from(result.image.data, 'base64');
-          const ext = result.image.mimeType === 'image/jpeg' ? 'jpg' : 'png';
-          const saved = saveBinaryResponse(sessionPath, `browser-screenshot.${ext}`, imageBuffer, result.image.mimeType);
-
-          if (saved.type === 'file_download') {
-            content += [
-              '',
-              `Saved screenshot: ${saved.path}`,
-              '',
-              '```image-preview',
-              JSON.stringify({
-                src: saved.path,
-                title: 'Browser Screenshot',
-              }, null, 2),
-              '```',
-            ].join('\n');
-          } else {
-            content += `\n\n[Screenshot captured (${Math.round(result.image.sizeBytes / 1024)}KB ${result.image.mimeType}) but failed to save: ${saved.error}]`;
-          }
+          // The transcript shows the screenshot through the saved file's image-preview block. A model
+          // that sees images gets the picture too; a text-only one is told it was not shown (BRW-15).
+          const vision = callbacks?.browserModelVision?.();
+          const shot = browserScreenshotResult({
+            text: content,
+            image: result.image,
+            vision,
+            sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
+            save: true,
+            pageUrl: result.pageUrl,
+            ...(result.moreImages ? { moreImages: result.moreImages } : {}),
+          });
+          if (shot.textOnly && vision) callbacks?.onBrowserTextOnly?.(vision.model);
+          return { content: shot.text, isError: false, ...(shot.image ? { images: [shot.image, ...(shot.moreImages ?? [])] } : {}) };
         }
 
         return { content, isError: false };
@@ -435,6 +656,49 @@ export async function executeSessionTool(
         const msg = error instanceof Error ? error.message : String(error);
         const friendly = mapBrowserToolErrorCode(code) ?? msg;
         return { content: friendly, isError: true };
+      }
+    }
+
+    // browser_handle_dialog — answer the page's dialog (BRW-11)
+    if (toolName === 'browser_handle_dialog') {
+      const browserFns = getSessionScopedToolCallbacks(this._sessionId)?.browserPaneFns;
+      if (!browserFns) {
+        return { content: 'Browser window controls are not available. This tool requires the desktop app.', isError: true };
+      }
+      try {
+        const result = await executeBrowserDialogAnswer({
+          accept: args.accept,
+          promptText: args.promptText,
+          browserSession: typeof args.session === 'string' ? args.session : undefined,
+          fns: browserFns,
+        });
+        return { content: result.output, isError: false };
+      } catch (error) {
+        return { content: error instanceof Error ? error.message : String(error), isError: true };
+      }
+    }
+
+    // browser_request_takeover — hand a browser session to the user and wait (BRW-03)
+    if (toolName === 'browser_request_takeover') {
+      const browserFns = getSessionScopedToolCallbacks(this._sessionId)?.browserPaneFns;
+      if (!browserFns) {
+        return { content: 'Browser window controls are not available. This tool requires the desktop app.', isError: true };
+      }
+      try {
+        const result = await executeBrowserTakeoverRequest({
+          reason: args.reason,
+          timeoutMinutes: args.timeoutMinutes,
+          record: args.record,
+          name: args.name,
+          browserSession: typeof args.session === 'string' ? args.session : undefined,
+          fns: browserFns,
+        });
+        return { content: result.output, isError: false };
+      } catch (error) {
+        const rawCode = (error as { code?: unknown } | null)?.code;
+        const code = typeof rawCode === 'string' ? rawCode : '';
+        const msg = error instanceof Error ? error.message : String(error);
+        return { content: mapBrowserToolErrorCode(code) ?? msg, isError: true };
       }
     }
 
@@ -454,7 +718,7 @@ export async function executeSessionTool(
 
     // Convert ToolResult to subprocess response format
     const text = result.content.map(c => c.text).join('\n');
-    return { content: text, isError: !!result.isError };
+    return { content: text, isError: !!result.isError, ...(result.images?.length ? { images: result.images } : {}) };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     this.debug(`Session tool ${toolName} failed: ${msg}`);

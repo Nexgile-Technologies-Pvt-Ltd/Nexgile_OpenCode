@@ -1,15 +1,24 @@
-import React, { createContext, useContext, useCallback, useRef, useEffect } from 'react'
+import React, { createContext, useContext, useCallback, useRef, useEffect, useMemo, useState } from 'react'
+import { isEditorCommand, type KeybindingChange, type KeybindingEntry, type KeybindingsState } from '@nexgile/shared/keybindings'
 import { actions, type ActionId } from './definitions'
 import type { ActionDefinition, ActionHandler } from './types'
 import { isMac } from '@/lib/platform'
-import { getKeybindingContext, evaluateWhen } from './keybinding-context'
+import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
+import { isEditorChordKey } from '@/lib/editor-chords'
+import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey } from './hotkeys'
+
+/** Effective overrides for known actions: hotkey, or null when the user removed the shortcut. */
+export type ActionOverrides = Partial<Record<ActionId, string | null>>
 
 interface ActionRegistryContextType {
   // Register a handler for an action
   register: (handler: ActionHandler) => () => void
 
-  // Execute an action by ID
-  execute: (actionId: ActionId) => void
+  // Execute an action by ID (the first enabled handler); false when none could run it
+  execute: (actionId: ActionId) => boolean
+
+  /** Whether the action can run right now: a handler is registered and enabled */
+  canExecute: (actionId: ActionId) => boolean
 
   // Get the current hotkey for an action (respects user overrides)
   getHotkey: (actionId: ActionId) => string | null
@@ -17,18 +26,117 @@ interface ActionRegistryContextType {
   // Get display string for UI (e.g., "⌘N" on Mac, "Ctrl+N" on Windows)
   getHotkeyDisplay: (actionId: ActionId) => string | null
 
+  // Keycap labels for the current hotkey (e.g. ["⌘", "N"]); empty when unbound
+  getHotkeyKeys: (actionId: ActionId) => string[]
+
   // Get action definition
   getAction: (actionId: ActionId) => typeof actions[ActionId]
 
-  // User hotkey overrides (future: load from config)
-  userOverrides: Map<ActionId, string | null>
+  /** User hotkey overrides from keybindings.json (only known action ids). */
+  userOverrides: ActionOverrides
+
+  /** Whether the user changed this action's shortcut. */
+  isOverridden: (actionId: ActionId) => boolean
+
+  /** Other actions whose current shortcut is `hotkey` on this platform. */
+  findConflicts: (actionId: ActionId, hotkey: string) => ActionId[]
+
+  /** keybindings.json path, problems found in it, and whether this client can write it. */
+  keybindings: Pick<KeybindingsState, 'path' | 'issues' | 'editable'>
+
+  /** keybindings.json entries for code editor commands (#26), applied by the code editor. */
+  editorKeybindings: KeybindingEntry[]
+
+  /** Rebind (hotkey), remove (null) or reset (undefined) an action's shortcut; persisted to keybindings.json. */
+  setKeybinding: (actionId: ActionId, hotkey: string | null | undefined) => Promise<void>
+
+  /** Back to the default shortcut for every action. */
+  resetAllKeybindings: () => Promise<void>
+
+  /** Opens keybindings.json in the system editor (creating it if needed). */
+  openKeybindingsFile: () => Promise<void>
+
+  /**
+   * Stops global shortcuts from firing (e.g. while the shortcut recorder listens for keys).
+   * Returns the function that resumes them.
+   */
+  suspendHotkeys: () => () => void
 }
 
 const ActionRegistryContext = createContext<ActionRegistryContextType | null>(null)
 
+const KNOWN_ACTIONS = new Set<string>(Object.keys(actions))
+
+/**
+ * Splits keybindings.json into app action overrides and code editor keybindings (#26). Commands that
+ * are neither, and keys that aren't valid app shortcuts for app actions, are reported as issues.
+ */
+function toActionOverrides(state: KeybindingsState): { overrides: ActionOverrides; issues: string[]; editorEntries: KeybindingEntry[] } {
+  const overrides: ActionOverrides = {}
+  const issues = [...state.issues]
+  for (const { command, message } of state.keyIssues ?? []) {
+    // Code editor commands take chords and check their own keys
+    if (!isEditorCommand(command)) issues.push(message)
+  }
+  const reported = new Set<string>()
+  for (const [command, hotkey] of Object.entries(state.overrides)) {
+    if (KNOWN_ACTIONS.has(command)) overrides[command as ActionId] = hotkey
+    else if (!isEditorCommand(command) && !reported.has(command)) {
+      reported.add(command)
+      issues.push(`Unknown command "${command}"`)
+    }
+  }
+  const editorEntries: KeybindingEntry[] = []
+  for (const entry of state.entries ?? []) {
+    const command = entry.command.startsWith('-') ? entry.command.slice(1).trim() : entry.command
+    if (KNOWN_ACTIONS.has(command)) continue
+    if (isEditorCommand(command)) editorEntries.push(entry)
+    else if (!reported.has(command)) {
+      reported.add(command)
+      issues.push(`Unknown command "${command}"`)
+    }
+  }
+  return { overrides, issues, editorEntries }
+}
+
+const INITIAL_KEYBINDINGS: Pick<KeybindingsState, 'path' | 'issues' | 'editable'> = { path: '', issues: [], editable: false }
+const NO_EDITOR_KEYBINDINGS: KeybindingEntry[] = []
+
 export function ActionRegistryProvider({ children }: { children: React.ReactNode }) {
   const handlersRef = useRef<Map<ActionId, ActionHandler[]>>(new Map())
-  const userOverrides = useRef<Map<ActionId, string | null>>(new Map())
+  const [userOverrides, setUserOverrides] = useState<ActionOverrides>({})
+  const [keybindings, setKeybindings] = useState(INITIAL_KEYBINDINGS)
+  const [editorKeybindings, setEditorKeybindings] = useState<KeybindingEntry[]>(NO_EDITOR_KEYBINDINGS)
+  // The keydown listener is installed once and reads the latest overrides from here,
+  // so a rebind applies to the very next key press without re-registering anything
+  const overridesRef = useRef<ActionOverrides>(userOverrides)
+  overridesRef.current = userOverrides
+  const suspendCountRef = useRef(0)
+
+  const applyKeybindingsState = useCallback((state: KeybindingsState) => {
+    const { overrides, issues, editorEntries } = toActionOverrides(state)
+    overridesRef.current = overrides
+    setUserOverrides(overrides)
+    setKeybindings({ path: state.path, issues, editable: state.editable })
+    setEditorKeybindings(previous => JSON.stringify(previous) === JSON.stringify(editorEntries) ? previous : editorEntries)
+  }, [])
+
+  // Load keybindings.json at startup and follow changes (from this window, another window, or the file)
+  useEffect(() => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : undefined
+    if (!api?.getKeybindings) return
+    let cancelled = false
+    api.getKeybindings()
+      .then((state) => { if (!cancelled && state) applyKeybindingsState(state) })
+      .catch((error) => console.warn('[actions] Could not load keybindings:', error))
+    const unsubscribe = api.onKeybindingsChanged?.((state) => {
+      if (!cancelled && state) applyKeybindingsState(state)
+    })
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [applyKeybindingsState])
 
   // Register a handler
   const register = useCallback((handler: ActionHandler) => {
@@ -50,19 +158,22 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     for (const handler of handlers) {
       if (!handler.enabled || handler.enabled()) {
         handler.handler()
-        break // Only execute first enabled handler
+        return true // Only execute first enabled handler
       }
     }
+    return false
   }, [])
 
-  // Get hotkey for action
-  const getHotkey = useCallback((actionId: ActionId): string | null => {
-    // Check user overrides first
-    if (userOverrides.current.has(actionId)) {
-      return userOverrides.current.get(actionId) ?? null
-    }
-    return actions[actionId].defaultHotkey
+  const canExecute = useCallback((actionId: ActionId) => {
+    const handlers = handlersRef.current.get(actionId) || []
+    return handlers.some(handler => !handler.enabled || handler.enabled())
   }, [])
+
+  // Get hotkey for action. Depends on the overrides so consumers re-render when they change.
+  const getHotkey = useCallback((actionId: ActionId): string | null => {
+    if (actionId in userOverrides) return userOverrides[actionId] ?? null
+    return actions[actionId].defaultHotkey
+  }, [userOverrides])
 
   // Get display string
   const getHotkeyDisplay = useCallback((actionId: ActionId): string | null => {
@@ -71,21 +182,83 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     return formatHotkeyDisplay(hotkey)
   }, [getHotkey])
 
+  const getHotkeyKeys = useCallback((actionId: ActionId): string[] => {
+    const hotkey = getHotkey(actionId)
+    return hotkey ? formatHotkeyKeys(hotkey) : []
+  }, [getHotkey])
+
   // Get action definition
   const getAction = useCallback((actionId: ActionId) => {
     return actions[actionId]
   }, [])
 
-  // Set up global hotkey listener
+  const isOverridden = useCallback((actionId: ActionId) => {
+    if (!(actionId in userOverrides)) return false
+    const override = userOverrides[actionId] ?? null
+    const fallback = actions[actionId].defaultHotkey
+    return override === null ? fallback !== null : fallback === null || !hotkeysEqual(override, fallback)
+  }, [userOverrides])
+
+  const findConflicts = useCallback((actionId: ActionId, hotkey: string): ActionId[] => {
+    return (Object.keys(actions) as ActionId[]).filter((other) => {
+      if (other === actionId) return false
+      const otherHotkey = getHotkey(other)
+      return otherHotkey !== null && hotkeysEqual(otherHotkey, hotkey)
+    })
+  }, [getHotkey])
+
+  const setKeybinding = useCallback(async (actionId: ActionId, hotkey: string | null | undefined) => {
+    const defaultKey = actions[actionId].defaultHotkey
+    let change: KeybindingChange
+    if (hotkey === undefined || (hotkey !== null && defaultKey !== null && hotkeysEqual(hotkey, defaultKey))) {
+      // Picking the default again is a reset, so the file only lists real changes
+      change = { kind: 'reset' }
+    } else if (hotkey === null) {
+      change = { kind: 'unbind', defaultKey }
+    } else {
+      change = { kind: 'set', key: hotkey }
+    }
+    applyKeybindingsState(await window.electronAPI.updateKeybinding(actionId, change))
+  }, [applyKeybindingsState])
+
+  const resetAllKeybindings = useCallback(async () => {
+    applyKeybindingsState(await window.electronAPI.resetAllKeybindings())
+  }, [applyKeybindingsState])
+
+  const openKeybindingsFile = useCallback(async () => {
+    await window.electronAPI.openKeybindingsFile()
+  }, [])
+
+  const suspendHotkeys = useCallback(() => {
+    suspendCountRef.current += 1
+    let resumed = false
+    return () => {
+      if (resumed) return
+      resumed = true
+      suspendCountRef.current -= 1
+    }
+  }, [])
+
+  // Set up global hotkey listener (installed once; reads overrides through a ref)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (suspendCountRef.current > 0) return
+      // Keys that start or finish a code editor chord (Cmd/Ctrl+K Cmd/Ctrl+C, ...) belong to the editor
+      if (isEditorChordKey(e)) return
+
       // Build context snapshot from DOM state at event time
       const context = getKeybindingContext(e)
+      const overrides = overridesRef.current
 
       // Check all actions for matching hotkey
       for (const [actionId, action] of Object.entries(actions)) {
-        const hotkey = getHotkey(actionId as ActionId)
+        const hotkey = actionId in overrides
+          ? overrides[actionId as ActionId] ?? null
+          : (action as ActionDefinition).defaultHotkey
         if (!hotkey || !matchesHotkey(e, hotkey)) continue
+
+        // Keys typed into the terminal belong to the shell
+        if (context.terminalFocus && !hotkeyAllowedInTerminal(actionId, hotkey, isMac)) continue
 
         // Evaluate when-clause against current context
         if (!evaluateWhen((action as ActionDefinition).when, context)) continue
@@ -105,16 +278,27 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     // Capture phase for reliable interception
     window.addEventListener('keydown', handleKeyDown, true)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [getHotkey])
+  }, [])
 
-  const value: ActionRegistryContextType = {
+  const value = useMemo<ActionRegistryContextType>(() => ({
     register,
     execute,
+    canExecute,
     getHotkey,
     getHotkeyDisplay,
+    getHotkeyKeys,
     getAction,
-    userOverrides: userOverrides.current,
-  }
+    userOverrides,
+    isOverridden,
+    findConflicts,
+    keybindings,
+    editorKeybindings,
+    setKeybinding,
+    resetAllKeybindings,
+    openKeybindingsFile,
+    suspendHotkeys,
+  }), [register, execute, canExecute, getHotkey, getHotkeyDisplay, getHotkeyKeys, getAction, userOverrides, isOverridden,
+    findConflicts, keybindings, editorKeybindings, setKeybinding, resetAllKeybindings, openKeybindingsFile, suspendHotkeys])
 
   return (
     <ActionRegistryContext.Provider value={value}>
@@ -131,66 +315,7 @@ export function useActionRegistry() {
   return context
 }
 
-// ─────────────────────────────────────────────
-// Utility functions
-// ─────────────────────────────────────────────
-
-function matchesHotkey(e: KeyboardEvent, hotkey: string): boolean {
-  const parts = hotkey.toLowerCase().split('+')
-  const key = parts[parts.length - 1]
-  const needsMod = parts.includes('mod')
-  const needsShift = parts.includes('shift')
-  const needsAlt = parts.includes('alt')
-
-  const modPressed = isMac ? e.metaKey : e.ctrlKey
-  const logicalKeyMatches = e.key.toLowerCase() === key
-
-  // Handle special keys via physical code where logical values can vary by layout.
-  const specialKeys: Record<string, string> = {
-    '[': 'BracketLeft',
-    ']': 'BracketRight',
-    ',': 'Comma',
-    '.': 'Period',
-    'left': 'ArrowLeft',
-    'right': 'ArrowRight',
-    'up': 'ArrowUp',
-    'down': 'ArrowDown',
-    'escape': 'Escape',
-    'tab': 'Tab',
-  }
-
-  const specialCode = specialKeys[key]
-
-  // Important: for text shortcuts (A-Z/0-9), match logical key only.
-  // Mixing in physical code (e.g. KeyQ) causes AZERTY/QWERTZ collisions such as
-  // Cmd+A incorrectly matching a Cmd+Q binding.
-  const codeMatches = specialCode
-    ? e.code === specialCode
-    : logicalKeyMatches
-
-  // Check modifier requirements
-  const modCorrect = needsMod ? modPressed : !modPressed
-  const shiftCorrect = needsShift ? e.shiftKey : !e.shiftKey
-  const altCorrect = needsAlt ? e.altKey : !e.altKey
-
-  return codeMatches && modCorrect && shiftCorrect && altCorrect
-}
-
-function formatHotkeyDisplay(hotkey: string): string {
-  const parts = hotkey.toLowerCase().split('+')
-
-  const symbols = parts.map(part => {
-    if (part === 'mod') return isMac ? '⌘' : 'Ctrl'
-    if (part === 'shift') return isMac ? '⇧' : 'Shift'
-    if (part === 'alt') return isMac ? '⌥' : 'Alt'
-    if (part === 'escape') return 'Esc'
-    if (part === 'tab') return 'Tab'
-    if (part === 'left') return '←'
-    if (part === 'right') return '→'
-    if (part === '[') return '['
-    if (part === ']') return ']'
-    return part.toUpperCase()
-  })
-
-  return isMac ? symbols.join('') : symbols.join('+')
+/** The registry, or null outside ActionRegistryProvider (e.g. components rendered in the playground). */
+export function useOptionalActionRegistry() {
+  return useContext(ActionRegistryContext)
 }

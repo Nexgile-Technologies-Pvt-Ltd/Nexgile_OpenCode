@@ -33,9 +33,12 @@ import { join } from 'path'
 import { homedir } from 'os'
 import type { AgentError } from './errors.ts'
 import type { PermissionRemember } from './core/permission-remember.ts'
-import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import type { PendingEphemeralRequest } from './pi-agent/helpers.ts'
 import * as subprocess from './pi-agent/subprocess.ts'
+import type { SessionMemoryPolicy } from '@nexgile/session-tools-core'
+import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
+import { formatMemoryPolicyChangeNotice } from '../memory/prompt.ts'
 import * as auth from './pi-agent/auth.ts'
 import * as subprocessMessages from './pi-agent/subprocess-messages.ts'
 import * as toolCalls from './pi-agent/tool-calls.ts'
@@ -72,6 +75,9 @@ export class PiAgent extends BaseAgent {
   subprocessReady: Promise<void> | null = null;
 
   subprocessReadyResolve: (() => void) | null = null;
+
+  /** Fails the ready wait when the subprocess exits or is stopped before it reports ready */
+  subprocessReadyReject: ((error: Error) => void) | null = null;
 
   // Pi session ID (managed by subprocess, reported back)
   piSessionId: string | null = null;
@@ -113,10 +119,23 @@ export class PiAgent extends BaseAgent {
 
   pinnedProjectContext: ProjectPromptContext | null = null;
 
+  /** Memory policy pinned with the system prompt; a later change is announced per turn. */
+  pinnedMemoryPolicy: SessionMemoryPolicy | null = null;
+
   promptDriftNotified = false;
 
-  resolveProjectContext(): ProjectPromptContext | null {
-    return subprocess.resolveProjectContext.call(this)
+  resolveProjectContext(memoryPolicy?: SessionMemoryPolicy): ProjectPromptContext | null {
+    return subprocess.resolveProjectContext.call(this, memoryPolicy)
+  }
+
+  /** The session's memory policy now (live from SessionManager when registered). */
+  currentMemoryPolicy(): SessionMemoryPolicy {
+    return getSessionMemoryPolicy(this.config.session?.id, this.config.workspace.rootPath, this.config.session)
+  }
+
+  /** Per-turn notice when the memory policy changed since the prompt was pinned. */
+  memoryPolicyNotice(): string | null {
+    return formatMemoryPolicyChangeNotice(this.pinnedMemoryPolicy, this.currentMemoryPolicy())
   }
 
   resetSubprocessErrorDedup(): void {
@@ -128,6 +147,7 @@ export class PiAgent extends BaseAgent {
     this.pinnedPreferencesPrompt = null;
     this.pinnedIncludeCoAuthoredBy = null;
     this.pinnedProjectContext = null;
+    this.pinnedMemoryPolicy = null;
     this.promptDriftNotified = false;
   }
 
@@ -148,6 +168,9 @@ export class PiAgent extends BaseAgent {
   getRecentStderr(): string {
     return this.stderrBuffer.join('');
   }
+
+  /** Index of the SDK turn (model response) in progress; the step key for Supervised mode (#35). */
+  supervisedStep = 0;
 
   // Pending permission requests (used by handlePreToolUseRequest for ask-mode prompting)
   pendingPermissions: Map<string, {
@@ -210,6 +233,9 @@ export class PiAgent extends BaseAgent {
     displayName?: string;
     capturedAt: number;
   }> = new Map();
+
+  // Calls whose Pre Tool Use hooks already ran (E7-2): a proxy tool asks for approval twice.
+  preToolHooksRunByCallId: Map<string, { context: string | null; postToolHooks: boolean }> = new Map();
 
   // Pool reference for convenience (from this.config.mcpPool)
   get mcpPool(): McpClientPool | undefined { return this.config.mcpPool; }
@@ -308,6 +334,7 @@ export class PiAgent extends BaseAgent {
       | { type: 'api_key'; key: string }
       | { type: 'oauth'; access: string; refresh: string; expires: number }
       | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string }
+      | { type: 'ambient' }
   } | null> {
     return auth.getPiAuth.call(this)
   }
@@ -317,6 +344,10 @@ export class PiAgent extends BaseAgent {
     runtime: { piAuthProvider?: string },
   ): Record<string, string> {
     return auth.buildAwsEnv.call(this, piAuth, runtime)
+  }
+
+  buildProviderEnv(runtime: { piAuthProvider?: string }): Promise<Record<string, string>> {
+    return auth.buildProviderEnv.call(this, runtime)
   }
 
   refreshAndPushTokens(): Promise<void> {
@@ -365,7 +396,7 @@ export class PiAgent extends BaseAgent {
     toolName: string,
     args: Record<string, unknown>,
     intent?: string,
-  ): Promise<{ content: string; isError: boolean }> {
+  ): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
     return toolCalls.routeToolCall.call(this, toolName, args, intent)
   }
 
@@ -376,7 +407,7 @@ export class PiAgent extends BaseAgent {
   executeSessionTool(
     toolName: string,
     args: Record<string, unknown>,
-  ): Promise<{ content: string; isError: boolean }> {
+  ): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
     return toolCalls.executeSessionTool.call(this, toolName, args)
   }
 
@@ -499,6 +530,12 @@ export class PiAgent extends BaseAgent {
     }
   }
 
+  /** Multi-root (E2-10): the subprocess's bash sandbox lets commands write in the extra folders too. */
+  override updateAdditionalDirectories(dirs: string[]): void {
+    super.updateAdditionalDirectories(dirs);
+    if (this.subprocess) this.send({ type: 'set_additional_directories', dirs });
+  }
+
   override setThinkingLevel(level: ThinkingLevel): void {
     const previousLevel = this.getThinkingLevel();
     super.setThinkingLevel(level);
@@ -537,10 +574,12 @@ export class PiAgent extends BaseAgent {
   }
 
   abort(reason?: string): Promise<void> {
+    this.markTurnInterrupted()
     return control.abort.call(this, reason)
   }
 
   forceAbort(reason: AbortReason): void {
+    this.markTurnInterrupted()
     return control.forceAbort.call(this, reason)
   }
 
@@ -556,6 +595,22 @@ export class PiAgent extends BaseAgent {
 
   override redirect(message: string): boolean {
     return control.redirect.call(this, message)
+  }
+
+  /**
+   * Post Tool Use hooks (E7-2) for a call the subprocess finished: their output goes back
+   * to it and is added after the tool's result. Always answers (an empty context on failure).
+   */
+  async handlePostToolUseRequest(req: {
+    requestId: string;
+    toolName: string;
+    toolCallId?: string;
+    input: Record<string, unknown>;
+    output: string;
+    isError: boolean;
+  }): Promise<void> {
+    const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal, req.toolCallId);
+    this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 
   /** A pending manual compact RPC owns the turn; see AgentBackend.isCompactionInFlight. */
@@ -625,11 +680,19 @@ export class PiAgent extends BaseAgent {
   }
 
   runMiniCompletion(prompt: string): Promise<string | null> {
+    // Managed settings (issue #79): no completion when the organization allows none of this agent's models
+    if (!this.hasAllowedUtilityModel()) return Promise.resolve(null)
     return miniAndErrors.runMiniCompletion.call(this, prompt)
   }
 
-  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
-    return miniAndErrors.queryLlm.call(this, request)
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
+    let allowed: LLMQueryRequest
+    try {
+      allowed = this.applyManagedQueryModel(request)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return miniAndErrors.queryLlm.call(this, allowed, options)
   }
 
   // ============================================================

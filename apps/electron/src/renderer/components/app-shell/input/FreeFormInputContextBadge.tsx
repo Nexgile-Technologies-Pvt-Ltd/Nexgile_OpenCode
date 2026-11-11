@@ -31,6 +31,9 @@ export interface FreeFormInputContextBadgeProps {
   'data-tutorial'?: string
 }
 
+/** Other button attributes (e.g. from a `PopoverTrigger asChild` wrapping the badge). */
+type ButtonPassThrough = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof FreeFormInputContextBadgeProps | 'type'>
+
 /**
  * FreeFormInputContextBadge - Unified context chip for Sources and Folder selectors
  * (mockup `.cx-bar .chip-btn`): a ghost 28px pill, secondary label, tertiary icon.
@@ -43,7 +46,7 @@ export interface FreeFormInputContextBadgeProps {
  *
  * The label carries `data-badge-label` so a compact toolbar can hide it (icon-only) with CSS.
  */
-export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, FreeFormInputContextBadgeProps>(
+export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, FreeFormInputContextBadgeProps & ButtonPassThrough>(
   function FreeFormInputContextBadge(
     {
       icon,
@@ -58,6 +61,7 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
       className,
       buttonRef,
       'data-tutorial': dataTutorial,
+      ...passThrough
     },
     ref
   ) {
@@ -69,11 +73,12 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
 
     const button = (
       <button
+        {...passThrough}
         ref={mergedRef as React.Ref<HTMLButtonElement>}
         type="button"
         aria-label={label}
-        aria-expanded={isOpen || undefined}
-        onClick={onClick}
+        aria-expanded={passThrough['aria-expanded'] ?? (isOpen || undefined)}
+        onClick={onClick ?? (passThrough as React.ButtonHTMLAttributes<HTMLButtonElement>).onClick}
         disabled={disabled}
         data-tutorial={dataTutorial}
         className={cn(

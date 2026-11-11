@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Nexgile Code</displayName>
+  <description>Managed settings for the Nexgile Code desktop app.</description>
+  <resources>
+    <stringTable>
+      <string id="NexgileCode">Nexgile Code</string>
+      <string id="SUPPORTED_NexgileCode_1">Nexgile Code with managed settings support</string>
+
+      <string id="DefaultPermissionMode">Default permission mode</string>
+      <string id="DefaultPermissionMode_Explain">The permission mode new chats start in. Explore only reads; Ask to Edit asks before changes; Execute runs without asking.
+
+Users can still switch the mode inside a chat. The workspace default mode is locked to this value in Settings.</string>
+      <string id="Mode_Explore">Explore (read only)</string>
+      <string id="Mode_Ask">Ask to Edit</string>
+      <string id="Mode_Execute">Execute</string>
+
+      <string id="AllowedModels">Allowed models</string>
+      <string id="AllowedModels_Explain">The models users may chat with, one model ID per line. * matches any run of characters and ? one character, ignoring case (for example claude-sonnet-* or deepseek-chat).
+
+Other models are hidden from the model pickers and refused for chats, titles, summaries, subagents and the LLM tool. When enabled with an empty list, no model is allowed. When not configured, every model is allowed.</string>
+
+      <string id="AllowedMcpServers">Allowed MCP servers</string>
+      <string id="AllowedMcpServers_Explain">The MCP servers Nexgile Code may start or connect to, one entry per line. An entry is matched against the source name, its folder name (slug), the server URL and the command line, with * and ? wildcards. Prefix an entry with name:, url: or command: to match only that field (for example url:https://mcp.example.com/* or command:npx -y @modelcontextprotocol/server-github).
+
+Other MCP servers are marked "Blocked by your organization" and never started. When enabled with an empty list, no MCP server is allowed. When not configured, every server is allowed.</string>
+
+      <string id="TeamSteering">Team steering</string>
+      <string id="TeamSteering_Explain">Steering instructions the agent follows in every workspace. Value name: the steering name (used for #name references). Value: the Markdown text, which may start with front matter (---, inclusion: always | fileMatch | manual | auto, ---).
+
+Team steering is read-only in the app and wins over a workspace or global steering file with the same name. For longer files use Team steering folders.</string>
+
+      <string id="TeamSteeringPaths">Team steering folders</string>
+      <string id="TeamSteeringPaths_Explain">Folders or .md files that hold team steering, one path per line (for example \\fileserver\steering or %ProgramData%\Nexgile\steering). Every .md file in a folder becomes a read-only team steering file. Environment variables are expanded.</string>
+
+      <string id="UpdateChannel">Update channel</string>
+      <string id="UpdateChannel_Explain">Which releases Nexgile Code updates to. Stable gets tested releases; Beta gets new features first. The update channel setting is locked to this value.</string>
+      <string id="Channel_Stable">Stable</string>
+      <string id="Channel_Beta">Beta</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="DefaultPermissionMode">
+        <dropdownList refId="DefaultPermissionMode" noSort="true" defaultItem="1">Mode:</dropdownList>
+      </presentation>
+      <presentation id="AllowedModels">
+        <listBox refId="AllowedModelsList">Model IDs or patterns:</listBox>
+      </presentation>
+      <presentation id="AllowedMcpServers">
+        <listBox refId="AllowedMcpServersList">MCP servers:</listBox>
+      </presentation>
+      <presentation id="TeamSteering">
+        <listBox refId="TeamSteeringList">Steering name and Markdown text:</listBox>
+      </presentation>
+      <presentation id="TeamSteeringPaths">
+        <listBox refId="TeamSteeringPathsList">Folders or files:</listBox>
+      </presentation>
+      <presentation id="UpdateChannel">
+        <dropdownList refId="UpdateChannel" noSort="true" defaultItem="0">Channel:</dropdownList>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

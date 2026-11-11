@@ -85,7 +85,7 @@ export interface MessageAttachment {
  */
 export interface ContentBadge {
   /** Badge type - used for fallback icon if iconBase64 not available */
-  type: 'source' | 'skill' | 'context' | 'command' | 'file' | 'folder';
+  type: 'source' | 'skill' | 'context' | 'command' | 'file' | 'folder' | 'spec' | 'steering';
   /** Display label (e.g., "Linear", "Commit") */
   label: string;
   /** Original text pattern (e.g., "@linear", "@commit") */
@@ -148,7 +148,9 @@ export type AnnotationBlockType =
   | 'spreadsheet'
   | 'image-preview'
   | 'pdf-preview'
-  | 'html-preview';
+  | 'html-preview'
+  | 'slides'
+  | 'design';
 
 /**
  * Selector union used to anchor an annotation target.
@@ -247,14 +249,112 @@ export interface StoredAttachment {
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
 }
 
+/** How the app read a user message: a question (answer it) or a request to act. */
+export type MessageIntent = 'question' | 'action';
+/** Model size class the "Auto" model choice routes a turn to. */
+export type TurnModelTier = 'fast' | 'balanced' | 'strong';
+
+/**
+ * Which model the "Auto" model choice ran a turn on. Set on the turn's user message (persisted),
+ * so the transcript can show it next to each request.
+ */
+export interface TurnModelRoute {
+  /** Model id the turn was sent to. */
+  model: string;
+  tier: TurnModelTier;
+  /** decision: rated by the decision model; heuristic: local rules; single: the connection has one model. */
+  source: 'decision' | 'heuristic' | 'single';
+  /** Short tags for why (e.g. 'small-talk', 'agentic-request'). */
+  reasons?: string[];
+}
+
 /**
  * Runtime message type (includes transient fields like isStreaming)
  */
+/** An option of a hook's confirm question. */
+export interface HookConfirmChoice {
+  label: string;
+  value: string;
+}
+
+/**
+ * The card an Agent Stop hook with `confirm` shows after the turn (E7-5, KR-90):
+ * its question and options, then what happened once the user answered.
+ */
+export interface HookConfirmState {
+  /** The hook file it asks for. */
+  hookId: string;
+  scope: 'project' | 'global';
+  hookName: string;
+  actionType: 'shell' | 'agent';
+  message: string;
+  options: HookConfirmChoice[];
+  /** pending: waiting for the user; running: the hook runs; done / failed: it ran; skipped: the user said no. */
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped';
+  choice?: HookConfirmChoice;
+  /** One line on the result (exit code, output, or why it could not run). */
+  result?: string;
+  answeredAt?: number;
+}
+
+/**
+ * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
+ * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
+ * message with `skillProposal`); nothing is written before the person's Save.
+ */
+export interface SkillProposalCard {
+  id: string;
+  kind: 'new' | 'update';
+  /** The skill's name (its folder). */
+  name: string;
+  description: string;
+  /** The whole SKILL.md Save writes. */
+  draft: string;
+  /** Where Save may write: a folder's skills, the workspace's, or the person's own. */
+  saveTo: Array<'project' | 'workspace' | 'global'>;
+  /** The working folder of the session it came from: "this folder" for Save. */
+  folder?: string;
+  /** For an update: the SKILL.md it changes, and its sha256 when the update was drafted. */
+  target?: { path: string; scope: 'project' | 'workspace' | 'global'; sha256: string };
+  createdAt: number;
+  /** pending: waiting for the person; saved / dismissed / turnedOff: answered; failed: Save did not work (it can be tried again). */
+  status: 'pending' | 'saved' | 'dismissed' | 'turnedOff' | 'failed';
+  /** The SKILL.md Save wrote. */
+  savedPath?: string;
+  /** Why the last Save did not work, in the person's words. */
+  error?: string;
+}
+
+/**
+ * What a skill's or command's `!` commands did (SKL-07): the "Ran 2 commands for git-context"
+ * row in the chat (an `info` message with `skillCommandsRan`), which opens to each command, its
+ * exit code and its output.
+ */
+export interface SkillCommandsRan {
+  of: 'skill' | 'command';
+  /** The skill's name, or the command's (without `/`). */
+  name: string;
+  entries: Array<{
+    command: string;
+    /** What took its place in the text (its output, cut as the model saw it). */
+    output?: string;
+    /** Its exit code; `timeout` when it was stopped at the limit. */
+    exitCode?: number | 'timeout';
+    /** Set when it did not run, with why. */
+    notRun?: string;
+  }>;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
   content: string;
   timestamp: number;
+  /**
+   * Renderer only: the server's id of a user message that was shown optimistically. The renderer
+   * keeps the optimistic `id` as the bubble's key; server-side references (checkpoints) use this.
+   */
+  serverId?: string;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;
@@ -277,6 +377,8 @@ export interface Message {
   attachments?: StoredAttachment[];
   // Content badges for inline display (sources, skills)
   badges?: ContentBadge[];
+  /** User messages on an "Auto" session: the model this turn ran on. */
+  modelRoute?: TurnModelRoute;
   /** Annotation payloads for this message */
   annotations?: AnnotationV1[];
   isError?: boolean;
@@ -295,6 +397,11 @@ export interface Message {
   // finished background agent's result. Filtered out in groupMessagesByTurn so
   // it never appears as a user/assistant bubble (desktop + viewer).
   hidden?: boolean;
+  /**
+   * Smart intent detection: set on a user message the app read as a question, which was then
+   * answered without changes (any change in that turn asked first). Unset for everything else.
+   */
+  intent?: MessageIntent;
   // Turn ID: Correlation ID from the API's message.id, groups all messages in an assistant turn
   turnId?: string;
   // Status type for special status messages (retrying is transient renderer state)
@@ -316,6 +423,16 @@ export interface Message {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;  // Path to the plan markdown file
+  /** The plan came from plan_exit (Plan mode, MSH-02): its card offers Implement here / Keep refining / Start fresh */
+  planExit?: boolean;
+  /** The user's answer to a plan_exit card */
+  planDecision?: 'implement' | 'refine' | 'fresh';
+  /** An Agent Stop hook asking the user before it runs (role 'info'; E7-5). */
+  hookConfirm?: HookConfirmState;
+  /** A skill suggested from the session's work (role 'info'; SKL-08). */
+  skillProposal?: SkillProposalCard;
+  /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
+  skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -371,8 +488,12 @@ export interface StoredMessage {
   attachments?: StoredAttachment[];
   /** Content badges for inline display (sources, skills) */
   badges?: ContentBadge[];
+  /** User messages on an "Auto" session: the model this turn ran on. */
+  modelRoute?: TurnModelRoute;
   /** Annotations persisted at message level */
   annotations?: AnnotationV1[];
+  /** Smart intent detection: the user message was read as a question (see Message.intent). */
+  intent?: MessageIntent;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;
@@ -395,6 +516,13 @@ export interface StoredMessage {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;
+  planExit?: boolean;
+  planDecision?: 'implement' | 'refine' | 'fresh';
+  hookConfirm?: HookConfirmState;
+  /** A skill suggested from the session's work (role 'info'; SKL-08). */
+  skillProposal?: SkillProposalCard;
+  /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
+  skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;
@@ -508,7 +636,7 @@ export interface TypedError {
 /**
  * Permission request type categories
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands';
 
 /**
  * What a permission prompt's action does, as judged by the decision model
@@ -544,6 +672,39 @@ export interface PermissionRequest {
   risks?: PermissionRisk[];
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts): the button is hidden */
   canRemember?: boolean;
+  /**
+   * Set when the call is in the always-ask class (issue #12): it permanently deletes files
+   * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
+   * (`protected_path`). These ask in every permission mode and are never remembered.
+   */
+  alwaysAsk?: 'deletion' | 'protected_path';
+  /**
+   * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
+   * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
+   */
+  denyRule?: PermissionDenyRule;
+  /**
+   * Supervised-mode review (`type: 'supervised_review'`, issue #35): the run's Write/Edit tool
+   * call ids (the review's scope) and the files with changes waiting for review.
+   */
+  reviewToolCallIds?: string[];
+  reviewFiles?: string[];
+  /**
+   * A folder's skill or command asks to run its `!` commands (`type: 'skill_commands'`, SKL-07):
+   * the exact list, whose it is, and its name. Only the person answers this card.
+   */
+  skillCommands?: string[];
+  skillCommandsOf?: 'skill' | 'command';
+  skillName?: string;
+}
+
+/** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */
+export interface PermissionDenyRule {
+  capability: 'shell' | 'file_write' | 'mcp' | 'api' | 'tool';
+  match: string;
+  source?: string;
+  effect: 'allow' | 'ask' | 'deny';
+  comment?: string;
 }
 
 /**
@@ -565,6 +726,11 @@ export interface AgentEventUsage {
    * they replace `costUsd`/`outputTokens` for cumulative accounting.
    */
   runningTotals?: { costUsd: number; outputTokens: number };
+  /**
+   * Tokens the turn was billed for, summed over its requests (main agent): what a profile's
+   * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
+   */
+  billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
 }
 
 /**
@@ -619,7 +785,9 @@ export type AgentEvent =
   | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'> }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
-  | { type: 'steer_undelivered'; message: string; messageId?: string };
+  | { type: 'steer_undelivered'; message: string; messageId?: string }
+  /** An Agent Stop hook asks the user before it runs (E7-5): shown as a card after the turn. */
+  | { type: 'hook_confirm'; request: Omit<HookConfirmState, 'status' | 'choice' | 'result' | 'answeredAt'> };
 
 /**
  * Generate a unique message ID

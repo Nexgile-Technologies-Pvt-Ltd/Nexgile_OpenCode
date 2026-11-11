@@ -19,7 +19,7 @@ Each guide has **Setup hints**: follow them before creating the source.
 
 - Type `api`, provider `slack`, base URL `https://slack.com/api/`, OAuth through `source_slack_oauth_trigger`.
 - Pick a scope set with `api.slackService`: `messaging`, `channels`, `users`, `files` or `full` (default), or list exact `slackUserScopes`.
-- **Setup hints:** the app must be built with `SLACK_OAUTH_CLIENT_ID` and `SLACK_OAUTH_CLIENT_SECRET`. If `source_slack_oauth_trigger` reports that Slack OAuth is not configured, tell the user instead of retrying.
+- **Setup hints:** the app must be built with `SLACK_OAUTH_CLIENT_ID` and `SLACK_OAUTH_CLIENT_SECRET`, and the Slack app must list `https://code.nexgile.com/auth/callback` as a Redirect URL (Slack only allows HTTPS redirects, so that Nexgile page hands the sign-in back to the app). If `source_slack_oauth_trigger` reports that Slack OAuth is not configured, tell the user instead of retrying.
 
 ## Google services (Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets)
 

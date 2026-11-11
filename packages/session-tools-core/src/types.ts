@@ -181,6 +181,11 @@ export interface TextContent {
 export interface ToolResult {
   content: TextContent[];
   /**
+   * Pictures for a model that sees images, after the text (BRW-09: the final screenshot of each
+   * passing journey). Each backend adds them as image blocks.
+   */
+  images?: Array<{ data: string; mimeType: string }>;
+  /**
    * Optional structured payload for MCP clients.
    * Keep this as an object (not null) for compatibility with strict tool_result parsers.
    */
@@ -326,4 +331,8 @@ export interface SourceConfig {
   // Connection tracking
   connectionStatus?: ConnectionStatus;
   connectionError?: string;
+  /** Declared by a project folder's MCP file (MCP-03): never started until that folder is approved. */
+  projectMcp?: { projectRoot: string; file: string; name: string };
+  /** A server from the user or workspace mcp.json (#69); marketplace installs keep their secrets in the credential store (MCP-02). */
+  mcpJson?: { scope: 'user' | 'workspace'; name: string };
 }

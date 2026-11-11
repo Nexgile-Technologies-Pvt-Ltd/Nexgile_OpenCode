@@ -4,7 +4,8 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { getCredentialManager } from '../../credentials/index.ts';
+import { getCredentialManager, registerLlmCredentialSlugResolver } from '../../credentials/index.ts';
+import type { CredentialType } from '../../credentials/types.ts';
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '../../workspaces/storage.ts';
 import { debug } from '../../utils/debug.ts';
 import type { ThinkingLevel } from '../../agent/thinking-levels.ts';
@@ -13,6 +14,28 @@ import type { LlmConnection } from '../llm-connections.ts';
 import { loadConfigDefaults, loadStoredConfig, saveConfig } from './config-file.ts';
 import { getWorkspaces } from './workspaces.ts';
 import { modelSetEquals, ensureDefaultLlmConnection } from './llm-connection-migrations.ts';
+import {
+  ProfileError,
+  canDeleteProfile,
+  normalizeProfileModelSettings,
+  uniqueProfileSlug,
+  validateProfileName,
+  type ProfileErrorCode,
+} from '../profile-settings.ts';
+
+/**
+ * The slug whose credentials a connection uses: the profile it shares a sign-in
+ * with (`credentialsFrom`, PRV-03) while that profile exists, else its own.
+ */
+export function resolveLlmCredentialSlug(slug: string): string {
+  const connections = getLlmConnections();
+  const connection = connections.find(c => c.slug === slug);
+  const owner = connection?.credentialsFrom;
+  if (!owner || owner === slug) return slug;
+  return connections.some(c => c.slug === owner) ? owner : slug;
+}
+
+registerLlmCredentialSlugResolver(resolveLlmCredentialSlug);
 
 /**
  * Get all LLM connections.
@@ -58,9 +81,12 @@ export function addLlmConnection(connection: LlmConnection): boolean {
     return false;
   }
 
-  // Add connection with timestamp
+  // Add connection with timestamp. Model settings are stored only when valid (PRV-03).
+  const { modelSettings, ...rest } = connection;
+  const normalizedSettings = normalizeProfileModelSettings(modelSettings);
   config.llmConnections.push({
-    ...connection,
+    ...rest,
+    ...(normalizedSettings ? { modelSettings: normalizedSettings } : {}),
     createdAt: connection.createdAt || Date.now(),
   });
 
@@ -113,6 +139,16 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
     customEndpoint: updates.customEndpoint !== undefined ? updates.customEndpoint : existing.customEndpoint,
     // Mid-stream send behavior (steer vs queue) — read via resolveMidStreamBehavior()
     midStreamBehavior: updates.midStreamBehavior !== undefined ? updates.midStreamBehavior : existing.midStreamBehavior,
+    // Configuration profile (PRV-03). `in` so a caller can clear them; a missing key keeps them.
+    modelSettings: 'modelSettings' in updates ? normalizeProfileModelSettings(updates.modelSettings) : existing.modelSettings,
+    credentialsFrom: 'credentialsFrom' in updates ? (updates.credentialsFrom || undefined) : existing.credentialsFrom,
+    // Provider preset (PRV-01) and its settings. `in` so switching provider can clear them.
+    providerPreset: 'providerPreset' in updates ? (updates.providerPreset || undefined) : existing.providerPreset,
+    vertex: 'vertex' in updates ? updates.vertex : existing.vertex,
+    foundry: 'foundry' in updates ? updates.foundry : existing.foundry,
+    // Provider-specific options (PRV-02). `in` so a save can clear them.
+    providerOptions: 'providerOptions' in updates ? updates.providerOptions : existing.providerOptions,
+    credentialsPath: 'credentialsPath' in updates ? (updates.credentialsPath || undefined) : existing.credentialsPath,
     // Resolved Anthropic OAuth identity (issue #838) — preserved across unrelated saves
     oauthAccountUuid: updates.oauthAccountUuid !== undefined ? updates.oauthAccountUuid : existing.oauthAccountUuid,
     oauthAccountEmail: updates.oauthAccountEmail !== undefined ? updates.oauthAccountEmail : existing.oauthAccountEmail,
@@ -124,6 +160,11 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
   };
 
   const updated = connections[index]!;
+  // Optional keys left undefined by the allowlist above are dropped, so a save
+  // never adds `"modelSettings": undefined`-style noise or changes old files.
+  for (const key of Object.keys(updated) as Array<keyof LlmConnection>) {
+    if (updated[key] === undefined) delete updated[key];
+  }
   if (updated.providerType === 'pi') {
     const beforeModelIds = toModelIds(existing.models);
     const afterModelIds = toModelIds(updated.models);
@@ -165,8 +206,11 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
 
 /**
  * Delete an LLM connection.
+ * The only connection is never deleted ("Cannot delete the only profile", PRV-03):
+ * use {@link deleteLlmProfile} to learn why a delete was refused and to keep
+ * profiles that share this connection's sign-in working.
  * @param slug - Connection slug to delete
- * @returns true if deleted, false if not found
+ * @returns true if deleted, false if not found or it is the only one
  */
 export function deleteLlmConnection(slug: string): boolean {
   const config = loadStoredConfig();
@@ -180,6 +224,7 @@ export function deleteLlmConnection(slug: string): boolean {
   const connections = config.llmConnections;
   const index = connections.findIndex(c => c.slug === slug);
   if (index === -1) return false;
+  if (!canDeleteProfile(connections)) return false;
 
   connections.splice(index, 1);
 
@@ -215,6 +260,111 @@ export function deleteLlmConnection(slug: string): boolean {
   });
 
   return true;
+}
+
+const LLM_CREDENTIAL_TYPES: CredentialType[] = ['llm_api_key', 'llm_oauth', 'llm_iam', 'llm_service_account'];
+
+/**
+ * Add a profile (PRV-03 "Add Profile"): a copy of `sourceSlug` with the given
+ * name, the same provider, models and model settings, using the source's sign-in
+ * (no secret is copied; see `LlmConnection.credentialsFrom`).
+ * @throws ProfileError nameEmpty / nameExists / profileNotFound
+ */
+export function duplicateLlmConnection(sourceSlug: string, name: string): LlmConnection {
+  const connections = getLlmConnections();
+  const source = connections.find(c => c.slug === sourceSlug);
+  if (!source) throw new ProfileError('profileNotFound');
+  const nameError = validateProfileName(name, connections);
+  if (nameError) throw new ProfileError(nameError);
+
+  const {
+    slug: _slug,
+    name: _name,
+    createdAt: _createdAt,
+    lastUsedAt: _lastUsedAt,
+    // The account identity belongs to the sign-in, which stays with the owner.
+    oauthAccountUuid: _accountUuid,
+    oauthAccountEmail: _accountEmail,
+    oauthOrganizationUuid: _orgUuid,
+    oauthOrganizationName: _orgName,
+    oauthProfileVerifiedAt: _verifiedAt,
+    ...copied
+  } = source;
+  const trimmedName = name.trim();
+  const profile: LlmConnection = {
+    ...structuredClone(copied),
+    slug: uniqueProfileSlug(trimmedName, new Set(connections.map(c => c.slug))),
+    name: trimmedName,
+    credentialsFrom: resolveLlmCredentialSlug(source.slug),
+    createdAt: Date.now(),
+  };
+  if (!addLlmConnection(profile)) throw new ProfileError('nameExists');
+  return getLlmConnection(profile.slug) ?? profile;
+}
+
+/**
+ * Rename a profile (PRV-03). Names must be non-empty and unique.
+ * @throws ProfileError nameEmpty / nameExists / profileNotFound
+ */
+export function renameLlmConnection(slug: string, name: string): void {
+  const connections = getLlmConnections();
+  if (!connections.some(c => c.slug === slug)) throw new ProfileError('profileNotFound');
+  const nameError = validateProfileName(name, connections, slug);
+  if (nameError) throw new ProfileError(nameError);
+  if (!updateLlmConnection(slug, { name: name.trim() })) throw new ProfileError('profileNotFound');
+}
+
+/**
+ * Delete a profile (PRV-03). Refuses the only profile. When other profiles use
+ * this one's sign-in, the first of them takes the credentials over and the rest
+ * are pointed at it, so they keep working.
+ */
+export async function deleteLlmProfile(slug: string): Promise<{ success: true } | { success: false; code: ProfileErrorCode }> {
+  const connections = getLlmConnections();
+  if (!connections.some(c => c.slug === slug)) return { success: false, code: 'profileNotFound' };
+  if (!canDeleteProfile(connections)) return { success: false, code: 'cannotDeleteOnlyProfile' };
+
+  const sharing = connections.filter(c => c.slug !== slug && c.credentialsFrom === slug);
+  const heir = sharing[0];
+  if (heir) {
+    const manager = getCredentialManager();
+    // Read before re-pointing: the heir resolves to `slug` until its link is cleared.
+    const owned = await Promise.all(LLM_CREDENTIAL_TYPES.map(async type => ({
+      type,
+      credential: await manager.get({ type, connectionSlug: slug }),
+    })));
+    updateLlmConnection(heir.slug, { credentialsFrom: undefined });
+    for (const other of sharing.slice(1)) {
+      updateLlmConnection(other.slug, { credentialsFrom: heir.slug });
+    }
+    for (const { type, credential } of owned) {
+      if (credential) await manager.set({ type, connectionSlug: heir.slug }, credential);
+    }
+  }
+
+  return deleteLlmConnection(slug) ? { success: true } : { success: false, code: 'profileNotFound' };
+}
+
+/**
+ * Give a profile its own copy of the sign-in it shares (before it gets new
+ * credentials of its own, e.g. when its provider or API key is edited), so the
+ * write does not change the profile it was copied from.
+ */
+export async function detachLlmProfileCredentials(slug: string): Promise<void> {
+  const connection = getLlmConnection(slug);
+  if (!connection?.credentialsFrom) return;
+  const owner = resolveLlmCredentialSlug(slug);
+  const manager = getCredentialManager();
+  const owned = owner === slug
+    ? []
+    : await Promise.all(LLM_CREDENTIAL_TYPES.map(async type => ({
+        type,
+        credential: await manager.get({ type, connectionSlug: owner }),
+      })));
+  updateLlmConnection(slug, { credentialsFrom: undefined });
+  for (const { type, credential } of owned) {
+    if (credential) await manager.set({ type, connectionSlug: slug }, credential);
+  }
 }
 
 /**

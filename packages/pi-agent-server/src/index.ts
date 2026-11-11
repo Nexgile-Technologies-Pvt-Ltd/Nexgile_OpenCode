@@ -14,6 +14,7 @@
  * separate process, avoiding bundling issues in the Electron main process.
  */
 
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -33,6 +34,8 @@ import {
   createGrepToolDefinition,
   createFindToolDefinition,
   createLsToolDefinition,
+  createToolSearchExtension,
+  type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentSession,
@@ -67,6 +70,7 @@ registerBunOAuthFlows();
 import { resolvePiModel, isDeniedMiniModelId } from './model-resolution.ts';
 import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
+import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
@@ -79,11 +83,11 @@ import {
   type EphemeralQueryResource,
 } from './ephemeral-query-lifecycle.ts';
 import {
-  buildCustomEndpointModelDef,
   normalizeCustomEndpointModelEntry,
   stripPiPrefix,
   type CustomEndpointApi,
   type CustomEndpointConfig,
+  type CustomEndpointModelConfig,
   type CustomEndpointModelEntry,
   type CustomEndpointModelOverrides,
 } from './custom-endpoint-models.ts';
@@ -104,14 +108,28 @@ import {
   createSystemPromptOverride,
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
+import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
+import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
+import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts';
+import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
-import type { PiCompactResult, PiContextUsagePayload, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
+import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
+import { createSandboxedBashOperations } from './sandboxed-bash.ts';
+import { createProfileBashToolDefinition } from './profile-shell.ts';
+import { withHookCommandEnv } from './hook-env-bash.ts';
+import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
+import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
+import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
-import { providerEndpointEnv } from './provider-endpoint-env.ts';
+import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
+import { createMistakeLimitGate } from './mistake-limit-gate.ts';
+import { customEndpointApiKey, customEndpointProviderConfig, prefersCustomEndpoint, storeProviderCredential } from './provider-runtime.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -128,6 +146,8 @@ interface InitMessage {
   sessionId: string;
   sessionPath: string;
   workingDirectory: string;
+  /** Multi-root (E2-10): the session's other folders, writable in the bash sandbox too */
+  additionalDirectories?: string[];
   plansFolderPath: string;
   miniModel?: string;
   agentDir?: string;
@@ -139,10 +159,16 @@ interface InitMessage {
   branchFromSessionPath?: string;
   branchFromSdkTurnId?: string;
   customEndpoint?: CustomEndpointConfig;
-  customModels?: Array<string | { id: string; contextWindow?: number; supportsImages?: boolean }>;
+  customModels?: CustomEndpointModelConfig[];
   /** Compact once context reaches this many tokens (config.json `autoCompactWindow`). */
   autoCompactWindow?: number;
   piAuth?: { provider: string; credential: PiCredential };
+  /** Provider-specific options of the connection (PRV-02, `LlmConnection.providerOptions`). */
+  providerOptions?: ProviderOptions;
+  /** Model settings of the connection's profile (PRV-04, `LlmConnection.modelSettings`). */
+  modelSettings?: ProfileModelSettings;
+  /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
+  shellProfile?: TerminalProfile;
 }
 
 interface RuntimeConfigUpdateMessage {
@@ -153,25 +179,32 @@ interface RuntimeConfigUpdateMessage {
   authType?: string;
   baseUrl?: string;
   customEndpoint?: CustomEndpointConfig;
-  customModels?: Array<string | { id: string; contextWindow?: number; supportsImages?: boolean }>;
+  customModels?: CustomEndpointModelConfig[];
 }
 
 /** Messages from main process (stdin) */
+/** A main-process tool result; `images` are optional image blocks for the model. */
+type ProxyToolExecResult = { content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> };
+
 type InboundMessage =
   | InitMessage
   | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }> }
   /** The whole proxy tool set: it replaces the previous one. */
-  | { type: 'register_tools'; tools: ProxyToolDef[] }
-  | { type: 'tool_execute_response'; requestId: string; result: { content: string; isError: boolean } }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string }
+  | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
+  | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean }
+  /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
+  | { type: 'post_tool_use_response'; requestId: string; context?: string }
   | PiLargeResultGateResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
-  | { type: 'llm_query'; id: string; request: LLMQueryRequest }
+  | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean }
   | { type: 'cancel_ephemeral_query'; id: string }
   | { type: 'ensure_session_ready'; id: string }
   | { type: 'set_model'; model: string }
   | { type: 'set_thinking_level'; level: string }
+  /** Multi-root (E2-10): the session's extra folders changed */
+  | { type: 'set_additional_directories'; dirs: string[] }
   | { type: 'compact'; id: string; customInstructions?: string }
   | { type: 'set_auto_compaction'; id: string; enabled: boolean }
   | RuntimeConfigUpdateMessage
@@ -179,11 +212,15 @@ type InboundMessage =
   | { type: 'token_update'; piAuth: { provider: string; credential: PiCredential } }
   | { type: 'shutdown' };
 
+/** The SDK tool-search extension's tool (Load tools when needed, MCP-09). */
+
 /** Proxy tool definition from main process */
 interface ProxyToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** Load tools when needed (MCP-09): registered `deferred`, loaded by `tool_search` */
+  deferred?: boolean;
 }
 
 /** Canonical tool metadata propagated on Pi tool start events */
@@ -209,9 +246,21 @@ interface OutboundPreToolUseReq {
   toolCallId?: string;
   input: Record<string, unknown>;
 }
+/** After a call whose pre_tool_use_response asked for it (`postToolHooks`): run the Post Tool Use hooks (E7-2). */
+interface OutboundPostToolUseReq {
+  type: 'post_tool_use_request';
+  requestId: string;
+  toolName: string;
+  toolCallId?: string;
+  input: Record<string, unknown>;
+  output: string;
+  isError: boolean;
+}
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
+/** A piece of a streamed queryLlm answer (sent when the llm_query asked for `stream`) */
+interface OutboundLlmQueryDelta { type: 'llm_query_delta'; id: string; delta: string }
 interface OutboundLlmQueryResult {
   type: 'llm_query_result';
   id: string;
@@ -252,10 +301,12 @@ type OutboundMessage =
   | OutboundReady
   | OutboundEvent
   | OutboundPreToolUseReq
+  | OutboundPostToolUseReq
   | OutboundToolExecReq
   | OutboundSessionToolCompleted
   | OutboundMiniResult
   | OutboundLlmQueryResult
+  | OutboundLlmQueryDelta
   | OutboundEnsureSessionReadyResult
   | OutboundCompactResult
   | OutboundSetAutoCompactionResult
@@ -300,8 +351,10 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-const pendingPreToolUse = new Map<string, { resolve: (response: { action: string; input?: Record<string, unknown>; reason?: string }) => void }>();
-const pendingToolExecutions = new Map<string, { resolve: (result: { content: string; isError: boolean }) => void }>();
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean };
+const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
+const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
+const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
 const pendingSessionToolCalls = new Map<string, { toolName: string; arguments: Record<string, unknown> }>();
@@ -323,6 +376,8 @@ function isPrefetchableTool(toolName: string): boolean {
 
 // Flag: proxy tools changed since last session creation — session needs recreation
 let toolsChanged = false;
+/** Pi's own tools the session's mode leaves out (MSH-01), sent with register_tools. */
+let disabledToolNames: string[] = [];
 
 // Callback server for call_llm
 let callbackServer: http.Server | null = null;
@@ -426,7 +481,7 @@ function resolvedCwd(): string {
 
 // Helper: derive preferCustomEndpoint flag from init config
 function shouldPreferCustomEndpoint(): boolean {
-  return Boolean(initConfig?.customEndpoint && initConfig?.baseUrl?.trim());
+  return prefersCustomEndpoint(initConfig);
 }
 
 /**
@@ -455,31 +510,9 @@ function setInterceptorApiHints(model: { api?: string; provider?: string; baseUr
  * Returns empty string for local endpoints (Ollama etc.) that don't need auth.
  */
 function resolveCustomEndpointApiKey(): string {
-  if (initConfig?.piAuth?.credential?.type === 'api_key') {
-    return initConfig.piAuth.credential.key;
-  }
-  const key = initConfig?.apiKey || '';
-  if (!key && initConfig?.baseUrl) {
-    if (isLocalhostUrl(initConfig.baseUrl)) {
-      // Local endpoints (Ollama, LM Studio) don't need auth.
-      // Pi SDK requires a truthy apiKey to register models, so use a placeholder.
-      return 'not-needed';
-    }
-    debugLog('[custom-endpoint] Warning: no API key found for non-localhost endpoint — requests will likely fail');
-  }
+  const { key, missing } = customEndpointApiKey(initConfig);
+  if (missing) debugLog('[custom-endpoint] Warning: no API key found for non-localhost endpoint — requests will likely fail');
   return key;
-}
-
-function isLocalhostUrl(url: string): boolean {
-  try {
-    const hostname = new URL(url).hostname;
-    const normalizedHostname = hostname.startsWith('[') && hostname.endsWith(']')
-      ? hostname.slice(1, -1)
-      : hostname;
-    return normalizedHostname === 'localhost' || normalizedHostname === '127.0.0.1' || normalizedHostname === '::1';
-  } catch {
-    return false;
-  }
 }
 
 /** Model IDs currently registered under the custom-endpoint provider */
@@ -500,29 +533,12 @@ function registerCustomEndpointModels(
 ): void {
   for (const m of models) {
     customEndpointModelIds.add(m.id);
-    if (m.contextWindow || m.supportsImages !== undefined) {
-      customModelOverrides.set(m.id, {
-        ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
-        ...(m.supportsImages !== undefined ? { supportsImages: m.supportsImages } : {}),
-      });
-    }
+    const { id: _id, ...overrides } = m;
+    if (Object.keys(overrides).length > 0) customModelOverrides.set(m.id, overrides);
   }
   const allIds = [...customEndpointModelIds];
-  registry.registerProvider('custom-endpoint', {
-    baseUrl,
-    apiKey: resolveCustomEndpointApiKey(),
-    api,
-    authHeader: true,
-    models: allIds.map(id => buildCustomEndpointModelDef(
-      id,
-      {
-        supportsImages: initConfig?.customEndpoint?.supportsImages === true,
-        maxTokens: initConfig?.customEndpoint?.maxTokens,
-      },
-      customModelOverrides.get(id),
-      api,
-    )),
-  });
+  resolveCustomEndpointApiKey(); // logs a missing key
+  registry.registerProvider('custom-endpoint', customEndpointProviderConfig(initConfig ?? {}, api, baseUrl, allIds, id => customModelOverrides.get(id)) as never);
   debugLog(`Registered custom endpoint: ${baseUrl} with ${allIds.length} model(s) [${allIds.join(', ')}], api: ${api}`);
 }
 
@@ -550,20 +566,14 @@ async function createAuthenticatedRuntime(): Promise<{
     moduleCredentialStore = new InMemoryCredentialStore();
   }
   const credentials = moduleCredentialStore;
-  if (initConfig?.piAuth) {
-    const { provider, credential } = initConfig.piAuth;
-    const adapted = adaptCredentialForPiSdk(provider, credential);
-    if (adapted) {
-      await credentials.modify(provider, async () => adapted);
-      debugLog(`Injected ${credential.type} credential for provider: ${provider}${
-        adapted.type !== credential.type ? ` (stored as ${adapted.type} for SDK resolution)` : ''}`);
-    } else {
-      debugLog(`Not storing ${credential.type} credential for provider: ${provider} — resolves ambiently from env`);
-    }
-  } else if (initConfig?.apiKey) {
-    const apiKey = initConfig.apiKey;
-    await credentials.modify('anthropic', async () => ({ type: 'api_key', key: apiKey }));
+  const stored = await storeProviderCredential(credentials, initConfig);
+  if (stored === 'ambient') {
+    debugLog(`Not storing ${initConfig?.piAuth?.credential.type} credential for provider: ${initConfig?.piAuth?.provider} — resolves ambiently from env`);
+  } else if (stored === 'legacy') {
     debugLog('Injected API key into credential store (legacy fallback)');
+  } else if (stored) {
+    debugLog(`Injected ${initConfig?.piAuth?.credential.type} credential for provider: ${initConfig?.piAuth?.provider}${
+      stored !== initConfig?.piAuth?.credential.type ? ` (stored as ${stored} for SDK resolution)` : ''}`);
   }
 
   if (!moduleRuntimePromise) {
@@ -597,6 +607,8 @@ async function createAuthenticatedRuntime(): Promise<{
         debugLog('Custom endpoint without protocol config — models may not resolve. Set customEndpoint.api for proper routing.');
       }
 
+      applyProviderBaseUrlOverride(modelRegistry);
+
       // Publish at creation (not in ensureSession) so update_runtime_config can
       // re-register custom endpoint models even before any session exists.
       piModelRegistry = modelRegistry;
@@ -609,6 +621,22 @@ async function createAuthenticatedRuntime(): Promise<{
     });
   }
   return moduleRuntimePromise;
+}
+
+// Isolated execution for the bash tool (issue #11): one sandbox per session.
+let sessionSandbox: SessionSandbox | null = null;
+function getSessionSandbox(): SessionSandbox {
+  if (!initConfig) throw new Error('Cannot create sandbox: init not received');
+  sessionSandbox ??= new SessionSandbox({
+    sessionId: initConfig.sessionId,
+    sessionPath: initConfig.sessionPath || getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
+    workspaceRootPath: initConfig.workspaceRootPath,
+    // Multi-root (E2-10): file tools take absolute paths anywhere (the main process's
+    // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
+    additionalDirectories: () => initConfig?.additionalDirectories ?? [],
+    log: debugLog,
+  });
+  return sessionSandbox;
 }
 
 async function ensureSession(): Promise<AgentSession> {
@@ -645,6 +673,12 @@ async function ensureSession(): Promise<AgentSession> {
     initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null
   );
   const webTools = [searchTool, webFetchTool];
+  // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(operations, () =>
+    initConfig?.workspaceRootPath && initConfig.sessionId
+      ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
+      : undefined,
+  );
 
   // Pi SDK tool registration contract (1.x):
   //   - `customTools` accepts ToolDefinition[] — our hook-wrapped objects go here.
@@ -659,7 +693,9 @@ async function ensureSession(): Promise<AgentSession> {
   //     objects match nothing → zero tools active.
   const builtinDefs = [
     createReadToolDefinition(cwd),
-    createBashToolDefinition(cwd),
+    initConfig.shellProfile
+      ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
+      : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),
@@ -667,8 +703,11 @@ async function ensureSession(): Promise<AgentSession> {
     createLsToolDefinition(cwd),
   ];
   const proxyTools = buildProxyTools();
-  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools]);
-  const toolAllowlist = wrappedAll.map(t => t.name);
+  const disabled = new Set(disabledToolNames);
+  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
+  // Load tools when needed (MCP-09): deferred MCP tools are registered but not declared; tool_search loads them
+  const deferredNames = new Set(proxyToolDefs.filter(def => def.deferred).map(def => def.name));
+  const toolAllowlist = buildToolAllowlist(wrappedAll.map(t => t.name), deferredNames);
   debugLog(`Session tools: ${builtinDefs.length} builtin + ${webTools.length} web + ${proxyTools.length} proxy = ${wrappedAll.length} total`);
 
   // Build session options.
@@ -735,7 +774,7 @@ async function ensureSession(): Promise<AgentSession> {
   // Set model if specified
   if (initConfig.model) {
     try {
-      const piModel = resolvePiModel(modelRegistry, initConfig.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint());
+      const piModel = withProfileModelInfo(resolvePiModel(modelRegistry, initConfig.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint()));
       if (piModel) {
         // Verify resolved model's provider is compatible with the authenticated provider.
         // Without this, a model that resolves to a different provider (e.g. azure
@@ -777,6 +816,11 @@ async function ensureSession(): Promise<AgentSession> {
     agentDir,
     settingsManager,
     systemPromptOverride,
+    // LM Studio speculative decoding and other per-connection body fields (PRV-01)
+    extraExtensions: [
+      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
+      ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
+    ],
   });
 
   // Create the session — tools flow through customTools + allowlist (see comment above).
@@ -812,6 +856,8 @@ async function requestPreToolUseApproval(
   sdkToolName: string,
   input: Record<string, unknown>,
   toolCallId?: string,
+  onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
+  onHooks?: (hooks: { hookContext?: string; postToolHooks?: boolean }) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -823,15 +869,65 @@ async function requestPreToolUseApproval(
     input,
   });
 
-  const response = await new Promise<{ action: string; input?: Record<string, unknown>; reason?: string }>((resolve) => {
+  const response = await new Promise<PreToolUseResponse>((resolve) => {
     pendingPreToolUse.set(requestId, { resolve });
   });
 
   if (response.action === 'block') {
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
+  if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
+  if (response.hookContext || response.postToolHooks) {
+    onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks });
+  }
 
   return response.action === 'modify' && response.input ? response.input : input;
+}
+
+/** Run the call's Post Tool Use hooks in the main process (E7-2); their output, or undefined. */
+async function requestPostToolUseHooks(
+  sdkToolName: string,
+  input: Record<string, unknown>,
+  output: string,
+  isError: boolean,
+  toolCallId?: string,
+): Promise<string | undefined> {
+  const requestId = `pi-post-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const response = new Promise<string | undefined>((resolve) => {
+    pendingPostToolUse.set(requestId, { resolve });
+  });
+  send({
+    type: 'post_tool_use_request',
+    requestId,
+    toolName: sdkToolName,
+    ...(toolCallId ? { toolCallId } : {}),
+    input,
+    output: output.length > 32_000 ? output.slice(0, 32_000) : output,
+    isError,
+  });
+  return response;
+}
+
+/** Hook output (E7-2) added after a tool's result: a Pre Tool Use hook's, then the Post Tool Use hooks'. */
+async function toolHookText(
+  hooks: { hookContext?: string; postToolHooks?: boolean } | undefined,
+  sdkToolName: string,
+  input: Record<string, unknown>,
+  output: string,
+  isError: boolean,
+  toolCallId?: string,
+): Promise<string | null> {
+  if (!hooks) return null;
+  let postContext: string | undefined;
+  if (hooks.postToolHooks) {
+    try {
+      postContext = await requestPostToolUseHooks(sdkToolName, input, output, isError, toolCallId);
+    } catch (error) {
+      debugLog(`Post Tool Use hooks failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const text = [hooks.hookContext, postContext].filter(Boolean).join('\n');
+  return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
@@ -862,15 +958,52 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     }
 
     // Send to main process for permission checking + transforms
-    inputObj = await requestPreToolUseApproval(sdkToolName, inputObj, toolCallId);
+    let ignoreFilter: PiIgnoreResultFilter | undefined;
+    let toolHooks: { hookContext?: string; postToolHooks?: boolean } | undefined;
+    inputObj = await requestPreToolUseApproval(
+      sdkToolName,
+      inputObj,
+      toolCallId,
+      (filter) => { ignoreFilter = filter; },
+      (hooks) => { toolHooks = hooks; },
+    );
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
     // upstream Pi tool implementation always receives clean executable args,
     // even if a future pre-tool-use path returns `allow` without modification.
     inputObj = stripCraftMetadata(inputObj);
 
-    // Execute original tool with (potentially modified) input
-    const result = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+    // Execute original tool with (potentially modified) input. When the app's terminal command
+    // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
+    // fails the call with "Command timed out after N seconds"; add which setting that was.
+    const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
+    let rawResult: Awaited<ReturnType<typeof originalExecute>>;
+    try {
+      rawResult = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+    } catch (error) {
+      const failure = addCommandTimeoutNote(error, appliedTimeout);
+      // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
+      const hookText = await toolHookText(toolHooks, sdkToolName, inputObj, failure instanceof Error ? failure.message : String(failure), true, toolCallId);
+      if (hookText) throw new Error(`${failure instanceof Error ? failure.message : String(failure)}${hookText}`);
+      throw failure;
+    }
+    // Search / list results: drop paths excluded by the agent ignore files (E6-4)
+    const filteredResult = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
+
+    // Hook output (E7-2): the model reads it right after the tool's result.
+    const hookText = toolHooks
+      ? await toolHookText(
+          toolHooks,
+          sdkToolName,
+          inputObj,
+          filteredResult.content.filter((c): c is PiTextContent => c.type === 'text').map(c => c.text).join(''),
+          !!(filteredResult as { isError?: boolean }).isError,
+          toolCallId,
+        )
+      : null;
+    const result = hookText
+      ? { ...filteredResult, content: [...filteredResult.content, { type: 'text' as const, text: hookText }] }
+      : filteredResult;
 
     // --- Post-execute: large response summarization ---
 
@@ -937,9 +1070,13 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
  * `tool_execution_end.isError` marks the call failed in Craft, as a thrown error
  * would; before, they reached both as successes.
  */
-function proxyToolResult(result: { content: string; isError: boolean }): AgentToolResult<undefined> {
+function proxyToolResult(result: ProxyToolExecResult): AgentToolResult<undefined> {
   return {
-    content: [{ type: 'text', text: result.content }],
+    content: [
+      { type: 'text', text: result.content },
+      // Screenshots (computer_use) reach the model as image blocks.
+      ...(result.images ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+    ],
     details: undefined,
     ...(result.isError ? { isError: true } : {}),
   };
@@ -950,6 +1087,8 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
 
   return proxyToolDefs.map<ToolDefinition<any, any>>(def => ({
     name: def.name,
+    // Load tools when needed (MCP-09): left out of requests until tool_search loads it
+    ...(def.deferred ? { exposure: 'deferred' as const } : {}),
     label: def.name
       .replace(/^mcp__.*?__/, '')
       .replace(/_/g, ' ')
@@ -993,7 +1132,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
         args: approvedInput,
       });
 
-      const result = await new Promise<{ content: string; isError: boolean }>((resolve) => {
+      const result = await new Promise<ProxyToolExecResult>((resolve) => {
         pendingToolExecutions.set(requestId, { resolve });
       });
 
@@ -1009,6 +1148,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
 async function queryLlm(
   request: LLMQueryRequest,
   lifecycle: EphemeralQueryContext,
+  onTextDelta?: (delta: string) => void,
 ): Promise<LLMQueryResult> {
   lifecycle.throwIfCancelled();
   if (!initConfig) throw new Error('Cannot run queryLlm: init not received');
@@ -1050,7 +1190,10 @@ async function queryLlm(
     }
   }
 
+  // Usage of the last attempt (a model fallback starts a new one)
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
   const runQueryWithModel = async (modelId: string): Promise<string> => {
+    usage = {};
     lifecycle.throwIfCancelled();
     debugLog(`[queryLlm] Using model: ${modelId}`);
 
@@ -1084,6 +1227,7 @@ async function queryLlm(
         agentDir: ephemeralAgentDir,
         settingsManager: ephemeralSettings,
         systemPromptOverride: ephemeralPromptOverride,
+        extraExtensions: [createRequestBodyExtension(requestBodyContext)],
       }),
     };
 
@@ -1120,6 +1264,11 @@ async function queryLlm(
       let lastError = '';
 
       unsub = ephemeralSession.subscribe((event: AgentSessionEvent) => {
+        if (event.type === 'message_update' && onTextDelta) {
+          const amEvent = (event as { assistantMessageEvent?: { type?: string; delta?: string } }).assistantMessageEvent;
+          if (amEvent?.type === 'text_delta' && amEvent.delta) onTextDelta(amEvent.delta);
+          return;
+        }
         if (event.type !== 'message_end') return;
 
         // Only capture assistant messages — Pi SDK emits message_end for user messages too.
@@ -1130,6 +1279,14 @@ async function queryLlm(
           errorMessage?: string;
         };
         if (msg.role !== 'assistant') return;
+        const msgUsage = (event.message as { usage?: { input?: number; output?: number; cost?: { total?: number } } }).usage;
+        if (msgUsage) {
+          usage = {
+            inputTokens: (usage.inputTokens ?? 0) + (msgUsage.input ?? 0),
+            outputTokens: (usage.outputTokens ?? 0) + (msgUsage.output ?? 0),
+            costUsd: (usage.costUsd ?? 0) + (msgUsage.cost?.total ?? 0),
+          };
+        }
 
         // Capture API errors from message_end (e.g. auth failures, model errors).
         if (msg.stopReason === 'error' && msg.errorMessage) {
@@ -1165,7 +1322,7 @@ async function queryLlm(
     }
   };
 
-  return queryMiniModel({
+  const result = await queryMiniModel({
     model,
     miniModel: initConfig.miniModel,
     sessionModel: initConfig.model,
@@ -1176,16 +1333,18 @@ async function queryLlm(
       debugLog(`[queryLlm] Model ${rejectedModel} unavailable, retrying with ${retryModel}`);
     },
   }, runQueryWithModel);
+  return { ...result, ...usage };
 }
 
 function runEphemeralLlmQuery(
   id: string,
   request: LLMQueryRequest,
+  onTextDelta?: (delta: string) => void,
 ): Promise<LLMQueryResult> {
   return ephemeralQueries.run(
     id,
     NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
-    lifecycle => queryLlm(request, lifecycle),
+    lifecycle => queryLlm(request, lifecycle, onTextDelta),
   );
 }
 
@@ -1264,7 +1423,10 @@ function handleSessionEvent(event: AgentSessionEvent): void {
       // any subsequent SDK event is dispatched, so the follow-up
       // `pi_turn_anchor` event is delivered to the main process in the right
       // order (after this `message_end`, before the next event).
-      const sdkMessageId = (msg as { id?: string }).id;
+      // pi-ai's AssistantMessage has no `id` (1.x): without one no anchor was ever recorded and
+      // every branch from an earlier message forked the whole history (KR-109). Any id unique to
+      // this message works: it only pairs this event with the anchor event below.
+      const sdkMessageId = (msg as { id?: string }).id || randomUUID();
       if (sdkMessageId) {
         forwardedEvent = {
           ...(event as Record<string, unknown>),
@@ -1303,7 +1465,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
           debugLog(`Prefetching ${prefetchableToolCalls.length} parallel ${prefetchableToolCalls[0].name} calls`);
           for (const tc of prefetchableToolCalls) {
             const requestId = `prefetch-${tc.id}`;
-            const promise = new Promise<{ content: string; isError: boolean }>((resolve) => {
+            const promise = new Promise<ProxyToolExecResult>((resolve) => {
               pendingToolExecutions.set(requestId, { resolve });
             });
             send({
@@ -1341,6 +1503,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
   }
 
   if (event.type === 'tool_execution_end') {
+    chatMistakeGate.note(!!event.isError);
     const pending = pendingSessionToolCalls.get(event.toolCallId);
     if (pending) {
       pendingSessionToolCalls.delete(event.toolCallId);
@@ -1381,6 +1544,55 @@ function applyProviderEndpointEnv(config: InitMessage): void {
   if (config.piAuth?.provider === 'cloudflare-ai-gateway' && !env.CLOUDFLARE_GATEWAY_ID) {
     debugLog(`Cloudflare AI Gateway: base URL ${config.baseUrl ?? '(none)'} has no account/gateway id`);
   }
+}
+
+/**
+ * A regional endpoint of a known provider (OpenAI EU / US) replaces the provider's
+ * base URL in the registry, so its models are called there with the stored key.
+ * Custom endpoints have their own provider and are left alone.
+ */
+let baseUrlOverrideProviders: string[] = [];
+function applyProviderBaseUrlOverride(registry: PiModelRegistry): void {
+  // An edited connection: drop the previous overrides first (restores the built-in provider)
+  for (const provider of baseUrlOverrideProviders) registry.unregisterProvider(provider);
+  baseUrlOverrideProviders = [];
+  if (!initConfig || initConfig.customEndpoint) return;
+  // Regional base URLs, Bedrock VPC endpoint, Codestral base URL (PRV-02)
+  for (const override of providerEndpointOverrides(initConfig.piAuth?.provider, initConfig.baseUrl, initConfig.providerOptions)) {
+    registry.registerProvider(override.provider, override.config);
+    baseUrlOverrideProviders.push(override.provider);
+    debugLog(`Provider ${override.provider}: ${override.description}`);
+  }
+}
+
+/** What each provider request is changed from (read per request, see request-body-extras.ts). */
+function requestBodyContext(): RequestBodyContext {
+  return {
+    customEndpoint: initConfig?.customEndpoint,
+    provider: initConfig?.piAuth?.provider,
+    providerOptions: initConfig?.providerOptions,
+  };
+}
+
+/** The chat's own requests also get the profile's temperature and verbosity (PRV-04). */
+function mainRequestBodyContext(): RequestBodyContext {
+  return {
+    ...requestBodyContext(),
+    modelSettings: initConfig?.modelSettings,
+    api: (piSession?.model as { api?: string } | undefined)?.api,
+  };
+}
+
+/** The profile's rate limit between the chat's requests (PRV-04). */
+const chatRateLimiter = createRequestRateLimiter(() => initConfig?.modelSettings?.rateLimitSeconds);
+/** The profile's error limit (PRV-04): the next request waits for the host's stop at the limit. */
+const chatMistakeGate = createMistakeLimitGate(() => initConfig?.modelSettings?.consecutiveMistakeLimit);
+
+/** The model with the profile's custom model info (context window, max tokens, images; PRV-04). */
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T): T;
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T | undefined): T | undefined;
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T | undefined): T | undefined {
+  return model ? applyCustomModelInfo(model, initConfig?.modelSettings?.customModelInfo) : model;
 }
 
 /** Craft wire auth with the provider id the Pi SDK knows (see pi-provider-ids.ts). */
@@ -1426,9 +1638,12 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 }
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
+  chatMistakeGate.reset();
   currentUserMessage = msg.message;
 
   try {
+    await pendingModelChange;
+
     // If proxy tools changed since last session creation, dispose and recreate.
     // This avoids calling _buildRuntime() for dynamic tool updates — instead
     // we create a fresh session via continueRecent() with all tools known upfront.
@@ -1497,8 +1712,11 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
 
 function handleRegisterTools(msg: Extract<InboundMessage, { type: 'register_tools' }>): void {
   // The main process sends the whole set: a tool it leaves out (a source turned off) is dropped
-  const changed = JSON.stringify(msg.tools) !== JSON.stringify(proxyToolDefs);
+  const nextDisabled = [...(msg.disabledTools ?? [])].sort();
+  const changed = JSON.stringify(msg.tools) !== JSON.stringify(proxyToolDefs)
+    || JSON.stringify(nextDisabled) !== JSON.stringify(disabledToolNames);
   proxyToolDefs = msg.tools;
+  disabledToolNames = nextDisabled;
   debugLog(`Registered ${msg.tools.length} proxy tools${changed ? '' : ' (unchanged)'}: ${msg.tools.map(t => t.name).join(', ')}`);
 
   // If session exists, mark for recreation on next prompt.
@@ -1519,11 +1737,21 @@ function handleToolExecuteResponse(msg: Extract<InboundMessage, { type: 'tool_ex
   }
 }
 
+function handlePostToolUseResponse(msg: Extract<InboundMessage, { type: 'post_tool_use_response' }>): void {
+  const pending = pendingPostToolUse.get(msg.requestId);
+  if (pending) {
+    pendingPostToolUse.delete(msg.requestId);
+    pending.resolve(msg.context);
+  } else {
+    debugLog(`No pending post_tool_use for requestId: ${msg.requestId}`);
+  }
+}
+
 function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool_use_response' }>): void {
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }
@@ -1554,6 +1782,8 @@ async function handleAbort(): Promise<void> {
     pending.resolve({ action: 'block', reason: 'Aborted' });
   }
   pendingPreToolUse.clear();
+  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
+  pendingPostToolUse.clear();
 
   // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
   prefetchCache.clear();
@@ -1584,7 +1814,10 @@ async function handleMiniCompletion(msg: Extract<InboundMessage, { type: 'mini_c
 // request-propagation + request-honoring are independent (see #596).
 async function handleLlmQuery(msg: Extract<InboundMessage, { type: 'llm_query' }>): Promise<void> {
   try {
-    const result = await runEphemeralLlmQuery(msg.id, msg.request);
+    const onTextDelta = msg.stream
+      ? (delta: string) => send({ type: 'llm_query_delta', id: msg.id, delta })
+      : undefined;
+    const result = await runEphemeralLlmQuery(msg.id, msg.request, onTextDelta);
     send({ type: 'llm_query_result', id: msg.id, result });
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error);
@@ -1691,6 +1924,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
       customModels: msg.customModels,
     };
     applyProviderEndpointEnv(initConfig);
+    if (piModelRegistry) applyProviderBaseUrlOverride(piModelRegistry);
 
     if (piModelRegistry && initConfig.baseUrl?.trim() && initConfig.customEndpoint) {
       const modelEntries: CustomEndpointModelEntry[] = (initConfig.customModels?.length
@@ -1716,7 +1950,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
         throw new Error(`Could not resolve model after runtime update: ${msg.model}`);
       }
 
-      await piSession.setModel(piModel);
+      await piSession.setModel(withProfileModelInfo(piModel));
       setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string });
       debugLog(`[runtime_config] Updated runtime config and active model: ${piModel.provider}/${piModel.id}`);
     } else {
@@ -1731,10 +1965,19 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
   }
 }
 
+/**
+ * The latest model change. A prompt waits for it, so a model set just before a prompt (the "Auto"
+ * model choice sets one before every turn) applies to that prompt: messages are handled
+ * concurrently and setting a model awaits an auth check before it takes effect.
+ */
+let pendingModelChange: Promise<void> = Promise.resolve();
+
 async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }>): Promise<void> {
   debugLog(`[set_model] Received: ${msg.model}`);
   if (!piSession || !piModelRegistry) {
-    debugLog(`[set_model] No active session or model registry, ignoring`);
+    // No session yet (or it is being recreated): the next one is created with this model.
+    if (initConfig) initConfig.model = msg.model;
+    debugLog(`[set_model] No active session yet: the next session starts on ${msg.model}`);
     return;
   }
   let piModel = resolvePiModel(piModelRegistry, msg.model, initConfig?.piAuth?.provider, shouldPreferCustomEndpoint());
@@ -1755,7 +1998,7 @@ async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }
     return;
   }
   try {
-    await piSession.setModel(piModel);
+    await piSession.setModel(withProfileModelInfo(piModel));
     setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string });
     // Keep initConfig.model current so downstream consumers that read it (e.g. the web-search
     // provider's model derivation, #1023) reflect the switch — setModel alone didn't update it.
@@ -1808,6 +2051,9 @@ function handleShutdown(): void {
     piSession = null;
   }
 
+  void sessionSandbox?.dispose();
+  sessionSandbox = null;
+
   // Stop callback server
   stopCallbackServer();
 
@@ -1816,6 +2062,8 @@ function handleShutdown(): void {
     pending.resolve({ action: 'block', reason: 'Server shutting down' });
   }
   pendingPreToolUse.clear();
+  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
+  pendingPostToolUse.clear();
 
   for (const [, pending] of pendingToolExecutions) {
     pending.resolve({ content: 'Server shutting down', isError: true });
@@ -1851,6 +2099,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       handlePreToolUseResponse(msg);
       break;
 
+    case 'post_tool_use_response':
+      handlePostToolUseResponse(msg);
+      break;
+
     case 'large_result_gate_response':
       largeResultGate.handleResponse(msg.requestId, msg.excerpt);
       break;
@@ -1875,12 +2127,19 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       await handleEnsureSessionReady(msg);
       break;
 
-    case 'set_model':
-      await handleSetModel(msg);
+    case 'set_model': {
+      const change = pendingModelChange.then(() => handleSetModel(msg));
+      pendingModelChange = change.catch(() => undefined);
+      await change;
       break;
+    }
 
     case 'set_thinking_level':
       await handleSetThinkingLevel(msg);
+      break;
+
+    case 'set_additional_directories':
+      if (initConfig) initConfig.additionalDirectories = Array.isArray(msg.dirs) ? msg.dirs.filter(d => typeof d === 'string') : [];
       break;
 
     case 'compact':

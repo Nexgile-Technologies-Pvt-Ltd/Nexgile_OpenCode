@@ -42,7 +42,7 @@ export function worktreePath(gitDir: string, branch: string, exists: (path: stri
 }
 
 /** What to branch from: the remote's default branch, refreshed when the network allows. */
-async function resolveBase(dir: string): Promise<string> {
+export async function resolveBase(dir: string): Promise<string> {
   const remoteHead = await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
   const candidates = remoteHead ? [remoteHead] : ['origin/main', 'origin/master']
   for (const ref of candidates) {

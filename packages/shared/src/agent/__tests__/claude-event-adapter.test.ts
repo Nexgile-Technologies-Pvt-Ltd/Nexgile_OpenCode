@@ -5,7 +5,7 @@
  * Each test provides mock SDKMessage objects and verifies the AgentEvents produced.
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
-import { ClaudeEventAdapter, DETACHED_TOOL_CALL_RESULT, buildWindowsSkillsDirError, type ClaudeAdapterCallbacks } from '../backend/claude/event-adapter.ts';
+import { ClaudeEventAdapter, DETACHED_TOOL_CALL_RESULT, buildWindowsSkillsDirError, claudeRetryLine, type ClaudeAdapterCallbacks } from '../backend/claude/event-adapter.ts';
 import type { AgentEvent } from '@nexgile/core/types';
 
 // Helper: create default callbacks
@@ -400,6 +400,28 @@ describe('ClaudeEventAdapter', () => {
       });
     });
 
+    it('reports the context window of the session agent\'s model, not of the CLI\'s helper model (COW-04)', async () => {
+      await adapter.adapt({
+        type: 'assistant',
+        message: { model: 'claude-opus-4-8', content: [{ type: 'text', text: 'Hi' }], usage: { input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        parent_tool_use_id: null,
+        session_id: 'sess-1',
+      } as any);
+      const events = await adapter.adapt({
+        type: 'result',
+        subtype: 'success',
+        usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        total_cost_usd: 0.01,
+        // The CLI's helper call came first; the 1M entry's model ran with 1M
+        modelUsage: {
+          'claude-opus-4-6': { outputTokens: 5, contextWindow: 200000 },
+          'claude-opus-4-8': { outputTokens: 5, contextWindow: 1000000 },
+        },
+        session_id: 'sess-1',
+      } as any);
+      expect((events.find(e => e.type === 'complete') as any).usage.contextWindow).toBe(1000000);
+    });
+
     it('reports the SDK running totals, subagent models included', async () => {
       const events = await adapter.adapt({
         type: 'result',
@@ -493,6 +515,24 @@ describe('ClaudeEventAdapter', () => {
       } as any);
 
       expect(adapter.sdkTools).toEqual(['Read', 'Write', 'Bash']);
+    });
+
+    it('maps api_retry to a retry backoff with what failed and the attempt, ended by the retried reply (THR-09)', async () => {
+      const backoff = await adapter.adapt({
+        type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, retry_delay_ms: 4_600, error_status: 429, error: 'rate_limit', session_id: 'sess-1',
+      } as any);
+      expect(backoff).toEqual([{ type: 'retry', phase: 'backoff', message: 'Rate limited (429). Retrying in 5s (attempt 2/10)...' }]);
+      // Another system message does not end it; the retried request's first message does.
+      expect(await adapter.adapt({ type: 'system', subtype: 'status', status: null, session_id: 'sess-1' } as any)).toEqual([]);
+      const next = await adapter.adapt({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } }, session_id: 'sess-1' } as any);
+      expect(next[0]).toEqual({ type: 'retry', phase: 'end' });
+      expect((await adapter.adapt({ type: 'stream_event', event: { type: 'message_stop' }, session_id: 'sess-1' } as any)).some(e => e.type === 'retry')).toBe(false);
+    });
+
+    it('names a connection error or a missing response in the retry line (THR-09)', () => {
+      expect(claudeRetryLine({ attempt: 1, max_retries: 10, retry_delay_ms: 500, error_status: null, error: 'unknown' })).toBe('Connection error. Retrying in 1s (attempt 1/10)...');
+      expect(claudeRetryLine({ attempt: 1, max_retries: 1, retry_delay_ms: 0, error_status: null, error: 'unknown', no_response: { waited_ms: 1, retry_wait_ms: 2 } })).toBe('No response from the API. Retrying (attempt 1/1)...');
+      expect(claudeRetryLine({ attempt: 3, error_status: 529, error: 'overloaded' })).toBe('The model is overloaded (529). Retrying (attempt 3)...');
     });
 
     it('should emit occupancy and info for automatic compact_boundary', async () => {

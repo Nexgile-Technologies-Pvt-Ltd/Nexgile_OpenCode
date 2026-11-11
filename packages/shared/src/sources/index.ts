@@ -17,6 +17,7 @@ export type {
   LocalSourceConfig,
   SourceConnectionStatus,
   FolderSourceConfig,
+  McpServerSettings,
   SourceGuide,
   LoadedSource,
   CreateSourceInput,
@@ -94,6 +95,9 @@ export type {
   SourceWithCredential,
   BuiltServers,
 } from './server-builder.ts';
+
+// Approved-variable ${VAR} expansion in MCP config (issue #17)
+export { expandSourceMcpEnv, type SourceMcpExpansion } from './mcp-env.ts';
 
 // API Tools (types)
 export type { SummarizeCallback } from './api-tools.ts';

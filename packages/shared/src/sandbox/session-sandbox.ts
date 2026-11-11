@@ -1,0 +1,322 @@
+/**
+ * One sandbox per agent session (issue #11).
+ *
+ * A session's commands share a private /tmp and, in `limited` network mode,
+ * one egress proxy that enforces the allow-list. Sessions do not share either.
+ * Each command runs in a fresh sandbox process; what the command writes to the
+ * working directory or the session folder stays (that is the point), anything
+ * else is read-only or hidden.
+ *
+ * The settings are read before every command, so changing them in Settings
+ * applies to the next command.
+ */
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { homedir, tmpdir } from 'os';
+import { dirname, join, resolve } from 'path';
+import { CONFIG_DIR } from '../config/paths.ts';
+import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
+import { isHostAllowed, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+
+export interface SandboxStatus {
+  /** The user's setting. */
+  enabled: boolean;
+  /** Commands actually run in a sandbox. */
+  active: boolean;
+  backend: SandboxBackendKind | null;
+  /** The network mode commands get (limited may fall back to blocked where it cannot be enforced). */
+  network: SandboxNetworkMode;
+  /** Commands refuse to run because the sandbox is required but missing. */
+  refusing: boolean;
+  /** Why the sandbox is not active, or a note about a fallback. */
+  reason?: string;
+}
+
+export class SandboxUnavailableError extends Error {
+  constructor(reason: string) {
+    super(`This command was not run: the sandbox is required (Settings > Sandbox) but not available. ${reason}`);
+    this.name = 'SandboxUnavailableError';
+  }
+}
+
+export interface WrappedSpawn {
+  file: string;
+  args: string[];
+  env: Record<string, string>;
+  sandboxed: boolean;
+}
+
+export interface SessionSandboxOptions {
+  sessionId: string;
+  /** The session's folder (writable inside the sandbox). */
+  sessionPath?: string;
+  /** The workspace folder (readable inside the sandbox even though the config folder is hidden). */
+  workspaceRootPath?: string;
+  /** Default: config.json `sandbox`. */
+  loadSettings?: () => SandboxSettings;
+  platform?: NodeJS.Platform;
+  /** Default: probe the machine once per process. */
+  detectBackend?: () => Promise<SandboxBackendInfo>;
+  homeDir?: string;
+  /** The app's config folder, hidden from commands. Default: CONFIG_DIR. */
+  configDir?: string;
+  /** JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: this process. */
+  runtimePath?: string;
+  /**
+   * Multi-root (E2-10): the session's other folders besides the command's working directory,
+   * writable inside the sandbox too. Read on every command, so a change applies to the next one.
+   */
+  additionalDirectories?: () => readonly string[];
+  onEgress?(decision: EgressDecision): void;
+  log?(message: string): void;
+}
+
+let sharedDetection: Promise<SandboxBackendInfo> | null = null;
+
+/** The machine's sandbox backend, probed once per process. */
+export function getSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
+  if (platform !== process.platform) return detectSandboxBackend(platform);
+  sharedDetection ??= detectSandboxBackend(platform);
+  return sharedDetection;
+}
+
+/** Forget the probe result (after the user installs bubblewrap, for example). */
+export function resetSandboxBackendDetection(): void {
+  sharedDetection = null;
+}
+
+/** Folders that hold credentials or other apps' secrets: hidden from sandboxed commands. */
+export function sensitivePaths(home: string, platform: NodeJS.Platform, configDir: string = CONFIG_DIR): string[] {
+  const paths = [
+    configDir,
+    '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.netrc', '.git-credentials', '.npmrc', '.pypirc',
+    '.config/gcloud', '.config/gh', '.config/hub', '.config/op',
+  ].map(p => (p.startsWith('/') || /^[A-Za-z]:/.test(p) ? p : join(home, p)));
+  if (platform === 'darwin') {
+    paths.push(join(home, 'Library/Keychains'), join(home, 'Library/Application Support/@nexgile'), join(home, 'Library/Cookies'));
+  } else if (platform === 'linux') {
+    paths.push(join(home, '.local/share/keyrings'), join(home, '.config/@nexgile'), join(home, '.password-store'));
+  } else if (platform === 'win32') {
+    paths.push(join(home, 'AppData/Roaming/@nexgile'));
+  }
+  return paths;
+}
+
+/** Package-manager caches commands may write to, so installs keep working. */
+export function cachePaths(home: string): string[] {
+  return ['.npm', '.cache', '.bun/install/cache', '.cargo/registry', '.cargo/git', 'go/pkg/mod', '.local/share/pnpm', '.yarn/berry/cache', '.m2/repository', '.gradle/caches']
+    .map(p => join(home, p));
+}
+
+function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_\-+=/.,:@%]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+export function toShellCommand(file: string, args: string[]): string {
+  return [file, ...args].map(shellQuote).join(' ');
+}
+
+export class SessionSandbox {
+  private readonly options: SessionSandboxOptions;
+  private readonly platform: NodeJS.Platform;
+  private readonly home: string;
+  private baseDir: string | null = null;
+  private proxy: EgressProxy | null = null;
+  private proxyStarting: Promise<EgressProxy> | null = null;
+  private tcpProxy: Promise<EgressProxy> | null = null;
+  private disposed = false;
+
+  constructor(options: SessionSandboxOptions) {
+    this.options = options;
+    this.platform = options.platform ?? process.platform;
+    this.home = options.homeDir ?? homedir();
+  }
+
+  private settings(): SandboxSettings {
+    return (this.options.loadSettings ?? readSandboxSettings)();
+  }
+
+  private backend(): Promise<SandboxBackendInfo> {
+    return this.options.detectBackend ? this.options.detectBackend() : getSandboxBackend(this.platform);
+  }
+
+  async getStatus(): Promise<SandboxStatus> {
+    return statusFor(this.settings(), await this.backend());
+  }
+
+  /** Per-session private folder: holds the sandbox's /tmp and the proxy socket. */
+  private ensureBaseDir(): string {
+    if (this.baseDir && existsSync(this.baseDir)) return this.baseDir;
+    const safeId = this.options.sessionId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'session';
+    // Short base path: Unix socket paths are limited to ~100 bytes
+    const root = this.platform === 'win32' ? tmpdir() : (existsSync('/tmp') ? '/tmp' : tmpdir());
+    this.baseDir = mkdtempSync(join(root, `nxsbx-${safeId.slice(0, 12)}-`));
+    mkdirSync(join(this.baseDir, 'tmp'), { recursive: true });
+    mkdirSync(join(this.baseDir, 'bridge'), { recursive: true });
+    return this.baseDir;
+  }
+
+  /** The session's extra folders that exist (multi-root, E2-10). */
+  private additionalWritable(): string[] {
+    const dirs = this.options.additionalDirectories?.() ?? [];
+    return [...new Set(dirs.filter(dir => dir && existsSync(dir)).map(dir => resolve(dir)))];
+  }
+
+  /** The network policy in force right now (read on every connection). */
+  private egressAllowed(host: string): boolean {
+    const settings = this.settings();
+    if (!settings.enabled || settings.network === 'open') return true;
+    if (settings.network === 'blocked') return false;
+    return isHostAllowed(host, settings.allowedDomains);
+  }
+
+  private async ensureProxy(backend: SandboxBackendKind | 'tcp'): Promise<EgressProxy> {
+    if (this.proxy) return this.proxy;
+    if (!this.proxyStarting) {
+      const base = this.ensureBaseDir();
+      const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
+      this.proxyStarting = startEgressProxy(listen, {
+        isAllowed: (host) => this.egressAllowed(host),
+        onDecision: (decision) => {
+          this.options.onEgress?.(decision);
+          if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);
+        },
+      }).then((proxy) => {
+        this.proxy = proxy;
+        return proxy;
+      }).finally(() => {
+        this.proxyStarting = null;
+      });
+    }
+    return this.proxyStarting;
+  }
+
+  /**
+   * Wrap a program so it runs in this session's sandbox. When the sandbox is
+   * off or unavailable (and not required) it comes back unchanged.
+   */
+  async wrapSpawn(file: string, args: string[], cwd: string, extra: { writable?: string[] } = {}): Promise<WrappedSpawn> {
+    if (this.disposed) throw new Error('Session sandbox was closed');
+    const settings = this.settings();
+    if (!settings.enabled) return { file, args, env: {}, sandboxed: false };
+    const backend = await this.backend();
+    if (!backend.kind) {
+      if (settings.requireSandbox) throw new SandboxUnavailableError(backend.reason ?? '');
+      return { file, args, env: {}, sandboxed: false };
+    }
+
+    const base = this.ensureBaseDir();
+    const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
+    const workingDir = resolve(cwd);
+    const writable = [workingDir, ...this.additionalWritable(), ...(extra.writable ?? [])];
+    if (this.options.sessionPath) {
+      mkdirSync(this.options.sessionPath, { recursive: true });
+      writable.push(resolve(this.options.sessionPath));
+    }
+    for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
+    const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
+      ? [resolve(this.options.workspaceRootPath)]
+      : [];
+    const keep = [...writable, ...readable];
+    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir)
+      .filter(p => existsSync(p))
+      // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
+      .filter(p => !keep.includes(p))
+      .map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
+
+    let egress;
+    if (network === 'limited') {
+      const proxy = await this.ensureProxy(backend.kind);
+      if (backend.kind === 'bwrap') {
+        const bridgeScript = join(base, 'bridge', 'bridge.cjs');
+        if (!existsSync(bridgeScript)) writeFileSync(bridgeScript, BRIDGE_SCRIPT_SOURCE, { mode: 0o644 });
+        const runtime = this.options.runtimePath ?? process.execPath;
+        const runtimeEnv: Record<string, string> = process.versions.electron && !this.options.runtimePath
+          ? { ELECTRON_RUN_AS_NODE: '1', NEXGILE_SANDBOX_STRIP_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE ? '' : '1' }
+          : {};
+        egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv };
+      } else {
+        egress = { kind: 'tcp' as const, port: proxy.port! };
+      }
+    }
+
+    const plan: SandboxPlan = buildSandboxPlan({
+      backend: backend.kind,
+      file,
+      args,
+      cwd: workingDir,
+      writable,
+      readable,
+      hidden,
+      tmpDir: join(base, 'tmp'),
+      network,
+      egress,
+      runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
+    });
+    return { ...plan, sandboxed: true };
+  }
+
+  /**
+   * A localhost HTTP proxy that applies this session's network policy, for
+   * sandboxes that bring their own network isolation (the Claude Agent SDK).
+   */
+  getEgressProxyPort(): Promise<number> {
+    if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
+    this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+      isAllowed: (host) => this.egressAllowed(host),
+      onDecision: (decision) => {
+        this.options.onEgress?.(decision);
+        if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);
+      },
+    });
+    return this.tcpProxy.then(proxy => proxy.port!);
+  }
+
+  /** Paths for SDK sandboxes: what to keep writable and what to hide. */
+  pathPolicy(cwd: string): { writable: string[]; hidden: string[] } {
+    const writable = [resolve(cwd), ...this.additionalWritable()];
+    if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
+    for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
+    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir).filter(p => existsSync(p) && !writable.includes(p));
+    return { writable, hidden };
+  }
+
+  /** Wrap a shell command string: returns a command string that runs it in the sandbox. */
+  async wrapShellCommand(command: string, cwd: string, shell = this.platform === 'darwin' ? '/bin/bash' : 'bash'): Promise<{ command: string; env: Record<string, string>; sandboxed: boolean }> {
+    const wrapped = await this.wrapSpawn(shell, ['-c', command], cwd);
+    if (!wrapped.sandboxed) return { command, env: {}, sandboxed: false };
+    return { command: `exec ${toShellCommand(wrapped.file, wrapped.args)}`, env: wrapped.env, sandboxed: true };
+  }
+
+  /** Stops the proxy and removes the private folder. The cleanup is synchronous, so it also runs right before process.exit. */
+  dispose(): Promise<void> {
+    this.disposed = true;
+    const starting = this.proxyStarting;
+    const closing = this.proxy?.close().catch(() => {});
+    this.proxy = null;
+    const tcp = this.tcpProxy;
+    this.tcpProxy = null;
+    void tcp?.then(p => p.close()).catch(() => {});
+    if (this.baseDir) {
+      try { rmSync(this.baseDir, { recursive: true, force: true }); } catch { /* best effort */ }
+      this.baseDir = null;
+    }
+    return Promise.all([closing, starting?.then(p => p.close()).catch(() => {})]).then(() => undefined);
+  }
+}
+
+export function statusFor(settings: SandboxSettings, backend: SandboxBackendInfo): SandboxStatus {
+  if (!settings.enabled) {
+    return { enabled: false, active: false, backend: backend.kind, network: 'open', refusing: false, reason: 'Turned off: agent commands run directly on this computer.' };
+  }
+  if (!backend.kind) {
+    return { enabled: true, active: false, backend: null, network: settings.network, refusing: settings.requireSandbox, reason: backend.reason };
+  }
+  const notes: string[] = []
+  const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
+  if (network !== settings.network) notes.push('Limited network is not available with this sandbox yet, so commands run with the network blocked.');
+  if (backend.claudeSdk && !backend.claudeSdk.supported && backend.claudeSdk.reason) notes.push(backend.claudeSdk.reason);
+  return { enabled: true, active: true, backend: backend.kind, network, refusing: false, ...(notes.length ? { reason: notes.join(' ') } : {}) };
+}

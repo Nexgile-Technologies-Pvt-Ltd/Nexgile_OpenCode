@@ -21,6 +21,23 @@ export {
   registerSessionScopedToolCallbacks,
   unregisterSessionScopedToolCallbacks,
   mergeSessionScopedToolCallbacks,
+  getSessionScopedToolCallbacks,
+  setOfficeToolCallbacks,
+  getOfficeToolCallbacks,
+  setThreadReportCallbacks,
+  getThreadReportCallbacks,
+  isThreadSession,
+  setDelegatedCompletionCallbacks,
+  getDelegatedCompletionCallbacks,
+  isDelegatedTaskSession,
+  setThreadCommandEnv,
+  getThreadCommandEnv,
+  setThreadMergeGrant,
+  getThreadMergeGrant,
+  setThreadApprovals,
+  getThreadApprovals,
+  setThreadFolderAccess,
+  getThreadFolderAccess,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,
@@ -56,6 +73,10 @@ export {
   getModeState,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
+  resolveSessionPermissionMode,
+  setTurnPermissionCeiling,
+  getTurnPermissionCeiling,
+  applyTurnPermissionCeiling,
   initializeModeState,
   cleanupModeState,
   // Tool blocking (centralized)
@@ -78,6 +99,16 @@ export {
 // Export plan types and permission mode messages
 export type { Plan, PlanStep, PlanState, PlanReviewRequest, PlanReviewResult } from './plan-types.ts';
 export { PERMISSION_MODE_MESSAGES, PERMISSION_MODE_PROMPTS } from './plan-types.ts';
+
+// Smart intent detection (question vs action) - browser-safe
+export {
+  detectMessageIntent,
+  isConfidentQuestion,
+  INTENT_QUESTION_MIN_CONFIDENCE,
+  QUESTION_TURN_REMINDER,
+  type MessageIntent,
+  type IntentDetection,
+} from './intent.ts';
 
 // Export thinking-levels - extended reasoning configuration
 export {
@@ -108,6 +139,11 @@ export {
   loadRawSourcePermissions,
   saveWorkspacePermissions,
   saveSourcePermissions,
+  // Permission rules (issue #13)
+  addPermissionRule,
+  setConnectorToolRule,
+  setWorkspacePermissionPreset,
+  removePermissionRule,
   // App-level default permissions (at ~/.nexgile/permissions/)
   getAppPermissionsDir,
   ensureDefaultPermissions,
@@ -122,6 +158,14 @@ export {
   type MergedPermissionsConfig,
   type PermissionsContext,
 } from './permissions-config.ts';
+export {
+  PERMISSION_PRESET_RULES,
+  describePermissionRule,
+  evaluatePermissionRules,
+  suggestDenyRule,
+  type CompiledPermissionRule,
+  type PermissionRuleDecision,
+} from './core/permission-rules.ts';
 
 // Export BaseAgent - shared abstract class for all agent backends
 export {

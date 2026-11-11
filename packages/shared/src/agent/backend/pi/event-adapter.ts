@@ -123,6 +123,8 @@ export class PiEventAdapter extends BaseEventAdapter {
   // Output and cost of every assistant message in the turn (lastUsage holds only the final call)
   private turnOutputTokens = 0;
   private turnCostUsd = 0;
+  /** Billed tokens of the turn's requests, for a profile's custom prices (PRV-04). */
+  private turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
   // ============================================================
   // Overflow-recovery state machine
@@ -362,6 +364,7 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.messageSubTurnId = null;
     this.turnOutputTokens = 0;
     this.turnCostUsd = 0;
+    this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     // A new Craft turn can only start once the previous queue completed (or
     // was force-aborted), so any recovery state left here is stale.
     this.resetRecoveryState();
@@ -470,6 +473,7 @@ export class PiEventAdapter extends BaseEventAdapter {
               cacheCreationTokens: this.lastUsage.cacheWrite,
               costUsd: this.turnCostUsd,
               contextWindow: this.contextWindow,
+              billedTokens: { ...this.turnBilled },
             },
           };
         } else {
@@ -612,6 +616,10 @@ export class PiEventAdapter extends BaseEventAdapter {
           this.lastUsage = msg.usage;
           this.turnOutputTokens += msg.usage.output || 0;
           this.turnCostUsd += msg.usage.cost?.total || 0;
+          this.turnBilled.input += msg.usage.input || 0;
+          this.turnBilled.output += msg.usage.output || 0;
+          this.turnBilled.cacheRead += msg.usage.cacheRead || 0;
+          this.turnBilled.cacheWrite += msg.usage.cacheWrite || 0;
           const inputTokens = msg.usage.input + (msg.usage.cacheRead || 0);
           yield {
             type: 'usage_update',

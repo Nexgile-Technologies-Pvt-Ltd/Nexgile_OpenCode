@@ -7,7 +7,10 @@
  */
 
 import { join } from 'path'
-import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type Session as ElectronSession } from 'electron'
+import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type IpcMainEvent, type Session as ElectronSession } from 'electron'
+import * as pageCards from './browser-pane-manager/page-cards'
+import * as signIns from './browser-pane-manager/sign-ins'
+import type { BrowserPageCardAction, BrowserPageCardAnswer, BrowserPageCardStatus } from '@nexgile/shared/protocol'
 import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { BrowserCDP, type AccessibilitySnapshot, type ElementGeometry } from './browser-cdp'
@@ -64,6 +67,22 @@ import * as theme from './browser-pane-manager/theme'
 import * as popupsModule from './browser-pane-manager/popups'
 import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
+import * as sitePolicy from './browser-pane-manager/site-policy'
+import * as takeoverModule from './browser-pane-manager/takeover'
+import { createPauseRecord } from './browser-pane-manager/pause'
+import * as pickerModule from './browser-pane-manager/picker'
+import * as diagnosticsModule from './browser-pane-manager/diagnostics'
+import * as stepsModule from './browser-pane-manager/steps'
+import * as recordingModule from './browser-pane-manager/recording'
+import * as pageToolModule from './browser-pane-manager/page-tool'
+import * as tracingModule from './browser-pane-manager/tracing'
+import * as emulationModule from './browser-pane-manager/emulation'
+import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
+import type { WebContents } from 'electron'
+import { getBrowserSettings } from '@nexgile/shared/config/storage'
+import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
+import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote, type BrowserRecordingAction, type BrowserRecordingInfo, type BrowserRecordingResult, type BrowserRecordingSummary, type BrowserDevice, type BrowserEmulationAction, type BrowserEmulationResult } from '@nexgile/shared/protocol'
+import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
 export { isSignInPopupUrl } from './browser-pane-manager/sign-in-popups'
@@ -79,6 +98,11 @@ let instanceCounter = 0
 // function that takes `this: BrowserPaneManager`, and the method here calls it with `.call(this, ...)`.
 // Small methods, createInstance (it uses the module-level instance counter) and methods that use
 // __dirname stay in this file. Members are not marked `private` because those modules use them.
+/** Key of `endedBrowserSessions`: a chat session and one of its browser sessions. */
+function browserSessionKey(sessionId: string, browserSession: string): string {
+  return `${sessionId}\u0000${browserSession}`
+}
+
 export class BrowserPaneManager implements IBrowserPaneManager {
   instances: Map<string, BrowserInstance> = new Map()
 
@@ -90,19 +114,42 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   interactedCallback: ((id: string) => void) | null = null
 
-  partitionPermissionsInitialized = false
+  /** Browser partitions (the shared one, and each named session's) whose permissions are set up. */
+  permissionPartitions = new WeakSet<ElectronSession>()
 
-  partitionObserversInitialized = false
+  /** Browser partitions whose request, download and error observers are set up. */
+  observedPartitions = new WeakSet<ElectronSession>()
+
+  /**
+   * Why each of the agent's browser sessions (BRW-02) ended, keyed `${chatSessionId}\u0000${name}`,
+   * until the agent's next call on it reads the note: the user closed it in the Browser panel, or its
+   * page process went away.
+   */
+  endedBrowserSessions = new Map<string, { reason: BrowserSessionEndReason; detail?: string }>()
 
   inFlightRequestsByWebContentsId = new Map<number, number>()
 
   /** Requests started by the internal empty-state page; they complete (or abort) unlogged. */
   internalRequestIds = new Set<number>()
+  /** Numbers the issues of every browser (BRW-06). */
+  diagnosticSeq = 0
+  /** Requests the site rules cancelled: recorded as blocked, never again as failed. */
+  sitePolicyCancelledRequestIds = new Set<number>()
 
   /** When each in-flight page request started, and the start time behind each logged entry. */
   requestStartedAt = new Map<number, number>()
 
   networkEntryStartedAt = new WeakMap<BrowserNetworkEntry, number>()
+
+  /** Numbers the logged requests of every browser, for `network-request` (BRW-14). */
+  networkSeq = 0
+  /** Requests the session's routes answer (BRW-14), by answer id, until the answer completes. */
+  mockAnswers = new Map<string, import('./browser-pane-manager/mock-protocol').PendingMockAnswer>()
+  mockAnswerSeq = 0
+  /** Requests sent on to a route's answer: their own end (ERR_ABORTED) is not listed. */
+  mockRedirectedRequestIds = new Set<number>()
+  /** Headers and body of each in-flight page request, until it is logged (BRW-14). */
+  pendingRequestDetails = new Map<number, import('./browser-pane-manager/types').BrowserNetworkDetails>()
 
   lastNetworkActivityByWebContentsId = new Map<number, number>()
 
@@ -121,7 +168,30 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   windowManager: WindowManager | null = null
 
+  /** Site allow-list / block-list (issue #16); read from config on first use, replaced by setSitePolicy. */
+  compiledSitePolicy: CompiledSitePolicy | null = null
+
+  /** Main-frame loads the site policy cancelled, by webContents id, until their failure is handled. */
+  pendingBlockedLoads = new Map<number, { url: string; decision: sitePolicy.RefusedDecision }>()
+
+  /** webContents ids with a did-fail-load listener that shows the blocked-site page. */
+  blockedLoadWatchers = new Set<number>()
+
   sessionPathResolver: ((sessionId: string) => string | null) | null = null
+
+  /** Settings' own lists as stored, for merging with a project's `.nexgile/browser.json` (BRW-01). */
+  storedSitePolicy: BrowserSitePolicy | null = null
+
+  /** Compiled policy per project folder, with the file and approval stamp it was built from. */
+  projectSitePolicies = new Map<string, { stamp: string; policy: CompiledSitePolicy }>()
+
+  /** Bumped by setSitePolicy, so project policies built from older lists are rebuilt. */
+  sitePolicyGeneration = 0
+
+  projectFolderResolver: ((sessionId: string | null, workspaceId: string | null) => string | null) | null = null
+
+  /** Record test for the agent (BRW-09): set by the workflow-recording handlers, which own the recorder. */
+  journeyRecorder: import('./browser-pane-manager/takeover').JourneyRecorderHook | null = null
 
   setWindowManager(windowManager: WindowManager): void {
     this.windowManager = windowManager
@@ -149,15 +219,21 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const ownerType = options?.ownerType ?? 'manual'
     const ownerSessionId = ownerType === 'session' ? (options?.ownerSessionId ?? null) : null
     const workspaceId = options?.workspaceId ?? null
+    const browserSession = normalizeBrowserSessionName(options?.browserSession)
 
     if (this.instances.has(instanceId)) {
       mainLog.warn(`[browser-pane] Instance already exists, reusing: ${instanceId}`)
       return instanceId
     }
 
-    const ses = session.fromPartition(SESSION_PARTITION)
+    // The agent's "main" session and the user's own browsing share the persistent partition (its
+    // imported cookies and sign-ins); every other named session gets an empty in-memory one of its
+    // own, so two sessions of a task never share cookies, storage or cache (BRW-02).
+    const partition = browserSession === DEFAULT_BROWSER_SESSION ? SESSION_PARTITION : namedSessionPartition(instanceId)
+    const ses = session.fromPartition(partition)
     this.setupSessionPermissions(ses)
     this.setupSessionObservers(ses)
+    if (partition !== SESSION_PARTITION) registerNamedPartition(ses)
 
     // Match background to current OS theme to prevent black/white flash on open
     const bgColor = nativeTheme.shouldUseDarkColors ? '#2b292e' : '#fafafb'
@@ -172,7 +248,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       // Fully chromeless — toolbar is rendered in a dedicated BrowserView
       frame: false,
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -183,17 +259,20 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const toolbarView = new BrowserView({
       webPreferences: {
         preload: join(__dirname, 'browser-toolbar-preload.cjs'),
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
+        sandbox: true,
       },
     })
 
+    // The page preload turns the page's dialogs and pickers into Browser panel cards (BRW-11)
+    pageCards.registerPageCardIpc(this)
     const pageView = new BrowserView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        preload: join(__dirname, 'browser-page-preload.cjs'),
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -208,7 +287,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     const nativeOverlayView = new BrowserView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -242,6 +321,11 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       boundSessionId: ownerSessionId,
       ownerType,
       ownerSessionId,
+      browserSession,
+      partition,
+      takeover: null,
+      takeoverEnded: null,
+      pause: createPauseRecord(),
       workspaceId,
       isVisible: false,
       isHiding: false,
@@ -254,6 +338,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       pendingShowOnReady: false,
       pendingShowToken: 0,
       lastAction: null,
+      lastActionVisual: null,
+      panelRequest: 0,
+      bringBackRequest: 0,
+      everDocked: false,
       agentControl: null,
       lockState: {
         active: false,
@@ -265,6 +353,25 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       themeObserverToken: null,
       consoleLogs: [],
       networkLogs: [],
+      mocks: [],
+      diagnostics: [],
+      diagnosticsRevision: 0,
+      diagnosticsEmitTimer: null,
+      pageHealth: new PageHealthTally(),
+      pageSpeed: new PageSpeedTally<number>(),
+      steps: stepsModule.createStepLog(this, () => this.instances.get(instanceId), instanceId),
+      stepsRevision: 0,
+      stepsEmitTimer: null,
+      lastScreenshot: null,
+      pendingStepArtifact: null,
+      recording: null,
+      recordingStoppedByUser: null,
+      trace: null,
+      device: null,
+      deviceScale: 1,
+      media: {},
+      offline: false,
+      defaultUserAgent: '',
       downloads: [],
       lastLaunchToken: null,
       pageWebContentsId: pageView.webContents.id,
@@ -279,6 +386,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     const defaultUa = pageView.webContents.userAgent || ''
     const sanitizedUa = defaultUa.replace(/\sElectron\/[^\s]+/g, '')
+    instance.defaultUserAgent = sanitizedUa || defaultUa
     if (sanitizedUa && sanitizedUa !== defaultUa) {
       pageView.webContents.setUserAgent(sanitizedUa)
     }
@@ -295,7 +403,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     this.instances.set(instanceId, instance)
     this.emitStateChange(instance)
     mainLog.info(`[browser-pane] toolbar version: v4-react-chromeless`)
-    mainLog.info(`[browser-pane] Created instance: ${instanceId} (show=${shouldShow}, ownerType=${ownerType}, ownerSessionId=${ownerSessionId ?? 'none'})`)
+    mainLog.info(`[browser-pane] Created instance: ${instanceId} (show=${shouldShow}, ownerType=${ownerType}, ownerSessionId=${ownerSessionId ?? 'none'}, browserSession=${browserSession})`)
 
     void this.loadToolbarPage(instance)
       .finally(() => {
@@ -371,21 +479,21 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   async createForSessionAsync(
     sessionId: string,
-    options?: { show?: boolean; workspaceId?: string | null },
+    options?: { show?: boolean; workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.createForSession(sessionId, options)
   }
 
   async getOrCreateForSessionAsync(
     sessionId: string,
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.getOrCreateForSession(sessionId, options)
   }
 
   async focusBoundForSessionAsync(
     sessionId: string,
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.focusBoundForSession(sessionId, options)
   }
@@ -407,6 +515,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   async goBack(id: string): Promise<void> {
     const instance = this.requireAliveInstance(id)
     if (instance.pageView.webContents.canGoBack()) {
+      pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.goBack())
       instance.pageView.webContents.goBack()
     }
   }
@@ -414,6 +523,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   async goForward(id: string): Promise<void> {
     const instance = this.requireAliveInstance(id)
     if (instance.pageView.webContents.canGoForward()) {
+      pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.goForward())
       instance.pageView.webContents.goForward()
     }
   }
@@ -421,7 +531,131 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   reload(id: string): void {
     const instance = this.instances.get(id)
     if (!instance || instance.window.isDestroyed()) return
+    pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.reload())
     instance.pageView.webContents.reload()
+  }
+
+  // -- Page dialogs, file choosers and field pickers as cards (BRW-11) ---------
+
+  handlePageDialog(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handlePageDialog.call(this, event, payload)
+  }
+
+  handlePagePrint(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handlePagePrint.call(this, event, payload)
+  }
+
+  handleFileChooser(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handleFileChooser.call(this, event, payload)
+  }
+
+  handleFieldPicker(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handleFieldPicker.call(this, event, payload)
+  }
+
+  handleWillPreventUnload(instance: BrowserInstance, event: { preventDefault: () => void }): void {
+    pageCards.handleWillPreventUnload.call(this, instance, event)
+  }
+
+  takeUnloadRetry(instance: BrowserInstance): (() => void) | null {
+    return pageCards.takeUnloadRetry(instance)
+  }
+
+  dropPageCard(instance: BrowserInstance, reason: 'navigated' | 'destroyed'): void {
+    pageCards.dropPageCard.call(this, instance, reason)
+  }
+
+  /** The user's answer on a page card in the Browser panel. */
+  answerPageCard(id: string, answer: BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }> {
+    return pageCards.answerPageCard.call(this, id, answer)
+  }
+
+  /** The agent's side of the open page card of one of a chat session's browser sessions. */
+  pageCards(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
+    return pageCards.pageCardsForSession.call(this, sessionId, browserSession, action)
+  }
+
+  // -- Test accounts and saved sign-ins (BRW-12) -------------------------------
+
+  /** What `type`/`fill` sends: a test account's value when the agent typed its name. */
+  resolveTypedText(instance: BrowserInstance, text: string): Promise<string> {
+    return signIns.resolveTypedText.call(this, instance, text)
+  }
+
+  /** Before a navigation: the saved sign-in of the page's environment, and notes for the agent. */
+  prepareSignInNavigation(instance: BrowserInstance, url: string): Promise<string[]> {
+    return signIns.prepareNavigation.call(this, instance, url)
+  }
+
+  handleRestoreStorage(event: IpcMainEvent, payload: unknown): void {
+    signIns.handleRestoreStorage.call(this, event, payload)
+  }
+
+  noteSignInPageCommitted(instance: BrowserInstance): void {
+    signIns.notePageCommitted.call(this, instance)
+  }
+
+  noteSignInHandedBack(instance: BrowserInstance): void {
+    signIns.noteHandedBack.call(this, instance)
+  }
+
+  /** Save, Not now or Forget from the Browser panel's sign-in bar. */
+  signInAction(id: string, action: signIns.BrowserSignInAction): Promise<{ ok: boolean; error?: string }> {
+    return signIns.signInAction.call(this, id, action)
+  }
+
+  /** A browser result with every test-account value the agent typed replaced by its name. */
+  redactBrowserSecrets(text: string): string {
+    return signIns.redactBrowserSecrets(text)
+  }
+
+  redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
+    return Promise.resolve(signIns.redactBrowserSecrets(text))
+  }
+
+  // -- Site allow-list / block-list (issue #16) --------------------------------
+
+  getCompiledSitePolicy(): CompiledSitePolicy {
+    return sitePolicy.getCompiledSitePolicy.call(this)
+  }
+
+  checkSitePolicy(url: string, instance?: BrowserInstance): SitePolicyDecision {
+    return sitePolicy.checkSitePolicy.call(this, url, instance)
+  }
+
+  getProjectSitePolicy(folder: string | null): CompiledSitePolicy {
+    return sitePolicy.getProjectSitePolicy.call(this, folder)
+  }
+
+  projectFolderFor(instance: BrowserInstance | undefined): string | null {
+    return sitePolicy.projectFolderFor.call(this, instance)
+  }
+
+  /** The project file or its approval changed: re-check open pages against the new rules (BRW-01). */
+  recheckOpenPages(): void {
+    return sitePolicy.recheckOpenPages.call(this)
+  }
+
+  /** Which project folder's `.nexgile/browser.json` applies to a session's (or workspace's) browser. */
+  setProjectFolderResolver(fn: (sessionId: string | null, workspaceId: string | null) => string | null): void {
+    this.projectFolderResolver = fn
+    this.projectSitePolicies.clear()
+  }
+
+  setSitePolicy(policy: BrowserSitePolicy): void {
+    return sitePolicy.setSitePolicy.call(this, policy)
+  }
+
+  showBlockedPage(wc: WebContents, url: string, decision: sitePolicy.RefusedDecision): Promise<void> {
+    return sitePolicy.showBlockedPage.call(this, wc, url, decision)
+  }
+
+  shouldCancelForSitePolicy(details: { url: string; resourceType?: string; webContentsId?: number }): boolean {
+    return sitePolicy.shouldCancelForSitePolicy.call(this, details)
+  }
+
+  watchBlockedLoads(wc: WebContents): void {
+    return sitePolicy.watchBlockedLoads.call(this, wc)
   }
 
   stop(id: string): void {
@@ -490,12 +724,26 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     this.updateNativeOverlayState(instance)
   }
 
-  screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
-    return screenshots.screenshot.call(this, id, options)
+  async screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
+    const result = await screenshots.screenshot.call(this, id, options)
+    this.keepScreenshotForStep(id, result)
+    if (options?.name) {
+      const instance = this.instances.get(id)
+      if (instance) result.savedPaths = screenshots.saveNamedScreenshot(instance, options.name, result)
+    }
+    return result
   }
 
-  screenshotRegion(id: string, target: BrowserScreenshotRegionTarget): Promise<BrowserScreenshotResult> {
-    return screenshots.screenshotRegion.call(this, id, target)
+  async screenshotRegion(id: string, target: BrowserScreenshotRegionTarget): Promise<BrowserScreenshotResult> {
+    const result = await screenshots.screenshotRegion.call(this, id, target)
+    this.keepScreenshotForStep(id, result)
+    return result
+  }
+
+  /** The picture a screenshot command took, for its step of the step rail (BRW-05). */
+  private keepScreenshotForStep(id: string, result: BrowserScreenshotResult): void {
+    const instance = this.instances.get(id)
+    if (instance) instance.lastScreenshot = { buffer: result.imageBuffer, format: result.imageFormat }
   }
 
   capturePageWithRecovery(
@@ -626,8 +874,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return sessionBinding.unbindAllForSession.call(this, sessionId)
   }
 
-  getBoundForSession(sessionId: string): string | null {
-    return sessionBinding.getBoundForSession.call(this, sessionId)
+  getBoundForSession(sessionId: string, browserSession?: string): string | null {
+    return sessionBinding.getBoundForSession.call(this, sessionId, browserSession)
   }
 
   findReusableUnboundInstance(workspaceId: string | null): BrowserInstance | null {
@@ -636,19 +884,223 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   createForSession(
     sessionId: string,
-    options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null },
+    options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null; browserSession?: string },
   ): string {
     return sessionBinding.createForSession.call(this, sessionId, options)
   }
 
-  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null }): string {
-    const id = this.createForSession(sessionId, { show: true, workspaceId: options?.workspaceId })
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    const browserSession = options?.browserSession
+    // Settings > Browser: unless agent sessions open in their own window, the agent's browser is
+    // shown in the session's Browser panel (the renderer opens it on `panelRequest`).
+    if (!agentSessionsOpenInWindow(getBrowserSettings())) {
+      const id = this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId, browserSession })
+      const instance = this.instances.get(id)
+      if (instance) {
+        if (instance.dock && !instance.dock.host.isDestroyed()) {
+          this.focus(id)
+        } else {
+          instance.panelRequest++
+          this.emitStateChange(instance)
+        }
+      }
+      return id
+    }
+    const id = this.createForSession(sessionId, { show: true, workspaceId: options?.workspaceId, browserSession })
     this.focus(id)
     return id
   }
 
-  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null }): string {
-    return this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId })
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    return this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId, browserSession: options?.browserSession })
+  }
+
+  /**
+   * The user closed one of the agent's browser sessions in the Browser panel (BRW-02): it ends, and
+   * the agent's next call on it starts a new one and is told so.
+   */
+  closeBrowserSession(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    if (instance.ownerSessionId) {
+      this.endedBrowserSessions.set(browserSessionKey(instance.ownerSessionId, instance.browserSession), { reason: 'closed' })
+    }
+    mainLog.info(`[browser-pane] browser session closed by the user id=${id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession}`)
+    this.destroyInstance(id)
+  }
+
+  /** The page of one of the agent's browser sessions went away (crashed or was killed): the session is lost. */
+  markBrowserSessionLost(instance: BrowserInstance, detail: string): void {
+    if (instance.ownerSessionId) {
+      this.endedBrowserSessions.set(browserSessionKey(instance.ownerSessionId, instance.browserSession), { reason: 'lost', detail })
+    }
+    mainLog.warn(`[browser-pane] browser session lost id=${instance.id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession} detail=${detail}`)
+    this.destroyInstance(instance.id)
+  }
+
+  /**
+   * Why the agent's browser session ended since its last call, if it did: `consume` clears it, so
+   * only the next call is told.
+   */
+  takeBrowserSessionEnd(sessionId: string, browserSession?: string, options?: { consume?: boolean }): { reason: BrowserSessionEndReason; detail?: string } | null {
+    const key = browserSessionKey(sessionId, normalizeBrowserSessionName(browserSession))
+    const ended = this.endedBrowserSessions.get(key) ?? null
+    if (ended && options?.consume !== false) this.endedBrowserSessions.delete(key)
+    return ended
+  }
+
+  findBrowserSessionInstance(sessionId: string, browserSession?: string): BrowserInstance | undefined {
+    return takeoverModule.findBrowserSessionInstance.call(this, sessionId, browserSession)
+  }
+
+  /** Take over, Give back, Done, Skip or the panel closing (BRW-03); Pause, Step, Resume (BRW-04). */
+  takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction): void {
+    return takeoverModule.takeoverPanelAction.call(this, id, action)
+  }
+
+  browserTakeover(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): BrowserTakeoverStatus {
+    return takeoverModule.browserTakeover.call(this, sessionId, browserSession, action)
+  }
+
+  async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
+    return this.browserTakeover(sessionId, browserSession, action)
+  }
+
+  handBackBrowserForSession(sessionId: string): void {
+    return takeoverModule.handBackBrowserForSession.call(this, sessionId)
+  }
+
+  // --- Select an element and Annotate (BRW-07) ---
+
+  /** Select an element: the picker runs in the page until the user clicks an element (or cancels: null). */
+  pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null> {
+    return pickerModule.pickElement.call(this, id)
+  }
+
+  cancelPick(id: string): Promise<void> {
+    return pickerModule.cancelPick.call(this, id)
+  }
+
+  /** The element under a point of the page (fractions of the viewport), for an annotation mark. */
+  elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null> {
+    return pickerModule.elementAt.call(this, id, x, y)
+  }
+
+  /** A picture of the page for Annotate. */
+  captureForAnnotate(id: string): Promise<import('@nexgile/shared/protocol').BrowserAnnotateCapture> {
+    return pickerModule.captureForAnnotate.call(this, id)
+  }
+
+  // --- Browser issues and page health (BRW-06) ---
+
+  recordDiagnostic(instance: BrowserInstance, facts: BrowserDiagnosticFacts): void {
+    return diagnosticsModule.recordDiagnostic.call(this, instance, facts)
+  }
+
+  getDiagnostics(id: string): BrowserDiagnostic[] {
+    return diagnosticsModule.getDiagnostics.call(this, id)
+  }
+
+  clearDiagnostics(id: string): void {
+    return diagnosticsModule.clearDiagnostics.call(this, id)
+  }
+
+  takePageHealth(sessionId: string, browserSession?: string): string | null {
+    return diagnosticsModule.takePageHealth.call(this, sessionId, browserSession)
+  }
+
+  // --- Step rail (BRW-05) ---
+
+  browserStep(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): { id: string } | null {
+    return stepsModule.browserStep.call(this, sessionId, browserSession, action)
+  }
+
+  async browserStepAsync(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): Promise<{ id: string } | null> {
+    return this.browserStep(sessionId, browserSession, action)
+  }
+
+  noteStep(instance: BrowserInstance, label: string, extra?: StepNote): BrowserStep {
+    return stepsModule.noteStep.call(this, instance, label, extra)
+  }
+
+  getSteps(id: string): BrowserStep[] {
+    return stepsModule.getSteps.call(this, id)
+  }
+
+  openStepArtifact(id: string, filePath: string): Promise<void> {
+    return stepsModule.openStepArtifact.call(this, id, filePath)
+  }
+
+  // --- GIF, video and trace recording (BRW-08) ---
+
+  startRecording(instance: BrowserInstance, options: Parameters<typeof recordingModule.startRecording>[1]): Promise<BrowserRecordingInfo> {
+    return recordingModule.startRecording.call(this, instance, options)
+  }
+
+  stopRecording(instance: BrowserInstance, by: 'agent' | 'user'): Promise<BrowserRecordingSummary> | null {
+    return recordingModule.stopRecording.call(this, instance, by)
+  }
+
+  addRecordingChapter(instance: BrowserInstance, title: string, description?: string, durationMs?: number): Promise<void> {
+    return recordingModule.addRecordingChapter.call(this, instance, title, description, durationMs)
+  }
+
+  setRecordingPaused(instance: BrowserInstance, paused: boolean): void {
+    return recordingModule.setRecordingPaused.call(this, instance, paused)
+  }
+
+  browserRecording(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return recordingModule.browserRecording.call(this, sessionId, browserSession, action)
+  }
+
+  browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return this.browserRecording(sessionId, browserSession, action)
+  }
+
+  /** browser_tool's page tools (BRW-14): the mouse, hover, drop, inspect, network-request, mocks, accessibility. */
+  browserPageTool(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult> {
+    return pageToolModule.browserPageTool.call(this, sessionId, browserSession, request)
+  }
+
+  browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult> {
+    return this.browserPageTool(sessionId, browserSession, request)
+  }
+
+  /** The Browser panel's "Record a GIF of this session" and its Stop. */
+  async panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
+    const instance = this.instances.get(id)
+    if (!instance) throw new Error(`Browser instance not found: ${id}`)
+    if (op === 'start') {
+      await this.startRecording(instance, { format: 'gif', by: 'user' })
+      return null
+    }
+    const summary = await this.stopRecording(instance, 'user')
+    if (summary?.error) throw new Error(summary.error)
+    return summary ?? null
+  }
+
+  startTracing(instance: BrowserInstance): void {
+    return tracingModule.startTracing.call(this, instance)
+  }
+
+  stopTracing(instance: BrowserInstance): ReturnType<typeof tracingModule.stopTracing> {
+    return tracingModule.stopTracing.call(this, instance)
+  }
+
+  traceStep(instance: BrowserInstance, step: BrowserStep): void {
+    return tracingModule.traceStep.call(this, instance, step)
+  }
+
+  async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
+    return this.takePageHealth(sessionId, browserSession)
+  }
+
+  pageCardsAsync(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
+    return this.pageCards(sessionId, browserSession, action)
+  }
+
+  async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {
+    return this.takeBrowserSessionEnd(sessionId, browserSession, options)
   }
 
   getBoundInstanceId(sessionId: string): string | null {
@@ -713,6 +1165,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     instance.toolbarView.setAutoResize({ width: !host.docked, height: false })
   }
 
+  showAgentAction(instance: BrowserInstance, visual: overlay.AgentActionVisual): Promise<boolean> {
+    return overlay.showAgentAction.call(this, instance, visual)
+  }
+
   updateNativeOverlayState(instance: BrowserInstance): void {
     return overlay.updateNativeOverlayState.call(this, instance)
   }
@@ -752,9 +1208,33 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   layoutPageView(instance: BrowserInstance): void {
     const host = this.getViewHost(instance)
-    instance.pageView.setBounds({ x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) })
-    instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
+    const area = { x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) }
+    // A phone or tablet (BRW-10): its screen, centred and fitted to the area
+    if (!emulationModule.layoutDevicePage.call(this, instance, area)) {
+      instance.pageView.setBounds(area)
+      instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
+    }
     this.updateNativeOverlayState(instance)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Devices, media and offline (BRW-10)
+  // ---------------------------------------------------------------------------
+
+  applyEmulation(instance: BrowserInstance): Promise<void> {
+    return emulationModule.applyEmulation.call(this, instance)
+  }
+
+  setBrowserDevice(instance: BrowserInstance, device: BrowserDevice, options?: { reload?: boolean }): Promise<void> {
+    return emulationModule.setBrowserDevice.call(this, instance, device, options)
+  }
+
+  browserEmulation(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
+    return emulationModule.browserEmulation.call(this, sessionId, browserSession, action)
+  }
+
+  browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
+    return this.browserEmulation(sessionId, browserSession, action)
   }
 
   layoutAllViews(instance: BrowserInstance): void {
@@ -790,10 +1270,13 @@ export class BrowserPaneManager implements IBrowserPaneManager {
         host.addBrowserView(view)
       }
       instance.dock = { host, rect }
+      instance.everDocked = true
       if (!instance.window.isDestroyed() && instance.window.isVisible()) instance.window.hide()
       this.watchDockHost(host)
       this.pushToolbarState(instance)
       mainLog.info(`[browser-pane] docked id=${id}`)
+      // The Browser panel's "In a browser window" line reads `docked` (BRW-13)
+      this.emitStateChange(instance)
     } else {
       instance.dock.rect = rect
     }
@@ -824,8 +1307,22 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     if (instance.isVisible && !(!instance.window.isDestroyed() && instance.window.isVisible())) {
       instance.isVisible = false
-      this.emitStateChange(instance)
     }
+    this.emitStateChange(instance)
+  }
+
+  /**
+   * Bring back (BRW-13), from the browser's own window: the window goes away and the renderer
+   * shows the session in the Browser panel again (`bringBackRequest`), with its cookies and
+   * sign-ins, since the page and its partition stay as they are.
+   */
+  bringBack(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance || instance.dock) return
+    instance.bringBackRequest++
+    mainLog.info(`[browser-pane] bring back requested id=${id} request=${instance.bringBackRequest}`)
+    this.hide(id)
+    this.emitStateChange(instance)
   }
 
   private readonly watchedDockHosts = new WeakSet<BrowserWindow>()
@@ -1005,7 +1502,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   setAgentControl(
     sessionId: string,
     meta: { displayName?: string; intent?: string },
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): void {
     return agentControlModule.setAgentControl.call(this, sessionId, meta, options)
   }
@@ -1074,8 +1571,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return sessionObservers.scopeLogsToCommittedPage.call(this, instance, url)
   }
 
-  pushNetworkLog(instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry): void {
-    return sessionObservers.pushNetworkLog.call(this, instance, requestId, entry)
+  pushNetworkLog(instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry, finished?: Parameters<typeof sessionObservers.pushNetworkLog>[3]): void {
+    return sessionObservers.pushNetworkLog.call(this, instance, requestId, entry, finished)
   }
 
   pushDownloadLog(instance: BrowserInstance, entry: BrowserDownloadEntry): void {

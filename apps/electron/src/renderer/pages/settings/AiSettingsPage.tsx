@@ -9,12 +9,13 @@
  * Follows the Appearance settings pattern: app-level defaults + workspace overrides.
  */
 
+import type { ProviderOptions } from '@config/provider-options'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
-import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus } from 'lucide-react'
+import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain, SlidersHorizontal } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
 import { Spinner, FullscreenOverlayBase, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { useSetAtom } from 'jotai'
@@ -22,7 +23,9 @@ import { fullscreenOverlayOpenAtom } from '@/atoms/overlay'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
 import type { DecisionLayerFeature, DecisionLayerStatus, DecisionLayerSettingsPatch, DecisionProviderId, DecisionServerProbe, DecisionTestResult, DecisionToggleUsage } from '../../../shared/types'
-import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS } from '@nexgile/shared/agent/thinking-levels'
+import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS, thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
+import { publishExtendedContext } from '@/hooks/useExtendedContext'
+import { ProfileModelSettingsDialog, type ProfileModelSettingsTarget } from '@/components/settings/ProfileModelSettingsDialog'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import {
   DropdownMenu,
@@ -54,6 +57,7 @@ import { RtkUpdateDialog, type RtkStatusInfo } from '@/components/RtkUpdateDialo
 import { useWorkspaceIcon } from '@/hooks/useWorkspaceIcon'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
 import { RenameDialog } from '@/components/ui/rename-dialog'
+import { ModeProfilesSection } from './ModeProfilesSection'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
@@ -61,10 +65,16 @@ import { MentionBadge } from '@/components/ui/mention-badge'
 import { findMentionMatches } from '@/lib/mentions'
 import type { LoadedSkill, LoadedSource } from '../../../shared/types'
 import { getModelShortName, type ModelDefinition } from '@config/models'
-import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
+import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type CustomEndpointConfig, type MidStreamBehavior } from '@config/llm-connections'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 import { toast } from 'sonner'
+import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
+import { connectionEditionBlock } from '@nexgile/shared/config/taa'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
+import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
+import { ProviderUsageLine } from './ProviderUsageLine'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -96,6 +106,13 @@ function parseTokenCount(text: string): number | null {
  * falling back to registry models for the connection's provider type.
  */
 function getModelOptionsForConnection(
+  connection: LlmConnectionWithStatus | undefined,
+  isAllowed: (modelId: string) => boolean = () => true,
+): Array<{ value: string; label: string; description: string; descriptionKey?: string }> {
+  return getAllModelOptionsForConnection(connection).filter(o => isAllowed(o.value))
+}
+
+function getAllModelOptionsForConnection(
   connection: LlmConnectionWithStatus | undefined,
 ): Array<{ value: string; label: string; description: string; descriptionKey?: string }> {
   if (!connection) return []
@@ -226,13 +243,21 @@ interface ConnectionRowProps {
   onReauthenticate: () => void
   onEdit: () => void
   onSetMidStreamBehavior: (behavior: MidStreamBehavior) => void
+  /** Add Profile: a copy of this profile using its sign-in (PRV-03) */
+  onAddProfile: () => void
+  /** Reasoning effort new sessions on this profile start with; undefined = session default */
+  onSetReasoningEffort: (level: ThinkingLevel | undefined) => void
+  /** Opens the profile's Model Settings (PRV-04) */
+  onOpenModelSettings: () => void
+  /** Name of the profile whose sign-in this one uses */
+  sharesSignInWith?: string
   validationState: ValidationState
   validationError?: string
   /** True when another OAuth connection resolves to the same Anthropic account (issue #838) */
   isDuplicateAccount?: boolean
 }
 
-function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
+function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [piBaseUrl, setPiBaseUrl] = useState<string | undefined>(undefined)
@@ -307,8 +332,15 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
       }
     }
 
+    // Profile settings (PRV-03): the reasoning effort sessions start with
+    const effort = connection.modelSettings?.reasoningEffort
+    const effortLevel = effort ? THINKING_LEVELS.find(l => l.id === effort) : undefined
+    if (effortLevel) parts.push(t("settings.ai.profiles.reasoningEffortValue", { level: t(effortLevel.nameKey) }))
+
     // Auth status
     if (!connection.isAuthenticated) parts.push(t("settings.ai.notAuthenticated"))
+    // PRV-07: a saved connection a TAA build refuses
+    if (connectionEditionBlock(connection)) parts.push(t("settings.ai.notInThisEdition"))
 
     return parts.join(' · ')
   }
@@ -346,6 +378,12 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
           {oauthIdentityLine && (
             <span className="truncate text-label-sm font-normal text-tertiary">{oauthIdentityLine}</span>
           )}
+          {sharesSignInWith && (
+            <span className="truncate text-label-sm font-normal text-tertiary">
+              {t("settings.ai.profiles.sharesSignIn", { name: sharesSignInWith })}
+            </span>
+          )}
+          <ProviderUsageLine slug={connection.slug} connection={connection} />
         </div>
       )}
       description={getDescription()}
@@ -358,10 +396,14 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
             icon={<MoreHorizontal className="size-4" />}
           />
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end">
+        <StyledDropdownMenuContent align="end" className="z-floating-menu">
           <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onRenameClick)}>
             <Pencil className="h-3.5 w-3.5" />
             <span>{t("common.rename")}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onAddProfile)}>
+            <Copy className="h-3.5 w-3.5" />
+            <span>{t("settings.ai.profiles.addProfile")}</span>
           </StyledDropdownMenuItem>
           {!connection.isDefault && (
             <StyledDropdownMenuItem onClick={onSetDefault}>
@@ -395,7 +437,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
                   <MessageSquareMore className="h-3.5 w-3.5" />
                   <span>{t("settings.ai.midStream.title")}</span>
                 </StyledDropdownMenuSubTrigger>
-                <StyledDropdownMenuSubContent>
+                <StyledDropdownMenuSubContent className="z-floating-menu">
                   <StyledDropdownMenuItem onClick={() => onSetMidStreamBehavior('steer')}>
                     <Zap className="h-3.5 w-3.5" />
                     <span className="flex-1">{t("settings.ai.midStream.steer")}</span>
@@ -410,6 +452,29 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               </DropdownMenuSub>
             )
           })()}
+          <DropdownMenuSub>
+            <StyledDropdownMenuSubTrigger>
+              <Brain className="h-3.5 w-3.5" />
+              <span>{t("settings.ai.profiles.reasoningEffort")}</span>
+            </StyledDropdownMenuSubTrigger>
+            <StyledDropdownMenuSubContent className="z-floating-menu">
+              <StyledDropdownMenuItem onClick={() => onSetReasoningEffort(undefined)}>
+                <span className="flex-1">{t("settings.ai.profiles.reasoningEffortDefault")}</span>
+                {!connection.modelSettings?.reasoningEffort && <Check className="h-3.5 w-3.5" />}
+              </StyledDropdownMenuItem>
+              {/* Minimal only when the profile's default model takes it (PRV-04) */}
+              {thinkingLevelsForModel(connection.models?.find(m => (typeof m === 'string' ? m : m.id) === connection.defaultModel) ?? connection.defaultModel).map(level => (
+                <StyledDropdownMenuItem key={level.id} onClick={() => onSetReasoningEffort(level.id)}>
+                  <span className="flex-1">{t(level.nameKey)}</span>
+                  {connection.modelSettings?.reasoningEffort === level.id && <Check className="h-3.5 w-3.5" />}
+                </StyledDropdownMenuItem>
+              ))}
+            </StyledDropdownMenuSubContent>
+          </DropdownMenuSub>
+          <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onOpenModelSettings)}>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>{t("settings.ai.profiles.modelSettings.open")}</span>
+          </StyledDropdownMenuItem>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem
             onClick={onDelete}
@@ -442,6 +507,7 @@ const WORKSPACE_SETTING_LABELS: Partial<Record<keyof WorkspaceSettings, string>>
 }
 
 function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: WorkspaceOverrideCardProps) {
+  const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const [isExpanded, setIsExpanded] = useState(false)
   const [settings, setSettings] = useState<WorkspaceSettings | null>(null)
@@ -608,7 +674,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
                 onValueChange={handleModelChange}
                 options={[
                   { value: 'global', label: t("settings.ai.useDefault"), description: t("settings.ai.inheritFromApp") },
-                  ...getModelOptionsForConnection(workspaceEffectiveConnection).map(o => ({
+                  ...getModelOptionsForConnection(workspaceEffectiveConnection, allowedModels.isAllowed).map(o => ({
                     ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
                   })),
                 ]}
@@ -646,6 +712,8 @@ const EXPANDER_ROW_CLASS = cn(
 /** Map a connection's provider type to the corresponding API key setup method. */
 function getApiKeyMethodForConnection(conn: LlmConnectionWithStatus): ApiSetupMethod {
   const provider = conn.providerType || conn.type
+  // PRV-01 catalog providers are edited in the provider list, also Claude on Vertex (anthropic backend)
+  if (conn.providerPreset) return 'pi_api_key'
   if (provider === 'pi' || provider === 'pi_compat') return 'pi_api_key'
   return 'anthropic_api_key'
 }
@@ -870,6 +938,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
 // ============================================
 
 export default function AiSettingsPage() {
+  const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const { llmConnections, refreshLlmConnections, activeWorkspaceId } = useAppShellContext()
 
@@ -884,6 +953,15 @@ export default function AiSettingsPage() {
     activePreset?: string
     models?: string[]
     customApi?: CustomEndpointApi
+    vertex?: VertexConnectionConfig
+    hasVertexCredentials?: boolean
+    foundry?: FoundryConnectionConfig
+    credentialsPath?: string
+    lmStudioDraftModel?: string
+    providerOptions?: ProviderOptions
+    customEndpoint?: CustomEndpointConfig
+    authType?: string
+    connectionSlug?: string
   } | undefined>(undefined)
   const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
 
@@ -900,6 +978,11 @@ export default function AiSettingsPage() {
   const [autoCompactDraft, setAutoCompactDraft] = useState('')
   const [autoCompactError, setAutoCompactError] = useState<string | undefined>(undefined)
   const [subagentModel, setSubagentModelValue] = useState<'haiku' | 'sonnet' | null>(null)
+  // Model of prompt and verifier hooks (MSH-13): the connection's fast model or the session's
+  // Smart intent detection (default on): questions are answered without changes
+  const [intentDetection, setIntentDetectionValue] = useState(true)
+  // COW-04: new chats start on the last model and effort chosen, unless this is on
+  const [alwaysStartOnDefault, setAlwaysStartOnDefault] = useState(false)
   const [rtkEnabled, setRtkEnabled] = useState(false)
   const [rtkStatus, setRtkStatus] = useState<RtkStatusInfo | null>(null)
   const [rtkUpdateOpen, setRtkUpdateOpen] = useState(false)
@@ -938,6 +1021,12 @@ export default function AiSettingsPage() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renamingConnection, setRenamingConnection] = useState<{ slug: string; name: string } | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [renameError, setRenameError] = useState<string | undefined>(undefined)
+
+  // Add Profile dialog state (PRV-03)
+  const [addProfileSource, setAddProfileSource] = useState<string | null>(null)
+  const [addProfileName, setAddProfileName] = useState('')
+  const [addProfileError, setAddProfileError] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
@@ -952,6 +1041,8 @@ export default function AiSettingsPage() {
       setAutoCompactCustom(settings.autoCompactWindow !== null && !AUTO_COMPACT_PRESETS.includes(settings.autoCompactWindow))
       setAutoCompactDraft(settings.autoCompactWindow !== null ? String(settings.autoCompactWindow) : '')
       setSubagentModelValue(settings.subagentModel)
+      setIntentDetectionValue(settings.intentDetection)
+      setAlwaysStartOnDefault(settings.newSessionModelChoice === 'default')
       setRtkEnabled(settings.rtkEnabled)
       setRtkStatus(settings.rtkStatus)
       setCredentialHealthIssues(settings.health.healthy ? [] : settings.health.issues)
@@ -1029,9 +1120,14 @@ export default function AiSettingsPage() {
   }, [llmConnections, openApiSetup])
 
   // Connection action handlers
+  const profileErrorMessage = useCallback((code: ProfileErrorCode | undefined, fallback?: string) => (
+    code && isProfileErrorCode(code) ? t(`settings.ai.profiles.${code}`) : (fallback || t("settings.ai.profiles.updateFailed"))
+  ), [t])
+
   const handleRenameClick = useCallback((connection: LlmConnectionWithStatus) => {
     setRenamingConnection({ slug: connection.slug, name: connection.name })
     setRenameValue(connection.name)
+    setRenameError(undefined)
     // Defer dialog open to next frame to let dropdown fully unmount first
     requestAnimationFrame(() => {
       setRenameDialogOpen(true)
@@ -1041,8 +1137,14 @@ export default function AiSettingsPage() {
   const handleRenameSubmit = useCallback(async () => {
     if (!renamingConnection || !window.electronAPI) return
     const trimmedName = renameValue.trim()
-    if (!trimmedName || trimmedName === renamingConnection.name) {
+    if (trimmedName === renamingConnection.name) {
       setRenameDialogOpen(false)
+      return
+    }
+    // Names are non-empty and unique (PRV-03); the server checks the same rule
+    const nameError = validateProfileName(trimmedName, llmConnections, renamingConnection.slug)
+    if (nameError) {
+      setRenameError(profileErrorMessage(nameError))
       return
     }
     try {
@@ -1054,6 +1156,8 @@ export default function AiSettingsPage() {
           refreshLlmConnections?.()
         } else {
           console.error('Failed to rename connection:', result.error)
+          setRenameError(profileErrorMessage(result.code, result.error))
+          return
         }
       }
     } catch (error) {
@@ -1062,7 +1166,78 @@ export default function AiSettingsPage() {
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections])
+  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage])
+
+  const handleAddProfileClick = useCallback((connection: LlmConnectionWithStatus) => {
+    setAddProfileSource(connection.slug)
+    setAddProfileName('')
+    setAddProfileError(undefined)
+  }, [])
+
+  const handleAddProfileSubmit = useCallback(async () => {
+    if (!addProfileSource || !window.electronAPI) return
+    const nameError = validateProfileName(addProfileName, llmConnections)
+    if (nameError) {
+      setAddProfileError(profileErrorMessage(nameError))
+      return
+    }
+    try {
+      const result = await window.electronAPI.duplicateLlmConnection(addProfileSource, addProfileName.trim())
+      if (!result.success) {
+        setAddProfileError(profileErrorMessage(result.code, result.error))
+        return
+      }
+      refreshLlmConnections?.()
+      setAddProfileSource(null)
+    } catch (error) {
+      console.error('Failed to add profile:', error)
+      setAddProfileError(t("settings.ai.profiles.addFailed"))
+    }
+  }, [addProfileSource, addProfileName, llmConnections, profileErrorMessage, refreshLlmConnections, t])
+
+  const handleSetReasoningEffort = useCallback(async (
+    connection: LlmConnectionWithStatus,
+    level: ThinkingLevel | undefined,
+  ) => {
+    if (!window.electronAPI) return
+    if (connection.modelSettings?.reasoningEffort === level) return
+    try {
+      const { isAuthenticated: _a, authError: _b, isDefault: _c, ...connectionData } = connection
+      const { reasoningEffort: _old, ...otherSettings } = connection.modelSettings ?? {}
+      const result = await window.electronAPI.saveLlmConnection({
+        ...connectionData,
+        modelSettings: level ? { ...otherSettings, reasoningEffort: level } : otherSettings,
+      } as import('../../../shared/types').LlmConnection)
+      if (result.success) {
+        refreshLlmConnections?.()
+      } else {
+        toast.error(profileErrorMessage(result.code, result.error))
+      }
+    } catch (error) {
+      console.error('Failed to update reasoning effort:', error)
+      toast.error(t("settings.ai.profiles.updateFailed"))
+    }
+  }, [refreshLlmConnections, profileErrorMessage, t])
+
+  // Model Settings of a profile (PRV-04)
+  const [modelSettingsTarget, setModelSettingsTarget] = useState<LlmConnectionWithStatus | null>(null)
+  const handleSaveModelSettings = useCallback(async (settings: import('@config/profile-settings').ProfileModelSettings | undefined): Promise<string | null> => {
+    const connection = modelSettingsTarget
+    if (!connection || !window.electronAPI) return null
+    try {
+      const { isAuthenticated: _a, authError: _b, isDefault: _c, ...connectionData } = connection
+      const result = await window.electronAPI.saveLlmConnection({
+        ...connectionData,
+        modelSettings: settings,
+      } as import('../../../shared/types').LlmConnection)
+      if (!result.success) return profileErrorMessage(result.code, result.error)
+      refreshLlmConnections?.()
+      return null
+    } catch (error) {
+      console.error('Failed to save model settings:', error)
+      return t("settings.ai.profiles.updateFailed")
+    }
+  }, [modelSettingsTarget, refreshLlmConnections, profileErrorMessage, t])
 
   const handleReauthenticateConnection = useCallback((connection: LlmConnectionWithStatus) => {
     openApiSetup(connection.slug)
@@ -1101,9 +1276,21 @@ export default function AiSettingsPage() {
       apiKey,
       baseUrl: connection.baseUrl,
       connectionDefaultModel: modelStr,
-      activePreset: isCustomEndpointConnection ? 'custom' : (connection.piAuthProvider || undefined),
+      // PRV-01 catalog providers keep their own preset (their connections look like custom endpoints)
+      activePreset: connection.providerPreset
+        ?? (isCustomEndpointConnection ? 'custom' : (connection.piAuthProvider || undefined)),
       models: modelIds,
       customApi: connection.customEndpoint?.api,
+      vertex: connection.vertex,
+      hasVertexCredentials: !!connection.vertex && connection.authType === 'service_account_file',
+      foundry: connection.foundry,
+      credentialsPath: connection.credentialsPath,
+      lmStudioDraftModel: connection.customEndpoint?.draftModel,
+      // Provider-specific options (PRV-02)
+      providerOptions: connection.providerOptions,
+      customEndpoint: connection.customEndpoint,
+      authType: connection.authType,
+      connectionSlug: connection.slug,
     })
 
     // Open overlay and jump directly to credentials step (no reset — jumpToCredentials sets state)
@@ -1120,12 +1307,14 @@ export default function AiSettingsPage() {
       if (result.success) {
         refreshLlmConnections?.()
       } else {
+        // e.g. "Cannot delete the only profile" (PRV-03)
         console.error('Failed to delete connection:', result.error)
+        toast.error(profileErrorMessage(result.code, result.error))
       }
     } catch (error) {
       console.error('Failed to delete connection:', error)
     }
-  }, [refreshLlmConnections])
+  }, [refreshLlmConnections, profileErrorMessage])
 
   const handleValidateConnection = useCallback(async (slug: string) => {
     if (!window.electronAPI) return
@@ -1256,6 +1445,8 @@ export default function AiSettingsPage() {
   const handleEnable1MContextChange = useCallback(async (enabled: boolean) => {
     setEnable1MContext(enabled)
     await window.electronAPI?.setEnable1MContext(enabled)
+    // The model pickers offer the 1M entries while it is on (COW-04)
+    publishExtendedContext(enabled)
   }, [])
 
   const saveAutoCompactWindow = useCallback(async (tokens: number | null) => {
@@ -1302,6 +1493,26 @@ export default function AiSettingsPage() {
       setSubagentModelValue(previous)
     }
   }, [subagentModel])
+
+  const handleAlwaysStartOnDefaultToggle = useCallback(async (enabled: boolean) => {
+    setAlwaysStartOnDefault(enabled)
+    try {
+      await window.electronAPI?.setNewSessionModelChoice(enabled ? 'default' : 'last')
+    } catch (error) {
+      console.error('Failed to set the new chat model choice:', error)
+      setAlwaysStartOnDefault(!enabled)
+    }
+  }, [])
+
+  const handleIntentDetectionToggle = useCallback(async (enabled: boolean) => {
+    setIntentDetectionValue(enabled)
+    try {
+      await window.electronAPI?.setIntentDetection(enabled)
+    } catch (error) {
+      console.error('Failed to set intent detection:', error)
+      setIntentDetectionValue(!enabled)
+    }
+  }, [])
 
   const handleRtkToggle = useCallback(async (enabled: boolean) => {
     setRtkEnabled(enabled)
@@ -1403,6 +1614,7 @@ export default function AiSettingsPage() {
       { feature: 'adaptiveThinking', label: t("settings.ai.decisions.featureAdaptiveThinking"), description: t("settings.ai.decisions.featureAdaptiveThinkingDesc"), tooltip: t("settings.ai.decisions.featureAdaptiveThinkingTooltip") },
       { feature: 'largeResults', label: t("settings.ai.decisions.featureLargeResults"), description: t("settings.ai.decisions.featureLargeResultsDesc"), tooltip: t("settings.ai.decisions.featureLargeResultsTooltip") },
       { feature: 'subagentModels', label: t("settings.ai.decisions.featureSubagentModels"), description: t("settings.ai.decisions.featureSubagentModelsDesc"), tooltip: t("settings.ai.decisions.featureSubagentModelsTooltip") },
+      { feature: 'autoModel', label: t("settings.ai.decisions.featureAutoModel"), description: t("settings.ai.decisions.featureAutoModelDesc"), tooltip: t("settings.ai.decisions.featureAutoModelTooltip") },
     ] },
     { id: 'conversation', title: t("settings.ai.decisions.groupConversation"), toggles: [
       { feature: 'midTurnMessages', label: t("settings.ai.decisions.featureMidTurnMessages"), description: t("settings.ai.decisions.featureMidTurnMessagesDesc"), tooltip: t("settings.ai.decisions.featureMidTurnMessagesTooltip") },
@@ -1604,7 +1816,7 @@ export default function AiSettingsPage() {
             description={t("settings.ai.modelDesc")}
             value={defaultModel}
             onValueChange={handleDefaultModelChange}
-            options={getModelOptionsForConnection(defaultConnection).map(o => ({
+            options={getModelOptionsForConnection(defaultConnection, allowedModels.isAllowed).map(o => ({
               ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
             }))}
           />
@@ -1618,6 +1830,18 @@ export default function AiSettingsPage() {
               label: t(nameKey),
               description: t(descriptionKey),
             }))}
+          />
+          <SettingsToggle
+            label={t("settings.ai.alwaysStartOnDefault")}
+            description={t("settings.ai.alwaysStartOnDefaultDesc")}
+            checked={alwaysStartOnDefault}
+            onCheckedChange={(enabled) => { void handleAlwaysStartOnDefaultToggle(enabled) }}
+          />
+          <SettingsToggle
+            label={t("settings.ai.intent.title")}
+            description={t("settings.ai.intent.description")}
+            checked={intentDetection}
+            onCheckedChange={(enabled) => { void handleIntentDetectionToggle(enabled) }}
           />
         </SettingsCard>
       </SettingsSection>
@@ -1648,6 +1872,11 @@ export default function AiSettingsPage() {
         />
       )}
 
+      {/* Profile per mode (MSH-04) — per workspace */}
+      {workspaces.length > 0 && activeWorkspaceId && (
+        <ModeProfilesSection workspaceId={activeWorkspaceId} connections={llmConnections} />
+      )}
+
       {/* Connections Management */}
       <SettingsSection title={t("settings.ai.connections")} description={t("settings.ai.connectionsDesc")}>
         <SettingsCard>
@@ -1674,6 +1903,10 @@ export default function AiSettingsPage() {
                 onReauthenticate={() => handleReauthenticateConnection(conn)}
                 onEdit={() => handleEditConnection(conn)}
                 onSetMidStreamBehavior={(behavior) => handleSetMidStreamBehavior(conn, behavior)}
+                onAddProfile={() => handleAddProfileClick(conn)}
+                onSetReasoningEffort={(level) => handleSetReasoningEffort(conn, level)}
+                onOpenModelSettings={() => setModelSettingsTarget(conn)}
+                sharesSignInWith={conn.credentialsFrom ? llmConnections.find(c => c.slug === conn.credentialsFrom)?.name : undefined}
                 validationState={validationStates[conn.slug]?.state || 'idle'}
                 validationError={validationStates[conn.slug]?.error}
                 isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
@@ -1819,6 +2052,9 @@ export default function AiSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+
+      {/* Terminal commands — timeout for agent shell commands (KR-44) */}
+      <TerminalCommandTimeoutSection />
 
       {/* Decision model (Jev) — opt-in decision layer, off by default */}
       {decisionStatus && (
@@ -2032,8 +2268,9 @@ export default function AiSettingsPage() {
           className="h-full"
         />
         <div
-          className="fixed top-0 right-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
-          style={{ zIndex: 'var(--z-fullscreen, 350)' }}
+          className="fixed top-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
+          // Left of the window's caption buttons (Windows)
+          style={{ right: 'var(--titlebar-caption-inset, 0px)', zIndex: 'var(--z-fullscreen, 350)' }}
         >
           <Button
             variant="secondary"
@@ -2054,9 +2291,34 @@ export default function AiSettingsPage() {
         onOpenChange={setRenameDialogOpen}
         title={t("settings.ai.renameConnection")}
         value={renameValue}
-        onValueChange={setRenameValue}
+        onValueChange={(value) => { setRenameValue(value); setRenameError(undefined) }}
         onSubmit={handleRenameSubmit}
         placeholder={t("settings.ai.enterConnectionName")}
+        error={renameError}
+      />
+
+      {/* Add Profile Dialog (PRV-03) */}
+      <ProfileModelSettingsDialog
+        profile={(modelSettingsTarget ? llmConnections.find(c => c.slug === modelSettingsTarget.slug) ?? modelSettingsTarget : null) as ProfileModelSettingsTarget | null}
+        onOpenChange={(open) => { if (!open) setModelSettingsTarget(null) }}
+        onSave={handleSaveModelSettings}
+        onRefreshModels={async () => {
+          if (!modelSettingsTarget) return { success: false }
+          const result = await window.electronAPI.refreshLlmConnectionModels(modelSettingsTarget.slug)
+          if (result.success) refreshLlmConnections?.()
+          return result
+        }}
+      />
+      <RenameDialog
+        open={addProfileSource !== null}
+        onOpenChange={(open) => { if (!open) setAddProfileSource(null) }}
+        title={t("settings.ai.profiles.newProfile")}
+        value={addProfileName}
+        onValueChange={(value) => { setAddProfileName(value); setAddProfileError(undefined) }}
+        onSubmit={handleAddProfileSubmit}
+        placeholder={t("settings.ai.profiles.enterProfileName")}
+        error={addProfileError}
+        submitLabel={t("settings.ai.profiles.createProfile")}
       />
     </SettingsPage>
   )

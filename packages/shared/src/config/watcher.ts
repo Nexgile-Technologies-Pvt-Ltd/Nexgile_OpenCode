@@ -45,6 +45,8 @@ import { getWorkspacePath, getWorkspaceSourcesPath, getWorkspaceSkillsPath } fro
 import type { LoadedSkill } from '../skills/types.ts';
 import { loadWorkspacePages } from '../pages/storage.ts';
 import { loadSkill, loadAllSkills, invalidateSkillsCache, skillNeedsIconDownload, downloadSkillIcon } from '../skills/storage.ts';
+import { invalidatePluginsCache } from '../plugins/loader.ts';
+import { PLUGINS_DIR_NAME, PLUGIN_STAGING_DIR } from '../plugins/paths.ts';
 import {
   loadStatusConfig,
   statusNeedsIconDownload,
@@ -110,6 +112,9 @@ export interface UserPreferences {
 /**
  * Callbacks for config changes
  */
+/** ConfigChange's subject: which kind of configuration file changed. */
+export type ConfigChangeSource = 'user_settings' | 'project_settings' | 'skills';
+
 export interface ConfigWatcherCallbacks {
   /** Called when config.json changes */
   onConfigChange?: (config: StoredConfig) => void;
@@ -131,6 +136,20 @@ export interface ConfigWatcherCallbacks {
   onSkillChange?: (slug: string, skill: LoadedSkill | null) => void;
   /** Called when the skills list changes (add/remove folders) */
   onSkillsListChange?: (skills: LoadedSkill[]) => void;
+
+  // Plugin callbacks
+  /** Called when anything under plugins/ changes (plugin files or install state); caches are already invalidated */
+  onPluginsChange?: () => void;
+  /** Called when the user (~/.nexgile/mcp.json) or workspace mcp.json changes (#69) */
+  onMcpConfigChange?: (scope: 'user' | 'workspace') => void;
+
+  /**
+   * Asked before a configuration change applies (hooks.json ConfigChange, MSH-12): `source` is
+   * `user_settings` (global hooks.json, user mcp.json, app permissions) , `project_settings`
+   * (workspace mcp.json / permissions.json) or `skills` (a SKILL.md); `file` is absolute.
+   * Resolving false keeps what was loaded until the file changes again.
+   */
+  confirmConfigChange?: (source: ConfigChangeSource, file: string) => Promise<boolean>;
 
   // Permissions callbacks
   /** Called when app-level default permissions change (~/.nexgile/permissions/default.json) */
@@ -388,6 +407,12 @@ export class ConfigWatcher {
           this.debounce('preferences.json', () => this.handlePreferencesChange());
         } else if (filename === 'theme.json') {
           this.debounce('app-theme', () => this.handleAppThemeChange());
+        } else if (filename === 'mcp.json') {
+          // User mcp.json (#69)
+          this.debounce('mcp-json:user', () => this.gated('user_settings', join(CONFIG_DIR, 'mcp.json'), () => this.callbacks.onMcpConfigChange?.('user')));
+        } else if (filename === 'hooks.json') {
+          // A running session keeps its hooks; ConfigChange hooks are told (a block holds nothing more)
+          this.debounce('hooks-json:user', () => this.gated('user_settings', join(CONFIG_DIR, 'hooks.json'), () => {}));
         }
       });
 
@@ -425,9 +450,15 @@ export class ConfigWatcher {
   private handleWorkspaceFileChange(relativePath: string, eventType: string): void {
     const parts = relativePath.split('/');
 
+    // Workspace mcp.json (#69)
+    if (relativePath === 'mcp.json') {
+      this.debounce('mcp-json:workspace', () => this.gated('project_settings', join(this.workspaceDir, 'mcp.json'), () => this.callbacks.onMcpConfigChange?.('workspace')));
+      return;
+    }
+
     // Workspace-level permissions.json
     if (relativePath === 'permissions.json') {
-      this.debounce('workspace-permissions', () => this.handleWorkspacePermissionsChange());
+      this.debounce('workspace-permissions', () => this.gated('project_settings', join(this.workspaceDir, 'permissions.json'), () => this.handleWorkspacePermissionsChange()));
       return;
     }
 
@@ -473,11 +504,19 @@ export class ConfigWatcher {
 
       // File-level changes
       if (file === 'SKILL.md') {
-        this.debounce(`skill:${slug}`, () => this.handleSkillChange(slug));
+        this.debounce(`skill:${slug}`, () => this.gated('skills', join(this.skillsDir, slug, 'SKILL.md'), () => this.handleSkillChange(slug)));
       } else if (file && /^icon\.(svg|png|jpg|jpeg)$/i.test(file)) {
         // Icon file changes also trigger a skill change (to update iconPath)
         this.debounce(`skill-icon:${slug}`, () => this.handleSkillChange(slug));
       }
+      return;
+    }
+
+    // Plugin changes: plugins/{name}/... and plugins/.installed.json (installs in
+    // progress under plugins/.staging are ignored)
+    if (parts[0] === PLUGINS_DIR_NAME && parts.length >= 2) {
+      if (parts[1] === PLUGIN_STAGING_DIR) return;
+      this.debounce('plugins', () => this.handlePluginsChange());
       return;
     }
 
@@ -540,6 +579,22 @@ export class ConfigWatcher {
       }
 
     }
+  }
+
+  /** Apply a change unless a ConfigChange hook holds it (MSH-12). */
+  private gated(source: ConfigChangeSource, file: string, apply: () => void): void {
+    const confirm = this.callbacks.confirmConfigChange;
+    if (!confirm) {
+      apply();
+      return;
+    }
+    confirm(source, file).then(
+      ok => {
+        if (ok) apply();
+        else debug('[ConfigWatcher] A ConfigChange hook kept the loaded version of', file);
+      },
+      () => apply(),
+    );
   }
 
   /**
@@ -808,6 +863,18 @@ export class ConfigWatcher {
   }
 
   /**
+   * Handle a change under plugins/: drop the plugin and skill caches (plugin
+   * skills are part of the skills list) and notify.
+   */
+  private handlePluginsChange(): void {
+    debug('[ConfigWatcher] Plugins changed');
+    invalidatePluginsCache(this.workspaceDir);
+    invalidateSkillsCache();
+    this.callbacks.onPluginsChange?.();
+    this.callbacks.onSkillsListChange?.(loadAllSkills(this.workspaceDir));
+  }
+
+  /**
    * Handle skill SKILL.md or icon change.
    * If the skill has an icon URL in metadata but no local icon file,
    * downloads the icon and emits another change event after completion.
@@ -1069,7 +1136,7 @@ export class ConfigWatcher {
 
         // Only watch default.json - this is where the default patterns live
         if (filename === 'default.json') {
-          this.debounce('default-permissions', () => this.handleDefaultPermissionsChange());
+          this.debounce('default-permissions', () => this.gated('user_settings', join(permissionsDir, 'default.json'), () => this.handleDefaultPermissionsChange()));
         }
       });
 

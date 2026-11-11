@@ -9,7 +9,7 @@ import { generateConversationSummary } from '@nexgile/shared/agent'
 import { resolveBackendContext, createBackendFromResolvedContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionPersistenceQueue } from '@nexgile/shared/sessions'
-import { getMiniModel } from '@nexgile/shared/config'
+import { getUtilityModel } from '@nexgile/shared/config'
 import { getDefaultSummarizationModel } from '@nexgile/shared/config/models'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -39,6 +39,8 @@ export async function continueSessionInNewSession(this: SessionManager, sessionI
     enabledSourceSlugs: managed.enabledSourceSlugs,
     projectId: managed.projectId,
     codingMode,
+    agentId: managed.agentId,
+    modeSlug: managed.modeSlug,
   })
 
   const created = this.sessions.get(session.id)
@@ -120,7 +122,7 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
   })
 
   const miniModel = backendContext.connection
-    ? (getMiniModel(backendContext.connection) ?? backendContext.connection.defaultModel ?? getDefaultSummarizationModel())
+    ? (getUtilityModel(backendContext.connection, managed.model) ?? getDefaultSummarizationModel())
     : getDefaultSummarizationModel()
 
   const envOverrides: Record<string, string> = {

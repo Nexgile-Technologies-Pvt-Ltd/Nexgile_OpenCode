@@ -15,14 +15,20 @@ import { RPC_CHANNELS } from './channels'
 // ---------------------------------------------------------------------------
 
 export const LOCAL_ONLY_CHANNELS = new Set<string>([
-  // remote — local connectivity management (reaches out to remote server from local app)
-  RPC_CHANNELS.remote.TEST_CONNECTION,
-
   // workspaces — local workspace CRUD (workspace list is local config)
   RPC_CHANNELS.workspaces.GET,
   RPC_CHANNELS.workspaces.CREATE,
   RPC_CHANNELS.workspaces.CHECK_SLUG,
-  RPC_CHANNELS.workspaces.UPDATE_REMOTE,
+
+  // trust — trusted folders on this machine (issue #15)
+  RPC_CHANNELS.trust.LIST,
+  RPC_CHANNELS.trust.ADD,
+  RPC_CHANNELS.trust.REMOVE,
+  RPC_CHANNELS.trust.CHECK,
+
+  // background — tray icon, launch at login, background schedules (local OS)
+  RPC_CHANNELS.background.GET_SETTINGS,
+  RPC_CHANNELS.background.SET_SETTINGS,
 
   // window — Electron window management
   RPC_CHANNELS.window.GET_WORKSPACE,
@@ -46,8 +52,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // would send the local path to a remote filesystem that can't resolve it.
   RPC_CHANNELS.file.READ_USER_ATTACHMENT,
 
-  // dialog — native folder dialog
+  // dialog — native folder dialog, and saving a file on this machine
   RPC_CHANNELS.dialog.OPEN_FOLDER,
+  RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
+  RPC_CHANNELS.dialog.SAVE_PDF_FILE,
 
   // auth — local auth state + native dialogs
   RPC_CHANNELS.auth.LOGOUT,
@@ -63,10 +71,47 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
 
+  // plugins — reveal folder in the local OS (guarded for remote)
+  RPC_CHANNELS.plugins.OPEN_FOLDER,
+  // specs — local filesystem actions (guarded for remote, like skills)
+  RPC_CHANNELS.specs.OPEN_EDITOR,
+  RPC_CHANNELS.specs.OPEN_FINDER,
+
+  // catalog — registries are app settings of this machine
+  RPC_CHANNELS.catalog.GET_SETTINGS,
+  RPC_CHANNELS.catalog.ADD_REGISTRY,
+  RPC_CHANNELS.catalog.REMOVE_REGISTRY,
+  RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED,
+  // marketplaces (#64) — cloned into this machine's config folder
+  RPC_CHANNELS.marketplaces.LIST,
+  RPC_CHANNELS.marketplaces.ADD,
+  RPC_CHANNELS.marketplaces.REMOVE,
+  RPC_CHANNELS.marketplaces.SET_ENABLED,
+  RPC_CHANNELS.marketplaces.REFRESH,
+
   // system — local OS info
   RPC_CHANNELS.system.VERSIONS,
   RPC_CHANNELS.system.HOME_DIR,
   RPC_CHANNELS.system.IS_DEBUG_MODE,
+
+  // keybindings — per-device keyboard shortcuts in the local config dir, edited by the desktop app
+  RPC_CHANNELS.keybindings.GET,
+  RPC_CHANNELS.keybindings.UPDATE,
+  RPC_CHANNELS.keybindings.RESET_ALL,
+  RPC_CHANNELS.keybindings.OPEN_FILE,
+  RPC_CHANNELS.keybindings.CHANGED,
+
+  // editor settings and the VS Code import — local config dir and the local VS Code install
+  RPC_CHANNELS.editorSettings.GET,
+  RPC_CHANNELS.editorSettings.UPDATE,
+  RPC_CHANNELS.editorSettings.OPEN_FILE,
+  RPC_CHANNELS.editorSettings.CHANGED,
+  RPC_CHANNELS.vscodeImport.DETECT,
+  RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER,
+  RPC_CHANNELS.vscodeImport.PREVIEW,
+  RPC_CHANNELS.vscodeImport.RUN,
+  // Extensions live in this device's config dir and run in its extension host (#67)
+  ...Object.values(RPC_CHANNELS.extensions),
 
   // theme — app/OS-level preferences, not workspace content
   RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE,
@@ -91,8 +136,20 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.update.INSTALL,
   RPC_CHANNELS.update.DISMISS,
   RPC_CHANNELS.update.GET_DISMISSED,
+  RPC_CHANNELS.update.LIST_VERSIONS,
+  RPC_CHANNELS.update.INSTALL_VERSION,
+  RPC_CHANNELS.update.GET_CHANNEL,
+  RPC_CHANNELS.update.SET_CHANNEL,
   RPC_CHANNELS.update.AVAILABLE,
   RPC_CHANNELS.update.DOWNLOAD_PROGRESS,
+
+  // output — local MCP/hook logs and log files of this app
+  RPC_CHANNELS.output.LIST,
+  RPC_CHANNELS.output.CLEAR,
+  RPC_CHANNELS.output.APPENDED,
+  RPC_CHANNELS.output.GET_LOGS_INFO,
+  RPC_CHANNELS.output.EXPORT_LOGS,
+  RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
 
   // releaseNotes — local app info
   RPC_CHANNELS.releaseNotes.GET,
@@ -109,8 +166,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.menu.NEW_WINDOW,
   RPC_CHANNELS.menu.OPEN_SETTINGS,
   RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS,
+  RPC_CHANNELS.menu.OPEN_OUTPUT,
   RPC_CHANNELS.menu.TOGGLE_FOCUS_MODE,
   RPC_CHANNELS.menu.TOGGLE_SIDEBAR,
+  RPC_CHANNELS.menu.TOGGLE_SIDEBAR_POSITION,
+  RPC_CHANNELS.menu.TOGGLE_EDITOR_POSITION,
   RPC_CHANNELS.menu.QUIT,
   RPC_CHANNELS.menu.MINIMIZE,
   RPC_CHANNELS.menu.MAXIMIZE,
@@ -128,6 +188,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // deeplink — local deep link handling
   RPC_CHANNELS.deeplink.NAVIGATE,
+  RPC_CHANNELS.deeplink.LISTENER_READY,
 
   // docs — bundled docs open in the local app
   RPC_CHANNELS.docs.OPEN,
@@ -137,6 +198,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.notification.NAVIGATE,
   RPC_CHANNELS.notification.GET_ENABLED,
   RPC_CHANNELS.notification.SET_ENABLED,
+  RPC_CHANNELS.notification.GET_TYPES,
+  RPC_CHANNELS.notification.SET_TYPE_ENABLED,
 
   // input — local input preferences
   RPC_CHANNELS.input.GET_AUTO_CAPITALISATION,
@@ -150,6 +213,15 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
   RPC_CHANNELS.power.SET_KEEP_AWAKE,
 
+  // privacy — crash reporting consent (Sentry client lives in the local main process)
+  RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
+  RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
+  RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE,
+  // sandbox — settings live in this machine's config.json and the probe checks this machine
+  RPC_CHANNELS.sandbox.GET_SETTINGS,
+  RPC_CHANNELS.sandbox.SET_SETTINGS,
+  RPC_CHANNELS.sandbox.GET_STATUS,
+
   // appearance — local UI preferences
   RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS,
   RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
@@ -160,6 +232,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.caching.GET_ENABLE_1M_CONTEXT,
   RPC_CHANNELS.caching.SET_ENABLE_1M_CONTEXT,
 
+  // agentIgnore — app-level agent ignore settings and the global ignore file
+  RPC_CHANNELS.agentIgnore.GET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE,
+
   // rtk — token-optimization opt-in
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
@@ -169,10 +246,25 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // tools — local tool settings
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
+  RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
+  RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
 
   // browserPane — Electron BrowserView
   RPC_CHANNELS.browserPane.CREATE,
   RPC_CHANNELS.browserPane.DESTROY,
+  RPC_CHANNELS.browserPane.CLOSE_SESSION,
+  RPC_CHANNELS.browserPane.TAKEOVER,
+  RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD,
+  RPC_CHANNELS.browserPane.SIGN_IN,
+  RPC_CHANNELS.browserPane.DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.STEPS,
+  RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
+  RPC_CHANNELS.browserPane.RECORD,
+  RPC_CHANNELS.browserPane.PICK_ELEMENT,
+  RPC_CHANNELS.browserPane.CANCEL_PICK,
+  RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -194,6 +286,74 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.REMOVED,
   RPC_CHANNELS.browserPane.INTERACTED,
 
+  // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
+  RPC_CHANNELS.browserCookies.LIST_SOURCES,
+  RPC_CHANNELS.browserCookies.IMPORT,
+  // terminal — PTY processes run in the local desktop app (node-pty)
+  RPC_CHANNELS.terminal.OPEN,
+  RPC_CHANNELS.terminal.WRITE,
+  RPC_CHANNELS.terminal.RESIZE,
+  RPC_CHANNELS.terminal.RESTART,
+  RPC_CHANNELS.terminal.CLOSE,
+  RPC_CHANNELS.terminal.GET_OUTPUT,
+  RPC_CHANNELS.terminal.LIST,
+  RPC_CHANNELS.terminal.STOP,
+  RPC_CHANNELS.terminal.LIST_CHANGED,
+  RPC_CHANNELS.terminal.DATA,
+  RPC_CHANNELS.terminal.EXIT,
+
+  // debug — debug adapters and the programs they run are local processes (Run and Debug, #22)
+  RPC_CHANNELS.debug.START,
+  RPC_CHANNELS.debug.STOP,
+  RPC_CHANNELS.debug.RESTART,
+  RPC_CHANNELS.debug.COMMAND,
+  RPC_CHANNELS.debug.SET_BREAKPOINTS,
+  RPC_CHANNELS.debug.GET_STATE,
+  RPC_CHANNELS.debug.SCOPES,
+  RPC_CHANNELS.debug.VARIABLES,
+  RPC_CHANNELS.debug.EVALUATE,
+  RPC_CHANNELS.debug.LAUNCH_CONFIGS,
+  RPC_CHANNELS.debug.STATE,
+  RPC_CHANNELS.debug.OUTPUT,
+
+  // lsp — language servers are local processes reading this computer's files (#28)
+  RPC_CHANNELS.lsp.DID_OPEN,
+  RPC_CHANNELS.lsp.DID_CHANGE,
+  RPC_CHANNELS.lsp.DID_CLOSE,
+  RPC_CHANNELS.lsp.GET_STATE,
+  RPC_CHANNELS.lsp.DIAGNOSTICS,
+  RPC_CHANNELS.lsp.STATUS,
+
+  // browserSettings — Settings > Browser, applied to the local browser (BRW-01)
+  RPC_CHANNELS.browserSettings.GET,
+  RPC_CHANNELS.browserSettings.SET,
+  RPC_CHANNELS.browserSettings.CHANGED,
+  RPC_CHANNELS.browserSettings.CHECK_BROWSER,
+  RPC_CHANNELS.browserSettings.GET_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.OPEN_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.GET_SAVED_SECRETS,
+  RPC_CHANNELS.browserSettings.SET_SECRET,
+  RPC_CHANNELS.browserSettings.DELETE_SECRET,
+  RPC_CHANNELS.browserSettings.LIST_SIGN_INS,
+  RPC_CHANNELS.browserSettings.FORGET_SIGN_IN,
+  RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS,
+
+  // chromeBrowser — local server for the Chrome extension, files on this computer
+  RPC_CHANNELS.chromeBrowser.GET_STATUS,
+  RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER,
+  RPC_CHANNELS.chromeBrowser.RESET_CODE,
+  RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER,
+
+  // browserWorkflow — records the built-in browser on this computer
+  RPC_CHANNELS.browserWorkflow.START,
+  RPC_CHANNELS.browserWorkflow.STOP,
+  RPC_CHANNELS.browserWorkflow.STATUS,
+  RPC_CHANNELS.browserWorkflow.SAVE,
+  RPC_CHANNELS.browserWorkflow.SAVE_TEST,
+
   // gitbash — Windows-specific local
   RPC_CHANNELS.gitbash.CHECK,
   RPC_CHANNELS.gitbash.BROWSE,
@@ -201,6 +361,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // debug — local debug logging
   RPC_CHANNELS.debug.LOG,
+
+  // feedback — the user's in-app feedback, saved and sent from this computer
+  RPC_CHANNELS.feedback.SUBMIT,
+  RPC_CHANNELS.feedback.GET_STATUS,
 
   // onboarding — local auth setup flow
   RPC_CHANNELS.onboarding.GET_AUTH_STATE,
@@ -210,16 +374,43 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.SET_NETWORK_PROXY,
 
-  // server config — local embedded server settings
-  RPC_CHANNELS.settings.GET_SERVER_CONFIG,
-  RPC_CHANNELS.settings.SET_SERVER_CONFIG,
-  RPC_CHANNELS.settings.GET_SERVER_STATUS,
+  // built-in browser site allow-list / block-list (issue #16) — enforced by the local browser
+  RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
+  RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
+
+  // managed settings — the organization's policies on this computer (issue #79)
+  RPC_CHANNELS.managedSettings.GET,
+  RPC_CHANNELS.managedSettings.REFRESH,
+  RPC_CHANNELS.managedSettings.CHANGED,
 
   // telemetry — OpenTelemetry export settings of this app (#80)
   RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS,
   RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS,
   RPC_CHANNELS.telemetry.GET_OTEL_STATUS,
   RPC_CHANNELS.telemetry.SEND_OTEL_TEST,
+
+  // office — the Office add-ins bridge runs on this computer (#71)
+  RPC_CHANNELS.office.GET_STATE,
+  RPC_CHANNELS.office.SET_SETTINGS,
+  RPC_CHANNELS.office.NEW_PAIRING_CODE,
+  RPC_CHANNELS.office.TRUST_CERTIFICATE,
+  RPC_CHANNELS.office.INSTALL_ADDINS,
+  RPC_CHANNELS.office.SHOW_MANIFEST,
+  RPC_CHANNELS.office.DISCONNECT_DOCUMENT,
+  RPC_CHANNELS.office.REVOKE_ALL,
+
+  // audit — exports this machine's sessions through native save dialogs (#81)
+  RPC_CHANNELS.audit.EXPORT,
+  RPC_CHANNELS.audit.VERIFY,
+
+  // account — the optional Nexgile account of this device, signed in through its browser (#82)
+  RPC_CHANNELS.account.GET_STATUS,
+  RPC_CHANNELS.account.START_SIGN_IN,
+  RPC_CHANNELS.account.CANCEL_SIGN_IN,
+  RPC_CHANNELS.account.SIGN_OUT,
+  RPC_CHANNELS.account.CHECK_LICENSE,
 ])
 
 // ---------------------------------------------------------------------------
@@ -252,6 +443,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sessions.STOP_BACKGROUND_TASK,
   RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION,
   RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL,
+  RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION,
   RPC_CHANNELS.sessions.COMMAND,
   RPC_CHANNELS.sessions.GET_PENDING_PLAN_EXECUTION,
   RPC_CHANNELS.sessions.GET_PERMISSION_MODE_STATE,
@@ -288,6 +480,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.tasks.GET,
   RPC_CHANNELS.tasks.LIST,
   RPC_CHANNELS.tasks.GET_RESULTS,
+  RPC_CHANNELS.tasks.LIST_WORKFLOWS,
+  RPC_CHANNELS.tasks.GET_WORKFLOW_RUN,
+  RPC_CHANNELS.tasks.START_WORKFLOW,
+  RPC_CHANNELS.tasks.DECIDE_APPROVAL,
+  RPC_CHANNELS.tasks.INSTALL_RECIPE,
 
   // file — workspace files (not openDialog which is native)
   RPC_CHANNELS.file.READ,
@@ -316,6 +513,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.llmConnections.SET_DEFAULT,
   RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT,
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
+  RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS,
+  RPC_CHANNELS.llmConnections.GET_USAGE,
+  RPC_CHANNELS.llmConnections.DUPLICATE,
   RPC_CHANNELS.llmConnections.CHANGED,
 
   // chatgpt — OAuth via capability passthrough
@@ -347,8 +547,18 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.GET_AUTO_COMPACT_WINDOW,
   RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW,
+  RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.GET_TERMINAL_PROFILES,
+  RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
+  RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE,
+  RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
+  RPC_CHANNELS.settings.GET_HOOK_MODEL,
+  RPC_CHANNELS.settings.SET_HOOK_MODEL,
+  RPC_CHANNELS.settings.GET_INTENT_DETECTION,
+  RPC_CHANNELS.settings.SET_INTENT_DETECTION,
 
   // decisions — the decision layer's settings and keys live on the server whose sessions ask the
   // model (it can reuse that server's LLM connections); the Laya probe tests what that server reaches
@@ -385,6 +595,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sources.CHANGED,
   RPC_CHANNELS.sources.GET_PERMISSIONS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
+  RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
 
   // oauth — OAuth state management
   RPC_CHANNELS.oauth.START,
@@ -403,12 +614,144 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // permissions — workspace permissions
   RPC_CHANNELS.permissions.GET_DEFAULTS,
   RPC_CHANNELS.permissions.DEFAULTS_CHANGED,
+  RPC_CHANNELS.permissions.SET_PRESET,
+  RPC_CHANNELS.permissions.REMOVE_RULE,
+  RPC_CHANNELS.permissions.WORKSPACE_CHANGED,
 
   // skills — skill content per-workspace (not openEditor/openFinder which are local OS)
   RPC_CHANNELS.skills.GET,
   RPC_CHANNELS.skills.GET_FILES,
   RPC_CHANNELS.skills.DELETE,
   RPC_CHANNELS.skills.CHANGED,
+  RPC_CHANNELS.skills.GET_SETTINGS,
+  RPC_CHANNELS.skills.SET_OVERRIDE,
+  RPC_CHANNELS.skills.SET_LIST_BUDGET,
+  RPC_CHANNELS.skills.SET_SHELL_ENABLED,
+  RPC_CHANNELS.skills.SET_SUGGESTIONS_ENABLED,
+  RPC_CHANNELS.skills.CREATE,
+  RPC_CHANNELS.skills.DELETE_AT,
+  RPC_CHANNELS.skills.SET_MODES,
+  // the Skills Marketplace is read by the server, with its GitHub token (SKL-01)
+  RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
+  RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
+  RPC_CHANNELS.skills.MARKETPLACE_DETAIL,
+  RPC_CHANNELS.skills.MARKETPLACE_INSTALL,
+  RPC_CHANNELS.skills.MARKETPLACE_UPDATE,
+  RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL,
+  RPC_CHANNELS.skills.MARKETPLACE_INSTALLED,
+  RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL,
+  RPC_CHANNELS.skills.MARKETPLACE_SCAN_CANCEL,
+  RPC_CHANNELS.skills.MARKETPLACE_SCAN_PROGRESS,
+  RPC_CHANNELS.skills.GET_POLICY,
+  RPC_CHANNELS.skills.ORG_SYNC,
+  RPC_CHANNELS.skills.ORG_ADD,
+  RPC_CHANNELS.skills.ORG_REMOVE,
+  RPC_CHANNELS.skills.MCP_LIST,
+  RPC_CHANNELS.skills.MCP_DECIDE,
+  RPC_CHANNELS.skills.MCP_CHANGED,
+
+  // plugins — per-workspace plugin packages (installFromFolder reads a path on the workspace's server)
+  RPC_CHANNELS.plugins.LIST,
+  RPC_CHANNELS.plugins.GET,
+  RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER,
+  RPC_CHANNELS.plugins.UNINSTALL,
+  RPC_CHANNELS.plugins.SET_ENABLED,
+  RPC_CHANNELS.plugins.UPDATE_CUSTOMIZATION,
+  RPC_CHANNELS.plugins.VALIDATE,
+  RPC_CHANNELS.plugins.LIST_INVOCATIONS,
+  RPC_CHANNELS.plugins.RESOLVE_INVOCATION,
+  RPC_CHANNELS.plugins.COMMANDS_LIST,
+  RPC_CHANNELS.plugins.COMMANDS_CREATE,
+  RPC_CHANNELS.plugins.COMMANDS_DELETE,
+  RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND,
+  RPC_CHANNELS.plugins.INSTALL_FROM_GIT,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
+  RPC_CHANNELS.plugins.CHECK_UPDATES,
+  RPC_CHANNELS.plugins.UPDATE,
+  RPC_CHANNELS.plugins.APPROVE_REVIEW,
+  RPC_CHANNELS.plugins.CHANGED,
+  RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED,
+  // specs — the project's .nexgile/specs/ folder (per-workspace)
+  RPC_CHANNELS.specs.LIST,
+  RPC_CHANNELS.specs.GET,
+  RPC_CHANNELS.specs.CREATE,
+  RPC_CHANNELS.specs.DELETE,
+  RPC_CHANNELS.specs.APPROVE_PHASE,
+  RPC_CHANNELS.specs.REOPEN_PHASE,
+  RPC_CHANNELS.specs.RUN_TASKS,
+  RPC_CHANNELS.specs.STOP_TASKS,
+  RPC_CHANNELS.specs.SYNC_FILES,
+  RPC_CHANNELS.specs.SYNCED,
+  RPC_CHANNELS.specs.PREPARE_PROPERTY_TESTS,
+  RPC_CHANNELS.specs.TASK_STOPPED,
+  RPC_CHANNELS.specs.CHANGED,
+  // steering — files live in the project folder / config folder of the workspace's server
+  RPC_CHANNELS.steering.LIST,
+  RPC_CHANNELS.steering.GET,
+  RPC_CHANNELS.steering.CREATE,
+  RPC_CHANNELS.steering.SAVE,
+  RPC_CHANNELS.steering.DELETE,
+  RPC_CHANNELS.steering.CHANGED,
+
+  // Claude Code sync — runs on the machine that holds the workspace, against its ~/.claude
+  RPC_CHANNELS.claudeCodeSync.GET_STATUS,
+  RPC_CHANNELS.claudeCodeSync.UPDATE_SETTINGS,
+  RPC_CHANNELS.claudeCodeSync.SYNC_NOW,
+  RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT,
+  RPC_CHANNELS.claudeCodeSync.REVIEW,
+  RPC_CHANNELS.claudeCodeSync.CHANGED,
+
+  // mcpConfig — user/workspace mcp.json on the workspace's server (#69)
+  RPC_CHANNELS.mcpConfig.OPEN_FILE,
+  RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL,
+  RPC_CHANNELS.mcpConfig.INSTALL,
+  RPC_CHANNELS.mcpConfig.PROJECT_LIST,
+  RPC_CHANNELS.mcpConfig.PROJECT_DECIDE,
+  RPC_CHANNELS.mcpConfig.PROJECT_CHANGED,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INFO,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALL,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALLED,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_UPDATE,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_UNINSTALL,
+  RPC_CHANNELS.mcpConfig.SERVERS_LIST,
+  RPC_CHANNELS.mcpConfig.SERVERS_SET_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVERS_SET_TOOL_SETTINGS,
+  RPC_CHANNELS.mcpConfig.SERVERS_REFRESH,
+  RPC_CHANNELS.mcpConfig.SERVER_START,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVER_DELETE,
+  RPC_CHANNELS.mcpConfig.SERVER_DETAIL,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ALWAYS_ALLOW,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TIMEOUT,
+  RPC_CHANNELS.mcpConfig.SERVERS_CHANGED,
+
+  // catalog — listing and installing entries into the workspace
+  RPC_CHANNELS.catalog.LIST,
+  RPC_CHANNELS.catalog.INSTALL,
+  RPC_CHANNELS.catalog.SEARCH_MCP,
+  // steeringDocs — writes .nexgile/steering on the workspace's server (E6-2)
+  RPC_CHANNELS.steeringDocs.GENERATE,
+
+  // customAgents — .nexgile/agents and ~/.nexgile/agents on the workspace's server (E9-7)
+  RPC_CHANNELS.customAgents.LIST,
+  RPC_CHANNELS.customAgents.CREATE,
+  RPC_CHANNELS.customAgents.SET_DEFAULT,
+  // modes — custom_modes.yaml, .nexgilemodes and mode-prompts.json on the workspace's server (MSH-05)
+  RPC_CHANNELS.modes.LIST,
+  RPC_CHANNELS.modes.SAVE,
+  RPC_CHANNELS.modes.DELETE_CHECK,
+  RPC_CHANNELS.modes.DELETE,
+  RPC_CHANNELS.modes.SAVE_PROMPT,
+  RPC_CHANNELS.modes.RESET_PROMPT_FIELD,
+  RPC_CHANNELS.modes.SET_INSTRUCTIONS,
+  RPC_CHANNELS.modes.EXPORT,
+  RPC_CHANNELS.modes.IMPORT,
+  RPC_CHANNELS.modes.SYSTEM_PROMPT,
+  RPC_CHANNELS.modes.RULES_HAS_CONTENT,
+  RPC_CHANNELS.modes.OPEN_CONFIG,
+  RPC_CHANNELS.modes.OPEN_RULES_FILE,
+  RPC_CHANNELS.modes.CHANGED,
 
   // statuses — workspace metadata
   RPC_CHANNELS.statuses.LIST,
@@ -440,7 +783,33 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.GET_HISTORY,
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
+  RPC_CHANNELS.automations.CREATE_SCHEDULE,
+  RPC_CHANNELS.automations.UPDATE_SCHEDULE,
+  RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.CHANGED,
+
+  // memory — memory view and settings (runs where the workspace's agents run)
+  RPC_CHANNELS.memory.GET_OVERVIEW,
+  RPC_CHANNELS.memory.SET_SETTINGS,
+  RPC_CHANNELS.memory.DELETE_ENTRY,
+  RPC_CHANNELS.memory.GET_PROJECT,
+  RPC_CHANNELS.memory.UPDATE_ENTRY,
+  RPC_CHANNELS.memory.CLEAR_PROJECT,
+  // hooks — hook files (.nexgile/hooks, global hooks) resolved on the workspace's server
+  RPC_CHANNELS.hooks.LIST,
+  RPC_CHANNELS.hooks.GET,
+  RPC_CHANNELS.hooks.SAVE,
+  RPC_CHANNELS.hooks.DELETE,
+  RPC_CHANNELS.hooks.SET_ENABLED,
+  RPC_CHANNELS.hooks.RUN,
+  RPC_CHANNELS.hooks.GET_TRUST,
+  RPC_CHANNELS.hooks.APPROVE,
+  RPC_CHANNELS.hooks.NEVER,
+  RPC_CHANNELS.hooks.REVOKE,
+  RPC_CHANNELS.hooks.SET_SETTINGS,
+  RPC_CHANNELS.hooks.OPEN_FILE,
+  RPC_CHANNELS.hooks.RETRY_MIGRATION,
+  RPC_CHANNELS.hooks.CHANGED,
 
   // projects — workspace projects
   RPC_CHANNELS.projects.GET,
@@ -448,10 +817,89 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.projects.CREATE,
   RPC_CHANNELS.projects.UPDATE,
   RPC_CHANNELS.projects.DELETE,
+  RPC_CHANNELS.projects.ARCHIVE,
+  RPC_CHANNELS.projects.UNARCHIVE,
   RPC_CHANNELS.projects.LIST_ASSETS,
   RPC_CHANNELS.projects.UPLOAD_ASSET,
   RPC_CHANNELS.projects.DELETE_ASSET,
+  RPC_CHANNELS.projects.ADD_URL,
+  RPC_CHANNELS.projects.REMOVE_URL,
+  RPC_CHANNELS.projects.CHECK_FOLDER,
+  RPC_CHANNELS.projects.SAVE_ENVIRONMENT,
+  RPC_CHANNELS.projects.SET_SECRET,
+  RPC_CHANNELS.projects.DELETE_SECRET,
+  RPC_CHANNELS.projects.RUN,
+  RPC_CHANNELS.projects.RUN_STATUS,
+  RPC_CHANNELS.projects.STOP_RUN,
+  RPC_CHANNELS.projects.LIBRARY_LIST,
+  RPC_CHANNELS.projects.LIBRARY_ADD_FILES,
+  RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
+  RPC_CHANNELS.projects.LIBRARY_REPLACE,
+  RPC_CHANNELS.projects.LIBRARY_REMOVE,
+  RPC_CHANNELS.projects.GET_USAGE,
   RPC_CHANNELS.projects.CHANGED,
+
+  // threads — threads in projects (THR-01): run where the workspace's projects are
+  RPC_CHANNELS.threads.GET_SETTINGS,
+  RPC_CHANNELS.threads.SET_SETTINGS,
+  RPC_CHANNELS.threads.SETTINGS_CHANGED,
+  RPC_CHANNELS.threads.GET_PROJECT,
+  RPC_CHANNELS.threads.CHANGED,
+  RPC_CHANNELS.threads.GET_SUMMARIES,
+  RPC_CHANNELS.threads.CHECK_GITHUB_CLI,
+  RPC_CHANNELS.threads.SEND_MESSAGE,
+  RPC_CHANNELS.threads.OPEN_PROJECT,
+  RPC_CHANNELS.threads.STOP_THREAD,
+  RPC_CHANNELS.threads.SET_THREAD_MARKS,
+  RPC_CHANNELS.threads.MARK_READ,
+  RPC_CHANNELS.threads.RESOLVE_THREAD,
+  RPC_CHANNELS.threads.REOPEN_THREAD,
+  RPC_CHANNELS.threads.UPDATE_FROM_BASE,
+  RPC_CHANNELS.threads.RETRY_SETUP,
+  RPC_CHANNELS.threads.START_ANYWAY,
+  RPC_CHANNELS.threads.UPDATE_PROJECT_SETTINGS,
+  RPC_CHANNELS.threads.GET_SETTINGS_INFO,
+  RPC_CHANNELS.threads.RESTART_COORDINATOR,
+  RPC_CHANNELS.threads.MEASURE_WORKTREES,
+  RPC_CHANNELS.threads.SET_DONE_WHEN,
+  RPC_CHANNELS.threads.CARD_ACTION,
+  RPC_CHANNELS.threads.GET_THREAD_STEPS,
+  RPC_CHANNELS.threads.REWIND_THREAD,
+  RPC_CHANNELS.threads.UNDO_REWIND,
+  RPC_CHANNELS.threads.RUN_APP,
+  RPC_CHANNELS.threads.STOP_APP,
+  RPC_CHANNELS.threads.GET_APPS,
+  RPC_CHANNELS.threads.OPEN_TRACE,
+  RPC_CHANNELS.threads.RECORDING_PREVIEW,
+  RPC_CHANNELS.threads.GET_THREAD_STEP,
+  RPC_CHANNELS.threads.SEND_TO_THREAD,
+  RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.RUN_INSIGHTS,
+  RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
+  RPC_CHANNELS.threads.PR_ACTION,
+  RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_WAKE_LINK,
+  RPC_CHANNELS.threads.ANSWER_BUDGET,
+  RPC_CHANNELS.threads.ANSWER_ASK,
+  RPC_CHANNELS.threads.ANSWER_FOLDER_REQUEST,
+  RPC_CHANNELS.threads.RESUME_THREADS,
+  RPC_CHANNELS.threads.SET_VIEWING,
+  RPC_CHANNELS.threads.EDIT_MESSAGE,
+  RPC_CHANNELS.threads.DELETE_MESSAGE,
+  RPC_CHANNELS.threads.RETRY_COORDINATOR,
+  RPC_CHANNELS.threads.ASK_SIDE_QUESTION,
+  RPC_CHANNELS.threads.STOP_SIDE_QUESTION,
+  RPC_CHANNELS.threads.GET_SIDE_QUESTIONS,
+  RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS,
+  RPC_CHANNELS.threads.GET_THREAD_CHANGES,
+  RPC_CHANNELS.threads.APPLY_TO_FOLDER,
+  RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER,
+  RPC_CHANNELS.threads.GET_MOVE_TARGETS,
+  RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD,
+  RPC_CHANNELS.threads.SET_PAUSED,
+  RPC_CHANNELS.threads.CONTINUE_CHAT,
+  RPC_CHANNELS.threads.COMPARE_THREADS,
+  RPC_CHANNELS.threads.KEEP_ATTEMPT,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -469,13 +917,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.RELEASE_LEASE,
   RPC_CHANNELS.pages.EXECUTE_ACTION,
   RPC_CHANNELS.pages.CANCEL_ACTION,
-  // Sharing runs on the workspace server: it holds the page files, the vault
-  // token, and evaluates the NEXGILE_FEATURE_PAGES_SHARING flag.
-  RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES,
-  RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN,
-  RPC_CHANNELS.pages.PUBLISH,
-  RPC_CHANNELS.pages.SET_PUBLICATION_PASSWORD,
-  RPC_CHANNELS.pages.UNPUBLISH,
+  // Export reads the page files on the workspace server; the client saves the result.
+  RPC_CHANNELS.pages.EXPORT_HTML,
   // claude.ai artifact: runs Claude Code where the page files and the Claude credential live.
   RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT,
   // Thumbnails: the poster file lives on the workspace server; regeneration is
@@ -484,10 +927,45 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.REGENERATE_THUMBNAIL,
   RPC_CHANNELS.pages.CHANGED,
 
+  // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory
+  RPC_CHANNELS.chatContext.RESOLVE,
+  RPC_CHANNELS.chatContext.STATUS,
+  RPC_CHANNELS.chatContext.SUGGEST,
+  RPC_CHANNELS.chatContext.CHECK_FILES,
+
   // git — workspace filesystem
+  // workbench — the editor reads and writes files where the workspace (and its sessions) live
+  RPC_CHANNELS.workbench.READ_TEXT_FILE,
+  RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
+  RPC_CHANNELS.workbench.WATCH_FILES,
+  RPC_CHANNELS.workbench.FILES_CHANGED,
+  RPC_CHANNELS.workbench.READ_DIRECTORY,
+  RPC_CHANNELS.workbench.EXPLORER_STATUS,
+  RPC_CHANNELS.workbench.WATCH_FOLDERS,
+  RPC_CHANNELS.workbench.FOLDERS_CHANGED,
+  RPC_CHANNELS.workbench.LIST_FILES,
+  RPC_CHANNELS.workbench.SEARCH_TEXT,
+  RPC_CHANNELS.workbench.REPLACE_TEXT,
   RPC_CHANNELS.git.GET_BRANCH,
   RPC_CHANNELS.git.LIST_REPOS,
   RPC_CHANNELS.git.CREATE_WORKTREE,
+
+  // sourceControl — the repository is on the workspace server's disk; the commit message uses the session's model
+  RPC_CHANNELS.sourceControl.STATUS,
+  RPC_CHANNELS.sourceControl.INIT,
+  RPC_CHANNELS.sourceControl.STAGE,
+  RPC_CHANNELS.sourceControl.UNSTAGE,
+  RPC_CHANNELS.sourceControl.DISCARD,
+  RPC_CHANNELS.sourceControl.FILE_DIFF,
+  RPC_CHANNELS.sourceControl.COMMIT,
+  RPC_CHANNELS.sourceControl.BRANCHES,
+  RPC_CHANNELS.sourceControl.CREATE_BRANCH,
+  RPC_CHANNELS.sourceControl.SWITCH_BRANCH,
+  RPC_CHANNELS.sourceControl.FETCH,
+  RPC_CHANNELS.sourceControl.PULL,
+  RPC_CHANNELS.sourceControl.PUSH,
+  RPC_CHANNELS.sourceControl.SYNC,
+  RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE,
 
   // prWatch — the PR watcher runs where the session's repo, source credentials and `gh` live
   RPC_CHANNELS.prWatch.SUBSCRIBE,
@@ -504,48 +982,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.resources.EXPORT,
   RPC_CHANNELS.resources.IMPORT,
 
-  // messaging — gateway channels run on workspace server
-  RPC_CHANNELS.messaging.WA_REGISTER,
-  RPC_CHANNELS.messaging.WA_INCOMING,
-  RPC_CHANNELS.messaging.WA_BUTTON_PRESS,
-  RPC_CHANNELS.messaging.WA_STATUS,
-  RPC_CHANNELS.messaging.WA_QR,
-  RPC_CHANNELS.messaging.WA_SEND,
-  RPC_CHANNELS.messaging.WA_SEND_BUTTONS,
-  RPC_CHANNELS.messaging.WA_SEND_TYPING,
-  RPC_CHANNELS.messaging.WA_SEND_FILE,
-  RPC_CHANNELS.messaging.WA_CONNECT,
-  RPC_CHANNELS.messaging.WA_DISCONNECT,
-  RPC_CHANNELS.messaging.BINDING_CHANGED,
-  RPC_CHANNELS.messaging.PLATFORM_STATUS,
-  RPC_CHANNELS.messaging.PENDING_CHANGED,
-  RPC_CHANNELS.messaging.GET_CONFIG,
-  RPC_CHANNELS.messaging.UPDATE_CONFIG,
-  RPC_CHANNELS.messaging.TEST_TELEGRAM,
-  RPC_CHANNELS.messaging.SAVE_TELEGRAM,
-  RPC_CHANNELS.messaging.TEST_LARK,
-  RPC_CHANNELS.messaging.SAVE_LARK,
-  RPC_CHANNELS.messaging.DISCONNECT,
-  RPC_CHANNELS.messaging.FORGET,
-  RPC_CHANNELS.messaging.GET_BINDINGS,
-  RPC_CHANNELS.messaging.GENERATE_CODE,
-  RPC_CHANNELS.messaging.GENERATE_SUPERGROUP_CODE,
-  RPC_CHANNELS.messaging.GET_SUPERGROUP,
-  RPC_CHANNELS.messaging.UNBIND_SUPERGROUP,
-  RPC_CHANNELS.messaging.UNBIND,
-  RPC_CHANNELS.messaging.UNBIND_BINDING,
-  RPC_CHANNELS.messaging.WA_START_CONNECT,
-  RPC_CHANNELS.messaging.WA_SUBMIT_PHONE,
-  RPC_CHANNELS.messaging.WA_UI_EVENT,
-  // messaging access control — UI ↔ Server, per-platform owners + per-binding allow-list
-  RPC_CHANNELS.messaging.GET_PLATFORM_OWNERS,
-  RPC_CHANNELS.messaging.SET_PLATFORM_OWNERS,
-  RPC_CHANNELS.messaging.GET_PLATFORM_ACCESS_MODE,
-  RPC_CHANNELS.messaging.SET_PLATFORM_ACCESS_MODE,
-  RPC_CHANNELS.messaging.GET_PENDING_SENDERS,
-  RPC_CHANNELS.messaging.DISMISS_PENDING_SENDER,
-  RPC_CHANNELS.messaging.ALLOW_PENDING_SENDER,
-  RPC_CHANNELS.messaging.SET_BINDING_ACCESS,
+  // review — reads and restores files where the session's agent edited them
+  RPC_CHANNELS.review.GET_TURN,
+  RPC_CHANNELS.review.APPLY,
 ])
 
 // ---------------------------------------------------------------------------

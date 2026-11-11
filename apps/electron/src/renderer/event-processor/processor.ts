@@ -13,7 +13,7 @@
  */
 
 import type { SessionState, AgentEvent, ProcessResult } from './types'
-import { handleTextDelta, handleTextComplete, handleTextDiscard, handleMessagesRetracted } from './handlers/text'
+import { handleTextDelta, handleTextComplete, handleTextDiscard, handleMessagesRetracted, handleMessagesTruncated } from './handlers/text'
 import { handleToolStart, handleToolResult, handleTaskBackgrounded, handleShellBackgrounded, handleTaskProgress, handleTaskCompleted } from './handlers/tool'
 import {
   handleComplete,
@@ -21,6 +21,8 @@ import {
   handleTypedError,
   handleSourcesChanged,
   handleCodingModeChanged,
+  handleAgentChanged,
+  handleModeChanged,
   handleLabelsChanged,
   handleProjectIdChanged,
   handleSessionStatusChanged,
@@ -33,6 +35,7 @@ import {
   handlePermissionRequest,
   handleCredentialRequest,
   handlePlanSubmitted,
+  handleHookConfirm,
   handleStatus,
   handleRetry,
   handleInfo,
@@ -46,6 +49,8 @@ import {
   handleConnectionChanged,
   handleUserMessage,
   handleMessageAnnotationsUpdated,
+  handleUserMessageIntent,
+  handleTurnModelRouted,
   handleSessionShared,
   handleSessionUnshared,
   handleAuthRequest,
@@ -73,6 +78,12 @@ export function processEvent(
 
     case 'messages_retracted':
       return { state: handleMessagesRetracted(state, event), effects: [] }
+
+    case 'messages_truncated':
+      return handleMessagesTruncated(state, event)
+
+    case 'messages_restored':
+      return { state: { ...state, streaming: null }, effects: [{ type: 'refresh_session', sessionId: event.sessionId }] }
 
     case 'retry':
       return handleRetry(state, event)
@@ -175,6 +186,12 @@ export function processEvent(
     case 'coding_mode_changed':
       return handleCodingModeChanged(state, event)
 
+    case 'agent_changed':
+      return handleAgentChanged(state, event)
+
+    case 'mode_changed':
+      return handleModeChanged(state, event)
+
     case 'labels_changed':
       return handleLabelsChanged(state, event)
 
@@ -205,17 +222,33 @@ export function processEvent(
     case 'permission_request':
       return handlePermissionRequest(state, event)
 
+    case 'permission_answered':
+      return { state, effects: [{ type: 'permission_answered', requestId: event.requestId }] }
+
     case 'credential_request':
       return handleCredentialRequest(state, event)
 
     case 'plan_submitted':
       return handlePlanSubmitted(state, event)
 
+    case 'hook_confirm':
+    // A skill suggestion's card (SKL-08) is added and replaced the same way
+    case 'skill_proposal':
+    // A skill's commands' row (SKL-07) too
+    case 'skill_commands_ran':
+      return handleHookConfirm(state, event)
+
     case 'user_message':
       return handleUserMessage(state, event)
 
+    case 'user_message_intent':
+      return handleUserMessageIntent(state, event)
+
     case 'message_annotations_updated':
       return handleMessageAnnotationsUpdated(state, event)
+
+    case 'turn_model_routed':
+      return handleTurnModelRouted(state, event)
 
     case 'session_shared':
       return handleSessionShared(state, event)

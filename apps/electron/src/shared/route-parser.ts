@@ -9,7 +9,9 @@
  * - Compound: {filter}[/session/{sessionId}] - View routes for full navigation state
  */
 
+import { HOOK_ROUTE_SCOPES } from './types'
 import type {
+  HookScope,
   NavigationState,
   SessionFilter,
   SourceFilter,
@@ -35,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'automations' | 'projects' | 'pages' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'workflows' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -63,8 +65,18 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'projects', 'pages', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'workflows', 'settings'
 ]
+
+/** `{scope}/{name}` id of a steering file route. */
+export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global' | 'team'; name: string } | null {
+  const slash = id.indexOf('/')
+  if (slash < 0) return null
+  const scope = id.slice(0, slash)
+  const name = id.slice(slash + 1)
+  if ((scope !== 'workspace' && scope !== 'global' && scope !== 'team') || !name) return null
+  return { scope, name }
+}
 
 /**
  * Check if a route is a compound route (new format)
@@ -178,6 +190,48 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     return null
   }
 
+  // Hooks navigator: hooks, hooks/hook/{scope}/{id} (details id is "{scope}/{id}")
+  if (first === 'hooks') {
+    if (segments.length === 1) {
+      return { navigator: 'hooks', details: null }
+    }
+    if (segments[1] === 'hook' && segments[2] && segments[3] && (HOOK_ROUTE_SCOPES as readonly string[]).includes(segments[2])) {
+      return {
+        navigator: 'hooks',
+        details: { type: 'hook', id: `${segments[2]}/${segments[3]}` },
+      }
+    }
+    return null
+  }
+
+  // Specs navigator
+  if (first === 'specs') {
+    if (segments.length === 1) {
+      return { navigator: 'specs', details: null }
+    }
+    // specs/spec/{specName}
+    if (segments[1] === 'spec' && segments[2]) {
+      return {
+        navigator: 'specs',
+        details: { type: 'spec', id: segments[2] },
+      }
+    }
+    return null
+  }
+  // Steering navigator: steering, steering/file/{workspace|global|team}/{name}
+  if (first === 'steering') {
+    if (segments.length === 1) {
+      return { navigator: 'steering', details: null }
+    }
+    if (segments[1] === 'file' && (segments[2] === 'workspace' || segments[2] === 'global' || segments[2] === 'team') && segments[3]) {
+      return {
+        navigator: 'steering',
+        details: { type: 'steering', id: `${segments[2]}/${segments[3]}` },
+      }
+    }
+    return null
+  }
+
   // Projects navigator
   if (first === 'projects') {
     if (segments.length === 1) {
@@ -187,6 +241,20 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       return {
         navigator: 'projects',
         details: { type: 'project', id: segments[2] },
+      }
+    }
+    return null
+  }
+
+  // Workflows view: workflows/run/{workflowSlug}/{runId} (details id = "{slug}/{runId}")
+  if (first === 'workflows') {
+    if (segments.length === 1) {
+      return { navigator: 'workflows', details: null }
+    }
+    if (segments[1] === 'run' && segments[2] && segments[3]) {
+      return {
+        navigator: 'workflows',
+        details: { type: 'run', id: `${segments[2]}/${segments[3]}` },
       }
     }
     return null
@@ -324,6 +392,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `skills/skill/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'specs') {
+    if (!parsed.details) return 'specs'
+    return `specs/spec/${parsed.details.id}`
+  }
+
   if (parsed.navigator === 'automations') {
     // Build base from filter (automations, automations/scheduled, automations/event, automations/agentic)
     let base = 'automations'
@@ -334,6 +407,15 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `${base}/automation/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'hooks') {
+    if (!parsed.details) return 'hooks'
+    return `hooks/hook/${parsed.details.id}`
+  }
+  if (parsed.navigator === 'steering') {
+    if (!parsed.details) return 'steering'
+    return `steering/file/${parsed.details.id}`
+  }
+
   if (parsed.navigator === 'projects') {
     if (!parsed.details) return 'projects'
     return `projects/project/${parsed.details.id}`
@@ -342,6 +424,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
   if (parsed.navigator === 'pages') {
     if (!parsed.details) return 'pages'
     return `pages/page/${parsed.details.id}`
+  }
+
+  if (parsed.navigator === 'workflows') {
+    if (!parsed.details) return 'workflows'
+    return `workflows/run/${parsed.details.id}`
   }
 
   // Sessions navigator
@@ -462,6 +549,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
     return { type: 'view', name: 'skill-info', id: compound.details.id, params: {} }
   }
 
+  // Specs
+  if (compound.navigator === 'specs') {
+    if (!compound.details) {
+      return { type: 'view', name: 'specs', params: {} }
+    }
+    return { type: 'view', name: 'spec-info', id: compound.details.id, params: {} }
+  }
+
   // Automations
   if (compound.navigator === 'automations') {
     if (!compound.details) {
@@ -470,12 +565,35 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
     return { type: 'view', name: 'automation-info', id: compound.details.id, params: {} }
   }
 
+  // Hooks
+  if (compound.navigator === 'hooks') {
+    if (!compound.details) {
+      return { type: 'view', name: 'hooks', params: {} }
+    }
+    return { type: 'view', name: 'hook-info', id: compound.details.id, params: {} }
+  }
+  // Steering
+  if (compound.navigator === 'steering') {
+    if (!compound.details) {
+      return { type: 'view', name: 'steering', params: {} }
+    }
+    return { type: 'view', name: 'steering-info', id: compound.details.id, params: {} }
+  }
+
   // Projects
   if (compound.navigator === 'projects') {
     if (!compound.details) {
       return { type: 'view', name: 'projects', params: {} }
     }
     return { type: 'view', name: 'project-info', id: compound.details.id, params: {} }
+  }
+
+  // Workflows
+  if (compound.navigator === 'workflows') {
+    if (!compound.details) {
+      return { type: 'view', name: 'workflows', params: {} }
+    }
+    return { type: 'view', name: 'workflow-run', id: compound.details.id, params: {} }
   }
 
   // Pages
@@ -566,6 +684,15 @@ export function parseRouteToNavigationState(
   return state
 }
 
+/** Hooks navigation state from a details id `{scope}/{hookId}` (no details when it is malformed). */
+function hooksNavigationState(detailsId: string | undefined): NavigationState {
+  const [scope, hookId] = (detailsId ?? '').split('/')
+  if (scope && hookId && (HOOK_ROUTE_SCOPES as readonly string[]).includes(scope)) {
+    return { navigator: 'hooks', details: { type: 'hook', scope: scope as HookScope, hookId } }
+  }
+  return { navigator: 'hooks', details: null }
+}
+
 /**
  * Convert a ParsedCompoundRoute to NavigationState
  */
@@ -605,6 +732,17 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     }
   }
 
+  // Specs
+  if (compound.navigator === 'specs') {
+    if (!compound.details) {
+      return { navigator: 'specs', details: null }
+    }
+    return {
+      navigator: 'specs',
+      details: { type: 'spec', specName: compound.details.id },
+    }
+  }
+
   // Automations - include filter if present
   if (compound.navigator === 'automations') {
     if (!compound.details) {
@@ -621,6 +759,16 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     }
   }
 
+  // Hooks
+  if (compound.navigator === 'hooks') {
+    return hooksNavigationState(compound.details?.id)
+  }
+  // Steering
+  if (compound.navigator === 'steering') {
+    const ref = compound.details ? parseSteeringRouteId(compound.details.id) : null
+    return { navigator: 'steering', details: ref ? { type: 'steering', ...ref } : null }
+  }
+
   // Projects
   if (compound.navigator === 'projects') {
     if (!compound.details) {
@@ -630,6 +778,15 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
       navigator: 'projects',
       details: { type: 'project', projectSlug: compound.details.id },
     }
+  }
+
+  // Workflows
+  if (compound.navigator === 'workflows') {
+    const [workflowSlug, runId] = compound.details?.id.split('/') ?? []
+    if (!workflowSlug || !runId) {
+      return { navigator: 'workflows', details: null }
+    }
+    return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
   }
 
   // Pages
@@ -708,6 +865,13 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'skills', details: null }
+    case 'specs':
+      return { navigator: 'specs', details: null }
+    case 'spec-info':
+      if (parsed.id) {
+        return { navigator: 'specs', details: { type: 'spec', specName: parsed.id } }
+      }
+      return { navigator: 'specs', details: null }
     case 'automations':
       return { navigator: 'automations', details: null }
     case 'automation-info':
@@ -721,6 +885,16 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'automations', details: null }
+    case 'hooks':
+      return { navigator: 'hooks', details: null }
+    case 'hook-info':
+      return hooksNavigationState(parsed.id)
+    case 'steering':
+      return { navigator: 'steering', details: null }
+    case 'steering-info': {
+      const ref = parsed.id ? parseSteeringRouteId(parsed.id) : null
+      return { navigator: 'steering', details: ref ? { type: 'steering', ...ref } : null }
+    }
     case 'projects':
       return { navigator: 'projects', details: null }
     case 'project-info':
@@ -731,6 +905,15 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'projects', details: null }
+    case 'workflows':
+      return { navigator: 'workflows', details: null }
+    case 'workflow-run': {
+      const [workflowSlug, runId] = parsed.id?.split('/') ?? []
+      if (workflowSlug && runId) {
+        return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+      }
+      return { navigator: 'workflows', details: null }
+    }
     case 'pages':
       return { navigator: 'pages', details: null }
     case 'page-info':
@@ -841,6 +1024,13 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     }
   }
 
+  if (state.navigator === 'specs') {
+    return {
+      navigator: 'specs',
+      details: state.details?.type === 'spec' ? { type: 'spec', id: state.details.specName } : null,
+    }
+  }
+
   if (state.navigator === 'automations') {
     return {
       navigator: 'automations',
@@ -849,10 +1039,30 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     }
   }
 
+  if (state.navigator === 'hooks') {
+    return {
+      navigator: 'hooks',
+      details: state.details ? { type: 'hook', id: `${state.details.scope}/${state.details.hookId}` } : null,
+    }
+  }
+  if (state.navigator === 'steering') {
+    return {
+      navigator: 'steering',
+      details: state.details ? { type: 'steering', id: `${state.details.scope}/${state.details.name}` } : null,
+    }
+  }
+
   if (state.navigator === 'projects') {
     return {
       navigator: 'projects',
       details: state.details ? { type: 'project', id: state.details.projectSlug } : null,
+    }
+  }
+
+  if (state.navigator === 'workflows') {
+    return {
+      navigator: 'workflows',
+      details: state.details ? { type: 'run', id: `${state.details.workflowSlug}/${state.details.runId}` } : null,
     }
   }
 

@@ -12,6 +12,7 @@ import {
   cpSync,
   lstatSync,
   readdirSync,
+  readFileSync,
 } from 'fs';
 import { join, dirname } from 'path';
 import { createHash } from 'crypto';
@@ -22,19 +23,23 @@ export type Arch = 'x64' | 'arm64';
 export interface BuildConfig {
   platform: Platform;
   arch: Arch;
-  upload: boolean;
-  uploadLatest: boolean;
-  uploadScript: boolean;
   rootDir: string;
   electronDir: string;
+  /** Extra electron-builder arguments (code signing settings from scripts/release/signing.ts). */
+  builderArgs?: string[];
+  /** Unused by the desktop build. Publishing is scripts/release/publish.ts. */
+  upload?: boolean;
+  uploadLatest?: boolean;
+  uploadScript?: boolean;
 }
 
 /**
  * Bun version to bundle with the app.
  * Update this when upgrading Bun. Check latest at: https://github.com/oven-sh/bun/releases
  * This should match or be close to the version used in CI (setup-bun action).
+ * 1.3.10 is the first release with a Windows ARM64 build (issue #88).
  */
-export const BUN_VERSION = 'bun-v1.3.9';
+export const BUN_VERSION = 'bun-v1.3.10';
 
 /**
  * uv version to bundle with the app.
@@ -323,6 +328,24 @@ function platformBinaryPkg(config: BuildConfig): string {
   throw new Error(`Unsupported platform for SDK binary lookup: ${platform}`);
 }
 
+/** Download one npm package (`npm pack`) and unpack it to `dest` (cross-arch builds). */
+function fetchNpmPackage(rootDir: string, name: string, version: string, dest: string): void {
+  console.log(`${name} not installed (cross-arch build), fetching ${name}@${version} from npm...`);
+  const temp = join(rootDir, '.build', `npm-pack-${name.replace(/[@/]/g, '_')}`);
+  rmSync(temp, { recursive: true, force: true });
+  mkdirSync(temp, { recursive: true });
+  try {
+    const tarball = execSync(`npm pack ${name}@${version} --silent`, { cwd: temp, encoding: 'utf-8' }).trim().split('\n').pop()!;
+    execSync(`tar -xzf "${tarball}"`, { cwd: temp, stdio: 'inherit' });
+    mkdirSync(dest, { recursive: true });
+    cpSync(join(temp, 'package'), dest, { recursive: true });
+  } catch (error) {
+    throw new Error(`Could not fetch ${name}@${version} from npm: ${(error as Error).message}`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 function nativeBinaryName(config: BuildConfig): string {
   return config.platform === 'win32' ? 'claude.exe' : 'claude';
 }
@@ -355,12 +378,9 @@ export function copySDK(config: BuildConfig): void {
   const pkg = platformBinaryPkg(config);
   const binSource = join(rootDir, 'node_modules', '@anthropic-ai', pkg);
   if (!existsSync(binSource)) {
-    throw new Error(
-      `SDK native binary package not found at ${binSource}. ` +
-      `For cross-arch builds run \`npm pack @anthropic-ai/${pkg}@<sdk-version>\` ` +
-      `to fetch it, or use the platform build script (build-dmg.sh / build-linux.sh / build-win.ps1) ` +
-      `which handles the cross-fetch automatically.`,
-    );
+    // Cross-arch build (e.g. x64 on an arm64 host): bun install only fetched the host's binary.
+    const rootPkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf-8')) as { dependencies: Record<string, string> };
+    fetchNpmPackage(rootDir, `@anthropic-ai/${pkg}`, rootPkg.dependencies['@anthropic-ai/claude-agent-sdk']!, binSource);
   }
 
   const aliasDest = join(sdkScope, 'claude-agent-sdk-binary');
@@ -404,7 +424,7 @@ export function verifySDKCopy(config: BuildConfig): void {
  * Copy @vscode/ripgrep into the staged node_modules. Replaces the previous
  * `vendor/ripgrep/<platform>/rg` shipped by the SDK before 0.2.113.
  */
-export function copyRipgrep(config: BuildConfig): void {
+export function copyRipgrep(config: BuildConfig, hostArch: string = process.arch): void {
   const { rootDir, electronDir } = config;
   const rgSource = join(rootDir, 'node_modules', '@vscode', 'ripgrep');
   const binaryName = config.platform === 'win32' ? 'rg.exe' : 'rg';
@@ -425,6 +445,114 @@ export function copyRipgrep(config: BuildConfig): void {
     rmSync(rgDest, { recursive: true, force: true });
   }
   cpSync(rgSource, rgDest, { recursive: true, dereference: true });
+
+  if (config.arch !== hostArch) {
+    // Cross-arch build: bun install fetched ripgrep for this machine, not the target.
+    downloadRipgrepPrebuilt(config, join(rgDest, 'bin'));
+  }
+}
+
+/** ripgrep version @vscode/ripgrep's postinstall downloads (lib/postinstall.js VERSION). */
+export function ripgrepPrebuiltVersion(rootDir: string): string {
+  const postinstall = join(rootDir, 'node_modules', '@vscode', 'ripgrep', 'lib', 'postinstall.js');
+  const match = existsSync(postinstall) ? /const VERSION = '([^']+)'/.exec(readFileSync(postinstall, 'utf-8')) : null;
+  return match?.[1] ?? 'v15.0.1';
+}
+
+/** microsoft/ripgrep-prebuilt asset for a target (same choice as @vscode/ripgrep's postinstall). */
+export function ripgrepPrebuiltAsset(platform: Platform, arch: Arch, version: string): string {
+  const target =
+    platform === 'darwin' ? (arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+    : platform === 'win32' ? (arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc')
+    : (arch === 'arm64' ? 'aarch64-unknown-linux-musl' : 'x86_64-unknown-linux-musl');
+  return `ripgrep-${version}-${target}.${platform === 'win32' ? 'zip' : 'tar.gz'}`;
+}
+
+function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
+  const version = ripgrepPrebuiltVersion(config.rootDir);
+  const asset = ripgrepPrebuiltAsset(config.platform, config.arch, version);
+  const url = `https://github.com/microsoft/ripgrep-prebuilt/releases/download/${version}/${asset}`;
+  console.log(`  Cross-arch build: downloading ${asset}...`);
+  const temp = join(config.rootDir, '.build', 'ripgrep-download');
+  rmSync(temp, { recursive: true, force: true });
+  mkdirSync(temp, { recursive: true });
+  try {
+    const archive = join(temp, asset);
+    execSync(`curl -fsSL --retry 3 --retry-delay 2 -o "${archive}" "${url}"`, { stdio: 'inherit' });
+    if (asset.endsWith('.zip')) {
+      execSync(`powershell -NoProfile -Command "Expand-Archive -LiteralPath '${archive}' -DestinationPath '${temp}' -Force"`, { stdio: 'inherit' });
+    } else {
+      execSync(`tar -xzf "${archive}" -C "${temp}"`, { stdio: 'inherit' });
+    }
+    const binaryName = config.platform === 'win32' ? 'rg.exe' : 'rg';
+    const extracted = findFileRecursive(temp, binaryName);
+    if (!extracted) throw new Error(`${binaryName} not found in ${asset}`);
+    rmSync(binDir, { recursive: true, force: true });
+    mkdirSync(binDir, { recursive: true });
+    copyFileSync(extracted, join(binDir, binaryName));
+    if (config.platform !== 'win32') execSync(`chmod +x "${join(binDir, binaryName)}"`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Copy node-pty (session terminals): the loader package plus the target's
+ * prebuilt binaries package (@lydell/node-pty-<platform>-<arch>). A cross-arch
+ * build fetches the binaries package from npm. electron-builder.yml ships
+ * apps/electron/node_modules/@lydell as an extraResource.
+ */
+export function copyNodePty(config: BuildConfig): void {
+  const { rootDir, electronDir, platform, arch } = config;
+  const scopeSource = join(rootDir, 'node_modules', '@lydell');
+  const loader = join(scopeSource, 'node-pty');
+  if (!existsSync(loader)) {
+    throw new Error(`@lydell/node-pty not installed at ${loader}. Run 'bun install' first.`);
+  }
+  const binPkg = `node-pty-${platform}-${arch}`;
+  const dest = join(electronDir, 'node_modules', '@lydell');
+  console.log(`Copying @lydell/node-pty + ${binPkg}...`);
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  cpSync(loader, join(dest, 'node-pty'), { recursive: true, dereference: true });
+
+  const binSource = join(scopeSource, binPkg);
+  if (existsSync(binSource)) {
+    cpSync(binSource, join(dest, binPkg), { recursive: true, dereference: true });
+  } else {
+    const appPkg = JSON.parse(readFileSync(join(electronDir, 'package.json'), 'utf-8')) as { dependencies: Record<string, string> };
+    fetchNpmPackage(rootDir, `@lydell/${binPkg}`, appPkg.dependencies['@lydell/node-pty']!, join(dest, binPkg));
+  }
+  if (!existsSync(join(dest, binPkg, 'prebuilds'))) {
+    throw new Error(`node-pty prebuilt binaries missing at ${join(dest, binPkg, 'prebuilds')}`);
+  }
+}
+
+/**
+ * Copy the TypeScript/JavaScript language server (#28) and the TypeScript it falls back to when
+ * a folder has none: typescript-language-server (one bundled file) and typescript's package.json
+ * and lib/. They run on the app's own runtime (Electron as Node). electron-builder.yml ships
+ * them from apps/electron/node_modules as extraResources.
+ */
+export function copyLanguageServers(config: BuildConfig): void {
+  const { rootDir, electronDir } = config;
+  const dest = join(electronDir, 'node_modules');
+  for (const [name, parts] of [
+    ['typescript-language-server', ['package.json', 'LICENSE', 'lib']],
+    ['typescript', ['package.json', 'LICENSE.txt', 'ThirdPartyNoticeText.txt', 'lib']],
+  ] as const) {
+    const source = join(rootDir, 'node_modules', name);
+    if (!existsSync(join(source, 'package.json'))) {
+      throw new Error(`${name} not installed at ${source}. Run 'bun install' first.`);
+    }
+    const target = join(dest, name);
+    console.log(`Copying ${name}...`);
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(target, { recursive: true });
+    for (const part of parts) {
+      if (existsSync(join(source, part))) cpSync(join(source, part), join(target, part), { recursive: true, dereference: true });
+    }
+  }
 }
 
 /**
@@ -582,24 +710,6 @@ export function buildSubprocessServers(config: BuildConfig): void {
 }
 
 /**
- * Build the WhatsApp worker subprocess (Baileys + Node runtime bundle).
- * Output ships as an extraResource at resources/messaging-whatsapp-worker/worker.cjs
- * and is spawned by WhatsAppAdapter. See electron-builder.yml `extraResources`.
- */
-export function buildWhatsAppWorker(config: BuildConfig): void {
-  const { rootDir } = config;
-  const workerOut = join(rootDir, 'packages', 'messaging-whatsapp-worker', 'dist', 'worker.cjs');
-
-  console.log('Building WhatsApp worker...');
-
-  execSync('bun run build:wa-worker', { cwd: rootDir, stdio: 'inherit', shell: true });
-
-  if (!existsSync(workerOut)) {
-    throw new Error(`WhatsApp worker output not found at ${workerOut}`);
-  }
-}
-
-/**
  * Verify the Pi agent server is present in packaged resources.
  */
 export function verifySubprocessServersExist(config: BuildConfig): void {
@@ -623,56 +733,6 @@ export async function buildElectronApp(config: BuildConfig): Promise<void> {
 }
 
 /**
- * Create manifest.json for upload
- */
-export async function createManifest(config: BuildConfig): Promise<string> {
-  const { rootDir, electronDir } = config;
-
-  const packageJson = await Bun.file(join(electronDir, 'package.json')).json();
-  const version = packageJson.version;
-
-  const uploadDir = join(rootDir, '.build', 'upload');
-  mkdirSync(uploadDir, { recursive: true });
-
-  const manifestPath = join(uploadDir, 'manifest.json');
-  await Bun.write(manifestPath, JSON.stringify({ version }, null, 2));
-
-  console.log(`Created manifest.json (version: ${version})`);
-  return version;
-}
-
-/**
- * Upload to S3
- */
-export async function uploadToS3(config: BuildConfig): Promise<void> {
-  const { rootDir, upload, uploadLatest, uploadScript } = config;
-
-  if (!upload) return;
-
-  // Check for required env vars
-  const required = [
-    'S3_VERSIONS_BUCKET_ENDPOINT',
-    'S3_VERSIONS_BUCKET_ACCESS_KEY_ID',
-    'S3_VERSIONS_BUCKET_SECRET_ACCESS_KEY',
-  ];
-
-  const missing = required.filter((key) => !process.env[key]);
-  if (missing.length > 0) {
-    throw new Error(`Missing S3 credentials: ${missing.join(', ')}`);
-  }
-
-  console.log('\n=== Uploading to S3 ===');
-
-  const flags = ['--electron'];
-  if (uploadLatest) flags.push('--latest');
-  if (uploadScript) flags.push('--script');
-
-  await $`cd ${rootDir} && bun run scripts/upload.ts ${flags}`;
-
-  console.log('Upload complete ✓');
-}
-
-/**
  * Load environment variables from .env file
  */
 export async function loadEnvFile(config: BuildConfig): Promise<void> {
@@ -690,19 +750,5 @@ export async function loadEnvFile(config: BuildConfig): Promise<void> {
         }
       }
     }
-  }
-}
-
-/**
- * Get output artifact name for a platform/arch
- */
-export function getArtifactName(platform: Platform, arch: Arch): string {
-  switch (platform) {
-    case 'darwin':
-      return `Craft-Agents-${arch}.dmg`;
-    case 'win32':
-      return `Craft-Agents-${arch}.exe`;
-    case 'linux':
-      return `Craft-Agents-${arch}.AppImage`;
   }
 }

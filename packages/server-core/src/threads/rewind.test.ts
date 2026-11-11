@@ -1,0 +1,398 @@
+/**
+ * THR-12 (#153): **Rewind to here**, against real git repositories and a session played by the test.
+ *
+ * - Files and conversation: the worktree's files and branch go back to where they were when the
+ *   message arrived, the conversation ends just before it, and the thread is idle ("Rewound").
+ * - Conversation only: files, commits and branch stay; its next request is told so.
+ * - Refused, with nothing changed: while it works, for its first message, when a commit it would
+ *   drop is on the remote copy of its branch, and when the conversation cannot go back.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProject, loadProject, loadProjectById, type LoadedProject } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState, withoutRewoundReports } from '@nexgile/shared/threads/state'
+import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { conversationRewoundNote, RewindRefusal, rewindOptions, threadPointRefs, type RewindMessage } from '@nexgile/shared/threads/rewind'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { ThreadWorktrees } from './worktrees'
+
+const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+/** A session as far as threads and rewinding see it: its messages and a checkpoint per prompt. */
+class FakeSessions {
+  readonly messages = new Map<string, RewindMessage[]>()
+  readonly texts = new Map<string, string[]>()
+  readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean; keepUndo?: boolean }> = []
+  /** What a `keepUndo` restore kept per session: the messages it cut and how many it left. */
+  readonly undo = new Map<string, { removed: RewindMessage[]; kept: number }>()
+  readonly dropped: string[] = []
+  failRestore = false
+  failUndo = false
+  private created = 0
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly turns = new Map<string, () => void>()
+  readonly api = {
+    createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `s${++this.created}` }) as never,
+    sendMessage: (sessionId: string, message: string) => {
+      const list = this.messages.get(sessionId) ?? []
+      list.push({ id: `m${list.length + 1}`, role: 'user', timestamp: Date.now() })
+      this.messages.set(sessionId, list)
+      this.texts.set(sessionId, [...(this.texts.get(sessionId) ?? []), message])
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
+    isWaitingForPerson: () => false,
+    listSessionCheckpoints: async (sessionId: string) => (this.messages.get(sessionId) ?? []).filter(m => m.role === 'user').map(m => ({ messageId: m.id, createdAt: m.timestamp, files: [], isLatest: false })),
+    restoreCheckpoint: async (sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }) => {
+      if (this.failRestore) throw new Error('the session is busy')
+      const list = this.messages.get(sessionId) ?? []
+      const index = list.findIndex(m => m.id === messageId)
+      if (options?.keepUndo) this.undo.set(sessionId, { removed: list.slice(index), kept: index })
+      this.messages.set(sessionId, list.slice(0, index))
+      this.restored.push({ sessionId, messageId, ...options })
+      return { restored: { written: [], deleted: [], skipped: [], failed: [] }, removedMessageCount: 1 } as never
+    },
+    canUndoCheckpointRestore: async (sessionId: string) => {
+      const kept = this.undo.get(sessionId)
+      return !!kept && (this.messages.get(sessionId) ?? []).length === kept.kept
+    },
+    undoCheckpointRestore: async (sessionId: string) => {
+      if (this.failUndo) throw new Error('the session is busy')
+      const kept = this.undo.get(sessionId)!
+      this.messages.set(sessionId, [...(this.messages.get(sessionId) ?? []), ...kept.removed])
+      this.undo.delete(sessionId)
+      return { restoredMessageCount: kept.removed.length }
+    },
+    dropCheckpointRestoreUndo: async (sessionId: string) => {
+      this.undo.delete(sessionId)
+      this.dropped.push(sessionId)
+    },
+  } as unknown as ThreadRunnerSessions
+
+  /** The thread's turn ends; its reply joins the conversation. */
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText = 'Done.') {
+    const list = this.messages.get(sessionId) ?? []
+    list.push({ id: `m${list.length + 1}`, role: 'assistant', timestamp: Date.now() })
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+}
+
+let dir: string
+let repo: string
+let root: string
+let sessions: FakeSessions
+let runner: ThreadRunner
+let project: LoadedProject['config']
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr12-')))
+  const origin = join(dir, 'origin.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
+  repo = join(dir, 'shop')
+  mkdirSync(repo)
+  sh(repo, ['init', '-q', '-b', 'main'])
+  sh(repo, ['config', 'user.email', 'dev@example.com'])
+  sh(repo, ['config', 'user.name', 'Dev'])
+  writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
+  writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
+  sh(repo, ['add', '.'])
+  sh(repo, ['commit', '-qm', 'init'])
+  sh(repo, ['remote', 'add', 'origin', origin])
+  sh(repo, ['push', '-q', '-u', 'origin', 'main'])
+  sh(repo, ['remote', 'set-head', 'origin', 'main'])
+
+  root = join(dir, 'workspace')
+  sessions = new FakeSessions()
+  runner = new ThreadRunner(
+    {
+      sessions: sessions.api,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+      changed: () => {},
+      isFolderTrusted: () => true,
+      worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+      retries: false,
+    },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+  project = createProject(root, { name: 'Shop', workingDirectory: repo })
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const get = (id: string) => readThreadsIndex(root, project.slug).threads.find(t => t.id === id)!
+const settle = () => Bun.sleep(150)
+
+function add(isolation: ThreadRecord['isolation'] = 'worktree'): ThreadRecord {
+  const th: ThreadRecord = { id: newThreadsId('thr'), title: 'Edit app', task: 'Edit the app', createdAt: new Date().toISOString(), folder: repo, isolation, waitsFor: [], doneWhen: [], labels: [] }
+  updateThreads(root, project.slug, threads => { threads.push(th) })
+  appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title: th.title })
+  return th
+}
+
+/**
+ * A thread that worked on its task (commit "one"), then got the person's second message and
+ * committed "two" plus an uncommitted change and a new file.
+ */
+async function twoTurns(isolation: ThreadRecord['isolation'] = 'worktree'): Promise<{ th: ThreadRecord; place: string; second: string }> {
+  const { id } = add(isolation)
+  await runner.schedule('ws', project.id)
+  const started = get(id)
+  const place = started.worktree ?? repo
+  writeFileSync(join(place, 'app.ts'), 'export const a = 2\n')
+  sh(place, ['commit', '-qam', 'one'])
+  writeFileSync(join(place, 'draft.ts'), 'first draft\n')
+  sessions.end(started.sessionId!)
+  await runner.settled()
+  await Bun.sleep(5)
+
+  expect(await runner.sendFromPerson('ws', project.id, id, 'Now make it three')).toBe('resumed')
+  await settle()
+  writeFileSync(join(place, 'app.ts'), 'export const a = 3\n')
+  sh(place, ['commit', '-qam', 'two'])
+  writeFileSync(join(place, 'app.ts'), 'export const a = 33\n')
+  writeFileSync(join(place, 'later.ts'), 'from the second turn\n')
+  rmSync(join(place, 'draft.ts'))
+  sessions.end(started.sessionId!, 'complete', 'Made it three.')
+  await runner.settled()
+  const second = sessions.messages.get(started.sessionId!)!.filter(m => m.role === 'user')[1]!.id
+  return { th: get(id), place, second }
+}
+
+const messagesOf = (th: ThreadRecord) => sessions.messages.get(th.sessionId!)!
+
+describe('Rewind to here', () => {
+  it('offers Files and conversation on the second message of a worktree thread, never on its task', async () => {
+    const { th, second } = await twoTurns()
+    expect(th.rewindPoints).toHaveLength(2)
+    const checkpoints = new Set(messagesOf(th).filter(m => m.role === 'user').map(m => m.id))
+    expect(rewindOptions({ thread: th, messages: messagesOf(th), checkpoints })).toEqual({ [second]: ['files', 'conversation'] })
+  })
+
+  it('Files and conversation: files, branch and conversation go back to before the message', async () => {
+    const { th, place, second } = await twoTurns()
+    const one = sh(place, ['rev-parse', 'HEAD~1'])
+    expect(threadState(th)).toBe('finished')
+    expect(th.lastReport).toBeDefined()
+
+    const rewound = await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    // The branch is back on "one", with the files as they were when the message arrived.
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(one)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 2\n')
+    expect(readFileSync(join(place, 'draft.ts'), 'utf8')).toBe('first draft\n')
+    expect(existsSync(join(place, 'later.ts'))).toBe(false)
+    expect(sh(place, ['status', '--porcelain'])).toBe('?? draft.ts')
+    // The conversation ends just before it; the session's own file restore is not used.
+    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false, keepUndo: true }])
+    expect(messagesOf(th).map(m => m.role)).toEqual(['user', 'assistant'])
+
+    // Idle: Stopped, "Rewound"; its report from after the message is gone.
+    expect(threadState(rewound)).toBe('stopped')
+    expect(threadStateLabelKey(rewound)).toBe('threads.state.rewound')
+    expect(rewound.rewound?.mode).toBe('files')
+    expect(rewound.rewound?.ref).toStartWith('refs/nexgile/rewind/')
+    expect(rewound.lastReport).toBeUndefined()
+    expect(rewound.rewindPoints).toHaveLength(1)
+    expect(get(th.id).rewound?.mode).toBe('files')
+    // The worktree as the rewind found it is kept.
+    const kept = rewound.rewound!.ref!
+    expect(sh(place, ['show', `${kept}:app.ts`])).toBe('export const a = 33')
+    expect(sh(place, ['show', `${kept}:later.ts`])).toBe('from the second turn')
+    expect(sh(place, ['log', '--format=%s', '-1', `${kept}^`])).toBe('two')
+    // The project chat says so.
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'rewound')).toEqual([
+      expect.objectContaining({ threadId: th.id, mode: 'files', detail: rewound.rewound!.messageAt }),
+    ])
+
+    // Writing to it again ends the rewind: the kept worktree is let go of.
+    await runner.sendFromPerson('ws', project.id, th.id, 'Try again')
+    await settle()
+    expect(get(th.id).rewound).toBeUndefined()
+    expect(() => sh(place, ['rev-parse', '--verify', '-q', kept])).toThrow()
+    sessions.end(th.sessionId!)
+    await runner.settled()
+  })
+
+  it('Conversation only: files and commits stay, and its next request is told so', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    const rewound = await runner.rewindThread('ws', project.id, th.id, second, 'conversation', messagesOf(th))
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+    expect(existsSync(join(place, 'later.ts'))).toBe(true)
+    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false, keepUndo: true }])
+    expect(rewound.rewound?.mode).toBe('conversation')
+    expect(rewound.rewound?.ref).toBeUndefined()
+    expect(rewound.pendingNotes).toEqual([conversationRewoundNote()])
+
+    await runner.sendFromPerson('ws', project.id, th.id, 'Go on')
+    await settle()
+    expect(sessions.texts.get(th.sessionId!)!.at(-1)).toBe(`${conversationRewoundNote()}\n\nGo on`)
+    sessions.end(th.sessionId!)
+    await runner.settled()
+  })
+
+  it('a thread in the person\'s folder rewinds its conversation only', async () => {
+    const { th, second } = await twoTurns('folder')
+    expect(th.worktree).toBeUndefined()
+    expect(th.rewindPoints).toBeUndefined()
+    const checkpoints = new Set(messagesOf(th).filter(m => m.role === 'user').map(m => m.id))
+    expect(rewindOptions({ thread: th, messages: messagesOf(th), checkpoints })).toEqual({ [second]: ['conversation'] })
+    await expect(runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))).rejects.toMatchObject({ code: 'no_files' })
+    expect(sh(repo, ['log', '--format=%s', '-1'])).toBe('two')
+    const rewound = await runner.rewindThread('ws', project.id, th.id, second, 'conversation', messagesOf(th))
+    expect(rewound.rewound?.mode).toBe('conversation')
+    expect(sh(repo, ['log', '--format=%s', '-1'])).toBe('two')
+  })
+
+  it('is refused while the thread works, and for its first message', async () => {
+    const { th, second } = await twoTurns()
+    const first = messagesOf(th)[0]!.id
+    await expect(runner.rewindThread('ws', project.id, th.id, first, 'conversation', messagesOf(th))).rejects.toMatchObject({ code: 'first_message' })
+    await runner.sendFromPerson('ws', project.id, th.id, 'One more thing')
+    await settle()
+    await expect(runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))).rejects.toMatchObject({ code: 'working' })
+    expect(sessions.restored).toEqual([])
+    sessions.end(th.sessionId!)
+    await runner.settled()
+  })
+
+  it('is refused, never force-pushed, when a commit it would drop is on the remote branch', async () => {
+    const { th, place, second } = await twoTurns()
+    sh(place, ['push', '-q', '-u', 'origin', th.branch!])
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    const error = await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th)).catch(e => e)
+    expect(error).toBeInstanceOf(RewindRefusal)
+    expect(error.code).toBe('pushed')
+    // Nothing changed.
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+    expect(sessions.restored).toEqual([])
+    expect(get(th.id).rewound).toBeUndefined()
+    // Conversation only still may.
+    expect((await runner.rewindThread('ws', project.id, th.id, second, 'conversation', messagesOf(th))).rewound?.mode).toBe('conversation')
+  })
+
+  it('puts the worktree back when the conversation cannot go back', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    sessions.failRestore = true
+    await expect(runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))).rejects.toMatchObject({ code: 'failed' })
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+    expect(readFileSync(join(place, 'later.ts'), 'utf8')).toBe('from the second turn\n')
+    expect(existsSync(join(place, 'draft.ts'))).toBe(false)
+    expect(sh(place, ['for-each-ref', 'refs/nexgile/rewind/'])).toBe('')
+    expect(get(th.id).rewound).toBeUndefined()
+    expect(threadState(get(th.id))).toBe('finished')
+  })
+
+  it('Undo rewind puts files, branch, conversation and the report back (Files and conversation)', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    const conversation = messagesOf(th).map(m => m.id)
+    const report = th.lastReport
+    const rewound = await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    expect(rewound.rewound?.undo?.lastReport).toEqual(report)
+    // Its checkpoints from the message on stay until it runs again.
+    expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
+
+    const undone = await runner.undoRewind('ws', project.id, th.id)
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+    expect(readFileSync(join(place, 'later.ts'), 'utf8')).toBe('from the second turn\n')
+    expect(existsSync(join(place, 'draft.ts'))).toBe(false)
+    expect(messagesOf(th).map(m => m.id)).toEqual(conversation)
+    expect(undone.rewound).toBeUndefined()
+    expect(undone.lastReport).toEqual(report)
+    expect(undone.rewindPoints).toHaveLength(2)
+    expect(threadState(undone)).toBe('finished')
+    expect(sh(place, ['for-each-ref', 'refs/nexgile/rewind/'])).toBe('')
+    // The chat says so, and the report is back under its card.
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.filter(e => e.kind === 'event' && e.event === 'rewind_undone')).toEqual([
+      expect.objectContaining({ threadId: th.id, mode: 'files', detail: rewound.rewound!.at }),
+    ])
+    expect(withoutRewoundReports(chat).filter(e => e.kind === 'thread_report' && e.threadId === th.id)).toHaveLength(2)
+    // Nothing more to undo.
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'nothing_to_undo' })
+  })
+
+  it('Undo rewind of Conversation only puts the conversation back and takes back its note', async () => {
+    const { th, second } = await twoTurns()
+    const conversation = messagesOf(th).map(m => m.id)
+    await runner.rewindThread('ws', project.id, th.id, second, 'conversation', messagesOf(th))
+    const undone = await runner.undoRewind('ws', project.id, th.id)
+    expect(messagesOf(th).map(m => m.id)).toEqual(conversation)
+    expect(undone.pendingNotes).toBeUndefined()
+    expect(undone.rewound).toBeUndefined()
+  })
+
+  it('Undo rewind survives a restart: what it needs is on the record and in git', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    const again = new ThreadRunner(
+      {
+        sessions: sessions.api,
+        settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+        changed: () => {},
+        isFolderTrusted: () => true,
+        worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+        retries: false,
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+    await again.undoRewind('ws', project.id, th.id)
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+
+  it('once it runs again there is no rewind to undo, and what the rewind kept goes', async () => {
+    const { th, place, second } = await twoTurns()
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    await runner.sendFromPerson('ws', project.id, th.id, 'Do it another way')
+    // Its turn's start (letting go of the rewind, keeping the new checkpoint) runs in the background.
+    await runner.settled()
+    expect(sessions.dropped).toContain(th.sessionId!)
+    // The checkpoints from the message on are let go of; the new turn's is kept.
+    expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
+    sessions.end(th.sessionId!)
+    await runner.settled()
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'nothing_to_undo' })
+  })
+
+  it('a failed undo puts the files back where the rewind left them', async () => {
+    const { th, place, second } = await twoTurns()
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    const rewoundHead = sh(place, ['rev-parse', 'HEAD'])
+    sessions.failUndo = true
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'failed' })
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(rewoundHead)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 2\n')
+    expect(existsSync(join(place, 'later.ts'))).toBe(false)
+    expect(get(th.id).rewound).toBeDefined()
+  })
+
+  it('resolving the thread lets go of its checkpoints', async () => {
+    const { th, place } = await twoTurns()
+    expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
+    await runner.resolveThread('ws', project.id, th.id)
+    expect(sh(repo, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)])).toBe('')
+    expect(get(th.id).rewindPoints).toBeUndefined()
+  })
+})

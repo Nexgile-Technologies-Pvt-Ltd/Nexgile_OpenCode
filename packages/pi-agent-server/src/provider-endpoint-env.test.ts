@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
-import { providerEndpointEnv } from './provider-endpoint-env.ts';
+import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
 
 describe('parseCloudflareGatewayUrl', () => {
   it('reads account and gateway ids from a gateway URL, with or without a provider suffix', () => {
@@ -67,5 +67,30 @@ describe('Cloudflare AI Gateway through the Pi SDK', () => {
 
     expect(seen[0]?.url.startsWith('https://gateway.ai.cloudflare.com/v1/acc123/gw456/anthropic/')).toBe(true);
     expect(seen[0]?.auth).toBe('Bearer cf-token');
+  });
+});
+
+describe('providerBaseUrlOverride (OpenAI EU / US, PRV-05)', () => {
+  it('puts a regional OpenAI endpoint on the openai provider', () => {
+    expect(providerBaseUrlOverride('openai', 'https://eu.api.openai.com/v1/')).toEqual({ provider: 'openai', baseUrl: 'https://eu.api.openai.com/v1' });
+    expect(providerBaseUrlOverride('openai', 'https://us.api.openai.com/v1')).toEqual({ provider: 'openai', baseUrl: 'https://us.api.openai.com/v1' });
+  });
+
+  it('leaves the default endpoint, other hosts and other providers alone', () => {
+    expect(providerBaseUrlOverride('openai', 'https://api.openai.com/v1')).toBeNull();
+    expect(providerBaseUrlOverride('openai', 'https://eu.api.openai.com.evil.example/v1')).toBeNull();
+    expect(providerBaseUrlOverride('openai', 'http://eu.api.openai.com/v1')).toBeNull();
+    expect(providerBaseUrlOverride('groq', 'https://eu.api.openai.com/v1')).toBeNull();
+    expect(providerBaseUrlOverride('openai', undefined)).toBeNull();
+  });
+
+  it('moves the openai models to the region in the registry, and back when removed', async () => {
+    const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
+    const registry = new ModelRegistry(runtime);
+    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://api.openai.com/v1');
+    registry.registerProvider('openai', { baseUrl: 'https://eu.api.openai.com/v1' });
+    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://eu.api.openai.com/v1');
+    registry.unregisterProvider('openai');
+    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://api.openai.com/v1');
   });
 });

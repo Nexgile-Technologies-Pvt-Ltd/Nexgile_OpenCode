@@ -1,0 +1,168 @@
+/**
+ * PRJ-06: Edit in place, Once tasks, numbered duplicate names.
+ */
+import { describe, expect, it } from 'bun:test'
+import {
+  applyScheduleEdit,
+  buildProjectScheduleMatcher,
+  cronForRunAt,
+  disableDueOnceSchedules,
+  isRunAtMinute,
+  uniqueScheduleName,
+  validateProjectScheduleInput,
+} from './project-schedules.ts'
+import { AutomationMatcherSchema } from './schemas.ts'
+import { matcherMatchesWithContext } from './utils.ts'
+import type { AutomationMatcher } from './types.ts'
+import { AutomationSystem } from './automation-system.ts'
+import { AUTOMATIONS_CONFIG_FILE } from './constants.ts'
+import { summarizeSchedules } from './schedule-summary.ts'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const NOW = Date.parse('2026-11-10T12:00:00.000Z')
+
+describe('uniqueScheduleName', () => {
+  it('numbers a name another task already has', () => {
+    expect(uniqueScheduleName('Nightly test run', [])).toBe('Nightly test run')
+    expect(uniqueScheduleName('Nightly test run', ['Nightly test run'])).toBe('Nightly test run (2)')
+    expect(uniqueScheduleName('nightly test run ', ['Nightly test run', 'Nightly test run (2)'])).toBe('nightly test run (3)')
+  })
+})
+
+describe('Once tasks', () => {
+  it('builds a Once entry: its time, a cron for that minute, and the schema keeps runAt', () => {
+    const matcher = buildProjectScheduleMatcher(
+      { projectId: 'p', name: 'Release note', prompt: 'Write it', cron: '', timezone: 'UTC', runAt: '2026-12-25T09:30:00.000Z' },
+      'id1',
+      NOW,
+    )
+    expect(matcher).toMatchObject({ cron: '30 9 25 12 *', runAt: '2026-12-25T09:30:00.000Z', timezone: 'UTC' })
+    const parsed = AutomationMatcherSchema.safeParse(matcher)
+    expect(parsed.success).toBe(true)
+    expect(parsed.success && parsed.data.runAt).toBe('2026-12-25T09:30:00.000Z')
+  })
+
+  it('derives the cron in the task\'s time zone', () => {
+    expect(cronForRunAt('2026-12-25T09:30:00.000Z', 'America/New_York')).toBe('30 4 25 12 *')
+  })
+
+  it('refuses a time that has passed, and a bad one', () => {
+    expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '', runAt: '2026-11-10T11:59:00.000Z' }, NOW)).toThrow('future')
+    expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '', runAt: 'tomorrow' }, NOW)).toThrow('Invalid date')
+  })
+
+  it('runs only in its minute, whatever the year in the cron would allow', () => {
+    const matcher = buildProjectScheduleMatcher({ projectId: 'p', prompt: 'x', cron: '', timezone: 'UTC', runAt: '2026-11-10T12:05:00.000Z' }, 'id1', NOW) as AutomationMatcher
+    const matches = (at: string) => {
+      const realNow = Date.now
+      Date.now = () => Date.parse(at)
+      try {
+        return matcherMatchesWithContext(matcher, 'SchedulerTick', { matchValue: '', payload: {} })
+      } finally {
+        Date.now = realNow
+      }
+    }
+    expect(isRunAtMinute(matcher.runAt!, Date.parse('2026-11-10T12:05:00.300Z'))).toBe(true)
+    expect(matches('2026-11-10T12:05:00.300Z')).toBe(true)
+    expect(matches('2026-11-10T12:04:00.300Z')).toBe(false)
+    expect(matches('2027-11-10T12:05:00.300Z')).toBe(false)
+  })
+
+  it('turns itself off once its time has come, and only then', () => {
+    const config = {
+      automations: {
+        SchedulerTick: [
+          { id: 'due', runAt: '2026-11-10T12:00:00.000Z', cron: '0 12 10 11 *', actions: [] },
+          { id: 'missed', runAt: '2026-11-09T08:00:00.000Z', cron: '0 8 9 11 *', actions: [] },
+          { id: 'later', runAt: '2026-11-10T12:01:00.000Z', cron: '1 12 10 11 *', actions: [] },
+          { id: 'repeating', cron: '0 12 * * *', actions: [] },
+          { id: 'off', runAt: '2026-11-09T08:00:00.000Z', enabled: false, actions: [] },
+        ],
+      },
+    }
+    expect(disableDueOnceSchedules(config, NOW + 400)).toEqual(['due', 'missed'])
+    const byId = Object.fromEntries(config.automations.SchedulerTick.map(m => [m.id, m]))
+    expect(byId.due!.enabled).toBe(false)
+    expect(byId.missed!.enabled).toBe(false)
+    expect(byId.later!.enabled).toBeUndefined()
+    expect(byId.repeating!.enabled).toBeUndefined()
+  })
+})
+
+describe('applyScheduleEdit', () => {
+  const existing = {
+    id: 'abc123',
+    name: 'Daily triage',
+    cron: '0 9 * * 1-5',
+    timezone: 'Europe/Berlin',
+    projectId: 'proj_1',
+    labels: ['triage'],
+    permissionMode: 'safe',
+    enabled: false,
+    actions: [{ type: 'prompt', prompt: 'Old prompt', model: 'claude-x' }],
+  }
+
+  it('changes the prompt and schedule in place and keeps everything else', () => {
+    const next = applyScheduleEdit(existing, { projectId: 'proj_1', name: 'Daily triage', prompt: ' New prompt ', cron: '30 8 * * *', timezone: 'Europe/Berlin' }, NOW)
+    expect(next).toEqual({ ...existing, cron: '30 8 * * *', actions: [{ type: 'prompt', prompt: 'New prompt', model: 'claude-x' }] })
+  })
+
+  it('turns a repeating task into a Once task (and back on), and a Once task back into a repeating one', () => {
+    const once = applyScheduleEdit(existing, { projectId: 'proj_1', prompt: 'x', cron: '', timezone: 'UTC', runAt: '2026-11-11T09:00:00.000Z' }, NOW)
+    expect(once).toMatchObject({ runAt: '2026-11-11T09:00:00.000Z', cron: '0 9 11 11 *' })
+    expect(once.enabled).toBeUndefined()
+    expect(once.name).toBeUndefined()
+    const repeating = applyScheduleEdit(once, { projectId: 'proj_1', prompt: 'x', cron: '0 9 * * *', timezone: 'UTC' }, NOW)
+    expect(repeating.runAt).toBeUndefined()
+    expect(repeating.cron).toBe('0 9 * * *')
+  })
+
+  it('refuses an invalid edit', () => {
+    expect(() => applyScheduleEdit(existing, { projectId: 'proj_1', prompt: '', cron: '0 9 * * *' }, NOW)).toThrow()
+  })
+})
+
+describe('applyScheduleEdit outside a project (/schedule tasks)', () => {
+  it('edits a workspace task without giving it a project', () => {
+    const next = applyScheduleEdit({ id: 'w1', cron: '0 9 * * *', actions: [{ type: 'prompt', prompt: 'a' }] }, { prompt: 'b', cron: '0 10 * * *' }, NOW)
+    expect(next).toEqual({ id: 'w1', cron: '0 10 * * *', actions: [{ type: 'prompt', prompt: 'b' }] })
+  })
+})
+
+describe('AutomationSystem and Once tasks', () => {
+  it('turns a Once task off in memory and in automations.json after its minute', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'once-'))
+    try {
+      const file = join(dir, AUTOMATIONS_CONFIG_FILE)
+      writeFileSync(file, JSON.stringify({
+        version: 2,
+        automations: {
+          SchedulerTick: [
+            { id: 'once1', cron: '0 12 10 11 *', runAt: '2026-11-10T12:00:00.000Z', actions: [{ type: 'prompt', prompt: 'x' }] },
+            { id: 'daily', cron: '0 12 * * *', actions: [{ type: 'prompt', prompt: 'y' }] },
+          ],
+        },
+      }))
+      const system = new AutomationSystem({ workspaceRootPath: dir, workspaceId: 'ws' })
+      expect(system.retireDueOnceTasks(NOW - 60_000)).toEqual([])
+      expect(system.retireDueOnceTasks(NOW + 1_000)).toEqual(['once1'])
+      const onDisk = JSON.parse(readFileSync(file, 'utf-8'))
+      expect(onDisk.automations.SchedulerTick[0].enabled).toBe(false)
+      expect(onDisk.automations.SchedulerTick[1].enabled).toBeUndefined()
+      expect(system.getMatchersForEvent('SchedulerTick').find(m => m.id === 'once1')?.enabled).toBe(false)
+      await system.dispose()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('the tray summary counts a future Once task at its own time and skips a past one', () => {
+    const summary = summarizeSchedules([{ automations: { SchedulerTick: [
+      { cron: '0 9 25 12 *', runAt: '2026-12-25T09:00:00.000Z', actions: [] },
+      { cron: '0 8 9 11 *', runAt: '2026-11-09T08:00:00.000Z', actions: [] },
+    ] } } as never], new Date(NOW))
+    expect(summary).toEqual({ scheduledCount: 1, nextRunAt: Date.parse('2026-12-25T09:00:00.000Z') })
+  })
+})

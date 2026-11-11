@@ -510,8 +510,10 @@ export function EntityRow({
                 <button
                   type="button"
                   // Rows are reached with the list's own keyboard navigation; the button stays out of
-                  // the Tab order (the context menu key / right-click reach the same menu).
+                  // the Tab order (the context menu key / right-click reach the same menu), and out of the
+                  // accessibility tree: a list option must not contain interactive content.
                   tabIndex={-1}
+                  aria-hidden="true"
                   aria-label={moreLabel}
                   className="inline-grid place-items-center size-6 rounded-sm text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed data-[state=open]:text-foreground"
                 >

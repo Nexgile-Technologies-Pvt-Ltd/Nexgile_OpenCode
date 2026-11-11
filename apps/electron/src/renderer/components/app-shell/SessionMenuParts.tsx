@@ -1,59 +1,44 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
-import { Check, Globe, Copy, RefreshCw, Link2Off } from 'lucide-react'
+import { Check, FileCode, FileDown, FileText } from 'lucide-react'
 import type { MenuComponents } from '@/components/ui/menu-context'
 import { getStatusIconStyle, type SessionStatusId, type SessionStatus } from '@/config/session-status-config'
 import { sortLabelsForDisplay, type LabelConfig } from '@nexgile/shared/labels'
 import { LabelIcon } from '@/components/ui/label-icon'
 
-export interface ShareMenuItemsProps {
-  /** Open the published share URL in the system browser. */
-  onOpenInBrowser: () => void
-  /** Copy the published share URL to the clipboard. */
-  onCopyLink: () => void | Promise<void>
-  /** Re-publish the share (bumps the snapshot). Omitted while session sharing is turned off. */
-  onUpdateShare?: () => void | Promise<void>
-  /** Revoke the share. */
-  onRevokeShare: () => void | Promise<void>
-  menu: Pick<MenuComponents, 'MenuItem' | 'Separator'>
+export interface ExportMenuItemsProps {
+  /** Save the chat as Markdown (issue #86). */
+  onExportMarkdown: () => void | Promise<void>
+  /** Save the chat as an offline HTML file (issue #4). */
+  onExportHtml: () => void | Promise<void>
+  /** Save the chat as a PDF (issue #4). */
+  onExportPdf: () => void | Promise<void>
+  menu: Pick<MenuComponents, 'MenuItem'>
+  /** Show an icon on each row (the desktop menu does; the history menu is text-only). */
+  withIcons?: boolean
 }
 
 /**
- * Render-only — side effects come from `useSessionMenuActions`. Both the
- * desktop dropdown and the compact drawer wire the same hook callbacks
- * through this component (compact uses its own row primitives, but the
- * action set is identical).
+ * Render-only — side effects come from `useSessionMenuActions`. Exports are
+ * written where the user picks; nothing is uploaded (issue #4).
  */
-export function ShareMenuItems({
-  onOpenInBrowser,
-  onCopyLink,
-  onUpdateShare,
-  onRevokeShare,
-  menu,
-}: ShareMenuItemsProps) {
+export function ExportMenuItems({ onExportMarkdown, onExportHtml, onExportPdf, menu, withIcons = false }: ExportMenuItemsProps) {
   const { t } = useTranslation()
-  const { MenuItem, Separator } = menu
-
+  const { MenuItem } = menu
+  const icon = (Icon: typeof FileText) => (withIcons ? <Icon className="h-3.5 w-3.5" /> : null)
   return (
     <>
-      <MenuItem onClick={onOpenInBrowser}>
-        <Globe className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.openInBrowser")}</span>
+      <MenuItem onClick={onExportMarkdown}>
+        {icon(FileDown)}
+        <span className="flex-1">{t('sessionMenu.exportMarkdown')}</span>
       </MenuItem>
-      <MenuItem onClick={onCopyLink}>
-        <Copy className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.copyLink")}</span>
+      <MenuItem onClick={onExportHtml}>
+        {icon(FileCode)}
+        <span className="flex-1">{t('sessionMenu.exportHtml')}</span>
       </MenuItem>
-      {onUpdateShare && (
-        <MenuItem onClick={onUpdateShare}>
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.updateShare")}</span>
-        </MenuItem>
-      )}
-      <Separator />
-      <MenuItem onClick={onRevokeShare} variant="destructive">
-        <Link2Off className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.stopSharing")}</span>
+      <MenuItem onClick={onExportPdf}>
+        {icon(FileText)}
+        <span className="flex-1">{t('sessionMenu.exportPdf')}</span>
       </MenuItem>
     </>
   )

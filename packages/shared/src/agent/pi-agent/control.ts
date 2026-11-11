@@ -223,8 +223,10 @@ export async function killSubprocessGracefully(this: PiAgent, timeoutMs = 2_000)
   if (this.subprocess === child) {
     this.subprocess = null;
   }
+  this.subprocessReadyReject?.(new Error('Pi subprocess stopped'));
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
+  this.subprocessReadyReject = null;
   this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
   this.adapter.resetRecoveryState();
@@ -256,8 +258,10 @@ export function killSubprocess(this: PiAgent): void {
     this.subprocess = null;
   }
 
+  this.subprocessReadyReject?.(new Error('Pi subprocess stopped'));
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
+  this.subprocessReadyReject = null;
   this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
 

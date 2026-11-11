@@ -28,9 +28,19 @@ export interface SessionMeta {
   isFlagged?: boolean
   lastReadMessageId?: string
   workingDirectory?: string
+  /** More folders the session works in (multi-root, E2-10) */
+  additionalDirectories?: string[]
   enabledSourceSlugs?: string[]
   /** Coding mode: lean coding prompt and session tools (shown as a glyph in the session list) */
   codingMode?: boolean
+  /** Memory switch for this session (false = off; absent = on) */
+  memoryEnabled?: boolean
+  /** Sub-agent: reads its parent's memory, read-only */
+  memoryReadOnly?: boolean
+  /** Agent the session runs as (e.g. 'spec' for the Spec agent); undefined = default agent */
+  agentId?: string
+  /** Mode the session works in (MSH-01, e.g. 'code', 'chat', 'plan'); 'code' when unset */
+  modeSlug?: string
   /** Shared viewer URL (if shared via viewer) */
   sharedUrl?: string
   /** Shared session ID in viewer (for revoke) */

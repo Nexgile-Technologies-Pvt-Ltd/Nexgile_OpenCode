@@ -44,7 +44,7 @@ function parseSvgDimensions(svgString: string): { width: number; height: number 
   return { width: parseFloat(widthMatch[1]), height: parseFloat(heightMatch[1]) }
 }
 
-interface MarkdownMermaidBlockProps {
+export interface MarkdownMermaidBlockProps {
   code: string
   className?: string
   /** Whether to show the inline expand button. Default true.

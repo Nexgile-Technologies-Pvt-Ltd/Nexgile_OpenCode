@@ -13,6 +13,10 @@ export const PI_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'call_llm',
   'spawn_session',
   'browser_tool',
+  'browser_request_takeover',
+  'browser_handle_dialog',
+  'computer_use',
+  'dev_server',
 ]);
 
 /**
@@ -40,8 +44,7 @@ export function mapBrowserToolErrorCode(code: string): string | null {
       return 'File upload from a remote agent is not supported. ' +
         'Ask the user to attach the file to the session.';
     case 'BROWSER_REMOTE_EVALUATE_BLOCKED':
-      return 'JavaScript evaluation is disabled on this desktop client. ' +
-        'Ask the user to enable it in settings.';
+      return 'JavaScript evaluation from a remote agent is not supported.';
     default:
       return null;
   }
@@ -51,4 +54,6 @@ export interface PendingEphemeralRequest<T> {
   resolve(value: T): void;
   reject(error: Error): void;
   timeout: ReturnType<typeof setTimeout>;
+  /** queryLlm only: receives the answer text as it streams (`llm_query_delta`) */
+  onTextDelta?: (delta: string) => void;
 }
