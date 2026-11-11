@@ -3693,6 +3693,7 @@
   "settings.ai.profiles.enterProfileName": "プロファイル名を入力",
   "settings.ai.profiles.modelSettings.cacheReadsPrice": "キャッシュ読み取り価格",
   "settings.ai.profiles.modelSettings.cacheWritesPrice": "キャッシュ書き込み価格",
+  "settings.ai.profiles.modelSettings.claudeNoSampling": "Claude の接続は Claude Agent SDK で動作し、詳細度と温度を受け付けません。この 2 つの設定は他のプロバイダーにのみ適用されます。",
   "settings.ai.profiles.modelSettings.contextWindow": "コンテキストウィンドウのサイズ",
   "settings.ai.profiles.modelSettings.customModel": "カスタムモデル情報",
   "settings.ai.profiles.modelSettings.customModelDesc": "アプリが詳細を知らないモデル用、または既知の値を上書きします。価格は 100 万トークンあたりの USD で、このプロファイルのセッションに表示されるコストになります。",

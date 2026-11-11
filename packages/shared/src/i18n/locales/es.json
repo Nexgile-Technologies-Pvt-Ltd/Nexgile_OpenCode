@@ -3693,6 +3693,7 @@
   "settings.ai.profiles.enterProfileName": "Introduce el nombre del perfil",
   "settings.ai.profiles.modelSettings.cacheReadsPrice": "Precio de lecturas de caché",
   "settings.ai.profiles.modelSettings.cacheWritesPrice": "Precio de escrituras de caché",
+  "settings.ai.profiles.modelSettings.claudeNoSampling": "Las conexiones de Claude usan el Claude Agent SDK, que no admite verbosidad ni temperatura, así que esos dos ajustes solo se aplican a otros proveedores.",
   "settings.ai.profiles.modelSettings.contextWindow": "Tamaño de la ventana de contexto",
   "settings.ai.profiles.modelSettings.customModel": "Información personalizada del modelo",
   "settings.ai.profiles.modelSettings.customModelDesc": "Para un modelo del que la aplicación no conoce detalles, o para reemplazarlos. Los precios son USD por millón de tokens y fijan el coste que se muestra en las sesiones de este perfil.",

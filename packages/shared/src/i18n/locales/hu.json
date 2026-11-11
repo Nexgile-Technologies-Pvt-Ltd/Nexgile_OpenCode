@@ -3693,6 +3693,7 @@
   "settings.ai.profiles.enterProfileName": "Add meg a profil nevét",
   "settings.ai.profiles.modelSettings.cacheReadsPrice": "Gyorsítótár-olvasás ára",
   "settings.ai.profiles.modelSettings.cacheWritesPrice": "Gyorsítótár-írás ára",
+  "settings.ai.profiles.modelSettings.claudeNoSampling": "A Claude-kapcsolatok a Claude Agent SDK-n futnak, amely nem fogad részletességet és hőmérsékletet, ezért ez a két beállítás csak más szolgáltatókra vonatkozik.",
   "settings.ai.profiles.modelSettings.contextWindow": "Kontextusablak mérete",
   "settings.ai.profiles.modelSettings.customModel": "Egyéni modelladatok",
   "settings.ai.profiles.modelSettings.customModelDesc": "Olyan modellhez, amelyről az alkalmazás nem tud részleteket, vagy azok felülírásához. Az árak USD/millió token, és ezek adják a profil munkameneteinek költségét.",
