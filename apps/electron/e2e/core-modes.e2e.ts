@@ -91,7 +91,11 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   llm = await startFakeLlmServer({
     reply: 'Mode reply.',
     respond: toolCallsOnPrompt({
-      SWITCH_HIDDEN: [{ name: 'mcp__session__switch_mode', arguments: { mode_slug: 'explore' } }],
+      // A hidden mode is refused; the Explore helper is refused with a pointer to new_task (MSH-07)
+      SWITCH_HIDDEN: [
+        { name: 'mcp__session__switch_mode', arguments: { mode_slug: 'coordinator' } },
+        { name: 'mcp__session__switch_mode', arguments: { mode_slug: 'explore' } },
+      ],
       SWITCH_CODE: [{ name: 'mcp__session__switch_mode', arguments: { mode_slug: 'code', reason: 'the user wants a change' } }],
       TESTER_WRITES: [
         { name: 'write', arguments: { path: 'e2e/login.spec.ts', content: 'test("login", async () => {})\n' } },
@@ -139,7 +143,9 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   const chatTurn = await agentRequest('SWITCH_HIDDEN', from)
   expect(offeredTools(chatTurn)).toContain('mcp__session__switch_mode')
   expect(offeredTools(chatTurn)).not.toContain('mcp__session__plan_exit')
-  expect((await toolResults(from)).join('\n')).toContain('hidden and cannot be switched to')
+  const hiddenRefusals = (await toolResults(from, 2)).join('\n')
+  expect(hiddenRefusals).toContain('The Coordinator mode ("coordinator") is hidden and cannot be switched to')
+  expect(hiddenRefusals).toContain('delegate the question with new_task (mode "explore") instead of switching to it')
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
   await expect(window.getByText(/Tool result:/).first()).toBeVisible({ timeout: 60_000 })
 
