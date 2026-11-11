@@ -53,6 +53,7 @@ function finishRecording(manager: BrowserPaneManager, instance: BrowserInstance,
     return { notSaved: `the recording could not be read (${error instanceof Error ? error.message : String(error)})` }
   }
   if (steps === null) return { notSaved: 'the user stopped the recording with Stop in the Browser panel (if they saved it there, the test is in the e2e folder)' }
+  if (by === 'stopped') return { notSaved: 'the user stopped the turn, so the recording was dropped' }
   if (end === 'skipped') return { notSaved: 'the user skipped the request, so the recording was dropped' }
   if (by === 'panel-closed') return { notSaved: 'the Browser panel closed, so the recording was dropped' }
   // A recording is its start page and at least one thing the user did
@@ -109,6 +110,7 @@ function showToUser(manager: BrowserPaneManager, instance: BrowserInstance): voi
 
 /** The step rail's note for how a takeover ended (BRW-05), as the Coding Agent words it. */
 export function takeoverEndNote(end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): string {
+  if (by === 'stopped') return "You stopped the agent: its request ended and the session is the agent's again"
   if (end === 'expired') return "The agent's request timed out: the session is the agent's again"
   if (end === 'skipped') return "You skipped the agent's request: the session is the agent's again"
   if (by === 'panel-closed') return "The Browser panel closed: the session is the agent's again"
@@ -242,6 +244,19 @@ export function handBackBrowserForSession(this: BrowserPaneManager, sessionId: s
   for (const instance of this.instances.values()) {
     if (instance.takeover && (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId)) {
       endTakeover(this, instance, 'done', 'message')
+    }
+  }
+}
+
+/**
+ * The user stopped the session's turn (BRW03-021): the agent no longer waits for its requests to
+ * take over, so each one ends as skipped and its banner goes. A session the user took over
+ * themselves (Take over), and a security check, stay theirs.
+ */
+export function endTakeoverRequestsForSession(this: BrowserPaneManager, sessionId: string): void {
+  for (const instance of this.instances.values()) {
+    if (instance.takeover?.kind === 'request' && (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId)) {
+      endTakeover(this, instance, 'skipped', 'stopped')
     }
   }
 }

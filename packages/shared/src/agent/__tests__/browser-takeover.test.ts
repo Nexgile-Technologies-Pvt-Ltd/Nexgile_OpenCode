@@ -224,6 +224,14 @@ describe('browser_request_takeover', () => {
     expect(b.calls).not.toContain('snapshot')
   })
 
+  it('Stop in the chat ends the request: the wait ends with no snapshot (BRW03-021)', async () => {
+    const b = browser()
+    b.setOnPoll(() => b.end('skipped', 'stopped'))
+    const result = await executeBrowserTakeoverRequest({ reason: 'Sign in', fns: b.fns })
+    expect(result.output).toBe('The user stopped the turn while you waited for them to take over browser session "main" (Sign in), which ended the request. Do not ask again unless they ask you to.')
+    expect(b.calls).not.toContain('snapshot')
+  })
+
   it('a chat message or closing the panel hands it back with its own words', async () => {
     const byMessage = browser()
     byMessage.setOnPoll(() => byMessage.end('done', 'message'))

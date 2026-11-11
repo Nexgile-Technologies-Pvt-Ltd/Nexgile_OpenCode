@@ -16,9 +16,10 @@ export type BrowserTakeoverEnd = 'done' | 'skipped' | 'expired'
 
 /**
  * What ended it: a button in the Browser panel, a chat message (which hands the browser back as
- * Give back does), closing the Browser panel, or the agent's wait running out.
+ * Give back does), closing the Browser panel, the agent's wait running out, or the user stopping
+ * the turn while the agent waited for its request (`stopped`, which ends the request as skipped).
  */
-export type BrowserTakeoverEndedBy = 'panel' | 'message' | 'panel-closed' | 'timeout'
+export type BrowserTakeoverEndedBy = 'panel' | 'message' | 'panel-closed' | 'timeout' | 'stopped'
 
 /** The user has the session. */
 export interface BrowserTakeoverState {
@@ -228,6 +229,9 @@ export function browserTakeoverRequestResult(args: {
       }
       return `The user took over browser session "${name}" and pressed Done. What you asked: ${reason}\n\nThe page may have changed while they drove it; the snapshot below is current. Continue from it.`
     case 'skipped':
+      if (outcome.by === 'stopped') {
+        return `The user stopped the turn while you waited for them to take over browser session "${name}" (${reason}), which ended the request. Do not ask again unless they ask you to.`
+      }
       return `The user skipped your request to take over browser session "${name}" (${reason}). Do not ask again for the same thing: mark what needed it as NOT VERIFIED and go on with what does not need it.`
     case 'expired':
       return `Nobody took over browser session "${name}" within ${minutesText(minutes)} (${reason}). The session is back with you; the snapshot below is current. Mark what needed the user as NOT VERIFIED unless the page shows it was done.`
@@ -257,6 +261,9 @@ export function browserTakeoverHandBackNote(name: string, ended: BrowserTakeover
     return ended.end === 'skipped'
       ? `The user skipped the security check in browser session "${name}": the page may still ask for it. Do not try to solve it yourself; mark what needs it as NOT VERIFIED.`
       : `The user finished the security check in browser session "${name}" and gave it back. Take a fresh snapshot to continue.`
+  }
+  if (ended.by === 'stopped') {
+    return `The user stopped the turn while you waited for them in browser session "${name}", which ended your request to take over. Take a fresh snapshot before you use earlier refs.`
   }
   if (ended.by === 'message') {
     return `The user sent you a message while they had browser session "${name}", which hands it back to you. Read their message; the page may have changed, so take a fresh snapshot before you use earlier refs.`

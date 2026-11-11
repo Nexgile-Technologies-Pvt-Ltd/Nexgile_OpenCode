@@ -262,6 +262,8 @@ export async function onProcessingStopped(
     // Same guard as the queue-empty teardown below: a remote BPM throw on a
     // headless server must not abort processing-stop handling.
     try {
+      // Stopped or failed: the agent no longer waits for its requests to take over (BRW03-021)
+      if (reason !== 'complete') turnBpm.endTakeoverRequestsForSession?.(sessionId)
       await turnBpm.clearVisualsForSession(sessionId)
     } catch (err) {
       sessionLog.warn(`Browser-pane visual clear failed for ${sessionId} (continuing):`, err)

@@ -247,6 +247,9 @@ export interface IBrowserPaneManager {
   /** The user sent the session a message: every browser session they have goes back to the agent. */
   handBackBrowserForSession(sessionId: string): void
 
+  /** The user stopped the session's turn: the agent's requests to take over end (BRW-03). */
+  endTakeoverRequestsForSession?(sessionId: string): void
+
   /**
    * The "Page health since the last step" line of one of the session's browser sessions (BRW-06):
    * its errors, failed and blocked requests and poor page speed since the last line, which starts

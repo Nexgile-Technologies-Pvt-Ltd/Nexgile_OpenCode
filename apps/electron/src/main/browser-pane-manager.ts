@@ -970,6 +970,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return takeoverModule.handBackBrowserForSession.call(this, sessionId)
   }
 
+  endTakeoverRequestsForSession(sessionId: string): void {
+    return takeoverModule.endTakeoverRequestsForSession.call(this, sessionId)
+  }
+
   // --- Select an element and Annotate (BRW-07) ---
 
   /** Select an element: the picker runs in the page until the user clicks an element (or cancels: null). */

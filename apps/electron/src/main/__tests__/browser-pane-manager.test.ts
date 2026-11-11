@@ -2789,6 +2789,23 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       expect(kept.ended).toBeNull()
     })
 
+    it('stopping the turn ends the agent\'s request, but not a session the user took over (BRW03-021)', () => {
+      writeAppConfig()
+      manager.browserTakeover('sess-stop', 'admin', { op: 'request', reason: 'Sign in', expiresAt: Date.now() + 60_000 })
+      const requested = manager.findBrowserSessionInstance('sess-stop', 'admin')!.id
+      const mine = manager.createForSession('sess-stop')
+      manager.takeoverPanelAction(mine, 'take-over')
+
+      manager.endTakeoverRequestsForSession('sess-other')
+      expect(infoOf(requested)?.takeover).toMatchObject({ kind: 'request' })
+
+      manager.endTakeoverRequestsForSession('sess-stop')
+      expect(infoOf(requested)?.takeover ?? null).toBeNull()
+      expect(manager.browserTakeover('sess-stop', 'admin', { op: 'consume' }).ended).toMatchObject({ kind: 'request', end: 'skipped', by: 'stopped' })
+      // The user's own Take over stays theirs
+      expect(infoOf(mine)?.takeover).toMatchObject({ kind: 'user' })
+    })
+
     it('a chat message or closing the Browser panel hands the browser back', () => {
       writeAppConfig()
       const id = manager.createForSession('sess-msg')

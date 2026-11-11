@@ -129,6 +129,9 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     case 'handBackBrowserForSession':
       this.handBackBrowserForSession(ownerKey)
       return undefined
+    case 'endTakeoverRequestsForSession':
+      this.endTakeoverRequestsForSession(ownerKey)
+      return undefined
     case 'browserPageTool': {
       const [, browserSession, request] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageToolRequest]
       return this.browserPageTool(ownerKey, browserSession, request)

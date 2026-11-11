@@ -115,3 +115,37 @@ test('the agent asks the user to take over; Done, Skip, and Take over then Give 
   await expect(sessionBar(window).getByRole('button', { name: 'Take over' })).toBeVisible()
   expect(pageErrors).toEqual([])
 })
+
+test('Stop in the chat while the agent waits for a takeover ends the request and clears the banner (BRW-03)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const home = `${site.allowedOrigin}/home`
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', home] } },
+      { toolPattern: /browser_request_takeover$/, arguments: { reason: 'Sign in to the test site with your own account.', timeoutMinutes: 5 } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['snapshot'] } },
+    ],
+    finalReply: 'Next turn done.',
+  })
+
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Check the account page')
+  const banner = window.locator('[data-browser-takeover]')
+  if (!(await banner.isVisible({ timeout: 30_000 }).catch(() => false))) {
+    await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  }
+  await expect(banner).toBeVisible({ timeout: 60_000 })
+
+  await window.getByRole('button', { name: /^Stop/ }).first().click()
+  await expect(banner).toHaveCount(0, { timeout: 15_000 })
+  await expect(sessionBar(window).getByRole('status')).toHaveText("The agent's session. Nothing is running now.")
+
+  // The next turn starts clean: its browser call runs at once, told the request ended
+  await sendMessage(window, 'Go on without it')
+  await expect.poll(() => llm!.toolResult(3), { timeout: 60_000 }).toBeDefined()
+  expect(llm.toolResult(3)).toContain('Allowed home')
+  expect(pageErrors).toEqual([])
+})
