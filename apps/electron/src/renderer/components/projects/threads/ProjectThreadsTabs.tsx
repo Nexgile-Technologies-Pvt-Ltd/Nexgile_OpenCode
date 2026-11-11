@@ -45,6 +45,7 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { reportCardText } from '@nexgile/shared/threads/pane'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -523,8 +524,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
           <Info_Badge color={OUTCOME_COLORS[entry.report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</Info_Badge>
-          <div className="whitespace-pre-wrap">{entry.report.summary}</div>
-          {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
+          <ReportCardText text={entry.report.summary} testId="thread-report-summary" />
+          {entry.report.did && <ReportCardText text={entry.report.did} className="text-secondary" />}
           {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
           {(entry.report.delivered?.length ?? 0) > 0 && (
             <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
@@ -768,5 +769,27 @@ export function ProjectOverviewTab({ workspaceId, projectSlug, projectId, projec
       state={state}
       stateColors={THREAD_STATE_COLORS}
     />
+  )
+}
+
+/** THR-04: a report's text on its card, cut when it is long, with Show more / Show less. */
+function ReportCardText({ text, className, testId }: { text: string; className?: string; testId?: string }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const shown = reportCardText(text, expanded)
+  return (
+    <div className={className} data-testid={testId}>
+      <div className="whitespace-pre-wrap break-words">{shown.text}</div>
+      {shown.cut && (
+        <button
+          type="button"
+          className="mt-0.5 text-label-sm font-medium text-accent hover:underline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(v => !v)}
+        >
+          {expanded ? t('threads.pane.showLess') : t('threads.pane.showMore')}
+        </button>
+      )}
+    </div>
   )
 }

@@ -12,6 +12,7 @@
  * - COW-02-09: View in the "Scheduled task created" toast opens the task.
  * - PRJ-06-16: a scheduled task's name field takes 120 characters; an empty prompt cannot be
  *   created and a 20,001-character one is refused with the limit.
+ * - THR-04-16: a 50,000-character report is cut on its card, with Show more and Show less.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -267,4 +268,43 @@ test('a scheduled task takes at most 120 characters of name, and an empty or ove
   await expect.poll(() => readSchedules(profile.configDir).map(s => s.name)).toEqual(['n'.repeat(120)])
 
   expect(pageErrors).toEqual([])
+})
+
+test('a very long thread report is cut on its card with Show more (THR-04-16)', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const first = await launch()
+  await completeOnboardingWithFakeLlm(first.window, llm)
+  await createProject(first.window, 'Reports')
+  await first.app.close()
+
+  const root = workspaceRoot(profile.configDir).replace(/^~(?=$|[\\/])/, profile.home)
+  const dir = join(root, 'projects', 'reports', 'threads')
+  mkdirSync(dir, { recursive: true })
+  const at = new Date().toISOString()
+  const summary = `${'The audit found this. '.repeat(2_500)}LAST-WORDS`
+  const report = { outcome: 'finished', summary, asked: 'Audit', did: '', assumed: [], couldNotReach: [], doneWhen: [] }
+  writeFileSync(join(dir, 'threads.json'), JSON.stringify({ version: 1, threads: [{
+    id: 'thr_long1', title: 'Long audit', task: 'Audit', fromEntryId: 'msg_l1', createdAt: at, folder: '', isolation: 'worktree',
+    waitsFor: [], doneWhen: [], labels: [], lastReport: { at, report },
+  }] }))
+  writeFileSync(join(dir, 'chat.jsonl'), [
+    { id: 'msg_l1', at, kind: 'user_message', text: 'Audit everything', files: [] },
+    { id: 'msg_l2', at, kind: 'thread_card', threadId: 'thr_long1', replyTo: 'msg_l1', title: 'Long audit' },
+    { id: 'msg_l3', at, kind: 'thread_report', threadId: 'thr_long1', report },
+  ].map(e => JSON.stringify(e)).join('\n') + '\n')
+
+  const second = await launch()
+  const window = second.window
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: /^Reports [A-Z][a-z]{2} \d/ }).click()
+  await tab(window, 'Chat').click()
+  const text = window.getByTestId('thread-report-summary')
+  await expect(text).toBeVisible()
+  await expect(text).not.toContainText('LAST-WORDS')
+  expect((await text.innerText()).length).toBeLessThan(2_200)
+  await text.getByRole('button', { name: 'Show more' }).click()
+  await expect(text).toContainText('LAST-WORDS')
+  await text.getByRole('button', { name: 'Show less' }).click()
+  await expect(text).not.toContainText('LAST-WORDS')
+  expect(second.pageErrors).toEqual([])
 })
