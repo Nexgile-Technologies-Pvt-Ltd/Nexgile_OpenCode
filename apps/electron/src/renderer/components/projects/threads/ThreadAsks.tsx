@@ -8,11 +8,12 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldQuestion } from 'lucide-react'
+import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, threadAskLine, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, threadAskLine, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 
 interface ThreadAsksProps {
   thread: ThreadRecord
@@ -69,5 +70,84 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
       )}
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-ask-deny">{t('threads.ask.deny')}</Button>
     </div>
+  )
+}
+
+/**
+ * THR-22: the question a thread put to the person, on its Overview row, its card in the project chat
+ * and its pane: **Suggested answers** (one click picks one), **Your answer** and **Send**. The
+ * answer reaches the thread as the person's next message, and it carries on.
+ */
+export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: { thread: ThreadRecord; workspaceId: string; projectSlug: string; readOnly?: boolean }) {
+  const { t } = useTranslation()
+  const [answer, setAnswer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const question = threadQuestionNow(thread)
+  if (!question) return null
+  const send = async () => {
+    const words = answer.trim()
+    if (!words || busy || readOnly) return
+    setBusy(true)
+    try {
+      await window.electronAPI.threads.sendToThread(workspaceId, projectSlug, thread.id, words)
+      setAnswer('')
+    } catch (err) {
+      toast.error(t('threads.question.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      className="flex min-w-0 flex-col gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label"
+      onSubmit={(event) => { event.preventDefault(); void send() }}
+      data-testid="thread-question"
+    >
+      <div className="flex items-start gap-2">
+        <MessageCircleQuestion className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-words" data-testid="thread-question-text">{question.text}</span>
+      </div>
+      {question.suggestions.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-label-sm text-secondary">{t('threads.question.suggested')}</span>
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t('threads.question.suggested')}>
+            {question.suggestions.map(suggestion => (
+              <Button
+                key={suggestion}
+                type="button"
+                size="sm"
+                variant={answer === suggestion ? 'secondary' : 'outline'}
+                aria-pressed={answer === suggestion}
+                disabled={busy || readOnly}
+                onClick={() => setAnswer(suggestion)}
+                data-testid="thread-question-suggestion"
+              >
+                {suggestion}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <label className="flex flex-col gap-1">
+        <span className="text-label-sm text-secondary">{t('threads.question.yourAnswer')}</span>
+        <Textarea
+          value={answer}
+          disabled={busy || readOnly}
+          onChange={(event) => setAnswer(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              void send()
+            }
+          }}
+          rows={2}
+          className="min-h-11 resize-none bg-background"
+          data-testid="thread-question-answer"
+        />
+      </label>
+      <Button type="submit" size="sm" className="self-end" disabled={!answer.trim() || busy || readOnly} data-testid="thread-question-send">
+        {t('threads.question.send')}
+      </Button>
+    </form>
   )
 }

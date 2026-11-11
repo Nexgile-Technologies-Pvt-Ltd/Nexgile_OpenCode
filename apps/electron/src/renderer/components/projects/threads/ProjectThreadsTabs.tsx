@@ -40,7 +40,7 @@ import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWa
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine } from './ThreadLifecycle'
-import { ThreadAsks } from './ThreadAsks'
+import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
@@ -484,6 +484,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
             <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={() => onOpen(thread.id)} />
+            {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+            <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-13: its other repositories and folders, and a folder request waiting on the person. */}
             <ThreadFoldersLine thread={thread} />
             <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />

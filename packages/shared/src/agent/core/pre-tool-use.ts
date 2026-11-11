@@ -89,7 +89,7 @@ import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { delegationApprovalPrompt } from './delegation-approval.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
 import { getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
-import { threadApprovalRules } from './thread-approval-rules.ts';
+import { threadApprovalRules, threadAutoModeRefusal } from './thread-approval-rules.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -780,6 +780,11 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = runChecks(ctx);
+  // THR-22: a thread in auto mode is never left waiting on the person for an approval.
+  if (result.type === 'prompt' && isThreadSession(ctx.sessionId)) {
+    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), ctx.permissionMode, result.description || `${ctx.toolName} needs an approval`);
+    if (refused) return refused;
+  }
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
     workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,

@@ -72,6 +72,15 @@ export const threadReportSchema = z.object({
   couldNotReach: z.array(z.string()),
   /** What it waits on, if anything. */
   waitsOn: z.string().optional(),
+  /**
+   * THR-22: a question it put to the person (a blocked report only): shown as a question card with
+   * its suggested answers, a box for the person's own answer and **Send**. The answer reaches it as
+   * the person's next message.
+   */
+  question: z.object({
+    text: nonEmpty,
+    suggestions: z.array(nonEmpty).max(4),
+  }).optional().catch(undefined),
   /** Each "Done when" line: met or not, and how it was checked. */
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
   /** THR-19: files it made for the person, where it works; copied into the project's Library. */

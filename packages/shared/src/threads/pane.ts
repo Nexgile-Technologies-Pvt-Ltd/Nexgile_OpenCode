@@ -230,6 +230,7 @@ export function insightsQuestion(input: {
       report.summary,
       report.did ? `Did: ${report.did}` : '',
       report.waitsOn ? `Waits on: ${report.waitsOn}` : '',
+      report.question ? `Asks the person: ${report.question.text}` : '',
       report.couldNotReach.length ? `Could not reach: ${report.couldNotReach.join('; ')}` : '',
       ...report.doneWhen.map(d => `Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`),
     ].filter(Boolean).join('\n'))

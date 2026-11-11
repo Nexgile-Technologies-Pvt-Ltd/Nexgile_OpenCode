@@ -53,7 +53,7 @@ import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThre
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, sameAsks, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -296,6 +296,9 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
     assumed: list(input.assumed),
     couldNotReach: list(input.could_not_reach),
     ...(input.waits_on?.trim() ? { waitsOn: input.waits_on.trim() } : {}),
+    ...(input.outcome === 'blocked' && input.question?.text?.trim()
+      ? { question: { text: input.question.text.trim(), suggestions: [...new Set(list(input.question.suggestions))].slice(0, THREAD_QUESTION_SUGGESTIONS_MAX) } }
+      : {}),
     doneWhen: (input.done_when ?? []).filter(d => d && typeof d.line === 'string' && d.line.trim()).map(d => ({ line: d.line.trim(), met: !!d.met, how: String(d.how ?? '') })),
     ...(list(input.delivered).length ? { delivered: [...new Set(list(input.delivered))].slice(0, 50) } : {}),
     ...(list(input.screenshots).length ? { screenshots: [...new Set(list(input.screenshots))].slice(0, THREAD_SCREENSHOTS_MAX) } : {}),
@@ -3013,6 +3016,7 @@ export function threadApprovalGrant(config: LoadedProject['config'], thread: Pic
     edits: approvals.edits === true && !!folder,
     commands: approvals.commands ?? [],
     ...(approvals.pushOwnBranch === true && thread.branch ? { branch: thread.branch } : {}),
+    ...(threadsRunInAutoMode(approvals) ? { autoMode: true } : {}),
   }
-  return grant.edits || grant.commands.length > 0 || grant.branch ? grant : undefined
+  return grant.edits || grant.commands.length > 0 || grant.branch || grant.autoMode ? grant : undefined
 }

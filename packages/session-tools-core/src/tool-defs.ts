@@ -580,6 +580,10 @@ export const ReportToProjectSchema = z.object({
   assumed: z.array(z.string()).optional().describe('What you assumed without checking. Empty when nothing.'),
   could_not_reach: z.array(z.string()).optional().describe('What you could not reach or check (a service, a credential, a device). Empty when nothing.'),
   waits_on: z.string().nullable().optional().describe('What you wait on (blocked). null when nothing.'),
+  question: z.object({
+    text: z.string().min(1).describe('The question, in a sentence the person can answer without reading your report.'),
+    suggestions: z.array(z.string().min(1)).max(4).optional().describe('Up to four answers you suggest, each short enough for a button. Empty when you cannot guess.'),
+  }).nullable().optional().describe('blocked only, when what you wait on is an answer only the person can give: it shows as a question card with your suggested answers, a box for their own answer and Send. Their answer reaches you as their next message. null otherwise.'),
   done_when: z.array(z.object({
     line: z.string().min(1).describe('The line, as given.'),
     met: z.boolean().describe('Whether it holds.'),

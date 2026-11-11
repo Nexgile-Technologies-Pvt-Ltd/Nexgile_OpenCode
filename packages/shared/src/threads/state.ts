@@ -56,6 +56,8 @@ export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou'
   if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return 'needs_you'
   if (thread.running) return 'working'
   if (thread.stopped) return 'stopped'
+  // THR-22: it put a question to the person and waits on their answer.
+  if (thread.lastReport?.report.outcome === 'blocked' && thread.lastReport.report.question) return 'needs_you'
   if (thread.lastReport) return thread.lastReport.report.outcome
   if (!thread.sessionId) return 'queued'
   return 'working'

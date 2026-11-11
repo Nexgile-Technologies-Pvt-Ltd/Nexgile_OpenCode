@@ -41,7 +41,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
-import { ThreadAsks } from './ThreadAsks'
+import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
@@ -204,6 +204,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
       {thread.rewound && (
         <div className="px-3">
           <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: !!pausedAt || !!runningElsewhere }} />
+        </div>
+      )}
+      {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+      {thread.lastReport?.report.question && (
+        <div className="px-1">
+          <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
         </div>
       )}
       {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}

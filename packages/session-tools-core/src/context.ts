@@ -1080,6 +1080,8 @@ export interface ReportToProjectToolInput {
   assumed?: string[];
   could_not_reach?: string[];
   waits_on?: string | null;
+  /** THR-22: a question for the person (blocked only), with up to four suggested answers. */
+  question?: { text: string; suggestions?: string[] | null } | null;
   done_when?: Array<{ line: string; met: boolean; how: string }>;
   /** THR-19: files it made for the person to keep, where it works: copied into the project's Library. */
   delivered?: string[] | null;

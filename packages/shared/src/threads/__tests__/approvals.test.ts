@@ -14,10 +14,11 @@ import {
   THREAD_ASK_ANSWERS,
   threadAskLine,
   threadCommandNeverCovered,
+  threadQuestionNow,
 } from '../approvals.ts'
 import { needsYouKeys, newSnooze, snoozeHolds } from '../overview.ts'
 import { threadState } from '../state.ts'
-import { buildCoordinatorWake } from '../wake.ts'
+import { buildCoordinatorWake, threadReportEventText } from '../wake.ts'
 
 const en = enMessages as Record<string, string>
 const ask = (over: Partial<ThreadAsk> = {}): ThreadAsk => ({ id: 'req_1', at: '2026-11-10T10:00:00.000Z', kind: 'bash', tool: 'Bash', command: 'npm test', ...over })
@@ -104,5 +105,43 @@ describe('a thread that asks', () => {
       threads: [thread({ needsYou: true, asks: [ask()] })],
     } as Parameters<typeof buildCoordinatorWake>[0])
     expect(wake).toContain('waits on the person to approve: npm test')
+  })
+})
+
+describe('questions from threads (G3)', () => {
+  const question = { text: 'Which payment provider should checkout use?', suggestions: ['Stripe', 'PayPal'] }
+  const asking = (over: Partial<ThreadRecord> = {}) => thread({
+    running: false,
+    lastReport: { at: '2026-11-10T10:00:00.000Z', report: { outcome: 'blocked', summary: 'Needs a provider.', asked: 'x', did: '', assumed: [], couldNotReach: [], doneWhen: [], question } },
+    ...over,
+  })
+
+  it('shows the question of a blocked report under Needs you until it runs, stops or is resolved', () => {
+    expect(threadQuestionNow(asking())).toEqual(question)
+    expect(threadState(asking())).toBe('needs_you')
+    expect(threadQuestionNow(asking({ running: true }))).toBeUndefined()
+    expect(threadQuestionNow(asking({ stopped: { at: '2026-11-10T10:01:00.000Z', reason: 'person' } }))).toBeUndefined()
+    expect(threadQuestionNow(asking({ resolvedAt: '2026-11-10T10:01:00.000Z' }))).toBeUndefined()
+    // A blocked report without a question stays Blocked.
+    const plain = asking()
+    delete plain.lastReport!.report.question
+    expect(threadState(plain)).toBe('blocked')
+  })
+
+  it('keeps the question through the record schema, and drops a malformed one', () => {
+    const parsed = threadRecordSchema.parse(asking())
+    expect(parsed.lastReport?.report.question).toEqual(question)
+    const bad = threadRecordSchema.parse({ ...asking(), lastReport: { at: '2026-11-10T10:00:00.000Z', report: { ...asking().lastReport!.report, question: { text: '' } } } })
+    expect(bad.lastReport?.report.question).toBeUndefined()
+  })
+
+  it('has its card strings', () => {
+    const en = enMessages as Record<string, string>
+    for (const key of ['threads.question.suggested', 'threads.question.yourAnswer', 'threads.question.send', 'threads.question.sendFailed']) expect(en[key]).toBeTruthy()
+  })
+
+  it('reaches the coordinator\'s wake with its suggested answers', () => {
+    const text = threadReportEventText(asking(), asking().lastReport!.report)
+    expect(text).toContain('Asks the person (on its question card): Which payment provider should checkout use? Suggested answers: Stripe; PayPal')
   })
 })

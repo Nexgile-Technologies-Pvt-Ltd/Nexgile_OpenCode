@@ -232,6 +232,12 @@ describe('reports', () => {
     })
     expect(report).toEqual({ outcome: 'finished', summary: 'Done.', asked: 'Add GET /health', did: 'Added it.', assumed: ['bun'], couldNotReach: [], doneWhen: [{ line: 'GET /health returns 200', met: true, how: 'curl' }] })
     expect(() => reportFromTool(th, { outcome: 'finished', summary: ' ', did: '' })).toThrow('summary')
+    // THR-22: a blocked report can put a question to the person, with up to four suggested answers.
+    const asking = reportFromTool(th, {
+      outcome: 'blocked', summary: 'Needs a provider.', did: '', question: { text: ' Which provider? ', suggestions: ['Stripe', 'Stripe', 'PayPal', ' ', 'Adyen', 'Square', 'Mollie'] },
+    })
+    expect(asking.question).toEqual({ text: 'Which provider?', suggestions: ['Stripe', 'PayPal', 'Adyen', 'Square'] })
+    expect(reportFromTool(th, { outcome: 'finished', summary: 'Done.', did: '', question: { text: 'Anything else?' } }).question).toBeUndefined()
     expect(() => reportFromTool(th, { outcome: 'stopped' as never, summary: 'x', did: '' })).toThrow('outcome')
   })
 

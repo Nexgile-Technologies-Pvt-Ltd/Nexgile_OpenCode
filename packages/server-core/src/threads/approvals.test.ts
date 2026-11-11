@@ -187,11 +187,17 @@ describe('approvals from threads', () => {
   it('gives its session the Thread approvals of the project as they are when it starts', async () => {
     await startOne({ approvals: { edits: true, commands: ['npm test'], pushOwnBranch: true } })
     // Not in git: no branch of its own, so no push rule.
-    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'] })
+    // Threads run in auto mode is on by default: what would ask the person is refused instead.
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'], autoMode: true })
   })
 
-  it('gives none while Thread approvals allows nothing', async () => {
+  it('gives only auto mode while Thread approvals allows nothing else', async () => {
     await startOne()
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: false, commands: [], autoMode: true })
+  })
+
+  it('gives none while Thread approvals allows nothing and auto mode is off', async () => {
+    await startOne({ approvals: { autoMode: false } })
     expect(getThreadApprovals('s1')).toBeUndefined()
   })
 })
