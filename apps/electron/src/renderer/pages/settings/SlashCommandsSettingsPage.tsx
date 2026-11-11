@@ -84,6 +84,8 @@ export function commandUnusedNote(file: CommandFileInfo, files: readonly Command
     case 'builtin': return t('settings.slashCommands.unused.builtIn', { name: file.name })
     case 'name': return t('settings.slashCommands.unused.name', { name: file.name })
     case 'untrusted': return t('settings.slashCommands.unused.untrusted', { name: file.name })
+    case 'tooLarge': return t('settings.slashCommands.unused.tooLarge', { name: file.name, limit: unused.limitKb })
+    case 'binary': return t('settings.slashCommands.unused.binary', { name: file.name })
     case 'shadowed': {
       // A global file the folder's own `.nexgile` command replaces: the reference's "project" note
       const winner = files.find(other => other.displayPath === unused.by)
