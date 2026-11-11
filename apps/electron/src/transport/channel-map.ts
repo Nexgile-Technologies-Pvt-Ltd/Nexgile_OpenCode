@@ -868,6 +868,8 @@ export const CHANNEL_MAP = {
   'threads.answerBudget': invoke(RPC_CHANNELS.threads.ANSWER_BUDGET),
   'threads.answerAsk': invoke(RPC_CHANNELS.threads.ANSWER_ASK),
   'threads.answerFolderRequest': invoke(RPC_CHANNELS.threads.ANSWER_FOLDER_REQUEST),
+  'threads.resumeThreads': invoke(RPC_CHANNELS.threads.RESUME_THREADS),
+  'threads.setViewing': invoke(RPC_CHANNELS.threads.SET_VIEWING),
   'threads.editMessage': invoke(RPC_CHANNELS.threads.EDIT_MESSAGE),
   'threads.deleteMessage': invoke(RPC_CHANNELS.threads.DELETE_MESSAGE),
   'threads.retryCoordinator': invoke(RPC_CHANNELS.threads.RETRY_COORDINATOR),

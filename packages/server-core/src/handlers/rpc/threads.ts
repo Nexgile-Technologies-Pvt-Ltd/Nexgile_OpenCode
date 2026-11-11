@@ -15,7 +15,7 @@ import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/thread
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { configureThreadsService, getThreadsService } from '../../threads/service'
+import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
 
@@ -54,6 +54,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
   RPC_CHANNELS.threads.ANSWER_FOLDER_REQUEST,
+  RPC_CHANNELS.threads.RESUME_THREADS,
+  RPC_CHANNELS.threads.SET_VIEWING,
   RPC_CHANNELS.threads.EDIT_MESSAGE,
   RPC_CHANNELS.threads.DELETE_MESSAGE,
   RPC_CHANNELS.threads.RETRY_COORDINATOR,
@@ -117,6 +119,14 @@ export async function acceptThreadsWakeLink(url: string): Promise<{ ok: true; th
   }
 }
 
+/**
+ * THR-23: a window closed or reloaded (its RPC client went): the projects it ran are free for the
+ * next window that opens them. Starts nothing when no thread service runs.
+ */
+export function releaseThreadsClient(clientId: string): void {
+  if (threadsServiceStarted()) getThreadsService().releaseClient(clientId)
+}
+
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
@@ -141,6 +151,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     // thread's session keeps the project's Tools as they were when it started.
     keepAwake: (on) => sessionRuntimeHooks.keepThreadsAwake?.(on),
     setSessionTools: setThreadSessionTools,
+    // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
+    notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
+    focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
     // THR-09: tests shorten "hasn't responded in over 5 minutes".
     ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
@@ -188,10 +201,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   // The project page's Chat, Threads and Overview: the project's chat, its threads, and whether
   // its folder may take a thread. Starts the threads service on first use.
-  server.handle(RPC_CHANNELS.threads.GET_PROJECT, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+  // THR-23: the first window that shows a project runs it; another shows it read-only.
+  server.handle(RPC_CHANNELS.threads.GET_PROJECT, async (ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    return getThreadsService().getProjectState(workspace.id, projectIdOrSlug)
+    const service = getThreadsService()
+    const state = service.getProjectState(workspace.id, projectIdOrSlug)
+    return service.claimProject(workspace.id, state.projectId, ctx.clientId) ? state : { ...state, runningElsewhere: true }
   })
 
   // THR-02: each project's line on the Projects page ("2 working · 1 needs you").
@@ -211,25 +227,50 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   // THR-03: the person writes to the project's coordinator. The message is recorded at once and
   // the coordinator answers in the background (its reply and thread cards arrive as threads:changed).
   // THR-03: with **Attach files**, the files the person picked (absolute paths of files that exist).
-  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown) => {
+  // THR-23: refused in a window that shows the project read-only.
+  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
+    getThreadsService().refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     const { attachedFilesOf } = await import('../../threads/attached-files')
     return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files))
   })
 
   // THR-03: a project page opened. A project made while Threads was on takes its first look once.
-  server.handle(RPC_CHANNELS.threads.OPEN_PROJECT, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+  // THR-23: only in the window that runs it (another window shows it read-only and starts nothing).
+  server.handle(RPC_CHANNELS.threads.OPEN_PROJECT, async (ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const service = getThreadsService()
+    const projectId = service.project(workspace.id, projectIdOrSlug).config.id
+    if (!service.claimProject(workspace.id, projectId, ctx.clientId)) return { firstLook: false }
     const result = service.coordinator.firstOpen(workspace.id, projectIdOrSlug)
     // THR-16: the app has this project open now: its threads' pull requests are watched.
-    service.watchProject(workspace.id, service.project(workspace.id, projectIdOrSlug).config.id)
+    service.watchProject(workspace.id, projectId)
     // THR-04: Queued threads start once they have a place (after a restart, or once the folder is trusted).
     void service.runner.schedule(workspace.id, projectIdOrSlug)
+    // THR-23: after Unarchive, the coordinator goes on with what waited for it.
+    service.coordinator.resume(workspace.id, projectId)
     return result
+  })
+
+  // THR-23: Resume on a thread the app's closing, Pause or Archive stopped, or Resume all.
+  server.handle(RPC_CHANNELS.threads.RESUME_THREADS, async (ctx, workspaceId: string, projectIdOrSlug: string, threadIds?: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (threadIds !== undefined && threadIds !== null && (!Array.isArray(threadIds) || !threadIds.every(id => typeof id === 'string'))) throw new Error('Threads are named by id')
+    const service = getThreadsService()
+    service.refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
+    return service.runner.resumeStopped(workspace.id, projectIdOrSlug, (threadIds as string[] | null | undefined) ?? undefined)
+  })
+
+  // THR-23: the project page a window shows, so a project on screen sends no notifications.
+  server.handle(RPC_CHANNELS.threads.SET_VIEWING, async (ctx, workspaceId: string, projectIdOrSlug: string | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const service = getThreadsService()
+    service.setViewing(ctx.clientId, workspace.id, projectIdOrSlug ? service.project(workspace.id, projectIdOrSlug).config.id : null)
   })
 
   registerThreadsProjectSettingsHandlers(server)
@@ -287,8 +328,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     return threads.getThreadStep(id, projectIdOrSlug, threadId, stepId)
   })
-  server.handle(RPC_CHANNELS.threads.SEND_TO_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+  server.handle(RPC_CHANNELS.threads.SEND_TO_THREAD, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
     const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
     return threads.sendToThread(id, projectIdOrSlug, threadId, text)
   })
   server.handle(RPC_CHANNELS.threads.SET_THREAD_PROFILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, profile: { connection?: string; effort?: string }) => {
@@ -405,11 +447,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   // THR-24: Threads: Pause / Resume, from the command palette or the line above the project chat.
-  server.handle(RPC_CHANNELS.threads.SET_PAUSED, async (_ctx, workspaceId: string, projectIdOrSlug: string, paused: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SET_PAUSED, async (ctx, workspaceId: string, projectIdOrSlug: string, paused: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof paused !== 'boolean') throw new Error('Paused is true or false')
     const service = getThreadsService()
+    // THR-23: only the window that runs the project pauses or resumes it.
+    service.refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     if (paused) await service.pauseProject(workspace.id, projectIdOrSlug)
     else await service.resumeProject(workspace.id, projectIdOrSlug)
   })

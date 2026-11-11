@@ -233,7 +233,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Delete a project (PRJ-04): only an unarchived one. Removes its folder (files, links,
   // memory), its scheduled tasks, and unbinds projectId from sessions and pages that
   // referenced it (the sessions themselves are kept).
-  server.handle(RPC_CHANNELS.projects.DELETE, async (_ctx, workspaceId: string, projectSlug: string) => {
+  // THR-23: its thread worktrees go too, but those with unpushed work (returned, so the app names them).
+  server.handle(RPC_CHANNELS.projects.DELETE, async (ctx, workspaceId: string, projectSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
 
@@ -245,6 +246,24 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     if (project.config.archivedAt) {
       throw new Error('Unarchive the project before deleting it')
+    }
+    const { threadsServiceStarted, getThreadsService } = await import('../../threads/service')
+    // THR-23: while another window runs the project, this one cannot delete it.
+    if (threadsServiceStarted()) getThreadsService().refuseElsewhere(workspace.id, project.config.id, ctx.clientId)
+    let keptWorktrees: string[] = []
+    const { readThreadsIndex } = await import('@nexgile/shared/threads')
+    let hasThreads = false
+    try {
+      hasThreads = readThreadsIndex(workspace.rootPath, project.config.slug).threads.length > 0
+    } catch {
+      hasThreads = false
+    }
+    if (hasThreads && deps.sessionManager) {
+      try {
+        keptWorktrees = await getThreadsService().removeProjectThreads(workspace.id, project.config.id)
+      } catch (error) {
+        log.warn(`Could not remove the thread worktrees of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     const { removeProjectAutomations } = await import('@nexgile/shared/automations/project-archive')
@@ -270,19 +289,23 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
-    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks)`)
+    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; kept ${keptWorktrees.length} thread worktrees)`)
+    return { keptWorktrees }
   })
 
   // Archive a project (PRJ-04): hidden from the sidebar and the Projects page, folder,
   // working directory and sessions untouched. Its scheduled tasks are turned off and
   // their on/off state is saved on the project, so Unarchive can put them back.
-  server.handle(RPC_CHANNELS.projects.ARCHIVE, async (_ctx, workspaceId: string, projectSlug: string) => {
+  server.handle(RPC_CHANNELS.projects.ARCHIVE, async (ctx, workspaceId: string, projectSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { loadProject, updateProject } = await import('@nexgile/shared/projects')
     const project = loadProject(workspace.rootPath, projectSlug)
     if (!project) throw new Error(`Project not found: ${projectSlug}`)
     if (project.config.archivedAt) return project.config
+    const { threadsServiceStarted, getThreadsService } = await import('../../threads/service')
+    // THR-23: while another window runs the project, this one cannot archive it.
+    if (threadsServiceStarted()) getThreadsService().refuseElsewhere(workspace.id, project.config.id, ctx.clientId)
 
     const { pauseProjectSchedules } = await import('@nexgile/shared/automations/project-archive')
     const updated = await updateAutomationsFile(workspace.rootPath, (config) => {
@@ -297,6 +320,12 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       })
       return { changed: hasSchedules, result }
     })
+    // THR-23: its coordinator and working threads stop; nothing starts while it is archived.
+    if (threadsServiceStarted()) {
+      await getThreadsService().archiveProject(workspace.id, project.config.id).catch((error: unknown) => {
+        log.warn(`Could not stop the threads of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Archived project ${projectSlug}`)
     return updated

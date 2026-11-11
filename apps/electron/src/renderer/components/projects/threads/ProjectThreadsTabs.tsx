@@ -38,6 +38,7 @@ import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
+import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadAsks } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
@@ -217,6 +218,8 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         projectSlug={projectSlug}
         thread={paneThread}
         runInsights={pane?.runInsights}
+        pausedAt={state.pausedAt}
+        runningElsewhere={state.runningElsewhere}
         onClose={() => openPane(undefined)}
         onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
       />
@@ -238,7 +241,9 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         // Queued threads start now that the folder is trusted (THR-04).
         void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
       }} />
+      <RunningElsewhereBanner runningElsewhere={state.runningElsewhere} />
       <PausedBanner workspaceId={workspaceId} projectSlug={projectSlug} pausedAt={state.pausedAt} />
+      <AppClosedBanner workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
       <Info_Section title={t('threads.tab.chat')}>
         {chat.length === 0 ? (
           <div className="flex items-start gap-2 px-3.5 py-6 text-label text-tertiary">
@@ -265,6 +270,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 startedFor={startedFor}
                 retryable={entry.id === retryId}
                 onRetry={() => void retry()}
+                held={resumeHeld(state)}
               />
             ))}
           </ol>
@@ -287,7 +293,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
           </div>
         )}
       </Info_Section>
-      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} paused={!!state.pausedAt} />
+      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} paused={!!state.pausedAt} runningElsewhere={state.runningElsewhere} />
     </div>
     {sideOpen && <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />}
     </div>
@@ -376,8 +382,10 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry, held }: {
   entry: ProjectChatEntry
+  /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
+  held: boolean
   /** THR-17: Compare side by side. */
   onCompare: (threadIds: string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
@@ -475,6 +483,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </div>
         )}
         {thread && <ThreadLimitLine thread={thread} />}
+        {thread && <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />}
         {thread && (
           <div className="px-3 pb-2">
             <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />

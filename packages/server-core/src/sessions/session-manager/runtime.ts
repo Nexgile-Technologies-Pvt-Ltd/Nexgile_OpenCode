@@ -36,6 +36,13 @@ export interface SessionRuntimeHooks {
    * project). Throws why the run could not start. Null where nothing runs threads.
    */
   startScheduledThread: ((input: ScheduledThreadInput) => Promise<{ threadId: string } | null>) | null
+  /**
+   * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
+   * project. Absent where the host shows none.
+   */
+  notifyThreads?: (notification: { workspaceId: string; projectId: string; projectSlug: string; kind: string; title: string; body: string; threadId?: string }) => void
+  /** THR-23: whether the app is in front, and the RPC client of the window that has the focus. */
+  threadsFocus?: () => { focused: boolean; clientId: string | null }
 }
 
 /** THR-20: a scheduled run of a project's task, for `startScheduledThread`. */

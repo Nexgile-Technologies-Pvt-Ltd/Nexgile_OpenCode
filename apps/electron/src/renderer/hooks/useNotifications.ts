@@ -12,6 +12,7 @@ import type { Session } from '../../shared/types'
 import type { NotificationKind } from '@nexgile/shared/config/notification-types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useTranslation } from 'react-i18next'
+import { navigate, routes } from '@/lib/navigate'
 
 /**
  * Draw a badge onto an icon image using Canvas
@@ -190,6 +191,11 @@ export function useNotifications({
     if (!hasGuiChannels) return
 
     const cleanup = window.electronAPI.onNotificationNavigate((data) => {
+      // THR-23: a project's notification opens the project's page.
+      if (data.projectSlug) {
+        navigate(routes.view.projects(data.projectSlug))
+        return
+      }
       onNavigateToSessionRef.current?.(data.sessionId)
     })
 

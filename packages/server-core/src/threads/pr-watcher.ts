@@ -202,6 +202,8 @@ export class ThreadPrWatcher {
       return // deleted meanwhile
     }
     const { workspaceRootPath: root, config } = project
+    // THR-23: no pull request of an archived project is watched.
+    if (config.archivedAt) return
     let threads: ThreadRecord[]
     try {
       threads = readThreadsIndex(root, config.slug).threads

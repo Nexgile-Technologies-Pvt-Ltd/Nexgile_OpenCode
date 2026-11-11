@@ -128,8 +128,13 @@ function ProjectDeleteDialog({
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      await window.electronAPI.deleteProject(workspaceId, project.config.slug)
+      const result = await window.electronAPI.deleteProject(workspaceId, project.config.slug)
       toast.success(t('projectsList.deleted', { name: project.config.name }))
+      // THR-23: thread worktrees with unpushed work stay, named here.
+      const keptWorktrees = result?.keptWorktrees ?? []
+      if (keptWorktrees.length > 0) {
+        toast.info(t('projectDelete.worktreesKept', { count: keptWorktrees.length }), { description: keptWorktrees.join('\n'), duration: 15_000 })
+      }
       onDeleted(project)
     } catch (err) {
       console.error('[ProjectActions] Delete failed:', err)
@@ -145,10 +150,12 @@ function ProjectDeleteDialog({
     // Its environment secrets leave the credential store with it (PRJ-07)
     ...(summary.secrets > 0 ? [{ label: t('projectDelete.secrets'), count: summary.secrets }] : []),
     { label: t('projectDelete.memory') },
+    // THR-23: its threads' records and their worktrees with nothing unpushed
+    ...(project.config.workingDirectory ? [{ label: t('projectDelete.threadWorktrees') }] : []),
   ]
   const kept: { label: string; count?: number }[] = [
     { label: t('projectDelete.sessionsUnlinked'), count: summary.sessions },
-    ...(project.config.workingDirectory ? [{ label: t('projectDelete.workingDirectoryKept') }] : []),
+    ...(project.config.workingDirectory ? [{ label: t('projectDelete.workingDirectoryKept') }, { label: t('projectDelete.unpushedWorktreesKept') }] : []),
   ]
 
   return (

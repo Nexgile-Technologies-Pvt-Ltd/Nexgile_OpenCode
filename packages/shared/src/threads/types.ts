@@ -63,7 +63,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -805,6 +805,11 @@ export interface ProjectThreadsState {
   coordinatorSilent?: boolean
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
+  /**
+   * THR-23: another window of the app runs this project (the first window that opened it): this
+   * one shows it read-only, and nothing typed here is sent until that window closes.
+   */
+  runningElsewhere?: boolean
 }
 
 /**

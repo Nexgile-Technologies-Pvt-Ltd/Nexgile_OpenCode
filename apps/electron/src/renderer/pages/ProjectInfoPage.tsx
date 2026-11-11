@@ -99,6 +99,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     window.electronAPI.threads.openProject(workspaceId, projectSlug).catch((err: unknown) => {
       console.warn('[ProjectInfoPage] threads.openProject failed:', err)
     })
+    // THR-23: while this page is open the project's notifications stay quiet (in a focused window).
+    void window.electronAPI.threads.setViewing(workspaceId, projectSlug).catch(() => {})
+    return () => { void window.electronAPI.threads.setViewing(workspaceId, null).catch(() => {}) }
   }, [threadsEnabled, workspaceId, projectSlug])
 
   // Threads turned off while one of its tabs was open: back to Sessions.

@@ -87,6 +87,8 @@ import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './ru
 import type { ThreadWorktrees } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
+import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
+import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
   chatTranscript,
@@ -133,6 +135,12 @@ export interface ThreadsServiceHost {
   attemptModel?: (workspaceRootPath: string, profile: string | undefined, named: boolean) => AttemptModel
   /** THR-17: past usage for expected costs (tests); default the workspace's session headers. */
   usageSamples?: (workspaceRootPath: string, threadSessionIds: ReadonlySet<string>) => { threads: UsageSample[]; chats: UsageSample[] }
+  /** THR-23: shows a project's notification (absent: none are shown, e.g. a headless server). */
+  notify?: (notification: ThreadNotification) => void
+  /** THR-23: whether the app is in front, and the window (client) that has the focus. */
+  focus?: () => { focused: boolean; clientId: string | null }
+  /** THR-23: the notifier's timers (tests). */
+  notifierTimers?: NotifierTimers
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -169,6 +177,11 @@ export class ThreadsService {
   private readonly githubCli: ThreadGitHub
   /** THR-16: the projects the app has open (their page opened them since it started), watched for PRs. */
   private readonly openProjects = new Map<string, { workspaceId: string; projectId: string }>()
+  /** THR-23: the window (RPC client) that runs each project (`workspace/project`): the first that opened it. */
+  private readonly owners = new Map<string, string>()
+  /** THR-23: the project page each window shows (`workspace/project`). */
+  private readonly viewing = new Map<string, string>()
+  private notifierInstance: ThreadNotifier | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
     this.githubCli = host.github ?? new ThreadGitHub()
@@ -220,6 +233,12 @@ export class ThreadsService {
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           isFolderTrusted,
           onReport: (workspaceId, project, thread, report) => {
+            // THR-23: a thread the app's closing stopped is told to the coordinator quietly: it
+            // reads it at its next turn and starts no request on its own for it.
+            if (thread.stopped?.reason === 'app_closed') {
+              this.coordinator.threadEvent(workspaceId, project.config.id, thread, 'thread_report', appClosedNoteText([thread]), true)
+              return
+            }
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
           },
           // THR-10: a thread's message to the coordinator, or its budget reached, wakes the coordinator.
@@ -285,6 +304,99 @@ export class ThreadsService {
     const key = `${workspaceId}/${projectId}`
     if (!this.openProjects.has(key)) this.openProjects.set(key, { workspaceId, projectId })
     this.prWatcher.start()
+    // THR-23: what the project's notifications compare with from now on.
+    this.notifier?.baseline(workspaceId, projectId)
+  }
+
+  // ─── Windows and notifications (THR-23) ───────────────────────────────────
+
+  /** THR-23: tells the person about the project's threads and coordinator; null where the host shows no notifications. */
+  get notifier(): ThreadNotifier | null {
+    if (!this.host.notify) return null
+    this.notifierInstance ??= new ThreadNotifier({
+      resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+      view: (workspaceId, projectId) => this.viewOf(workspaceId, projectId),
+      notify: (notification) => this.host.notify?.(notification),
+      ...(this.host.notifierTimers ? { timers: this.host.notifierTimers } : {}),
+      log: this.host.log,
+    })
+    return this.notifierInstance
+  }
+
+  /** Whether the app is in front, and whether this project's page is on screen in the window that has the focus. */
+  private viewOf(workspaceId: string, projectId: string): { focused: boolean; onScreen: boolean } {
+    const focus = this.host.focus?.() ?? { focused: false, clientId: null }
+    const onScreen = focus.focused && !!focus.clientId && this.viewing.get(focus.clientId) === `${workspaceId}/${projectId}`
+    return { focused: focus.focused, onScreen }
+  }
+
+  /**
+   * THR-23: a window opened the project. A project runs in one window at a time, the first that
+   * opened it; true when that is this window (`clientId`), or when the caller is no window.
+   */
+  claimProject(workspaceId: string, projectId: string, clientId: string | undefined): boolean {
+    if (!clientId) return true
+    const key = `${workspaceId}/${projectId}`
+    const owner = this.owners.get(key)
+    if (!owner) {
+      this.owners.set(key, clientId)
+      this.host.log?.info(`[threads] project ${projectId} runs in window ${clientId}`)
+      return true
+    }
+    return owner === clientId
+  }
+
+  /** THR-23: whether another window runs the project (this one shows it read-only). */
+  runningElsewhere(workspaceId: string, projectId: string, clientId: string | undefined): boolean {
+    if (!clientId) return false
+    const owner = this.owners.get(`${workspaceId}/${projectId}`)
+    return !!owner && owner !== clientId
+  }
+
+  /** THR-23: refuses a change from a window that shows the project read-only. */
+  refuseElsewhere(workspaceId: string, projectIdOrSlug: string, clientId: string | undefined): void {
+    if (this.runningElsewhere(workspaceId, this.project(workspaceId, projectIdOrSlug).config.id, clientId)) throw new Error(RUNNING_ELSEWHERE_REFUSAL)
+  }
+
+  /** THR-23: the project page a window shows (null: none). */
+  setViewing(clientId: string | undefined, workspaceId: string, projectId: string | null): void {
+    if (!clientId) return
+    if (projectId) this.viewing.set(clientId, `${workspaceId}/${projectId}`)
+    else this.viewing.delete(clientId)
+  }
+
+  /**
+   * THR-23: a window closed (or reloaded). The projects it ran are free: the next window that
+   * opens one runs it, and the windows showing one hear that it changed.
+   */
+  releaseClient(clientId: string): void {
+    this.viewing.delete(clientId)
+    for (const [key, owner] of this.owners) {
+      if (owner !== clientId) continue
+      this.owners.delete(key)
+      const [workspaceId, projectId] = key.split('/') as [string, string]
+      this.host.log?.info(`[threads] project ${projectId} no longer runs in window ${clientId}`)
+      this.host.onChanged({ workspaceId, projectId })
+    }
+  }
+
+  /** THR-23 **Archive project**: its coordinator and working threads stop, and nothing starts until it is back. */
+  async archiveProject(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const { config } = this.project(workspaceId, projectIdOrSlug)
+    await this.runner.archive(workspaceId, config.id)
+    await this.coordinatorIfStarted?.pause(workspaceId, config.id)
+    this.changed(workspaceId, config.id)
+  }
+
+  /** THR-23 **Delete project…**: its threads stop and their worktrees go, but those with unpushed work. Returns those kept. */
+  async removeProjectThreads(workspaceId: string, projectIdOrSlug: string): Promise<string[]> {
+    const { config } = this.project(workspaceId, projectIdOrSlug)
+    await this.coordinatorIfStarted?.pause(workspaceId, config.id)
+    const kept = await this.runner.removeForDelete(workspaceId, config.id)
+    const key = `${workspaceId}/${config.id}`
+    this.openProjects.delete(key)
+    this.owners.delete(key)
+    return kept
   }
 
   /** The coordinator, only once something made it (its tools look it up per call). */
@@ -1110,6 +1222,7 @@ export class ThreadsService {
 
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
+    this.notifier?.changed(workspaceId, projectId)
   }
 }
 

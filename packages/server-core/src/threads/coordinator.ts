@@ -192,6 +192,8 @@ function readableFolder(path: string): boolean {
 
 export class ProjectCoordinator {
   private readonly pending = new Map<string, CoordinatorWakeEvent[]>()
+  /** THR-10/23: events read at the next turn that do not start one themselves. */
+  private readonly quietEvents = new WeakSet<CoordinatorWakeEvent>()
   private readonly running = new Map<string, Promise<void>>()
   private readonly bindings = new Map<string, Binding>()
   /** THR-21: the turn running now, per project: its session and what it answers. */
@@ -236,6 +238,8 @@ export class ProjectCoordinator {
     if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
     // THR-24: a paused project takes no message in its chat until Resume.
     if (readThreadsIndex(root, config.slug).paused) throw new Error(`"${config.name}" is paused. Resume it to send messages.`)
+    // THR-23: nor does an archived one.
+    if (config.archivedAt) throw new Error(`"${config.name}" is archived. Unarchive it to send messages.`)
     const command = this.commandOf(project, trimmed)
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
@@ -440,6 +444,8 @@ export class ProjectCoordinator {
   }
 
   private isPaused(project: LoadedProject): boolean {
+    // THR-23: an archived project's coordinator holds what waits for it too.
+    if (project.config.archivedAt) return true
     try {
       return !!readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
     } catch {
@@ -520,7 +526,13 @@ export class ProjectCoordinator {
   /** THR-10: an event read at the coordinator's next turn, which it does not start. */
   private note(workspaceId: string, project: LoadedProject, event: CoordinatorWakeEvent): void {
     const key = `${workspaceId}:${project.config.id}`
+    this.quietEvents.add(event)
     this.pending.set(key, [...(this.pending.get(key) ?? []), event])
+  }
+
+  /** THR-23: whether something waiting starts a turn (quiet notes alone wait for one). */
+  private wakes(events: readonly CoordinatorWakeEvent[] | undefined): boolean {
+    return !!events?.some(event => !this.quietEvents.has(event))
   }
 
   private enqueue(workspaceId: string, project: LoadedProject, ...events: CoordinatorWakeEvent[]): void {
@@ -534,16 +546,23 @@ export class ProjectCoordinator {
   /** Runs the project's waiting events, one turn after another, unless the project is paused (THR-24). */
   private run(workspaceId: string, project: LoadedProject): void {
     const key = `${workspaceId}:${project.config.id}`
-    if (this.running.has(key) || !(this.pending.get(key)?.length)) return
+    if (this.running.has(key) || !this.wakes(this.pending.get(key))) return
     if (this.isPaused(project)) return
     const run = (async () => {
       try {
         for (;;) {
-          // THR-24: a pause holds what waits until Resume.
-          if (this.isPaused(project)) break
+          // THR-24: a pause holds what waits until Resume (THR-23: and Archive, read afresh).
+          let now: LoadedProject
+          try {
+            now = this.resolve(workspaceId, project.config.id)
+          } catch {
+            break
+          }
+          if (this.isPaused(now)) break
           const events = this.pending.get(key) ?? []
+          // Quiet notes alone (THR-10, THR-23) wait for a turn something else starts.
+          if (!this.wakes(events)) break
           this.pending.delete(key)
-          if (events.length === 0) break
           await this.turn(workspaceId, project.config.id, events)
         }
       } finally {

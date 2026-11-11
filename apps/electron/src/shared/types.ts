@@ -1160,7 +1160,7 @@ export interface ElectronAPI {
   onBadgeDrawWindows(callback: (data: { count: number }) => void): () => void
   getWindowFocusState(): Promise<boolean>
   onWindowFocusChange(callback: (isFocused: boolean) => void): () => void
-  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string }) => void): () => void
+  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string; projectSlug?: string }) => void): () => void
 
   // Theme preferences sync across windows
   broadcastThemePreferences(preferences: { mode: string; colorTheme: string; font: string; motion?: string }): Promise<void>
@@ -1387,6 +1387,10 @@ export interface ElectronAPI {
     answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: import('@nexgile/shared/threads/approvals').ThreadAskAnswer): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-13: the person's answer to a thread's folder request. */
     answerFolderRequest(workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: 'read' | 'change' | 'deny'): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-23: Resume threads the app's closing, Pause or Archive stopped (absent: every one the app's closing stopped); the ids that carry on. */
+    resumeThreads(workspaceId: string, projectIdOrSlug: string, threadIds?: string[]): Promise<string[]>
+    /** THR-23: the project page this window shows (null: none), so a project on screen sends no notifications. */
+    setViewing(workspaceId: string, projectIdOrSlug: string | null): Promise<void>
     /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
     editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */
@@ -1554,7 +1558,8 @@ export interface ElectronAPI {
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
-  deleteProject(workspaceId: string, projectSlug: string): Promise<void>
+  /** THR-23: the thread worktrees kept because they hold unpushed work. */
+  deleteProject(workspaceId: string, projectSlug: string): Promise<{ keptWorktrees: string[] } | undefined>
   archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   unarchiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>

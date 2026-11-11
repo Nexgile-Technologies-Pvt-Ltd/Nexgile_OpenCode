@@ -105,6 +105,7 @@ import {
   waitsMet as waitsMetShared,
 } from '@nexgile/shared/threads/waits'
 import { idleMinutes, nextRetry, retryMessage } from '@nexgile/shared/threads/limits'
+import { appClosedThreads, resumable, resumeRefusal, resumeText } from '@nexgile/shared/threads/lifecycle'
 import {
   closedFolders,
   folderAnswerText,
@@ -126,7 +127,7 @@ import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } fro
 import type { MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { git, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadReviewGit } from './review'
 
@@ -227,7 +228,7 @@ interface ThreadSession {
   /** What `report_to_project` said during the current turn. */
   report?: ThreadReport
   /** The person asked it to stop; `paused`: Threads: Pause stopped it. */
-  stopping?: boolean | 'paused'
+  stopping?: boolean | 'paused' | 'archived'
   /** THR-06: its finish is being checked (Verify threads, Second opinion). */
   checking?: boolean
   /** The folder it works in. */
@@ -1156,8 +1157,8 @@ export class ThreadRunner {
       }, 'app_closed')
     }
 
-    // THR-24: a paused project starts nothing.
-    if (readThreadsIndex(root, config.slug).paused) return
+    // THR-24: a paused project starts nothing; THR-23: nor does an archived one.
+    if (this.isPaused(project)) return
     // THR-24: Cost limit: no new thread starts while the project's spend is at its limit. The
     // project chat says so once (again after the limit was raised and reached again).
     const queued = readThreadsIndex(root, config.slug).threads.some(th => threadState(th) === 'queued')
@@ -1995,7 +1996,7 @@ export class ThreadRunner {
       return
     }
     const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
-    const stopReason: ThreadStopReason = live.stopping === 'paused' ? 'paused' : 'person'
+    const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' ? live.stopping : 'person'
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset).
     if (evt.reason === 'error' && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
       const retry = nextRetry(thread.retry, evt.finalText, Date.now(), this.host.retryDelays)
@@ -2203,8 +2204,16 @@ export class ThreadRunner {
 
   // ─── Limits, Pause and moved chats (THR-24) ───────────────────────────────
 
-  /** Whether the project is paused (Threads: Pause). */
+  /**
+   * Whether the project is held: paused (Threads: Pause), or archived (THR-23: no thread starts
+   * and messages wait in each thread's inbox until it is back).
+   */
   private isPaused(project: LoadedProject): boolean {
+    return this.pausedFlag(project) || !!project.config.archivedAt
+  }
+
+  /** Whether the project is paused (Threads: Pause) itself. */
+  private pausedFlag(project: LoadedProject): boolean {
     return !!readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
   }
 
@@ -2274,22 +2283,117 @@ export class ThreadRunner {
   async pause(workspaceId: string, projectIdOrSlug: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    if (this.isPaused(project)) return
+    if (this.pausedFlag(project)) return
     const at = new Date().toISOString()
     updateThreadsIndex(root, config.slug, index => { index.paused = { at } })
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'paused' })
     this.host.log?.info(`[threads] ${config.slug}: paused`)
+    await this.stopWorking(workspaceId, project, 'paused')
+  }
+
+  /**
+   * THR-23 **Archive project**: every working thread stops (Stopped: the project was archived),
+   * and while it is archived nothing starts (`isPaused`). Unarchiving it starts nothing by itself:
+   * its queued threads start when it is next opened, and each stopped one's Resume runs it again.
+   */
+  async archive(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.host.log?.info(`[threads] ${project.config.slug}: archived, its working threads stop`)
+    await this.stopWorking(workspaceId, project, 'archived')
+  }
+
+  /**
+   * THR-23 **Delete project…**: its working threads stop and the worktrees of its threads (and of
+   * their other repositories) go, unless they hold unpushed work: commits no remote has, changes
+   * no commit holds, or a merge in progress. Branches stay. Returns the worktrees kept.
+   */
+  async removeForDelete(workspaceId: string, projectIdOrSlug: string): Promise<string[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    for (const thread of readThreadsIndex(root, config.slug).threads) {
+      this.clearRetry(config.id, thread.id)
+      if (!thread.sessionId) continue
+      // The project goes: its threads' chats stay chats, and nothing is written for them any more.
+      const working = !!thread.running && this.bySession.has(thread.sessionId)
+      this.letGoOfChat(thread.sessionId)
+      if (working) await this.host.sessions.cancelProcessing(thread.sessionId).catch(() => {})
+    }
+    const kept: string[] = []
+    for (const thread of readThreadsIndex(root, config.slug).threads) {
+      const places = [
+        ...(thread.worktree && !thread.worktreeRemovedAt ? [{ worktree: thread.worktree, base: thread.base }] : []),
+        ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ worktree: repo.worktree, base: repo.base })),
+      ]
+      for (const place of places) {
+        if (!existsSync(place.worktree)) continue
+        const dirty = await gitText(place.worktree, ['status', '--porcelain']).then(text => text.trim().length > 0, () => false)
+        if (dirty) {
+          kept.push(place.worktree)
+          continue
+        }
+        const result = await this.worktrees.remove({ projectId: config.id, thread: { id: thread.id, worktree: place.worktree, base: place.base }, why: 'resolved' })
+        if (result.outcome === 'kept') kept.push(place.worktree)
+      }
+    }
+    if (kept.length) this.host.log?.info(`[threads] ${config.slug}: deleted; kept the worktrees with unpushed work: ${kept.join(', ')}`)
+    return kept
+  }
+
+  /** Stops every working thread of the project, for Pause or Archive. */
+  private async stopWorking(workspaceId: string, project: LoadedProject, reason: 'paused' | 'archived'): Promise<void> {
+    const { workspaceRootPath: root, config } = project
     for (const thread of readThreadsIndex(root, config.slug).threads) {
       if (!thread.running || thread.resolvedAt) continue
       const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
       if (this.clearRetry(config.id, thread.id) || !live) {
-        this.finish(workspaceId, project, thread.id, fallbackReport(thread, { reason: 'interrupted' }, true), 'paused')
+        this.finish(workspaceId, project, thread.id, fallbackReport(thread, { reason: 'interrupted' }, true), reason)
         continue
       }
-      live.stopping = 'paused'
+      live.stopping = reason
       if (!live.checking) await this.host.sessions.cancelProcessing(thread.sessionId!).catch(() => {})
     }
     this.host.changed(workspaceId, config.id)
+  }
+
+  /**
+   * THR-23 **Resume** (a stopped thread's card, or **Resume all** on the line above the project
+   * chat): each thread the app's closing, Pause or Archive stopped carries on from where it
+   * stopped, told so, with what waited for it meanwhile. `threadIds` absent: every thread that
+   * stopped when the app closed. Refused while the project is paused or archived. Returns the
+   * threads that carry on.
+   */
+  async resumeStopped(workspaceId: string, projectIdOrSlug: string, threadIds?: readonly string[]): Promise<string[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const refusal = resumeRefusal({ paused: this.pausedFlag(project), archived: !!config.archivedAt })
+    if (refusal) throw new Error(refusal)
+    const threads = readThreadsIndex(root, config.slug).threads
+    const chosen = threadIds
+      ? threadIds.map(id => {
+        const thread = threads.find(t => t.id === id)
+        if (!thread) throw new Error(`Thread not found: ${id}`)
+        if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when the app closed or the project was paused, so there is nothing to resume. Write to it instead.`)
+        return thread
+      })
+      : appClosedThreads(threads)
+    const resumed: string[] = []
+    for (const thread of chosen) {
+      let notes: string[] = []
+      this.patch(project, thread.id, th => {
+        notes = th.pendingNotes ?? []
+        th.pendingNotes = undefined
+        th.verification = undefined
+        th.secondOpinion = undefined
+      })
+      const live = this.bySession.get(thread.sessionId!)
+      if (live) live.report = undefined
+      const message = [resumeText(thread.stopped?.reason), ...notes].join('\n\n')
+      if (!this.wake(workspaceId, project, thread, message)) continue
+      await this.turnStarted(thread.id)
+      resumed.push(thread.id)
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} resumed after it stopped (${thread.stopped?.reason})`)
+    }
+    return resumed
   }
 
   /**
@@ -2300,7 +2404,7 @@ export class ThreadRunner {
   async resume(workspaceId: string, projectIdOrSlug: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    if (!this.isPaused(project)) return
+    if (!this.pausedFlag(project)) return
     const at = new Date().toISOString()
     updateThreadsIndex(root, config.slug, index => { index.paused = undefined })
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'resumed' })

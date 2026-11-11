@@ -170,6 +170,10 @@ export function threadStateLabelKey(thread: Parameters<typeof threadState>[0]): 
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
   // THR-12: rewound by the person, idle until their next message.
   if (state === 'stopped' && thread.stopped?.reason === 'rewound') return 'threads.state.rewound'
+  // THR-23: Stopped when the app closed, Stopped: the project is paused / was archived.
+  if (state === 'stopped' && thread.stopped?.reason === 'app_closed') return 'threads.state.stoppedAppClosed'
+  if (state === 'stopped' && thread.stopped?.reason === 'paused') return 'threads.state.stoppedPaused'
+  if (state === 'stopped' && thread.stopped?.reason === 'archived') return 'threads.state.stoppedArchived'
   return THREAD_STATE_LABEL_KEYS[state]
 }
 

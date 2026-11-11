@@ -15,6 +15,7 @@
  */
 
 import { cutText } from './wake.ts'
+import { RESUME_TEXT_STARTS } from './lifecycle.ts'
 import { GITHUB_MESSAGE_PREFIX } from './pr-watch.ts'
 import {
   THREAD_INSIGHTS_MAX_POINTS,
@@ -73,6 +74,8 @@ const APP_MESSAGE_STARTS = [
   'Second opinion (a separate review of your diff',
   'The person changed how your work is checked.',
   'The person removed your "Done when" lines',
+  // THR-23: Resume after the app closed, Pause or Archive.
+  ...Object.values(RESUME_TEXT_STARTS),
 ]
 
 /** A step's whole text. */

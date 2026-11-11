@@ -23,7 +23,7 @@ export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
-import { registerThreadsHandlers } from './threads'
+import { registerThreadsHandlers, releaseThreadsClient } from './threads'
 import { registerPagesHandlers } from './pages'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
@@ -107,4 +107,6 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)
+  // THR-23: the projects this window ran are free for the next window that opens them.
+  releaseThreadsClient(clientId)
 }

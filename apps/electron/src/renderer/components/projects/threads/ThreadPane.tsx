@@ -16,6 +16,10 @@
  * THR-11: **Review changes** shows what the thread changed in place of its steps (Esc closes it,
  * and never stops the thread); **More actions** has **Apply to my folder** and **Move back to my
  * folder**.
+ *
+ * THR-23: the header has the project's **Pause** (**Resume** while it is paused); a thread the
+ * app's closing stopped has **Resume**; in a window that shows the project read-only (another
+ * window runs it) the message box sends nothing.
  */
 
 import * as React from 'react'
@@ -42,6 +46,7 @@ import { ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
+import { ProjectPauseButton, ThreadResumeLine } from './ThreadLifecycle'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { applyOffered, canReviewChanges, moveBackState } from '@nexgile/shared/threads/review'
 import {
@@ -95,10 +100,14 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onClose, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, pausedAt, runningElsewhere, onClose, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
+  /** THR-23: the project is paused (the header offers Resume). */
+  pausedAt?: string
+  /** THR-23: another window runs the project: this pane is read-only. */
+  runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
   onClose: () => void
@@ -156,6 +165,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
             {t('threads.pane.stop')}
           </Button>
         )}
+        <ProjectPauseButton workspaceId={workspaceId} projectSlug={projectSlug} paused={!!pausedAt} disabled={runningElsewhere} />
         {showMore && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -183,6 +193,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           </DropdownMenu>
         )}
       </div>
+      {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
+      <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={!!pausedAt || !!runningElsewhere} />
       {/* THR-10: its spend, and Approve / Deny at its budget. */}
       {thread.budget && (
         <div className="px-1">
@@ -249,7 +261,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
 
       {looksBack && <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />}
 
-      <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
+      <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
     </section>
   )
 }
@@ -359,16 +371,17 @@ function ThreadProfile({ workspaceId, projectSlug, thread }: { workspaceId: stri
 }
 
 /** The thread's own message box: Enter sends, Shift+Enter starts a new line, Esc stops the thread. */
-function ThreadMessageBox({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
+function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const resolved = !!thread.resolvedAt
+  const locked = resolved || !!readOnly
   const send = async () => {
     const words = text.trim()
-    if (!words || sending || resolved) return
+    if (!words || sending || locked) return
     setSending(true)
     try {
       setSent(await window.electronAPI.threads.sendToThread(workspaceId, projectSlug, thread.id, words))
@@ -379,14 +392,14 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread }: { workspaceId: s
       setSending(false)
     }
   }
-  const placeholder = resolved ? t('threads.pane.resolved') : !thread.sessionId ? t('threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
+  const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t('threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
       <div className="flex items-end gap-2">
         <Textarea
           ref={ref}
           value={text}
-          disabled={resolved}
+          disabled={locked}
           onChange={(event) => { setText(event.target.value); setSent(null) }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -400,7 +413,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread }: { workspaceId: s
           className="min-h-11 flex-1 resize-none"
           data-testid="thread-pane-input"
         />
-        <Button type="submit" disabled={!text.trim() || sending || resolved} data-testid="thread-pane-send">{t('threads.pane.send')}</Button>
+        <Button type="submit" disabled={!text.trim() || sending || locked} data-testid="thread-pane-send">{t('threads.pane.send')}</Button>
       </div>
       {sent && <div className="text-label-sm text-tertiary" role="status" data-testid="thread-pane-sent">{t(`threads.pane.sent.${sent}`)}</div>}
     </form>

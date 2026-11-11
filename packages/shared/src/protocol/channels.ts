@@ -1103,6 +1103,9 @@ export const RPC_CHANNELS = {
     ANSWER_ASK: 'threads:answerAsk',
     /** THR-13: the person's Allow reading / Allow changes / Deny on a thread's folder request. */
     ANSWER_FOLDER_REQUEST: 'threads:answerFolderRequest',
+    // THR-23: Resume (a stopped thread, or Resume all) and which project page a window shows
+    RESUME_THREADS: 'threads:resumeThreads',
+    SET_VIEWING: 'threads:setViewing',
     /** THR-09: Edit one of the person's messages in the project chat. */
     EDIT_MESSAGE: 'threads:editMessage',
     /** THR-09: Delete one of the person's messages in the project chat. */

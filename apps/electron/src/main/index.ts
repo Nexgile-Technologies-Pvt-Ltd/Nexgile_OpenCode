@@ -132,7 +132,7 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
-import { initNotificationService, initBadgeIcon, initInstanceBadge, updateBadgeCount } from './notifications'
+import { initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
@@ -695,6 +695,20 @@ app.whenReady().then(async () => {
               } catch (err) {
                 mainLog.warn('[power] Could not keep the computer awake for threads:', err instanceof Error ? err.message : err)
               }
+            },
+            // THR-23: a project's notifications, and which window has the focus (a project on
+            // screen there sends none).
+            notifyThreads: (notification) => {
+              try {
+                showProjectNotification(notification.title, notification.body, notification.workspaceId, notification.projectSlug)
+              } catch (err) {
+                mainLog.warn('[notifications] Could not show a project notification:', err instanceof Error ? err.message : err)
+              }
+            },
+            threadsFocus: () => {
+              const focused = BrowserWindow.getFocusedWindow()
+              if (!focused || focused.isDestroyed()) return { focused: false, clientId: null }
+              return { focused: true, clientId: resolveClientId(focused.webContents.id) ?? null }
             },
             captureException: (error, context) => {
               Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
