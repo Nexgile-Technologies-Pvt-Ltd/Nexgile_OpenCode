@@ -5047,7 +5047,7 @@
   "settings.skills.scan.newCount_one": "{{count}} Befund ist seit der installierten Version neu.",
   "settings.skills.scan.newCount_other": "{{count}} Befunde sind seit der installierten Version neu.",
   "settings.skills.scan.none": "Keine Befunde.",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "Nicht jetzt",
   "settings.skills.scan.off": "Die Skills-Richtlinie Ihrer Organisation schaltet den Installationsscan aus (scanBeforeInstall: off), daher wurde nichts gescannt.",
   "settings.skills.scan.progress.cancel": "Scan abbrechen",
   "settings.skills.scan.progress.cancelling": "Wird abgebrochen…",

@@ -5047,7 +5047,7 @@
   "settings.skills.scan.newCount_one": "{{count}} találat új a telepített verzió óta.",
   "settings.skills.scan.newCount_other": "{{count}} találat új a telepített verzió óta.",
   "settings.skills.scan.none": "Nincs találat.",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "Most nem",
   "settings.skills.scan.off": "A szervezet skill-szabályzata kikapcsolja a telepítési vizsgálatot (scanBeforeInstall: off), ezért semmi sem lett megvizsgálva.",
   "settings.skills.scan.progress.cancel": "Vizsgálat megszakítása",
   "settings.skills.scan.progress.cancelling": "Megszakítás…",

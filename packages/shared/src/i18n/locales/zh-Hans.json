@@ -5055,7 +5055,7 @@
   "settings.skills.scan.newCount_one": "有 {{count}} 个发现是自已安装版本以来新增的。",
   "settings.skills.scan.newCount_other": "有 {{count}} 个发现是自已安装版本以来新增的。",
   "settings.skills.scan.none": "没有发现。",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "暂不",
   "settings.skills.scan.off": "您组织的技能策略关闭了安装扫描（scanBeforeInstall: off），因此未扫描任何内容。",
   "settings.skills.scan.progress.cancel": "取消扫描",
   "settings.skills.scan.progress.cancelling": "正在取消…",

@@ -1,7 +1,7 @@
 /**
- * The MCP and Skills screens in every language (test scenarios MCP-04-25, SKL-01-28, X-10):
+ * The MCP and Skills screens in every language (test scenarios MCP-04-25, SKL-01-28, SKL-04-26, X-10):
  * every plural form a language needs is there, so a Polish count of 5 is not shown in English,
- * and the Skills Marketplace is not left in English.
+ * and the Skills Marketplace and the install scan (SKL-04-26) are not left in English.
  */
 import { describe, expect, it } from 'bun:test'
 import { LOCALE_REGISTRY } from '../registry'
@@ -30,10 +30,10 @@ describe('MCP and Skills translations', () => {
       expect(missing).toEqual([])
     })
 
-    it(`${code}: the Skills Marketplace is translated`, () => {
+    it(`${code}: the Skills Marketplace and its install scan are translated`, () => {
       const untranslated = Object.keys(english)
-        .filter(k => k.startsWith('skillsMarketplace.') || k.startsWith('settings.skillsMarketplace.'))
-        .filter(k => /[a-z]{3,} [a-z]{3,}/.test(english[k]!) && messages[k] === english[k])
+        .filter(k => k.startsWith('skillsMarketplace.') || k.startsWith('settings.skillsMarketplace.') || k.startsWith('settings.skills.scan.'))
+        .filter(k => /[a-z]{3,} [a-z]{3,}/i.test(english[k]!) && messages[k] === english[k])
       expect(untranslated).toEqual([])
     })
   }

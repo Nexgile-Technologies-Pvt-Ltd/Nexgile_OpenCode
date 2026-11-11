@@ -5047,7 +5047,7 @@
   "settings.skills.scan.newCount_one": "{{count}} hallazgo es nuevo desde la versión instalada.",
   "settings.skills.scan.newCount_other": "{{count}} hallazgos son nuevos desde la versión instalada.",
   "settings.skills.scan.none": "Sin hallazgos.",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "Ahora no",
   "settings.skills.scan.off": "La directiva de skills de tu organización desactiva el análisis de instalación (scanBeforeInstall: off), así que no se analizó nada.",
   "settings.skills.scan.progress.cancel": "Cancelar análisis",
   "settings.skills.scan.progress.cancelling": "Cancelando…",

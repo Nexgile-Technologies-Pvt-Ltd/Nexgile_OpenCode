@@ -5121,7 +5121,7 @@
   "settings.skills.scan.newCount_one": "{{count}} wynik jest nowy od zainstalowanej wersji.",
   "settings.skills.scan.newCount_other": "Nowe wyniki od zainstalowanej wersji: {{count}}.",
   "settings.skills.scan.none": "Brak wyników.",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "Nie teraz",
   "settings.skills.scan.off": "Zasady skilli Twojej organizacji wyłączają skanowanie instalacji (scanBeforeInstall: off), więc nic nie zostało przeskanowane.",
   "settings.skills.scan.progress.cancel": "Anuluj skanowanie",
   "settings.skills.scan.progress.cancelling": "Anulowanie…",

@@ -5055,7 +5055,7 @@
   "settings.skills.scan.newCount_one": "{{count}} 件の検出はインストール済みバージョン以降の新規です。",
   "settings.skills.scan.newCount_other": "{{count}} 件の検出はインストール済みバージョン以降の新規です。",
   "settings.skills.scan.none": "検出はありません。",
-  "settings.skills.scan.notNow": "Not now",
+  "settings.skills.scan.notNow": "今はしない",
   "settings.skills.scan.off": "組織のスキルポリシーでインストールスキャンがオフになっているため (scanBeforeInstall: off)、何もスキャンされていません。",
   "settings.skills.scan.progress.cancel": "スキャンをキャンセル",
   "settings.skills.scan.progress.cancelling": "キャンセル中…",
