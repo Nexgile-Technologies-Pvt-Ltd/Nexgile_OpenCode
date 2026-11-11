@@ -272,6 +272,10 @@ export class ThreadsService {
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          dailyCapRoom: () => {
+            const cap = (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap
+            return { left: cap - this.threadsMadeToday(), cap }
+          },
           // THR-17: what attempts run on, and the past usage their expected costs come from.
           attemptModel: (_workspaceId, root, profile, named) => (this.host.attemptModel ?? attemptModelOf)(root, profile, named),
           usageSamples: (root, sessionIds) => (this.host.usageSamples ?? usageSamplesOf)(root, sessionIds),
