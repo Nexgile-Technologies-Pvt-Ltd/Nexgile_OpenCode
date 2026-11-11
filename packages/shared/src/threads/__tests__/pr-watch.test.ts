@@ -20,6 +20,10 @@ import {
   threadMergeRefusal,
   threadPrBadge,
   type PrView,
+  allThreadPrsDone,
+  prMergeWaitsFor,
+  threadPrTargets,
+  watchedPrTargets,
 } from '../pr-watch.ts'
 import { threadSteps } from '../pane.ts'
 import { orderProjectChat } from '../state.ts'
@@ -219,5 +223,28 @@ describe('the Pull requests tab and badges', () => {
       { id: 'w', at: AT, kind: 'event', event: 'pr_watch', threadId: 't1', news: 'ready', number: 7 },
     ]
     expect(orderProjectChat(entries).map(e => e.id)).toEqual(['u', 'c', 'w', 'u2'])
+  })
+})
+
+describe('a thread\'s pull requests across its repositories (THR-16)', () => {
+  const repo = (folder: string, over: Partial<ThreadPr> = {}) => ({ folder, worktree: `${folder}-wt`, branch: 'b', base: 'origin/main', pr: pr({ number: 12, repo: 'acme/api', ...over }) })
+
+  it('lists its other repositories\' PRs first, then its own, and watches the open ones', () => {
+    const th = thread('t', { pr: pr({ number: 7 }), repos: [repo('/api'), { folder: '/docs', worktree: '/docs-wt', branch: 'b', base: 'origin/main' }] })
+    expect(threadPrTargets(th).map(t => [t.key, t.pr.number, t.folder])).toEqual([['t@/api', 12, '/api'], ['t', 7, undefined]])
+    expect(watchedPrTargets({ ...th, resolvedAt: '2026-11-10T13:00:00.000Z' })).toEqual([])
+    expect(pullRequestRows([th]).map(r => r.pr.number)).toEqual([12, 7])
+  })
+
+  it('merges in order: its own PR waits for the other repository\'s, and it is done once all are merged', () => {
+    const open = thread('t', { pr: pr({ number: 7 }), repos: [repo('/api')] })
+    expect(prMergeWaitsFor(open, 't')?.pr.number).toBe(12)
+    expect(prMergeWaitsFor(open, 't@/api')).toBeUndefined()
+    expect(allThreadPrsDone(open)).toBe(false)
+    const oneMerged = thread('t', { pr: pr({ number: 7 }), repos: [repo('/api', { state: 'merged' })] })
+    expect(prMergeWaitsFor(oneMerged, 't')).toBeUndefined()
+    expect(allThreadPrsDone(oneMerged)).toBe(false)
+    expect(allThreadPrsDone(thread('t', { pr: pr({ number: 7, state: 'merged' }), repos: [repo('/api', { state: 'merged' })] }))).toBe(true)
+    expect(allThreadPrsDone(thread('t'))).toBe(false)
   })
 })

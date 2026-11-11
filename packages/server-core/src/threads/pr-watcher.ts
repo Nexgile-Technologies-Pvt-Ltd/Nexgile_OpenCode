@@ -17,6 +17,12 @@
  * - **ready** (open, not a draft, checks pass, no conflict, no changes requested) is said once.
  * - **merged**: the thread is resolved; **closed** is said.
  *
+ * Every open PR of a thread is watched: its own and those of its other repositories (THR-13). They
+ * merge in order, the other repositories' first and the thread's own last ("waits for #N to merge
+ * first"), and the thread is resolved once all of them are merged. A failing check that fails on
+ * the base branch too is told as "also fails on main at abc1234". A project can set its own
+ * interval (Project settings, **Check pull requests every**).
+ *
  * **Merge when ready** (the card's switch, off until the person turns it on) merges a PR once
  * `readyToMerge` says so, with the method GitHub's Merge button offers, at the head commit read;
  * a merge `gh` refuses is said once and tried again when the PR changes. With it on, a conflict
@@ -25,17 +31,22 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { projectPrPollMinutes } from '@nexgile/shared/threads/project-settings'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
 import {
   PR_REPAIRS_PER_DAY,
   PR_WATCH_TICK_MS,
+  allThreadPrsDone,
   behindKey,
   conflictKey,
   failedChecks,
   isPrDue,
-  isPrWatched,
+  prMergeWaitsFor,
+  watchedPrTargets,
+  type BaseFailures,
+  type ThreadPrTarget,
   prBehindRepairMessage,
   prChecksMessage,
   prConflictRepairMessage,
@@ -65,7 +76,7 @@ export interface PrWatchFile {
 }
 
 /** What the watcher runs of `gh`. */
-export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'>
+export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'> & Partial<Pick<ThreadGitHub, 'baseFailingChecks'>>
 
 export interface PrWatcherHost {
   /** The projects the app has open now, each with its workspace. */
@@ -215,39 +226,54 @@ export class ThreadPrWatcher {
     const now = this.host.now?.() ?? new Date()
     let dirty = false
     // A PR no longer watched (merged, closed, resolved, another PR) is forgotten.
+    const live = new Map(threads.flatMap(thread => watchedPrTargets(thread).map(target => [target.key, target.pr.number] as const)))
     for (const key of Object.keys(file.threads)) {
-      const thread = threads.find(th => th.id === key)
-      if (!thread || !isPrWatched(thread) || thread.pr.number !== file.threads[key]!.number) {
+      if (live.get(key) !== file.threads[key]!.number) {
         delete file.threads[key]
         dirty = true
       }
     }
+    // THR-16: the project's own interval, else the app's.
+    const every = minutes > 0 ? projectPrPollMinutes(config, minutes) : minutes
     for (const thread of threads) {
       if (only !== undefined && thread.id !== only) continue
-      if (!isPrWatched(thread)) continue
-      const entry = file.threads[thread.id]
-      if (only === undefined && !isPrDue(entry, now.getTime(), minutes)) continue
-      file.threads[thread.id] = await this.watchThread(workspaceId, project, thread, entry, now)
-      dirty = true
+      for (const target of watchedPrTargets(thread)) {
+        const entry = file.threads[target.key]
+        if (only === undefined && !isPrDue(entry, now.getTime(), every)) continue
+        // Read again: a PR read just before may have resolved it or changed what its others wait for.
+        const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
+        if (!fresh || fresh.resolvedAt) break
+        file.threads[target.key] = await this.watchThread(workspaceId, project, fresh, target, entry, now)
+        dirty = true
+      }
     }
     if (dirty) this.writeWatch(project, file)
   }
 
-  /** Reads one thread's PR, saves what it shows on the record, and tells what is new. */
+  /** Reads one of a thread's PRs, saves what it shows on the record, and tells what is new. */
   private async watchThread(
     workspaceId: string,
     project: LoadedProject,
-    thread: ThreadRecord & { pr: ThreadPr },
+    thread: ThreadRecord,
+    target: ThreadPrTarget,
     previous: PrWatchEntry | undefined,
     now: Date,
   ): Promise<PrWatchEntry> {
     const at = now.toISOString()
-    const pr = thread.pr
+    const pr = target.pr
     const projectId = project.config.id
     const entry: PrWatchEntry = { number: pr.number, seen: [], ...(previous?.number === pr.number ? previous : {}), polledAt: at }
     const seen = new Set(entry.seen)
-    const cwd = this.host.place(project, thread)
+    const cwd = target.folder
+      ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder)
+      : this.host.place(project, thread)
     if (!cwd || !existsSync(cwd)) return entry
+    // An other repository's PR: the thread is told which, and where it works on it.
+    const where = (text: string) => target.folder
+      ? `${text}\n\nThis pull request is for ${target.folder}${target.worktree ? `; work on it in ${target.worktree}` : ''}.`
+      : text
+    const say = (news: ThreadPrNews, extra: { method?: ThreadMergeMethod; detail?: string } = {}) =>
+      this.say(workspaceId, project, thread.id, news, pr.number, { ...extra, ...(target.folder ? { folder: target.folder } : {}) })
     try {
       const view = await this.github.prView(cwd, pr)
       const inline = await this.github.prInlineComments(cwd, pr)
@@ -260,50 +286,62 @@ export class ThreadPrWatcher {
       const summary = summarizePr(view, pr, at)
 
       if (summary.state === 'merged' || summary.state === 'closed') {
-        this.host.endMergeGrant?.(thread)
-        this.save(workspaceId, project, thread.id, summary)
-        if (summary.state === 'merged') await this.host.resolveThread(workspaceId, projectId, thread.id)
-        this.say(workspaceId, project, thread.id, summary.state, pr.number)
+        if (!target.folder) this.host.endMergeGrant?.(thread)
+        const saved = this.save(workspaceId, project, thread.id, target, summary)
+        if (summary.state === 'merged') {
+          // Resolved once every one of its PRs is merged; until then the others are still watched.
+          if (!saved || allThreadPrsDone(saved)) {
+            await this.host.resolveThread(workspaceId, projectId, thread.id)
+            say('merged')
+          } else {
+            say('merged_waiting')
+          }
+        } else {
+          say('closed')
+        }
         return entry
       }
-      this.save(workspaceId, project, thread.id, summary)
+      const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
 
       // Failing checks and review comments, each told once; with watching off, marked as told.
       const watching = pr.watch !== false
       const freshChecks = failedChecks(view).filter(check => !seen.has(check.key))
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => prChecksMessage(pr.number, fresh))
+      const onBase = watching && freshChecks.length > 0 ? await this.baseFailures(cwd, pr, view.baseRefName, project) : undefined
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase)))
       const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE))
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE)))
 
       // A conflict: under Merge when ready the thread fixes it at once; otherwise the card asks.
-      const base = thread.base ? prBaseBranch(thread.base) : (view.baseRefName || 'its base branch')
-      const branch = thread.branch ?? 'your branch'
+      // Merge when ready is the thread's own PR card switch, for every one of its PRs.
+      const mergeWhenReadyOn = (saved.pr ?? thread.pr)?.mergeWhenReady === true
+      const base = target.base ? prBaseBranch(target.base) : (view.baseRefName || 'its base branch')
+      const branch = target.branch ?? 'your branch'
       const conflict = conflictKey(view, summary)
       if (conflict) {
-        const repairing = pr.mergeWhenReady === true && this.repairOnce(workspaceId, project, thread, entry, seen, conflict, now, () => {
-          if (!this.host.notifyThread(workspaceId, projectId, thread.id, prConflictRepairMessage(pr.number, base, branch))) return false
-          this.say(workspaceId, project, thread.id, 'repairing_conflict', pr.number)
+        const repairing = mergeWhenReadyOn && this.repairOnce(entry, seen, conflict, now, () => say('repair_stopped'), () => {
+          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prConflictRepairMessage(pr.number, base, branch)))) return false
+          say('repairing_conflict')
           return true
         })
-        if (!repairing && !seen.has(conflict)) this.say(workspaceId, project, thread.id, 'conflict', pr.number)
+        if (!repairing && !seen.has(conflict)) say('conflict')
         seen.add(conflict)
       }
       const behind = behindKey(view, summary)
-      if (behind && pr.mergeWhenReady === true) {
-        this.repairOnce(workspaceId, project, thread, entry, seen, behind, now, () => {
-          if (!this.host.notifyThread(workspaceId, projectId, thread.id, prBehindRepairMessage(pr.number, base, branch))) return false
-          this.say(workspaceId, project, thread.id, 'repairing_behind', pr.number)
+      if (behind && mergeWhenReadyOn) {
+        this.repairOnce(entry, seen, behind, now, () => say('repair_stopped'), () => {
+          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prBehindRepairMessage(pr.number, base, branch)))) return false
+          say('repairing_behind')
           return true
         })
       }
 
-      if (await this.mergeWhenReady(workspaceId, project, thread, cwd, view, summary, entry, seen)) {
+      if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
         // Read again at the next tick: the merge resolves the thread.
         delete entry.polledAt
       } else {
         const ready = readyKey(view, summary)
         if (ready && !seen.has(ready)) {
-          this.say(workspaceId, project, thread.id, 'ready', pr.number)
+          say('ready')
           seen.add(ready)
         }
       }
@@ -314,54 +352,78 @@ export class ThreadPrWatcher {
     return entry
   }
 
+  /** THR-16: what fails on the PR's base branch too, when `gh` can tell; undefined otherwise. */
+  private async baseFailures(cwd: string, pr: ThreadPr, baseRefName: string | undefined, project: LoadedProject): Promise<BaseFailures | undefined> {
+    if (!baseRefName || !this.github.baseFailingChecks) return undefined
+    try {
+      const failures = await this.github.baseFailingChecks(cwd, pr, baseRefName)
+      return failures.sha && failures.names.length ? failures : undefined
+    } catch (error) {
+      this.host.log?.info(`[threads] ${project.config.slug}: the checks of ${baseRefName} could not be read: ${errorText(error)}`)
+      return undefined
+    }
+  }
+
   /**
    * **Merge when ready**: merges a PR the person chose it for once it is ready to merge, with the
-   * method GitHub offers, at the head it read, and says so. Asked once per head; a merge `gh`
-   * refused is said once and asked again when the PR changes. True when the merge was asked for.
+   * method GitHub offers, at the head it read, and says so. A PR that waits for one earlier in the
+   * thread's merge order (its other repositories' first) says so once and merges after it. Asked
+   * once per head; a merge `gh` refused is said once and asked again when the PR changes. True
+   * when the merge was asked for.
    */
   private async mergeWhenReady(
-    workspaceId: string,
-    project: LoadedProject,
-    thread: ThreadRecord & { pr: ThreadPr },
+    thread: ThreadRecord,
+    target: ThreadPrTarget,
     cwd: string,
     view: Parameters<typeof readyToMerge>[0],
     summary: ThreadPr,
     entry: PrWatchEntry,
     seen: Set<string>,
+    say: (news: ThreadPrNews, extra?: { method?: ThreadMergeMethod; detail?: string }) => void,
+    project: LoadedProject,
   ): Promise<boolean> {
-    if (!thread.pr.mergeWhenReady || !readyToMerge(view, summary)) return false
+    if (!readyToMerge(view, summary)) return false
     const head = view.headRefOid!
+    const waits = prMergeWaitsFor(thread, target.key)
+    if (waits) {
+      const key = `merge-waits:${head}:${waits.pr.number}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        say('merge_waits', { detail: `#${waits.pr.number}${waits.folder ? ` (${basename(waits.folder)})` : ''}` })
+      }
+      // Ready is said once it merges, not while it waits.
+      seen.add(readyKey(view, summary)!)
+      return false
+    }
     const asked = `merge-asked:${head}`
     const failed = `merge-failed:${head}:${entry.changedAt ?? ''}`
     if (seen.has(asked) || seen.has(failed)) return false
     let method: ThreadMergeMethod
     try {
-      method = await this.github.mergeMethod(cwd, thread.pr)
-      await this.github.prMerge(cwd, thread.pr, { method, head })
+      method = await this.github.mergeMethod(cwd, target.pr)
+      await this.github.prMerge(cwd, target.pr, { method, head })
     } catch (error) {
-      this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${thread.pr.number}: ${errorText(error)}`)
+      this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
       seen.add(failed)
-      this.say(workspaceId, project, thread.id, 'merge_failed', thread.pr.number, { detail: errorText(error) })
+      say('merge_failed', { detail: errorText(error) })
       return false
     }
     seen.add(asked).add(readyKey(view, summary)!)
-    this.say(workspaceId, project, thread.id, 'merged_when_ready', thread.pr.number, { method })
-    this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready merged #${thread.pr.number} (${method})`)
+    say('merged_when_ready', { method })
+    this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready merged #${target.pr.number} (${method})`)
     return true
   }
 
   /**
    * Runs `act` once for `key`, if the PR was repaired fewer than `PR_REPAIRS_PER_DAY` times in the
-   * last day; past that, says once that it waits for the person. True when it was handled here.
+   * last day; past that, says once (`stopped`) that it waits for the person. True when it was handled here.
    */
   private repairOnce(
-    workspaceId: string,
-    project: LoadedProject,
-    thread: ThreadRecord & { pr: ThreadPr },
     entry: PrWatchEntry,
     seen: Set<string>,
     key: string,
     now: Date,
+    stopped: () => void,
     act: () => boolean,
   ): boolean {
     if (seen.has(`repaired:${key}`) || seen.has(`repair-stopped:${key}`)) return true
@@ -369,7 +431,7 @@ export class ThreadPrWatcher {
     if (repairs.length >= PR_REPAIRS_PER_DAY) {
       seen.add(`repair-stopped:${key}`)
       entry.repairs = repairs
-      this.say(workspaceId, project, thread.id, 'repair_stopped', thread.pr.number)
+      stopped()
       return true
     }
     if (!act()) return false
@@ -397,28 +459,38 @@ export class ThreadPrWatcher {
     for (const item of fresh) seen.add(item.key)
   }
 
-  /** The PR as read, on the thread's record (the person's switches kept), when it is still that PR. */
-  private save(workspaceId: string, project: LoadedProject, threadId: string, summary: ThreadPr): void {
+  /**
+   * The PR as read, on the thread's record (its own `pr`, or its other repository's), the person's
+   * switches kept, when it is still that PR. Returns the thread as saved.
+   */
+  private save(workspaceId: string, project: LoadedProject, threadId: string, target: ThreadPrTarget, summary: ThreadPr): ThreadRecord | undefined {
     let changed = false
+    let saved: ThreadRecord | undefined
     updateThreads(project.workspaceRootPath, project.config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
-      if (!th?.pr || th.pr.number !== summary.number) return
-      const { watch, mergeWhenReady } = th.pr
+      if (!th) return
+      saved = th
+      const repo = target.folder ? th.repos?.find(r => r.folder === target.folder) : undefined
+      const current = target.folder ? repo?.pr : th.pr
+      if (!current || current.number !== summary.number) return
+      const { watch, mergeWhenReady } = current
       const next: ThreadPr = { ...summary }
       delete next.watch
       delete next.mergeWhenReady
       if (watch === false) next.watch = false
       if (mergeWhenReady) next.mergeWhenReady = true
-      const { at: _was, ...before } = th.pr
+      const { at: _was, ...before } = current
       const { at: _now, ...after } = next
       changed = JSON.stringify(before) !== JSON.stringify(after)
-      th.pr = next
+      if (repo) repo.pr = next
+      else th.pr = next
     })
     if (changed) this.host.changed(workspaceId, project.config.id)
+    return saved
   }
 
   /** A line under the thread's card: what the watcher saw (the page words it). */
-  private say(workspaceId: string, project: LoadedProject, threadId: string, news: ThreadPrNews, number: number, extra: { method?: ThreadMergeMethod; detail?: string } = {}): void {
+  private say(workspaceId: string, project: LoadedProject, threadId: string, news: ThreadPrNews, number: number, extra: { method?: ThreadMergeMethod; detail?: string; folder?: string } = {}): void {
     appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
       id: newThreadsId('msg'),
       at: (this.host.now?.() ?? new Date()).toISOString(),
@@ -429,6 +501,8 @@ export class ThreadPrWatcher {
       number,
       ...(extra.method ? { method: extra.method } : {}),
       ...(extra.detail ? { detail: extra.detail.slice(0, 500) } : {}),
+      // THR-16: one of its other repositories' PRs.
+      ...(extra.folder ? { folder: extra.folder } : {}),
     })
     this.host.changed(workspaceId, project.config.id)
   }

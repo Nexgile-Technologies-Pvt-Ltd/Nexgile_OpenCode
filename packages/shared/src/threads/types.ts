@@ -279,7 +279,7 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */

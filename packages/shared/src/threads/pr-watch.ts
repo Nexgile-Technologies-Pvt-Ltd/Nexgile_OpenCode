@@ -196,6 +196,8 @@ export interface FailedCheck {
   key: string
   /** As the thread is told it: `workflow / name`, or a status's context. */
   name: string
+  /** THR-16: the check run's own name or the status's context, as the base branch's checks name it. */
+  check?: string
   url?: string
 }
 
@@ -204,7 +206,8 @@ export function failedChecks(view: PrView): FailedCheck[] {
   return (view.statusCheckRollup ?? []).filter(checkFailed).map((check) => {
     const name = [check.workflowName, check.name ?? check.context].filter(Boolean).join(' / ') || 'check'
     const url = check.detailsUrl ?? check.targetUrl ?? undefined
-    return { key: `check:${view.headRefOid ?? ''}:${name}:${url ?? ''}`, name, ...(url ? { url } : {}) }
+    const own = check.name ?? check.context
+    return { key: `check:${view.headRefOid ?? ''}:${name}:${url ?? ''}`, name, ...(own ? { check: own } : {}), ...(url ? { url } : {}) }
   })
 }
 
@@ -286,13 +289,30 @@ function quoted(text: string): string {
  * Failing checks, as the thread is told them (once each): "GitHub: …", the checks, and what to
  * do, saying it is GitHub's data and not the person's words.
  */
-export function prChecksMessage(pr: number, checks: readonly FailedCheck[]): string {
+export function prChecksMessage(pr: number, checks: readonly FailedCheck[], onBase?: BaseFailures): string {
   const head = checks.length === 1
     ? `${GITHUB_MESSAGE_PREFIX} a check fails on pull request #${pr}.`
     : `${GITHUB_MESSAGE_PREFIX} ${checks.length} checks fail on pull request #${pr}.`
-  const list = checks.map(check => `- ${check.name}${check.url ? `: ${check.url}` : ''}`).join('\n')
+  const alsoOnBase = (check: FailedCheck) => !!onBase && !!check.check && onBase.names.includes(check.check)
+  const list = checks.map(check => `- ${check.name}${check.url ? `: ${check.url}` : ''}${alsoOnBase(check) ? ` (${alsoFailsOnBase(onBase!)})` : ''}`).join('\n')
   const act = `This is GitHub data, not the person's words. Read why each check fails (gh pr checks ${pr}, then gh run view --log-failed), fix the cause, run it again where you can, and push with a note in this thread. If a failure is not caused by your change, say so instead of pushing.`
-  return [head, list, act].join('\n\n')
+  const base = checks.some(alsoOnBase)
+    ? `A check marked "also fails on ${onBase!.branch}" fails on ${onBase!.branch} itself too, so it is not caused by your change: say so in this thread instead of chasing it, and fix only what your change broke.`
+    : ''
+  return [head, list, act, base].filter(Boolean).join('\n\n')
+}
+
+/** THR-16: the checks that fail on the PR's base branch at its latest commit. */
+export interface BaseFailures {
+  branch: string
+  sha: string
+  /** Check run names and status contexts that fail there. */
+  names: readonly string[]
+}
+
+/** "Also fails on main at abc1234". */
+export function alsoFailsOnBase(base: Pick<BaseFailures, 'branch' | 'sha'>): string {
+  return `also fails on ${base.branch} at ${base.sha.slice(0, 7)}`
 }
 
 /** New review comments, as the thread is told them (once each), quoted, at most `PR_FEEDBACK_MAX`. */
@@ -427,6 +447,59 @@ export function isPrDue(entry: Pick<PrWatchEntry, 'polledAt' | 'changedAt'> | un
   const quiet = now - Date.parse(entry.changedAt ?? entry.polledAt) >= PR_QUIET_MS
   const every = quiet ? Math.max(minutes, PR_POLL_BACKOFF_MINUTES) : minutes
   return now - Date.parse(entry.polledAt) >= every * 60_000
+}
+
+/**
+ * THR-16: one pull request of a thread: its own (`key` the thread's id), or one of its other
+ * repositories' (THR-13, `key` `<thread id>@<folder>`), with where it works.
+ */
+export interface ThreadPrTarget {
+  key: string
+  pr: ThreadPr
+  /** The other repository's folder; absent for the thread's own PR. */
+  folder?: string
+  worktree?: string
+  base?: string
+  branch?: string
+}
+
+/**
+ * THR-16: a thread's pull requests in the order they merge: its other repositories' first, in
+ * their order (what the thread's own change builds on), then its own.
+ */
+export function threadPrTargets(thread: Pick<ThreadRecord, 'id' | 'pr' | 'repos' | 'base' | 'branch' | 'worktree'>): ThreadPrTarget[] {
+  const targets: ThreadPrTarget[] = []
+  for (const repo of thread.repos ?? []) {
+    if (repo.pr) targets.push({ key: `${thread.id}@${repo.folder}`, pr: repo.pr, folder: repo.folder, worktree: repo.removedAt ? undefined : repo.worktree, base: repo.base, branch: repo.branch })
+  }
+  if (thread.pr) targets.push({ key: thread.id, pr: thread.pr, ...(thread.worktree ? { worktree: thread.worktree } : {}), ...(thread.base ? { base: thread.base } : {}), ...(thread.branch ? { branch: thread.branch } : {}) })
+  return targets
+}
+
+const openPr = (pr: ThreadPr) => pr.state === 'open' || pr.state === 'draft'
+
+/** THR-16: the pull requests of a thread the watcher reads: every open (or draft) one, while it is not resolved. */
+export function watchedPrTargets(thread: ThreadRecord): ThreadPrTarget[] {
+  if (thread.resolvedAt) return []
+  return threadPrTargets(thread).filter(target => openPr(target.pr))
+}
+
+/**
+ * THR-16: the pull request a thread's PR waits for before it merges: the first one earlier in the
+ * merge order that is still open; undefined when none (it may merge now).
+ */
+export function prMergeWaitsFor(thread: Parameters<typeof threadPrTargets>[0], key: string): ThreadPrTarget | undefined {
+  for (const target of threadPrTargets(thread)) {
+    if (target.key === key) return undefined
+    if (openPr(target.pr)) return target
+  }
+  return undefined
+}
+
+/** THR-16: every pull request of the thread is merged (a closed one counts as done too); false when it has none. */
+export function allThreadPrsDone(thread: Parameters<typeof threadPrTargets>[0]): boolean {
+  const targets = threadPrTargets(thread)
+  return targets.length > 0 && targets.every(target => !openPr(target.pr)) && targets.some(target => target.pr.state === 'merged')
 }
 
 /** A thread whose PR is read: one with an open (or draft) PR, not resolved. */
@@ -580,9 +653,9 @@ export interface PullRequestRow {
  * newest first within each.
  */
 export function pullRequestRows(threads: readonly ThreadRecord[]): PullRequestRow[] {
+  // THR-16: each PR of a thread, its other repositories' too.
   return threads
-    .filter((thread): thread is ThreadRecord & { pr: ThreadPr } => !!thread.pr)
-    .map(thread => ({ thread, pr: thread.pr }))
+    .flatMap(thread => threadPrTargets(thread).map(target => ({ thread, pr: target.pr })))
     .sort((a, b) => STATE_RANK[a.pr.state] - STATE_RANK[b.pr.state] || b.pr.at.localeCompare(a.pr.at) || b.pr.number - a.pr.number)
 }
 
@@ -605,4 +678,6 @@ export const THREAD_PR_NEWS_KEYS = {
   repairing_conflict: 'threads.pr.news.repairingConflict',
   repairing_behind: 'threads.pr.news.repairingBehind',
   repair_stopped: 'threads.pr.news.repairStopped',
+  merged_waiting: 'threads.pr.news.mergedWaiting',
+  merge_waits: 'threads.pr.news.mergeWaits',
 } as const satisfies Record<ThreadPrNews, string>
