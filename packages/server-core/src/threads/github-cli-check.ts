@@ -31,14 +31,14 @@ export interface GhProbeResult {
 export type GhProbe = (cwd: string) => Promise<GhProbeResult>
 
 /** `gh auth status`: 0 when signed in to a GitHub host, 1 when not (or its token was refused). */
-export const probeGhAuthStatus: GhProbe = (cwd) =>
+export const probeGhAuthStatus = (cwd: string, timeoutMs: number = GH_TIMEOUT_MS): Promise<GhProbeResult> =>
   new Promise((done) => {
     execFile(
       'gh',
       ['auth', 'status'],
       {
         cwd,
-        timeout: GH_TIMEOUT_MS,
+        timeout: timeoutMs,
         windowsHide: true,
         // Never wait on a prompt, never colour the output we may show.
         env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1' },

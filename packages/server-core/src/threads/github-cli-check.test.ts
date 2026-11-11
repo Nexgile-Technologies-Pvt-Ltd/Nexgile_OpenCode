@@ -77,6 +77,18 @@ exit 2
     expect(await checkGitHubCli(bin)).toMatchObject({ ok: true })
   })
 
+  // THR-02-14: a gh that never answers is stopped at the timeout; the check says it could not be
+  // made (Create stays enabled: the dialog never waits on it to create).
+  it.skipIf(process.platform === 'win32')('stops a gh that hangs and reports it as an error', async () => {
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexec sleep 600\n')
+    chmodSync(join(bin, 'gh'), 0o755)
+    const started = Date.now()
+    const result = await probeGhAuthStatus(tmpdir(), 500)
+    expect(Date.now() - started).toBeLessThan(5_000)
+    expect(result).toMatchObject({ missing: false, ok: false, timedOut: true })
+    expect(await checkGitHubCli(null, async () => result)).toMatchObject({ ok: false, problem: 'gh-error' })
+  })
+
   it.skipIf(process.platform === 'win32')('says gh is missing when it is not on PATH', async () => {
     process.env.PATH = bin.replace(/[^/]+$/, 'no-such-bin')
     const result = await probeGhAuthStatus(tmpdir())
