@@ -4,8 +4,9 @@
  * The Coding Agent offers per-provider settings in its provider forms: Bedrock
  * (profile / API key auth, custom ARN, cross-region and global inference, service
  * tier, VPC endpoint, prompt caching, 1M context), OpenRouter provider routing,
- * Mistral's Codestral base URL and the Z.ai entrypoint. They are stored on the
- * connection as `LlmConnection.providerOptions`.
+ * Mistral's Codestral base URL, the Z.ai entrypoint and Anthropic's custom base URL
+ * and Authorization header. They are stored on the connection as
+ * `LlmConnection.providerOptions`.
  *
  * Endpoint-wide options of OpenAI-compatible endpoints (custom headers, Host
  * header, reasoning toggle, Ollama's `num_ctx`) live on `customEndpoint`, next to
@@ -80,10 +81,26 @@ export interface MistralProviderOptions {
   codestralBaseUrl?: string
 }
 
+/**
+ * The Anthropic provider's options, as in the Coding Agent's Anthropic form: "Use custom
+ * base URL" (Anthropic's API behind another address, such as a proxy or gateway; the
+ * models stay Anthropic's) and "Pass Anthropic API Key as Authorization header instead
+ * of X-Api-Key". The Claude backend sends them as ANTHROPIC_BASE_URL and
+ * ANTHROPIC_AUTH_TOKEN (`resolveAuthEnvVars`), the Pi backend through its Anthropic
+ * provider (pi-agent-server `providerEndpointOverrides`).
+ */
+export interface AnthropicProviderOptions {
+  /** Base URL used instead of https://api.anthropic.com */
+  baseUrl?: string
+  /** Send the key as `Authorization: Bearer <key>` instead of `x-api-key`. */
+  useAuthToken?: boolean
+}
+
 export interface ProviderOptions {
   bedrock?: BedrockProviderOptions
   openRouter?: OpenRouterProviderOptions
   mistral?: MistralProviderOptions
+  anthropic?: AnthropicProviderOptions
 }
 
 // ============================================================
@@ -134,6 +151,11 @@ export function bedrockInferencePrefix(options: Pick<BedrockProviderOptions, 're
 
 /** Whether a VPC endpoint value is a usable https URL. */
 export function isValidVpcEndpoint(url: string): boolean {
+  return isHttpUrl(url)
+}
+
+/** An http(s) URL (VPC endpoints, Anthropic's custom base URL). */
+export function isHttpUrl(url: string): boolean {
   try {
     const parsed = new URL(url.trim())
     return parsed.protocol === 'https:' || parsed.protocol === 'http:'
@@ -270,6 +292,15 @@ export function normalizeProviderOptions(options: ProviderOptions | undefined | 
 
   const codestral = trimmed(options.mistral?.codestralBaseUrl)
   if (codestral) out.mistral = { codestralBaseUrl: codestral.replace(/\/+$/, '') }
+
+  const a = options.anthropic
+  if (a) {
+    const anthropic: AnthropicProviderOptions = {}
+    const baseUrl = trimmed(a.baseUrl)
+    if (baseUrl) anthropic.baseUrl = baseUrl.replace(/\/+$/, '')
+    if (a.useAuthToken === true) anthropic.useAuthToken = true
+    if (Object.keys(anthropic).length > 0) out.anthropic = anthropic
+  }
 
   return Object.keys(out).length > 0 ? out : undefined
 }

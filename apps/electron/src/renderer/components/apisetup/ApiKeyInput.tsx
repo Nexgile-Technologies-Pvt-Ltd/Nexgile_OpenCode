@@ -61,12 +61,14 @@ import {
   type VertexFieldValues,
 } from "./CatalogProviderFields"
 import {
+  AnthropicOptionsFields,
   BedrockOptionsFields,
   CodestralBaseUrlField,
   OllamaNumCtxField,
   OpenAiCompatibleOptionsFields,
   OpenRouterRoutingFields,
   ZaiEntrypointField,
+  type AnthropicOptionValues,
   type BedrockOptionValues,
   type OpenAiCompatibleValues,
   type OpenRouterRoutingValues,
@@ -75,6 +77,7 @@ import {
   bedrockAuthMethodOf,
   isOllamaUrl,
   isValidHeaderName,
+  isHttpUrl,
   isValidVpcEndpoint,
   normalizeNumCtx,
   parseProviderOrder,
@@ -277,6 +280,13 @@ export function ApiKeyInput({
   const [codestralBaseUrl, setCodestralBaseUrl] = useState(
     initialPreset === 'mistral' ? initialValues?.providerOptions?.mistral?.codestralBaseUrl ?? '' : '',
   )
+  // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+  const savedAnthropic = initialPreset === 'anthropic' ? initialValues?.providerOptions?.anthropic : undefined
+  const [anthropicOptions, setAnthropicOptions] = useState<AnthropicOptionValues>({
+    useCustomBaseUrl: !!savedAnthropic?.baseUrl,
+    baseUrl: savedAnthropic?.baseUrl ?? '',
+    useAuthToken: savedAnthropic?.useAuthToken === true,
+  })
   const [zaiEntrypoint, setZaiEntrypoint] = useState<ZaiEntrypoint>(
     initialPreset === 'zai' ? zaiEntrypointForUrl(initialValues?.baseUrl) : 'international_coding',
   )
@@ -530,6 +540,16 @@ export function ApiKeyInput({
     if (activePreset === 'mistral' && codestralBaseUrl.trim()) {
       return { mistral: { codestralBaseUrl: codestralBaseUrl.trim() } }
     }
+    if (activePreset === 'anthropic') {
+      const anthropicBaseUrl = anthropicOptions.useCustomBaseUrl ? anthropicOptions.baseUrl.trim() : ''
+      if (!anthropicBaseUrl && !anthropicOptions.useAuthToken) return null
+      return {
+        anthropic: {
+          ...(anthropicBaseUrl ? { baseUrl: anthropicBaseUrl } : {}),
+          ...(anthropicOptions.useAuthToken ? { useAuthToken: true } : {}),
+        },
+      }
+    }
     return null
   }
 
@@ -668,6 +688,11 @@ export function ApiKeyInput({
 
     const effectiveBaseUrl = baseUrl.trim()
 
+    if (activePreset === 'anthropic' && anthropicOptions.useCustomBaseUrl && !isHttpUrl(anthropicOptions.baseUrl)) {
+      setOptionsError(t('apiSetup.provider.invalidBaseUrl'))
+      return
+    }
+
     const parsedModels = parseModelList(connectionDefaultModel)
 
     const isUsingDefaultEndpoint = isDefaultProviderPreset || !effectiveBaseUrl
@@ -700,7 +725,8 @@ export function ApiKeyInput({
         ? (parsedModels.length > 0 ? 'userDefined3Tier' : 'automaticallySyncedFromProvider')
         : undefined,
       customEndpoint: endpointWithOptions,
-      providerOptions: isPiApiKeyFlow ? buildProviderOptions() : undefined,
+      // The Anthropic preset has options in both setups (Claude and the Pi backend)
+      providerOptions: isPiApiKeyFlow || activePreset === 'anthropic' ? buildProviderOptions() : undefined,
     })
   }
 
@@ -1036,6 +1062,16 @@ export function ApiKeyInput({
       )}
       {isPiApiKeyFlow && activePreset === 'mistral' && (
         <CodestralBaseUrlField value={codestralBaseUrl} onChange={setCodestralBaseUrl} disabled={isDisabled} />
+      )}
+      {activePreset === 'anthropic' && (providerType === 'anthropic' || isPiApiKeyFlow) && (
+        <AnthropicOptionsFields
+          values={anthropicOptions}
+          onChange={(patch) => {
+            setAnthropicOptions(v => ({ ...v, ...patch }))
+            setOptionsError(null)
+          }}
+          disabled={isDisabled}
+        />
       )}
 
       {/* PRV-01 provider sections */}

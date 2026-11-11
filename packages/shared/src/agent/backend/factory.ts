@@ -699,7 +699,7 @@ export async function testBackendConnection(args: {
   hostRuntime: BackendHostRuntimeContext;
   timeoutMs?: number;
   allowEmptyApiKey?: boolean;
-  connection?: Pick<LlmConnection, 'providerType' | 'piAuthProvider' | 'customEndpoint'>;
+  connection?: Pick<LlmConnection, 'providerType' | 'piAuthProvider' | 'customEndpoint' | 'providerOptions'>;
 }): Promise<{ success: boolean; error?: string }> {
   const trimmedKey = args.apiKey.trim();
   if (!trimmedKey && !args.allowEmptyApiKey) {
@@ -731,8 +731,12 @@ export async function testBackendConnection(args: {
       createdAt: now,
       piAuthProvider: args.connection?.piAuthProvider,
       customEndpoint: args.connection?.customEndpoint,
+      ...(args.connection?.providerOptions ? { providerOptions: args.connection.providerOptions } : {}),
       ...(args.baseUrl?.trim() ? { baseUrl: args.baseUrl.trim() } : {}),
     } as LlmConnection;
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = args.connection?.providerOptions?.anthropic;
+    const testBaseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl;
 
     const context: ResolvedBackendContext = {
       connection: syntheticConnection,
@@ -768,8 +772,10 @@ export async function testBackendConnection(args: {
         miniModel: testModel,
         envOverrides: args.provider === 'anthropic'
           ? {
-            ANTHROPIC_API_KEY: trimmedKey,
-            ...(args.baseUrl?.trim() ? { ANTHROPIC_BASE_URL: args.baseUrl.trim() } : {}),
+            ...(anthropicOptions?.useAuthToken
+              ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }
+              : { ANTHROPIC_API_KEY: trimmedKey }),
+            ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
           }
           : undefined,
       },
@@ -851,7 +857,8 @@ export async function validateConnection(
         model: connection.defaultModel || DEFAULT_MODEL,
         apiKey: credentials.apiKey,
         oauthToken: credentials.oauthToken,
-        baseUrl: connection.baseUrl,
+        baseUrl: connection.baseUrl || connection.providerOptions?.anthropic?.baseUrl,
+        useAuthToken: connection.providerOptions?.anthropic?.useAuthToken === true,
       });
     }
 

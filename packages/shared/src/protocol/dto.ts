@@ -1003,6 +1003,8 @@ export interface TestLlmConnectionParams {
   customEndpoint?: CustomEndpointConfig
   /** PRV-01 catalog provider; a provider without a required key may be tested without one. */
   providerPreset?: string
+  /** Provider-specific options the test must use too (PRV-02: Anthropic's base URL and Authorization header) */
+  providerOptions?: import('../config/provider-options.ts').ProviderOptions
 }
 
 export interface TestLlmConnectionResult {

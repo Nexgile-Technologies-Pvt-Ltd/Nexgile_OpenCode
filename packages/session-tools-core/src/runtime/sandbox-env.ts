@@ -12,6 +12,7 @@ import type { ScriptRuntimeLanguage } from './resolve-script-runtime.ts';
  */
 export const BLOCKED_ENV_VARS = [
   'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'AWS_ACCESS_KEY_ID',
   'AWS_SECRET_ACCESS_KEY',

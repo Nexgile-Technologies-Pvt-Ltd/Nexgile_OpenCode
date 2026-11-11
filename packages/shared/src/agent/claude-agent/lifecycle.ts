@@ -60,6 +60,7 @@ export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
   // Claude subprocesses must never inherit Bedrock-routing toggles from a
   // previous connection or parent process environment.
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_AUTH_TOKEN;
   delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
   delete process.env.ANTHROPIC_BASE_URL;
   clearClaudeBedrockRoutingEnvVars();

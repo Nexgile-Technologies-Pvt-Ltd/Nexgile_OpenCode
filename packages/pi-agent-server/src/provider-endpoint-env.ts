@@ -1,5 +1,7 @@
 import type { ProviderConfig as ProviderConfigInput } from '@earendil-works/pi-coding-agent';
 import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy';
+import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
+import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
 import { isCodestralModel, type ProviderOptions } from '../../shared/src/config/provider-options.ts';
 
@@ -65,6 +67,8 @@ export interface ProviderEndpointOverride {
  * - a regional base URL (OpenAI EU / US, Z.ai entrypoints), from `providerBaseUrlOverride`;
  * - Bedrock's VPC endpoint (PRV-02): all models are called there;
  * - Mistral's Codestral base URL (PRV-02): only `codestral-*` models are called there.
+ * - Anthropic's custom base URL and Authorization header (PRV-02): all its models are
+ *   called at that base URL, with the key as `Authorization: Bearer` instead of x-api-key.
  * Custom endpoints have their own provider and get none.
  */
 export function providerEndpointOverrides(
@@ -98,5 +102,38 @@ export function providerEndpointOverrides(
       description: `Codestral base URL ${codestral}`,
     });
   }
+  const anthropic = options?.anthropic;
+  if (provider === 'anthropic' && (anthropic?.baseUrl?.trim() || anthropic?.useAuthToken)) {
+    const config: ProviderConfigInput = {};
+    const notes: string[] = [];
+    const anthropicBaseUrl = anthropic.baseUrl?.trim().replace(/\/+$/, '');
+    if (anthropicBaseUrl) {
+      config.baseUrl = anthropicBaseUrl;
+      notes.push(`base URL ${anthropicBaseUrl}`);
+    }
+    if (anthropic.useAuthToken) {
+      const streams = anthropicMessagesApi();
+      config.api = 'anthropic-messages';
+      config.streamSimple = (model, context, streamOptions) => streams.streamSimple(model, context, withAnthropicAuthToken(streamOptions));
+      notes.push('key sent as the Authorization header');
+    }
+    overrides.push({ provider, config, description: `Anthropic ${notes.join(', ')}` });
+  }
   return overrides;
+}
+
+/**
+ * Stream options that send the key as `Authorization: Bearer` instead of `x-api-key`
+ * (the Anthropic provider's option, PRV-02): the key moves into the headers, so the
+ * Anthropic client is built for header-owned auth and sends no x-api-key. A Claude
+ * sign-in token (`sk-ant-oat…`) is already sent as a bearer token and is left alone.
+ */
+export function withAnthropicAuthToken<T extends SimpleStreamOptions | undefined>(options: T): T {
+  const key = options?.apiKey;
+  if (!options || !key || key.includes('sk-ant-oat')) return options;
+  return {
+    ...options,
+    apiKey: undefined,
+    headers: { ...options.headers, Authorization: `Bearer ${key}`, 'x-api-key': null },
+  };
 }

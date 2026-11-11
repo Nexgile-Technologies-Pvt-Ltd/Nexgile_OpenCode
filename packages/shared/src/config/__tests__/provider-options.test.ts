@@ -11,6 +11,7 @@ import {
   isValidVpcEndpoint,
   normalizeNumCtx,
   normalizeProviderOptions,
+  isHttpUrl,
   parseProviderOrder,
   validateBedrockArn,
   zaiEntrypointBaseUrl,
@@ -87,6 +88,16 @@ describe('normalizeProviderOptions', () => {
       openRouter: { order: ['anthropic', 'openai'], allowFallbacks: false },
       mistral: { codestralBaseUrl: 'https://codestral.mistral.ai' },
     })
+  })
+
+  it("keeps the Anthropic provider's custom base URL and Authorization header choice (PRV-02)", () => {
+    expect(normalizeProviderOptions({ anthropic: { baseUrl: ' https://gateway.example.com/anthropic/ ', useAuthToken: true } }))
+      .toEqual({ anthropic: { baseUrl: 'https://gateway.example.com/anthropic', useAuthToken: true } })
+    expect(normalizeProviderOptions({ anthropic: { baseUrl: '', useAuthToken: false } })).toBeUndefined()
+    expect(normalizeProviderOptions({ anthropic: { useAuthToken: true } })).toEqual({ anthropic: { useAuthToken: true } })
+    expect(isHttpUrl('https://gateway.example.com')).toBe(true)
+    expect(isHttpUrl('ftp://gateway.example.com')).toBe(false)
+    expect(isHttpUrl('gateway')).toBe(false)
   })
 
   it('parses OpenRouter provider order', () => {

@@ -3,21 +3,28 @@
  * (auth method, custom ARN, cross-region / global inference, service tier, VPC
  * endpoint, prompt caching, 1M context), OpenAI Compatible (custom headers, Host
  * header, reasoning), Ollama (API key, num_ctx), OpenRouter routing, Mistral's
- * Codestral base URL and the Z.ai entrypoint. The OpenAI-compatible ones chat
- * against a local fake server, so what reaches the wire is checked too.
+ * Codestral base URL, the Z.ai entrypoint and Anthropic's custom base URL and
+ * Authorization header. The OpenAI-compatible and Anthropic ones chat against a local
+ * fake server, so what reaches the wire is checked too.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendMessage } from './support/custom-endpoint'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
+import { sendPrompt, startNewSession, transcriptMessage } from './support/chat'
+import { openSettingsPage } from './support/settings-dialog'
 
 let llm: FakeLlmServer | undefined
+let anthropic: FakeAnthropicServer | undefined
 
 test.afterEach(async () => {
   await llm?.close()
   llm = undefined
+  await anthropic?.close()
+  anthropic = undefined
 })
 
 const SHOTS = process.env.PRV02_SCREENSHOTS
@@ -213,3 +220,94 @@ test('OpenRouter routing, the Codestral base URL and the Z.ai entrypoint are off
   if (openRouter) expect(openRouter.providerOptions).toEqual({ openRouter: { order: ['anthropic', 'amazon-bedrock'], allowFallbacks: false } })
   expect(pageErrors).toEqual([])
 })
+
+test('Anthropic: a custom base URL and the key as the Authorization header, on the Pi backend and on Claude', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  anthropic = await startFakeAnthropicServer('echo PRV02-ANTHROPIC')
+
+  // The API key screen's Anthropic preset (the Pi backend), set up in the form
+  const first = await launch()
+  const form = first.window
+  await form.getByText('I use other provider').click()
+  await expect(form.getByRole('button', { name: 'Anthropic' })).toBeVisible()
+  await expect(form.getByTestId('anthropic-options')).toBeVisible()
+  await expect(form.getByTestId('anthropic-base-url')).toHaveCount(0)
+  await form.locator('#api-key').fill('sk-ant-e2e')
+  await form.getByLabel('Use custom base URL').check()
+  // A base URL that is no http(s) URL is refused before saving
+  await form.getByTestId('anthropic-base-url').fill('gateway.example.com')
+  await form.getByRole('button', { name: 'Continue' }).click()
+  await expect(form.getByTestId('provider-options-error')).toHaveText('Enter a base URL that starts with http:// or https://.')
+  await form.getByTestId('anthropic-base-url').fill(anthropic.url)
+  await form.getByLabel('Pass Anthropic API Key as Authorization header instead of X-Api-Key').check()
+  await shot(form, 'anthropic-options')
+  await finishOnboarding(form)
+
+  const saved = connections(profile.configDir).find(c => c.piAuthProvider === 'anthropic')
+  expect(saved?.providerOptions).toEqual({ anthropic: { baseUrl: anthropic.url, useAuthToken: true } })
+  await sendMessage(form, 'hi anthropic')
+  await expect(form.getByRole('paragraph').filter({ hasText: 'OK' }).first()).toBeVisible({ timeout: 60_000 })
+  // The connection test and the chat both went to the custom base URL with Bearer, never x-api-key
+  expect(anthropic.requestMeta.length).toBeGreaterThan(1)
+  for (const { path, headers } of anthropic.requestMeta) {
+    expect(path).toBe('/v1/messages')
+    expect(headers.authorization).toBe('Bearer sk-ant-e2e')
+    expect(headers['x-api-key']).toBeUndefined()
+  }
+  expect(first.pageErrors).toEqual([])
+
+  // Editing the connection shows the options it has
+  await openEditFirstConnection(form)
+  await expect(form.getByTestId('anthropic-base-url')).toHaveValue(anthropic.url)
+  await expect(form.getByLabel('Pass Anthropic API Key as Authorization header instead of X-Api-Key')).toBeChecked()
+  await first.app.close()
+
+  // Claude (Anthropic API Key): the same options reach the Claude Code CLI as ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN
+  const configPath = join(profile.configDir, 'config.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf-8'))
+  for (const connection of config.llmConnections) {
+    Object.assign(connection, {
+      providerType: 'anthropic', authType: 'api_key', defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'],
+      providerOptions: { anthropic: { baseUrl: anthropic.url, useAuthToken: true } },
+    })
+    delete connection.baseUrl
+    delete connection.piAuthProvider
+    delete connection.customEndpoint
+  }
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+  const before = anthropic.requestMeta.length
+  const { window, pageErrors } = await launch({
+    env: {
+      NO_PROXY: '127.0.0.1,localhost',
+      no_proxy: '127.0.0.1,localhost',
+      // When the tests themselves run inside a hosted Claude session, the CLI would use that
+      // session's own credentials instead of the connection's key; a user's machine has none.
+      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: '',
+      CLAUDE_CODE_REMOTE: '',
+      CLAUDE_SESSION_INGRESS_TOKEN_FILE: '',
+      CLAUDE_CODE_OAUTH_TOKEN: '',
+      CLAUDE_CODE_SESSION_ACCESS_TOKEN: '',
+    },
+  })
+  await startNewSession(window)
+  await sendPrompt(window, 'hi claude')
+  await expect(transcriptMessage(window, 'Tool result: PRV02-ANTHROPIC')).toBeVisible({ timeout: 120_000 })
+  const claude = anthropic.requestMeta.slice(before)
+  expect(claude.length).toBeGreaterThan(0)
+  for (const { headers } of claude) {
+    expect(headers.authorization).toBe('Bearer sk-ant-e2e')
+    expect(headers['x-api-key']).toBeUndefined()
+  }
+  expect(pageErrors).toEqual([])
+})
+
+/** Settings → AI → the first profile's menu → Edit. */
+async function openEditFirstConnection(window: Page): Promise<void> {
+  await openSettingsPage(window, 'AI')
+  const more = window.getByRole('dialog').locator('[data-layout="settings-row"]').getByRole('button', { name: 'More' }).first()
+  await expect(async () => {
+    if (await more.getAttribute('data-state') !== 'open') await more.click()
+    await expect(window.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
+  await window.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+}

@@ -1,5 +1,5 @@
 import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
-import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn } from '@nexgile/shared/config'
+import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn, isHttpUrl } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
@@ -229,6 +229,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (setup.bedrockAuthMethod === 'profile' && !providerOptions?.bedrock?.profile) {
           return { success: false, error: 'Enter the AWS profile name.' }
         }
+        const anthropicBaseUrl = providerOptions?.anthropic?.baseUrl
+        if (anthropicBaseUrl && !isHttpUrl(anthropicBaseUrl)) {
+          return { success: false, error: 'Enter a base URL that starts with http:// or https://.' }
+        }
         updates.providerOptions = providerOptions
       }
 
@@ -445,6 +449,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // and validate credentials via runMiniCompletion(). Same code path as actual chat.
   server.handle(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP, async (_ctx, params: import('@nexgile/shared/protocol').TestLlmConnectionParams): Promise<import('@nexgile/shared/protocol').TestLlmConnectionResult> => {
     const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug, providerPreset } = params
+    const providerOptions = normalizeProviderOptions(params.providerOptions)
     // PRV-07: nor tests one
     const editionError = editionSetupError({ piAuthProvider, providerPreset, baseUrl, models: [model] })
     if (editionError) return { success: false, error: editionError }
@@ -485,7 +490,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         baseUrl,
         timeoutMs: SETUP_CONNECTION_TEST_TIMEOUT_MS,
         hostRuntime: buildBackendHostRuntimeContext(deps.platform),
-        connection: hint,
+        connection: providerOptions ? { ...hint, providerOptions } : hint,
       })
       const elapsed = Date.now() - startedAt
 

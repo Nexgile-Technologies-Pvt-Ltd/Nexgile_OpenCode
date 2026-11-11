@@ -108,6 +108,10 @@ const ProviderOptionsSchema = z.object({
   mistral: z.object({
     codestralBaseUrl: z.string().optional(),
   }).optional(),
+  anthropic: z.object({
+    baseUrl: z.string().optional(),
+    useAuthToken: z.boolean().optional(),
+  }).optional(),
 });
 
 const ProfileModelSettingsSchema = z.object({

@@ -512,6 +512,8 @@ export function useOnboarding({
         piAuthProvider: data.piAuthProvider,
         customEndpoint: data.customEndpoint,
         providerPreset: data.providerPreset,
+        // Anthropic's custom base URL and Authorization header (PRV-02) reach the test too
+        providerOptions: data.providerOptions ?? undefined,
         // Editing: the key field may still hold the masked placeholder; the server
         // resolves it to the stored credential by slug (OSS #1048).
         connectionSlug: editingSlug ?? undefined,

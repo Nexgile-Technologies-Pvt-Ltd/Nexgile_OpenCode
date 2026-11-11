@@ -182,6 +182,7 @@ async function testAnthropicCompatible(
   baseUrl: string,
   model: string,
   timeoutMs: number,
+  useAuthToken = false,
 ): Promise<{ success: boolean; error?: string }> {
   const url = `${baseUrl.replace(/\/$/, '')}/v1/messages`;
   const controller = new AbortController();
@@ -193,7 +194,8 @@ async function testAnthropicCompatible(
       signal: controller.signal,
       headers: {
         'content-type': 'application/json',
-        'x-api-key': apiKey,
+        // The Anthropic provider's "Authorization header instead of X-Api-Key" (PRV-02)
+        ...(useAuthToken ? { authorization: `Bearer ${apiKey}` } : { 'x-api-key': apiKey }),
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
@@ -281,7 +283,9 @@ export const piDriver: ProviderDriver = {
       return null;
     }
 
-    const baseUrl = args.baseUrl?.trim() || modelBaseUrl || getPiProviderBaseUrl(piAuthProvider);
+    // The Anthropic provider's custom base URL (PRV-02) is where its requests go
+    const anthropicOptions = piAuthProvider === 'anthropic' ? args.connection?.providerOptions?.anthropic : undefined;
+    const baseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl || modelBaseUrl || getPiProviderBaseUrl(piAuthProvider);
     if (!baseUrl) {
       return { success: false, error: 'Could not determine API endpoint for provider' };
     }
@@ -292,7 +296,7 @@ export const piDriver: ProviderDriver = {
     if (piAuthProvider === 'minimax-cn' && bareModel.startsWith('MiniMax-')) {
       bareModel = bareModel.slice('MiniMax-'.length);
     }
-    return testAnthropicCompatible(args.apiKey, baseUrl, bareModel, args.timeoutMs);
+    return testAnthropicCompatible(args.apiKey, baseUrl, bareModel, args.timeoutMs, anthropicOptions?.useAuthToken === true);
   },
   validateStoredConnection: async () => ({ success: true }),
 };

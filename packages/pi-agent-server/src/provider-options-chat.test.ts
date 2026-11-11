@@ -249,3 +249,44 @@ describe('Bedrock options (PRV-02)', () => {
     }
   });
 });
+
+describe('Anthropic custom base URL and Authorization header (PRV-02)', () => {
+  function firstAnthropicModel(registry: ModelRegistry) {
+    const model = registry.getModelsOfType('chat' as never, 'anthropic')[0] as { id: string } | undefined;
+    if (!model) throw new Error('no Anthropic model in the Pi catalog');
+    return registry.find('anthropic', model.id);
+  }
+  const refused = () => new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'stop' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+
+  it('calls the custom base URL with the key as Authorization: Bearer and no x-api-key', async () => {
+    const seen: Seen[] = [];
+    captureFetch(seen, refused);
+    const { runtime, registry } = await newRuntime('anthropic', 'sk-ant-api-key');
+    for (const override of providerEndpointOverrides('anthropic', undefined, { anthropic: { baseUrl: 'https://gateway.example.com/anthropic/', useAuthToken: true } })) {
+      registry.registerProvider(override.provider, override.config as never);
+    }
+    await send(runtime, firstAnthropicModel(registry));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[0]!.url.startsWith('https://gateway.example.com/anthropic/v1/messages')).toBe(true);
+    expect(seen[0]!.headers.get('authorization')).toBe('Bearer sk-ant-api-key');
+    expect(seen[0]!.headers.get('x-api-key')).toBeNull();
+  });
+
+  it('sends x-api-key to api.anthropic.com without the options, and to the base URL with only it', async () => {
+    const seen: Seen[] = [];
+    captureFetch(seen, refused);
+    const plain = await newRuntime('anthropic', 'sk-ant-api-key');
+    expect(providerEndpointOverrides('anthropic', undefined, undefined)).toEqual([]);
+    await send(plain.runtime, firstAnthropicModel(plain.registry));
+    const custom = await newRuntime('anthropic', 'sk-ant-api-key');
+    for (const override of providerEndpointOverrides('anthropic', undefined, { anthropic: { baseUrl: 'https://proxy.example.com' } })) {
+      custom.registry.registerProvider(override.provider, override.config as never);
+    }
+    await send(custom.runtime, firstAnthropicModel(custom.registry));
+    expect(seen[0]!.url.startsWith('https://api.anthropic.com/')).toBe(true);
+    expect(seen[0]!.headers.get('x-api-key')).toBe('sk-ant-api-key');
+    expect(seen[1]!.url.startsWith('https://proxy.example.com/v1/messages')).toBe(true);
+    expect(seen[1]!.headers.get('x-api-key')).toBe('sk-ant-api-key');
+    expect(seen[1]!.headers.get('authorization')).toBeNull();
+  });
+});

@@ -1215,6 +1215,8 @@ const CLAUDE_FOUNDRY_ENV_KEYS = [
 
 const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
+  // The key as `Authorization: Bearer` (the Anthropic provider's option, PRV-02)
+  'ANTHROPIC_AUTH_TOKEN',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
   ...CLAUDE_VERTEX_ENV_KEYS,
@@ -1384,18 +1386,25 @@ export async function resolveAuthEnvVars(
     return { envVars: vertexEnv, success: true };
   }
 
-  // Set base URL if configured
-  if (connection.baseUrl) {
-    envVars.ANTHROPIC_BASE_URL = connection.baseUrl;
+  // Set base URL if configured: the connection's, else the Anthropic provider's custom
+  // base URL (PRV-02, "Use custom base URL")
+  const anthropicOptions = connection.providerOptions?.anthropic;
+  const baseUrl = connection.baseUrl || anthropicOptions?.baseUrl;
+  if (baseUrl) {
+    envVars.ANTHROPIC_BASE_URL = baseUrl;
   }
 
   const authType = connection.authType;
 
   if (authType === 'api_key' || authType === 'api_key_with_endpoint' || authType === 'bearer_token') {
     const apiKey = await credentialManager.getLlmApiKey(connectionSlug);
-    if (apiKey) {
+    if (apiKey && anthropicOptions?.useAuthToken) {
+      // "Pass Anthropic API Key as Authorization header instead of X-Api-Key" (PRV-02):
+      // the CLI sends ANTHROPIC_AUTH_TOKEN as `Authorization: Bearer` and no x-api-key
+      envVars.ANTHROPIC_AUTH_TOKEN = apiKey;
+    } else if (apiKey) {
       envVars.ANTHROPIC_API_KEY = apiKey;
-    } else if (connection.baseUrl) {
+    } else if (baseUrl) {
       // Keyless provider (e.g. Ollama)
       envVars.ANTHROPIC_API_KEY = 'not-needed';
     } else {

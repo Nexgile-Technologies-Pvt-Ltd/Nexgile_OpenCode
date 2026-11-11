@@ -26,6 +26,9 @@ import {
   type ZaiEntrypoint,
 } from "@config/provider-options"
 
+/** Where the Anthropic provider sends requests unless a custom base URL is set. */
+const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com'
+
 function Checkbox({ checked, onChange, disabled, children, testId, title }: {
   checked: boolean
   onChange: (checked: boolean) => void
@@ -417,6 +420,59 @@ export function CodestralBaseUrlField({ value, onChange, disabled }: {
         testId="codestral-base-url"
       />
       <p className="text-label-sm text-tertiary">{t("apiSetup.provider.codestralBaseUrlDesc")}</p>
+    </div>
+  )
+}
+
+// ============================================================
+// Anthropic
+// ============================================================
+
+export interface AnthropicOptionValues {
+  useCustomBaseUrl: boolean
+  baseUrl: string
+  useAuthToken: boolean
+}
+
+/**
+ * The Anthropic provider's options, as in the Coding Agent's Anthropic form: a custom
+ * base URL (Anthropic's API behind a proxy or gateway) and sending the key as the
+ * Authorization header instead of X-Api-Key.
+ */
+export function AnthropicOptionsFields({ values, onChange, disabled }: {
+  values: AnthropicOptionValues
+  onChange: (patch: Partial<AnthropicOptionValues>) => void
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-2" data-testid="anthropic-options">
+      <Checkbox
+        checked={values.useCustomBaseUrl}
+        onChange={(checked) => onChange({ useCustomBaseUrl: checked, ...(checked ? {} : { baseUrl: '' }) })}
+        disabled={disabled}
+        testId="anthropic-use-custom-base-url"
+      >
+        {t("apiSetup.provider.useCustomBaseUrl")}
+      </Checkbox>
+      {values.useCustomBaseUrl && (
+        <TextField
+          id="anthropic-base-url"
+          value={values.baseUrl}
+          onChange={(baseUrl) => onChange({ baseUrl })}
+          placeholder={ANTHROPIC_DEFAULT_BASE_URL}
+          disabled={disabled}
+          testId="anthropic-base-url"
+        />
+      )}
+      <Checkbox
+        checked={values.useAuthToken}
+        onChange={(useAuthToken) => onChange({ useAuthToken })}
+        disabled={disabled}
+        testId="anthropic-use-auth-token"
+      >
+        {t("apiSetup.provider.anthropicUseAuthToken")}
+      </Checkbox>
     </div>
   )
 }

@@ -109,3 +109,41 @@ describe('Bedrock auth env handling', () => {
     }
   })
 })
+
+describe('Anthropic custom base URL and Authorization header (PRV-02)', () => {
+  const credentialManager = { getLlmApiKey: async () => 'sk-ant-key' }
+  const anthropicConnection = (providerOptions?: LlmConnection['providerOptions']) => ({
+    slug: 'anthropic-api',
+    name: 'Anthropic',
+    providerType: 'anthropic',
+    authType: 'api_key',
+    createdAt: Date.now(),
+    ...(providerOptions ? { providerOptions } : {}),
+  }) as LlmConnection
+
+  it('sends the key as ANTHROPIC_API_KEY to Anthropic by default', async () => {
+    const result = await resolveAuthEnvVars(anthropicConnection(), 'anthropic-api', credentialManager as any, async () => ({}))
+    expect(result.envVars).toEqual({ ANTHROPIC_API_KEY: 'sk-ant-key' })
+  })
+
+  it('uses the custom base URL, and ANTHROPIC_AUTH_TOKEN instead of ANTHROPIC_API_KEY when asked', async () => {
+    const both = await resolveAuthEnvVars(
+      anthropicConnection({ anthropic: { baseUrl: 'https://gateway.example.com', useAuthToken: true } }),
+      'anthropic-api', credentialManager as any, async () => ({}),
+    )
+    expect(both.envVars).toEqual({ ANTHROPIC_BASE_URL: 'https://gateway.example.com', ANTHROPIC_AUTH_TOKEN: 'sk-ant-key' })
+    const baseOnly = await resolveAuthEnvVars(
+      anthropicConnection({ anthropic: { baseUrl: 'https://gateway.example.com' } }),
+      'anthropic-api', credentialManager as any, async () => ({}),
+    )
+    expect(baseOnly.envVars).toEqual({ ANTHROPIC_BASE_URL: 'https://gateway.example.com', ANTHROPIC_API_KEY: 'sk-ant-key' })
+  })
+
+  it('clears ANTHROPIC_AUTH_TOKEN with the other managed auth vars', () => {
+    const saved = process.env.ANTHROPIC_AUTH_TOKEN
+    process.env.ANTHROPIC_AUTH_TOKEN = 'left-over'
+    resetManagedAnthropicAuthEnvVars()
+    expect(process.env.ANTHROPIC_AUTH_TOKEN).toBe(saved)
+    if (saved === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN
+  })
+})

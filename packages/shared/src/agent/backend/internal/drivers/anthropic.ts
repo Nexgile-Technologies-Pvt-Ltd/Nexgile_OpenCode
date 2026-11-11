@@ -25,11 +25,15 @@ export const anthropicDriver: ProviderDriver = {
       throw new Error('Anthropic credentials required to fetch models');
     }
 
-    const baseUrl = connection.baseUrl || 'https://api.anthropic.com';
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = connection.providerOptions?.anthropic;
+    const baseUrl = (connection.baseUrl || anthropicOptions?.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
     const headers: Record<string, string> = {
       'anthropic-version': '2023-06-01',
     };
-    if (apiKey) {
+    if (apiKey && anthropicOptions?.useAuthToken) {
+      headers.authorization = `Bearer ${apiKey}`;
+    } else if (apiKey) {
       headers['x-api-key'] = apiKey;
     } else {
       headers.authorization = `Bearer ${oauthAccessToken}`;
@@ -158,11 +162,14 @@ export const anthropicDriver: ProviderDriver = {
     }
 
     const testModel = connection.defaultModel!;
+    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+    const anthropicOptions = connection.providerOptions?.anthropic;
     const validationResult = await validateAnthropicConnection({
       model: testModel,
       apiKey: apiKey || undefined,
       oauthToken: oauthToken || undefined,
-      baseUrl: connection.baseUrl || undefined,
+      baseUrl: connection.baseUrl || anthropicOptions?.baseUrl || undefined,
+      useAuthToken: !!apiKey && anthropicOptions?.useAuthToken === true && connection.authType !== 'environment',
     });
 
     if (!validationResult.success) {

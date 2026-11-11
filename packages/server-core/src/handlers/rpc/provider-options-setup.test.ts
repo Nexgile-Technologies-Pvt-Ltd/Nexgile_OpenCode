@@ -142,6 +142,37 @@ describe('OpenRouter and Mistral options (PRV-02)', () => {
     expect(getLlmConnection('pi-api-key-309')!.providerOptions).toEqual({ mistral: { codestralBaseUrl: 'https://codestral.mistral.ai' } })
   })
 
+  it("stores the Anthropic provider's custom base URL and Authorization header, for Claude and the Pi backend", async () => {
+    // Anthropic API Key (Claude backend): stays a Claude connection with Anthropic's models
+    expect(await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+      slug: 'anthropic-api-310', credential: 'sk-ant-key',
+      providerOptions: { anthropic: { baseUrl: 'https://gateway.example.com/anthropic/', useAuthToken: true } },
+    })).toEqual({ success: true })
+    const claude = getLlmConnection('anthropic-api-310')!
+    expect(claude.providerType).toBe('anthropic')
+    expect(claude.authType).toBe('api_key')
+    expect(claude.baseUrl).toBeUndefined()
+    expect(claude.providerOptions).toEqual({ anthropic: { baseUrl: 'https://gateway.example.com/anthropic', useAuthToken: true } })
+    expect((claude.models ?? []).length).toBeGreaterThan(0)
+
+    // API key screen's Anthropic preset (Pi backend): keeps its Pi Anthropic models
+    expect(await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+      slug: 'pi-api-key-311', credential: 'sk-ant-key', piAuthProvider: 'anthropic',
+      providerOptions: { anthropic: { baseUrl: 'https://proxy.example.com' } },
+    })).toEqual({ success: true })
+    const pi = getLlmConnection('pi-api-key-311')!
+    expect(pi.piAuthProvider).toBe('anthropic')
+    expect(pi.providerOptions).toEqual({ anthropic: { baseUrl: 'https://proxy.example.com' } })
+    expect((pi.models ?? []).length).toBeGreaterThan(0)
+
+    // Unticking both drops the options; a base URL that is no http(s) URL is refused
+    expect(await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, { slug: 'pi-api-key-311', piAuthProvider: 'anthropic', providerOptions: null })).toEqual({ success: true })
+    expect(getLlmConnection('pi-api-key-311')!.providerOptions).toBeUndefined()
+    const bad = await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, { slug: 'pi-api-key-312', credential: 'k', piAuthProvider: 'anthropic', providerOptions: { anthropic: { baseUrl: 'gateway.example.com' } } })
+    expect(bad.success).toBe(false)
+    expect(bad.error).toMatch(/http:\/\/ or https:\/\//)
+  })
+
   it('stores OpenAI Compatible headers, Host header, reasoning and Ollama num_ctx on the endpoint', async () => {
     expect(await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
       slug: 'pi-api-key-310', credential: 'key', baseUrl: 'https://llm.internal.example/v1',
