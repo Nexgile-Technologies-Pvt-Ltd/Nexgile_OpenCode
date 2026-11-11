@@ -18,6 +18,7 @@
  * credential store, raises GitHub's limit.
  */
 
+import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -437,7 +438,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
   )
 }
 
-export default function SkillsMarketplacePage() {
+export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation()
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
@@ -453,7 +454,9 @@ export default function SkillsMarketplacePage() {
   const online = useOnline()
   const [tab, setTab] = React.useState<Tab>('official')
   const [query, setQuery] = React.useState('')
-  const debouncedQuery = useDebounced(query.trim(), SEARCH_DELAY_MS)
+  const normalizedQuery = normalizeSearchText(query)
+  const debouncedQuery = useDebounced(normalizedQuery, SEARCH_DELAY_MS)
+  const searchPending = normalizedQuery !== debouncedQuery
   const [page, setPage] = React.useState<MarketplacePage | null>(null)
   const [skills, setSkills] = React.useState<MarketplaceSkill[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -560,13 +563,16 @@ export default function SkillsMarketplacePage() {
   // A changed skills policy asks the tab again: a catalog it turned on or off (SKL-04)
   const policyStamp = policy ? JSON.stringify([policy.failedClosed, policy.catalogs, policy.installFromUrl, policy.allowedSources, policy.forbiddenSkills]) : ''
   React.useEffect(() => {
+    const pendingRequests = requestRef
     setSkills([])
     setPage(null)
+    setLoadingMore(false)
     void load()
+    return () => { pendingRequests.current++ }
   }, [load, policyStamp])
 
   const loadMore = async () => {
-    if (!activeWorkspaceId || !catalogTab || !page?.nextCursor) return
+    if (!activeWorkspaceId || !catalogTab || !page?.nextCursor || loading || loadingMore || searchPending) return
     const request = requestRef.current
     setLoadingMore(true)
     try {
@@ -583,9 +589,10 @@ export default function SkillsMarketplacePage() {
         return [...current, ...next.skills.filter(s => !seen.has(s.key))]
       })
     } catch (error) {
+      if (request !== requestRef.current) return
       toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
-      setLoadingMore(false)
+      if (request === requestRef.current) setLoadingMore(false)
     }
   }
 
@@ -624,10 +631,8 @@ export default function SkillsMarketplacePage() {
 
   const filteredInstalled = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = q
-      ? installedSkills.filter(s => `${s.metadata.name} ${s.metadata.description ?? ''}`.toLowerCase().includes(q))
-      : installedSkills
-    return [...list].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+    const list = [...installedSkills].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+    return searchItems(list, q, s => [s.metadata.name || s.slug, s.slug, s.metadata.description])
   }, [installedSkills, query])
 
   const openSkillInstalls = React.useMemo(() => {
@@ -638,8 +643,8 @@ export default function SkillsMarketplacePage() {
 
   const filteredMarketplaceInstalls = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = q ? installs.filter(s => `${s.displayName} ${s.name}`.toLowerCase().includes(q)) : installs
-    return [...list].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.scope.localeCompare(b.scope))
+    const list = [...installs].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.scope.localeCompare(b.scope))
+    return searchItems(list, q, s => [s.displayName || s.name, s.name])
   }, [installs, query])
 
   const refreshButton = tab === 'installed' ? undefined : (
@@ -684,7 +689,7 @@ export default function SkillsMarketplacePage() {
         />
       ) : (<>
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => leaveSettingsFor(routes.view.skills())}>
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={onBack ?? (() => leaveSettingsFor(routes.view.skills()))}>
           <ArrowLeft aria-hidden />
           {t('skillsMarketplace.back')}
         </Button>
@@ -781,25 +786,25 @@ export default function SkillsMarketplacePage() {
                 </div>
               </SettingsCard>
             ) : (<>
-            <StatusBanner page={page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} />
-            {loading && skills.length === 0 ? (
+            <StatusBanner page={searchPending ? null : page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} />
+            {searchPending || (loading && skills.length === 0) ? (
               <div className="flex items-center justify-center py-12">
                 <Spinner className="text-lg text-tertiary" />
               </div>
-            ) : skills.length === 0 ? (
+            ) : skills.length === 0 && !page?.nextCursor ? (
               <SettingsCard>
                 <div className="px-6 py-8 text-center text-label text-secondary" data-testid="skills-marketplace-empty">
                   {debouncedQuery ? t('skillsMarketplace.noMatches') : t('skillsMarketplace.empty')}
                 </div>
               </SettingsCard>
-            ) : (
+            ) : skills.length > 0 ? (
               <SettingsCard className={cn(loading && 'opacity-60')}>
-                {skills.map(skill => <SkillRow key={skill.key} skill={skill} onOpen={() => openDetail(skill)} />)}
+                {searchItems(skills, debouncedQuery, skill => [skill.displayName || skill.name, skill.name, skill.description, skill.author]).map(skill => <SkillRow key={skill.key} skill={skill} onOpen={() => openDetail(skill)} />)}
               </SettingsCard>
-            )}
-            {page?.nextCursor && skills.length > 0 && (
+            ) : null}
+            {page?.nextCursor && !searchPending && (
               <div className="mt-3 flex justify-center">
-                <Button variant="secondary" size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
+                <Button variant="secondary" size="sm" onClick={() => void loadMore()} disabled={loading || loadingMore}>
                   {loadingMore ? <Spinner className="text-sm" /> : null}
                   {t('skillsMarketplace.loadMore')}
                 </Button>

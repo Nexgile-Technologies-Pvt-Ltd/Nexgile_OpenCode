@@ -736,6 +736,7 @@ const EXPECTED_CHANNELS: string[] = [
   'toolIcons:getMappings',
   'tools:getBrowserToolEnabled',
   'tools:getComputerUseSettings',
+  'tools:getComputerUseStatus',
   'tools:setBrowserToolEnabled',
   'tools:setComputerUseSettings',
   'transfer:abort',

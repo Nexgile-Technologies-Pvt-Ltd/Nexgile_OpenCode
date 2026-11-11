@@ -111,11 +111,11 @@ describe('helpers', () => {
     expect(addDraftFiles(['/a'], ['/b', '/a', '/c', '/b'])).toEqual(['/a', '/b', '/c'])
   })
 
-  it('lists the other projects to import from, searchable, newest first, without archived ones', () => {
+  it('lists active projects newest first when browsing and exact names first when searching', () => {
     const p = (id: string, name: string, updatedAt: number, archivedAt?: number) => ({ config: { id, name, createdAt: 0, updatedAt, archivedAt } })
     const all = [p('1', 'Alpha', 1), p('2', 'Beta', 3), p('3', 'Alphabet', 2), p('4', 'Old alpha', 9, 5)]
     expect(importCandidates(all, '').map(x => x.config.id)).toEqual(['2', '3', '1'])
-    expect(importCandidates(all, 'ALPHA').map(x => x.config.id)).toEqual(['3', '1'])
+    expect(importCandidates(all, 'ALPHA').map(x => x.config.id)).toEqual(['1', '3'])
   })
 })
 

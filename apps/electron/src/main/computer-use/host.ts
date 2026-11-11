@@ -4,17 +4,24 @@
  * platform driver. Windows of Nexgile Code itself are never offered to the agent.
  */
 
-import { desktopCapturer, powerMonitor, screen, type NativeImage } from 'electron'
+import { desktopCapturer, nativeImage, powerMonitor, screen, type NativeImage } from 'electron'
 import type {
   ComputerUseCapture,
+  ComputerUseCaptureOptions,
   ComputerUseHost,
   ComputerUseMouseButton,
   ComputerUseRect,
   ComputerUseScrollDirection,
+  ComputerUseStack,
   ComputerUseWindow,
 } from '@nexgile/shared/computer-use/types'
+import { maskWindowsInBitmap } from '@nexgile/shared/computer-use/screen-geometry'
 import { clipRect, type ComputerUseDriver } from './driver'
 import { parseKeyCombo } from './keys'
+
+function normalizedApp(name: string): string {
+  return name.trim().replace(/\.(app|exe)$/i, '').replace(/[\s_-]+/g, ' ').toLowerCase()
+}
 
 /** Converts between the driver's coordinates and Electron's logical pixels (Windows uses physical pixels). */
 interface CoordinateSpace {
@@ -55,18 +62,28 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     this.ownPids = options.ownPids ?? (() => [process.pid])
   }
 
-  unavailableReason(): Promise<string | null> {
-    return this.driver.unavailableReason()
+  unavailableReason(options?: { prompt?: boolean }): Promise<string | null> {
+    return this.driver.unavailableReason(options)
   }
 
   private toLogical(window: ComputerUseWindow): ComputerUseWindow {
     const own = this.ownPids().includes(window.pid ?? -1)
-    return { ...window, bounds: this.space.rectToLogical(window.bounds), ...(own ? { own: true } : {}) }
+    return {
+      ...window,
+      bounds: this.space.rectToLogical(window.bounds),
+      ...(window.frame ? { frame: this.space.rectToLogical(window.frame) } : {}),
+      ...(own ? { own: true } : {}),
+    }
   }
 
   async listWindows(): Promise<ComputerUseWindow[]> {
     const windows = await this.driver.listWindows()
     return windows.map(w => this.toLogical(w)).filter(w => !w.own)
+  }
+
+  async stackedWindows(): Promise<ComputerUseStack> {
+    const { windows, ordered } = await this.driver.listStackedWindows()
+    return { windows: windows.map(w => this.toLogical(w)), ordered }
   }
 
   async activeWindow(): Promise<ComputerUseWindow | null> {
@@ -97,29 +114,75 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     return source.thumbnail
   }
 
-  async captureScreen(): Promise<ComputerUseCapture> {
+  async screenBounds(): Promise<ComputerUseRect> {
+    return { ...screen.getPrimaryDisplay().bounds }
+  }
+
+  /** The primary display at its logical size (1 image pixel per logical pixel). */
+  private async captureLogicalScreen(): Promise<{ image: NativeImage; bounds: ComputerUseRect }> {
     const display = screen.getPrimaryDisplay()
     let image = await this.captureDisplayImage(display)
     if (!image) {
-      const { nativeImage } = await import('electron')
       const fallback = await this.driver.captureScreenFallback?.()
       if (fallback) image = nativeImage.createFromBuffer(fallback)
     }
     if (!image || image.isEmpty()) {
       throw new Error('Could not capture the screen. On macOS, allow Nexgile Code under Privacy & Security > Screen Recording.')
     }
-    // Screenshots are in logical pixels so coordinates in them map 1:1 to input coordinates.
     const size = image.getSize()
     if (size.width !== display.bounds.width || size.height !== display.bounds.height) {
       image = image.resize({ width: display.bounds.width, height: display.bounds.height })
     }
-    const finalSize = image.getSize()
-    return { png: image.toPNG(), width: finalSize.width, height: finalSize.height, bounds: { ...display.bounds } }
+    return { image, bounds: { ...display.bounds } }
   }
 
-  async captureWindow(window: ComputerUseWindow): Promise<ComputerUseCapture> {
+  /** Raw 32-bit pixels of `image`; throws rather than send a screenshot that could not be masked. */
+  private static bitmapOf(image: NativeImage): { bitmap: Buffer; width: number; height: number } {
+    const { width, height } = image.getSize()
+    const bitmap = image.toBitmap()
+    if (bitmap.length !== width * height * 4) {
+      throw new Error('Could not prepare the screenshot (unexpected pixel format), so it was not sent.')
+    }
+    return { bitmap, width, height }
+  }
+
+  /** Black out the windows `hide` picks (see maskWindowsInBitmap). */
+  private static mask(
+    image: NativeImage,
+    bounds: ComputerUseRect,
+    stack: ComputerUseStack,
+    hide: (window: ComputerUseWindow) => boolean,
+  ): { image: NativeImage; hidden: ComputerUseWindow[] } {
+    const { bitmap, width, height } = ElectronComputerUseHost.bitmapOf(image)
+    const hidden = maskWindowsInBitmap(bitmap, width, height, bounds, stack, hide)
+    if (hidden.length === 0) return { image, hidden }
+    return { image: nativeImage.createFromBitmap(bitmap, { width, height }), hidden }
+  }
+
+  private static resize(image: NativeImage, size: { width: number; height: number } | undefined): NativeImage {
+    if (!size) return image
+    const current = image.getSize()
+    if (current.width === size.width && current.height === size.height) return image
+    return image.resize({ width: size.width, height: size.height, quality: 'best' })
+  }
+
+  async captureScreen(options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture> {
+    const { image: raw, bounds } = await this.captureLogicalScreen()
+    let image = raw
+    let hidden: ComputerUseWindow[] = []
+    if (options?.hide) {
+      const masked = ElectronComputerUseHost.mask(raw, bounds, await this.stackedWindows(), options.hide)
+      image = masked.image
+      hidden = masked.hidden
+    }
+    image = ElectronComputerUseHost.resize(image, options?.size)
+    const finalSize = image.getSize()
+    return { png: image.toPNG(), width: finalSize.width, height: finalSize.height, bounds, hidden }
+  }
+
+  async captureWindow(window: ComputerUseWindow, options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture> {
     const { width, height } = window.bounds
-    // A window source shows the window even when other windows cover it (needs a compositor / window manager).
+    // A window source shows the window's own pixels even when other windows cover it (needs a compositor).
     const sources = await desktopCapturer.getSources({
       types: ['window'],
       thumbnailSize: { width, height },
@@ -127,18 +190,47 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     }).catch(() => [])
     const source = sources.find(s => s.id.startsWith(`window:${window.id}:`))
     if (source && !source.thumbnail.isEmpty()) {
-      const image = source.thumbnail.resize({ width, height })
-      return { png: image.toPNG(), width, height, bounds: { ...window.bounds } }
+      const image = ElectronComputerUseHost.resize(source.thumbnail, options?.size ?? { width, height })
+      const size = image.getSize()
+      return { png: image.toPNG(), width: size.width, height: size.height, bounds: { ...window.bounds }, hidden: [] }
     }
 
-    // Otherwise crop the screen to the window's bounds.
-    const full = await this.captureScreen()
-    const { nativeImage } = await import('electron')
-    const image = nativeImage.createFromBuffer(full.png)
-    const crop = clipRect(window.bounds, full.bounds)
-    if (!crop) throw new Error(`The ${window.app} window is off screen. Move it onto the main display and try again.`)
-    const cropped = image.crop({ x: crop.x - full.bounds.x, y: crop.y - full.bounds.y, width: crop.width, height: crop.height })
-    return { png: cropped.toPNG(), width: crop.width, height: crop.height, bounds: crop }
+    // Otherwise cut the window out of the screen. Whatever covers it is blacked out when the stacking
+    // order is known (other apps' windows); without it, at least the windows `hide` picks are.
+    const { image: screenImage, bounds: screenBounds } = await this.captureLogicalScreen()
+    const visible = clipRect(window.bounds, screenBounds)
+    if (!visible) throw new Error(`The ${window.app} window is off screen. Move it onto the main display and try again.`)
+    const stack = await this.stackedWindows()
+    const hide = options?.hide
+    const target = normalizedApp(window.app)
+    const { image: masked, hidden } = ElectronComputerUseHost.mask(screenImage, screenBounds, stack, (w) => {
+      if (w.id === window.id) return false
+      if (hide?.(w)) return true
+      return stack.ordered && normalizedApp(w.app) !== target
+    })
+    let image = masked.crop({ x: visible.x - screenBounds.x, y: visible.y - screenBounds.y, width: visible.width, height: visible.height })
+    if (visible.width !== width || visible.height !== height) {
+      // Part of the window is off screen: pad with black so the image always covers the whole window.
+      const part = ElectronComputerUseHost.bitmapOf(image)
+      const full = Buffer.alloc(width * height * 4)
+      for (let i = 3; i < full.length; i += 4) full[i] = 255
+      const offsetX = visible.x - window.bounds.x
+      const offsetY = visible.y - window.bounds.y
+      for (let row = 0; row < part.height; row++) {
+        const from = row * part.width * 4
+        part.bitmap.copy(full, ((offsetY + row) * width + offsetX) * 4, from, from + part.width * 4)
+      }
+      image = nativeImage.createFromBitmap(full, { width, height })
+    }
+    image = ElectronComputerUseHost.resize(image, options?.size)
+    const size = image.getSize()
+    return {
+      png: image.toPNG(),
+      width: size.width,
+      height: size.height,
+      bounds: { ...window.bounds },
+      hidden: hide ? hidden.filter(w => hide(w)) : [],
+    }
   }
 
   // ---------------------------------------------------------------------------

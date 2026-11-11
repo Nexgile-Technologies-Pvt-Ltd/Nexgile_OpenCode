@@ -6,6 +6,7 @@
  * Includes search/filter when options exceed threshold.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Check, ChevronDown, Search } from 'lucide-react'
@@ -93,12 +94,7 @@ export function SettingsMenuSelect({
   const filteredOptions = React.useMemo(() => {
     if (!searchQuery.trim()) return options
     const query = searchQuery.toLowerCase()
-    return options.filter(
-      (option) =>
-        option.label.toLowerCase().includes(query) ||
-        option.value.toLowerCase().includes(query) ||
-        option.description?.toLowerCase().includes(query)
-    )
+    return searchItems(options, query, option => [option.label, option.value, option.description])
   }, [options, searchQuery])
 
   const handleSelect = (optionValue: string) => {

@@ -16,6 +16,7 @@
  * Browse with the marketplace as their source.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -68,14 +69,6 @@ const MARKETPLACE_REGISTRY_PREFIX = 'marketplace:'
 
 function isMarketplaceRegistry(registryId: string): boolean {
   return registryId.startsWith(MARKETPLACE_REGISTRY_PREFIX)
-}
-
-function matchesQuery(item: CatalogListingEntry, query: string): boolean {
-  if (!query) return true
-  const q = query.toLowerCase()
-  const { entry } = item
-  return [entry.name, entry.id, entry.description, entry.publisher ?? '', ...(entry.tags ?? [])]
-    .some(text => text.toLowerCase().includes(q))
 }
 
 function EntryIcon({ item }: { item: CatalogListingEntry }) {
@@ -509,7 +502,7 @@ export default function DirectorySettingsPage() {
     void load()
   }
 
-  const visible = (listing?.entries ?? []).filter(item => matchesKind(item.entry.kind, filter) && matchesQuery(item, query.trim()))
+  const visible = searchItems((listing?.entries ?? []).filter(item => matchesKind(item.entry.kind, filter)), query, ({ entry }) => [entry.name, entry.id, entry.description, entry.publisher, ...(entry.tags ?? [])])
 
   return (
     <SettingsPage

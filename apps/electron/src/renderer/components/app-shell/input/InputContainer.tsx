@@ -236,6 +236,8 @@ export function InputContainer({
         state={structuredInput!}
         onResponse={forMeasuring ? () => {} : handleStructuredResponse}
         unstyled
+        onStop={forMeasuring || !isProcessing || !freeFormProps.onStop ? undefined : () => freeFormProps.onStop?.(false)}
+        keyboardActive={!forMeasuring && isFocusedPanel}
       />
     )
   }

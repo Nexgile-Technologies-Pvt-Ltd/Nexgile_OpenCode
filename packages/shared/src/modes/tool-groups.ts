@@ -40,7 +40,9 @@ const ALWAYS_TOOLS = new Set([
 
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set(['source_list_resources', 'source_read_resource', 'security_scan']);
-const APP_COMMAND_TOOLS = new Set(['dev_server', 'run_journeys']);
+// `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
+// Chat, Plan or a project's coordinator).
+const APP_COMMAND_TOOLS = new Set(['dev_server', 'run_journeys', 'computer_use']);
 const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */

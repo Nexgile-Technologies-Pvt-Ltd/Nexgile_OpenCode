@@ -61,7 +61,8 @@ const GITHUB_REPOS = [
 
 interface Fake {
   url: string;
-  mode: 'ok' | 'rate_limited' | 'rate_limited_no_reset' | 'smithery_down';
+  paged?: boolean;
+  mode: 'ok' | 'rate_limited' | 'rate_limited_no_reset' | 'smithery_down' | 'smithery_search_down' | 'unfiltered';
   requests: Array<{ path: string; headers: IncomingHttpHeaders }>;
 }
 
@@ -105,8 +106,12 @@ beforeAll(async () => {
     if (url.pathname === '/smithery/skills') {
       if (fake.mode === 'smithery_down') return json(500, { error: 'An unexpected error occurred' });
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
-      const items = SMITHERY.filter(s => !q || `${s.slug} ${s.description}`.toLowerCase().includes(q));
-      return json(200, { skills: items, pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: items.length } });
+      if (q && fake.mode === 'smithery_search_down') return json(500, { error: 'Search index is down' });
+      const catalog = fake.paged ? [...SMITHERY, { ...SMITHERY[1]!, slug: 'target-helper', displayName: 'Target Helper', gitUrl: 'https://github.com/acme/target-helper' }] : SMITHERY;
+      const items = catalog.filter(s => fake.mode === 'unfiltered' || !q || `${s.slug} ${s.description}`.toLowerCase().includes(q));
+      const size = fake.paged ? 1 : 20;
+      const page = Number(url.searchParams.get('page') ?? '1');
+      return json(200, { skills: items.slice((page - 1) * size, page * size), pagination: { currentPage: page, pageSize: size, totalPages: Math.max(1, Math.ceil(items.length / size)), totalCount: items.length } });
     }
     json(404, {});
   });
@@ -129,6 +134,7 @@ beforeEach(() => {
   process.env[SMITHERY_REGISTRY_URL_ENV] = `${fake.url}/smithery`;
   delete process.env.SMITHERY_API_KEY;
   fake.mode = 'ok';
+  fake.paged = false;
   fake.requests = [];
   configDir = mkdtempSync(join(tmpdir(), 'skills-marketplace-'));
   invalidateSkillsCatalogCache();
@@ -226,6 +232,48 @@ describe('Official tab', () => {
 });
 
 describe('Community tab', () => {
+  it('finds a hyphenated skill name using multiple words in either order', async () => {
+    for (const query of ['deploy helper', 'helper deploy', ' DEPLOY  HELPER ']) {
+      const result = await searchSkillsMarketplace({ tab: 'community', query, configDir });
+      expect(result.skills.map(s => s.displayName)).toEqual(['Deploy Helper']);
+      expect(result.skills[0]?.verified).toBe(true);
+    }
+  });
+
+  it('keeps a cursor across empty filtered browse pages and finds later matches', async () => {
+    fake.mode = 'smithery_search_down';
+    fake.paged = true;
+    const first = await searchSkillsMarketplace({ tab: 'community', query: 'target', configDir });
+    expect(first.skills).toHaveLength(0);
+    expect(first.nextCursor).toBeTruthy();
+    const second = await searchSkillsMarketplace({ tab: 'community', query: 'target', cursor: first.nextCursor, configDir });
+    expect(second.skills.map(s => s.name)).toEqual(['target-helper']);
+    expect(second.nextCursor).toBeUndefined();
+    expect(second.status).toBe('degraded');
+  });
+
+  it('finds verified skills when Smithery search fails but browsing works', async () => {
+    fake.mode = 'smithery_search_down';
+    const result = await searchSkillsMarketplace({ tab: 'community', query: '  DEPLOY   helper ', configDir });
+    expect(result.skills.map(s => s.key)).toEqual(['smithery/acme/deploy-helper']);
+    expect(result.skills[0]?.verified).toBe(true);
+    expect(result.status).toBe('degraded');
+    expect(result.sources.find(s => s.id === 'smithery')?.error).toContain('Search is unavailable');
+    const cached = await searchSkillsMarketplace({ tab: 'community', query: 'deploy helper', configDir });
+    expect(cached.status).toBe('degraded');
+    expect(cached.skills.map(s => s.key)).toEqual(result.skills.map(s => s.key));
+  });
+
+  it('filters unrelated remote results and treats punctuation literally', async () => {
+    fake.mode = 'unfiltered';
+    const result = await searchSkillsMarketplace({ tab: 'community', query: 'deploy helper', configDir });
+    expect(result.skills.map(s => s.key)).toEqual(['smithery/acme/deploy-helper']);
+    const empty = await searchSkillsMarketplace({ tab: 'community', query: '[', configDir });
+    expect(empty.skills).toHaveLength(0);
+    const providerOnly = await searchSkillsMarketplace({ tab: 'community', query: 'smithery', configDir });
+    expect(providerOnly.skills).toHaveLength(0);
+  });
+
   it('merges Smithery and GitHub, leaving out official skills and showing each location once', async () => {
     await searchSkillsMarketplace({ tab: 'official', configDir });
     const result = await searchSkillsMarketplace({ tab: 'community', configDir });

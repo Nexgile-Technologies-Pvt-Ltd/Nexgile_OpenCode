@@ -6,6 +6,7 @@
  * draft" and "what goes to the server" are tested on their own.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import type { CreateProjectInput, ProjectFolderCheck } from '@nexgile/shared/projects/types'
 import { instructionsOverBy, normalizeProjectGoal } from '@nexgile/shared/projects/instructions'
 
@@ -134,9 +135,9 @@ export function importCandidates<T extends { config: { id: string; name: string;
   query: string,
 ): T[] {
   const q = query.trim().toLowerCase()
-  return projects
-    .filter(p => !p.config.archivedAt && (!q || p.config.name.toLowerCase().includes(q)))
+  const active = projects.filter(p => !p.config.archivedAt)
     .sort((a, b) => (b.config.updatedAt ?? b.config.createdAt) - (a.config.updatedAt ?? a.config.createdAt))
+  return searchItems(active, q, p => [p.config.name])
 }
 
 /** Read a stored draft defensively: localStorage may hold an older or hand-edited shape. */

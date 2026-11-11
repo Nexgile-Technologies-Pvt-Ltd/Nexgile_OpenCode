@@ -94,7 +94,7 @@ import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
-import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -225,6 +225,8 @@ export class SessionManager implements ISessionManager {
   computerUseControllers = new Map<string, ComputerUseController>()
   /** Open computer-use prompts, keyed by permission request id. */
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
+  /** The session using the computer right now (one at a time). */
+  computerUseClaim: computerUse.ComputerUseClaim | null = null
   /** MCP servers' requests for input waiting for the user (MCP-07), by request id */
   pendingMcpElicitations = new Map<string, mcpElicitation.PendingMcpElicitation>()
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
@@ -376,6 +378,26 @@ export class SessionManager implements ISessionManager {
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
+    // Learn early whether it can work here, so the tool is not offered where every call would fail.
+    void this.getComputerUseStatus()
+  }
+
+  /**
+   * Whether computer use can work on this machine (Settings > App > Computer use): `supported`
+   * is false without a desktop host; `reason` names what is missing (a tool, an OS permission).
+   * Only checks: it never opens an OS permission prompt.
+   */
+  async getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }> {
+    const host = this.computerUseHost
+    if (!host) return { supported: false, reason: 'Computer use needs the Nexgile Code desktop app on macOS, Windows or Linux (X11).' }
+    let reason: string | null
+    try {
+      reason = await host.unavailableReason({ prompt: false })
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error)
+    }
+    setComputerUseUnavailableReason(reason)
+    return { supported: true, reason }
   }
 
   /** Dev servers in named terminals (issue #30): the desktop app hosts the processes. */
@@ -1021,6 +1043,10 @@ export class SessionManager implements ISessionManager {
     for (const request of this.pendingPermissionRequests.values()) {
       if (request.sessionId === sessionId) return true
     }
+    // Computer use asks from the session layer (its own prompts).
+    for (const prompt of this.pendingComputerUsePrompts.values()) {
+      if (prompt.sessionId === sessionId) return true
+    }
     return false
   }
 
@@ -1031,7 +1057,8 @@ export class SessionManager implements ISessionManager {
       if (request.sessionId !== sessionId) continue
       asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, alwaysAsk: request.alwaysAsk, at: request.at })
     }
-    return asks
+    asks.push(...computerUse.pendingComputerUseAsks.call(this, sessionId))
+    return asks.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
   }
 
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {

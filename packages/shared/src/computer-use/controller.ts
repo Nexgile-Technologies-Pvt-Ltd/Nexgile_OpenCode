@@ -13,6 +13,13 @@ import {
   type SessionAppGrants,
 } from './app-policy.ts';
 import {
+  imagePointToScreen,
+  screenPointToImage,
+  screenshotSize,
+  windowsAt,
+  type ScreenshotSize,
+} from './screen-geometry.ts';
+import {
   ENTIRE_SCREEN_APP,
   type ComputerUseCapture,
   type ComputerUseHost,
@@ -43,6 +50,11 @@ export interface ComputerUseControllerOptions {
   /** How long a background action waits for the user to pause (default 15 s). */
   maxIdleWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Called before every action that looks at or controls the computer (not `list_apps` or
+   * `cursor_position`). Throws when another session is using the computer right now.
+   */
+  claim?: () => void;
 }
 
 const POINTER_ACTIONS = new Set(['click', 'double_click', 'right_click', 'move', 'drag', 'scroll']);
@@ -54,6 +66,20 @@ function describeBounds(w: ComputerUseWindow): string {
 
 function blockedMessage(app: string): string {
   return `"${app}" is on the computer use blocklist (Settings > App > Computer use), so it cannot be used. Do not try to work around this; tell the user.`;
+}
+
+const OWN_APP_NAME = 'Nexgile Code';
+
+function sameApp(a: ComputerUseWindow, b: ComputerUseWindow): boolean {
+  return a.id === b.id || (!!a.app && normalizeAppName(a.app) === normalizeAppName(b.app));
+}
+
+function ownWindowMessage(where: string): string {
+  return `${where} is a Nexgile Code window. The agent never sees or uses the Nexgile Code app itself; nothing was done. Do not try to work around this.`;
+}
+
+function scaledNote(size: ScreenshotSize, width: number, height: number): string {
+  return size.scale < 1 ? `, scaled down from ${Math.round(width)}x${Math.round(height)}` : '';
 }
 
 function requireNumber(value: unknown, name: string): number {
@@ -80,13 +106,13 @@ export class ComputerUseController {
     const unavailable = await this.options.host.unavailableReason();
     if (unavailable) throw new Error(unavailable);
 
+    if (request.action !== 'list_apps' && request.action !== 'cursor_position') this.options.claim?.();
+
     switch (request.action) {
       case 'list_apps':
         return this.listApps(settings);
-      case 'cursor_position': {
-        const pos = await this.options.host.pointerPosition();
-        return { text: `Pointer at screen (${pos.x},${pos.y}).` };
-      }
+      case 'cursor_position':
+        return this.cursorPosition();
       case 'screenshot':
         return this.screenshot(request, settings);
       case 'focus':
@@ -131,9 +157,36 @@ export class ComputerUseController {
     }
   }
 
+  /** Windows a screenshot must not show: this app's own, blocked apps and apps the user denied. */
+  private hidePredicate(settings: ComputerUseSettings): (window: ComputerUseWindow) => boolean {
+    return (window) => {
+      if (window.own) return true;
+      const access = decideAppAccess(window.app, settings, this.grants);
+      return access === 'blocked' || access === 'denied';
+    };
+  }
+
+  private hiddenNote(capture: ComputerUseCapture): string {
+    if (!capture.hidden || capture.hidden.length === 0) return '';
+    const names = [...new Set(capture.hidden.map(w => (w.own ? OWN_APP_NAME : w.app)))];
+    return ` Blacked out in this image: ${names.join(', ')} (Nexgile Code itself, blocked apps and apps the user denied are never shown). Do not try to see or use them.`;
+  }
+
   // ---------------------------------------------------------------------------
   // Actions
   // ---------------------------------------------------------------------------
+
+  private async cursorPosition(): Promise<ComputerUseResult> {
+    const host = this.options.host;
+    const pos = await host.pointerPosition();
+    const screen = await host.screenBounds();
+    const image = screenshotSize(screen.width, screen.height);
+    if (image.scale === 1 && screen.x === 0 && screen.y === 0) {
+      return { text: `Pointer at screen (${pos.x},${pos.y}).` };
+    }
+    const p = screenPointToImage(pos, screen, image);
+    return { text: `Pointer at (${p.x},${p.y}) in whole-screen screenshot coordinates (${image.width}x${image.height}); screen (${pos.x},${pos.y}).` };
+  }
 
   private async listApps(settings: ComputerUseSettings): Promise<ComputerUseResult> {
     const windows = await this.options.host.listWindows();
@@ -193,25 +246,30 @@ export class ComputerUseController {
   }
 
   private async screenshot(request: ComputerUseRequest, settings: ComputerUseSettings): Promise<ComputerUseResult> {
+    const host = this.options.host;
+    const hide = this.hidePredicate(settings);
     const target = await this.findWindow(request);
     if (target) {
       await this.ensureAccess(target.app, settings, 'take a screenshot', target.title);
-      const capture = await this.options.host.captureWindow(target);
+      const size = screenshotSize(target.bounds.width, target.bounds.height);
+      const capture = await host.captureWindow(target, { hide, size: { width: size.width, height: size.height } });
       return this.captureResult(capture,
-        `Screenshot of ${target.app} window ${target.id} "${target.title}" (${capture.width}x${capture.height}). `
-        + `For actions on ${target.app}, pass app "${target.app}" and x/y relative to this image (0,0 is its top-left corner).`);
+        `Screenshot of ${target.app} window ${target.id} "${target.title}" (${capture.width}x${capture.height}${scaledNote(size, target.bounds.width, target.bounds.height)}). `
+        + `For actions on ${target.app}, pass app "${target.app}" and x/y in this image (0,0 is its top-left corner).`
+        + this.hiddenNote(capture));
     }
 
-    if (settings.mode === 'background') {
-      // Background mode works window by window; the whole screen needs a once-per-session OK.
-      await this.ensureAccess(ENTIRE_SCREEN_APP, settings, 'see the entire screen');
-    }
-    const capture = await this.options.host.captureScreen();
+    // The whole screen shows every app at once, so it needs the user's OK once per session (both modes).
+    await this.ensureAccess(ENTIRE_SCREEN_APP, settings, 'see the entire screen');
+    const screen = await host.screenBounds();
+    const size = screenshotSize(screen.width, screen.height);
+    const capture = await host.captureScreen({ hide, size: { width: size.width, height: size.height } });
     return this.captureResult(capture,
-      `Screenshot of the entire screen (${capture.width}x${capture.height}). `
+      `Screenshot of the entire screen (${capture.width}x${capture.height}${scaledNote(size, screen.width, screen.height)}). `
       + (settings.mode === 'full'
-        ? 'Without `app`, x/y are screen coordinates as in this image.'
-        : 'In background-window mode, act on one app at a time: pass `app` and coordinates relative to a screenshot of that app\'s window.'));
+        ? 'Without `app`, x/y are coordinates in this image.'
+        : 'In background-window mode, act on one app at a time: pass `app` and coordinates in a screenshot of that app\'s window.')
+      + this.hiddenNote(capture));
   }
 
   private async focus(request: ComputerUseRequest, settings: ComputerUseSettings): Promise<ComputerUseResult> {
@@ -238,41 +296,97 @@ export class ComputerUseController {
     }
   }
 
+  /**
+   * The agent's pointer action at screen point `point` must land in the window it means: the
+   * target app's window, or (Full control without `app`) a window of an app the user allows.
+   * Never in Nexgile Code itself or a blocked or denied app.
+   */
+  private async checkPoint(
+    point: { x: number; y: number },
+    shown: { x: number; y: number },
+    target: ComputerUseWindow | null,
+    settings: ComputerUseSettings,
+    action: string,
+  ): Promise<void> {
+    const stack = await this.options.host.stackedWindows();
+    const under = windowsAt(stack.windows, point.x, point.y);
+    const where = target ? `(${shown.x},${shown.y}) in the ${target.app} window` : `Point (${shown.x},${shown.y}) in the screenshot`;
+
+    const refuse = (window: ComputerUseWindow): void => {
+      if (window.own) throw new Error(ownWindowMessage(`${where} is covered by a window that`));
+      const access = decideAppAccess(window.app, settings, this.grants);
+      if (access === 'blocked') {
+        throw new Error(`${where} is covered by a window of ${window.app}, which is on the computer use blocklist, so nothing was done. Do not try to work around this; tell the user.`);
+      }
+      if (access === 'denied') {
+        throw new Error(`${where} is covered by a window of ${window.app}, which the user denied for this session, so nothing was done.`);
+      }
+    };
+
+    if (stack.ordered) {
+      const top = under[0];
+      if (!top) return; // The desktop, or a part of the target no other window covers.
+      if (target && sameApp(top, target)) return;
+      if (top.own) {
+        throw new Error(ownWindowMessage(target ? `${where} is covered by a window that` : `${where} is in a window that`));
+      }
+      refuse(top);
+      if (target) {
+        throw new Error(`${where} is covered by a window of ${top.app} ("${top.title}"), so nothing was done. Take a new screenshot; if the window is still in the way, ask the user to move it.`);
+      }
+      await this.ensureAccess(top.app, settings, action, top.title);
+      return;
+    }
+
+    // The platform cannot tell which window is in front.
+    if (target) return; // The target was just brought to the front.
+    for (const window of under) {
+      if (window.own) throw new Error(ownWindowMessage(`${where} may be in a window that`) + ' Pass `app` to say which app to act on.');
+      refuse(window);
+    }
+    for (const window of under) await this.ensureAccess(window.app, settings, action, window.title);
+  }
+
+  /** After bringing `target` forward, typing must go to it, not to whatever kept the focus. */
+  private async checkKeyboardFocus(target: ComputerUseWindow): Promise<void> {
+    const active = await this.options.host.activeWindow().catch(() => null);
+    if (!active || sameApp(active, target)) return; // Unknown focus (some Linux setups) or the target.
+    if (active.own) {
+      throw new Error(`Could not bring ${target.app} to the front: Nexgile Code still has the keyboard focus, so nothing was typed. Try again, or ask the user to click the ${target.app} window.`);
+    }
+    throw new Error(`Could not bring ${target.app} to the front: ${active.app} has the keyboard focus, so nothing was typed. Try again, or ask the user to click the ${target.app} window.`);
+  }
+
   private async input(request: ComputerUseRequest, settings: ComputerUseSettings): Promise<ComputerUseResult> {
     const host = this.options.host;
     const target = await this.findWindow(request);
     const background = settings.mode === 'background';
+    const action = request.action;
+    const pointer = POINTER_ACTIONS.has(action);
 
-    if (!target) {
-      if (background) {
-        throw new Error('In background-window mode every action names its app: pass `app` (see "list_apps") and coordinates relative to that app\'s window screenshot.');
-      }
-      // Full control without a named app: input goes to whatever is in front, which must be allowed.
-      const active = await host.activeWindow();
-      if (active?.own) {
-        throw new Error('The Nexgile Code window is in front. Pass `app` to say which app to act on.');
-      }
-      if (active) await this.ensureAccess(active.app, settings, request.action, active.title);
-    } else {
-      await this.ensureAccess(target.app, settings, request.action, target.title);
+    if (!target && background) {
+      throw new Error('In background-window mode every action names its app: pass `app` (see "list_apps") and coordinates relative to that app\'s window screenshot.');
     }
+    if (target) await this.ensureAccess(target.app, settings, action, target.title);
 
-    // Window-relative coordinates → screen coordinates.
+    // Coordinates are in the screenshot the agent took: of the target window, or of the whole screen.
+    const area = target ? target.bounds : await host.screenBounds();
+    const image = screenshotSize(area.width, area.height);
     const toScreen = (xName: 'x' | 'to_x', yName: 'y' | 'to_y'): { x: number; y: number } => {
       const x = requireNumber(request[xName], xName);
       const y = requireNumber(request[yName], yName);
-      if (!target) return { x, y };
-      if (x < 0 || y < 0 || x >= target.bounds.width || y >= target.bounds.height) {
-        throw new Error(`(${x},${y}) is outside the ${target.app} window (${target.bounds.width}x${target.bounds.height}). Use coordinates from a screenshot of that window.`);
+      if (x < 0 || y < 0 || x >= image.width || y >= image.height) {
+        throw new Error(target
+          ? `(${x},${y}) is outside the ${target.app} window screenshot (${image.width}x${image.height}). Use coordinates from a screenshot of that window.`
+          : `(${x},${y}) is outside the screen screenshot (${image.width}x${image.height}). Use coordinates from a whole-screen screenshot.`);
       }
-      return { x: target.bounds.x + x, y: target.bounds.y + y };
+      return imagePointToScreen({ x, y }, area, image);
     };
 
     // Validate before touching anything.
-    const action = request.action;
     let from: { x: number; y: number } | undefined;
     let to: { x: number; y: number } | undefined;
-    if (POINTER_ACTIONS.has(action)) {
+    if (pointer) {
       from = toScreen('x', 'y');
       if (action === 'drag') to = toScreen('to_x', 'to_y');
     }
@@ -283,6 +397,15 @@ export class ComputerUseController {
       throw new Error('"key" needs `keys`, e.g. "Return" or "ctrl+s".');
     }
 
+    // Full control without `app`: keys go to the focused window, which must be an allowed app.
+    let keyboardApp: ComputerUseWindow | null = null;
+    if (!target && !pointer) {
+      keyboardApp = await host.activeWindow();
+      if (!keyboardApp) throw new Error('No window has the keyboard focus. Pass `app` to say which app to type into.');
+      if (keyboardApp.own) throw new Error('The Nexgile Code window has the keyboard focus. Pass `app` to say which app to act on.');
+      await this.ensureAccess(keyboardApp.app, settings, action, keyboardApp.title);
+    }
+
     let previousActive: ComputerUseWindow | null = null;
     let previousPointer: { x: number; y: number } | null = null;
     if (background) {
@@ -291,9 +414,15 @@ export class ComputerUseController {
       previousPointer = await host.pointerPosition().catch(() => null);
     }
 
-    if (target && !target.focused) await host.focusWindow(target.id);
-
     try {
+      if (target && !target.focused) await host.focusWindow(target.id);
+      if (pointer) {
+        await this.checkPoint(from!, { x: request.x!, y: request.y! }, target, settings, action);
+        if (to) await this.checkPoint(to, { x: request.to_x!, y: request.to_y! }, target, settings, action);
+      } else if (target) {
+        await this.checkKeyboardFocus(target);
+      }
+
       switch (action) {
         case 'click':
           await host.click(from!.x, from!.y, { button: 'left', count: 1 });
@@ -326,20 +455,31 @@ export class ComputerUseController {
         if (previousActive && previousActive.id !== target?.id) {
           await host.focusWindow(previousActive.id).catch(() => {});
         }
-        if (previousPointer && POINTER_ACTIONS.has(action)) {
+        if (previousPointer && pointer) {
           await host.mouseMove(previousPointer.x, previousPointer.y).catch(() => {});
         }
       }
     }
 
-    const where = target ? ` in ${target.app}` : '';
-    const what = action === 'type'
-      ? `Typed ${request.text!.length} characters${where}.`
-      : action === 'key'
-        ? `Pressed ${request.keys!.trim()}${where}.`
-        : action === 'drag'
-          ? `Dragged from (${request.x},${request.y}) to (${request.to_x},${request.to_y})${where}.`
-          : `${action.replace('_', ' ')} at (${request.x},${request.y})${where}.`;
+    const appName = target?.app ?? keyboardApp?.app;
+    const where = appName ? ` in ${appName}` : '';
+    let what: string;
+    if (action === 'type') {
+      const text = request.text!;
+      what = `Typed ${text.length} characters${where}.`;
+      const breaks = /\r?\n/.test(text);
+      const tabs = text.includes('\t');
+      if (breaks || tabs) {
+        const parts = [breaks ? 'each line break as the Return key' : '', tabs ? 'each tab as the Tab key' : ''].filter(Boolean).join(' and ');
+        what += ` The text was typed as keys, ${parts}, which can submit a form or move to another field; check that all of the text arrived.`;
+      }
+    } else if (action === 'key') {
+      what = `Pressed ${request.keys!.trim()}${where}.`;
+    } else if (action === 'drag') {
+      what = `Dragged from (${request.x},${request.y}) to (${request.to_x},${request.to_y})${where}.`;
+    } else {
+      what = `${action.replace('_', ' ')} at (${request.x},${request.y})${where}.`;
+    }
     return { text: `${what[0]!.toUpperCase()}${what.slice(1)} Take a screenshot to check the result.` };
   }
 }

@@ -1,3 +1,4 @@
+import { normalizeSearchText, searchRelevance } from '@nexgile/shared/search'
 /**
  * ExtensionsSettingsPage (#67)
  *
@@ -9,7 +10,7 @@
  * An organization policy can set the registry, allow only some extensions, or turn installing off.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
@@ -78,15 +79,23 @@ export default function ExtensionsSettingsPage() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<RegistrySearchResponse | null>(null)
   const [searching, setSearching] = useState(false)
+  const searchRequest = useRef(0)
+  useEffect(() => () => { searchRequest.current++ }, [])
   const search = useCallback(async (text: string) => {
+    const request = ++searchRequest.current
     setSearching(true)
     try {
-      setResults(await window.electronAPI.searchExtensions(text))
+      const query = normalizeSearchText(text)
+      const next = await window.electronAPI.searchExtensions(query)
+      // Keep the registry's full-text matches; put visible name matches first.
+      const rank = (item: SearchResult) => searchRelevance(query, item.displayName, item.name, item.id, item.description)
+      if (request === searchRequest.current) setResults({ ...next, extensions: [...next.extensions].sort((a, b) => rank(b) - rank(a)) })
     } catch (error) {
+      if (request !== searchRequest.current) return
       setResults(null)
       toast.error(t('settings.extensions.searchFailed', { error: message(error) }))
     } finally {
-      setSearching(false)
+      if (request === searchRequest.current) setSearching(false)
     }
   }, [t])
 

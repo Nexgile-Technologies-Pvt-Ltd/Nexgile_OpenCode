@@ -116,6 +116,7 @@ import { ScreenCheckRecorder } from './screen-recheck.ts';
 import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { getLlmConnection } from '../config/storage.ts';
 import { modelSupportsImages } from '../config/llm-connections.ts';
+import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
@@ -587,6 +588,25 @@ export abstract class BaseAgent implements AgentBackend {
     } catch {
       return true;
     }
+  }
+
+  /**
+   * Whether the session's model can do computer use: it must see the screenshots (the profile's
+   * "Supports images" wins over the app's model metadata), and the profile's "Supports Computer
+   * Use" must not be unchecked.
+   */
+  computerUseModelSupport(): ComputerUseModelSupport {
+    const id = this._model;
+    const model = id.startsWith('pi/') ? id.slice(3) : id;
+    let info: { supportsImages?: boolean; supportsComputerUse?: boolean } | undefined;
+    try {
+      info = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings?.customModelInfo : undefined;
+    } catch {
+      info = undefined;
+    }
+    if (info?.supportsComputerUse === false) return { supported: false, model, reason: 'profile-off' };
+    const seesImages = typeof info?.supportsImages === 'boolean' ? info.supportsImages : this.modelSeesImages();
+    return seesImages ? { supported: true, model } : { supported: false, model, reason: 'no-images' };
   }
 
   /** The model, as a browser screenshot's result sees it (BRW-15). */

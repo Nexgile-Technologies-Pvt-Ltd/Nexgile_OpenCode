@@ -63,6 +63,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.memory.CLEAR_PROJECT,
   RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
   RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
+  RPC_CHANNELS.tools.GET_COMPUTER_USE_STATUS,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
@@ -554,6 +555,11 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS, async (_ctx, patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>) => {
     const { setComputerUseSettings } = await import('@nexgile/shared/computer-use')
     return setComputerUseSettings(patch ?? {})
+  })
+
+  // Whether it can work on this machine (Settings shows what is missing); never opens an OS prompt
+  server.handle(RPC_CHANNELS.tools.GET_COMPUTER_USE_STATUS, async () => {
+    return deps.sessionManager.getComputerUseStatus()
   })
 
   // ============================================================

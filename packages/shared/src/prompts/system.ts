@@ -6,7 +6,7 @@ import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
-import { getComputerUseEnabled } from '../computer-use/settings.ts';
+import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
 import { existsSync, readFileSync, readdirSync } from 'fs';
@@ -732,7 +732,15 @@ export const COMPUTER_USE_SECTION = `## Computer Use
 2. **Then the browser.** Anything on a website goes through \`browser_tool\`, never a browser app on the screen.
 3. **Then the screen.** Use \`computer_use\` only for desktop apps with no connector and no web version, and say briefly why the screen is needed.
 
-Rules: start with \`list_apps\`, screenshot an app before acting on it and after each step to check the result. The user is asked the first time you use each app; blocked or denied apps are off-limits, do not work around that. Never enter passwords or payment details on the user's behalf, and stop to ask before sending, deleting, buying or anything hard to undo.`;
+Rules: start with \`list_apps\`, screenshot an app before acting on it and after each step to check the result. x/y are always pixels in your latest screenshot of that app (or of the whole screen), even when it was scaled down. The user is asked the first time you use each app; blocked or denied apps, and Nexgile Code itself, are off-limits and blacked out of screenshots: do not work around that. \`type\` types line breaks as Return and tabs as Tab. Never enter passwords or payment details on the user's behalf, and stop to ask before sending, deleting, buying or anything hard to undo.`;
+
+/**
+ * `## Computer Use` in Coding mode (only while the user turned computer use on): checking the
+ * native desktop apps the session builds.
+ */
+export const CODING_COMPUTER_USE_SECTION = `## Computer Use
+
+\`computer_use\` sees and operates desktop apps by screen (screenshots, mouse, keyboard). Use it to check a **native desktop app** you build or change (Electron, Qt, GTK, SwiftUI, WinForms, …) when there is no automated test for that UI; web UIs go through \`browser_tool\`, and anything a test or a command can check is checked that way. Start the app, run \`list_apps\`, take a screenshot of its window, act with x/y from that screenshot, and take another screenshot to check each step. The user is asked the first time you use each app; blocked or denied apps, and Nexgile Code itself, are off-limits: do not work around that. Say which screens you checked.`;
 
 /** `## Pages` (both base prompts). */
 const PAGES_SECTION = `## Pages
@@ -899,7 +907,7 @@ function getCraftAssistantPrompt(workspaceRootPath?: string, backendName: string
   const browserToolsSection = getBrowserToolEnabled() ? `
 ${getBrowserToolsSection('Use `browser_tool` for one-off or UI-driven browser tasks, or as a fallback when source setup/API coverage is fragile.')}
 ` : '';
-  const computerUseSection = getComputerUseEnabled() ? `
+  const computerUseSection = isComputerUseOffered() ? `
 ${COMPUTER_USE_SECTION}
 ` : '';
 
@@ -1192,6 +1200,10 @@ ${getBrowserToolsSection('Use `browser_tool` to see and test the web UI you buil
 
 ${CHECK_UI_CHANGES_SECTION}
 ` : '';
+  // Settings > App > Computer use: checking native desktop apps (the tool is offered only while on).
+  const computerUseSection = isComputerUseOffered() ? `
+${CODING_COMPUTER_USE_SECTION}
+` : '';
 
   return `${getCraftAgentEnvironmentMarker()}
 
@@ -1240,7 +1252,7 @@ ${backendName === 'Claude Code' ? `
 ${SUBAGENTS_SECTION}
 ` : ''}
 ${LLM_TOOL_SECTION}
-${browserToolsSection}
+${browserToolsSection}${computerUseSection}
 ${PAGES_SECTION}
 
 ${DOCUMENT_TOOLS_SECTION}

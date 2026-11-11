@@ -38,9 +38,13 @@ interface DecisionCardProps extends React.HTMLAttributes<HTMLDivElement> {
   standalone?: boolean
 }
 
-export function DecisionCard({ tone, standalone = false, className, children, ...props }: DecisionCardProps) {
+export const DecisionCard = React.forwardRef<HTMLDivElement, DecisionCardProps>(function DecisionCard(
+  { tone, standalone = false, className, children, ...props },
+  ref,
+) {
   return (
     <div
+      ref={ref}
       data-decision-tone={tone}
       className={cn(
         '@container/decision flex h-full flex-col overflow-hidden text-foreground',
@@ -52,7 +56,7 @@ export function DecisionCard({ tone, standalone = false, className, children, ..
       {children}
     </div>
   )
-}
+})
 
 /** Scroll region: grows to the available height and scrolls before the actions disappear. */
 export function DecisionBody({ className, children }: { className?: string; children: React.ReactNode }) {

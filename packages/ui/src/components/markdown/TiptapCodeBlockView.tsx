@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer } from '@tiptap/react'
@@ -117,10 +118,7 @@ function TiptapCodeBlockView({ node, updateAttributes }: TiptapCodeBlockViewProp
     const query = languageFilter.trim().toLowerCase()
     if (!query) return CODE_LANGUAGE_OPTIONS
 
-    return CODE_LANGUAGE_OPTIONS.filter((option) => {
-      if (option.label.toLowerCase().includes(query)) return true
-      return option.searchTerms.some((term) => term.toLowerCase().includes(query))
-    })
+    return searchItems(CODE_LANGUAGE_OPTIONS, query, option => [option.label, ...option.searchTerms])
   }, [languageFilter])
 
   const handleLanguageSelect = React.useCallback((language: string | null) => {

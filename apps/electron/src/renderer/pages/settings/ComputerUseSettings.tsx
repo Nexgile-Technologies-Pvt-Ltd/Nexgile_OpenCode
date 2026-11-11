@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
+import { CircleCheck, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   SettingsCard,
@@ -42,6 +42,10 @@ export function ComputerUseSettings() {
   const { t } = useTranslation()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [newBlockedApp, setNewBlockedApp] = useState('')
+  const [newAllowedApp, setNewAllowedApp] = useState('')
+  // Whether computer use can work on this machine (missing xdotool, X11, macOS permissions)
+  const [status, setStatus] = useState<{ supported: boolean; reason: string | null } | null>(null)
+  const [checking, setChecking] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -50,6 +54,22 @@ export function ComputerUseSettings() {
       .catch(error => console.error('Failed to load computer use settings:', error))
     return () => { cancelled = true }
   }, [])
+
+  const checkStatus = useCallback(async () => {
+    setChecking(true)
+    try {
+      setStatus(await window.electronAPI.getComputerUseStatus())
+    } catch (error) {
+      console.error('Failed to check computer use:', error)
+    } finally {
+      setChecking(false)
+    }
+  }, [])
+
+  const enabled = settings?.enabled === true
+  useEffect(() => {
+    if (enabled) void checkStatus()
+  }, [enabled, checkStatus])
 
   const update = useCallback(async (patch: Partial<Settings>) => {
     setSettings(prev => (prev ? { ...prev, ...patch } : prev))
@@ -60,6 +80,15 @@ export function ComputerUseSettings() {
   if (!settings) return null
 
   const removeLabel = (app: string) => t('settings.computerUse.removeApp', { app })
+  const addAllowed = () => {
+    const app = newAllowedApp.trim()
+    if (!app) return
+    setNewAllowedApp('')
+    if (!settings.allowedApps.some(entry => entry.toLowerCase() === app.toLowerCase())) {
+      void update({ allowedApps: [...settings.allowedApps, app] })
+    }
+  }
+  const allowedButBlocked = settings.allowedApps.filter(app => settings.blockedApps.some(entry => entry.toLowerCase() === app.toLowerCase()))
   const addBlocked = () => {
     const app = newBlockedApp.trim()
     if (!app) return
@@ -82,6 +111,29 @@ export function ComputerUseSettings() {
 
       {settings.enabled && (
         <>
+          {status && (
+            <SettingsCard>
+              <div className="flex items-start gap-2 px-4 py-3 text-label" role="status" data-testid="computer-use-status">
+                {status.supported && !status.reason ? (
+                  <>
+                    <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                    <span className="text-secondary">{t('settings.computerUse.statusReady')}</span>
+                  </>
+                ) : (
+                  <>
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                    <span className="min-w-0 flex-1 text-foreground">
+                      {t('settings.computerUse.statusUnavailable', { reason: status.reason ?? '' })}
+                    </span>
+                    <Button variant="secondary" size="md" onClick={() => void checkStatus()} disabled={checking}>
+                      {t('settings.computerUse.checkAgain')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </SettingsCard>
+          )}
+
           <SettingsRow label={t('settings.computerUse.mode')} inCard={false} />
           <SettingsRadioGroup<ComputerUseMode> value={settings.mode} onValueChange={mode => void update({ mode })}>
             <SettingsRadioCard
@@ -108,7 +160,29 @@ export function ComputerUseSettings() {
               ) : (
                 <p className="text-label-sm text-tertiary">{t('settings.computerUse.allowedAppsEmpty')}</p>
               )}
+              {allowedButBlocked.length > 0 && (
+                <p className="mt-2 text-label-sm text-warning">
+                  {t('settings.computerUse.allowedButBlocked', { apps: allowedButBlocked.join(', ') })}
+                </p>
+              )}
             </div>
+            <SettingsInput
+              value={newAllowedApp}
+              onChange={setNewAllowedApp}
+              placeholder={t('settings.computerUse.allowedAppPlaceholder')}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  addAllowed()
+                }
+              }}
+              action={
+                <Button variant="secondary" size="md" onClick={addAllowed} disabled={!newAllowedApp.trim()}>
+                  {t('settings.computerUse.addAllowedApp')}
+                </Button>
+              }
+              inCard
+            />
           </SettingsCard>
 
           <SettingsCard>

@@ -4,6 +4,7 @@
  * them is sent to the agent unless the user asks (Compact, a spec prompt).
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -166,12 +167,6 @@ function memoryRows(overview: MemoryOverview, t: (key: string, o?: Record<string
   ]
 }
 
-function matchesMemory(row: MemoryRow, name: string): boolean {
-  const q = name.trim().toLowerCase()
-  if (!q) return true
-  return [row.entry.title, row.entry.content, row.entry.field ?? '', row.scopeLabel].some(v => v.toLowerCase().includes(q))
-}
-
 export function MemoryCard({ ctx, command }: { ctx: EditorCardContext; command: Extract<EditorCommand, { id: 'memory' }> }) {
   const { t } = useTranslation()
   const opened = React.useRef(false)
@@ -202,7 +197,7 @@ export function MemoryCard({ ctx, command }: { ctx: EditorCardContext; command: 
   if (loading) return <Loading />
   if (error || !data) return <ErrorLine message={error ?? t('editorCommands.failed')} />
   const filter = 'name' in command ? command.name : ''
-  const rows = memoryRows(data, t).filter(row => matchesMemory(row, filter))
+  const rows = searchItems(memoryRows(data, t), filter, row => [row.entry.title, row.entry.content, row.entry.field, row.scopeLabel])
   const forget = async (row: MemoryRow) => {
     try {
       const scope: MemoryScope = row.entry.scope

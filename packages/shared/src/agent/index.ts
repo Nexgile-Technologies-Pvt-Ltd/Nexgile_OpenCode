@@ -233,3 +233,6 @@ export {
 export type { GuardedModeCheck, GuardedModeCall, GuardedModeRisk, GuardedModeVerdict } from './core/guarded-mode.ts';
 // Subagent model choice seam (Settings default + optional host picker; see core/subagent-model.ts)
 export type { SubagentModelPicker, SubagentTask } from './core/subagent-model.ts';
+
+// Threads in auto mode: refusals for prompts nobody will answer (computer use asks from the session layer)
+export { threadAutoModeRefusal } from './core/thread-approval-rules.ts';

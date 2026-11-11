@@ -89,8 +89,14 @@ export interface ComputerUseWindow {
   app: string;
   title: string;
   pid?: number;
-  /** Bounds in screen coordinates (logical pixels). */
+  /** Bounds in screen coordinates (logical pixels): the window's content, what its screenshot shows. */
   bounds: ComputerUseRect;
+  /**
+   * The whole window with the window manager's frame (title bar, borders) when that is larger
+   * than `bounds` (Linux window managers draw it outside the app's window). Hit tests and
+   * blacking out use it.
+   */
+  frame?: ComputerUseRect;
   focused?: boolean;
   /** A window of this app (Nexgile Code). Only {@link ComputerUseHost.activeWindow} returns these. */
   own?: boolean;
@@ -103,6 +109,23 @@ export interface ComputerUseCapture {
   height: number;
   /** What the image shows, in screen coordinates. */
   bounds: ComputerUseRect;
+  /** Windows that were blacked out of the image (see {@link ComputerUseCaptureOptions.hide}). */
+  hidden?: ComputerUseWindow[];
+}
+
+/** Top-level windows in stacking order. */
+export interface ComputerUseStack {
+  /** Front to back when `ordered`; this app's own windows included (`own: true`). */
+  windows: ComputerUseWindow[];
+  /** False when the platform could not tell which window is in front of which. */
+  ordered: boolean;
+}
+
+export interface ComputerUseCaptureOptions {
+  /** Windows to black out of the image: this app's own, blocked apps, apps the user denied. */
+  hide?: (window: ComputerUseWindow) => boolean;
+  /** Size of the returned image (the screenshot is scaled to it); default: the logical size. */
+  size?: { width: number; height: number };
 }
 
 export type ComputerUseMouseButton = 'left' | 'right' | 'middle';
@@ -113,14 +136,22 @@ export type ComputerUseScrollDirection = 'up' | 'down' | 'left' | 'right';
  * screen coordinates in logical pixels. Windows of the app itself are never listed.
  */
 export interface ComputerUseHost {
-  /** Short platform note when computer use cannot work here (missing tool, permission), else null. */
-  unavailableReason(): Promise<string | null>;
+  /**
+   * Short platform note when computer use cannot work here (missing tool, permission), else null.
+   * `prompt: false` only checks (macOS otherwise opens the Accessibility prompt).
+   */
+  unavailableReason(options?: { prompt?: boolean }): Promise<string | null>;
   listWindows(): Promise<ComputerUseWindow[]>;
+  /** Every visible top-level window, this app's own included, front to back when known. */
+  stackedWindows(): Promise<ComputerUseStack>;
   /** The focused window, which may be one of this app's own windows (`own: true`). */
   activeWindow(): Promise<ComputerUseWindow | null>;
   focusWindow(windowId: string): Promise<void>;
-  captureScreen(): Promise<ComputerUseCapture>;
-  captureWindow(window: ComputerUseWindow): Promise<ComputerUseCapture>;
+  /** Bounds of the screen whole-screen screenshots show (the primary display), logical pixels. */
+  screenBounds(): Promise<ComputerUseRect>;
+  captureScreen(options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture>;
+  /** The window's own pixels; the image always covers exactly `window.bounds` (off-screen parts black). */
+  captureWindow(window: ComputerUseWindow, options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture>;
   pointerPosition(): Promise<{ x: number; y: number }>;
   mouseMove(x: number, y: number): Promise<void>;
   click(x: number, y: number, options?: { button?: ComputerUseMouseButton; count?: number }): Promise<void>;

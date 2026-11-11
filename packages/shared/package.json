@@ -55,6 +55,7 @@
     "./dev-servers": "./src/dev-servers/index.ts",
     "./journeys": "./src/journeys/index.ts",
     "./computer-use/types": "./src/computer-use/types.ts",
+    "./computer-use/screen-geometry": "./src/computer-use/screen-geometry.ts",
     "./credentials": "./src/credentials/index.ts",
     "./decisions": "./src/decisions/index.ts",
     "./decisions/types": "./src/decisions/types.ts",

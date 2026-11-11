@@ -1466,6 +1466,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   browser_tool: 'always',
   browser_request_takeover: 'always',
   browser_handle_dialog: 'always',
+  // Computer use (still behind its setting) checks the native desktop apps being built.
+  computer_use: 'always',
   list_pages: 'always',
   get_page: 'always',
   create_page: 'always',

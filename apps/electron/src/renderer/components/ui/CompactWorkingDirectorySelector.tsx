@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X, Search } from 'lucide-react'
@@ -80,10 +81,7 @@ export function CompactWorkingDirectorySelector({
   const filteredRecent = React.useMemo(() => {
     const q = filter.trim().toLowerCase()
     if (!q) return sortedRecent
-    return sortedRecent.filter((p) => (
-      getPathBasename(p).toLowerCase().includes(q) ||
-      p.toLowerCase().includes(q)
-    ))
+    return searchItems(sortedRecent, q, p => [getPathBasename(p), p])
   }, [sortedRecent, filter])
 
   const displayFolderName = folderName ?? t('chat.chooseWorkingDirectory')

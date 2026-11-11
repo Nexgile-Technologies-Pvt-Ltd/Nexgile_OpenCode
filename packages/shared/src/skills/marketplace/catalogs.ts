@@ -19,6 +19,9 @@
  * NEXGILE_SMITHERY_REGISTRY_URL (tests point them at a local server).
  */
 
+import { matchesSearchQuery, normalizeSearchText, searchItems } from '../../search/text.ts';
+import { withSearchTerms } from '../../search/term-pages.ts';
+import { withBrowseFallback } from '../../search/browse-fallback.ts';
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -44,6 +47,7 @@ const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Official collections change rarely; Community pages are searched live */
 const COLLECTION_TTL_MS = 60 * 60_000;
 const PAGE_TTL_MS = 5 * 60_000;
+const MAX_FILTER_PAGES = 3;
 const RAW_CONCURRENCY = 8;
 /** At most this many SKILL.md files are read from one collection */
 const MAX_COLLECTION_SKILLS = 200;
@@ -447,11 +451,16 @@ function knownOfficialKeys(configDir: string): Set<string> {
 
 interface SourcePage {
   skills: MarketplaceSkill[];
+  searchError?: string;
   /** Cursor of the next page; null at the end */
   next: string | null;
 }
 
 async function fetchSmitheryPage(query: string, cursor: string | null): Promise<SourcePage> {
+  return withBrowseFallback(query, cursor, (q, c) => withSearchTerms(q, c, fetchSmitheryListingPage, (pages, next) => ({ skills: dedupeByLocation(pages.flatMap(p => p.skills)), next })));
+}
+
+async function fetchSmitheryListingPage(query: string, cursor: string | null): Promise<SourcePage> {
   const page = cursor ? Math.max(1, Number.parseInt(cursor, 10) || 1) : 1;
   const params = new URLSearchParams({ page: String(page), pageSize: String(SKILLS_PAGE_SIZE) });
   if (query) params.set('q', query);
@@ -501,9 +510,7 @@ function encodeCursor(cursor: MergedCursor): string | undefined {
 }
 
 function matchesQuery(skill: MarketplaceSkill, query: string): boolean {
-  if (!query) return true;
-  const text = `${skill.name} ${skill.displayName} ${skill.description} ${skill.author ?? ''}`.toLowerCase();
-  return query.toLowerCase().split(/\s+/).filter(Boolean).every(word => text.includes(word));
+  return matchesSearchQuery(query, skill.name, skill.displayName, skill.description, skill.author);
 }
 
 function statusFor(id: SkillsCatalogSourceId, loaded: { error?: SkillsCatalogError; fromCache?: boolean; fetchedAt?: number }): SkillsCatalogSourceStatus {
@@ -556,7 +563,7 @@ function dedupeByLocation(skills: MarketplaceSkill[], exclude: Set<string> = new
 async function searchOfficial(options: SkillsSearchOptions, configDir: string, query: string): Promise<SkillsSearchResult> {
   const loaded = await Promise.all(OFFICIAL_COLLECTIONS.map(collection => loadCollection(collection, { ...options, configDir })));
   const sources = OFFICIAL_COLLECTIONS.map((collection, i) => statusFor(collection.id, loaded[i]!));
-  const all = dedupeByLocation(loaded.flatMap(l => l.value)).filter(skill => matchesQuery(skill, query));
+  const all = searchItems(dedupeByLocation(loaded.flatMap(l => l.value)), query, skill => [skill.displayName || skill.name, skill.name, skill.description, skill.author]);
   const offset = Math.max(0, Number.parseInt(decodeCursor(options.cursor)?.anthropic ?? '0', 10) || 0);
   const skills = all.slice(offset, offset + SKILLS_PAGE_SIZE);
   const nextOffset = offset + SKILLS_PAGE_SIZE;
@@ -577,16 +584,24 @@ async function searchCommunity(options: SkillsSearchOptions, configDir: string, 
   const ids = TAB_SOURCES.community as Array<'smithery' | 'github'>;
   const next: MergedCursor = {};
   const results = await Promise.all(ids.map(async (id) => {
-    const cursor = start ? start[id] ?? null : '';
+    let cursor = start ? start[id] ?? null : '';
     if (cursor === null) {
       next[id] = null;
       return { id, skills: [] as MarketplaceSkill[], status: statusFor(id, {}) };
     }
-    const key = hashKey(['page', id, id === 'github' ? githubApiUrl() : liveRegistryUrl(SMITHERY_REGISTRY_ID), query.toLowerCase(), cursor]);
-    const loaded = await cached<SourcePage>(key, PAGE_TTL_MS, { refresh: options.refresh, configDir }, () => fetchers[id](cursor || null), { skills: [], next: null });
-    // A failed page with no saved copy stops that source's paging
-    next[id] = loaded.error && !loaded.fromCache ? null : loaded.value.next;
-    return { id, skills: loaded.value.skills, status: statusFor(id, loaded) };
+    const skills: MarketplaceSkill[] = [];
+    let status = statusFor(id, {});
+    for (let i = 0; i < MAX_FILTER_PAGES; i++) {
+      const key = hashKey(['word-search-v2', id, id === 'github' ? githubApiUrl() : liveRegistryUrl(SMITHERY_REGISTRY_ID), query.toLowerCase(), cursor]);
+      const loaded = await cached<SourcePage>(key, PAGE_TTL_MS, { refresh: options.refresh, configDir }, () => fetchers[id](cursor || null), { skills: [], next: null });
+      const error = loaded.error ?? (loaded.value.searchError ? new SkillsCatalogError(loaded.value.searchError, 'http') : undefined);
+      if (error) status = statusFor(id, { ...loaded, error });
+      skills.push(...loaded.value.skills.filter(skill => matchesQuery(skill, query)));
+      cursor = loaded.error && !loaded.fromCache ? null : loaded.value.next;
+      if (loaded.error || !cursor || skills.length > 0) break;
+    }
+    next[id] = cursor;
+    return { id, skills, status };
   }));
   // Interleave the sources so both show near the top; leave out the Official collections' skills
   const merged: MarketplaceSkill[] = [];
@@ -595,7 +610,7 @@ async function searchCommunity(options: SkillsSearchOptions, configDir: string, 
   }
   const sources = results.map(r => r.status);
   return {
-    skills: dedupeByLocation(merged, knownOfficialKeys(configDir)),
+    skills: searchItems(dedupeByLocation(merged, knownOfficialKeys(configDir)), query, skill => [skill.displayName || skill.name, skill.name, skill.description, skill.author]),
     sources,
     nextCursor: encodeCursor(next),
     status: overallStatus(sources),
@@ -605,7 +620,7 @@ async function searchCommunity(options: SkillsSearchOptions, configDir: string, 
 /** One page of a Marketplace tab */
 export async function searchSkillsMarketplace(options: SkillsSearchOptions): Promise<SkillsSearchResult> {
   const configDir = options.configDir ?? CONFIG_DIR;
-  const query = (options.query ?? '').trim();
+  const query = normalizeSearchText(options.query ?? '');
   return options.tab === 'official'
     ? searchOfficial(options, configDir, query)
     : searchCommunity(options, configDir, query);

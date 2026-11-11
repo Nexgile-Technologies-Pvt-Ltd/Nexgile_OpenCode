@@ -13,7 +13,7 @@ import {
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
-import { getComputerUseEnabled } from '../../../computer-use/settings.ts';
+import { isComputerUseOffered } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
 
 export type SessionToolProxyDef = JsonSchemaToolDef;
@@ -31,7 +31,7 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
     includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
     includeOffice: getOfficeAddinsEnabled(),
-    includeComputerUse: getComputerUseEnabled(),
+    includeComputerUse: isComputerUseOffered(),
     ...profileOptions,
   });
 }

@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -64,7 +65,7 @@ export function FilterableSelectPopover<T>({
   const filteredItems = React.useMemo(() => {
     const query = filter.trim().toLowerCase()
     if (!query) return items
-    return items.filter(item => getLabel(item).toLowerCase().includes(query))
+    return searchItems(items, query, item => [getLabel(item)])
   }, [items, filter, getLabel])
 
   const updatePosition = React.useCallback(() => {
@@ -181,7 +182,7 @@ export function FilterableSelectPopover<T>({
               <input
                 ref={inputRef}
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => { setFilter(e.target.value); setHighlightedIndex(0) }}
                 onKeyDown={handleInputKeyDown}
                 placeholder={resolvedPlaceholder}
                 className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground placeholder:select-none"

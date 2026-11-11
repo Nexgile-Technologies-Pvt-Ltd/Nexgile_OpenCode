@@ -17,6 +17,7 @@
  * The page's words are drawn as text, never as markup.
  */
 
+import { matchesSearchQuery } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, File as FileIcon, FolderUp, Printer, Upload } from 'lucide-react'
@@ -428,7 +429,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
   const [query, setQuery] = React.useState('')
   const [chosen, setChosen] = React.useState<string[]>(() => options.filter(o => o.selected).map(o => o.value))
   const q = query.trim().toLowerCase()
-  const visible = q ? options.filter(o => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)) : options
+  const visible = q ? options.filter(o => matchesSearchQuery(q, o.label, o.value)) : options
   const choose = (value: string) => {
     if (!card.multiple) { onSet(value); return }
     setChosen(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])

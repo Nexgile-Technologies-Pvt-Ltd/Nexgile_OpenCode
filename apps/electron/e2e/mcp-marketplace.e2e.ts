@@ -57,7 +57,8 @@ const SMITHERY = [
 
 interface FakeRegistries {
   url: string
-  smithery: 'ok' | 'down'
+  smithery: 'ok' | 'down' | 'search_down'
+  weather?: boolean
   stop(): Promise<void>
   start(): Promise<void>
 }
@@ -83,7 +84,13 @@ async function startFakeRegistries(): Promise<FakeRegistries> {
         if (url.pathname === '/v0/servers') {
           const q = (url.searchParams.get('search') ?? '').toLowerCase()
           const limit = Number(url.searchParams.get('limit') ?? '20')
-          const items = OFFICIAL.filter(s => !q || s.server.name.toLowerCase().includes(q))
+          const catalog = state.weather ? [
+            official('ai.smithery/national-weather-service', 'Forecasts', { title: 'Smithery AI National Weather Service' }),
+            official('ai.example/national-weather', 'Forecasts', { title: 'National Weather' }),
+            official('ai.example/international-call', 'International directory', { title: 'Maxwell Directory' }),
+            official('ai.example/national-digital', 'Website tools', { title: 'National Digital' }),
+          ] : OFFICIAL
+          const items = catalog.filter(s => !q || s.server.name.toLowerCase().includes(q))
           const start = Number(url.searchParams.get('cursor') ?? '0')
           const next = start + limit < items.length ? String(start + limit) : undefined
           return json(200, { servers: items.slice(start, start + limit), metadata: { count: items.length, ...(next ? { nextCursor: next } : {}) } })
@@ -91,7 +98,9 @@ async function startFakeRegistries(): Promise<FakeRegistries> {
         if (url.pathname === '/servers') {
           if (state.smithery === 'down') return json(500, { error: 'An unexpected error occurred' })
           const q = (url.searchParams.get('q') ?? '').toLowerCase()
-          const items = SMITHERY.filter(s => !q || `${s.qualifiedName} ${s.displayName} ${s.description}`.toLowerCase().includes(q))
+          if (q && state.smithery === 'search_down') return json(500, { error: 'Search index unavailable' })
+          const catalog = state.weather ? [{ qualifiedName: 'weather/us', displayName: 'United States Weather', description: 'National Weather Service forecasts', verified: true, remote: true }] : SMITHERY
+          const items = catalog.filter(s => !q || `${s.qualifiedName} ${s.displayName} ${s.description}`.toLowerCase().includes(q))
           return json(200, { servers: items, pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: items.length } })
         }
         json(404, { error: 'not found' })
@@ -228,6 +237,43 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     // Back returns to the MCP Servers page (MCP-04), which lists it
     await window.getByRole('button', { name: 'Back to MCP servers' }).click()
     await expect(window.locator('[data-testid="mcp-server-row"]', { hasText: 'neon-postgres' })).toBeVisible()
+  } finally {
+    await registries.stop()
+  }
+})
+
+
+test('keeps multiword matches and ranks names ahead of metadata during a search outage', async ({ launch }) => {
+  const registries = await startFakeRegistries()
+  registries.weather = true
+  registries.smithery = 'search_down'
+  try {
+    const { window } = await launch({ env: {
+      NEXGILE_MCP_REGISTRY_URL: registries.url,
+      NEXGILE_SMITHERY_REGISTRY_URL: registries.url,
+    } })
+    await setUpFakeModel(window, llm)
+    await runCommand(window, 'Open MCP Marketplace')
+    const input = window.getByLabel('Search MCP servers')
+    await input.fill('National')
+    await expect(row(window, 'Smithery AI National Weather Service')).toBeVisible()
+    await expect(row(window, 'Maxwell Directory')).toHaveCount(0)
+
+    await input.fill(' National   Weather ')
+    await expect.poll(() => rows(window).evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))).toEqual([
+      'National Weather', 'Smithery AI National Weather Service', 'United States Weather',
+    ])
+    await expect(window.getByTestId('mcp-marketplace-status')).toContainText('Search is unavailable')
+    await expect(row(window, 'National Digital')).toHaveCount(0)
+
+    await input.fill('Weather National')
+    await expect(rows(window)).toHaveCount(3)
+    await expect(row(window, 'National Weather')).toBeVisible()
+    await input.fill('National missing')
+    await expect(rows(window)).toHaveCount(0)
+    await window.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(input).toHaveValue('')
+    await expect(row(window, 'Maxwell Directory')).toBeVisible()
   } finally {
     await registries.stop()
   }

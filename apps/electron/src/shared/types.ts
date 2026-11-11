@@ -1072,6 +1072,8 @@ export interface ElectronAPI {
   setBrowserToolEnabled(enabled: boolean): Promise<void>
   getComputerUseSettings(): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
   setComputerUseSettings(patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
+  /** Whether computer use can work on this machine; `reason` names what is missing. */
+  getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }>
 
   // Memory (Settings → Memory): the memory view, memory mode and sensitive-topics setting
   getMemoryOverview(workspaceId: string | null): Promise<import('@nexgile/shared/memory').MemoryOverview>

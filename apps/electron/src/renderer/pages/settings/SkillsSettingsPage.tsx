@@ -58,6 +58,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { openFileInWorkbench, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
+import SkillsMarketplacePage from './SkillsMarketplacePage'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { getAllModes, listedModes } from '@nexgile/shared/modes'
@@ -970,6 +971,7 @@ function ConfirmDialog({ open, onOpenChange, title, description, confirm, destru
 
 export default function SkillsSettingsPage() {
   const { t } = useTranslation()
+  const [showMarketplace, setShowMarketplace] = useState(false)
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const policy = useSkillsPolicy(activeWorkspaceId, activeSessionWorkingDirectory)
   const [view, setView] = useState<SkillsSettingsView | null>(null)
@@ -1067,6 +1069,10 @@ export default function SkillsSettingsPage() {
     await load()
   }, [view, unusedNames, activeWorkspaceId, load])
 
+  if (showMarketplace) {
+    return <SkillsMarketplacePage onBack={() => { setShowMarketplace(false); void load() }} />
+  }
+
   if (isLoading) {
     return (
       <div className="h-full flex items-center justify-center">
@@ -1101,7 +1107,7 @@ export default function SkillsSettingsPage() {
           <RefreshCw className="size-4" />
           {t('settings.skills.refresh')}
         </Button>
-        <Button variant="secondary" size="md" onClick={() => navigate(routes.view.settings('skills-marketplace'))}>
+        <Button variant="secondary" size="md" onClick={() => setShowMarketplace(true)}>
           <Store className="size-4" />
           {t('skillsMarketplace.browseButton')}
         </Button>
@@ -1200,7 +1206,7 @@ export default function SkillsSettingsPage() {
               i18nKey="settings.skills.footer"
               components={{
                 MarketplaceLink: (
-                  <button type="button" className="text-accent hover:underline" onClick={() => navigate(routes.view.settings('skills-marketplace'))} />
+                  <button type="button" className="text-accent hover:underline" onClick={() => setShowMarketplace(true)} />
                 ),
               }}
             />

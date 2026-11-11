@@ -2,7 +2,12 @@
  * Computer use: which apps the agent may control (pure helpers).
  */
 
-import type { ComputerUseSettings, ComputerUseWindow } from './types.ts';
+import { ENTIRE_SCREEN_APP, type ComputerUseSettings, type ComputerUseWindow } from './types.ts';
+
+/** True for the "see the entire screen" pseudo-app, which is only ever allowed for one session. */
+export function isEntireScreenApp(app: string): boolean {
+  return normalizeAppName(app) === normalizeAppName(ENTIRE_SCREEN_APP);
+}
 
 /** Comparable form of an app name: lowercase, no `.app`/`.exe` suffix, single spaces. */
 export function normalizeAppName(name: string): string {
@@ -46,13 +51,16 @@ export function createSessionAppGrants(): SessionAppGrants {
 
 /**
  * Decide whether the agent may use `app` right now. The blocklist always wins (even over an
- * earlier "Always allow"), then this session's answers, then the saved "Always allow" list.
+ * earlier "Always allow"), then this session's answers, then the saved "Always allow" list (which
+ * never covers {@link ENTIRE_SCREEN_APP}).
  */
 export function decideAppAccess(app: string, settings: ComputerUseSettings, grants: SessionAppGrants): AppAccess {
   if (appListIncludes(settings.blockedApps, app)) return 'blocked';
   const key = normalizeAppName(app);
   if (grants.denied.has(key)) return 'denied';
   if (grants.allowed.has(key)) return 'allowed';
+  // Seeing the entire screen is asked once per session; a saved "Always allow" does not cover it.
+  if (isEntireScreenApp(app)) return 'ask';
   if (appListIncludes(settings.allowedApps, app)) return 'allowed';
   return 'ask';
 }

@@ -38,7 +38,7 @@ import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-too
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
-import { getComputerUseEnabled } from '../computer-use/settings.ts';
+import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
@@ -313,8 +313,9 @@ export function getSessionScopedTools(
       includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
       // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
       includeOffice: getOfficeAddinsEnabled(),
-      // Computer use is off unless the user turned it on (Settings > App > Computer use).
-      includeComputerUse: getComputerUseEnabled(),
+      // Computer use is off unless the user turned it on (Settings > App > Computer use), and is not
+      // offered while the desktop app knows it cannot work here (no X11/xdotool, macOS permissions).
+      includeComputerUse: isComputerUseOffered(),
       ...profileOptions,
     });
     const visible = new Set(defs.map(def => def.name));
@@ -381,6 +382,7 @@ export function getSessionScopedTools(
             input: args,
             fns: getSessionScopedToolCallbacks(sessionId)?.computerUseFns,
             sessionPath,
+            getModelSupport: () => getSessionScopedToolCallbacks(sessionId)?.computerUseModelSupport?.(),
           });
           const content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [
             { type: 'text', text: output.text },

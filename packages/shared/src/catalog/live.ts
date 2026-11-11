@@ -14,6 +14,9 @@
  * SMITHERY_API_KEY, when set, is sent to Smithery as a bearer token.
  */
 
+import { matchesSearchQuery, normalizeSearchText, searchItems } from '../search/text.ts';
+import { withSearchTerms } from '../search/term-pages.ts';
+import { withBrowseFallback } from '../search/browse-fallback.ts';
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -343,11 +346,20 @@ export function inferMcpRuntime(mcp: McpCatalogEntry['mcp']): McpCatalogEntry['r
 
 export interface LivePage {
   entries: McpCatalogEntry[];
+  searchError?: string;
   /** Cursor of the next page; null at the end */
   next: string | null;
 }
 
+function mergeLivePages(pages: LivePage[], next: string | null): LivePage {
+  return { entries: [...new Map(pages.flatMap(p => p.entries).map(e => [e.id, e])).values()], next };
+}
+
 async function fetchOfficialPage(query: string, cursor: string | null): Promise<LivePage> {
+  return withSearchTerms(query, cursor, fetchOfficialListingPage, mergeLivePages);
+}
+
+async function fetchOfficialListingPage(query: string, cursor: string | null): Promise<LivePage> {
   const params = new URLSearchParams({ limit: String(LIVE_PAGE_SIZE), version: 'latest' });
   if (query) params.set('search', query);
   if (cursor) params.set('cursor', cursor);
@@ -358,6 +370,10 @@ async function fetchOfficialPage(query: string, cursor: string | null): Promise<
 }
 
 async function fetchSmitheryPage(query: string, cursor: string | null): Promise<LivePage> {
+  return withBrowseFallback(query, cursor, (q, c) => withSearchTerms(q, c, fetchSmitheryListingPage, mergeLivePages));
+}
+
+async function fetchSmitheryListingPage(query: string, cursor: string | null): Promise<LivePage> {
   const page = cursor ? Math.max(1, Number.parseInt(cursor, 10) || 1) : 1;
   const params = new URLSearchParams({ page: String(page), pageSize: String(LIVE_PAGE_SIZE) });
   if (query) params.set('q', query);
@@ -380,7 +396,7 @@ const memory = new Map<string, { at: number; page: LivePage }>();
 const recentEntries = new Map<string, McpCatalogEntry>();
 
 function pageKey(id: LiveRegistryId, query: string, cursor: string | null): string {
-  return createHash('sha1').update(JSON.stringify([id, liveRegistryUrl(id), query.toLowerCase(), cursor])).digest('hex');
+  return createHash('sha1').update(JSON.stringify(['word-search-v2', id, liveRegistryUrl(id), query.toLowerCase(), cursor])).digest('hex');
 }
 
 function diskDir(configDir: string): string {
@@ -522,7 +538,7 @@ function normalized(text: string | undefined): string {
  */
 export async function searchLiveRegistries(options: LiveSearchOptions): Promise<LiveSearchResult> {
   const configDir = options.configDir ?? CONFIG_DIR;
-  const query = (options.query ?? '').trim();
+  const query = normalizeSearchText(options.query ?? '');
   const enabled = enabledLiveRegistries(options.view);
   const blocked = options.view.managed?.blockedMcpServers ?? [];
   const policy = getManagedSettings();
@@ -542,16 +558,18 @@ export async function searchLiveRegistries(options: LiveSearchOptions): Promise<
     let status: McpMarketplaceSourceStatus = { id, name: LIVE_REGISTRY_NAMES[id], kind: 'live', state: 'ok' };
     for (let i = 0; i < MAX_FILTER_PAGES; i++) {
       const loaded = await loadPage(id, query, cursor || null, { refresh: options.refresh, configDir });
-      if (loaded.error) {
+      const error = loaded.error ?? (loaded.page.searchError ? new LiveRegistryError(loaded.page.searchError, 'http') : undefined);
+      if (error) {
         status = {
           ...status,
-          state: loaded.error.kind === 'network' ? 'unreachable' : 'error',
-          error: loaded.error.message,
+          state: error.kind === 'network' ? 'unreachable' : 'error',
+          error: error.message,
           fromCache: loaded.fromCache,
           fetchedAt: loaded.fetchedAt,
         };
       }
       for (const entry of loaded.page.entries) {
+        if (!matchesSearchQuery(query, entry.name, entry.id, entry.description, entry.publisher, entry.sourceName, ...(entry.tags ?? []))) continue;
         if (options.category && !matchesMcpCategory(entry, options.category)) continue;
         if (isMcpEntryBlocked(entry, blocked, policy)) continue;
         kept.push(entry);
@@ -592,7 +610,7 @@ export async function searchLiveRegistries(options: LiveSearchOptions): Promise<
     : failed.length < sources.length
       ? 'degraded'
       : failed.every(s => s.state === 'unreachable') ? 'offline' : 'unavailable';
-  return { entries, sources, nextCursor: encodeCursor(next), status };
+  return { entries: searchItems(entries, query, ({ entry }) => [entry.name, entry.id, entry.description, entry.publisher, entry.sourceName, ...(entry.tags ?? [])]), sources, nextCursor: encodeCursor(next), status };
 }
 
 /** An entry a recent search listed */

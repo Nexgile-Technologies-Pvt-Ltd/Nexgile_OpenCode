@@ -7,3 +7,4 @@ export * from './app-policy.ts';
 export * from './settings.ts';
 export * from './controller.ts';
 export * from './tool.ts';
+export * from './screen-geometry.ts';

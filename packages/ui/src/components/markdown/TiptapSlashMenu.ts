@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import { Extension } from '@tiptap/core'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { NodeSelection, PluginKey } from '@tiptap/pm/state'
@@ -356,11 +357,7 @@ export function filterSlashCommandItems(items: SlashCommandItem[], query: string
   const normalized = query.trim().toLowerCase()
   if (!normalized) return items
 
-  return items.filter((item) => {
-    if (item.title.toLowerCase().includes(normalized)) return true
-    if (item.description?.toLowerCase().includes(normalized)) return true
-    return item.aliases?.some((alias) => alias.toLowerCase().includes(normalized)) ?? false
-  })
+  return searchItems(items, normalized, item => [item.title, item.description, ...(item.aliases ?? [])])
 }
 
 function getRectFromClientRect(clientRect?: (() => DOMRect | null) | null): DOMRect | null {
