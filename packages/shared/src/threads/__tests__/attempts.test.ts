@@ -8,7 +8,10 @@ import {
   attemptTaskNote,
   attemptsCardChatLine,
   attemptsTotal,
+  compareAttemptsIds,
   costSamples,
+  sideBySideCandidates,
+  sideBySideIds,
   expectedCost,
   TYPICAL_THREAD,
   typicalUsage,
@@ -16,7 +19,7 @@ import {
   type UsageSample,
 } from '../attempts.ts'
 import { orderProjectChat } from '../state.ts'
-import { projectChatEntrySchema, threadRecordSchema, type ProjectChatEntry } from '../types.ts'
+import { projectChatEntrySchema, threadRecordSchema, type ProjectChatEntry, type ThreadRecord } from '../types.ts'
 
 const sample = (over: Partial<UsageSample>): UsageSample => ({ at: 1, costUsd: 1, inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheCreationTokens: 0, ...over })
 
@@ -86,5 +89,31 @@ describe('attempts (THR-17)', () => {
       { id: 'k', at: '5', kind: 'event', event: 'attempt_kept', threadId: 't1', others: 1 },
     ]
     expect(orderProjectChat(chat).map(e => e.id)).toEqual(['m1', 'card', 'c1', 'k', 'm2'])
+  })
+})
+
+describe('side by side from the Overview (G30)', () => {
+  const th = (id: string, over: Partial<ThreadRecord> = {}): ThreadRecord => ({
+    id, title: id, task: 't', createdAt: '2026-11-10T09:00:00.000Z', folder: '/repo', isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [], ...over,
+  } as ThreadRecord)
+  const a2 = th('a2', { attempt: { group: 'card', index: 2, of: 3 } })
+  const a1 = th('a1', { attempt: { group: 'card', index: 1, of: 3 } })
+  const a3 = th('a3', { attempt: { group: 'card', index: 3, of: 3 } })
+  const other = th('o', { lastActivityAt: '2026-11-10T12:00:00.000Z' })
+  const older = th('old', { lastActivityAt: '2026-11-10T10:00:00.000Z' })
+  const all = [a2, other, a1, older, a3]
+
+  it('Compare attempts side by side shows its attempts in order; Show side by side the thread alone', () => {
+    expect(compareAttemptsIds(a3, all)).toEqual(['a1', 'a2', 'a3'])
+    expect(compareAttemptsIds(other, all)).toEqual(['o'])
+  })
+
+  it('keeps each thread once and at most four', () => {
+    expect(sideBySideIds(['a', 'b', 'a', 'c', 'd', 'e'])).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('Add a thread offers the others, most recently active first, and nothing once four are shown', () => {
+    expect(sideBySideCandidates(['a1', 'a2'], all).map(t => t.id)).toEqual(['o', 'old', 'a3'])
+    expect(sideBySideCandidates(['a1', 'a2', 'a3', 'o'], all)).toEqual([])
   })
 })

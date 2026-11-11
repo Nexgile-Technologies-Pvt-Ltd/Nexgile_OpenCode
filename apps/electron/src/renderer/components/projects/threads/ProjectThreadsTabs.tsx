@@ -31,7 +31,8 @@ import { ProjectChatComposer } from './ProjectChatComposer'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import { ProjectSidePane, useProjectSideQuestions } from './ProjectSidePane'
 import { useAtom } from 'jotai'
-import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
+import { projectOpenThreadAtom, projectSideBySideAtom, type OpenThreadPane } from '@/atoms/project-page'
+import { useShowSideBySide } from './useShowSideBySide'
 import { useOpenThreadPane } from './useOpenThreadPane'
 import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
@@ -161,9 +162,11 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   // THR-09: the /btw side pane, at the right of the chat.
   const side = useProjectSideQuestions(workspaceId, projectSlug)
   const [sideOpen, setSideOpen] = useState(false)
-  // THR-17: threads compared side by side, in place of the chat.
-  const [compared, setCompared] = useState<string[] | null>(null)
-  const closeCompare = useCallback(() => setCompared(null), [])
+  // THR-17: threads compared side by side, in place of the chat (also from an Overview row's menu).
+  const [sideBySide] = useAtom(projectSideBySideAtom)
+  const compared = sideBySide[projectSlug]
+  const setCompared = useShowSideBySide(projectSlug)
+  const closeCompare = useCallback(() => setCompared([]), [setCompared])
   const onSideQuestion = useCallback((question: string) => {
     setSideOpen(true)
     if (question) void side.ask(question)
@@ -205,6 +208,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         projectSlug={projectSlug}
         threadIds={compared}
         threads={threads}
+        onChange={setCompared}
         onClose={closeCompare}
         onOpen={(threadId) => openPane({ threadId })}
       />
@@ -394,7 +398,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
   /** THR-17: Compare side by side. */
-  onCompare: (threadIds: string[]) => void
+  onCompare: (threadIds: readonly string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
   startedFor: ReadonlyMap<string, number>
   /** THR-09: this is the coordinator's latest failed turn, with nothing answered since: it offers Retry. */

@@ -58,6 +58,13 @@ export interface OpenThreadPane {
 /** THR-07: the thread pane open on each project's Chat tab, by project slug. */
 export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefined>>({})
 
+/**
+ * THR-17: the threads shown side by side on each project's Chat tab (in place of the chat), by
+ * project slug: from an attempts card, or an Overview row's **Compare attempts side by side** /
+ * **Show side by side**. At most `THREADS_MAX_ATTEMPTS` (4).
+ */
+export const projectSideBySideAtom = atom<Record<string, string[] | undefined>>({})
+
 /** THR-11: **Move This Chat to a Thread** asked for this chat (its dialog is open); null: closed. */
 export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(null)
 
