@@ -36,7 +36,8 @@ One file per scope:
 
 - **Fields:** `id` (lowercase letters, digits, `.`, `_`, `-`, at most 64), `event`,
   `description`, `enabled`, `type` (`command`, `prompt`, `verifier`, `agent`,
-  `http` or `mcp_tool`, see "Action types" below), `command` + `args` (run
+  `http` or `mcp_tool`, see "Action types" below; OpenCode's older name `shell`
+  is read as `command`), `command` + `args` (run
   directly, never through a shell), `cwd`, `env`, `timeoutMs` (default 10 s,
   30 s for a prompt hook, 60 s for a verifier; at most 120 s for a project file,
   600 s for the global one), `matcher` (`tools`, `excludeTools`, `paths`, `modes`,

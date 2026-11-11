@@ -128,6 +128,8 @@ export interface HooksJsonHook {
   description?: string;
   enabled: boolean;
   type: HooksJsonActionType;
+  /** The action type as written, when it was an alias (`shell` for `command`, NAM-03). */
+  typeAlias?: string;
   /** Executable of a command hook. */
   command?: string;
   args: string[];
@@ -232,6 +234,11 @@ const MATCHER_KEYS = new Set(['tools', 'excludeTools', 'paths', 'modes', 'subjec
 const FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security']);
 const CLAUDE_FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security', 'disableAllHooks']);
 const ACTION_TYPES: readonly HooksJsonActionType[] = ['command', 'prompt', 'agent', 'verifier', 'http', 'mcp_tool'];
+/**
+ * Older action names accepted in `type` (NAM-03, epic table 1.4): OpenCode called a
+ * command hook's action `shell`. It is read as `command`; the UI shows `command`.
+ */
+export const HOOK_ACTION_TYPE_ALIASES: Readonly<Record<string, HooksJsonActionType>> = { shell: 'command' };
 
 /** `<config dir>/hooks.json` */
 export function getGlobalHooksJsonPath(): string {
@@ -292,6 +299,7 @@ export function parseHooksJsonHook(
   let type: HooksJsonActionType = 'command';
   if (raw.type !== undefined) {
     if (typeof raw.type === 'string' && (ACTION_TYPES as readonly string[]).includes(raw.type)) type = raw.type as HooksJsonActionType;
+    else if (typeof raw.type === 'string' && Object.hasOwn(HOOK_ACTION_TYPE_ALIASES, raw.type)) type = HOOK_ACTION_TYPE_ALIASES[raw.type]!;
     else errors.push(`Unknown type "${String(raw.type)}"`);
   }
   if (!HOOKS_JSON_RUNNABLE_TYPES.includes(type)) errors.push(`Hooks of type "${type}" are not supported yet`);
@@ -441,6 +449,7 @@ export function parseHooksJsonHook(
     ...(typeof raw.description === 'string' ? { description: raw.description } : {}),
     enabled: raw.enabled !== false,
     type,
+    ...(typeof raw.type === 'string' && raw.type !== type ? { typeAlias: raw.type } : {}),
     ...(type === 'command' ? { command: (command as string).trim() } : {}),
     args,
     ...(typeof raw.cwd === 'string' && raw.cwd.trim() ? { cwd: raw.cwd.trim() } : {}),
