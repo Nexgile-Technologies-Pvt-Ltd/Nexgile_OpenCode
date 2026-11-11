@@ -209,6 +209,22 @@ export function requestyKeyInfoUrl(baseUrl?: string): string {
   }
 }
 
+/**
+ * The provider page a balance links to, as in the Coding Agent: OpenRouter's API keys page,
+ * Requesty's app settings (the router's host with `router.` replaced by `app.`; a base URL of
+ * another host, such as a proxy, links to Requesty's own app).
+ */
+export function providerBalancePageUrl(kind: ProviderBalance['kind'], baseUrl?: string): string {
+  if (kind === 'openrouter') return 'https://openrouter.ai/settings/keys'
+  try {
+    const url = new URL(baseUrl?.trim() || REQUESTY_DEFAULT_BASE_URL)
+    if (url.hostname.startsWith('router.')) return `${url.protocol}//app.${url.hostname.slice('router.'.length)}${url.port ? `:${url.port}` : ''}/settings`
+  } catch {
+    // fall through
+  }
+  return 'https://app.requesty.ai/settings'
+}
+
 /** Codex's usage URL; `override` replaces the ChatGPT backend (tests). */
 export function codexUsageUrl(override?: string): string {
   return `${trimSlash(override?.trim() || CHATGPT_BACKEND_URL)}/wham/usage`

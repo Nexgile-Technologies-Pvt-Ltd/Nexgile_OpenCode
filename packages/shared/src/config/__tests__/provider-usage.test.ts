@@ -8,6 +8,7 @@ import {
   parseCodexUsage,
   parseOpenRouterCredits,
   parseRequestyKeyInfo,
+  providerBalancePageUrl,
   providerUsageKind,
   requestyKeyInfoUrl,
   type UsageFetch,
@@ -143,5 +144,14 @@ describe('OpenRouter and Requesty balance (PRV-06)', () => {
 
     const result = await fetchProviderUsage({ kind: 'requesty', credential: 'rq-1', fetch: fakeFetch(200, { org_balance: 3 }) })
     expect(result).toMatchObject({ ok: true, usage: { kind: 'requesty', remainingUsd: 3 } })
+  })
+
+  it('links the balance to the provider page for it, as the Coding Agent does', () => {
+    expect(providerBalancePageUrl('openrouter')).toBe('https://openrouter.ai/settings/keys')
+    expect(providerBalancePageUrl('openrouter', 'http://127.0.0.1:5/api/v1')).toBe('https://openrouter.ai/settings/keys')
+    expect(providerBalancePageUrl('requesty')).toBe('https://app.requesty.ai/settings')
+    expect(providerBalancePageUrl('requesty', 'https://router.eu.requesty.ai/v1')).toBe('https://app.eu.requesty.ai/settings')
+    expect(providerBalancePageUrl('requesty', 'http://127.0.0.1:7/v1')).toBe('https://app.requesty.ai/settings')
+    expect(providerBalancePageUrl('requesty', 'not a url')).toBe('https://app.requesty.ai/settings')
   })
 })

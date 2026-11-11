@@ -1,9 +1,11 @@
 /**
  * PRV-06 (issue #193): usage in the provider settings.
  *
- * - Signed in with ChatGPT, the profile shows "Usage limits for Codex", the plan, and each
- *   window's used % and reset time, asked of the ChatGPT backend with the sign-in.
- * - An OpenRouter profile shows its remaining balance, and so does a Requesty one.
+ * - Signed in with ChatGPT, the profile shows "Usage Limits for Codex (Plus)" and each
+ *   window ("5h limit", "Weekly limit") with "<n>% used • Resets in <time>", asked of the
+ *   ChatGPT backend with the sign-in.
+ * - An OpenRouter profile shows its remaining balance, and so does a Requesty one; the
+ *   amount opens the provider's page (OpenRouter's API keys, Requesty's settings).
  * - A failed request says why, and Retry asks again.
  *
  * A local server stands in for the ChatGPT backend (`NEXGILE_CHATGPT_BACKEND_URL`) and, as
@@ -80,7 +82,13 @@ test('Codex rate limits for a ChatGPT sign-in, and the OpenRouter and Requesty b
   test.setTimeout(180_000)
   llm = await startFakeLlmServer({ reply: 'ok' })
   usage = await startUsageServer()
-  const { window, pageErrors } = await launch({ env: { NEXGILE_CHATGPT_BACKEND_URL: `${usage.baseUrl}/backend-api` } })
+  const { app, window, pageErrors } = await launch({ env: { NEXGILE_CHATGPT_BACKEND_URL: `${usage.baseUrl}/backend-api` } })
+  // Links the app hands to the OS browser are recorded instead of opened
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as { __prv06Opened?: string[] }).__prv06Opened = opened
+    shell.openExternal = async (url: string) => { opened.push(url) }
+  })
   await setUpCustomEndpoint(window, llm.baseUrl)
 
   // Three more profiles next to the custom endpoint (pi-api-key): signed in with ChatGPT, OpenRouter and Requesty (keys and sign-in as the setup stores them)
@@ -108,12 +116,10 @@ test('Codex rate limits for a ChatGPT sign-in, and the OpenRouter and Requesty b
   // ChatGPT: each window with its used % and reset time, and the plan
   const codex = settings.getByTestId('codex-rate-limits')
   await expect(codex).toBeVisible({ timeout: 30_000 })
-  await expect(codex).toContainText('Usage limits for Codex')
-  await expect(codex).toContainText('Plan: Plus')
+  await expect(codex).toContainText('Usage Limits for Codex (Plus)')
   const fiveHour = codex.getByTestId('codex-window-fiveHour')
-  await expect(fiveHour).toContainText('5-hour limit')
-  await expect(fiveHour).toContainText('42% used')
-  await expect(fiveHour).toContainText(/Resets in 2h \d+m/)
+  await expect(fiveHour).toContainText('5h limit')
+  await expect(fiveHour).toContainText(/42% used • Resets in 2h \d+m/)
   await expect(fiveHour.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42')
   const weekly = codex.getByTestId('codex-window-weekly')
   await expect(weekly).toContainText('Weekly limit')
@@ -129,10 +135,16 @@ test('Codex rate limits for a ChatGPT sign-in, and the OpenRouter and Requesty b
   await expect(openRouter.getByRole('alert')).toContainText("Couldn't load the balance: the provider answered with error 503")
   await openRouter.getByRole('button', { name: 'Retry' }).click()
   await expect(openRouter.getByTestId('provider-balance')).toHaveText('Balance: $12.34')
+  // The amount opens OpenRouter's API keys page
+  await openRouter.getByTestId('provider-balance-link').click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { __prv06Opened?: string[] }).__prv06Opened ?? [])).toContain('https://openrouter.ai/settings/keys')
   expect(usage.requests.filter(r => r.url === '/openrouter/api/v1/credits').every(r => r.headers.authorization === 'Bearer sk-or-e2e')).toBe(true)
 
   // Requesty: the remaining balance
-  await expect(settings.getByTestId('provider-usage-pi-api-key-3').getByTestId('provider-balance')).toHaveText('Balance: $42.50')
+  const requesty = settings.getByTestId('provider-usage-pi-api-key-3')
+  await expect(requesty.getByTestId('provider-balance')).toHaveText('Balance: $42.50')
+  await requesty.getByTestId('provider-balance-link').click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { __prv06Opened?: string[] }).__prv06Opened ?? [])).toContain('https://app.requesty.ai/settings')
   expect(usage.requests.find(r => r.url === '/x/apikey')?.headers.authorization).toBe('Bearer rq-e2e')
 
   if (process.env.PRV06_SCREENSHOTS) await settings.screenshot({ path: `${process.env.PRV06_SCREENSHOTS}/provider-usage.png` })

@@ -1,9 +1,11 @@
 /**
  * PRV-06: what a profile has used, under its row in Settings → AI.
  *
- * - Signed in with ChatGPT: "Usage limits for Codex", the plan, and each window (5-hour,
- *   1-hour, daily, weekly) with its used % and when it resets.
- * - OpenRouter and Requesty: the remaining balance.
+ * - Signed in with ChatGPT: "Usage Limits for Codex (Plus)" and each window ("5h limit",
+ *   "1h limit", "Daily limit", "Weekly limit", else "<n>d/h/m limit") with
+ *   "<n>% used • Resets in <time>", worded as in the Coding Agent.
+ * - OpenRouter and Requesty: the remaining balance, a link to the provider's page for it
+ *   (OpenRouter's API keys, Requesty's settings).
  *
  * The main process asks the provider (`getLlmConnectionUsage`); a failure shows its reason
  * with Retry.
@@ -12,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
+  providerBalancePageUrl,
   providerUsageKind,
   type CodexRateLimits,
   type CodexRateLimitWindow,
@@ -35,17 +38,19 @@ export function formatResetsIn(t: TFunction, ms: number): string {
   return t('settings.ai.usage.durationMinutes', { minutes })
 }
 
-function windowLabel(t: TFunction, window: CodexRateLimitWindow): string {
+/** The window's name as the Coding Agent words it: "5h limit", "Weekly limit", "3d limit", else "Usage". */
+export function windowLabel(t: TFunction, window: Pick<CodexRateLimitWindow, 'kind' | 'windowSeconds'>): string {
   switch (window.kind) {
     case 'fiveHour': return t('settings.ai.usage.windowFiveHour')
     case 'hourly': return t('settings.ai.usage.windowHourly')
     case 'daily': return t('settings.ai.usage.windowDaily')
     case 'weekly': return t('settings.ai.usage.windowWeekly')
-    default:
-      return window.windowSeconds
-        ? t('settings.ai.usage.windowOther', { duration: formatResetsIn(t, window.windowSeconds * 1000) })
-        : window.id === 'primary' ? t('settings.ai.usage.windowPrimary') : t('settings.ai.usage.windowSecondary')
   }
+  const minutes = window.windowSeconds ? Math.round(window.windowSeconds / 60) : 0
+  if (minutes <= 0) return t('settings.ai.usage.windowUsage')
+  if (minutes % (24 * 60) === 0) return t('settings.ai.usage.windowDays', { days: minutes / (24 * 60) })
+  if (minutes % 60 === 0) return t('settings.ai.usage.windowHours', { hours: minutes / 60 })
+  return t('settings.ai.usage.windowMinutes', { minutes })
 }
 
 function planName(plan: string): string {
@@ -91,15 +96,16 @@ function CodexWindowRow({ window, now }: { window: CodexRateLimitWindow; now: nu
           style={{ width: `${Math.min(used, 100)}%` }}
         />
       </div>
-      <span className="shrink-0">{t('settings.ai.usage.usedPercent', { percent: used })}</span>
-      {resetsAt !== undefined && (
-        <span
-          className="truncate"
-          title={new Date(resetsAt).toLocaleString(i18n.resolvedLanguage)}
-        >
-          · {t('settings.ai.usage.resetsIn', { time: formatResetsIn(t, Math.max(0, resetsAt - now)) })}
-        </span>
-      )}
+      {/* "42% used • Resets in 2h 9m", one line as in the Coding Agent */}
+      <span
+        className="truncate"
+        title={resetsAt !== undefined ? new Date(resetsAt).toLocaleString(i18n.resolvedLanguage) : undefined}
+      >
+        {[
+          t('settings.ai.usage.usedPercent', { percent: used }),
+          resetsAt !== undefined ? t('settings.ai.usage.resetsIn', { time: formatResetsIn(t, Math.max(0, resetsAt - now)) }) : '',
+        ].filter(Boolean).join(' • ')}
+      </span>
     </div>
   )
 }
@@ -108,9 +114,10 @@ function CodexRateLimitsView({ usage, fetchedAt }: { usage: CodexRateLimits; fet
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-1" data-testid="codex-rate-limits">
-      <span>
-        {t('settings.ai.usage.codexTitle')}
-        {usage.plan && <> · {t('settings.ai.usage.plan', { plan: planName(usage.plan) })}</>}
+      <span className="text-secondary">
+        {usage.plan
+          ? t('settings.ai.usage.codexTitleWithPlan', { plan: planName(usage.plan) })
+          : t('settings.ai.usage.codexTitle')}
       </span>
       {usage.windows.length === 0 && <span>{t('settings.ai.usage.noWindows')}</span>}
       {usage.windows.map(w => <CodexWindowRow key={w.id} window={w} now={fetchedAt} />)}
@@ -173,9 +180,19 @@ export function ProviderUsageLine({ slug, connection }: ProviderUsageLineProps) 
   } else if (result.usage.kind === 'codex') {
     body = <CodexRateLimitsView usage={result.usage} fetchedAt={result.fetchedAt} />
   } else {
+    const pageUrl = providerBalancePageUrl(result.usage.kind, connection.baseUrl)
     body = (
       <span data-testid="provider-balance">
-        {t('settings.ai.usage.balance', { amount: formatUsd(result.usage.remainingUsd, i18n.resolvedLanguage ?? 'en') })}
+        {t('settings.ai.usage.balance')}{' '}
+        <button
+          type="button"
+          className="underline underline-offset-2 hover:text-secondary"
+          title={pageUrl}
+          data-testid="provider-balance-link"
+          onClick={() => void window.electronAPI.openUrl(pageUrl)}
+        >
+          {formatUsd(result.usage.remainingUsd, i18n.resolvedLanguage ?? 'en')}
+        </button>
       </span>
     )
   }
