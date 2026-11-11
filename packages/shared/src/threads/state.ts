@@ -180,12 +180,18 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
 
 /**
  * THR-12: a thread's reports written after the message it was rewound to leave its card: a report
- * is dropped when a later `rewound` event of its thread goes back to a message at or before it.
+ * is dropped when a later `rewound` event of its thread goes back to a message at or before it,
+ * unless that rewind was undone (Undo rewind puts the report back).
  */
 export function withoutRewoundReports(entries: readonly ProjectChatEntry[]): ProjectChatEntry[] {
   const rewinds: { threadId: string; to: string; at: string }[] = []
+  // An undone rewind (`rewind_undone`, `detail`: when the rewind was) takes nothing back.
+  const undone = new Set<string>()
   for (const e of entries) {
-    if (e.kind === 'event' && e.event === 'rewound' && e.threadId && e.detail) rewinds.push({ threadId: e.threadId, to: e.detail, at: e.at })
+    if (e.kind === 'event' && e.event === 'rewind_undone' && e.threadId && e.detail) undone.add(`${e.threadId}@${e.detail}`)
+  }
+  for (const e of entries) {
+    if (e.kind === 'event' && e.event === 'rewound' && e.threadId && e.detail && !undone.has(`${e.threadId}@${e.at}`)) rewinds.push({ threadId: e.threadId, to: e.detail, at: e.at })
   }
   if (rewinds.length === 0) return [...entries]
   return entries.filter(entry => entry.kind !== 'thread_report'

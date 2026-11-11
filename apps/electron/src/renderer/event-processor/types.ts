@@ -14,6 +14,7 @@ export type RetryEvent = Extract<SessionEvent, { type: 'retry' }>
 export type MessagesRetractedEvent = Extract<SessionEvent, { type: 'messages_retracted' }>
 /** The conversation was restored to a checkpoint (KR-107). */
 export type MessagesTruncatedEvent = Extract<SessionEvent, { type: 'messages_truncated' }>
+export type MessagesRestoredEvent = Extract<SessionEvent, { type: 'messages_restored' }>
 /** An "Auto" session's turn was routed to a model. */
 export type TurnModelRoutedEvent = Extract<SessionEvent, { type: 'turn_model_routed' }>
 
@@ -610,6 +611,7 @@ export type AgentEvent =
   | TextDiscardEvent
   | MessagesRetractedEvent
   | MessagesTruncatedEvent
+  | MessagesRestoredEvent
   | RetryEvent
   | TextDeltaEvent
   | TextCompleteEvent
@@ -678,6 +680,8 @@ export type Effect =
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'restore_input'; text: string }
+  /** THR-12: the server put messages back (Undo rewind): read the session again. */
+  | { type: 'refresh_session'; sessionId: string }
   | { type: 'toast_error'; message: string }
 
 /**

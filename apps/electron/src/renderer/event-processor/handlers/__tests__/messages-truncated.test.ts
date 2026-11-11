@@ -33,3 +33,12 @@ describe('messages_truncated', () => {
     expect(result.effects).toEqual([])
   })
 })
+
+// THR-12: Undo rewind put the messages back on the server: the session is read again.
+describe('messages_restored', () => {
+  it('asks for the session to be read again', () => {
+    const result = processEvent(makeState([{ id: 'u1', role: 'user', content: 'first', timestamp: 1 }]), { type: 'messages_restored', sessionId: 'session-1' })
+    expect(result.effects).toEqual([{ type: 'refresh_session', sessionId: 'session-1' }])
+    expect(result.state.streaming).toBeNull()
+  })
+})

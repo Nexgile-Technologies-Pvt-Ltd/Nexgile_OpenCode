@@ -51,6 +51,7 @@ export function threadRewindRef(threadId: string): string {
 /** Why a rewind was refused; nothing changed. */
 export const REWIND_REFUSALS = [
   'working', 'waiting', 'resolved', 'no_session', 'first_message', 'no_checkpoint', 'no_files', 'pushed', 'published', 'too_large', 'failed',
+  'nothing_to_undo',
 ] as const
 export type RewindRefusalCode = (typeof REWIND_REFUSALS)[number]
 

@@ -43,6 +43,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.CARD_ACTION,
   RPC_CHANNELS.threads.GET_THREAD_STEPS,
   RPC_CHANNELS.threads.REWIND_THREAD,
+  RPC_CHANNELS.threads.UNDO_REWIND,
   RPC_CHANNELS.threads.RUN_APP,
   RPC_CHANNELS.threads.STOP_APP,
   RPC_CHANNELS.threads.GET_APPS,
@@ -331,6 +332,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof messageId !== 'string' || !messageId) throw new Error('No message named')
     if (mode !== 'files' && mode !== 'conversation') throw new Error('Files and conversation, or Conversation only')
     return threads.rewindThread(id, projectIdOrSlug, threadId, messageId, mode)
+  })
+  // THR-12: Undo rewind, in the thread's pane until it runs again (only the person).
+  server.handle(RPC_CHANNELS.threads.UNDO_REWIND, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.undoRewind(id, projectIdOrSlug, threadId)
   })
   // THR-14: Run / Stop on a thread's card, the apps running, Open trace on a recording.
   server.handle(RPC_CHANNELS.threads.RUN_APP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {

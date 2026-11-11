@@ -1365,6 +1365,8 @@ export interface ElectronAPI {
     getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: import('@nexgile/shared/threads/pane').ThreadStep[]; more: boolean; rewind?: Record<string, import('@nexgile/shared/threads/types').ThreadRewindMode[]> }>
     /** THR-12: Rewind to here. */
     rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: import('@nexgile/shared/threads/types').ThreadRewindMode): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
+    /** THR-12: Undo rewind, until the thread runs again. */
+    undoRewind(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
     /** THR-14: **Run** on a thread's card: its app, on its own port. */
     runApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus>
     /** THR-14: **Stop** on a thread's card; whether its app was running. */

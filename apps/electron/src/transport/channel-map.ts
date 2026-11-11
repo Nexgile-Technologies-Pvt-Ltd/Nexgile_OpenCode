@@ -859,6 +859,7 @@ export const CHANNEL_MAP = {
   'threads.cardAction': invoke(RPC_CHANNELS.threads.CARD_ACTION),
   'threads.getThreadSteps': invoke(RPC_CHANNELS.threads.GET_THREAD_STEPS),
   'threads.rewindThread': invoke(RPC_CHANNELS.threads.REWIND_THREAD),
+  'threads.undoRewind': invoke(RPC_CHANNELS.threads.UNDO_REWIND),
   'threads.runApp': invoke(RPC_CHANNELS.threads.RUN_APP),
   'threads.stopApp': invoke(RPC_CHANNELS.threads.STOP_APP),
   'threads.getApps': invoke(RPC_CHANNELS.threads.GET_APPS),

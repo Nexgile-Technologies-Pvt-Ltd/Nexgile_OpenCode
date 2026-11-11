@@ -728,6 +728,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:stopApp',
   'threads:stopSideQuestion',
   'threads:stopThread',
+  'threads:undoRewind',
   'threads:updateFromBase',
   'threads:updateProjectSettings',
   'threads:useInsightsChange',

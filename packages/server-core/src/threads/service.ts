@@ -759,6 +759,16 @@ export class ThreadsService {
     }
   }
 
+  /** THR-12: **Undo rewind** (see `ThreadRunner.undoRewind`); a refusal names its reason. */
+  async undoRewind(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<RewindResult> {
+    try {
+      return { ok: true, thread: await this.runner.undoRewind(workspaceId, projectIdOrSlug, threadId) }
+    } catch (error) {
+      if (error instanceof RewindRefusal) return { ok: false, code: error.code, message: error.message }
+      throw error
+    }
+  }
+
   // ─── A thread's app and recordings (THR-14) ───────────────────────────────
 
   /** **Run** on a thread's card. */

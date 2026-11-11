@@ -15,7 +15,7 @@
  */
 
 import { existsSync } from 'fs'
-import { mkdir, rename } from 'fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { isAbsolute, join, relative } from 'path'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -178,7 +178,7 @@ export async function previewCheckpointRestore(this: SessionManager, sessionId: 
  * KR-107: files and conversation back to just before this prompt. `files: false` (THR-12) cuts the
  * conversation only: a thread's Conversation only rewind, or one whose worktree git already put back.
  */
-export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean }): Promise<CheckpointRestoreOutcome> {
+export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
   assertIdle(managed, 'restore a checkpoint')
   await this.ensureMessagesLoaded(managed)
@@ -192,6 +192,18 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
   // The same text may have been sent again later; the Pi cut has to find this copy.
   const occurrenceFromEnd = managed.messages.slice(index).filter(m => m.role === 'user' && m.content.includes(restoredPrompt)).length
 
+  // THR-12: what Undo rewind needs to put the conversation back, kept before anything changes.
+  const undo: RestoreUndoRecord | undefined = options?.keepUndo ? {
+    version: 1,
+    messageId,
+    at: new Date().toISOString(),
+    kept: index,
+    ...(index > 0 ? { lastKeptId: managed.messages[index - 1]!.id } : {}),
+    removed: managed.messages.slice(index),
+    state: backendStateOf(managed),
+    turnIds,
+  } : undefined
+
   managed.messages = managed.messages.slice(0, index)
   const lastVisible = managed.messages.findLast(m => !m.hidden && (m.role === 'user' || m.role === 'assistant'))
   managed.lastMessageRole = lastVisible?.role as ManagedSession['lastMessageRole']
@@ -202,7 +214,9 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
   managed.wasInterrupted = false
 
   try {
-    await rewindBackendContext.call(this, managed, sessionPath, { prompt: restoredPrompt, occurrenceFromEnd })
+    const moved: { piArchive?: string } = {}
+    await rewindBackendContext.call(this, managed, sessionPath, { prompt: restoredPrompt, occurrenceFromEnd }, moved)
+    if (undo && moved.piArchive) undo.piArchive = moved.piArchive
   } catch (error) {
     // Files and transcript are already restored; never resume the old context with its later turns.
     sessionLog.warn(`Checkpoint restore: could not cut the backend context for ${managed.id}, starting a fresh one:`, error)
@@ -214,7 +228,14 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
   }
 
   clearActiveCheckpointTurn(managed.id)
-  await deleteCheckpointTurns(sessionPath, turnIds)
+  if (undo) {
+    // The dropped turns' checkpoints stay until the undo is let go of (an undo brings them back).
+    await dropRestoreUndo(sessionPath)
+    await mkdir(getCheckpointsRoot(sessionPath), { recursive: true })
+    await writeFile(restoreUndoPath(sessionPath), JSON.stringify(undo), 'utf8')
+  } else {
+    await deleteCheckpointTurns(sessionPath, turnIds)
+  }
 
   this.persistSession(managed)
   await this.flushSession(managed.id)
@@ -238,6 +259,7 @@ async function rewindBackendContext(
   managed: ManagedSession,
   sessionPath: string,
   restored: { prompt: string; occurrenceFromEnd: number },
+  moved?: { piArchive?: string },
 ): Promise<void> {
   await this.disposeManagedAgentRuntime(managed, 'checkpoint restore')
 
@@ -268,6 +290,7 @@ async function rewindBackendContext(
       await mkdir(archive, { recursive: true })
       await rename(piSessions, join(archive, '.pi-sessions'))
       piForkSource = archive
+      if (moved) moved.piArchive = archive
     }
   }
 
@@ -378,4 +401,133 @@ export async function getCheckpointTurnBaseline(this: SessionManager, sessionId:
 export async function listCheckpointTurnFiles(this: SessionManager, sessionId: string, turnId: string): Promise<CheckpointFileEntry[]> {
   const managed = getManaged.call(this, sessionId)
   return listTurnFiles(sessionFolder(managed), turnId)
+}
+
+// ─── THR-12: Undo rewind ────────────────────────────────────────────────────
+
+/** Where a restore with `keepUndo` keeps what an undo needs (the checkpoints folder: it survives a restart). */
+const RESTORE_UNDO_FILE = 'restore-undo.json'
+
+type BackendState = Pick<ManagedSession,
+  'sdkSessionId' | 'sdkCwd' | 'branchFromMessageId' | 'branchContextStrategy' | 'branchFromSdkSessionId' | 'branchFromSessionPath'
+  | 'branchFromSdkCwd' | 'branchFromSdkTurnId' | 'branchSeedApplied' | 'lastMessageRole' | 'lastFinalMessageId' | 'lastReadMessageId' | 'wasInterrupted'
+> & { piSdkMessageToCraftMessage?: Array<[string, string]> }
+
+interface RestoreUndoRecord {
+  version: 1
+  /** The prompt the conversation went back to. */
+  messageId: string
+  at: string
+  /** How many messages the restore kept, and the last of them: an undo is refused once the conversation moved on. */
+  kept: number
+  lastKeptId?: string
+  /** The messages it dropped, as they were. */
+  removed: Message[]
+  /** The backend's context as it was (its SDK session, or the branch it was forked from). */
+  state: BackendState
+  /** Pi: where it moved `.pi-sessions` (the context before the restore). */
+  piArchive?: string
+  /** The dropped turns' checkpoints, deleted only when the undo is let go of. */
+  turnIds: string[]
+}
+
+function restoreUndoPath(sessionPath: string): string {
+  return join(getCheckpointsRoot(sessionPath), RESTORE_UNDO_FILE)
+}
+
+const BACKEND_STATE_KEYS = [
+  'sdkSessionId', 'sdkCwd', 'branchFromMessageId', 'branchContextStrategy', 'branchFromSdkSessionId', 'branchFromSessionPath',
+  'branchFromSdkCwd', 'branchFromSdkTurnId', 'branchSeedApplied', 'lastMessageRole', 'lastFinalMessageId', 'lastReadMessageId', 'wasInterrupted',
+] as const satisfies readonly (keyof BackendState)[]
+
+function backendStateOf(managed: ManagedSession): BackendState {
+  return {
+    sdkSessionId: managed.sdkSessionId,
+    sdkCwd: managed.sdkCwd,
+    branchFromMessageId: managed.branchFromMessageId,
+    branchContextStrategy: managed.branchContextStrategy,
+    branchFromSdkSessionId: managed.branchFromSdkSessionId,
+    branchFromSessionPath: managed.branchFromSessionPath,
+    branchFromSdkCwd: managed.branchFromSdkCwd,
+    branchFromSdkTurnId: managed.branchFromSdkTurnId,
+    branchSeedApplied: managed.branchSeedApplied,
+    lastMessageRole: managed.lastMessageRole,
+    lastFinalMessageId: managed.lastFinalMessageId,
+    lastReadMessageId: managed.lastReadMessageId,
+    wasInterrupted: managed.wasInterrupted,
+    ...(managed.piSdkMessageToCraftMessage ? { piSdkMessageToCraftMessage: [...managed.piSdkMessageToCraftMessage] } : {}),
+  }
+}
+
+async function readRestoreUndo(sessionPath: string): Promise<RestoreUndoRecord | null> {
+  try {
+    const record = JSON.parse(await readFile(restoreUndoPath(sessionPath), 'utf8')) as RestoreUndoRecord
+    return record?.version === 1 && Array.isArray(record.removed) ? record : null
+  } catch {
+    return null
+  }
+}
+
+async function dropRestoreUndo(sessionPath: string): Promise<void> {
+  const record = await readRestoreUndo(sessionPath)
+  if (record?.turnIds?.length) await deleteCheckpointTurns(sessionPath, record.turnIds).catch(() => undefined)
+  await rm(restoreUndoPath(sessionPath), { force: true })
+}
+
+/** Whether the conversation is still as the last `keepUndo` restore left it. */
+function undoStillFits(managed: ManagedSession, record: RestoreUndoRecord): boolean {
+  if (managed.messages.length !== record.kept) return false
+  return record.kept === 0 || managed.messages[record.kept - 1]?.id === record.lastKeptId
+}
+
+/** THR-12: whether **Undo rewind** can put this session's conversation back. */
+export async function canUndoCheckpointRestore(this: SessionManager, sessionId: string): Promise<boolean> {
+  const managed = getManaged.call(this, sessionId)
+  await this.ensureMessagesLoaded(managed)
+  const record = await readRestoreUndo(sessionFolder(managed))
+  return !!record && undoStillFits(managed, record)
+}
+
+/**
+ * THR-12: **Undo rewind**, the conversation half: the messages the last `keepUndo` restore dropped
+ * come back, and so does the backend's context (its SDK session; Pi's session files), so the agent
+ * goes on from where it was. Refused when nothing was kept, or the conversation moved on since.
+ */
+export async function undoCheckpointRestore(this: SessionManager, sessionId: string): Promise<{ restoredMessageCount: number }> {
+  const managed = getManaged.call(this, sessionId)
+  assertIdle(managed, 'undo the rewind')
+  await this.ensureMessagesLoaded(managed)
+  const sessionPath = sessionFolder(managed)
+  const record = await readRestoreUndo(sessionPath)
+  if (!record) throw new Error('There is no rewind to undo.')
+  if (!undoStillFits(managed, record)) {
+    await dropRestoreUndo(sessionPath)
+    throw new Error('The conversation went on since the rewind: there is nothing to undo.')
+  }
+
+  await this.disposeManagedAgentRuntime(managed, 'undo checkpoint restore')
+  if (record.piArchive && existsSync(join(record.piArchive, '.pi-sessions'))) {
+    const current = join(sessionPath, '.pi-sessions')
+    if (existsSync(current)) await rename(current, join(record.piArchive, `.pi-sessions-undone-${Date.now()}`))
+    await rename(join(record.piArchive, '.pi-sessions'), current)
+  }
+  // Every field, set or not: JSON leaves out the ones that were unset.
+  const { piSdkMessageToCraftMessage, ...state } = record.state
+  for (const key of BACKEND_STATE_KEYS) (managed as unknown as Record<string, unknown>)[key] = (state as Record<string, unknown>)[key]
+  managed.piSdkMessageToCraftMessage = piSdkMessageToCraftMessage ? new Map(piSdkMessageToCraftMessage) : undefined
+  managed.messages = [...managed.messages, ...record.removed]
+
+  await rm(restoreUndoPath(sessionPath), { force: true })
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
+  this.sendEvent({ type: 'messages_restored', sessionId }, managed.workspace.id)
+  sessionLog.info(`Undid the checkpoint restore of session ${sessionId}: ${record.removed.length} messages back`)
+  return { restoredMessageCount: record.removed.length }
+}
+
+/** THR-12: lets go of what Undo rewind would need (the thread runs again): the dropped turns' checkpoints go too. */
+export async function dropCheckpointRestoreUndo(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return
+  await dropRestoreUndo(sessionFolder(managed))
 }

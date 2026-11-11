@@ -150,7 +150,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint'>>
+> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -1122,7 +1122,7 @@ export class ThreadRunner {
       // it is about to get; the oldest go past REWIND_MAX_POINTS. Running again ends a rewind.
       const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt
       if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
-      if (thread.rewound?.ref) await git(top, ['update-ref', '-d', thread.rewound.ref]).catch(() => undefined)
+      if (thread.rewound) await this.letGoOfRewind(top, thread)
       let gone: string[] = []
       this.patch(project, threadId, th => {
         th.turnStart = start
@@ -2063,7 +2063,7 @@ export class ThreadRunner {
       undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
     }
     try {
-      await sessions.restoreCheckpoint(sessionId, messageId, { files: false })
+      await sessions.restoreCheckpoint(sessionId, messageId, { files: false, keepUndo: true })
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       if (top && undo) {
@@ -2075,9 +2075,8 @@ export class ThreadRunner {
 
     // Its checkpoints from this message on go with the conversation.
     const cutoff = point?.at ?? new Date(message.timestamp).toISOString()
+    // Their refs stay until it runs again, so Undo rewind has them.
     const gone = (thread.rewindPoints ?? []).filter(p => p.at >= cutoff).map(p => p.commit)
-    const dir = top ?? (thread.worktree && !thread.worktreeRemovedAt ? await this.review.topOf(thread.worktree).catch(() => null) : null)
-    if (dir && gone.length) await this.review.dropPoints(dir, threadId, gone).catch(() => undefined)
     const at = new Date().toISOString()
     const messageAt = new Date(message.timestamp).toISOString()
     const rewound = this.patch(project, threadId, th => {
@@ -2085,8 +2084,17 @@ export class ThreadRunner {
       th.needsYou = undefined
       th.asks = undefined
       th.allowAll = undefined
+      const before = {
+        ...(th.lastReport && th.lastReport.at >= messageAt ? { lastReport: th.lastReport } : {}),
+        ...(th.rewindPoints?.length ? { rewindPoints: th.rewindPoints } : {}),
+        ...(gone.length ? { droppedPoints: gone } : {}),
+        ...(th.verification ? { verification: th.verification } : {}),
+        ...(th.secondOpinion ? { secondOpinion: th.secondOpinion } : {}),
+        ...(th.turnStart ? { turnStart: th.turnStart } : {}),
+        ...(th.stopped && th.stopped.reason !== 'rewound' ? { stopped: th.stopped } : {}),
+      }
       th.stopped = { reason: 'rewound', at }
-      th.rewound = { at, messageAt, mode, ...(undo ? { ref: undo.ref } : {}) }
+      th.rewound = { at, messageAt, mode, ...(undo ? { ref: undo.ref, point: point!.commit } : {}), undo: before }
       if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
       th.verification = undefined
       th.secondOpinion = undefined
@@ -2103,6 +2111,92 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
     this.refreshWaiters(workspaceId, project)
     return rewound
+  }
+
+  /**
+   * THR-12: what the last rewind kept for **Undo rewind** goes (the thread runs again): the
+   * worktree as the rewind found it, the checkpoints from the message on, and the session's copy of
+   * the conversation it cut.
+   */
+  private async letGoOfRewind(top: string | null, thread: ThreadRecord): Promise<void> {
+    const rewound = thread.rewound
+    if (!rewound) return
+    if (top && rewound.ref) await git(top, ['update-ref', '-d', rewound.ref]).catch(() => undefined)
+    const dropped = rewound.undo?.droppedPoints ?? []
+    if (top && dropped.length) await this.review.dropPoints(top, thread.id, dropped).catch(() => undefined)
+    if (thread.sessionId) await this.host.sessions.dropCheckpointRestoreUndo?.(thread.sessionId).catch(() => undefined)
+  }
+
+  /**
+   * THR-12: **Undo rewind** in the thread's pane, until it runs again: its files and branch (Files
+   * and conversation) and its conversation go back as they were before the rewind, with the report,
+   * checkpoints and checks the rewind took off it. Refused, with nothing changed, when there is no
+   * rewind to undo (it ran again since, or was never rewound), while it works, or when the
+   * conversation moved on in its own chat. If the conversation cannot come back after its files
+   * did, the files are put back where the rewind left them.
+   */
+  async undoRewind(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = this.threadOf(project, threadId)
+    const rewound = thread.rewound
+    const nothing = `"${thread.title}" has no rewind to undo: it ran again since, or it was never rewound.`
+    if (!rewound) throw new RewindRefusal('nothing_to_undo', nothing)
+    if (thread.running) throw new RewindRefusal('working', 'It is working: stop it first.')
+    const sessionId = thread.sessionId
+    const sessions = this.host.sessions
+    if (!sessionId || !sessions.undoCheckpointRestore || !sessions.canUndoCheckpointRestore) throw new RewindRefusal('nothing_to_undo', nothing)
+    if (!await sessions.canUndoCheckpointRestore(sessionId)) {
+      // Its conversation went on in its own chat: what the rewind kept goes.
+      const top = rewound.mode === 'files' && thread.worktree ? await this.review.topOf(thread.worktree).catch(() => null) : null
+      await this.letGoOfRewind(top, thread)
+      this.patch(project, threadId, th => { th.rewound = undefined })
+      this.host.changed(workspaceId, config.id)
+      throw new RewindRefusal('nothing_to_undo', nothing)
+    }
+
+    let top: string | null = null
+    if (rewound.mode === 'files' && rewound.ref) {
+      top = thread.worktree && !thread.worktreeRemovedAt ? await this.review.topOf(thread.worktree).catch(() => null) : null
+      if (!top) throw new RewindRefusal('no_files', 'Its worktree is not there: its files cannot go back.')
+      try {
+        await this.review.undoRewindWorktree(top, rewound.ref)
+      } catch (error) {
+        throw new RewindRefusal('failed', `Undoing the rewind failed and nothing changed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    try {
+      await sessions.undoCheckpointRestore(sessionId)
+    } catch (error) {
+      if (top && rewound.point) await this.review.putWorktreeAt(top, rewound.point).catch(() => undefined)
+      throw new RewindRefusal('failed', `Undoing the rewind failed and nothing changed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (top && rewound.ref) await git(top, ['update-ref', '-d', rewound.ref]).catch(() => undefined)
+
+    const at = new Date().toISOString()
+    const before = rewound.undo ?? {}
+    const undone = this.patch(project, threadId, th => {
+      th.rewound = undefined
+      th.stopped = before.stopped
+      if (before.lastReport) th.lastReport = before.lastReport
+      if (before.rewindPoints) th.rewindPoints = before.rewindPoints
+      if (before.verification) th.verification = before.verification
+      if (before.secondOpinion) th.secondOpinion = before.secondOpinion
+      if (before.turnStart) th.turnStart = before.turnStart
+      if (rewound.mode === 'conversation' && th.pendingNotes) {
+        const note = conversationRewoundNote()
+        const left = th.pendingNotes.filter(n => n !== note)
+        th.pendingNotes = left.length ? left : undefined
+      }
+      th.lastActivityAt = at
+    }) ?? thread
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'rewind_undone', threadId, detail: rewound.at, mode: rewound.mode })
+    this.host.onThreadEvent?.(workspaceId, project, undone, 'rewound',
+      `The person undid the rewind of thread "${undone.title}" (id ${threadId}): its ${rewound.mode === 'files' ? 'files, branch and conversation are' : 'conversation is'} back as before the rewind, with its report.`, true)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} rewind undone (${rewound.mode})`)
+    this.host.changed(workspaceId, config.id)
+    this.refreshWaiters(workspaceId, project)
+    return undone
   }
 
   /**

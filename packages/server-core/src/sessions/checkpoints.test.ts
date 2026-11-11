@@ -145,6 +145,44 @@ describe('session checkpoints', () => {
     expect(managed.sdkSessionId).toBeUndefined()
   })
 
+  it('keeps what Undo rewind needs, and an undo puts the conversation and its context back (THR-12)', async () => {
+    const managed = await session('undo')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    const [, second] = userIds(managed)
+    const before = managed.messages.map(m => m.content)
+
+    await sm.restoreCheckpoint(managed.id, second!, { files: false, keepUndo: true })
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1'])
+    expect(managed.sdkSessionId).toBeUndefined()
+    // The dropped turn's checkpoint stays for the undo.
+    expect(await listCheckpointTurnIds(sm.getSessionPath(managed.id)!)).toContain(second!)
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(true)
+
+    const undone = await sm.undoCheckpointRestore(managed.id)
+    expect(undone.restoredMessageCount).toBe(2)
+    expect(managed.messages.map(m => m.content)).toEqual(before)
+    expect(managed.sdkSessionId).toBe('sdk-1')
+    expect(managed.branchContextStrategy).toBeUndefined()
+    expect(events.at(-1)).toMatchObject({ type: 'messages_restored', sessionId: managed.id })
+    expect((await sm.listSessionCheckpoints(managed.id)).map(c => c.messageId)).toEqual(userIds(managed))
+    // Once undone there is nothing more to undo.
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(false)
+    await expect(sm.undoCheckpointRestore(managed.id)).rejects.toThrow(/no rewind to undo/)
+  })
+
+  it('refuses an undo once the conversation went on, and lets go of what it kept (THR-12)', async () => {
+    const managed = await session('undo-moved-on')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    const second = userIds(managed)[1]!
+    await sm.restoreCheckpoint(managed.id, second, { files: false, keepUndo: true })
+    await sm.sendMessage(managed.id, 'hello again')
+    expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(false)
+    await expect(sm.undoCheckpointRestore(managed.id)).rejects.toThrow(/went on since/)
+    expect(await listCheckpointTurnIds(sm.getSessionPath(managed.id)!)).not.toContain(second)
+  })
+
   it('refuses to restore or revert while a turn is running', async () => {
     const managed = await session('busy')
     await sm.sendMessage(managed.id, 'write a.txt one')

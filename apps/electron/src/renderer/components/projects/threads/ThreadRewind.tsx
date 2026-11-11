@@ -11,7 +11,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { History, Loader2 } from 'lucide-react'
+import { History, Loader2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -112,14 +112,40 @@ export function RewindToHere({ step, modes, thread, workspaceId, projectSlug }: 
   )
 }
 
-/** "Rewound to your message of …", until it runs again. */
-export function ThreadRewoundLine({ thread }: { thread: Pick<ThreadRecord, 'rewound'> }) {
+/**
+ * "Rewound to your message of …", until it runs again; in the pane (`undo` given) with **Undo
+ * rewind**, which puts its files, branch and conversation back as they were before the rewind.
+ */
+export function ThreadRewoundLine({ thread, undo }: {
+  thread: Pick<ThreadRecord, 'id' | 'rewound' | 'running'>
+  undo?: { workspaceId: string; projectSlug: string; disabled?: boolean }
+}) {
   const { t, i18n } = useTranslation()
+  const [busy, setBusy] = useState(false)
   if (!thread.rewound) return null
+  const undoRewind = async () => {
+    if (!undo) return
+    setBusy(true)
+    try {
+      const result = await window.electronAPI.threads.undoRewind(undo.workspaceId, undo.projectSlug, thread.id)
+      if (result.ok) toast.success(t('threads.rewind.undone'))
+      else toast.error(t(`threads.rewind.refused.${result.code}`, { defaultValue: result.message }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <div className="flex items-center gap-1.5 text-label-sm text-secondary" data-testid="thread-rewound" data-rewind-mode={thread.rewound.mode}>
+    <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-secondary" data-testid="thread-rewound" data-rewind-mode={thread.rewound.mode}>
       <History className="size-3.5 shrink-0" aria-hidden="true" />
-      {t(thread.rewound.mode === 'files' ? 'threads.rewind.line' : 'threads.rewind.lineConversation', { time: new Date(thread.rewound.messageAt).toLocaleString(i18n.language) })}
+      <span>{t(thread.rewound.mode === 'files' ? 'threads.rewind.line' : 'threads.rewind.lineConversation', { time: new Date(thread.rewound.messageAt).toLocaleString(i18n.language) })}</span>
+      {undo && !thread.running && (
+        <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => void undoRewind()} disabled={busy || undo.disabled} data-testid="thread-undo-rewind">
+          {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Undo2 className="size-3.5" aria-hidden="true" />}
+          {t('threads.rewind.undo')}
+        </Button>
+      )}
     </div>
   )
 }

@@ -493,6 +493,22 @@ export class ThreadReviewGit {
     await git(top, ['update-ref', '-d', threadRewindRef(threadId)])
   }
 
+  /**
+   * THR-12 **Undo rewind**, the git half: the worktree and branch back as the rewind found them,
+   * from what it kept under `ref` (a commit of the worktree's state on the branch's old HEAD).
+   */
+  async undoRewindWorktree(top: string, ref: string): Promise<void> {
+    const snapshot = await gitText(top, ['rev-parse', '--verify', `${ref}^{commit}`])
+    const from = await gitText(top, ['rev-parse', '--verify', `${snapshot}^`])
+    await this.putWorktree(top, from, snapshot)
+  }
+
+  /** The worktree back at a checkpoint (its files; the branch at the checkpoint's parent), as a rewind leaves it. */
+  async putWorktreeAt(top: string, point: string): Promise<void> {
+    const head = await gitText(top, ['rev-parse', '--verify', `${point}^{commit}^`])
+    await this.putWorktree(top, head, point)
+  }
+
   /** Puts the worktree back as `rewindWorktree` found it (a later step failed). */
   async restoreWorktree(top: string, rewound: { snapshot: string; from: string }): Promise<void> {
     await this.putWorktree(top, rewound.from, rewound.snapshot)

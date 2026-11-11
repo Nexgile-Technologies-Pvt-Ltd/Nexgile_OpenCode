@@ -148,6 +148,7 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await expect.poll(async () => !!(await threadOf(window, projectSlug)).running, { timeout: 60_000 }).toBe(false)
   await expect.poll(() => git(worktree, ['log', '-1', '--format=%s']), { timeout: 30_000 }).toBe('Write B')
   await expect.poll(() => existsSync(join(worktree, 'extra.txt'))).toBe(true)
+  const afterB = git(worktree, ['rev-parse', 'HEAD'])
 
   // ── Rewind to here, on the second message only (never the task) ──
   await expect(pane.getByTestId('thread-step-rewind')).toHaveCount(1, { timeout: 30_000 })
@@ -184,5 +185,20 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await expect(window.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Wrote B.' })).toHaveCount(0)
   await expect(window.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Wrote A.' })).toHaveCount(1)
   await screenshot(window, 'thr12-3-chat')
+
+  // ── Undo rewind, in its pane until it runs again: files, branch, conversation and report back ──
+  await card(window, 'Edit app').getByText('Edit app', { exact: true }).first().click()
+  await expect(pane).toBeVisible()
+  await expect(pane.getByTestId('thread-undo-rewind')).toBeVisible()
+  await pane.getByTestId('thread-undo-rewind').click()
+  await expect(pane.getByTestId('thread-rewound')).toHaveCount(0, { timeout: 30_000 })
+  expect(git(worktree, ['rev-parse', 'HEAD'])).toBe(afterB)
+  expect(existsSync(join(worktree, 'extra.txt'))).toBe(true)
+  await expect(pane.locator('[data-step-kind]').filter({ hasText: 'Make it B, please.' })).toHaveCount(1, { timeout: 30_000 })
+  expect((await threadOf(window, projectSlug)).rewound).toBeUndefined()
+  await screenshot(window, 'thr12-4-undone-pane')
+  await pane.getByTestId('thread-pane-back').click()
+  await expect(window.locator('[data-chat-kind="rewind-undone"]')).toContainText('Undid the rewind of "Edit app": it is back as it was before.', { timeout: 30_000 })
+  await expect(window.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Wrote B.' })).toHaveCount(1)
   expect(pageErrors).toEqual([])
 })

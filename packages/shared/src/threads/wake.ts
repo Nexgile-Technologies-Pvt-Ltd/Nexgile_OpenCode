@@ -182,6 +182,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
       if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       // THR-12: a thread rewound to before one of its messages; data, not an instruction.
+      if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
       if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : 'conversation only'}); its later work and report are gone from it`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
       // THR-17: the person kept one attempt; the others were resolved, their work saved.

@@ -203,7 +203,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
       )}
       {thread.rewound && (
         <div className="px-3">
-          <ThreadRewoundLine thread={thread} />
+          <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: !!pausedAt || !!runningElsewhere }} />
         </div>
       )}
       {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}

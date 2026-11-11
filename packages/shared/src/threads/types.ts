@@ -331,17 +331,6 @@ export type ThreadRetry = z.infer<typeof threadRetrySchema>
 export const THREAD_REWIND_MODES = ['files', 'conversation'] as const
 export type ThreadRewindMode = (typeof THREAD_REWIND_MODES)[number]
 
-/** THR-12: a rewind, on the thread until it runs again. */
-export const threadRewoundSchema = z.object({
-  at: isoTime,
-  /** When the message it was rewound to arrived. */
-  messageAt: isoTime,
-  mode: z.enum(THREAD_REWIND_MODES),
-  /** Files and conversation: `refs/nexgile/rewind/<thread8>`, its worktree as the rewind found it. */
-  ref: nonEmpty.optional(),
-})
-export type ThreadRewound = z.infer<typeof threadRewoundSchema>
-
 /**
  * THR-22: one thing a thread asks the person to approve (a pending permission prompt of its
  * session), kept so the Overview row and the thread pane can say it and answer it.
@@ -372,6 +361,33 @@ export const threadTurnStartSchema = z.object({
   tooLarge: z.boolean().optional(),
 })
 export type ThreadTurnStart = z.infer<typeof threadTurnStartSchema>
+
+/** THR-12: a rewind, on the thread until it runs again. */
+export const threadRewoundSchema = z.object({
+  at: isoTime,
+  /** When the message it was rewound to arrived. */
+  messageAt: isoTime,
+  mode: z.enum(THREAD_REWIND_MODES),
+  /** Files and conversation: `refs/nexgile/rewind/<thread8>`, its worktree as the rewind found it. */
+  ref: nonEmpty.optional(),
+  /** Files and conversation: the checkpoint it went back to (its files; the branch at its parent). */
+  point: nonEmpty.optional(),
+  /**
+   * **Undo rewind**: what the rewind took off the record, put back by an undo (the report written
+   * after the message, the checkpoints from it on, the checks and the turn's start, how it stood).
+   */
+  undo: z.object({
+    lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
+    rewindPoints: z.array(z.object({ at: isoTime, commit: nonEmpty })).optional(),
+    /** The checkpoints from the message on: kept (refs too) until it runs again, so an undo has them. */
+    droppedPoints: z.array(nonEmpty).optional(),
+    verification: threadVerificationSchema.optional(),
+    secondOpinion: threadSecondOpinionSchema.optional(),
+    turnStart: threadTurnStartSchema.optional(),
+    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  }).optional().catch(undefined),
+})
+export type ThreadRewound = z.infer<typeof threadRewoundSchema>
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 /** THR-17: an attempts card has 2 to 4 attempts at one task. */
@@ -823,7 +839,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'app_port',
+      'rewound', 'rewind_undone', 'app_port',
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),

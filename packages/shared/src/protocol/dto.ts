@@ -579,6 +579,8 @@ export type SessionEvent =
   // The conversation was restored to a checkpoint (KR-107): drop this message and every later one.
   // `restoredPrompt` goes back into the composer.
   | { type: 'messages_truncated'; sessionId: string; fromMessageId: string; restoredPrompt?: string }
+  // THR-12: Undo rewind put back the messages a restore dropped: read the session again.
+  | { type: 'messages_restored'; sessionId: string }
   | { type: 'retry'; sessionId: string; phase: 'backoff'; message: string }
   | { type: 'retry'; sessionId: string; phase: 'active' | 'end' }
   | { type: 'text_delta'; sessionId: string; delta: string; turnId?: string }

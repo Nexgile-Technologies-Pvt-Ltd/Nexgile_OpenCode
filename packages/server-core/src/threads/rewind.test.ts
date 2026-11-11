@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, type LoadedProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
-import { threadState } from '@nexgile/shared/threads/state'
+import { threadState, withoutRewoundReports } from '@nexgile/shared/threads/state'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { conversationRewoundNote, RewindRefusal, rewindOptions, threadPointRefs, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
@@ -30,8 +30,12 @@ const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, enc
 class FakeSessions {
   readonly messages = new Map<string, RewindMessage[]>()
   readonly texts = new Map<string, string[]>()
-  readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean }> = []
+  readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean; keepUndo?: boolean }> = []
+  /** What a `keepUndo` restore kept per session: the messages it cut and how many it left. */
+  readonly undo = new Map<string, { removed: RewindMessage[]; kept: number }>()
+  readonly dropped: string[] = []
   failRestore = false
+  failUndo = false
   private created = 0
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly turns = new Map<string, () => void>()
@@ -52,12 +56,29 @@ class FakeSessions {
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     isWaitingForPerson: () => false,
     listSessionCheckpoints: async (sessionId: string) => (this.messages.get(sessionId) ?? []).filter(m => m.role === 'user').map(m => ({ messageId: m.id, createdAt: m.timestamp, files: [], isLatest: false })),
-    restoreCheckpoint: async (sessionId: string, messageId: string, options?: { files?: boolean }) => {
+    restoreCheckpoint: async (sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }) => {
       if (this.failRestore) throw new Error('the session is busy')
       const list = this.messages.get(sessionId) ?? []
-      this.messages.set(sessionId, list.slice(0, list.findIndex(m => m.id === messageId)))
+      const index = list.findIndex(m => m.id === messageId)
+      if (options?.keepUndo) this.undo.set(sessionId, { removed: list.slice(index), kept: index })
+      this.messages.set(sessionId, list.slice(0, index))
       this.restored.push({ sessionId, messageId, ...options })
       return { restored: { written: [], deleted: [], skipped: [], failed: [] }, removedMessageCount: 1 } as never
+    },
+    canUndoCheckpointRestore: async (sessionId: string) => {
+      const kept = this.undo.get(sessionId)
+      return !!kept && (this.messages.get(sessionId) ?? []).length === kept.kept
+    },
+    undoCheckpointRestore: async (sessionId: string) => {
+      if (this.failUndo) throw new Error('the session is busy')
+      const kept = this.undo.get(sessionId)!
+      this.messages.set(sessionId, [...(this.messages.get(sessionId) ?? []), ...kept.removed])
+      this.undo.delete(sessionId)
+      return { restoredMessageCount: kept.removed.length }
+    },
+    dropCheckpointRestoreUndo: async (sessionId: string) => {
+      this.undo.delete(sessionId)
+      this.dropped.push(sessionId)
     },
   } as unknown as ThreadRunnerSessions
 
@@ -177,7 +198,7 @@ describe('Rewind to here', () => {
     expect(existsSync(join(place, 'later.ts'))).toBe(false)
     expect(sh(place, ['status', '--porcelain'])).toBe('?? draft.ts')
     // The conversation ends just before it; the session's own file restore is not used.
-    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false }])
+    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false, keepUndo: true }])
     expect(messagesOf(th).map(m => m.role)).toEqual(['user', 'assistant'])
 
     // Idle: Stopped, "Rewound"; its report from after the message is gone.
@@ -214,7 +235,7 @@ describe('Rewind to here', () => {
     expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
     expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
     expect(existsSync(join(place, 'later.ts'))).toBe(true)
-    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false }])
+    expect(sessions.restored).toEqual([{ sessionId: th.sessionId!, messageId: second, files: false, keepUndo: true }])
     expect(rewound.rewound?.mode).toBe('conversation')
     expect(rewound.rewound?.ref).toBeUndefined()
     expect(rewound.pendingNotes).toEqual([conversationRewoundNote()])
@@ -279,6 +300,91 @@ describe('Rewind to here', () => {
     expect(sh(place, ['for-each-ref', 'refs/nexgile/rewind/'])).toBe('')
     expect(get(th.id).rewound).toBeUndefined()
     expect(threadState(get(th.id))).toBe('finished')
+  })
+
+  it('Undo rewind puts files, branch, conversation and the report back (Files and conversation)', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    const conversation = messagesOf(th).map(m => m.id)
+    const report = th.lastReport
+    const rewound = await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    expect(rewound.rewound?.undo?.lastReport).toEqual(report)
+    // Its checkpoints from the message on stay until it runs again.
+    expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
+
+    const undone = await runner.undoRewind('ws', project.id, th.id)
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+    expect(readFileSync(join(place, 'later.ts'), 'utf8')).toBe('from the second turn\n')
+    expect(existsSync(join(place, 'draft.ts'))).toBe(false)
+    expect(messagesOf(th).map(m => m.id)).toEqual(conversation)
+    expect(undone.rewound).toBeUndefined()
+    expect(undone.lastReport).toEqual(report)
+    expect(undone.rewindPoints).toHaveLength(2)
+    expect(threadState(undone)).toBe('finished')
+    expect(sh(place, ['for-each-ref', 'refs/nexgile/rewind/'])).toBe('')
+    // The chat says so, and the report is back under its card.
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.filter(e => e.kind === 'event' && e.event === 'rewind_undone')).toEqual([
+      expect.objectContaining({ threadId: th.id, mode: 'files', detail: rewound.rewound!.at }),
+    ])
+    expect(withoutRewoundReports(chat).filter(e => e.kind === 'thread_report' && e.threadId === th.id)).toHaveLength(2)
+    // Nothing more to undo.
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'nothing_to_undo' })
+  })
+
+  it('Undo rewind of Conversation only puts the conversation back and takes back its note', async () => {
+    const { th, second } = await twoTurns()
+    const conversation = messagesOf(th).map(m => m.id)
+    await runner.rewindThread('ws', project.id, th.id, second, 'conversation', messagesOf(th))
+    const undone = await runner.undoRewind('ws', project.id, th.id)
+    expect(messagesOf(th).map(m => m.id)).toEqual(conversation)
+    expect(undone.pendingNotes).toBeUndefined()
+    expect(undone.rewound).toBeUndefined()
+  })
+
+  it('Undo rewind survives a restart: what it needs is on the record and in git', async () => {
+    const { th, place, second } = await twoTurns()
+    const head = sh(place, ['rev-parse', 'HEAD'])
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    const again = new ThreadRunner(
+      {
+        sessions: sessions.api,
+        settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+        changed: () => {},
+        isFolderTrusted: () => true,
+        worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+        retries: false,
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+    await again.undoRewind('ws', project.id, th.id)
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+
+  it('once it runs again there is no rewind to undo, and what the rewind kept goes', async () => {
+    const { th, place, second } = await twoTurns()
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    await runner.sendFromPerson('ws', project.id, th.id, 'Do it another way')
+    await settle()
+    expect(sessions.dropped).toContain(th.sessionId!)
+    // The checkpoints from the message on are let go of; the new turn's is kept.
+    expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
+    sessions.end(th.sessionId!)
+    await runner.settled()
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'nothing_to_undo' })
+  })
+
+  it('a failed undo puts the files back where the rewind left them', async () => {
+    const { th, place, second } = await twoTurns()
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    const rewoundHead = sh(place, ['rev-parse', 'HEAD'])
+    sessions.failUndo = true
+    await expect(runner.undoRewind('ws', project.id, th.id)).rejects.toMatchObject({ code: 'failed' })
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(rewoundHead)
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 2\n')
+    expect(existsSync(join(place, 'later.ts'))).toBe(false)
+    expect(get(th.id).rewound).toBeDefined()
   })
 
   it('resolving the thread lets go of its checkpoints', async () => {

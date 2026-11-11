@@ -82,6 +82,9 @@ export function processEvent(
     case 'messages_truncated':
       return handleMessagesTruncated(state, event)
 
+    case 'messages_restored':
+      return { state: { ...state, streaming: null }, effects: [{ type: 'refresh_session', sessionId: event.sessionId }] }
+
     case 'retry':
       return handleRetry(state, event)
 

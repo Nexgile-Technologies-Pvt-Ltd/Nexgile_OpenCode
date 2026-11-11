@@ -983,6 +983,11 @@ export default function App() {
             toast.error(effect.message, { duration: 5000 })
             break
           }
+          case 'refresh_session': {
+            // THR-12: Undo rewind put the conversation back on the server.
+            void refreshSessionFromServer(effect.sessionId)
+            break
+          }
         }
       }
 
@@ -1194,6 +1199,7 @@ export default function App() {
     syncSessionOptionsFromSession,
     applyPermissionModeState,
     reconcilePermissionModeState,
+    refreshSessionFromServer,
   ])
 
   // Transport reconnect recovery — refresh session metadata plus active/processing

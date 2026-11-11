@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -599,6 +599,15 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="rewound" data-thread-id={entry.threadId} data-rewind-mode={entry.mode}>
             <History className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{t(entry.mode === 'files' ? 'threads.chat.rewound' : 'threads.chat.rewoundConversation', { title: thread?.title ?? '', time: entry.detail ? new Date(entry.detail).toLocaleString(i18n.language) : '' })}</span>
+          </li>
+        )
+      }
+      if (entry.event === 'rewind_undone') {
+        // THR-12: the person undid a thread's rewind.
+        return (
+          <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="rewind-undone" data-thread-id={entry.threadId}>
+            <Undo2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t('threads.chat.rewindUndone', { title: thread?.title ?? '' })}</span>
           </li>
         )
       }
