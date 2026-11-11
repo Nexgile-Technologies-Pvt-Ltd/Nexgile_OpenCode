@@ -151,6 +151,9 @@ export type ElicitationHandler = (request: ElicitationRequest, signal: AbortSign
 /** The longest timeout a timer takes (about 24.8 days): the SDK's own timeout is set this high when the call keeps its own. */
 const UNBOUNDED_REQUEST_TIMEOUT_MS = 2_147_483_647;
 
+/** How long a failed stdio start waits for the command's start-up error (Windows sends it late). */
+const SPAWN_ERROR_WAIT_MS = 250;
+
 /**
  * A tool call's timeout, kept by the client rather than the SDK so it can stop
  * while the server waits on the user (MCP-07, the Coding Agent's
@@ -213,6 +216,13 @@ export class CraftMcpClient implements PoolClient {
   private readonly managedCheckDone: boolean;
   /** Tool calls waiting on the server: their timeouts stop while it asks the user for input. */
   private readonly inFlight = new Set<CallDeadline>();
+  /**
+   * Why a stdio server's command could not be started (`spawn <command> ENOENT`). On Windows it
+   * arrives after the SDK has already failed the connect with only "Connection closed", so connect()
+   * adds it to that error; that is what lets the app say the command is missing.
+   */
+  private spawnError: Error | null = null;
+  private spawnErrorSeen: (() => void) | null = null;
 
   /**
    * @param options.logSource Name shown in the Output panel's MCP channel (the
@@ -299,7 +309,30 @@ export class CraftMcpClient implements PoolClient {
       stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
       stdio.stderr?.on('end', () => splitter.end());
     }
+    // The SDK keeps a handler set here and calls it along with its own (Protocol.connect)
+    this.spawnError = null;
+    stdio.onerror = (error: Error) => {
+      if (!String((error as NodeJS.ErrnoException).syscall ?? '').startsWith('spawn')) return;
+      this.spawnError = error;
+      this.spawnErrorSeen?.();
+    };
     return stdio;
+  }
+
+  /** A failed connect's error with the command's start-up error added, when there is one. */
+  private async withSpawnError(error: unknown): Promise<unknown> {
+    if (!this.stdioSpec || !(error instanceof Error)) return error;
+    if (!this.spawnError) {
+      // Windows reports it a moment after "Connection closed"; only a failed start waits for it
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, SPAWN_ERROR_WAIT_MS);
+        this.spawnErrorSeen = () => { clearTimeout(timer); resolve(); };
+      });
+      this.spawnErrorSeen = null;
+    }
+    const spawn = this.spawnError?.message;
+    if (spawn && !error.message.includes(spawn)) error.message = `${error.message} (${spawn})`;
+    return error;
   }
 
   async connect(): Promise<void> {
@@ -315,7 +348,11 @@ export class CraftMcpClient implements PoolClient {
       const spec = this.wrapStdio ? await this.wrapStdio(this.stdioSpec) : this.stdioSpec;
       this.transport = this.createStdioTransport(spec);
     }
-    await this.client.connect(this.transport!);
+    try {
+      await this.client.connect(this.transport!);
+    } catch (error) {
+      throw await this.withSpawnError(error);
+    }
 
     // Verify connection works by listing tools
     try {

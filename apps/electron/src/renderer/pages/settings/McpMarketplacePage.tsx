@@ -350,10 +350,13 @@ function StatusBanner({ page, offline, onRetry, retrying, hasEntries }: { page: 
   const status = offline ? 'offline' : page?.status ?? 'ok'
   if (status === 'ok') return null
   const failed = (page?.sources ?? []).filter((s: McpMarketplaceSourceStatus) => s.state !== 'ok')
-  // A registry failing while results show means the list is short, not that the store is offline
+  // A registry failing while results show means the list is short, not that the store is offline.
+  // An empty list says the MCP Registry could not be reached only when it is one that failed: with it
+  // answering and only another registry (Smithery) down, the search simply found nothing there.
+  const registryFailed = failed.some((s: McpMarketplaceSourceStatus) => s.id === 'mcp-registry')
   const message = status === 'offline'
     ? t('mcpMarketplace.errors.offline')
-    : status === 'unavailable' || !hasEntries
+    : status === 'unavailable' || (!hasEntries && registryFailed)
       ? t('mcpMarketplace.errors.unavailable')
       : t('mcpMarketplace.errors.degraded')
   return (
