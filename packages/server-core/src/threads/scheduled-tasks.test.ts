@@ -221,7 +221,12 @@ describe('wake links (THR-20)', () => {
     const taskId = writeTask(project.id)
     const otherTask = writeTask(other.id)
     const parsed = parseWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))!
-    expect(service().wakeLinkRefusal({ ...parsed, token: `${parsed.token.slice(0, -1)}x` })).toBe('its token is missing or wrong')
+    // The token is random base64url, so its last character may already be any letter: change it
+    // to one it is not, or the "wrong" token is sometimes the right one (1 run in 64).
+    const wrong = `${parsed.token.slice(0, -1)}${parsed.token.endsWith('x') ? 'y' : 'x'}`
+    expect(wrong).not.toBe(parsed.token)
+    expect(service().wakeLinkRefusal({ ...parsed, token: wrong })).toBe('its token is missing or wrong')
+    expect(service().wakeLinkRefusal({ ...parsed, token: '' })).toBe('its token is missing or wrong')
     expect(service().wakeLinkRefusal({ ...parsed, task: otherTask, thread: undefined })).toBe('its scheduled task was not found in the project')
     expect(service().wakeLinkRefusal({ ...parsed, project: 'proj_gone' })).toBe('its project was not found')
     expect(() => service().wakeLink('ws', project.id, otherTask, 'nexgilecode')).toThrow('Scheduled task not found')
