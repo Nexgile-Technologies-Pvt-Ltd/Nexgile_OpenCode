@@ -33,7 +33,7 @@ import {
   type SlashInvocation,
   type SlashInvocationResolution,
 } from '@nexgile/shared/plugins'
-import { annotateSkillOverrides, isSkillRunnable, loadAllSkills, skillOverrideResolver } from '@nexgile/shared/skills'
+import { annotateSkillOverrides, isSkillRunnable, loadAllSkills, loadNestedSkills, skillOverrideResolver } from '@nexgile/shared/skills'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -88,7 +88,10 @@ function requireWorkspace(workspaceId: string) {
 /** The skills `/name` can run: every one but those Off in Settings → Skills (SKL-05). */
 function runnableSkills(workspaceRoot: string, workingDirectory?: string) {
   const stateOf = skillOverrideResolver(workspaceRoot)
-  return loadAllSkills(workspaceRoot, existingDir(workingDirectory)).filter(skill => isSkillRunnable(stateOf(skill.slug)))
+  const projectRoot = existingDir(workingDirectory)
+  // Subfolders' skills (SKL-06) too: listed under their folder, run as `/scope:name`
+  return [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
+    .filter(skill => isSkillRunnable(stateOf(skill.slug)))
 }
 
 /** A working directory the caller passed, if it exists on this machine (project-level skills) */

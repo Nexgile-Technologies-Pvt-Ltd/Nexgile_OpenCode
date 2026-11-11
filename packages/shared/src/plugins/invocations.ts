@@ -5,7 +5,8 @@
  *   with $ARGUMENTS and $1..$9 filled in, becomes the prompt.
  * - Skills run as `/{slug}` (any skill, plugin or not), and also as
  *   `/{plugin}:{slug}` for a plugin skill (Claude Code spelling); they become
- *   a `[skill:{slug}]` mention.
+ *   a `[skill:{slug}]` mention. A subfolder's skill (SKL-06) runs by its full
+ *   name, `/{scope}:{name}`.
  */
 
 import type { LoadedSkill } from '../skills/types.ts';
@@ -65,6 +66,7 @@ export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkil
       pluginName: skill.pluginName,
       skillSlug: skill.slug,
       ...(skill.metadata.modeSlugs ? { modeSlugs: skill.metadata.modeSlugs } : {}),
+      ...(skill.nested ? { folder: skill.nested.folder } : {}),
       path: `${skill.path}/SKILL.md`,
     });
   }
@@ -112,7 +114,9 @@ export function resolveSlashInvocation(
 
   if (second) {
     const plugin = plugins.find(p => p.name === first && p.enabled);
-    if (!plugin) return null;
+    // A subfolder's skill (SKL-06) by its full name: /apps-web:release-notes
+    const nested = skills.find(s => s.nested && s.slug === `${first}:${second}`);
+    if (!plugin) return nested ? skillResolution(nested, args) : null;
     const command = plugin.commands.find(c => c.name === second && c.enabled);
     if (command) {
       const parsed = readPluginMarkdownFile(command.path);
@@ -133,11 +137,15 @@ export function resolveSlashInvocation(
     if (skill) {
       return { kind: 'skill', skillSlug: skill.slug, pluginName: plugin.name, arguments: args, prompt: `[skill:${skill.slug}]${args ? ` ${args}` : ''}` };
     }
-    return null;
+    return nested ? skillResolution(nested, args) : null;
   }
 
   if (isReservedSlashCommandName(first)) return null;
   const skill = skills.find(s => s.slug === first);
   if (!skill) return null;
+  return { kind: 'skill', skillSlug: skill.slug, pluginName: skill.pluginName, arguments: args, prompt: `[skill:${skill.slug}]${args ? ` ${args}` : ''}` };
+}
+
+function skillResolution(skill: LoadedSkill, args: string): SlashInvocationResolution {
   return { kind: 'skill', skillSlug: skill.slug, pluginName: skill.pluginName, arguments: args, prompt: `[skill:${skill.slug}]${args ? ` ${args}` : ''}` };
 }

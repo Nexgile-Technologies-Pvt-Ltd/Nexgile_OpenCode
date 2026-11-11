@@ -15,7 +15,7 @@ import matter from 'gray-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { globalSkillsDirs, projectSkillsDirs } from './storage.ts';
+import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
 
@@ -129,6 +129,24 @@ export function findSkillProblems(workspaceRoot: string, projectRoot?: string): 
       }
       loadedBy.set(name, { folder, source });
     }
+  }
+  // An organisation skill (SKL-06) ranks above all of these: the one that would load is hidden
+  try {
+    for (const org of loadOrgSkills()) {
+      const local = loadedBy.get(org.slug);
+      if (!local || isSkillForbiddenByPolicy(org)) continue;
+      hidden.push({
+        name: org.slug,
+        folder: local.folder,
+        file: join(local.folder, 'SKILL.md'),
+        source: local.source,
+        severity: 'warning',
+        reason: 'hiddenByOrg',
+        details: { winnerFolder: org.path, repository: org.org?.repository ?? '' },
+      });
+    }
+  } catch {
+    // No organisation skills
   }
   return [...problems, ...hidden];
 }

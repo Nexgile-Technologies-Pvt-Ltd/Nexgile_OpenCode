@@ -28,6 +28,23 @@ function joinPath(base: string, relative: string): string {
 // Using literal space instead of \s to avoid matching newlines which would break parsing
 export const WS_ID_CHARS = '[\\w .-]'
 
+/** A `[skill:…]` mention: group 1 is everything after `skill:` (workspace id, scope, slug) */
+const SKILL_MENTION_SOURCE = `\\[skill:((?:${WS_ID_CHARS}+:){0,2}[\\w-]+)\\]`
+
+/**
+ * The skill slug a mention names: `scope:name` when that is a known skill (a subfolder's,
+ * SKL-06), otherwise the last part (after an optional workspace id).
+ */
+export function skillSlugOfMention(inner: string, isSkill: (slug: string) => boolean): string {
+  const parts = inner.split(':')
+  const last = parts[parts.length - 1]!
+  if (parts.length >= 2) {
+    const nested = `${parts[parts.length - 2]}:${last}`
+    if (isSkill(nested)) return nested
+  }
+  return last
+}
+
 /**
  * Spec mention: `[spec:<name>]`, where name is a `.nexgile/specs/` folder name.
  * Group 1 is the name. Use with a `g` flag copy: `new RegExp(SPEC_MENTION_PATTERN.source, 'g')`.
@@ -102,12 +119,12 @@ export function parseMentions(
     }
   }
 
-  // Match skill mentions: [skill:slug] or [skill:workspaceId:slug]
-  // The pattern captures the last component (slug) after any number of colons
+  // Match skill mentions: [skill:slug], [skill:workspaceId:slug], and a subfolder's
+  // skill (SKL-06), whose slug is `scope:name`: [skill:scope:name] or [skill:workspaceId:scope:name]
   // Workspace IDs can contain spaces, hyphens, underscores, and dots
-  const skillPattern = new RegExp(`\\[skill:(?:${WS_ID_CHARS}+:)?([\\w-]+)\\]`, 'g')
+  const skillPattern = new RegExp(SKILL_MENTION_SOURCE, 'g')
   while ((match = skillPattern.exec(text)) !== null) {
-    const slug = match[1]!
+    const slug = skillSlugOfMention(match[1]!, candidate => availableSkillSlugs.includes(candidate))
     if (availableSkillSlugs.includes(slug)) {
       if (!result.skills.includes(slug)) {
         result.skills.push(slug)
@@ -194,8 +211,9 @@ export function resolveSkillMentions(
   skillNames: Map<string, string>
 ): string {
   return text.replace(
-    new RegExp(`\\[skill:(?:${WS_ID_CHARS}+:)?([\\w-]+)\\]`, 'g'),
-    (_match, slug: string) => {
+    new RegExp(SKILL_MENTION_SOURCE, 'g'),
+    (_match, inner: string) => {
+      const slug = skillSlugOfMention(inner, candidate => skillNames.has(candidate))
       const name = skillNames.get(slug) || slug
       return `[Mentioned skill: ${name} (slug: ${slug})]`
     }

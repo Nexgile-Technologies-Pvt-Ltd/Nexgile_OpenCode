@@ -26,6 +26,8 @@ export type SkillProblemReason =
   | 'unreadable'
   | 'isFolder'
   | 'hiddenBy'
+  /** An organisation skill of the same name is used instead (SKL-06) */
+  | 'hiddenByOrg'
   | 'nestedTooDeep'
   | 'nestedOutside'
   | 'nestedScope'

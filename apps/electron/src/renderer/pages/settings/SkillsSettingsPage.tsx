@@ -209,14 +209,26 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
 
 // ── Problems ────────────────────────────────────────────────────────────
 
+/** The skills folder a skill's folder is in (`…/.nexgile/skills/x` → `…/.nexgile/skills`) */
+function skillsFolderOf(folder: string): string {
+  return folder.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]+$/, '')
+}
+
+function isHiddenProblem(problem: SkillProblem): boolean {
+  return problem.reason === 'hiddenBy' || problem.reason === 'hiddenByOrg'
+}
+
 function problemMessage(t: (key: string, options?: Record<string, unknown>) => string, problem: SkillProblem): string {
+  // A hidden skill: name the skills folders it and the one used are in
+  const hidden = isHiddenProblem(problem)
   const reason = t(`settings.skills.problems.reasons.${problem.reason}`, {
     ...problem.details,
-    folder: problem.name,
+    folder: hidden ? skillsFolderOf(problem.folder) : problem.name,
+    ...(hidden && problem.details?.winnerFolder ? { winnerFolder: skillsFolderOf(problem.details.winnerFolder) } : {}),
     line: problem.line,
     name: problem.name,
   })
-  if (problem.reason === 'hiddenBy' || problem.reason.startsWith('nested')) return reason
+  if (hidden || problem.reason.startsWith('nested')) return reason
   return t('settings.skills.problems.notLoaded', { folder: problem.name, reason })
 }
 
@@ -236,6 +248,15 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
                   : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-label={t('settings.skills.problems.warning')} />}
                 <div className="min-w-0 flex-1">
                   <div className="break-words text-label text-primary">{problemMessage(t, problem)}</div>
+                  {problem.reason === 'hiddenByOrg' && (
+                    <span
+                      className="mt-1 inline-flex rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary"
+                      title={t('settings.skills.org.hiddenTooltip')}
+                      data-testid="skill-hidden-by-org"
+                    >
+                      {t('settings.skills.org.hiddenBadge')}
+                    </span>
+                  )}
                   <div className="mt-0.5 truncate text-label-sm text-tertiary">{problem.file}</div>
                 </div>
                 {problem.reason.startsWith('nested') ? (
@@ -303,14 +324,16 @@ function isReadOnlySkill(row: Pick<SkillSettingsRow, 'source'>): boolean {
 }
 
 /** Which files a skill that waits for a file is offered for (SKL-06), or null. */
-function pathsLine(t: (key: string, options?: Record<string, unknown>) => string, row: Pick<SkillSettingsRow, 'paths' | 'nested'>): string | null {
+function pathsLine(t: (key: string, options?: Record<string, unknown>) => string, row: Pick<SkillSettingsRow, 'paths' | 'nested' | 'source'>): string | null {
   const globs = row.paths?.join(', ')
   if (row.nested) {
     return globs
       ? t('settings.skills.nested.pathsLine', { folder: `${row.nested.folder}/`, globs })
       : t('settings.skills.nested.folderLine', { folder: `${row.nested.folder}/` })
   }
-  return globs ? t('settings.skills.builtin.pathsLine', { globs }) : null
+  if (globs) return t('settings.skills.builtin.pathsLine', { globs })
+  // A built-in skill that waits for no file says so, as the Coding Agent's list does
+  return row.source === 'builtin' ? t('settings.skills.builtin.always') : null
 }
 
 const SKILL_MCP_STATE_KEYS = {

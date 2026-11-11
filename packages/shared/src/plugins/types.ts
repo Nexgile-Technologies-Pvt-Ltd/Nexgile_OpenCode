@@ -372,6 +372,8 @@ export interface SlashInvocation {
   skillSlug?: string;
   /** The modes a skill is offered in (SKL-09); missing: Any mode */
   modeSlugs?: string[];
+  /** A subfolder's skill (SKL-06): its folder, relative to the working folder (`apps/web`) */
+  folder?: string;
   /** Absolute path to the command file or SKILL.md */
   path: string;
   /** Command files (kind 'file'): where it comes from and whether it is used */

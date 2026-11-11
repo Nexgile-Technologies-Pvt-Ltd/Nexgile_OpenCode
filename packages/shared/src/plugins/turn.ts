@@ -7,7 +7,7 @@
  *   block and have their sources enabled for the session.
  */
 
-import { loadAllSkills } from '../skills/storage.ts';
+import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import { buildPluginActivationContext, getPluginSourceSlugs, matchPluginKeywords } from './activation.ts';
 import { resolveSlashInvocation } from './invocations.ts';
 import { loadEnabledPlugins } from './loader.ts';
@@ -54,7 +54,8 @@ export function planPluginTurn(
   let invocation: SlashInvocationResolution | null = null;
   if (trimmed.startsWith('/') && options.resolveInvocation !== false) {
     // A skill switched off for the session's project (PRJ-08) is not run by `/name`
-    const skills = loadAllSkills(workspaceRoot, projectRoot)
+    // …subfolders' skills (SKL-06) included, run as `/scope:name`
+    const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
       .filter(skill => options.isSkillAllowed?.(skill.slug) ?? true);
     invocation = resolveSlashInvocation(trimmed, plugins, skills);
   }

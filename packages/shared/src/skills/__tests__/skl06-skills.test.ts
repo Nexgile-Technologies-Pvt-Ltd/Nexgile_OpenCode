@@ -35,6 +35,9 @@ import { renderFileSkillOffer } from '../skill-list.ts';
 import { filesSkillAppliesTo, readSkillPaths } from '../skill-paths.ts';
 import { evaluateSkillsPolicy, type SkillsPolicy } from '../skills-policy.ts';
 import { invalidateSkillsCache, loadAllSkills, loadNestedSkills, loadSkillBySlug } from '../storage.ts';
+import { listSlashInvocations, resolveSlashInvocation } from '../../plugins/invocations.ts';
+import { planPluginTurn } from '../../plugins/turn.ts';
+import { parseMentions, resolveSkillMentions } from '../../mentions/index.ts';
 
 let tmp: string;
 let workspaceRoot: string;
@@ -353,6 +356,14 @@ describe('organisation skills (org-skills.ts)', () => {
     const view = buildSkillsSettingsView({ workspaceRoot, projectRoot });
     expect(view.org.repositories[0]?.sha).toBe(first);
     expect(view.skills.find(row => row.slug === 'org-style')?.org?.sha).toBe(first);
+    // The workspace's own org-style is hidden by the organisation's, and Problems says so
+    expect(view.problems).toContainEqual(expect.objectContaining({
+      name: 'org-style',
+      source: 'workspace',
+      reason: 'hiddenByOrg',
+      file: join(workspaceRoot, 'skills', 'org-style', 'SKILL.md'),
+      details: expect.objectContaining({ repository: url }),
+    }));
 
     // Up to date
     expect((await syncOrgSkills())[0]).toMatchObject({ outcome: 'upToDate', sha: first });
@@ -400,3 +411,46 @@ describe('organisation skills (org-skills.ts)', () => {
     expect(results.map(result => result.error?.code)).toEqual(['notACommit', 'folderMissing']);
   });
 });
+
+describe('a subfolder\'s skill runs by its full name (MSH-18 / SKL-06)', () => {
+  beforeEach(() => {
+    writeSkill(join(projectRoot, 'apps/web/.nexgile/skills'), 'release-notes', '', 'Web release notes.');
+    writeSkill(join(workspaceRoot, 'skills'), 'release-notes', '', 'The workspace\'s release notes.');
+    invalidateSkillsCache();
+  });
+
+  it('is listed for the / menu with its folder, and /apps-web:release-notes resolves to it', () => {
+    const nested = loadNestedSkills(projectRoot).skills;
+    const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...nested];
+    const items = listSlashInvocations([], skills).filter(item => item.kind === 'skill');
+    expect(items.map(item => [item.name, item.folder])).toEqual([
+      ['release-notes', undefined],
+      ['apps-web:release-notes', 'apps/web'],
+    ]);
+    expect(resolveSlashInvocation('/apps-web:release-notes since v1.2', [], skills)).toMatchObject({
+      kind: 'skill',
+      skillSlug: 'apps-web:release-notes',
+      arguments: 'since v1.2',
+      prompt: '[skill:apps-web:release-notes] since v1.2',
+    });
+    // The plain name is still the workspace's
+    expect(resolveSlashInvocation('/release-notes', [], skills)).toMatchObject({ skillSlug: 'release-notes' });
+    expect(resolveSlashInvocation('/apps-api:release-notes', [], skills)).toBeNull();
+  });
+
+  it('a sent /apps-web:release-notes becomes the skill\'s mention, which names the subfolder\'s skill', () => {
+    const plan = planPluginTurn(workspaceRoot, '/apps-web:release-notes', projectRoot);
+    expect(plan.agentMessage).toBe('[skill:apps-web:release-notes]');
+    expect(plan.skillSlugs).toEqual(['apps-web:release-notes']);
+    expect(loadSkillBySlug(workspaceRoot, 'apps-web:release-notes', projectRoot)?.metadata.description).toBe('Web release notes.');
+
+    const slugs = ['release-notes', 'apps-web:release-notes'];
+    expect(parseMentions('[skill:apps-web:release-notes] go', slugs, []).skills).toEqual(['apps-web:release-notes']);
+    expect(parseMentions('[skill:ws-1:apps-web:release-notes] go', slugs, []).skills).toEqual(['apps-web:release-notes']);
+    // A workspace id before a plain slug still means the plain slug
+    expect(parseMentions('[skill:ws-1:release-notes] go', slugs, []).skills).toEqual(['release-notes']);
+    const names = new Map([['release-notes', 'release-notes'], ['apps-web:release-notes', 'Web notes']]);
+    expect(resolveSkillMentions('[skill:apps-web:release-notes] go', names)).toBe('[Mentioned skill: Web notes (slug: apps-web:release-notes)] go');
+  });
+});
+

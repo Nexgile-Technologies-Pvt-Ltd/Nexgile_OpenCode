@@ -437,6 +437,8 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string): LoadedSkill | null {
   const policy = currentSkillsPolicy();
   const allowed = (skill: LoadedSkill | null) => (skill && !isSkillForbiddenByPolicy(skill, policy) ? skill : null);
+  // A subfolder's skill (SKL-06) is named `scope:name`: only loadNestedSkills knows it
+  if (slug.includes(':')) return loadNestedSkills(projectRoot).skills.find(skill => skill.slug === slug) ?? null;
   // Highest priority: an organisation repository's (SKL-06)
   const orgSkill = loadOrgSkills().find(skill => skill.slug === slug);
   if (orgSkill) return allowed(orgSkill);

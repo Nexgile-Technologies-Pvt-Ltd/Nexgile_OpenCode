@@ -9,13 +9,17 @@
  *   file://) and show the commit; Settings lists the skill it brings.
  * - A skill of yours with a built-in skill's name shows the built-in one as Replaced under
  *   Included with Nexgile.
+ * - The workspace's skill an organisation skill of its name hides is a problem with the
+ *   "Hidden by organisation skill" badge.
+ * - A subfolder's skill runs any time by its full name (MSH-18): the / menu lists it under its
+ *   folder (`apps/web`), and /apps-web:release-notes sends the agent that skill.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { newChat, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
-import { openSettingsPage } from './support/settings-dialog'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
 import { trustFolder } from './support/trust'
 
@@ -77,6 +81,9 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   const wsConfig = JSON.parse(readFileSync(wsConfigPath, 'utf-8')) as { defaults?: Record<string, unknown> }
   wsConfig.defaults = { ...wsConfig.defaults, workingDirectory: project }
   writeFileSync(wsConfigPath, JSON.stringify(wsConfig, null, 2))
+  // The workspace's own org-style: the organisation's of that name will hide it
+  const workspaceSkills = join(appConfig.workspaces[0]!.rootPath, 'skills')
+  writeSkill(workspaceSkills, 'org-style', 'The workspace\'s own style.')
 
   const { window, pageErrors } = await launch()
   await trustFolder(window, project)
@@ -100,6 +107,7 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   const nested = window.getByTestId('skills-nested')
   await expect(nested.locator('[data-skill-row="apps-web:release-notes"]')).toBeVisible({ timeout: 30_000 })
   await expect(nested.locator('[data-skill-row="apps-web:release-notes"] [data-skill-paths]')).toHaveText('Only for files in apps/web/')
+  await expect(window.getByText(/you can run one any time by its full name, such as \/apps-web:release-notes/)).toBeVisible()
 
   // AC 3: the built-in wcag-audit is Replaced by yours; the others are listed with their files
   const builtin = window.getByTestId('skills-builtin')
@@ -119,6 +127,11 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   await expect(repo.locator('[data-org-status-line]')).toContainText(`${org.sha.slice(0, 7)}, synced `)
   await expect(repo.locator('[data-org-skills]')).toHaveText('Skills: org-style')
   await expect(window.getByTestId('org-skills-list').locator('[data-skill-row="org-style"]')).toBeVisible()
+  // The workspace's org-style is hidden by the organisation's
+  const hiddenProblem = window.getByTestId('skill-problems').locator('[data-skill-problem="org-style"]')
+  await expect(hiddenProblem).toContainText(`org-style in ${workspaceSkills} is hidden by your organisation's org-style (${org.url})`, { timeout: 30_000 })
+  await expect(hiddenProblem.getByTestId('skill-hidden-by-org')).toHaveText('Hidden by organisation skill')
+  await expect(hiddenProblem.getByTestId('skill-hidden-by-org')).toHaveAttribute('title', "An organisation skill of the same name is used instead: organisation skills rank above workspace, personal and other tools' skills.")
   if (shots) await window.screenshot({ path: join(shots, 'skl06-org-skills.png'), fullPage: true })
 
   // Sync now: up to date, the same commit
@@ -131,7 +144,29 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
     await window.screenshot({ path: join(shots, 'skl06-subfolder-skills.png') })
     await builtin.scrollIntoViewIfNeeded()
     await window.screenshot({ path: join(shots, 'skl06-builtin-replaced.png') })
+    await hiddenProblem.scrollIntoViewIfNeeded()
+    await window.screenshot({ path: join(shots, 'skl06-hidden-by-org.png') })
   }
+
+  // MSH-18: the / menu lists the subfolder's skill under its folder, and running it sends the skill
+  await closeSettings(window)
+  await newChat(window)
+  const composer = window.locator('[contenteditable="true"]').first()
+  await composer.click()
+  await window.keyboard.type('/apps-web')
+  const menu = window.getByRole('listbox', { name: 'Slash commands' })
+  await expect(menu.locator('[data-slash-section="skill-folder:apps/web"]')).toHaveText('apps/web')
+  await expect(menu.getByRole('option', { name: /\/apps-web:release-notes/ })).toBeVisible()
+  if (shots) await window.screenshot({ path: join(shots, 'skl06-slash-menu-folder.png') })
+  await menu.getByRole('option', { name: /\/apps-web:release-notes/ }).click()
+  await expect(composer).toContainText('/apps-web:release-notes')
+  const before = llm.requests.length
+  await window.keyboard.type('since v1.2')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect.poll(() => requestTexts().slice(before).some(text => text.includes('slug: apps-web:release-notes')), { timeout: 60_000 }).toBe(true)
+  const sent = requestTexts().slice(before).find(text => text.includes('slug: apps-web:release-notes'))!
+  expect(sent).toContain('since v1.2')
+  expect(sent).toContain(join(project, 'apps', 'web', '.nexgile', 'skills', 'release-notes', 'SKILL.md'))
 
   expect(pageErrors).toEqual([])
 })
