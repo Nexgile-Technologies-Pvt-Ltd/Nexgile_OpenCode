@@ -102,3 +102,41 @@ test('two sessions of a task keep separate cookies; the panel lists them and clo
   await expect(picker.locator('option')).toHaveText(['Your browsing', 'Task', 'Task · other'])
   expect(pageErrors).toEqual([])
 })
+
+test('in the narrowest Browser panel the tab name and every button stay on screen (BRW02-025)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', `${site.allowedOrigin}/home`] } },
+    ],
+    finalReply: 'Opened.',
+  })
+  const { app, window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Open the home page')
+  await expect.poll(() => llm!.toolResult(1), { timeout: 60_000 }).toBeDefined()
+  await expect(sessionBar(window)).toBeVisible()
+
+  // The app's smallest window: the panel is at its narrowest
+  await app.evaluate(({ BrowserWindow }) => {
+    const main = BrowserWindow.getAllWindows().find(w => w.isVisible() && !w.webContents.getURL().includes('browser-toolbar'))
+    main?.setSize(800, 760)
+  })
+  await expect.poll(() => window.evaluate(() => innerWidth)).toBeLessThanOrEqual(800)
+
+  const row = window.getByRole('tablist', { name: 'Browser panel' }).locator('..')
+  await expect(row.getByRole('tab', { selected: true })).toBeVisible()
+  const panel = (await row.boundingBox())!
+  const tab = (await row.getByRole('tab', { selected: true }).locator('span').first().boundingBox())!
+  expect(tab.width).toBeGreaterThan(20)
+  for (const button of await row.getByRole('button').all()) {
+    if (!(await button.isVisible())) continue
+    const box = (await button.boundingBox())!
+    expect(box.x, await button.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(panel.x)
+    expect(box.x + box.width, await button.getAttribute('aria-label') ?? '').toBeLessThanOrEqual(panel.x + panel.width + 0.5)
+  }
+  await expect(row.getByRole('button', { name: 'Close Browser panel' })).toBeInViewport({ ratio: 1 })
+  expect(pageErrors).toEqual([])
+})
