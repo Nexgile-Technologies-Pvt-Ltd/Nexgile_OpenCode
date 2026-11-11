@@ -13,6 +13,7 @@
  * - PRJ-06-16: a scheduled task's name field takes 120 characters; an empty prompt cannot be
  *   created and a 20,001-character one is refused with the limit.
  * - THR-04-16: a 50,000-character report is cut on its card, with Show more and Show less.
+ * - THR-01-19: the project tabs move with the arrow keys, Home and End; Enter and Space open one.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -307,4 +308,31 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   await text.getByRole('button', { name: 'Show less' }).click()
   await expect(text).not.toContainText('LAST-WORDS')
   expect(second.pageErrors).toEqual([])
+})
+
+test('the project tabs move with the arrow keys, Home and End (THR-01-19)', async ({ launch }) => {
+  test.setTimeout(120_000)
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await createProject(window, 'Keys')
+  const tabs = window.getByTestId('project-tabs')
+  const focused = () => window.evaluate(() => document.activeElement?.textContent ?? '')
+
+  await tab(window, 'Chat').focus()
+  await window.keyboard.press('ArrowRight')
+  expect(await focused()).toBe('Threads')
+  await window.keyboard.press('Enter')
+  await expect(tab(window, 'Threads')).toHaveAttribute('aria-pressed', 'true')
+  await window.keyboard.press('End')
+  expect(await focused()).toBe('Settings')
+  await window.keyboard.press('ArrowRight')
+  expect(await focused()).toBe('Sessions')
+  await window.keyboard.press('ArrowLeft')
+  expect(await focused()).toBe('Settings')
+  await window.keyboard.press('Home')
+  expect(await focused()).toBe('Sessions')
+  await window.keyboard.press('Space')
+  await expect(tab(window, 'Sessions')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tabs.getByRole('button')).toHaveCount(9)
+  expect(pageErrors).toEqual([])
 })
