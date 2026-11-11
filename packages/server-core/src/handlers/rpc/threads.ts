@@ -43,6 +43,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.CARD_ACTION,
   RPC_CHANNELS.threads.GET_THREAD_STEPS,
   RPC_CHANNELS.threads.REWIND_THREAD,
+  RPC_CHANNELS.threads.RUN_APP,
+  RPC_CHANNELS.threads.STOP_APP,
+  RPC_CHANNELS.threads.GET_APPS,
+  RPC_CHANNELS.threads.OPEN_TRACE,
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
@@ -136,6 +140,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     workspaceRoots: () => getWorkspaces().map(workspace => workspace.rootPath),
     sessions: deps.sessionManager,
     settings: getThreadsSettings,
+    // THR-14: threads' apps run where the project's own Run does (the desktop app's named terminals).
+    devServers: () => deps.sessionManager.devServerHost ?? null,
     onChanged: (event) => {
       pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
     },
@@ -323,6 +329,24 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof messageId !== 'string' || !messageId) throw new Error('No message named')
     if (mode !== 'files' && mode !== 'conversation') throw new Error('Files and conversation, or Conversation only')
     return threads.rewindThread(id, projectIdOrSlug, threadId, messageId, mode)
+  })
+  // THR-14: Run / Stop on a thread's card, the apps running, Open trace on a recording.
+  server.handle(RPC_CHANNELS.threads.RUN_APP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.runApp(id, projectIdOrSlug, threadId)
+  })
+  server.handle(RPC_CHANNELS.threads.STOP_APP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.stopApp(id, projectIdOrSlug, threadId)
+  })
+  server.handle(RPC_CHANNELS.threads.GET_APPS, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.getApps(id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.OPEN_TRACE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, trace: unknown) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof trace !== 'string' || !trace) throw new Error('No trace named')
+    threads.openTrace(id, projectIdOrSlug, threadId, trace)
   })
   server.handle(RPC_CHANNELS.threads.GET_THREAD_STEP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string) => {
     const { id, threads } = service(workspaceId)

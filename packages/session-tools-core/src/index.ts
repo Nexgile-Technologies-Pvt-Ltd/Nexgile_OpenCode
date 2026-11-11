@@ -180,6 +180,8 @@ export type {
   ThreadReportToolCallbacks,
   MessageProjectToolInput,
   RequestFolderToolInput,
+  RunAppToolInput,
+  ThreadJourneyRun,
   ReportToProjectToolInput,
   StartThreadToolInput,
   CardThreadToolInput,

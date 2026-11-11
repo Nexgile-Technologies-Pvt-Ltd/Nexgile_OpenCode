@@ -120,6 +120,7 @@ export {
   removeProjectLibraryItem,
   saveSessionOutputToLibrary,
   saveThreadDeliveriesToLibrary,
+  saveThreadScreenshotsToLibrary,
   listProjectLibraryFilesForPrompt,
   copyProjectLibrary,
 } from './library.ts';

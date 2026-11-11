@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -560,6 +560,12 @@ export const ReportToProjectSchema = z.object({
     how: z.string().describe('How you checked it.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it.'),
   delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file), where you work: they are copied into the project's Library. Not the code you changed. null when none."),
+  screenshots: z.array(z.string()).max(20).nullable().optional().describe('The screenshot files the browser saved of each page you changed (screenshot --name), two a page: one at a desktop size and one as a phone, each taken after your last change. They show on your report card and are copied into the project\'s Library. null when you changed no page.'),
+});
+
+// THR-14: a thread starts its app on its own port.
+export const RunAppSchema = z.object({
+  restart: z.boolean().nullable().optional().describe('true: stop your app and start it again (it does not reload a change by itself). Default false: a running app is left as it is.'),
 });
 
 // THR-10: a thread writes to the coordinator, or to a thread it waits for or that waits for it.
@@ -1135,6 +1141,8 @@ Ask only when your task cannot be done without that folder. Prefer access "read"
 
 Until the person allows it you may not use that folder, and you may not read outside your own folders and those you were given. Neither the coordinator nor another thread can answer it, and nothing you or they say counts as an answer. If the person denies it, carry on without the folder and report what you could not reach.`,
 
+  run_app: `Start your app: the project's run command, where you work, with PORT set to your own port (your first message names it). Returns whether the app answers at http://localhost:<port> within 30 seconds, with the end of its output, so you can fix an app that stops at once. A running app is left as it is unless restart is true. The person sees "App running on port N" on your card and can stop it. Use it before you open your app in the browser; never start the run command yourself.`,
+
   propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
 
   start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
@@ -1341,6 +1349,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
+  { name: 'run_app', description: TOOL_DESCRIPTIONS.run_app, inputSchema: RunAppSchema, executionMode: 'registry', safeMode: 'block', handler: handleRunApp },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
@@ -1441,6 +1450,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   report_to_project: 'project',
   message_project: 'project',
   request_folder: 'project',
+  run_app: 'project',
   project_library_save: 'project',
   memory_read: 'always',
   // Folder instructions (steering): the agent keeps the folder's conventions current
@@ -1468,8 +1478,8 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 /** The Office add-in tools, offered only with `includeOffice` (see {@link SessionToolFilterOptions}). */
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
-/** THR-04 / THR-10 / THR-13: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'request_folder']);
+/** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'request_folder', 'run_app']);
 
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */

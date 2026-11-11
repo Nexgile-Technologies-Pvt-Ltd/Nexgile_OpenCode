@@ -1,0 +1,211 @@
+/**
+ * A thread's app, screenshots and recordings (THR-14, issue #155).
+ *
+ * - The card's **Run** (when the project has a run command) starts the project's run command where
+ *   the thread works, on its own port; while it runs the card reads "App running on port N" with
+ *   **Stop** and the app's output. A thread starts it too, with `run_app`.
+ * - A report's screenshots show as thumbnails (a click opens the picture); its recordings (the
+ *   journeys its own reruns passed) have **Watch** (the animation) and **Open trace** (the
+ *   Playwright Trace Viewer), or "Recording no longer kept".
+ */
+
+import * as React from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Play, Square } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
+
+/** How often the apps are read again while one runs (its output, and whether it stopped). */
+const POLL_MS = 3_000
+
+interface ThreadAppsValue {
+  available: boolean
+  apps: ReadonlyMap<string, ThreadAppStatus>
+  reload: () => void
+  workspaceId: string
+  projectSlug: string
+}
+
+const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
+
+/** The apps of a project's threads, for the cards under it. */
+export function ThreadAppsProvider({ workspaceId, projectSlug, available, children }: {
+  workspaceId: string
+  projectSlug: string
+  available: boolean
+  children: React.ReactNode
+}) {
+  const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
+  const reload = useCallback(() => {
+    if (!available) return
+    void window.electronAPI.threads.getApps(workspaceId, projectSlug)
+      .then(list => setApps(new Map(list.map(app => [app.threadId, app]))))
+      .catch(() => { /* read again at the next change */ })
+  }, [available, workspaceId, projectSlug])
+
+  useEffect(() => {
+    reload()
+    const off = window.electronAPI.threads.onChanged((event) => {
+      if (event.workspaceId === workspaceId) reload()
+    })
+    return () => off()
+  }, [reload, workspaceId])
+
+  const running = [...apps.values()].some(app => app.running)
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(reload, POLL_MS)
+    return () => clearInterval(timer)
+  }, [running, reload])
+
+  const value = useMemo(() => ({ available, apps, reload, workspaceId, projectSlug }), [available, apps, reload, workspaceId, projectSlug])
+  return <ThreadAppsContext.Provider value={value}>{children}</ThreadAppsContext.Provider>
+}
+
+/** **Run** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
+export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
+  const { t } = useTranslation()
+  const context = useContext(ThreadAppsContext)
+  const [busy, setBusy] = useState(false)
+  const [showOutput, setShowOutput] = useState(false)
+  if (!context?.available || thread.resolvedAt) return null
+  const { apps, reload, workspaceId, projectSlug } = context
+  const app = apps.get(thread.id)
+
+  const act = async (what: 'run' | 'stop') => {
+    setBusy(true)
+    try {
+      if (what === 'run') await window.electronAPI.threads.runApp(workspaceId, projectSlug, thread.id)
+      else await window.electronAPI.threads.stopApp(workspaceId, projectSlug, thread.id)
+    } catch (err) {
+      toast.error(t(what === 'run' ? 'threads.app.runFailed' : 'threads.app.stopFailed'), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusy(false)
+      reload()
+    }
+  }
+
+  return (
+    <div className="space-y-1 px-3 pb-2" data-testid="thread-app" data-running={app?.running ? 'true' : 'false'} data-port={app?.port}>
+      <div className="flex flex-wrap items-center gap-2 text-label-sm">
+        {app?.running ? (
+          <>
+            <span className="text-secondary" data-testid="thread-app-running">{t('threads.app.running', { port: app.port })}</span>
+            {app.wantedPort && app.wantedPort !== app.port && (
+              <span className="text-tertiary">{t('threads.app.moved', { port: app.wantedPort })}</span>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => void window.electronAPI.openUrl(`http://localhost:${app.port}`)} data-testid="thread-app-open">
+              {t('threads.app.open')}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
+              <Square className="size-3" aria-hidden="true" />
+              {t('threads.app.stop')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('run')} data-testid="thread-app-run">
+              <Play className="size-3" aria-hidden="true" />
+              {t('threads.app.run')}
+            </Button>
+            {app && (
+              <span className="text-tertiary" data-testid="thread-app-stopped">
+                {app.exitCode !== null ? t('threads.app.exited', { code: app.exitCode }) : t('threads.app.stopped')}
+              </span>
+            )}
+          </>
+        )}
+        {app?.output && (
+          <button type="button" className="text-tertiary hover:underline" onClick={() => setShowOutput(v => !v)} data-testid="thread-app-output-toggle">
+            {showOutput ? t('threads.app.hideOutput') : t('threads.app.output')}
+          </button>
+        )}
+      </div>
+      {showOutput && app?.output && (
+        <pre className="max-h-48 overflow-auto rounded bg-fill-hover px-2 py-1 text-label-sm whitespace-pre-wrap" data-testid="thread-app-output">{app.output}</pre>
+      )}
+    </div>
+  )
+}
+
+/** The thumbnail address of a picture on this computer (the app's `thumbnail://` protocol). */
+function thumbnailUrl(path: string): string {
+  return `thumbnail://thumb/${encodeURIComponent(path)}`
+}
+
+async function openFile(path: string, t: (key: string) => string): Promise<void> {
+  try {
+    await window.electronAPI.openFile(path)
+  } catch (err) {
+    toast.error(t('threads.report.openFailed'), { description: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/** A report's screenshots (thumbnails) and recordings (Watch, Open trace). */
+export function ReportPictures({ report, threadId, workspaceId, projectSlug }: { report: ThreadReport; threadId: string; workspaceId: string; projectSlug: string }) {
+  const { t } = useTranslation()
+  const shots = report.screenshots ?? []
+  const recordings = report.recordings ?? []
+  if (shots.length === 0 && recordings.length === 0) return null
+  return (
+    <div className="space-y-1.5 pt-1">
+      {shots.length > 0 && (
+        <div className="space-y-1" data-testid="thread-report-screenshots">
+          <div className="text-label-sm text-secondary">{t('threads.report.screenshots', { count: shots.length })}</div>
+          <div className="flex flex-wrap gap-2">
+            {shots.map(path => (
+              <button
+                key={path}
+                type="button"
+                className="overflow-hidden rounded inset-ring inset-ring-border hover:opacity-90"
+                title={path.split(/[\\/]/).pop()}
+                onClick={() => void openFile(path, t)}
+                data-testid="thread-report-screenshot"
+                data-path={path}
+              >
+                <img src={thumbnailUrl(path)} alt={path.split(/[\\/]/).pop() ?? ''} className="h-20 w-auto max-w-40 object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {recordings.length > 0 && (
+        <div className="space-y-1" data-testid="thread-report-recordings">
+          <div className="text-label-sm text-secondary">{t('threads.report.recordings', { count: recordings.length })}</div>
+          {recordings.map(recording => (
+            <div key={`${recording.journey}/${recording.environment}`} className="flex flex-wrap items-center gap-2 text-label-sm" data-testid="thread-report-recording">
+              <span className="min-w-0 truncate">{recording.journey}</span>
+              <span className="text-tertiary">{recording.environment}</span>
+              {recording.gone ? (
+                <span className="text-tertiary" data-testid="thread-recording-gone">{t('threads.report.recordingGone')}</span>
+              ) : (
+                <>
+                  {(recording.copy ?? recording.video) && (
+                    <Button size="sm" variant="ghost" onClick={() => void openFile((recording.copy ?? recording.video)!, t)} data-testid="thread-recording-watch">
+                      {t('threads.report.watch')}
+                    </Button>
+                  )}
+                  {recording.trace && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void window.electronAPI.threads.openTrace(workspaceId, projectSlug, threadId, recording.trace!).catch((err: unknown) => {
+                        toast.error(t('threads.report.openFailed'), { description: err instanceof Error ? err.message : String(err) })
+                      })}
+                      data-testid="thread-recording-trace"
+                    >
+                      {t('threads.report.openTrace')}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

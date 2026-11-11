@@ -221,6 +221,9 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   if (report.couldNotReach.length) lines.push(`Could not reach: ${report.couldNotReach.join('; ')}`)
   if (report.waitsOn) lines.push(`Waits on: ${report.waitsOn}`)
   if (report.delivered?.length) lines.push(`Delivered (copied into the project's Library): ${report.delivered.join('; ')}`)
+  // THR-14: what the person can look at on the report card.
+  if (report.screenshots?.length) lines.push(`Screenshots (on its report card): ${report.screenshots.length}`)
+  if (report.recordings?.length) lines.push(`Recordings of passing journeys (on its report card): ${report.recordings.map(r => `${r.journey} (${r.environment})`).join('; ')}`)
   for (const d of report.doneWhen) lines.push(`Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`)
   return lines.join('\n')
 }

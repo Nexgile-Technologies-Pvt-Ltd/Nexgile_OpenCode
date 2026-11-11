@@ -1055,6 +1055,20 @@ export interface ReportToProjectToolInput {
   done_when?: Array<{ line: string; met: boolean; how: string }>;
   /** THR-19: files it made for the person to keep, where it works: copied into the project's Library. */
   delivered?: string[] | null;
+  /** THR-14: the screenshots it took of the pages it changed (files the browser saved). */
+  screenshots?: string[] | null;
+}
+
+/** THR-14: what `run_app` is given. */
+export interface RunAppToolInput {
+  /** Stop the app and start it again (after a change it does not reload by itself). */
+  restart?: boolean | null;
+}
+
+/** THR-14: one rerun of saved journeys, as a thread's recordings read it (BRW-09's grid). */
+export interface ThreadJourneyRun {
+  columns: Array<{ key: string; environment: string; device: string; browser: string }>;
+  journeys: Array<{ file: string; title: string; cells: Record<string, { status: string; trace?: string; video?: string }> }>;
 }
 
 export interface ThreadReportToolCallbacks {
@@ -1064,6 +1078,10 @@ export interface ThreadReportToolCallbacks {
   message?(input: MessageProjectToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
+  /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
+  runApp?(input: RunAppToolInput): Promise<{ message: string }>;
+  /** THR-14: the thread reran saved journeys (`run_journeys`): what passed becomes its recordings. */
+  journeysRan?(run: ThreadJourneyRun): void;
 }
 
 /** THR-13: what `request_folder` is given. */

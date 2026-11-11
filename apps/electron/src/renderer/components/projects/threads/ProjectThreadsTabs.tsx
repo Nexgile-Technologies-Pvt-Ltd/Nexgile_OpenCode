@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,7 @@ import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine }
 import { ThreadAsks } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
+import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -251,6 +252,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
             <span>{t('threads.chat.empty')}</span>
           </div>
         ) : (
+          <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
           <ol className="space-y-2 px-3.5 py-3" data-testid="project-chat-entries">
             {chat.map(entry => (
               <ChatEntry
@@ -274,6 +276,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
               />
             ))}
           </ol>
+          </ThreadAppsProvider>
         )}
         {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
         {state.coordinatorSilent && (
@@ -468,6 +471,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           )}
         </div>
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
+        {/* THR-14: Run / "App running on port N" with Stop, when the project has a run command. */}
+        {thread && <ThreadAppLine thread={thread} />}
         {/* THR-10: what it waits for, and its budget (with Approve / Deny at it). */}
         {thread && (
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
@@ -512,6 +517,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
           )}
           <ReportDoneWhen doneWhen={entry.report.doneWhen} />
+          {/* THR-14: its screenshots and the recordings of the journeys its reruns passed. */}
+          <ReportPictures report={entry.report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
         </li>
       )
     case 'event':
@@ -588,6 +595,15 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="rewound" data-thread-id={entry.threadId} data-rewind-mode={entry.mode}>
             <History className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{t(entry.mode === 'files' ? 'threads.chat.rewound' : 'threads.chat.rewoundConversation', { title: thread?.title ?? '', time: entry.detail ? new Date(entry.detail).toLocaleString(i18n.language) : '' })}</span>
+          </li>
+        )
+      }
+      if (entry.event === 'app_port') {
+        // THR-14: the thread's own port was taken, so its app runs on another one.
+        return (
+          <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="app-port" data-thread-id={entry.threadId} data-port={entry.port}>
+            <Play className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t('threads.chat.appPort', { title: thread?.title ?? '', port: entry.port ?? 0, wanted: entry.wantedPort ?? 0 })}</span>
           </li>
         )
       }

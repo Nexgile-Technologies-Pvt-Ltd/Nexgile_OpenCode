@@ -46,8 +46,9 @@ import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
-import { saveThreadDeliveriesToLibrary } from '@nexgile/shared/projects'
+import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -130,6 +131,20 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadReviewGit } from './review'
+import { ThreadApps } from './apps'
+import {
+  nextRecordings,
+  pageFiles,
+  screenshotsSentBackMessage,
+  THREAD_APP_ANSWER_MS,
+  THREAD_SCREENSHOTS_MAX,
+  threadAppCommand,
+  threadAppPort,
+  threadAppRefusal,
+  threadAppRefusalText,
+  threadAppSection,
+  type ThreadAppStatus,
+} from '@nexgile/shared/threads/apps'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -201,6 +216,8 @@ export interface ThreadRunnerHost {
   retryDelays?: { failed?(attempt: number): number; providerLimit?(attempt: number): number }
   /** THR-24: false fails a thread on its first failed request, without trying again (tests). */
   retries?: boolean
+  /** THR-14: runs threads' apps (default: none, so Run and `run_app` refuse). */
+  apps?: ThreadApps
 }
 
 /**
@@ -280,6 +297,7 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
     ...(input.waits_on?.trim() ? { waitsOn: input.waits_on.trim() } : {}),
     doneWhen: (input.done_when ?? []).filter(d => d && typeof d.line === 'string' && d.line.trim()).map(d => ({ line: d.line.trim(), met: !!d.met, how: String(d.how ?? '') })),
     ...(list(input.delivered).length ? { delivered: [...new Set(list(input.delivered))].slice(0, 50) } : {}),
+    ...(list(input.screenshots).length ? { screenshots: [...new Set(list(input.screenshots))].slice(0, THREAD_SCREENSHOTS_MAX) } : {}),
   }
 }
 
@@ -329,6 +347,8 @@ export class ThreadRunner {
   /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
   private readonly settingUp = new Map<string, Promise<void>>()
   readonly worktrees: ThreadWorktrees
+  /** THR-14: the threads' apps. */
+  readonly apps: ThreadApps
   /** THR-11: turn snapshots, Review changes, Apply to my folder and Move to a thread. */
   readonly review: ThreadReviewGit
   private readonly github: ThreadGitHub
@@ -348,6 +368,7 @@ export class ThreadRunner {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
     this.github = host.github ?? new ThreadGitHub()
     this.review = new ThreadReviewGit({ scratch: this.worktrees.base, hooksBase: this.worktrees.hooksBase })
+    this.apps = host.apps ?? new ThreadApps({ host: () => null })
   }
 
   /** Tests: waits until no setup command runs and every turn being started has its message (THR-11). */
@@ -466,6 +487,8 @@ export class ThreadRunner {
     }
     // THR-10: a resolved thread lets the threads that wait for it start.
     this.refreshWaiters(workspaceId, project)
+    // THR-14: a resolved thread runs nothing.
+    await this.apps.stop(threadId).catch(() => false)
     if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
     // THR-13: its worktrees in its other repositories go as its own does (and stay when it stays).
     if (current.repos?.length && !current.worktreeKept) current = (await this.releaseRepos(workspaceId, project, current)) ?? current
@@ -671,6 +694,8 @@ export class ThreadRunner {
       },
       message: async (input) => this.messageProject(sessionId, input),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
+      runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
+      journeysRan: (run) => this.noteRecordings(sessionId, run),
     })
     try {
       const project = this.resolve(live.workspaceId, live.projectId)
@@ -1065,6 +1090,8 @@ export class ThreadRunner {
       const at = new Date().toISOString()
       updateThreads(root, config.slug, threads => {
         for (const { thread: gone, snapshotRef } of room.removed) {
+          // THR-14: an app stops with the worktree it ran in.
+          void this.apps.stop(gone.id).catch(() => false)
           const th = threads.find(t => t.id === gone.id)
           if (!th) continue
           th.worktreeRemovedAt = at
@@ -1393,6 +1420,11 @@ export class ThreadRunner {
       return other ? [waitPeer(other)] : []
     })
     const waitedOnBy = all.filter(t => t.waitsFor.includes(thread.id) && !t.resolvedAt).map(t => ({ id: t.id, title: t.title }))
+    // THR-14: its app's port and how it starts it, when the project has a run command (not for a Chat thread).
+    const runCommand = threadAppCommand(config)
+    const appSection = runCommand && modeSlug !== 'chat' && place.dir !== 'none' && this.apps.available()
+      ? threadAppSection({ port: threadAppPort(config, thread.id, all), command: runCommand })
+      : undefined
     const message = [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
@@ -1411,7 +1443,7 @@ export class ThreadRunner {
       waitedOnBy,
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
-    }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     await this.markTurnStart(workspaceId, project, thread.id)
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message))
@@ -1502,6 +1534,143 @@ export class ThreadRunner {
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     })
     return working ? 'steered' : 'resumed'
+  }
+
+  // ─── A thread's app, screenshots and recordings (THR-14) ──────────────────
+
+  /** Where a thread's app runs: its worktree (its subfolder of it), else the folder it works in. */
+  private appPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
+    if (thread.worktree && !thread.worktreeRemovedAt) return thread.workDir ?? thread.worktree
+    const folder = (thread.folder || project.config.workingDirectory || '').trim()
+    return folder && folder !== 'none' ? expandPath(folder) : undefined
+  }
+
+  /**
+   * **Run** on a thread's card, or its `run_app`: the project's run command where it works, with
+   * the project's variables and secrets and PORT set to the thread's own port (or, when that is
+   * taken, the first free one after all the threads' own ports, which the project chat says).
+   */
+  async runApp(workspaceId: string, projectIdOrSlug: string, threadId: string, by: ThreadAppStatus['by'] = 'person', restart = false): Promise<ThreadAppStatus> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = this.threadOf(project, threadId)
+    const cwd = this.appPlace(project, thread)
+    const refusal = this.apps.available() ? threadAppRefusal(config, thread, cwd) : 'no_host'
+    if (refusal) throw new Error(threadAppRefusalText(refusal))
+    const env = (await this.host.setupEnv?.(workspaceId, project).catch(() => ({}))) ?? {}
+    const { status, reused } = await this.apps.start({
+      thread,
+      threads: readThreadsIndex(root, config.slug).threads,
+      config,
+      cwd: cwd!,
+      env,
+      by,
+      restart,
+    })
+    if (!reused && status.wantedPort && status.wantedPort !== status.port) {
+      appendProjectChatEntry(root, config.slug, {
+        id: newThreadsId('msg'),
+        at: new Date().toISOString(),
+        kind: 'event',
+        event: 'app_port',
+        threadId,
+        port: status.port,
+        wantedPort: status.wantedPort,
+      })
+    }
+    this.host.changed(workspaceId, config.id)
+    return status
+  }
+
+  /** **Stop** on a thread's card. Returns whether its app was running. */
+  async stopApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.threadOf(project, threadId)
+    const stopped = await this.apps.stop(threadId)
+    this.host.changed(workspaceId, project.config.id)
+    return stopped
+  }
+
+  /** The apps of a project's threads started since the app opened (the cards read them). */
+  async appStatuses(workspaceId: string, projectIdOrSlug: string): Promise<ThreadAppStatus[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    return this.apps.statuses(readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.map(t => t.id))
+  }
+
+  /** `run_app`: the thread starts its app, then reads whether it answers on its port within 30 s. */
+  private async runAppFromThread(sessionId: string, restart: boolean): Promise<{ message: string }> {
+    const live = this.bySession.get(sessionId)
+    if (!live) throw new Error('This chat no longer runs a thread.')
+    const started = await this.runApp(live.workspaceId, live.projectId, live.threadId, 'thread', restart)
+    const { answers, status } = await this.apps.waitForAnswer(live.threadId, THREAD_APP_ANSWER_MS)
+    const now = status ?? started
+    const address = `http://localhost:${now.port}`
+    const moved = now.wantedPort && now.wantedPort !== now.port ? ` Your own port ${now.wantedPort} was taken, so it runs on ${now.port}: use ${address}.` : ''
+    const head = answers
+      ? `Your app runs and answers at ${address}.${moved}`
+      : now.running
+        ? `Your app started with PORT=${now.port} but does not answer at ${address} after ${THREAD_APP_ANSWER_MS / 1000} seconds.${moved}`
+        : `Your app stopped${now.exitCode !== null ? ` with exit code ${now.exitCode}` : ''} before it answered at ${address}. Fix it and call run_app again.`
+    return { message: [head, now.output ? `The end of its output:\n${now.output}` : 'It printed nothing yet.'].join('\n\n') }
+  }
+
+  /** `run_journeys` in a thread's session: the journeys that passed become its recordings. */
+  private noteRecordings(sessionId: string, run: Parameters<typeof nextRecordings>[1]): void {
+    const live = this.bySession.get(sessionId)
+    if (!live) return
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      const at = new Date().toISOString()
+      this.patch(project, live.threadId, th => {
+        const next = nextRecordings(th.recordings, run, at)
+        th.recordings = next.length ? next : undefined
+      })
+    } catch (error) {
+      this.host.log?.warn(`[threads] recordings of ${live.threadId} not kept: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * Whether a finished report is sent back once for screenshots: the project has a run command,
+   * the report lists none, and the thread changed files a page shows. Returns the page files.
+   */
+  private async screenshotsDue(project: LoadedProject, thread: ThreadRecord, report: ThreadReport): Promise<string[]> {
+    if (report.outcome !== 'finished' || report.screenshots?.length || thread.screenshotsAsked) return []
+    if (!threadAppCommand(project.config) || !this.apps.available() || threadModeSlug(thread.mode) === 'chat') return []
+    const folder = this.appPlace(project, thread)
+    if (!folder) return []
+    const changes = await folderChanges(folder, threadWorkBase(thread)?.base).catch(() => undefined)
+    return pageFiles((changes?.files ?? []).map(f => f.path))
+  }
+
+  /** THR-14: copies a report's screenshots and recordings' videos into the Library; the report names the copies. */
+  private keepPictures(project: LoadedProject, threadId: string, report: ThreadReport): ThreadReport {
+    const { workspaceRootPath: root, config } = project
+    try {
+      const thread = this.threadOf(project, threadId)
+      const roots = [this.appPlace(project, thread), thread.sessionId ? sessionFolderOf(root, thread.sessionId) : undefined, join(CONFIG_DIR, 'browser', 'artifacts')].filter((f): f is string => !!f)
+      const where = roots[0] ?? root
+      const out: ThreadReport = { ...report }
+      if (report.screenshots?.length) {
+        const { copied, skipped } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots, files: report.screenshots })
+        for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} screenshot ${s.file} not kept: ${s.reason}`)
+        out.screenshots = report.screenshots.map(file => copied.find(c => c.file === file)?.copy ?? file)
+      }
+      if (out.recordings?.length) {
+        const videos = out.recordings.flatMap(r => (r.video ? [r.video] : []))
+        // Only the videos of its own reruns, which run_journeys keeps in its session's folder.
+        const runs = thread.sessionId ? [sessionFolderOf(root, thread.sessionId)] : []
+        const { copied } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where: runs[0] ?? where, roots: runs, files: videos, videos: true })
+        out.recordings = out.recordings.map(r => {
+          const copy = r.video ? copied.find(c => c.file === r.video)?.copy : undefined
+          return copy ? { ...r, copy } : r
+        })
+      }
+      return out
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId}'s screenshots were not kept: ${error instanceof Error ? error.message : String(error)}`)
+      return report
+    }
   }
 
   // ─── Pull requests (THR-15) ───────────────────────────────────────────────
@@ -2008,6 +2177,44 @@ export class ThreadRunner {
     const report = live.report && !stoppedByPerson ? live.report : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.stopping = undefined
+    // THR-14: a finished report that lists no screenshots after the thread changed what a page
+    // shows is sent back once to take them (only when the project has a run command).
+    if (report.outcome === 'finished' && !report.screenshots?.length && !thread.screenshotsAsked && threadAppCommand(project.config)) {
+      live.checking = true
+      void this.screenshotsDue(project, thread, report).catch(() => [] as string[]).then(async files => {
+        live.checking = undefined
+        if (files.length > 0 && !live.stopping && this.bySession.has(evt.sessionId)) {
+          this.patch(project, thread.id, th => {
+            th.screenshotsAsked = new Date().toISOString()
+            th.lastActivityAt = new Date().toISOString()
+          })
+          this.host.changed(live.workspaceId, project.config.id)
+          const port = (await this.apps.status(thread.id).catch(() => undefined))?.port
+            ?? threadAppPort(project.config, thread.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+          this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} sent back for screenshots of ${files.length} page file(s)`)
+          await this.markTurnStart(live.workspaceId, project, thread.id)
+          void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, screenshotsSentBackMessage(files, port)).catch((error: unknown) => {
+            if (!this.bySession.has(evt.sessionId)) return
+            this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+          })
+          return
+        }
+        this.reportOrCheck(evt, live, project, thread, report, stopReason)
+      })
+      return
+    }
+    this.reportOrCheck(evt, live, project, thread, report, stopReason)
+  }
+
+  /** A turn's report: checked first when the project asks (THR-06), else recorded. */
+  private reportOrCheck(
+    evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning'>,
+    live: ThreadSession,
+    project: LoadedProject,
+    thread: ThreadRecord,
+    report: ThreadReport,
+    stopReason: ThreadStopReason,
+  ): void {
     // THR-06: a finish is checked first (Verify threads, Second opinion) when the project asks.
     if (report.outcome === 'finished' && this.checksDue(project, thread)) {
       live.checking = true
@@ -2546,10 +2753,17 @@ export class ThreadRunner {
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */
-  private finish(workspaceId: string, project: LoadedProject, threadId: string, report: ThreadReport, stopped?: ThreadStopReason): void {
+  private finish(workspaceId: string, project: LoadedProject, threadId: string, given: ThreadReport, stopped?: ThreadStopReason): void {
     const { workspaceRootPath: root, config } = project
     this.clearRetry(config.id, threadId)
     const at = new Date().toISOString()
+    // THR-14: its recordings come from its own reruns, never its words; its screenshots and the
+    // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
+    const recordings = given.outcome === 'stopped' ? undefined : readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)?.recordings
+    const { recordings: _fromWords, ...rest } = given
+    const report = given.screenshots?.length || recordings?.length
+      ? this.keepPictures(project, threadId, { ...rest, ...(recordings?.length ? { recordings } : {}) })
+      : rest
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
       if (!th) return

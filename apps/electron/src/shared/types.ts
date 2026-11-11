@@ -1365,6 +1365,14 @@ export interface ElectronAPI {
     getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: import('@nexgile/shared/threads/pane').ThreadStep[]; more: boolean; rewind?: Record<string, import('@nexgile/shared/threads/types').ThreadRewindMode[]> }>
     /** THR-12: Rewind to here. */
     rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: import('@nexgile/shared/threads/types').ThreadRewindMode): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
+    /** THR-14: **Run** on a thread's card: its app, on its own port. */
+    runApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus>
+    /** THR-14: **Stop** on a thread's card; whether its app was running. */
+    stopApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean>
+    /** THR-14: the apps of a project's threads started since the app opened. */
+    getApps(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus[]>
+    /** THR-14: **Open trace** on a recording of a thread's report. */
+    openTrace(workspaceId: string, projectIdOrSlug: string, threadId: string, trace: string): Promise<void>
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */

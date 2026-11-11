@@ -1086,6 +1086,11 @@ export const RPC_CHANNELS = {
     GET_THREAD_STEPS: 'threads:getThreadSteps',
     /** THR-12: Rewind to here (Files and conversation, or Conversation only) */
     REWIND_THREAD: 'threads:rewindThread',
+    /** THR-14: Run / Stop on a thread's card, the apps running, and Open trace on a recording. */
+    RUN_APP: 'threads:runApp',
+    STOP_APP: 'threads:stopApp',
+    GET_APPS: 'threads:getApps',
+    OPEN_TRACE: 'threads:openTrace',
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',

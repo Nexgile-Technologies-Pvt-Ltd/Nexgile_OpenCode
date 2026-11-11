@@ -17,6 +17,7 @@ import type {
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
   RequestFolderToolInput,
+  RunAppToolInput,
   ScheduleTaskToolInput,
   SessionToolContext,
   StartAttemptsToolInput,
@@ -82,6 +83,18 @@ export async function handleRequestFolder(ctx: SessionToolContext, args: Request
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`request_folder refused: ${toError(error)}`);
+  }
+}
+
+/** THR-14: `run_app`: a thread starts the project's run command where it works, on its own port. */
+export async function handleRunApp(ctx: SessionToolContext, args: RunAppToolInput): Promise<ToolResult> {
+  const run = ctx.threadReport?.runApp;
+  if (!run) return errorResponse('run_app is only available to a thread of a project.');
+  try {
+    const result = await run.call(ctx.threadReport, args ?? {});
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`run_app refused: ${toError(error)}`);
   }
 }
 

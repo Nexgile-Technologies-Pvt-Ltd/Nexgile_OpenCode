@@ -40,6 +40,23 @@ export const THREAD_OUTCOMES = ['finished', 'blocked', 'failed', 'stopped'] as c
 export const threadOutcomeSchema = z.enum(THREAD_OUTCOMES)
 export type ThreadOutcome = z.infer<typeof threadOutcomeSchema>
 
+/**
+ * THR-14: a journey a thread's own `run_journeys` rerun passed: its animation (`video`) and its
+ * Playwright `trace`, in the run's folder outside the repository; `copy`: the video's copy in the
+ * project's Library. A trace is never copied (it can hold what a journey typed).
+ */
+export const threadRecordingSchema = z.object({
+  journey: z.string(),
+  environment: z.string(),
+  at: z.string(),
+  video: z.string().optional(),
+  trace: z.string().optional(),
+  copy: z.string().optional(),
+  /** Set as the page reads it: neither the run nor the Library's copy is kept ("Recording no longer kept"). */
+  gone: z.boolean().optional(),
+})
+export type ThreadRecording = z.infer<typeof threadRecordingSchema>
+
 /** A thread's report: how it ended first, then what it did (the reference's `threadReportSchema`, its core fields). */
 export const threadReportSchema = z.object({
   outcome: threadOutcomeSchema,
@@ -59,6 +76,13 @@ export const threadReportSchema = z.object({
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
   /** THR-19: files it made for the person, where it works; copied into the project's Library. */
   delivered: z.array(z.string()).max(50).optional(),
+  /**
+   * THR-14: screenshots of the pages it changed (a desktop and a phone one each), as files; once
+   * copied into the project's Library, the copies.
+   */
+  screenshots: z.array(z.string()).max(20).optional(),
+  /** THR-14: the recordings of the journeys its own reruns passed (never from its words). */
+  recordings: z.array(threadRecordingSchema).max(20).optional(),
 })
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
@@ -495,6 +519,13 @@ export const threadRecordSchema = z.object({
    * resets (Waiting for the provider limit to reset), for about a day from `since`.
    */
   retry: threadRetrySchema.optional().catch(undefined),
+  /**
+   * THR-14: the journeys its own `run_journeys` reruns passed, newest first (one whose newest rerun
+   * failed is dropped); its next report lists them.
+   */
+  recordings: z.array(threadRecordingSchema).max(20).optional().catch(undefined),
+  /** THR-14: its finished report was sent back once for screenshots of the pages it changed. */
+  screenshotsAsked: isoTime.optional(),
   /** THR-17: one of several attempts at one task. One that cannot be read is dropped. */
   attempt: threadAttemptSchema.optional().catch(undefined),
   /**
@@ -746,7 +777,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound',
+      'rewound', 'app_port',
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
@@ -774,6 +805,9 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     tokens: z.number().int().nonnegative().optional(),
     title: z.string().optional(),
     running: z.boolean().optional(),
+    /** THR-14 `app_port`: the thread's own port was taken (`wantedPort`), so its app runs on `port`. */
+    port: z.number().int().positive().optional(),
+    wantedPort: z.number().int().positive().optional(),
     /** THR-17 `attempt_kept`: the other attempts resolved (`detail`: the titles of those that could not be). */
     others: z.number().int().min(0).optional(),
   }),
@@ -798,6 +832,8 @@ export interface ProjectThreadsState {
   folder: string | null
   /** THR-03: the coordinator is answering (a turn of its chat runs). */
   coordinatorWorking?: boolean
+  /** THR-14: the project has a run command and apps can run here: its threads' cards offer **Run**. */
+  appsAvailable?: boolean
   /**
    * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
    * coordinator hasn't responded in over 5 minutes" with **Restart**.

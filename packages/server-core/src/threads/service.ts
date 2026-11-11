@@ -84,6 +84,11 @@ import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './runner'
+import { ThreadApps, type ThreadAppsDeps } from './apps'
+import type { DevServerHost } from '@nexgile/shared/dev-servers'
+import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import type { ThreadRecording } from '@nexgile/shared/threads/types'
+import { spawn } from 'node:child_process'
 import type { ThreadWorktrees } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
@@ -115,6 +120,10 @@ export interface ThreadsServiceHost {
   settings?: () => ThreadsSettings
   /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
   worktrees?: ThreadWorktrees
+  /** THR-14: the desktop app's dev-server host, which runs threads' apps (absent or null: none here). */
+  devServers?: () => DevServerHost | null
+  /** THR-14: how a thread's app is checked and its port picked (tests). */
+  apps?: Omit<ThreadAppsDeps, 'host'>
   /** THR-15/16: the GitHub CLI (tests); default `gh` on the PATH. */
   github?: ThreadGitHub
   /** THR-16: the PR watcher's ticks (tests). */
@@ -165,6 +174,17 @@ export function projectTaskIds(workspaceRoot: string, projectId: string): string
   } catch {
     return []
   }
+}
+
+/** THR-14: a report's recordings say "Recording no longer kept" when neither the run nor the Library's copy is there. */
+function withRecordingsKept(threads: ThreadRecord[]): ThreadRecord[] {
+  return threads.map(thread => (thread.lastReport?.report.recordings?.length
+    ? { ...thread, lastReport: { ...thread.lastReport, report: recordingsKept(thread.lastReport.report) } }
+    : thread))
+}
+
+function recordingsKept<R extends { recordings?: ThreadRecording[] }>(report: R): R {
+  return { ...report, recordings: report.recordings?.map(r => ({ ...r, gone: ![r.video, r.copy, r.trace].some(file => !!file && existsSync(file)) })) }
 }
 
 /** Why a thread may not work in `folder`, or null when it may. */
@@ -266,6 +286,8 @@ export class ThreadsService {
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
           checks: (project) => threadChecksOf(project.config),
+          // THR-14: threads' apps run in the desktop app's named terminals.
+          apps: new ThreadApps({ ...this.host.apps, host: () => this.host.devServers?.() ?? null, log: this.host.log }),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -422,8 +444,9 @@ export class ThreadsService {
     return {
       projectId: config.id,
       projectSlug: config.slug,
-      chat: readProjectChat(root, config.slug),
-      threads: this.wakeSnoozed(root, config.slug),
+      chat: readProjectChat(root, config.slug).map(entry => (entry.kind === 'thread_report' && entry.report.recordings?.length ? { ...entry, report: recordingsKept(entry.report) } : entry)),
+      threads: withRecordingsKept(this.wakeSnoozed(root, config.slug)),
+      ...(threadAppCommand(config) && this.host.sessions && this.host.devServers?.() ? { appsAvailable: true } : {}),
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
@@ -734,6 +757,47 @@ export class ThreadsService {
       if (error instanceof RewindRefusal) return { ok: false, code: error.code, message: error.message }
       throw error
     }
+  }
+
+  // ─── A thread's app and recordings (THR-14) ───────────────────────────────
+
+  /** **Run** on a thread's card. */
+  runApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadAppStatus> {
+    return this.runner.runApp(workspaceId, projectIdOrSlug, threadId, 'person')
+  }
+
+  /** **Stop** on a thread's card. */
+  stopApp(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean> {
+    return this.runner.stopApp(workspaceId, projectIdOrSlug, threadId)
+  }
+
+  /** The apps of a project's threads started since the app opened (empty where none can run). */
+  async getApps(workspaceId: string, projectIdOrSlug: string): Promise<ThreadAppStatus[]> {
+    if (!this.host.sessions) return []
+    return this.runner.appStatuses(workspaceId, projectIdOrSlug)
+  }
+
+  /**
+   * **Open trace** on a recording of a thread's report: the Playwright Trace Viewer of the
+   * project's own Playwright Test, on a trace the thread's report names (no other file).
+   */
+  openTrace(workspaceId: string, projectIdOrSlug: string, threadId: string, trace: string): void {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const named = [...(thread.recordings ?? []), ...(thread.lastReport?.report.recordings ?? [])].some(r => r.trace === trace)
+    if (!named) throw new Error("That trace is not one of this thread's recordings.")
+    if (!existsSync(trace)) throw new Error('Recording no longer kept')
+    const folders = [thread.worktree && !thread.worktreeRemovedAt ? (thread.workDir ?? thread.worktree) : undefined, expandPath(project.config.workingDirectory?.trim() || '')].filter((f): f is string => !!f)
+    void import('@nexgile/shared/journeys').then(({ findNode, findPlaywrightTest }) => {
+      const playwright = folders.map(folder => findPlaywrightTest(folder)).find(Boolean)
+      if (!playwright) {
+        this.host.log?.warn(`[threads] no Playwright Test to open the trace of ${threadId}`)
+        return
+      }
+      const node = findNode()
+      const child = spawn(node.command, [playwright.cli, 'show-trace', trace], { cwd: folders[0], env: { ...process.env, ...node.env }, detached: true, stdio: 'ignore', windowsHide: true })
+      child.on('error', error => this.host.log?.warn(`[threads] the Trace Viewer did not open: ${error.message}`))
+      child.unref()
+    })
   }
 
   // ─── Attempts (THR-17) ────────────────────────────────────────────────────

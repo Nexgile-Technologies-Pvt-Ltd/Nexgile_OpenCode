@@ -26,6 +26,7 @@ import {
   mergeSessionScopedToolCallbacks,
   getSessionScopedToolCallbacks,
   getThreadCommandEnv,
+  getThreadReportCallbacks,
   AbortReason,
   type BrowserPaneFns,
 } from '@nexgile/shared/agent'
@@ -1266,6 +1267,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
         })
         if (!outcome.ok) return { ok: false as const, error: outcome.error }
+        // THR-14: a thread's own reruns are its recordings (the journeys that passed, with video and trace)
+        try {
+          getThreadReportCallbacks(managed.id)?.journeysRan?.(outcome.result)
+        } catch {
+          // A thread's recordings never fail the rerun.
+        }
         // The Tester's second look: the final screenshot of each passing journey
         if (!managed.modeSlug || !JOURNEY_PICTURE_MODES.has(managed.modeSlug)) return { ok: true as const, text: outcome.text }
         const vision = getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()

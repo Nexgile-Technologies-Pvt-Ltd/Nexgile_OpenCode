@@ -718,6 +718,10 @@ export interface ThreadDeliveriesInput {
   where: string;
   /** The report's `delivered`: paths where it works, absolute or relative to it. */
   files: readonly string[];
+  /** THR-14: the folders the files may lie in (default: `where` alone). */
+  roots?: readonly string[];
+  /** THR-14: the files it takes (others are skipped), and why one is not taken. */
+  accept?: { pattern: RegExp; reason: string };
 }
 
 /**
@@ -731,14 +735,19 @@ export function saveThreadDeliveriesToLibrary(
   input: ThreadDeliveriesInput,
 ): { copied: LibraryItem[]; skipped: { file: string; reason: string }[] } {
   const where = resolve(input.where);
+  const roots = (input.roots?.length ? input.roots : [input.where]).map((root) => resolve(root));
   const files = [...new Set(input.files.map((file) => resolve(where, file)))];
   const copied: LibraryItem[] = [];
   const skipped: { file: string; reason: string }[] = [];
   if (files.length === 0) return { copied, skipped };
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   for (const file of files) {
-    if (!inside(where, file)) {
+    if (!roots.some((root) => inside(root, file))) {
       skipped.push({ file, reason: 'it is not where the thread works' });
+      continue;
+    }
+    if (input.accept && !input.accept.pattern.test(file)) {
+      skipped.push({ file, reason: input.accept.reason });
       continue;
     }
     let stat;
@@ -780,6 +789,33 @@ export function saveThreadDeliveriesToLibrary(
   }
   if (copied.length > 0) writeLibrary(workspaceRootPath, projectSlug, library);
   return { copied, skipped };
+}
+
+/** THR-14: the files a thread's report may list as screenshots, and its recordings' videos. */
+const SCREENSHOT_FILES = /\.(?:png|jpe?g|webp|gif)$/i;
+const VIDEO_FILES = /\.(?:webm|mp4|gif)$/i;
+
+/**
+ * THR-14: a thread's screenshots (images the browser saved, where it works or in the app's own
+ * folders) or its recordings' videos (`videos`), copied into the Library with the thread, as
+ * delivered files are. Returns each copy by the file it came from.
+ */
+export function saveThreadScreenshotsToLibrary(
+  workspaceRootPath: string,
+  projectSlug: string,
+  input: Omit<ThreadDeliveriesInput, 'accept'> & { videos?: boolean },
+): { copied: { file: string; copy: string }[]; skipped: { file: string; reason: string }[] } {
+  const accept = input.videos
+    ? { pattern: VIDEO_FILES, reason: 'it is not a video' }
+    : { pattern: SCREENSHOT_FILES, reason: 'it is not a picture' };
+  const { copied, skipped } = saveThreadDeliveriesToLibrary(workspaceRootPath, projectSlug, { ...input, accept });
+  const dir = getProjectAssetsPath(workspaceRootPath, projectSlug);
+  const where = resolve(input.where);
+  const byResolved = new Map(input.files.map((file) => [resolve(where, file), file]));
+  return {
+    copied: copied.map((item) => ({ file: byResolved.get(item.source ?? '') ?? item.source ?? '', copy: join(dir, item.name) })),
+    skipped,
+  };
 }
 
 /**

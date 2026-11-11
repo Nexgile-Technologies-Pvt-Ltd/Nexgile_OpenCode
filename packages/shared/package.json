@@ -96,6 +96,7 @@
     "./threads/folders": "./src/threads/folders.ts",
     "./threads/rewind": "./src/threads/rewind.ts",
     "./threads/lifecycle": "./src/threads/lifecycle.ts",
+    "./threads/apps": "./src/threads/apps.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

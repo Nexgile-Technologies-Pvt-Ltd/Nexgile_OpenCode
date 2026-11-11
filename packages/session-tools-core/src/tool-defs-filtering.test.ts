@@ -121,6 +121,11 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeThreadReport: true, includeAttemptCompletion: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
       expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !THREAD_ONLY_TOOLS.has(name) && name !== 'attempt_completion'));
       expect([...CODING_ONLY_TOOLS]).toEqual(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
+      // THR-14: run_app starts a thread's app, so only a thread is offered it, and Explore never runs it.
+      expect(THREAD_ONLY_TOOLS.has('run_app')).toBe(true);
+      expect(names()).not.toContain('run_app');
+      expect(names({ includeThreadReport: true })).toContain('run_app');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'run_app')?.safeMode).toBe('block');
       for (const name of CODING_ONLY_TOOLS) {
         expect(names()).not.toContain(name);
         expect(CODING_PROFILE_TOOLS[name]).toBe('always'); // offered in every Coding session instead
