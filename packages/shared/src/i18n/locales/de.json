@@ -4006,7 +4006,7 @@
   "settings.browser.window.description": "Lässt eine Browser-Sitzung mit „Fenster öffnen“ im Browser-Panel in ein eigenes Fenster auf diesem Computer wechseln. Aus: Jede Sitzung bleibt im Browser-Panel.",
   "settings.browser.window.label": "Ein sichtbares Browserfenster anbieten",
   "settings.browserSites.allowList": "Zulassungsliste",
-  "settings.browserSites.allowListDesc": "Enthält diese Liste Einträge, öffnet der Browser nur diese Websites. Leer lassen, um alle nicht gesperrten Websites zuzulassen.",
+  "settings.browserSites.allowListDesc": "Enthält diese Liste Einträge, öffnet der Browser nur diese Websites. Leer lassen, um alle nicht gesperrten Websites zuzulassen. Lokale Adressen (localhost, 127.0.0.1) werden immer geöffnet.",
   "settings.browserSites.blockList": "Sperrliste",
   "settings.browserSites.blockListDesc": "Der Browser öffnet diese Websites nie, auch wenn sie auf der Zulassungsliste stehen.",
   "settings.browserSites.formatHelp": "Eine Website pro Zeile. example.com umfasst auch Subdomains; *.example.com nur Subdomains; example.com/docs beschränkt auf Seiten unter /docs; https://example.com/docs entspricht genau diesem Adresspräfix. Zeilen, die mit # beginnen, werden ignoriert. Gilt für Seiten, Frames, Weiterleitungen und Pop-ups, egal ob Sie oder der Agent sie öffnen.",

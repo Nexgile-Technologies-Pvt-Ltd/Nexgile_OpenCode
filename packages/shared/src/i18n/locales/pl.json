@@ -4052,7 +4052,7 @@
   "settings.browser.window.description": "Pozwala przenieść sesję przeglądarki do jej własnego okna na tym komputerze przyciskiem „Otwórz okno” w panelu przeglądarki. Po wyłączeniu każda sesja zostaje w panelu przeglądarki.",
   "settings.browser.window.label": "Oferuj widoczne okno przeglądarki",
   "settings.browserSites.allowList": "Lista dozwolonych",
-  "settings.browserSites.allowListDesc": "Gdy lista ma wpisy, przeglądarka otwiera tylko te witryny. Zostaw ją pustą, aby zezwolić na wszystkie niezablokowane witryny.",
+  "settings.browserSites.allowListDesc": "Gdy lista ma wpisy, przeglądarka otwiera tylko te witryny. Zostaw ją pustą, aby zezwolić na wszystkie niezablokowane witryny. Adresy lokalne (localhost, 127.0.0.1) otwierają się zawsze.",
   "settings.browserSites.blockList": "Lista zablokowanych",
   "settings.browserSites.blockListDesc": "Przeglądarka nigdy nie otwiera tych witryn, nawet jeśli są też na liście dozwolonych.",
   "settings.browserSites.formatHelp": "Jedna witryna w wierszu. example.com obejmuje też subdomeny; *.example.com tylko subdomeny; example.com/docs ogranicza do stron pod /docs; https://example.com/docs pasuje dokładnie do tego prefiksu adresu. Wiersze zaczynające się od # są ignorowane. Dotyczy stron, ramek, przekierowań i wyskakujących okien, niezależnie od tego, czy otwierasz je Ty, czy agent.",

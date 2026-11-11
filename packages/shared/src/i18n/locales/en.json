@@ -4006,7 +4006,7 @@
   "settings.browser.window.description": "Lets a browser session move to its own window on this computer, with Open window in the Browser panel. Off, every session stays in the Browser panel.",
   "settings.browser.window.label": "Offer a visible browser window",
   "settings.browserSites.allowList": "Allow-list",
-  "settings.browserSites.allowListDesc": "When this list has entries, the browser only opens these sites. Leave it empty to allow every site that is not blocked.",
+  "settings.browserSites.allowListDesc": "When this list has entries, the browser only opens these sites. Leave it empty to allow every site that is not blocked. Local addresses (localhost, 127.0.0.1) always open.",
   "settings.browserSites.blockList": "Block-list",
   "settings.browserSites.blockListDesc": "The browser never opens these sites, even when they are also on the allow-list.",
   "settings.browserSites.formatHelp": "One site per line. example.com also matches its subdomains; *.example.com matches subdomains only; example.com/docs limits it to pages under /docs; https://example.com/docs matches that exact address prefix. Lines starting with # are ignored. Applies to pages, frames, redirects and pop-ups, whether you or the agent opens them.",

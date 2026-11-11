@@ -4006,7 +4006,7 @@
   "settings.browser.window.description": "ブラウザパネルの「ウィンドウを開く」で、ブラウザセッションをこのコンピューター上の個別のウィンドウに移せるようにします。オフにすると、すべてのセッションがブラウザパネルに留まります。",
   "settings.browser.window.label": "表示できるブラウザウィンドウを提供する",
   "settings.browserSites.allowList": "許可リスト",
-  "settings.browserSites.allowListDesc": "このリストに項目がある場合、ブラウザはこれらのサイトのみを開きます。空のままにすると、ブロックされていないすべてのサイトを許可します。",
+  "settings.browserSites.allowListDesc": "このリストに項目がある場合、ブラウザはこれらのサイトのみを開きます。空のままにすると、ブロックされていないすべてのサイトを許可します。ローカルアドレス（localhost、127.0.0.1）は常に開きます。",
   "settings.browserSites.blockList": "ブロックリスト",
   "settings.browserSites.blockListDesc": "許可リストにも含まれている場合でも、ブラウザはこれらのサイトを開きません。",
   "settings.browserSites.formatHelp": "1 行に 1 サイト。example.com はサブドメインにも一致し、*.example.com はサブドメインのみ、example.com/docs は /docs 以下のページに限定、https://example.com/docs はそのアドレスの前方一致です。# で始まる行は無視されます。あなたとエージェントのどちらが開いても、ページ、フレーム、リダイレクト、ポップアップに適用されます。",

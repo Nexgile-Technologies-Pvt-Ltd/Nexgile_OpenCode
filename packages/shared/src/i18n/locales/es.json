@@ -4006,7 +4006,7 @@
   "settings.browser.window.description": "Permite que una sesión de navegador pase a su propia ventana en este equipo con «Abrir ventana» en el panel del navegador. Desactivado, todas las sesiones se quedan en el panel del navegador.",
   "settings.browser.window.label": "Ofrecer una ventana de navegador visible",
   "settings.browserSites.allowList": "Lista de permitidos",
-  "settings.browserSites.allowListDesc": "Si esta lista tiene entradas, el navegador solo abre estos sitios. Déjala vacía para permitir todos los sitios que no estén bloqueados.",
+  "settings.browserSites.allowListDesc": "Si esta lista tiene entradas, el navegador solo abre estos sitios. Déjala vacía para permitir todos los sitios que no estén bloqueados. Las direcciones locales (localhost, 127.0.0.1) siempre se abren.",
   "settings.browserSites.blockList": "Lista de bloqueados",
   "settings.browserSites.blockListDesc": "El navegador nunca abre estos sitios, aunque también estén en la lista de permitidos.",
   "settings.browserSites.formatHelp": "Un sitio por línea. example.com también incluye sus subdominios; *.example.com solo los subdominios; example.com/docs limita a las páginas bajo /docs; https://example.com/docs coincide exactamente con ese prefijo de dirección. Las líneas que empiezan por # se ignoran. Se aplica a páginas, marcos, redirecciones y ventanas emergentes, las abras tú o el agente.",

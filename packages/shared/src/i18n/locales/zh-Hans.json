@@ -4006,7 +4006,7 @@
   "settings.browser.window.description": "允许通过浏览器面板中的“打开窗口”，将浏览器会话移到此计算机上的独立窗口。关闭时，所有会话都留在浏览器面板中。",
   "settings.browser.window.label": "提供可见的浏览器窗口",
   "settings.browserSites.allowList": "允许列表",
-  "settings.browserSites.allowListDesc": "此列表有条目时，浏览器只打开这些网站。留空则允许所有未被阻止的网站。",
+  "settings.browserSites.allowListDesc": "此列表有条目时，浏览器只打开这些网站。留空则允许所有未被阻止的网站。本地地址（localhost、127.0.0.1）始终可以打开。",
   "settings.browserSites.blockList": "阻止列表",
   "settings.browserSites.blockListDesc": "浏览器绝不会打开这些网站，即使它们也在允许列表中。",
   "settings.browserSites.formatHelp": "每行一个网站。example.com 也匹配其子域名；*.example.com 仅匹配子域名；example.com/docs 仅限 /docs 下的页面；https://example.com/docs 精确匹配该地址前缀。以 # 开头的行会被忽略。适用于页面、框架、重定向和弹出窗口，无论由你还是智能体打开。",
