@@ -1121,8 +1121,9 @@ export class ThreadRunner {
       // THR-12: in its own worktree, the same commit is a Rewind to here checkpoint for the message
       // it is about to get; the oldest go past REWIND_MAX_POINTS. Running again ends a rewind.
       const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt
-      if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
+      // What the rewind kept goes first: the new checkpoint can be the very commit it let go of.
       if (thread.rewound) await this.letGoOfRewind(top, thread)
+      if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
       let gone: string[] = []
       this.patch(project, threadId, th => {
         th.turnStart = start
