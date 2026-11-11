@@ -2,7 +2,8 @@
  * THR-22: what a thread asks the person to approve, on its Overview row, its card in the project
  * chat and its pane: "Approve: run `npm test`", with **Approve** (this once), **Allow for this
  * thread** (until its chat stops) and **Deny**. Only the person answers; the first answer counts,
- * from here or from the thread's own chat.
+ * from here or from the thread's own chat. Each is a card like the chat's permission prompt: what it
+ * asks, the command (or file) in full width under it, and the answers under that.
  */
 
 import * as React from 'react'
@@ -30,7 +31,7 @@ export function ThreadAsks({ thread, workspaceId, projectSlug, limit, onMore }: 
   const shown = limit !== undefined ? asks.slice(0, limit) : asks
   const more = asks.length - shown.length
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-testid="thread-asks">
+    <div className="flex min-w-0 flex-col gap-1.5" data-testid="thread-asks">
       {shown.map(ask => (
         <ThreadAskLine key={ask.id} ask={ask} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
       ))}
@@ -58,16 +59,21 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
     }
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-ask" data-ask-id={ask.id} data-ask-kind={ask.kind}>
-      <ShieldQuestion className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-      <span className="min-w-0 flex-1 break-words" data-testid="thread-ask-line">
-        {t(line.key)} <code className="rounded bg-background px-1 font-mono text-label-sm">{line.detail}</code>
-      </span>
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('approve')} data-testid="thread-ask-approve">{t('threads.ask.approve')}</Button>
-      {askCoveredByAllowForThread(ask) && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('allow_thread')} title={t('threads.ask.allowThreadHint')} data-testid="thread-ask-allow-thread">{t('threads.ask.allowThread')}</Button>
-      )}
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-ask-deny">{t('threads.ask.deny')}</Button>
+    <div className="min-w-0 rounded-xl border border-info/30 bg-info-tint text-label" data-testid="thread-ask" data-ask-id={ask.id} data-ask-kind={ask.kind}>
+      <div className="space-y-1.5 px-3 pt-2.5" data-testid="thread-ask-line">
+        <div className="flex items-center gap-2 font-medium text-foreground">
+          <ShieldQuestion className="size-4 shrink-0 text-info" aria-hidden="true" />
+          <span>{t(line.key)}{' '}</span>
+        </div>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.detail}</pre>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5">
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer('approve')} data-testid="thread-ask-approve">{t('threads.ask.approve')}</Button>
+        {askCoveredByAllowForThread(ask) && (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('allow_thread')} title={t('threads.ask.allowThreadHint')} data-testid="thread-ask-allow-thread">{t('threads.ask.allowThread')}</Button>
+        )}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-ask-deny">{t('threads.ask.deny')}</Button>
+      </div>
     </div>
   )
 }

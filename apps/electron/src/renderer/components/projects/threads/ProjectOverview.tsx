@@ -1,21 +1,56 @@
 /**
- * The Overview of a project's threads (THR-18, issue #159), as the Coding Agent's "The Overview"
- * and "Pin, snooze, color, rename and export".
+ * The threads panel (THR-18, issue #159), at the right of the project chat: the project's threads
+ * as the Coding Agent's "The Overview" and "Pin, snooze, color, rename and export", laid out as
+ * Claude's project Threads panel.
  *
- * Rows are grouped by state with the threads that need you first, pinned ones on top under
- * Pinned. Each row shows its title, its state, the reason it waits, and how long ago it last
- * changed, with a dot while it is unread. The filters (All, Unread, Needs you, Errors, Snoozed)
- * show their counts; Mark all as read clears the dots. A row's menu has Open, then Rename…, Pin,
- * Snooze, Color and Export…. Those marks are the person's: only this page sets them, and they
- * are kept on the thread in `threads.json`, so they survive a restart.
+ * - **Files**: what the project's sessions and threads delivered, newest first (its Library).
+ * - **Waiting on you**: threads that wait on the person (Needs you, Blocked, Failed, Stopped by them),
+ *   with what they ask and the buttons to answer; an empty box says what shows there.
+ * - Then **Pinned**, **Working**, **Queued**, **Idle** (finished, or stopped by the coordinator),
+ *   **Pull requests**, the project's **Chats** (its sessions that are no thread's, with New chat) and
+ *   **Resolved**, folded.
+ *
+ * Search filters by title; the menu sorts (Last activity, Name, Date created), shows a filter (All,
+ * Unread, Needs you, Errors, Snoozed) and marks all as read. A row opens its thread; its menu has
+ * Open, Rename…, Pin, Snooze, Color, Export…, Resolve / Reopen, Update from base, Apply to my folder
+ * and Move back to my folder. The person's marks are kept on the thread in `threads.json`.
  */
 
 import * as React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, BellOff, CheckCheck, Circle, Download, ExternalLink, FolderInput, MoreHorizontal, Palette, Pencil, Pin, PinOff } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  BellOff,
+  CheckCheck,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CircleCheckBig,
+  CircleDashed,
+  CirclePause,
+  CircleX,
+  Download,
+  ExternalLink,
+  FileText,
+  FolderInput,
+  GitMerge,
+  ListFilter,
+  Loader2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  MoreHorizontal,
+  Palette,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
-import { Info_Badge, Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -28,7 +63,7 @@ import {
   StyledDropdownMenuSubContent,
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
-import { useOpenThreadPane } from './useOpenThreadPane'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
@@ -42,20 +77,20 @@ import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
-import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
-import { THREAD_STATE_LABEL_KEYS, threadState } from '@nexgile/shared/threads/state'
+import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import {
   THREAD_FILTERS,
-  filterCounts,
   isSnoozed,
   lastChangedAt,
-  overviewGroups,
+  matchesFilter,
   threadExportFileName,
   threadExportMarkdown,
   tomorrowAtNine,
   unreadIds,
   validThreadTitle,
+  waitsOnPerson,
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
 
@@ -69,20 +104,13 @@ export const THREAD_COLOR_CLASSES: Record<ThreadColor, string> = {
   purple: 'bg-purple-500',
 }
 
-/** The i18n key of each filter's label, and of its empty list. */
+/** The i18n key of each filter's label. */
 const FILTER_LABEL_KEYS: Record<ThreadFilter, string> = {
   all: 'threads.overview.filters.all',
   unread: 'threads.overview.filters.unread',
   needs_you: 'threads.overview.filters.needsYou',
   errors: 'threads.overview.filters.errors',
   snoozed: 'threads.overview.filters.snoozed',
-}
-const FILTER_EMPTY_KEYS: Record<ThreadFilter, string> = {
-  all: 'threads.overview.empty',
-  unread: 'threads.overview.filters.emptyUnread',
-  needs_you: 'threads.overview.filters.emptyNeedsYou',
-  errors: 'threads.overview.filters.emptyErrors',
-  snoozed: 'threads.overview.filters.emptySnoozed',
 }
 const COLOR_NAME_KEYS: Record<ThreadColor, string> = {
   red: 'threads.overview.color.red',
@@ -92,8 +120,6 @@ const COLOR_NAME_KEYS: Record<ThreadColor, string> = {
   blue: 'threads.overview.color.blue',
   purple: 'threads.overview.color.purple',
 }
-
-type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
 /** The color stripe on a row or a card's left edge, read with its name by a screen reader. */
 export function ThreadColorStripe({ color }: { color?: ThreadColor }) {
@@ -133,20 +159,60 @@ function waitReason(thread: ThreadRecord): string | undefined {
   return state === 'finished' ? undefined : report.summary
 }
 
-interface OverviewProps {
+/** Each state's mark at the start of a row: a spinner while it works, a check once it finished. */
+const STATE_ICONS: Record<ThreadState, { icon: React.ComponentType<{ className?: string }>; className: string }> = {
+  working: { icon: Loader2, className: 'animate-spin text-accent' },
+  queued: { icon: CircleDashed, className: 'text-tertiary' },
+  needs_you: { icon: CircleAlert, className: 'text-warning' },
+  blocked: { icon: CircleAlert, className: 'text-warning' },
+  failed: { icon: CircleX, className: 'text-destructive' },
+  stopped: { icon: CirclePause, className: 'text-secondary' },
+  finished: { icon: CircleCheck, className: 'text-success' },
+  resolved: { icon: CircleCheckBig, className: 'text-tertiary' },
+}
+
+/** A thread's state mark, as its row shows it (its card in the project chat too). */
+export function ThreadStateIcon({ thread, className }: { thread: ThreadRecord; className?: string }) {
+  const { icon: StateIcon, className: stateClass } = STATE_ICONS[threadState(thread)]
+  return <StateIcon className={cn('size-4 shrink-0', stateClass, className)} aria-hidden="true" />
+}
+
+/** A plain chat of the project: one of its sessions that is no thread's. */
+export interface ProjectChatRow {
+  id: string
+  name: string
+  /** When it last changed (ms) */
+  at: number
+  working?: boolean
+  unread?: boolean
+}
+
+type ThreadSort = 'activity' | 'name' | 'created'
+type SectionKey = 'files' | 'waiting' | 'pinned' | 'working' | 'queued' | 'idle' | 'pull_requests' | 'chats' | 'resolved'
+
+interface ThreadsPanelProps {
   workspaceId: string
   projectSlug: string
   projectName: string
   state: ProjectThreadsState
-  stateColors: Record<ReturnType<typeof threadState>, BadgeColor>
+  chats: readonly ProjectChatRow[]
+  onOpenThread: (threadId: string) => void
+  onOpenChat: (sessionId: string) => void
+  /** A new chat in the project (New session in {project}); absent while the project is archived. */
+  onNewChat?: () => void
+  expanded: boolean
+  onToggleExpand: () => void
+  onClose: () => void
 }
 
-/** The Overview's list: filters, groups and rows. */
-export function ProjectOverview({ workspaceId, projectSlug, projectName, state, stateColors }: OverviewProps) {
+/** The threads panel: header (search, sort and show, expand, close), then its groups. */
+export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<ThreadFilter>('all')
-  // THR-16: the Pull requests tab appears once a thread has a pull request. THR-19: the Library tab, always.
-  const [view, setView] = useState<'threads' | 'pull_requests' | 'library'>('threads')
+  const [sort, setSort] = useState<ThreadSort>('activity')
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const [folded, setFolded] = useState<Partial<Record<SectionKey, boolean>>>({ resolved: true })
   const [now, setNow] = useState(() => Date.now())
   // A snooze's time passing brings its row back without waiting for the next change.
   useEffect(() => {
@@ -156,9 +222,27 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
   useEffect(() => { setNow(Date.now()) }, [state])
 
   const threads = state.threads
-  const counts = filterCounts(threads, now)
-  const groups = overviewGroups(threads, filter, now)
+  const q = query.trim().toLowerCase()
+  const order = (list: ThreadRecord[]) => list.sort(
+    sort === 'name' ? (a, b) => a.title.localeCompare(b.title)
+      : sort === 'created' ? (a, b) => b.createdAt.localeCompare(a.createdAt)
+        : (a, b) => lastChangedAt(b).localeCompare(lastChangedAt(a)),
+  )
+  const shown = threads.filter(thread => matchesFilter(thread, filter, now) && (!q || thread.title.toLowerCase().includes(q)))
+  const open = shown.filter(thread => !thread.resolvedAt)
+  const waiting = order(open.filter(waitsOnPerson))
+  const pinned = order(open.filter(thread => thread.pinned && !waitsOnPerson(thread)))
+  const rest = open.filter(thread => !thread.pinned && !waitsOnPerson(thread))
+  const working = order(rest.filter(thread => threadState(thread) === 'working'))
+  const queued = order(rest.filter(thread => threadState(thread) === 'queued'))
+  const idle = order(rest.filter(thread => threadState(thread) !== 'working' && threadState(thread) !== 'queued'))
+  const resolved = order(shown.filter(thread => !!thread.resolvedAt))
+  const shownChats = chats
+    .filter(chat => !q || chat.name.toLowerCase().includes(q))
+    .slice()
+    .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.at - a.at)
   const unread = unreadIds(threads, filter, now)
+  const hasPullRequests = threads.some(thread => !!thread.pr)
 
   const setMarks = async (thread: ThreadRecord, patch: ThreadMarksPatch): Promise<boolean> => {
     try {
@@ -177,119 +261,241 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
       toast.error(t('threads.overview.changeFailed'), { description: cleanError(err) })
     }
   }
-  // THR-07: a row opens the thread's pane (its card's), on the Chat tab.
-  const openPane = useOpenThreadPane(workspaceId, projectSlug)
-  const open = (thread: ThreadRecord) => openPane(thread.id)
-
-  const hasPullRequests = threads.some(thread => !!thread.pr)
-  const views = hasPullRequests ? (['threads', 'pull_requests', 'library'] as const) : (['threads', 'library'] as const)
-  const VIEW_LABELS = { threads: 'threads.overview.view.threads', pull_requests: 'threads.overview.view.pullRequests', library: 'threads.overview.view.library' } as const
-  const viewTabs = (
-    <div className="flex gap-1 px-3.5 pt-3" role="tablist" aria-label={t('threads.tab.overview')} data-testid="overview-views">
-      {views.map(v => (
-        <Button
-          key={v}
-          size="sm"
-          variant={view === v ? 'secondary' : 'ghost'}
-          role="tab"
-          aria-selected={view === v}
-          onClick={() => setView(v)}
-          data-overview-view={v}
-        >
-          {t(VIEW_LABELS[v])}
-        </Button>
+  const rows = (list: ThreadRecord[]) => (
+    <ul className="space-y-0.5">
+      {list.map(thread => (
+        <OverviewRow
+          key={thread.id}
+          thread={thread}
+          now={now}
+          showSnooze={filter === 'snoozed'}
+          onOpen={() => onOpenThread(thread.id)}
+          onMarks={(patch) => setMarks(thread, patch)}
+          onExport={() => void exportThread({ thread, projectName, t })}
+          workspaceId={workspaceId}
+          projectSlug={projectSlug}
+          threads={threads}
+        />
       ))}
-    </div>
+    </ul>
   )
-
-  if (view === 'library') {
-    // THR-19: the project's Library: the files you add and the files threads deliver.
-    const reloadKey = threads.map(thread => thread.lastReport?.at ?? '').join('|')
-    return (
-      <Info_Section title={t('threads.tab.overview')}>
-        {viewTabs}
-        <ProjectLibrarySection workspaceId={workspaceId} projectSlug={projectSlug} inline threadsEnabled reloadKey={reloadKey} />
-      </Info_Section>
-    )
-  }
-
-  if (threads.length === 0) {
-    return (
-      <Info_Section title={t('threads.tab.overview')}>
-        {viewTabs}
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
-      </Info_Section>
-    )
-  }
-
-  if (hasPullRequests && view === 'pull_requests') {
-    return (
-      <Info_Section title={t('threads.tab.overview')}>
-        {viewTabs}
-        <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
-      </Info_Section>
-    )
-  }
+  const section = (key: SectionKey, label: string, count: number, body: React.ReactNode, extra?: React.ReactNode) => (
+    <section key={key} data-overview-group={key} aria-label={label}>
+      <div className="flex items-center gap-1 px-1">
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-label-sm font-medium text-secondary hover:text-foreground"
+          aria-expanded={!folded[key]}
+          onClick={() => setFolded(prev => ({ ...prev, [key]: !prev[key] }))}
+        >
+          <span>{label}</span>
+          <span className="tabular-nums text-tertiary">· {count}</span>
+          <ChevronDown className={cn('size-3.5 text-tertiary transition-transform duration-micro', folded[key] && '-rotate-90')} aria-hidden="true" />
+        </button>
+        <span className="flex-1" />
+        {extra}
+      </div>
+      {!folded[key] && <div className="mt-1">{body}</div>}
+    </section>
+  )
+  const nothing = threads.length === 0 && chats.length === 0
 
   return (
-    <Info_Section
-      title={t('threads.tab.overview')}
-      actions={unread.length > 0 ? (
-        <Button size="sm" variant="ghost" onClick={() => void markRead(unread)} data-testid="overview-mark-all-read">
-          <CheckCheck className="size-3.5" aria-hidden="true" />
-          {t('threads.overview.markAllRead')}
-        </Button>
-      ) : undefined}
-    >
-      {viewTabs}
-      <div className="flex flex-wrap gap-1 px-3.5 pt-3" role="group" aria-label={t('threads.overview.filters.label')} data-testid="overview-filters">
-        {THREAD_FILTERS.map(f => (
-          <Button
-            key={f}
-            size="sm"
-            variant={filter === f ? 'secondary' : 'ghost'}
-            aria-pressed={filter === f}
-            onClick={() => setFilter(f)}
-            data-filter={f}
-            data-count={counts[f]}
-          >
-            {t(FILTER_LABEL_KEYS[f])}
-            <span className="tabular-nums text-tertiary">{counts[f]}</span>
-          </Button>
-        ))}
-      </div>
-      {groups.length === 0 ? (
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="overview-filter-empty">{t(FILTER_EMPTY_KEYS[filter])}</div>
-      ) : (
-        <div className="space-y-3 px-3.5 py-3" data-testid="project-overview">
-          {groups.map(group => (
-            <section key={group.key} data-overview-group={group.key} aria-label={group.key === 'pinned' ? t('threads.overview.pinned') : t(THREAD_STATE_LABEL_KEYS[group.key])}>
-              <h3 className="mb-1 text-label-sm font-medium text-tertiary">
-                {group.key === 'pinned' ? t('threads.overview.pinned') : t(THREAD_STATE_LABEL_KEYS[group.key])}
-                <span className="ml-1 tabular-nums">{group.threads.length}</span>
-              </h3>
-              <ul className="space-y-1">
-                {group.threads.map(thread => (
-                  <OverviewRow
-                    key={thread.id}
-                    thread={thread}
-                    now={now}
-                    showSnooze={filter === 'snoozed'}
-                    stateColor={stateColors[threadState(thread)]}
-                    onOpen={() => open(thread)}
-                    onMarks={(patch) => setMarks(thread, patch)}
-                    onExport={() => void exportThread({ thread, projectName, t })}
-                    workspaceId={workspaceId}
-                    projectSlug={projectSlug}
-                    threads={state.threads}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
+    <div className="flex h-full min-h-0 flex-col" data-testid="threads-panel">
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-separator pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{t('threads.tab.threads')}</h2>
+        <IconButton
+          tooltipSide="bottom"
+          size="md"
+          aria-label={t('projectWorkspace.searchThreads')}
+          tooltip
+          aria-pressed={searching}
+          icon={<Search className="size-4" />}
+          onClick={() => { setSearching(on => !on); setQuery('') }}
+          data-testid="threads-panel-search"
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton tooltipSide="bottom" size="md" aria-label={t('projectWorkspace.sortAndShow')} tooltip icon={<ListFilter className="size-4" />} data-testid="threads-panel-menu" />
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end" minWidth="min-w-52">
+            <div className="px-2 pt-1 pb-0.5 text-label-sm text-tertiary">{t('projectWorkspace.sortBy')}</div>
+            {(['activity', 'name', 'created'] as const).map(key => (
+              <StyledDropdownMenuItem key={key} onClick={() => setSort(key)} data-sort={key}>
+                <span className="flex-1">{key === 'activity' ? t('projectWorkspace.sortActivity') : key === 'name' ? t('projectsPage.sortName') : t('projectsPage.sortCreated')}</span>
+                {sort === key && <CheckCheck className="size-3.5" />}
+              </StyledDropdownMenuItem>
+            ))}
+            <StyledDropdownMenuSeparator />
+            <div className="px-2 pt-1 pb-0.5 text-label-sm text-tertiary">{t('threads.overview.filters.label')}</div>
+            {THREAD_FILTERS.map(f => (
+              <StyledDropdownMenuItem key={f} onClick={() => setFilter(f)} data-filter={f}>
+                <span className="flex-1">{t(FILTER_LABEL_KEYS[f])}</span>
+                {filter === f && <CheckCheck className="size-3.5" />}
+              </StyledDropdownMenuItem>
+            ))}
+            {unread.length > 0 && (
+              <>
+                <StyledDropdownMenuSeparator />
+                <StyledDropdownMenuItem onClick={() => void markRead(unread)} data-testid="overview-mark-all-read">
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.overview.markAllRead')}</span>
+                </StyledDropdownMenuItem>
+              </>
+            )}
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+        <IconButton
+          tooltipSide="bottom"
+          size="md"
+          aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
+          tooltip
+          icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          onClick={onToggleExpand}
+          data-testid="threads-panel-expand"
+        />
+        <IconButton tooltipSide="bottom" size="md" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} data-testid="threads-panel-close" />
+      </header>
+      {searching && (
+        <div className="shrink-0 border-b border-separator px-4 py-2">
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2">
+            <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setQuery(''); setSearching(false) } }}
+              placeholder={t('projectWorkspace.searchThreads')}
+              aria-label={t('projectWorkspace.searchThreads')}
+              className="min-w-0 flex-1 bg-transparent text-label outline-none placeholder:text-tertiary"
+              data-testid="threads-panel-search-input"
+            />
+          </div>
         </div>
       )}
-    </Info_Section>
+      <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" data-testid="project-overview">
+        {nothing ? (
+          <div className="px-2 py-10 text-center text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
+        ) : (
+          <>
+            <DeliveredFiles workspaceId={workspaceId} projectSlug={projectSlug} reloadKey={threads.map(thread => thread.lastReport?.at ?? '').join('|')} folded={!!folded.files} onToggle={() => setFolded(prev => ({ ...prev, files: !prev.files }))} />
+            {section('waiting', t('projectWorkspace.waitingOnYou'), waiting.length, waiting.length > 0 ? rows(waiting) : (
+              <div className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-label text-tertiary" data-testid="threads-panel-waiting-empty">
+                {t('projectWorkspace.waitingEmpty')}
+              </div>
+            ))}
+            {pinned.length > 0 && section('pinned', t('threads.overview.pinned'), pinned.length, rows(pinned))}
+            {working.length > 0 && section('working', t('threads.state.working'), working.length, rows(working))}
+            {queued.length > 0 && section('queued', t('threads.state.queued'), queued.length, rows(queued))}
+            {idle.length > 0 && section('idle', t('projectWorkspace.idle'), idle.length, rows(idle))}
+            {hasPullRequests && section('pull_requests', t('threads.overview.view.pullRequests'), threads.filter(thread => !!thread.pr).length, (
+              <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
+            ))}
+            {section('chats', t('projectWorkspace.chats'), shownChats.length, shownChats.length > 0 ? (
+              <ul className="space-y-0.5" data-testid="threads-panel-chats">
+                {shownChats.map(chat => (
+                  <ChatRow key={chat.id} chat={chat} now={now} onOpen={() => onOpenChat(chat.id)} />
+                ))}
+              </ul>
+            ) : (
+              <div className="px-2 py-1 text-label-sm text-tertiary">{t('projectWorkspace.noChats')}</div>
+            ), onNewChat && (
+              <Button size="sm" variant="ghost" onClick={onNewChat} data-testid="threads-panel-new-chat">
+                <Plus className="size-3.5" aria-hidden="true" />
+                {t('projectWorkspace.newChat')}
+              </Button>
+            ))}
+            {resolved.length > 0 && section('resolved', t('threads.state.resolved'), resolved.length, rows(resolved))}
+            {q && waiting.length + pinned.length + working.length + queued.length + idle.length + resolved.length + shownChats.length === 0 && (
+              <div className="px-2 text-label text-tertiary" data-testid="overview-filter-empty">{t('projectWorkspace.noMatches')}</div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * **Files**: what the project's sessions and threads delivered (its Library's produced files),
+ * newest first, as cards in a row; a card opens its file.
+ */
+function DeliveredFiles({ workspaceId, projectSlug, reloadKey, folded, onToggle }: { workspaceId: string; projectSlug: string; reloadKey: string; folded: boolean; onToggle: () => void }) {
+  const { t } = useTranslation()
+  const { onOpenFile } = useAppShellContext()
+  const ago = useAgo()
+  const [entries, setEntries] = useState<ProjectLibraryEntry[]>([])
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let cancelled = false
+    window.electronAPI.listProjectLibrary(workspaceId, projectSlug)
+      .then(list => { if (!cancelled) setEntries(Array.isArray(list) ? list : []) })
+      .catch(() => { if (!cancelled) setEntries([]) })
+    return () => { cancelled = true }
+  }, [workspaceId, projectSlug, reloadKey])
+  const delivered = useMemo(
+    () => entries.filter(entry => entry.origin === 'produced' && entry.kind === 'file').sort((a, b) => b.copiedAt - a.copiedAt).slice(0, 20),
+    [entries],
+  )
+  if (delivered.length === 0) return null
+  const now = Date.now()
+  return (
+    <section aria-label={t('projectLibrary.title')} data-testid="threads-panel-files">
+      <button
+        type="button"
+        className="flex items-center gap-1 rounded-sm px-2 py-0.5 text-label-sm font-medium text-secondary hover:text-foreground"
+        aria-expanded={!folded}
+        onClick={onToggle}
+      >
+        <span>{t('projectLibrary.title')}</span>
+        <ChevronDown className={cn('size-3.5 text-tertiary transition-transform duration-micro', folded && '-rotate-90')} aria-hidden="true" />
+      </button>
+      {!folded && (
+        <div ref={scroller} className="mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1">
+          {delivered.map(entry => {
+            const ext = entry.name.includes('.') ? entry.name.split('.').pop()!.toUpperCase().slice(0, 5) : ''
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => onOpenFile(entry.absolutePath)}
+                title={entry.threadTitle ? t('projectLibrary.fromThread', { title: entry.threadTitle }) : entry.name}
+                className="flex w-36 shrink-0 flex-col gap-2 rounded-lg bg-fill-hover p-2.5 text-left transition-colors duration-micro hover:bg-fill-pressed"
+                data-library-file={entry.name}
+              >
+                <span className="flex h-14 items-center justify-center rounded-md bg-background text-tertiary shadow-elev-0">
+                  {ext ? <span className="text-label-sm font-semibold tracking-wide">{ext}</span> : <FileText className="size-5" aria-hidden="true" />}
+                </span>
+                <span className="line-clamp-2 min-h-8 text-label-sm text-foreground [overflow-wrap:anywhere]">{entry.name}</span>
+                <span className="text-label-sm text-tertiary">{ago(new Date(entry.copiedAt).toISOString(), now)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** A plain chat of the project: its title, when it last changed, and a spinner while it works. */
+function ChatRow({ chat, now, onOpen }: { chat: ProjectChatRow; now: number; onOpen: () => void }) {
+  const ago = useAgo()
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-label transition-colors duration-micro hover:bg-fill-hover"
+        data-chat-session={chat.id}
+      >
+        {chat.working
+          ? <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
+          : <MessageSquare className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
+        <span className="min-w-0 flex-1 truncate">{chat.name}</span>
+        {chat.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
+        <span className="shrink-0 text-label-sm tabular-nums text-tertiary">{ago(new Date(chat.at).toISOString(), now)}</span>
+      </button>
+    </li>
   )
 }
 
@@ -303,7 +509,6 @@ interface RowProps {
   thread: ThreadRecord
   now: number
   showSnooze: boolean
-  stateColor: BadgeColor
   onOpen: () => void
   onMarks: (patch: ThreadMarksPatch) => Promise<boolean>
   onExport: () => void
@@ -313,32 +518,40 @@ interface RowProps {
   threads: readonly ThreadRecord[]
 }
 
-function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
+function OverviewRow({ thread, now, showSnooze, onOpen, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
   const { t } = useTranslation()
   const ago = useAgo()
   const [renaming, setRenaming] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const state = threadState(thread)
   const reason = waitReason(thread)
   const snoozed = isSnoozed(thread, now)
   // THR-11: Apply to my folder and Move back to my folder; a refusal is a red line until the next try.
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
   const moveBack = moveBackState(thread)
+  const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
+  const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
+  const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
+    setBusy(true)
+    void window.electronAPI.threads[action](workspaceId, projectSlug, thread.id)
+      .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: cleanError(err) }))
+      .finally(() => setBusy(false))
+  }
   return (
     <li
-      className="relative flex min-h-11 items-start gap-2 rounded-md py-2 pl-3 pr-2 text-label inset-ring inset-ring-border"
+      className="group relative flex min-h-10 items-start gap-2.5 rounded-lg py-2 pr-1.5 pl-2.5 text-label transition-colors duration-micro hover:bg-fill-hover has-[[data-state=open]]:bg-fill-hover"
       data-thread-id={thread.id}
       data-thread-state={state}
       data-unread={thread.unread ? 'true' : undefined}
       data-pinned={thread.pinned ? 'true' : undefined}
     >
       <ThreadColorStripe color={thread.color} />
-      <span className="mt-1.5 flex size-2 shrink-0 items-center justify-center">
-        {thread.unread && (
-          <Circle className="size-2 fill-accent text-accent" role="img" aria-label={t('threads.overview.unread')} data-testid="overview-unread-dot" />
-        )}
+      <span className="mt-0.5 shrink-0" role="img" aria-label={t(threadStateLabelKey(thread))} title={t(threadStateLabelKey(thread))}>
+        <StateIcon className={cn('size-4', stateClass)} aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 flex-1 space-y-1">
         {renaming ? (
           <RenameField
             title={thread.title}
@@ -348,54 +561,66 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
         ) : (
           <div className="flex min-w-0 items-center gap-1.5">
             {thread.pinned && <Pin className="size-3 shrink-0 text-tertiary" role="img" aria-label={t('threads.overview.pinMark')} data-testid="overview-pin-mark" />}
-            <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={onOpen} data-testid="overview-row-title">
+            <button type="button" className="min-w-0 truncate text-left font-medium text-foreground after:absolute after:inset-0 after:content-['']" onClick={onOpen} data-testid="overview-row-title">
               {thread.title}
             </button>
+            {thread.unread && (
+              <span className="size-2 shrink-0 rounded-full bg-accent" role="img" aria-label={t('threads.overview.unread')} data-testid="overview-unread-dot" />
+            )}
           </div>
         )}
-        {/* THR-16: its pull request's state as a badge. */}
-        {thread.pr && (
-          <div className="flex flex-wrap gap-1" data-testid="overview-row-pr">
-            <ThreadPrBadgeView pr={thread.pr} />
-          </div>
-        )}
-        {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
-        <ThreadWaitsLine thread={thread} threads={threads} />
-        <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-        {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
-        <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={onOpen} />
-        {/* THR-13: "Folder: …" with Open the folder request (the card is in the thread's pane). */}
-        <ThreadFolderRequestRow thread={thread} onOpen={onOpen} />
-        {(showSnooze || snoozed) && thread.snoozed && (
-          <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
-            {thread.snoozed.until
-              ? t('threads.overview.snooze.untilTime', { time: new Date(thread.snoozed.until).toLocaleString() })
-              : t('threads.overview.snooze.untilNeeded')}
-          </div>
-        )}
-        {folderActions.refusal && (
-          <div className="text-label-sm text-destructive" role="alert" data-testid="overview-row-refusal">{folderActions.refusal}</div>
-        )}
-        {thread.movedToFolderAt && (
-          <div className="text-label-sm text-tertiary" data-testid="overview-row-moved">{t('threads.moveBack.moved')}</div>
-        )}
-        {snoozeUntil !== null && (
-          <SnoozeUntilField
-            title={thread.title}
-            value={snoozeUntil}
-            onChange={setSnoozeUntil}
-            onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(null) }}
-            onCancel={() => setSnoozeUntil(null)}
-          />
-        )}
+        {/* What follows takes clicks of its own above the row's title button (its after: covers the row) */}
+        <div className="relative space-y-1 empty:hidden">
+          {/* THR-16: its pull request's state as a badge. */}
+          {thread.pr && (
+            <div className="flex flex-wrap gap-1" data-testid="overview-row-pr">
+              <ThreadPrBadgeView pr={thread.pr} />
+            </div>
+          )}
+          {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
+          {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary">{summary}</div>}
+          <ThreadWaitsLine thread={thread} threads={threads} />
+          <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+          {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
+          <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={onOpen} />
+          {/* THR-13: "Folder: …" with Open the folder request (the card is in the thread's pane). */}
+          <ThreadFolderRequestRow thread={thread} onOpen={onOpen} />
+          {(showSnooze || snoozed) && thread.snoozed && (
+            <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
+              {thread.snoozed.until
+                ? t('threads.overview.snooze.untilTime', { time: new Date(thread.snoozed.until).toLocaleString() })
+                : t('threads.overview.snooze.untilNeeded')}
+            </div>
+          )}
+          {folderActions.refusal && (
+            <div className="text-label-sm text-destructive" role="alert" data-testid="overview-row-refusal">{folderActions.refusal}</div>
+          )}
+          {thread.movedToFolderAt && (
+            <div className="text-label-sm text-tertiary" data-testid="overview-row-moved">{t('threads.moveBack.moved')}</div>
+          )}
+          {snoozeUntil !== null && (
+            <SnoozeUntilField
+              title={thread.title}
+              value={snoozeUntil}
+              onChange={setSnoozeUntil}
+              onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(null) }}
+              onCancel={() => setSnoozeUntil(null)}
+            />
+          )}
+        </div>
       </div>
-      <Info_Badge color={stateColor} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
-      <span className="mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary" title={new Date(lastChangedAt(thread)).toLocaleString()}>
-        {ago(lastChangedAt(thread), now)}
+      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary" title={new Date(lastChangedAt(thread)).toLocaleString()}>
+        {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : ago(lastChangedAt(thread), now)}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" aria-label={t('threads.overview.actions', { title: thread.title })} icon={<MoreHorizontal className="size-4" />} data-testid="overview-row-menu" />
+          <IconButton
+            size="sm"
+            className="relative opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+            aria-label={t('threads.overview.actions', { title: thread.title })}
+            icon={<MoreHorizontal className="size-4" />}
+            data-testid="overview-row-menu"
+          />
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end">
           <StyledDropdownMenuItem onClick={onOpen} data-testid="overview-menu-open">
@@ -457,7 +682,27 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
             <Download className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.export')}</span>
           </StyledDropdownMenuItem>
-          {(applyOffered(thread) || moveBack !== 'hidden') && <StyledDropdownMenuSeparator />}
+          <StyledDropdownMenuSeparator />
+          {thread.resolvedAt ? (
+            // THR-11: a thread moved back to the person's folder is an ordinary chat now: no Reopen.
+            !thread.movedToFolderAt && (
+              <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.row.reopen')}</span>
+              </StyledDropdownMenuItem>
+            )
+          ) : thread.sessionId && (
+            <StyledDropdownMenuItem disabled={busy} onClick={() => run('resolveThread')} data-testid="thread-resolve">
+              <CircleCheckBig className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('threads.row.resolve')}</span>
+            </StyledDropdownMenuItem>
+          )}
+          {!thread.resolvedAt && hasWorktree && !thread.running && (
+            <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
+              <GitMerge className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('threads.row.updateFromBase')}</span>
+            </StyledDropdownMenuItem>
+          )}
           {applyOffered(thread) && (
             <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="overview-menu-apply">
               <ArrowDownToLine className="h-3.5 w-3.5" />

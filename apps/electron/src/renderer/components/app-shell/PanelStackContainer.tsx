@@ -175,6 +175,18 @@ export function PanelStackContainer({
     if (!scroller || isCompact) return
     scroller.scrollLeft = sidebarOnRight ? scroller.scrollWidth : 0
   }, [sidebarOnRight, isCompact])
+  // The stack never scrolls vertically (overflowY hidden), but a focus or scrollIntoView inside a
+  // panel still moves it when something there runs past the window for a moment (a project's
+  // thread pane opening its chat did): nothing scrolled it back, and every panel stayed shifted up
+  // over an empty band. It goes straight back to the top.
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller || isCompact) return
+    const keepTop = () => { if (scroller.scrollTop !== 0) scroller.scrollTop = 0 }
+    keepTop()
+    scroller.addEventListener('scroll', keepTop, { passive: true })
+    return () => scroller.removeEventListener('scroll', keepTop)
+  }, [isCompact])
   // When the columns overflow the window (a small window, several chat panels and the editor), the
   // sidebar stays pinned on its edge like the editor and the chat panels scroll between them.
   // Before, the sidebar scrolled with the panels and a new panel could push it out of the window

@@ -1,0 +1,509 @@
+/**
+ * A project while Threads is on, as Claude's project view: opening a project opens its chat.
+ *
+ * - Header: the project's icon (its Settings), its name with a menu (Pin / Unpin, Rename…,
+ *   Settings, Archive / Unarchive, Delete), then **Threads** (with how many wait on the person),
+ *   **Library** and ··· (Scheduled tasks, Pause / Resume, Settings).
+ * - The project chat fills the page (`ProjectChatColumn`).
+ * - A panel at its right shows the threads list (`ProjectThreadsPanel`, with the project's plain
+ *   chats), a thread (`ThreadPane`: "Threads › title"), the Library (files and links), the
+ *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
+ *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it.
+ * - Settings open as a pop-up (`ProjectSettingsDialog`).
+ *
+ * Which panel is open is kept per project (`projectPanelAtom`, `projectOpenThreadAtom`), so moving
+ * away from the project and back finds it as it was.
+ */
+
+import * as React from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAtom, useAtomValue } from 'jotai'
+import { useTranslation } from 'react-i18next'
+import {
+  Archive,
+  ArchiveRestore,
+  CalendarClock,
+  ChevronDown,
+  Library,
+  ListTodo,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Pin,
+  PinOff,
+  Play,
+  Settings,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { PanelHeader } from '@/components/app-shell/PanelHeader'
+import { isProjectPinned } from '@/components/app-shell/SidebarHistory'
+import { Info_Alert, Info_Badge } from '@/components/info'
+import { Button, IconButton } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+  StyledDropdownMenuSeparator,
+} from '@/components/ui/styled-dropdown'
+import { RenameDialog } from '@/components/ui/rename-dialog'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { navigate, routes } from '@/lib/navigate'
+import { cn } from '@/lib/utils'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
+import {
+  projectOpenThreadAtom,
+  projectPageTabRequestAtom,
+  projectPanelAtom,
+  projectRenameRequestAtom,
+  projectSettingsOpenAtom,
+  type ProjectPanel,
+  type ProjectSettingsSection,
+} from '@/atoms/project-page'
+import type { LoadedProject } from '@nexgile/shared/projects/types'
+import { isSnoozed, waitsOnPerson } from '@nexgile/shared/threads/overview'
+import { ProjectIcon } from '@/components/projects/ProjectIcon'
+import { useProjectActions } from '@/components/projects/ProjectActions'
+import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
+import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
+import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
+import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
+import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/components/projects/threads/ProjectThreadsTabs'
+import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
+import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
+import { ProjectSidePane, useProjectSideQuestions } from '@/components/projects/threads/ProjectSidePane'
+import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
+import { ProjectSettingsDialog } from './ProjectSettingsDialog'
+import { PROJECT_CHAT_MIN_WIDTH, ProjectPanelSash, useProjectPanelWidth } from './ProjectPanelSash'
+
+export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
+  const { t } = useTranslation()
+  const slug = project.config.slug
+  const name = project.config.name
+  const { state, error, reload } = useProjectThreads(workspaceId, slug, project.config.id)
+  const [panes, setPanes] = useAtom(projectOpenThreadAtom)
+  const [panels, setPanels] = useAtom(projectPanelAtom)
+  const [settings, setSettings] = useAtom(projectSettingsOpenAtom)
+  const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
+  const [expanded, setExpanded] = useState(false)
+  const [compared, setCompared] = useState<string[] | null>(null)
+  // The right panel's width, dragged on its left edge (kept on this device).
+  const panelRef = useRef<HTMLElement>(null)
+  const { width: panelWidth, setWidth: setPanelWidth, keep: keepPanelWidth } = useProjectPanelWidth()
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const side = useProjectSideQuestions(workspaceId, slug)
+  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
+  const { onCreateSession } = useAppShellContext()
+  const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
+  const pane = panes[slug]
+  const panel = panels[slug]
+  const archived = isProjectArchived(project)
+  const pinned = isProjectPinned(project)
+
+  const setPanel = useCallback((next: ProjectPanel | undefined) => {
+    setPanels(prev => (prev[slug] === next ? prev : { ...prev, [slug]: next }))
+  }, [setPanels, slug])
+  const setPane = useCallback((next: { threadId: string; runInsights?: boolean } | undefined) => {
+    setPanes(prev => ({ ...prev, [slug]: next }))
+  }, [setPanes, slug])
+
+  const openThread = useCallback((threadId: string, runInsights?: boolean) => {
+    setCompared(null)
+    setPane({ threadId, ...(runInsights ? { runInsights } : {}) })
+    void window.electronAPI.threads.markRead(workspaceId, slug, [threadId]).catch(() => {})
+  }, [setPane, workspaceId, slug])
+  const closePanel = useCallback(() => {
+    setPane(undefined)
+    setPanel(undefined)
+    setCompared(null)
+    setExpanded(false)
+  }, [setPane, setPanel])
+  const showPanel = useCallback((next: ProjectPanel, toggle = true) => {
+    if (toggle && panel === next && !pane && !compared) {
+      closePanel()
+      return
+    }
+    setPane(undefined)
+    setCompared(null)
+    setPanel(next)
+  }, [panel, pane, compared, closePanel, setPane, setPanel])
+  const backToList = useCallback(() => {
+    setPane(undefined)
+    setCompared(null)
+    setPanel('threads')
+  }, [setPane, setPanel])
+  const openSettings = useCallback((section: ProjectSettingsSection = 'general') => {
+    setSettings({ projectSlug: slug, section })
+  }, [setSettings, slug])
+
+  // A Threads command (or Create in New project) asked for a part of the project: the chat, or its threads
+  useEffect(() => {
+    if (!tabRequest || tabRequest.projectSlug !== slug) return
+    if (tabRequest.tab === 'threads' || tabRequest.tab === 'overview') showPanel('threads', false)
+    else if (tabRequest.tab === 'schedules') showPanel('schedules', false)
+    else if (tabRequest.tab === 'context') showPanel('library', false)
+    else if (tabRequest.tab === 'settings') openSettings()
+    setTabRequest(null)
+  }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
+
+  // Rename… from the sidebar's project menu
+  const [renameRequest, setRenameRequest] = useAtom(projectRenameRequestAtom)
+  useEffect(() => {
+    if (renameRequest !== slug) return
+    setRenaming(name)
+    setRenameRequest(null)
+  }, [renameRequest, slug, name, setRenameRequest])
+
+  // The project's plain chats: its sessions that are no thread's
+  const chats = useMemo<ProjectChatRow[]>(() => {
+    const threadSessions = new Set((state?.threads ?? []).flatMap(th => (th.sessionId ? [th.sessionId] : [])))
+    const rows: ProjectChatRow[] = []
+    for (const meta of sessionMetaMap.values()) {
+      if (meta.projectId !== project.config.id || meta.hidden || meta.isArchived || meta.parentSessionId) continue
+      if (threadSessions.has(meta.id)) continue
+      rows.push({
+        id: meta.id,
+        name: meta.name || t('projectUsage.unnamedSession'),
+        at: meta.lastMessageAt ?? meta.createdAt ?? 0,
+        working: meta.isProcessing,
+        unread: meta.hasUnread,
+      })
+    }
+    return rows
+  }, [sessionMetaMap, project.config.id, state?.threads, t])
+
+  const waiting = state ? state.threads.filter(th => !th.resolvedAt && waitsOnPerson(th) && !isSnoozed(th)).length : 0
+
+  const newChat = useCallback(async () => {
+    try {
+      const session = await onCreateSession(workspaceId, { projectId: project.config.id })
+      if (session?.id) navigate(routes.view.allSessions(session.id))
+    } catch (err) {
+      console.error('[ProjectWorkspace] Failed to create session:', err)
+      toast.error(t('projectInfo.newSessionFailed'))
+    }
+  }, [onCreateSession, workspaceId, project.config.id, t])
+
+  const setPinned = async (next: boolean) => {
+    try {
+      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? Date.now() : null })
+    } catch (err) {
+      console.error('[ProjectWorkspace] Failed to update project pin:', err)
+      toast.error(t('toast.failedToUpdateProject'))
+    }
+  }
+  const rename = async () => {
+    const next = renaming?.trim()
+    if (!next) return
+    try {
+      await window.electronAPI.updateProject(workspaceId, slug, { name: next })
+      setRenaming(null)
+      toast.success(t('projectInfo.saved'))
+    } catch (err) {
+      console.error('[ProjectWorkspace] Rename failed:', err)
+      toast.error(t('projectInfo.saveFailed'))
+    }
+  }
+
+  const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
+  const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
+  const panelOpen = !!compared || !!paneThread || !!panel
+  const fill = expanded || !!compared
+
+  const frame = (title: string, testId: string, children: React.ReactNode) => (
+    <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-separator pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{title}</h2>
+        <IconButton
+          tooltipSide="bottom"
+          size="md"
+          aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
+          tooltip
+          icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          onClick={() => setExpanded(on => !on)}
+        />
+        <IconButton tooltipSide="bottom" size="md" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={closePanel} data-testid="project-panel-close" />
+      </header>
+      <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-4">{children}</div>
+    </div>
+  )
+
+  let panelContent: React.ReactNode = null
+  if (state && compared) {
+    // THR-17: Compare side by side (the panel fills the page); a column's title opens its thread
+    panelContent = (
+      <div className="relative h-full overflow-y-auto p-4">
+        <ThreadsSideBySide workspaceId={workspaceId} projectSlug={slug} threadIds={compared} threads={threadsById} onClose={() => setCompared(null)} onOpen={(id) => openThread(id)} />
+      </div>
+    )
+  } else if (state && paneThread) {
+    panelContent = (
+      <ThreadPane
+        key={paneThread.id}
+        workspaceId={workspaceId}
+        projectSlug={slug}
+        thread={paneThread}
+        runInsights={pane?.runInsights}
+        pausedAt={state.pausedAt}
+        runningElsewhere={state.runningElsewhere}
+        onClose={closePanel}
+        onBackToList={backToList}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(on => !on)}
+        onStop={(threadId) => stopThread(workspaceId, slug, threadId, t)}
+      />
+    )
+  } else if (panel === 'threads' && state) {
+    panelContent = (
+      <ProjectThreadsPanel
+        workspaceId={workspaceId}
+        projectSlug={slug}
+        projectName={name}
+        state={state}
+        chats={chats}
+        onOpenThread={(id) => openThread(id)}
+        onOpenChat={(id) => navigate(routes.view.allSessions(id))}
+        onNewChat={archived ? undefined : () => { void newChat() }}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(on => !on)}
+        onClose={closePanel}
+      />
+    )
+  } else if (panel === 'library') {
+    panelContent = frame(t('projectWorkspace.library'), 'library-panel', (
+      <>
+        <ProjectLibrarySection workspaceId={workspaceId} projectSlug={slug} threadsEnabled reloadKey={(state?.threads ?? []).map(th => th.lastReport?.at ?? '').join('|')} />
+        <ProjectLinksSection workspaceId={workspaceId} project={project} />
+      </>
+    ))
+  } else if (panel === 'schedules') {
+    panelContent = frame(t('projectSchedules.tab'), 'schedules-panel', (
+      <ProjectSchedulesSection
+        workspaceId={workspaceId}
+        projectId={project.config.id}
+        projectName={name}
+        projectSlug={slug}
+        threadsEnabled={!!project.config.workingDirectory?.trim()}
+      />
+    ))
+  } else if (panel === 'side') {
+    panelContent = <ProjectSidePane side={side} onClose={closePanel} />
+  }
+
+  const headerTitle = (
+    <div className="flex min-w-0 items-center gap-1">
+      <button
+        type="button"
+        className="grid size-7 shrink-0 place-items-center rounded-md bg-fill-hover transition-colors duration-micro hover:bg-fill-pressed"
+        aria-label={t('projectWorkspace.customizeIcon')}
+        title={t('projectWorkspace.customizeIcon')}
+        onClick={() => openSettings('general')}
+        data-testid="project-header-icon"
+      >
+        <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-label font-medium text-foreground transition-colors duration-micro hover:bg-fill-hover data-[state=open]:bg-fill-hover"
+            aria-label={t('projectWorkspace.projectMenu', { name })}
+            data-testid="project-name-menu"
+          >
+            <span className="min-w-0 truncate">{name}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <StyledDropdownMenuContent align="start" minWidth="min-w-48">
+          {!archived && (
+            <StyledDropdownMenuItem onClick={() => void setPinned(!pinned)} data-testid="project-menu-pin">
+              {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+              <span className="flex-1">{pinned ? t('historyMenu.unpin') : t('historyMenu.pin')}</span>
+            </StyledDropdownMenuItem>
+          )}
+          <StyledDropdownMenuItem onClick={() => setRenaming(name)} data-testid="project-menu-rename">
+            <Pencil className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('common.rename')}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={() => openSettings()} data-testid="project-menu-settings">
+            <Settings className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('projectInfo.tabSettings')}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuSeparator />
+          {archived ? (
+            <StyledDropdownMenuItem onClick={() => void projectActions.unarchive(project)} data-testid="project-menu-unarchive">
+              <ArchiveRestore className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('projectArchive.unarchive')}</span>
+            </StyledDropdownMenuItem>
+          ) : (
+            <StyledDropdownMenuItem onClick={() => void projectActions.archive(project)} data-testid="project-menu-archive">
+              <Archive className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('projectArchive.archive')}</span>
+            </StyledDropdownMenuItem>
+          )}
+          {canDeleteProject(project) && (
+            <StyledDropdownMenuItem variant="destructive" onClick={() => projectActions.requestDelete(project)} data-testid="project-menu-delete">
+              <Trash2 className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('projectsList.delete')}</span>
+            </StyledDropdownMenuItem>
+          )}
+        </StyledDropdownMenuContent>
+      </DropdownMenu>
+      {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
+    </div>
+  )
+
+  const headerActions = (
+    <div className="flex items-center gap-0.5" data-testid="project-header-actions">
+      <span className="relative">
+        <IconButton
+          tooltipSide="bottom"
+          size="md"
+          aria-label={waiting > 0 ? t('projectWorkspace.threadsWaiting', { count: waiting }) : t('threads.tab.threads')}
+          tooltip={t('threads.tab.threads')}
+          aria-pressed={panel === 'threads' && !paneThread && !compared}
+          icon={<ListTodo className="size-4" />}
+          onClick={() => showPanel('threads')}
+          data-testid="project-threads-button"
+        />
+        {waiting > 0 && (
+          <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-[10px] font-semibold text-background tabular-nums" aria-hidden="true">
+            {waiting}
+          </span>
+        )}
+      </span>
+      <IconButton
+        tooltipSide="bottom"
+        size="md"
+        aria-label={t('projectWorkspace.library')}
+        tooltip
+        aria-pressed={panel === 'library' && !paneThread && !compared}
+        icon={<Library className="size-4" />}
+        onClick={() => showPanel('library')}
+        data-testid="project-library-button"
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton tooltipSide="bottom" size="md" aria-label={t('projectWorkspace.moreOptions')} tooltip icon={<MoreHorizontal className="size-4" />} data-testid="project-more-menu" />
+        </DropdownMenuTrigger>
+        <StyledDropdownMenuContent align="end" minWidth="min-w-48">
+          <StyledDropdownMenuItem onClick={() => showPanel('schedules', false)} data-testid="project-menu-schedules">
+            <CalendarClock className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('projectSchedules.tab')}</span>
+          </StyledDropdownMenuItem>
+          {state && !archived && (
+            <StyledDropdownMenuItem
+              disabled={!!state.runningElsewhere}
+              onClick={() => void setProjectPaused(workspaceId, slug, !state.pausedAt, t)}
+              data-testid={state.pausedAt ? 'project-menu-resume' : 'project-menu-pause'}
+            >
+              {state.pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              <span className="flex-1">{t(state.pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
+            </StyledDropdownMenuItem>
+          )}
+          <StyledDropdownMenuItem onClick={() => openSettings()} data-testid="project-more-settings">
+            <Settings className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('projectInfo.tabSettings')}</span>
+          </StyledDropdownMenuItem>
+        </StyledDropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
+      {/* A hairline under the title row, as the session view's when content scrolls under it. */}
+      <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
+      <div className="flex min-h-0 flex-1">
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', panelOpen && fill && 'hidden')}>
+          {archived && (
+            <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pt-4">
+              <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
+                <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
+                <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
+                <Button size="sm" variant="secondary" className="mt-2" onClick={() => void projectActions.unarchive(project)}>
+                  <ArchiveRestore className="size-3.5" />
+                  {t('projectArchive.unarchive')}
+                </Button>
+              </Info_Alert>
+            </div>
+          )}
+          {/* Run / Run setup (PRJ-07): only when the project has a run or setup command */}
+          {!archived && (
+            <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pt-3 empty:hidden">
+              <ProjectRunBar workspaceId={workspaceId} project={project} />
+            </div>
+          )}
+          {error ? (
+            <div className="mx-auto w-full max-w-[760px] px-6 py-6"><LoadError error={error} /></div>
+          ) : !state ? (
+            <div className="flex flex-1 items-center justify-center text-tertiary" role="status">
+              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            </div>
+          ) : (
+            <ProjectChatColumn
+              workspaceId={workspaceId}
+              projectSlug={slug}
+              projectName={name}
+              goal={project.config.goal}
+              project={project}
+              state={state}
+              reload={() => { void reload() }}
+              onOpenThread={openThread}
+              onSideQuestion={(question) => {
+                showPanel('side', false)
+                if (question) void side.ask(question)
+              }}
+              onCompare={(ids) => { setPane(undefined); setCompared(ids) }}
+            />
+          )}
+        </div>
+        {panelOpen && panelContent && (
+          <aside
+            ref={panelRef}
+            className={cn(
+              'relative isolate flex min-h-0 flex-col border-l border-separator bg-background',
+              fill ? 'min-w-0 flex-1' : panelWidth ? 'shrink-0' : 'w-[clamp(360px,46%,760px)] shrink-0',
+            )}
+            // A dragged width, never leaving the chat less than its least (a smaller window).
+            style={!fill && panelWidth ? { width: panelWidth, maxWidth: `calc(100% - ${PROJECT_CHAT_MIN_WIDTH}px)` } : undefined}
+            data-testid="project-panel"
+          >
+            {!fill && (
+              <ProjectPanelSash panelRef={panelRef} onResize={setPanelWidth} onResized={keepPanelWidth} onReset={() => keepPanelWidth(null)} />
+            )}
+            {panelContent}
+          </aside>
+        )}
+      </div>
+      {projectActions.deleteDialog}
+      <ProjectSettingsDialog
+        open={settings?.projectSlug === slug}
+        section={settings?.section ?? 'general'}
+        onSectionChange={(section) => setSettings({ projectSlug: slug, section })}
+        onOpenChange={(open) => { if (!open) setSettings(null) }}
+        workspaceId={workspaceId}
+        project={project}
+        threadsEnabled
+        pausedAt={state?.pausedAt}
+        projectActions={projectActions}
+      />
+      <RenameDialog
+        open={renaming !== null}
+        onOpenChange={(open) => { if (!open) setRenaming(null) }}
+        title={t('projectWorkspace.renameTitle')}
+        value={renaming ?? ''}
+        onValueChange={setRenaming}
+        onSubmit={() => { void rename() }}
+        placeholder={t('projectsList.createDialogNamePlaceholder')}
+      />
+    </div>
+  )
+}

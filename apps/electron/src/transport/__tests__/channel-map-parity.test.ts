@@ -26,6 +26,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'submitOAuthCode' // hands a pasted code to performOAuth's running sign-in in the preload
   | 'getTransportConnectionState'
   | 'getRuntimeEnvironment'
+  | 'setConfirmDialogHandler' // the page's own confirmation dialog, kept in the preload
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'
   | 'isChannelAvailable'

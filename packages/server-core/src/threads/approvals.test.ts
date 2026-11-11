@@ -190,8 +190,13 @@ describe('approvals from threads', () => {
     expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: ['npm test'] })
   })
 
-  it('gives none while Thread approvals allows nothing', async () => {
+  it('lets threads edit files inside their own folder unless that is turned off', async () => {
     await startOne()
+    expect(getThreadApprovals('s1')).toEqual({ folder, edits: true, commands: [] })
+  })
+
+  it('gives none while Thread approvals allows nothing', async () => {
+    await startOne({ approvals: { edits: false } })
     expect(getThreadApprovals('s1')).toBeUndefined()
   })
 })

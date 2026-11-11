@@ -124,7 +124,7 @@ import {
 } from '@nexgile/shared/threads/folders'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
+import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import type { MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -2979,7 +2979,7 @@ export function threadApprovalGrant(config: LoadedProject['config'], thread: Pic
   const approvals = projectThreadSettings(config).approvals
   const grant: ThreadApprovalGrant = {
     folder: folder ?? '',
-    edits: approvals.edits === true && !!folder,
+    edits: threadEditsApproved(approvals) && !!folder,
     commands: approvals.commands ?? [],
     ...(approvals.pushOwnBranch === true && thread.branch ? { branch: thread.branch } : {}),
   }

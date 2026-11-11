@@ -2,16 +2,19 @@
  * THR-03: the project chat's message box. Enter sends, Shift+Enter starts a new line;
  * **Attach files** adds files to the message, `@` mentions a file or folder of the project's
  * folder, and `/` lists the project's command files (`/name args` runs one: the coordinator reads
- * its text with the message).
+ * its text with the message). While the coordinator answers, Send becomes **Stop** (the box empty)
+ * and Esc twice stops it, as in a chat (the first says "Press Esc again"); the lower row has its
+ * profile and effort.
  */
 
 import * as React from 'react'
 import { useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { ArrowUp, FileText, Paperclip, X } from 'lucide-react'
+import { Trans, useTranslation } from 'react-i18next'
+import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { Kbd } from '@/components/ui/kbd'
+import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
@@ -28,6 +31,16 @@ export function fileName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 }
 
+/** A pasted file's contents as base64 (without the data URL's prefix). */
+function readAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error ?? new Error('The pasted file could not be read'))
+    reader.readAsDataURL(file)
+  })
+}
+
 /**
  * The command files the `/` menu offers for what is typed: only while the message is `/` and the
  * start of a name (no space yet), the used ones whose name starts with it, then those containing it.
@@ -42,11 +55,18 @@ export function commandMatches(text: string, commands: readonly SlashInvocation[
   return [...starts, ...contains]
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, paused, runningElsewhere }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, paused, runningElsewhere, leading, toolbar, working, onStop }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
   folderTrusted: boolean | null
+  /** Chips in the box's lower row after +, as the chat's folder chip sits (the project's folder). */
+  leading?: React.ReactNode
+  /** Choices in the box's lower row, before Send (the coordinator's profile and effort). */
+  toolbar?: React.ReactNode
+  /** The coordinator is answering: Send becomes Stop while the box is empty, and Esc stops it, as in a chat. */
+  working?: boolean
+  onStop?: () => void
   /** THR-09: `/btw <question>` is asked in the side pane (a bare `/btw` opens it); it never reaches the coordinator. */
   onSideQuestion?: (question: string) => void
   /** THR-24: the project is paused: the box takes no message until Resume. */
@@ -56,6 +76,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
 }) {
   const { t } = useTranslation()
   const locked = !!paused || !!runningElsewhere
+  const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<string[]>([])
   const [sending, setSending] = useState(false)
@@ -107,6 +128,30 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     } catch (err) {
       toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
+  }
+  // A pasted file is attached, as in a chat: one copied in the file manager by its own path, a
+  // screenshot (no path) saved in the project first. Text pastes go in as usual.
+  const pasteFiles = async (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(event.clipboardData?.files ?? [])
+    if (pasted.length === 0 || locked) return
+    event.preventDefault()
+    let image = 1
+    const paths: string[] = []
+    for (const file of pasted) {
+      try {
+        const own = window.electronAPI.getFilePath(file)
+        if (own) {
+          paths.push(own)
+          continue
+        }
+        const generic = !file.name || file.name === 'image.png' || file.name === 'image.jpg' || file.name === 'blob'
+        const name = generic ? `pasted-image-${image++}.${file.type.split('/')[1] || 'png'}` : file.name
+        paths.push(await window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, name, await readAsBase64(file)))
+      } catch (err) {
+        toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    if (paths.length > 0) setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
   }
   const send = async () => {
     const message = text.trim()
@@ -160,6 +205,14 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         setCommandsDismissed(true)
         return
       }
+    }
+    // As in a chat: Esc twice stops the reply (menus above took it first).
+    if (event.key === 'Escape' && working && onStop) {
+      event.preventDefault()
+      // The app's own Esc stops the chat open in the session view: not this one.
+      event.stopPropagation()
+      if (handleEscapePress()) onStop()
+      return
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
@@ -215,25 +268,47 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           ))}
         </ul>
       )}
-      <div className="flex items-end gap-2">
-        <Button type="button" size="icon" variant="ghost" onClick={() => void attach()} disabled={locked} aria-label={t('threads.chat.attachFiles')} title={t('threads.chat.attachFiles')} data-testid="project-chat-attach">
-          <Paperclip className="size-4" aria-hidden="true" />
-        </Button>
-        <Textarea
+      {/* One card like the chat composer's: the message, then attach · choices · Send on a row
+          under it. Longer messages grow upward. */}
+      <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
+        <textarea
           ref={inputRef}
           value={text}
           onChange={(event) => change(event.target.value, event.target.selectionStart ?? event.target.value.length)}
           onKeyDown={onKeyDown}
+          onPaste={(event) => void pasteFiles(event)}
           placeholder={runningElsewhere ? t('threads.windows.placeholder') : paused ? t('threads.pause.placeholder') : t('threads.chat.placeholder')}
           aria-label={t('threads.chat.placeholder')}
           disabled={locked}
-          rows={2}
-          className="min-h-11 flex-1 resize-none"
+          rows={1}
+          className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-label text-foreground outline-none placeholder:text-tertiary disabled:cursor-not-allowed disabled:text-disabled"
           data-testid="project-chat-input"
         />
-        <Button type="submit" size="icon" disabled={!text.trim() || sending || locked} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
-          <ArrowUp className="size-4" aria-hidden="true" />
-        </Button>
+        <div className="relative flex items-center gap-1 px-1.5 pb-1.5">
+          {/* The chat's "Press Esc again to interrupt", over the row. */}
+          {working && showEscapeOverlay && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-b-2xl bg-raised" data-testid="project-chat-escape-hint">
+              <span aria-hidden="true" className="absolute inset-0 bg-info-tint" />
+              <span className="relative flex items-center gap-1.5 text-label font-medium text-info">
+                <Trans i18nKey="toolbar.escapeToInterrupt" components={{ kbd: <Kbd /> }} />
+              </span>
+            </div>
+          )}
+          <Button type="button" size="icon" variant="ghost" className="shrink-0 rounded-full" onClick={() => void attach()} disabled={locked} aria-label={t('threads.chat.attachFiles')} title={t('threads.chat.attachFiles')} data-testid="project-chat-attach">
+            <Plus className="size-4" aria-hidden="true" />
+          </Button>
+          {leading && <div className="flex min-w-0 items-center gap-0.5">{leading}</div>}
+          <div className="ml-auto flex min-w-0 items-center gap-0.5">{toolbar}</div>
+          {working && onStop && !text.trim() ? (
+            <Button type="button" variant="secondary" size="icon" className="shrink-0 rounded-full" onClick={onStop} aria-label={t('threads.chat.stop')} title={t('threads.chat.stopHint')} data-testid="project-chat-stop">
+              <Square className="size-3 fill-current" aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button type="submit" variant="primary" size="icon" className="shrink-0 rounded-full" disabled={!text.trim() || sending || locked} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
       <InlineMentionMenu
         open={mention.isOpen}

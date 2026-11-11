@@ -146,10 +146,11 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   }
 
   return (
-    <li className="group ml-auto max-w-[85%] text-label" data-chat-kind="user" data-entry-id={entry.id} data-edited={entry.editedAt ? 'true' : undefined}>
-      <div className="rounded-lg bg-fill-hover px-3 py-2">
-        <div className="text-label-sm text-tertiary">{t('threads.chat.you')}</div>
-        <div className="whitespace-pre-wrap">{entry.text}</div>
+    <li className="group ml-auto flex w-fit max-w-[85%] flex-col items-end text-label" data-chat-kind="user" data-entry-id={entry.id} data-edited={entry.editedAt ? 'true' : undefined}>
+      {/* The chat's own bubble for the person's words: no label, the time and actions under it. */}
+      <div className="relative min-w-0 rounded-xl bg-user-message-bubble px-3.5 py-2 text-copy text-foreground">
+        <span className="sr-only">{t('threads.chat.you')}</span>
+        <div className="whitespace-pre-wrap break-words">{entry.text}</div>
         {entry.command && (
           <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
             <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
@@ -175,8 +176,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         </div>
       ) : (
         <div className="mt-0.5 flex items-center justify-end gap-1 text-label-sm text-tertiary">
-          <span>{sentAt(entry.at)}</span>
-          {entry.editedAt && <span data-testid="chat-message-edited">· {t('threads.chat.edited')}</span>}
+          {/* Edit and Delete (on hover), then the time at the bubble's right edge. */}
           <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
             <Button size="sm" variant="ghost" className="h-6 px-1.5" onClick={startEdit} aria-label={t('threads.chat.editLabel')} data-testid="chat-message-edit">
               <Pencil className="size-3" aria-hidden="true" />
@@ -187,6 +187,8 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
               {t('threads.chat.delete')}
             </Button>
           </span>
+          {entry.editedAt && <span data-testid="chat-message-edited">{t('threads.chat.edited')} ·</span>}
+          <span>{sentAt(entry.at)}</span>
         </div>
       )}
     </li>

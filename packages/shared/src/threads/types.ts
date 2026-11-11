@@ -788,7 +788,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-03: a line from the app the person sees (the page words it from `event`): the first look
    * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).
    * THR-05: how **Update from base** went for a thread (`update_from_base`).
-   * THR-21: the person restarted the coordinator (`coordinator_restarted`).
+   * THR-21: the person restarted the coordinator (`coordinator_restarted`), or stopped its reply
+   * with Stop or Esc in the project chat's box (`coordinator_stopped`).
    * THR-07: What went wrong? offered for a thread that had trouble (`insights_offer`), under its card.
    * THR-03: the coordinator added the folder the person named (`folder_added`, with its `folder`).
    * THR-16: what the PR watcher saw on a thread's pull request (`pr_watch`, its `news` and PR
@@ -837,7 +838,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
   }),
   entry('event', {
     event: z.enum([
-      'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
+      'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
       'rewound', 'rewind_undone', 'app_port',
     ]),

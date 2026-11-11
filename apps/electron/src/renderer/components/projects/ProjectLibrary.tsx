@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
@@ -162,7 +163,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   }), [run, workspaceId, projectSlug, t])
 
   const remove = React.useCallback((entry: ProjectLibraryEntry) => run(async () => {
-    if (!window.confirm(t('projectLibrary.removeConfirm', { name: entry.name }))) return
+    if (!await confirmDialog({ title: t('projectLibrary.removeConfirm', { name: entry.name }), confirmLabel: t('common.remove'), destructive: true })) return
     try {
       await window.electronAPI.removeProjectLibraryItem(workspaceId, projectSlug, entry.id)
     } catch (err) {

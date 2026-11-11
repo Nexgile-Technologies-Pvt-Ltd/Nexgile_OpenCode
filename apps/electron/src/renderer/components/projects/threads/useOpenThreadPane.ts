@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { useSetAtom } from 'jotai'
 import { projectOpenThreadAtom, projectPageOpenTabsAtom } from '@/atoms/project-page'
 
-/** Opens a thread's pane (in place of the project chat) and marks the thread read. */
+/** Opens a thread's pane (the panel at the right of the project chat) and marks the thread read. */
 export function useOpenThreadPane(workspaceId: string, projectSlug: string): (threadId: string) => void {
   const setPanes = useSetAtom(projectOpenThreadAtom)
   const setTabs = useSetAtom(projectPageOpenTabsAtom)

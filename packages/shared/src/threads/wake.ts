@@ -100,7 +100,7 @@ function projectSection(p: CoordinatorWakeProject): string {
   } else {
     lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
     if (p.folderTrusted === false) {
-      lines.push('The folder is not trusted yet: no thread can start there until the person clicks Trust folder on the project\'s Chat.')
+      lines.push('The folder is not trusted yet: you cannot read it, and no thread can start there until the person clicks Trust folder on the project\'s Chat. Threads you start meanwhile wait as Queued and start on their own once it is trusted.')
     }
   }
   lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
@@ -185,6 +185,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
       if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : 'conversation only'}); its later work and report are gone from it`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
+      if (entry.event === 'coordinator_stopped') return `[${at}] app: the person stopped your reply; do not carry on with it unless they ask again`
       // THR-17: the person kept one attempt; the others were resolved, their work saved.
       if (entry.event === 'attempt_kept') return `[${at}] app: the person kept the attempt “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; the ${entry.others ?? 0} other attempt(s) were resolved, their work saved`
       return null

@@ -8,6 +8,7 @@ import App from './App'
 import { ThemeProvider } from './context/ThemeContext'
 import { windowWorkspaceIdAtom } from './atoms/sessions'
 import { Toaster } from '@/components/ui/sonner'
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils/redaction'
 import { initReactI18next } from 'react-i18next'
@@ -116,6 +117,7 @@ function Root() {
     <ThemeProvider activeWorkspaceId={workspaceId}>
       <App />
       <Toaster />
+      <ConfirmDialogHost />
     </ThemeProvider>
   )
 }

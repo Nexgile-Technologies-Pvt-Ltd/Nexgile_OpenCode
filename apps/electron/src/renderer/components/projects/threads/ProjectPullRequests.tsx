@@ -1,5 +1,5 @@
 /**
- * The Overview's **Pull requests** tab (THR-16, issue #157), as the Coding Agent's "The Pull
+ * The threads panel's **Pull requests** group (THR-16, issue #157), as the Coding Agent's "The Pull
  * requests tab and badges": shown once a thread has a pull request, it lists each one with its
  * number, title and badge, its repository, its thread (click it to open the thread), its checks
  * and review in words, and its buttons. Open and draft pull requests come first
@@ -22,7 +22,7 @@ export function ProjectPullRequests({ workspaceId, projectSlug, state }: { works
     return <div className="px-3.5 py-6 text-label text-tertiary" data-testid="pull-requests-empty">{t('threads.pullRequests.empty')}</div>
   }
   return (
-    <ul className="space-y-1 px-3.5 py-3" data-testid="pull-requests">
+    <ul className="space-y-1" data-testid="pull-requests">
       {rows.map(({ thread, pr }) => (
         <li
           key={`${thread.id}#${pr.number}`}

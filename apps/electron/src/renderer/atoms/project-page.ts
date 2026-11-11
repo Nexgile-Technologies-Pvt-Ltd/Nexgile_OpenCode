@@ -58,6 +58,23 @@ export interface OpenThreadPane {
 /** THR-07: the thread pane open on each project's Chat tab, by project slug. */
 export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefined>>({})
 
+/**
+ * While Threads is on a project opens on its chat, with a panel at its right: the threads list, the
+ * Library, the scheduled tasks or the /btw side questions, by project slug (absent: closed). A
+ * thread open in `projectOpenThreadAtom` shows in the same panel, over these.
+ */
+export type ProjectPanel = 'threads' | 'library' | 'schedules' | 'side'
+export const projectPanelAtom = atom<Record<string, ProjectPanel | undefined>>({})
+
+/** The sections of a project's Settings pop-up. */
+export type ProjectSettingsSection = 'general' | 'memory' | 'environment' | 'tools' | 'approvals' | 'usage' | 'notifications' | 'advanced'
+
+/** The project whose Settings pop-up is open, and on which section; null: closed. */
+export const projectSettingsOpenAtom = atom<{ projectSlug: string; section: ProjectSettingsSection } | null>(null)
+
+/** Rename… asked for from outside the project (the sidebar's project menu): the project's slug; the project view takes it. */
+export const projectRenameRequestAtom = atom<string | null>(null)
+
 /** THR-11: **Move This Chat to a Thread** asked for this chat (its dialog is open); null: closed. */
 export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(null)
 

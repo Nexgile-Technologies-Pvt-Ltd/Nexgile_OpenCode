@@ -11,6 +11,7 @@ import {
   threadCommandProblem,
   threadCommandsProblem,
   threadLanding,
+  threadEditsApproved,
   threadsRunInAutoMode,
   THREAD_APPROVAL_MAX_COMMANDS,
 } from '../project-settings.ts'
@@ -35,6 +36,8 @@ describe('projectThreadSettings (THR-21)', () => {
       baseBranch: null,
     })
     expect(threadsRunInAutoMode(settings.approvals)).toBe(true)
+    expect(threadEditsApproved(settings.approvals)).toBe(true)
+    expect(threadEditsApproved({ edits: false })).toBe(false)
   })
 
   it('THR-05: keeps a base branch by name and refuses one that is no branch name', () => {

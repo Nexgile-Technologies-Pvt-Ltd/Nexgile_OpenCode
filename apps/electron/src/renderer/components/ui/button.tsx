@@ -99,6 +99,8 @@ export interface IconButtonProps
   tooltip?: React.ReactNode | true
   /** Keycaps shown in the tooltip, e.g. ["⌘", "B"] */
   shortcut?: string[]
+  /** Where the tooltip opens (default above); a header under the window's title row opens it below. */
+  tooltipSide?: "top" | "bottom" | "left" | "right"
   asChild?: boolean
 }
 
@@ -106,7 +108,7 @@ export interface IconButtonProps
  * Icon-only button: ≥ 28px (36px in the compact shell), never shrinks, always named.
  */
 const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
-  ({ className, size, icon, tooltip, shortcut, asChild = false, type = "button", ...props }, ref) => {
+  ({ className, size, icon, tooltip, shortcut, tooltipSide, asChild = false, type = "button", ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
     const button = (
       <Comp
@@ -123,7 +125,7 @@ const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>
+        <TooltipContent side={tooltipSide}>
           {tooltip === true || tooltip === undefined ? props["aria-label"] : tooltip}
           {shortcut?.length ? (
             <KbdGroup>

@@ -33,6 +33,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -545,11 +546,13 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t('projectSchedules.dialogDescription', { name: projectName })}</DialogDescription>
         </DialogHeader>
+
+        <DialogBody>
 
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.nameLabel')}</div>
@@ -605,6 +608,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
         {error && (
           <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">{error}</div>
         )}
+        </DialogBody>
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

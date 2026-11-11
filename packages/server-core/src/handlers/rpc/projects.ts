@@ -99,6 +99,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       contextUrls: input.contextUrls,
       copyFromProjectId: input.copyFromProjectId,
       ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
+      // As in Claude, a project made here is pinned in the sidebar; the person can unpin it.
+      pinned: true,
     })
     // A project made while Threads is on gets one first open (THR-03): its first look, if any,
     // is decided when its page opens.

@@ -101,7 +101,12 @@ client.handleCapability(CLIENT_SHOW_IN_FOLDER, (path: string) => {
   shell.showItemInFolder(path)
 })
 
+// The app's own dialog answers confirmations once the page registered it (ConfirmDialogHost);
+// the system's message box only before that, or in a window without it.
+let confirmDialogHandler: ((spec: ConfirmDialogSpec) => Promise<{ response: number }>) | null = null
+
 client.handleCapability(CLIENT_CONFIRM_DIALOG, async (spec: ConfirmDialogSpec) => {
+  if (confirmDialogHandler) return await confirmDialogHandler(spec)
   return await ipcRenderer.invoke('__dialog:showMessageBox', spec)
 })
 
@@ -124,6 +129,10 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
 
 ;(api as any).getRuntimeEnvironment = (): 'electron' | 'web' => 'electron'
+
+;(api as any).setConfirmDialogHandler = (handler: typeof confirmDialogHandler) => {
+  confirmDialogHandler = handler
+}
 
 // ---------------------------------------------------------------------------
 // Transport state API (exposed to renderer)

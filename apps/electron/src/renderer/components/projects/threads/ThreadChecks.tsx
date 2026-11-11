@@ -3,22 +3,41 @@
  * after the Coding Agent's card: the thread's "Done when" lines with Edit / Add (the thread is
  * told of a change), what the check found ("Verified: its changes meet every line."), and what
  * the second opinion found. A report's "Done when" lines, met or not, show under the report.
+ *
+ * The lines read as a checklist: a dashed circle until the thread's last report says a line is met
+ * (a check) or not (a cross), with how many are met beside the title. On a card in the project chat
+ * the list folds under its title; a thread's pane shows it in a card of its own.
  */
 
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, CircleX, ShieldCheck, ShieldAlert, ShieldQuestion, MessageSquareWarning } from 'lucide-react'
+import { ChevronDown, CircleCheck, CircleDashed, CircleX, ListChecks, Loader2, ShieldCheck, ShieldAlert, ShieldQuestion, MessageSquareWarning } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
 import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 
+/** Whether the thread's last report says a line is met (undefined: it has not said). */
+function lineMet(thread: ThreadRecord, line: string): boolean | undefined {
+  return thread.lastReport?.report.doneWhen.find(item => item.line.trim() === line.trim())?.met
+}
+
 /** A thread's "Done when" lines with Edit / Add, then what Verify and Second opinion found. */
-export function ThreadCardChecks({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
+export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = false, framed = false }: {
+  workspaceId: string
+  projectSlug: string
+  thread: ThreadRecord
+  /** The list starts folded under its title (a card in the project chat). */
+  folded?: boolean
+  /** In a card of its own (a thread's pane). */
+  framed?: boolean
+}) {
   const { t } = useTranslation()
+  const [open, setOpen] = useState(!folded)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -45,15 +64,30 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread }: { workspa
     }
   }
 
+  const met = lines.filter(line => lineMet(thread, line) === true).length
+  const shown = open || editing
   return (
-    <div className="space-y-1.5 text-label-sm" data-testid="thread-checks">
+    <div className={cn('space-y-1.5 text-label-sm', framed && 'rounded-xl border border-subtle px-3 py-2.5')} data-testid="thread-checks">
       <div className="flex items-center gap-2">
-        <span className="font-medium text-secondary">{t('threads.doneWhen.title')}</span>
-        {!editing && (
+        <button
+          type="button"
+          className="-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
+          onClick={() => setOpen(on => !on)}
+          aria-expanded={shown}
+          data-testid="done-when-toggle"
+        >
+          <ListChecks className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('threads.doneWhen.title')}</span>
+          {lines.length > 0 && <span className="font-normal tabular-nums text-tertiary" data-testid="done-when-count">{met}/{lines.length}</span>}
+          {/* While it works, a spinner says the lines are being worked on (each is checked when it reports). */}
+          {thread.running && <Loader2 className="size-3 shrink-0 animate-spin text-accent" aria-hidden="true" data-testid="done-when-working" />}
+          <ChevronDown className={cn('size-3.5 shrink-0 text-tertiary transition-transform', !shown && '-rotate-90')} aria-hidden="true" />
+        </button>
+        {!editing && shown && (
           <Button
             size="sm"
             variant="ghost"
-            className="h-6 px-2"
+            className="ml-auto h-6 px-2"
             onClick={start}
             aria-label={lines.length ? t('threads.doneWhen.editLabel') : t('threads.doneWhen.addLabel')}
             data-testid="done-when-edit"
@@ -93,9 +127,21 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread }: { workspa
             <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>{t('threads.doneWhen.cancel')}</Button>
           </div>
         </form>
-      ) : lines.length ? (
-        <ul className="list-disc space-y-0.5 pl-5 text-secondary" data-testid="done-when-lines">
-          {lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}
+      ) : !shown ? null : lines.length ? (
+        <ul className="space-y-1" data-testid="done-when-lines">
+          {lines.map((line, index) => {
+            const done = lineMet(thread, line)
+            return (
+              <li key={index} className="flex items-start gap-2 break-words" data-met={done}>
+                {done === true
+                  ? <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
+                  : done === false
+                    ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+                    : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
+                <span className={done === true ? 'text-secondary' : 'text-foreground'}>{line}</span>
+              </li>
+            )
+          })}
         </ul>
       ) : (
         <div className="text-tertiary">{t('threads.doneWhen.none')}</div>

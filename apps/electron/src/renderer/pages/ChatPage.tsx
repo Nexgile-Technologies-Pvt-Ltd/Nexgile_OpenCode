@@ -41,9 +41,11 @@ const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock
 
 export interface ChatPageProps {
   sessionId: string
+  /** Shown inside another view that has its own header (a project's thread panel): no chat header. */
+  hideHeader?: boolean
 }
 
-const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
+const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }: ChatPageProps) {
   const { t } = useTranslation()
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
@@ -493,14 +495,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
 
       return (
         <div className="h-full flex flex-col">
-          <ChatHeader
-            sessionId={sessionId}
-            item={sessionMeta}
-            title={displayTitle}
-            isRegeneratingTitle={isAsyncOperationOngoing}
-            sharedUrl={sharedUrl}
-            workingDirectory={sessionMeta.workingDirectory}
-          />
+          {!hideHeader && (
+            <ChatHeader
+              sessionId={sessionId}
+              item={sessionMeta}
+              title={displayTitle}
+              isRegeneratingTitle={isAsyncOperationOngoing}
+              sharedUrl={sharedUrl}
+              workingDirectory={sessionMeta.workingDirectory}
+            />
+          )}
           <div className="flex-1 flex flex-col min-h-0">
             <ChatDisplay
               ref={chatDisplayRef}
@@ -564,24 +568,26 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
 
   return (
     <div className="h-full flex flex-col">
-      <ChatHeader
-        sessionId={sessionId}
-        item={sessionMeta}
-        title={displayTitle}
-        isRegeneratingTitle={isAsyncOperationOngoing}
-        sharedUrl={sharedUrl}
-        workingDirectory={workingDirectory}
-        sessionFolderPath={session?.sessionFolderPath}
-        prWatch={prWatch.state}
-        prWatchNav={prWatch.nav}
-        prWatchActiveOrigin={prWatch.activeOrigin}
-        onRefreshPrWatch={prWatch.refresh}
-        onUnbindPr={prWatch.unbind}
-        onSetPrAutoMerge={prWatch.setAutoMerge}
-        prWatchAutoFix={prWatch.autoFix}
-        onSetPrAutoFix={prWatch.setAutoFix}
-        onPrCardOpenChange={prWatch.onCardOpenChange}
-      />
+      {!hideHeader && (
+        <ChatHeader
+          sessionId={sessionId}
+          item={sessionMeta}
+          title={displayTitle}
+          isRegeneratingTitle={isAsyncOperationOngoing}
+          sharedUrl={sharedUrl}
+          workingDirectory={workingDirectory}
+          sessionFolderPath={session?.sessionFolderPath}
+          prWatch={prWatch.state}
+          prWatchNav={prWatch.nav}
+          prWatchActiveOrigin={prWatch.activeOrigin}
+          onRefreshPrWatch={prWatch.refresh}
+          onUnbindPr={prWatch.unbind}
+          onSetPrAutoMerge={prWatch.setAutoMerge}
+          prWatchAutoFix={prWatch.autoFix}
+          onSetPrAutoFix={prWatch.setAutoFix}
+          onPrCardOpenChange={prWatch.onCardOpenChange}
+        />
+      )}
       <TaskUpdateStatusBar />
       {/* Editor commands typed in this session's composer (MSH-09) */}
       <EditorCommandHost

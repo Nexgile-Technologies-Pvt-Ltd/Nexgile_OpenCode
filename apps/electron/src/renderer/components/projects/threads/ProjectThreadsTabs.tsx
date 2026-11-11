@@ -1,39 +1,34 @@
 /**
- * A project's Chat, Threads and Overview tabs (THR-01, issue #142), shown on its page while the
- * `threads.enabled` setting is on. They read the project's records from
- * `projects/{slug}/threads/` through the threads service (`threads:getProject`) and reload when it
+ * A project's chat (THR-01, issue #142; THR-03), the main view of a project while the
+ * `threads.enabled` setting is on (`ProjectWorkspace`). It reads the project's records from
+ * `projects/{slug}/threads/` through the threads service (`threads:getProject`) and reloads when it
  * says they changed.
  *
- * THR-01 lays the ground: the chat as it is recorded, each thread with its state, and the
- * Overview's counts. THR-03 adds the message box: each message wakes the project's coordinator,
- * which answers in the chat or starts threads whose cards sit under the message. Running threads
- * (THR-04) and the full Overview (THR-18, `ProjectOverview.tsx`) build on these.
+ * Each message wakes the project's coordinator, which answers in the chat or starts threads whose
+ * cards sit under the message. The threads list, the Overview's groups and a thread's pane are in
+ * the panel at the right of the chat (`ProjectThreadsPanel`, `ThreadPane`).
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronRight, CircleDashed, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
-import { Button } from '@/components/ui/button'
+import { Info_Alert, Info_Badge } from '@/components/info'
+import { Button, IconButton } from '@/components/ui/button'
+import { Markdown } from '@/components/markdown'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
-import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
+import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
-import { ThreadPane } from './ThreadPane'
-import { AttemptKeptLine, AttemptsCardView, ThreadsSideBySide } from './ProjectAttempts'
+import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
 import { ProjectChatMessage } from './ProjectChatMessage'
-import { ProjectSidePane, useProjectSideQuestions } from './ProjectSidePane'
-import { useAtom } from 'jotai'
-import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
-import { useOpenThreadPane } from './useOpenThreadPane'
-import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
@@ -44,6 +39,11 @@ import { ThreadAsks } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
+import { useSetAtom } from 'jotai'
+import { projectSettingsOpenAtom } from '@/atoms/project-page'
+import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
+import type { LoadedProject } from '@nexgile/shared/projects'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -124,7 +124,7 @@ export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreads
   )
 }
 
-function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
+export function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const state = threadState(thread)
   return (
@@ -134,7 +134,7 @@ function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
   )
 }
 
-function LoadError({ error }: { error: string }) {
+export function LoadError({ error }: { error: string }) {
   const { t } = useTranslation()
   return (
     <Info_Alert variant="error">
@@ -143,37 +143,35 @@ function LoadError({ error }: { error: string }) {
   )
 }
 
-interface TabProps {
+/**
+ * The project chat (THR-03), as the project's main view: the person's messages, the coordinator's
+ * answers, and each thread's card and report, the newest at the bottom above the message box. A
+ * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
+ * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
+ */
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCompare }: {
   workspaceId: string
   projectSlug: string
-  projectId: string
-  /** The project's name (THR-18: an exported thread names its project). */
-  projectName?: string
-}
-
-/** The project chat: the person's messages, the coordinator's answers, and each thread's card and report. */
-export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps) {
+  projectName: string
+  goal?: string
+  /** For the coordinator's profile and effort under the message box. */
+  project?: LoadedProject
+  state: ProjectThreadsState
+  reload: () => void
+  onOpenThread: (threadId: string, runInsights?: boolean) => void
+  onSideQuestion: (question: string) => void
+  onCompare: (threadIds: string[]) => void
+}) {
   const { t } = useTranslation()
-  const { state, error, reload } = useProjectThreads(workspaceId, projectSlug, projectId)
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
-  const [panes, setPanes] = useAtom(projectOpenThreadAtom)
-  const pane = panes[projectSlug]
-  // THR-09: the /btw side pane, at the right of the chat.
-  const side = useProjectSideQuestions(workspaceId, projectSlug)
-  const [sideOpen, setSideOpen] = useState(false)
-  // THR-17: threads compared side by side, in place of the chat.
-  const [compared, setCompared] = useState<string[] | null>(null)
-  const closeCompare = useCallback(() => setCompared(null), [])
-  const onSideQuestion = useCallback((question: string) => {
-    setSideOpen(true)
-    if (question) void side.ask(question)
-  }, [side.ask])
-  const openPane = useCallback((next: OpenThreadPane | undefined) => {
-    setPanes(prev => ({ ...prev, [projectSlug]: next }))
-    if (next) void window.electronAPI.threads.markRead(workspaceId, projectSlug, [next.threadId]).catch(() => {})
-  }, [setPanes, projectSlug, workspaceId])
-  if (error) return <LoadError error={error} />
-  if (!state) return null
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Follows the newest entry while the person is at the bottom, as a chat does
+  const atBottom = useRef(true)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight
+  }, [state.chat.length, state.coordinatorWorking, state.coordinatorSilent])
+
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
   const decisions = cardDecisions(state.chat)
@@ -197,117 +195,116 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
       toast.error(t('projectSettings.coordinator.restartFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
   }
-  // THR-17: Compare side by side shows the attempts in place of the chat; a column's title opens its thread.
-  if (compared && !pane) {
-    return (
-      <ThreadsSideBySide
-        workspaceId={workspaceId}
-        projectSlug={projectSlug}
-        threadIds={compared}
-        threads={threads}
-        onClose={closeCompare}
-        onOpen={(threadId) => openPane({ threadId })}
-      />
-    )
+  const openSettings = useSetAtom(projectSettingsOpenAtom)
+  // Stop (or Esc in the box), as in a chat: its reply stops; threads go on.
+  const stopCoordinator = () => {
+    void window.electronAPI.threads.stopCoordinator(workspaceId, projectSlug).catch((err: unknown) => {
+      toast.error(t('threads.chat.stopFailed'), { description: err instanceof Error ? err.message : String(err) })
+    })
   }
-  // THR-07: a thread opened from its card, its row or What went wrong? shows in place of the chat.
-  const paneThread = pane ? threads.get(pane.threadId) : undefined
-  if (paneThread) {
-    const threadPane = (
-      <ThreadPane
-        key={paneThread.id}
-        workspaceId={workspaceId}
-        projectSlug={projectSlug}
-        thread={paneThread}
-        runInsights={pane?.runInsights}
-        pausedAt={state.pausedAt}
-        runningElsewhere={state.runningElsewhere}
-        onClose={() => openPane(undefined)}
-        onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
-      />
-    )
-    // The side pane stays while threads are opened.
-    if (!sideOpen) return threadPane
-    return (
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1">{threadPane}</div>
-        <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />
-      </div>
-    )
-  }
+  // The working line counts from when its reply began, as the chat's does.
+  const [workingSince, setWorkingSince] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    setWorkingSince(state.coordinatorWorking ? Date.now() : undefined)
+  }, [state.coordinatorWorking])
+
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-    <div className="min-w-0 flex-1 space-y-3" data-testid="project-chat">
-      <ThreadFolderNotice state={state} onTrusted={() => {
-        void reload()
-        // Queued threads start now that the folder is trusted (THR-04).
-        void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
-      }} />
-      <RunningElsewhereBanner runningElsewhere={state.runningElsewhere} />
-      <PausedBanner workspaceId={workspaceId} projectSlug={projectSlug} pausedAt={state.pausedAt} />
-      <AppClosedBanner workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
-      <Info_Section title={t('threads.tab.chat')}>
-        {chat.length === 0 ? (
-          <div className="flex items-start gap-2 px-3.5 py-6 text-label text-tertiary">
-            <MessagesSquare className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{t('threads.chat.empty')}</span>
-          </div>
-        ) : (
-          <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
-          <ol className="space-y-2 px-3.5 py-3" data-testid="project-chat-entries">
-            {chat.map(entry => (
-              <ChatEntry
-                key={entry.id}
-                entry={entry}
-                thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
-                workspaceId={workspaceId}
-                projectSlug={projectSlug}
-                onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
-                onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
-                threads={threads}
-                decisions={decisions}
-                onCardAction={onCardAction}
-                onOpen={(threadId, runInsights) => openPane({ threadId, ...(runInsights ? { runInsights } : {}) })}
-                onCompare={setCompared}
-                onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
-                startedFor={startedFor}
-                retryable={entry.id === retryId}
-                onRetry={() => void retry()}
-                held={resumeHeld(state)}
-              />
-            ))}
-          </ol>
-          </ThreadAppsProvider>
-        )}
-        {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
-        {state.coordinatorSilent && (
-          <div className="mx-3.5 mb-3 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" role="status" data-testid="project-chat-silent">
-            <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
-            <span className="flex-1">{t('threads.chat.silent')}</span>
-            <Button size="sm" variant="secondary" onClick={() => void restart()} data-testid="project-chat-restart">
-              <RotateCcw className="size-3.5" aria-hidden="true" />
-              {t('threads.chat.restart')}
-            </Button>
-          </div>
-        )}
-        {state.coordinatorWorking && (
-          <div className="flex items-center gap-2 px-3.5 pb-3 text-label text-tertiary" data-testid="project-chat-working" role="status">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            <span>{t('threads.chat.working')}</span>
-          </div>
-        )}
-      </Info_Section>
-      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} paused={!!state.pausedAt} runningElsewhere={state.runningElsewhere} />
-    </div>
-    {sideOpen && <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
+      <div
+        ref={scrollRef}
+        // Positioned, so it clips what is positioned inside it (a screen-reader label): out of it, that
+        // stretched the whole window's panels, which a focus could then scroll up.
+        className="relative min-h-0 flex-1 overflow-y-auto"
+        onScroll={(event) => {
+          const el = event.currentTarget
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        }}
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-3 px-6 py-6">
+          {chat.length === 0 ? (
+            <div className="my-auto flex flex-col items-center gap-2 py-16 text-center" data-testid="project-chat-empty">
+              <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
+              <div className="text-label-lg font-medium text-foreground">{projectName}</div>
+              {goal && <div className="max-w-md text-label text-secondary">{goal}</div>}
+              <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
+            </div>
+          ) : (
+            <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
+            <ol className="space-y-3" data-testid="project-chat-entries">
+              {chat.map(entry => (
+                <ChatEntry
+                  key={entry.id}
+                  entry={entry}
+                  thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
+                  workspaceId={workspaceId}
+                  projectSlug={projectSlug}
+                  onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
+                  onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
+                  threads={threads}
+                  decisions={decisions}
+                  onCardAction={onCardAction}
+                  onOpen={onOpenThread}
+                  onCompare={onCompare}
+                  onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
+                  startedFor={startedFor}
+                  retryable={entry.id === retryId}
+                  onRetry={() => void retry()}
+                  held={resumeHeld(state)}
+                />
+              ))}
+            </ol>
+            </ThreadAppsProvider>
+          )}
+          {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
+          {state.coordinatorSilent && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" role="status" data-testid="project-chat-silent">
+              <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+              <span className="flex-1">{t('threads.chat.silent')}</span>
+              <Button size="sm" variant="secondary" onClick={() => void restart()} data-testid="project-chat-restart">
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                {t('threads.chat.restart')}
+              </Button>
+            </div>
+          )}
+          {state.coordinatorWorking && (
+            <div className="px-1" data-testid="project-chat-working" role="status" aria-label={t('threads.chat.working')}>
+              <ProcessingIndicator startTime={workingSince} />
+            </div>
+          )}
+        </div>
+      </div>
+      {/* What the person must act on stays in view above the box, however far the chat scrolled. */}
+      <div className="mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-6 pt-2 pb-4">
+        <ThreadFolderNotice state={state} onTrusted={() => {
+          reload()
+          // Queued threads start now that the folder is trusted (THR-04).
+          void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
+        }} />
+        <RunningElsewhereBanner runningElsewhere={state.runningElsewhere} />
+        <PausedBanner workspaceId={workspaceId} projectSlug={projectSlug} pausedAt={state.pausedAt} />
+        <AppClosedBanner workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
+        <ProjectChatComposer
+          workspaceId={workspaceId}
+          projectSlug={projectSlug}
+          folder={state.folder}
+          folderTrusted={state.folderTrusted}
+          onSideQuestion={onSideQuestion}
+          paused={!!state.pausedAt}
+          runningElsewhere={state.runningElsewhere}
+          working={state.coordinatorWorking && !state.runningElsewhere}
+          onStop={stopCoordinator}
+          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'environment' })} /> : undefined}
+          toolbar={project && !state.runningElsewhere ? <CoordinatorModelPicker workspaceId={workspaceId} project={project} /> : undefined}
+        />
+      </div>
     </div>
   )
 }
 
-type ThreadAction = 'resolveThread' | 'reopenThread' | 'updateFromBase' | 'retrySetup' | 'startAnyway'
+export type ThreadAction = 'resolveThread' | 'reopenThread' | 'updateFromBase' | 'retrySetup' | 'startAnyway'
 
 /** THR-05: a thread's worktree actions (Resolve, Reopen, Update from base, Retry setup, Start anyway). */
-async function threadAction(action: ThreadAction, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+export async function threadAction(action: ThreadAction, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
   try {
     await window.electronAPI.threads[action](workspaceId, projectSlug, threadId)
   } catch (err) {
@@ -353,7 +350,7 @@ function ThreadSetupLine({ thread, onAction }: { thread: ThreadRecord; onAction:
 }
 
 /** THR-05: where a thread works: its branch (the worktree on hover), or why its worktree was kept or that it was removed. */
-function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
+export function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   if (!thread.branch) return null
   const kept = worktreeKeptText(thread)
@@ -370,7 +367,7 @@ function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
 }
 
 /** Stop on a thread's card (THR-04). */
-async function stopThread(workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+export async function stopThread(workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
   try {
     await window.electronAPI.threads.stopThread(workspaceId, projectSlug, threadId)
   } catch (err) {
@@ -435,15 +432,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return <ProjectChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} threadsStarted={startedFor.get(entry.id) ?? 0} />
     case 'coordinator_message':
       return (
-        <li className="max-w-[85%] px-1 py-1 text-label" data-chat-kind="coordinator" data-reply-to={entry.replyTo}>
-          <div className="text-label-sm text-tertiary">{t('threads.chat.coordinator')}</div>
-          <div className="whitespace-pre-wrap">{entry.text}</div>
+        <li className="px-1 py-1 text-label" data-chat-kind="coordinator" data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
+          <Markdown mode="minimal">{entry.text}</Markdown>
         </li>
       )
     case 'thread_card':
       return (
         <li
-          className={`relative rounded-md text-label inset-ring inset-ring-border ${thread ? 'cursor-pointer hover:bg-fill-hover/50' : ''}`}
+          className={`group relative overflow-hidden rounded-xl border border-subtle bg-background text-label shadow-elev-0 transition-colors duration-micro ${thread ? 'cursor-pointer hover:border-default hover:bg-fill-hover/40' : ''}`}
           data-chat-kind="thread-card"
           data-thread-id={entry.threadId}
           data-reply-to={entry.replyTo}
@@ -454,7 +450,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           }}
         >
           <ThreadColorStripe color={thread?.color} />
-        <div className="flex items-center gap-2 px-3 py-2">
+        {/* Its state's mark, its title and badges, then Stop and the arrow that opens it. */}
+        <div className="flex items-center gap-2.5 px-3 py-2.5">
+          {thread ? <ThreadStateIcon thread={thread} /> : <CircleDashed className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
           {thread ? (
             <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
               {thread.title}
@@ -462,17 +460,17 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           ) : (
             <span className="min-w-0 truncate font-medium">{entry.title}</span>
           )}
-          {thread && <ThreadStateBadge thread={thread} />}
           {thread?.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
           {thread?.mode && thread.mode !== 'code' && (
             <Info_Badge color="muted" data-thread-mode={thread.mode}>{t('threads.card.mode', { mode: thread.mode === 'chat' ? t('threads.card.modeChat') : thread.mode })}</Info_Badge>
           )}
-          {thread && STOPPABLE.has(threadState(thread)) && (
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onStop(thread.id)} data-testid="thread-stop">
-              <Square className="size-3" aria-hidden="true" />
-              {t('threads.card.stop')}
-            </Button>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {thread && <ThreadStateBadge thread={thread} />}
+            {thread && STOPPABLE.has(threadState(thread)) && (
+              <IconButton size="sm" aria-label={t('threads.card.stop')} tooltip icon={<Square className="size-3" />} onClick={() => onStop(thread.id)} data-testid="thread-stop" />
+            )}
+            {thread && <ChevronRight className="size-4 text-tertiary transition-transform duration-micro group-hover:translate-x-0.5" aria-hidden="true" />}
+          </div>
         </div>
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
         {/* THR-14: Run / "App running on port N" with Stop, when the project has a run command. */}
@@ -494,8 +492,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         {thread && <ThreadLimitLine thread={thread} />}
         {thread && <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />}
         {thread && (
-          <div className="px-3 pb-2">
-            <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
+          <div className="px-3 pb-2.5">
+            <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} folded />
           </div>
         )}
         {/* THR-15: Create PR, for an idle thread whose branch is pushed with no PR (a PR's own buttons are on its card). */}
@@ -628,6 +626,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (entry.event === 'coordinator_stopped') {
+        return (
+          <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-stopped">
+            <Square className="mt-1 size-3 shrink-0 fill-current" aria-hidden="true" />
+            <span>{t('threads.chat.coordinatorStopped')}</span>
+          </li>
+        )
+      }
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
@@ -642,83 +648,6 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         </li>
       )
   }
-}
-
-/** Every thread of the project, newest first, with its state. */
-export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabProps) {
-  const { t } = useTranslation()
-  const { state, error } = useProjectThreads(workspaceId, projectSlug, projectId)
-  const openPane = useOpenThreadPane(workspaceId, projectSlug)
-  if (error) return <LoadError error={error} />
-  if (!state) return null
-  const threads = [...state.threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  return (
-    <Info_Section title={t('threads.tab.threads')}>
-      {threads.length === 0 ? (
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-threads-empty">{t('threads.list.empty')}</div>
-      ) : (
-        <ul className="divide-y divide-separator" data-testid="project-threads">
-          {threads.map(thread => (
-            <li key={thread.id} className="relative flex min-h-11 items-center gap-2 px-3.5 py-2 text-label" data-thread-id={thread.id}>
-              <ThreadColorStripe color={thread.color} />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <button type="button" className="truncate text-left hover:underline" onClick={() => openPane(thread.id)} title={t('threads.card.open')} data-testid="thread-row-open">
-                  {thread.title}
-                </button>
-                <ThreadWorktreeLine thread={thread} />
-                <ThreadWaitsLine thread={thread} threads={state.threads} />
-                <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-                <ThreadFoldersLine thread={thread} />
-                <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-                {thread.pr && (
-                  <span className="flex items-center gap-1 text-label-sm text-tertiary" data-thread-pr={thread.pr.number} data-pr-state={thread.pr.state}>
-                    <GitPullRequest className="size-3 shrink-0" aria-hidden="true" />
-                    {t('threads.pr.line', { pr: thread.pr.number, status: threadPrStatusKeys(thread.pr).map(key => t(key)).join(' · ') })}
-                  </span>
-                )}
-              </div>
-              <ThreadStateBadge thread={thread} />
-              <ThreadRowActions thread={thread} onAction={(action) => threadAction(action, workspaceId, projectSlug, thread.id, t)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Info_Section>
-  )
-}
-
-/** THR-05: Update from base (a thread with its worktree), Resolve, and Reopen (a resolved thread). */
-function ThreadRowActions({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadAction) => void }) {
-  const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
-  const run = (action: ThreadAction) => {
-    setBusy(true)
-    void Promise.resolve(onAction(action)).finally(() => setBusy(false))
-  }
-  const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      {busy && <Loader2 className="size-3.5 animate-spin text-tertiary" aria-hidden="true" />}
-      {!thread.resolvedAt && hasWorktree && !thread.running && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base" title={t('threads.row.updateFromBase')}>
-          <GitMerge className="size-3.5" aria-hidden="true" />
-          {t('threads.row.updateFromBase')}
-        </Button>
-      )}
-      {thread.resolvedAt ? (
-        // THR-11: a thread moved back to the person's folder is an ordinary chat now: no Reopen.
-        !thread.movedToFolderAt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
-          <RotateCcw className="size-3.5" aria-hidden="true" />
-          {t('threads.row.reopen')}
-        </Button>
-      ) : thread.sessionId && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('resolveThread')} data-testid="thread-resolve">
-          <CheckCircle2 className="size-3.5" aria-hidden="true" />
-          {t('threads.row.resolve')}
-        </Button>
-      )}
-    </div>
-  )
 }
 
 /** THR-05: how Update from base went, in the project chat. */
@@ -743,21 +672,3 @@ function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   )
 }
 
-/**
- * The Overview (THR-18): the project's threads grouped by state, needs-you first, with filters,
- * unread dots, and each row's Rename…, Pin, Snooze, Color and Export….
- */
-export function ProjectOverviewTab({ workspaceId, projectSlug, projectId, projectName }: TabProps) {
-  const { state, error } = useProjectThreads(workspaceId, projectSlug, projectId)
-  if (error) return <LoadError error={error} />
-  if (!state) return null
-  return (
-    <ProjectOverview
-      workspaceId={workspaceId}
-      projectSlug={projectSlug}
-      projectName={projectName ?? projectSlug}
-      state={state}
-      stateColors={THREAD_STATE_COLORS}
-    />
-  )
-}

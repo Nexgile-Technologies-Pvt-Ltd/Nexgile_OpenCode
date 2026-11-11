@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next"
 import { AlertTriangle, RefreshCcw } from "lucide-react"
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -196,12 +197,12 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[520px]" data-testid="profile-model-settings">
+      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-[520px]" data-testid="profile-model-settings">
         <DialogHeader>
           <DialogTitle>{t("settings.ai.profiles.modelSettings.title", { name: profile?.name ?? '' })}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <DialogBody className="block space-y-5">
           {/* Model info */}
           <section className="space-y-1.5" data-testid="profile-model-info">
             <div className="flex items-center justify-between gap-2">
@@ -342,7 +343,7 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
           </section>
 
           {error && <p role="alert" className="text-label-sm text-destructive">{error}</p>}
-        </div>
+        </DialogBody>
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>

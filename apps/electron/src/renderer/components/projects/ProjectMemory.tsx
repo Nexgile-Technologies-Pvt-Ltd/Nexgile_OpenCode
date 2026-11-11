@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import type { MemoryEntry, ProjectMemoryView } from '@nexgile/shared/memory'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -127,7 +128,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
   }, [workspaceId, projectId, editingId, load, t])
 
   const clearAll = React.useCallback(async () => {
-    if (!window.confirm(t('projectMemory.clearConfirm', { name: projectName }))) return
+    if (!await confirmDialog({ title: t('projectMemory.clearConfirm', { name: projectName }), confirmLabel: t('projectMemory.clear'), destructive: true })) return
     try {
       const count = await window.electronAPI.clearProjectMemory(workspaceId, projectId)
       toast.success(t('projectMemory.cleared', { count }))

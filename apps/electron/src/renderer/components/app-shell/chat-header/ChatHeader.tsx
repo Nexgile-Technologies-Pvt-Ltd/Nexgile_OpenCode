@@ -14,13 +14,14 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { useTranslation } from 'react-i18next'
-import { Info, MoreHorizontal, Pencil } from 'lucide-react'
+import { ChevronRight, Info, MoreHorizontal, Pencil } from 'lucide-react'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
 import { useAppShellContext } from '@/context/AppShellContext'
 import type { SessionMeta } from '@/atoms/sessions'
-import { routes } from '@/lib/navigate'
+import { navigate, routes } from '@/lib/navigate'
+import { projectsAtom } from '@/atoms/projects'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
 import { cn } from '@/lib/utils'
 import { getSessionStatus } from '@/utils/session'
@@ -229,8 +230,27 @@ export const ChatHeader = React.memo(function ChatHeader({
   // The PR chip, measured by the label strip (state: it mounts after the strip's first layout)
   const [prReserveEl, setPrReserveEl] = React.useState<HTMLElement | null>(null)
 
+  // A project's chat (a thread's too) names its project first, a link back to it, as Claude's
+  // "Project › chat": the way back to the project even with the sidebar hidden.
+  const projects = useAtomValue(projectsAtom)
+  const project = item?.projectId ? projects.find(p => p.config.id === item.projectId) : undefined
+
   const titleRow = (
     <div ref={setTitleRowEl} className="flex min-w-0 flex-1 items-center gap-1.5">
+      {project && !compact && (
+        <>
+          <button
+            type="button"
+            onClick={() => navigate(routes.view.projects(project.config.slug))}
+            title={t('chat.backToProject', { name: project.config.name })}
+            className="titlebar-no-drag h-control max-w-40 shrink-0 truncate rounded-md px-1.5 text-label-lg text-tertiary hover:bg-fill-hover hover:text-foreground"
+            data-testid="chat-header-project"
+          >
+            {project.config.name}
+          </button>
+          <ChevronRight className="-mx-1 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+        </>
+      )}
       {item && sessionStatuses.length > 0 && (
         <ChatHeaderStatusButton
           sessionId={sessionId}

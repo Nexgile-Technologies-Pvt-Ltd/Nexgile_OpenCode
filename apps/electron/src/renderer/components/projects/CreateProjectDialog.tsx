@@ -88,6 +88,12 @@ function cleanError(err: unknown): string {
 
 const FOLDER_CHECK_DEBOUNCE_MS = 350
 
+// Each step's header and footer stay in place; only the body between them scrolls. The header
+// leaves room on the right for the dialog's close button.
+const HEADER_CLASS = 'shrink-0 border-b border-separator px-5 pt-5 pb-4 pr-12'
+const BODY_CLASS = 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4'
+const FOOTER_CLASS = 'shrink-0 border-t border-separator px-5 py-4'
+
 export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, onCreated }: CreateProjectDialogProps) {
   const { t, i18n } = useTranslation()
   const projects = useAtomValue(projectsAtom)
@@ -249,8 +255,8 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
       setStep('pick-source')
       return
     }
+    // The folder is picked with Choose folder…, never opened by itself: the person sees the form first.
     setStep('form')
-    if (mode === 'folder') void pickFolder()
   }
 
   const chooseSource = (source: LoadedProject) => {
@@ -292,13 +298,14 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         {step === 'choose' && (
           <>
-            <DialogHeader>
+            <DialogHeader className={HEADER_CLASS}>
               <DialogTitle>{t('newProject.title')}</DialogTitle>
               <DialogDescription>{t('newProject.chooseDescription')}</DialogDescription>
             </DialogHeader>
+            <div className={BODY_CLASS}>
             {storedDraft && (
               <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5" data-testid="new-project-draft">
                 <FileText className="size-4 shrink-0 text-tertiary" aria-hidden />
@@ -339,7 +346,8 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 onClick={() => chooseMode('import')}
               />
             </ul>
-            <DialogFooter>
+            </div>
+            <DialogFooter className={FOOTER_CLASS}>
               <Button variant="ghost" onClick={handleClose}>{t('common.cancel')}</Button>
             </DialogFooter>
           </>
@@ -356,11 +364,12 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
         {step === 'form' && (
           <>
-            <DialogHeader>
+            <DialogHeader className={HEADER_CLASS}>
               <DialogTitle>{titleByMode[draft.mode]}</DialogTitle>
               <DialogDescription>{t('newProject.formDescription')}</DialogDescription>
             </DialogHeader>
 
+            <div className={BODY_CLASS}>
             <Field label={t('newProject.nameLabel')}>
               <Input
                 autoFocus
@@ -485,14 +494,16 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 </ul>
               )}
             </div>
+            </div>
 
+            {/* Outside the scrolling body, so it shows next to Create wherever the form is scrolled to */}
             {createError && (
-              <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">
+              <div role="alert" className="mx-5 mb-4 shrink-0 rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">
                 {t('newProject.createFailed', { error: createError })}
               </div>
             )}
 
-            <DialogFooter className="sm:justify-between">
+            <DialogFooter className={cn(FOOTER_CLASS, 'sm:justify-between')}>
               <Button variant="ghost" onClick={() => setStep(draft.mode === 'import' ? 'pick-source' : 'choose')}>
                 <ArrowLeft className="size-3.5" />
                 {t('newProject.back')}
@@ -550,11 +561,12 @@ function ImportSourcePicker({
   const list = importCandidates(projects, query)
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className={HEADER_CLASS}>
         <DialogTitle>{t('newProject.importFromProject')}</DialogTitle>
         <DialogDescription>{t('newProject.importDescription')}</DialogDescription>
       </DialogHeader>
-      <div className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5">
+      <div className={BODY_CLASS}>
+      <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5">
         <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
         <input
           autoFocus
@@ -570,7 +582,7 @@ function ImportSourcePicker({
           {projects.length === 0 || !query.trim() ? t('newProject.noProjectsToImport') : t('projectsPage.noMatches')}
         </p>
       ) : (
-        <ul className="max-h-72 divide-y divide-separator overflow-y-auto rounded-lg border border-border" aria-label={t('newProject.importFromProject')}>
+        <ul className="max-h-72 shrink-0 divide-y divide-separator overflow-y-auto rounded-lg border border-border" aria-label={t('newProject.importFromProject')}>
           {list.map(project => (
             <li key={project.config.id}>
               <button
@@ -590,7 +602,8 @@ function ImportSourcePicker({
           ))}
         </ul>
       )}
-      <DialogFooter className="sm:justify-between">
+      </div>
+      <DialogFooter className={cn(FOOTER_CLASS, 'sm:justify-between')}>
         <Button variant="ghost" onClick={onBack}>
           <ArrowLeft className="size-3.5" />
           {t('newProject.back')}

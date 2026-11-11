@@ -854,6 +854,8 @@ export const CHANNEL_MAP = {
   'threads.updateProjectSettings': invoke(RPC_CHANNELS.threads.UPDATE_PROJECT_SETTINGS),
   'threads.getSettingsInfo': invoke(RPC_CHANNELS.threads.GET_SETTINGS_INFO),
   'threads.restartCoordinator': invoke(RPC_CHANNELS.threads.RESTART_COORDINATOR),
+  'threads.stopCoordinator': invoke(RPC_CHANNELS.threads.STOP_COORDINATOR),
+  'threads.savePastedFile': invoke(RPC_CHANNELS.threads.SAVE_PASTED_FILE),
   'threads.measureWorktrees': invoke(RPC_CHANNELS.threads.MEASURE_WORKTREES),
   'threads.setDoneWhen': invoke(RPC_CHANNELS.threads.SET_DONE_WHEN),
   'threads.cardAction': invoke(RPC_CHANNELS.threads.CARD_ACTION),

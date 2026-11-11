@@ -99,7 +99,7 @@ export function ProjectSidePane({ side, onClose }: {
     <aside
       role="region"
       aria-label={t('btw.history')}
-      className="flex max-h-[70vh] min-h-80 w-full shrink-0 flex-col rounded-[8px] bg-background shadow-minimal lg:w-80"
+      className="flex h-full min-h-0 w-full flex-col bg-background"
       data-testid="project-side-pane"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -108,7 +108,7 @@ export function ProjectSidePane({ side, onClose }: {
         }
       }}
     >
-      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border-subtle pr-2 pl-3">
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-separator pr-2 pl-4">
         <MessageCircleQuestion className="size-4 shrink-0 text-secondary" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('btw.history')}</span>
         <button
@@ -133,7 +133,7 @@ export function ProjectSidePane({ side, onClose }: {
           <X className="size-4" />
         </button>
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-label" data-testid="project-side-exchanges">
+      <div ref={listRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-label" data-testid="project-side-exchanges">
         {exchanges.length === 0 && <div className="text-tertiary">{t('threads.side.empty')}</div>}
         {loadError && <div className="text-destructive" role="alert">{loadError}</div>}
         {exchanges.map(exchange => (

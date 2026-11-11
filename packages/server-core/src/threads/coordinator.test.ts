@@ -23,18 +23,26 @@ type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reas
 class FakeSessions {
   readonly created: CreateSessionOptions[] = []
   readonly wakes: string[] = []
+  /** Folders given to a chat after it started. */
+  readonly folders: Array<[string, string]> = []
+  readonly answers: Array<{ sessionId: string; requestId: string; allowed: boolean }> = []
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
-  private readonly ids = new Set<string>()
+  private readonly ids = new Map<string, { workingDirectory?: string }>()
+  private readonly pending = new Map<string, Array<{ requestId: string; toolName?: string; description?: string }>>()
+  private readonly activity = new Map<string, () => void>()
+  private readonly waiting = new Map<string, () => void>()
   script: Script = async () => ({ text: 'Hello.' })
+  /** What Stop on the chat does to the running turn. */
+  onCancel?: () => void
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
       this.created.push(options!)
       const id = `coord-${this.created.length}`
-      this.ids.add(id)
+      this.ids.set(id, { workingDirectory: options?.workingDirectory })
       return { id } as never
     },
-    getSession: async (id: string) => (this.ids.has(id) ? ({ id } as never) : null),
+    getSession: async (id: string) => (this.ids.has(id) ? ({ id, ...this.ids.get(id) } as never) : null),
     sendMessage: async (sessionId: string, message: string) => {
       this.wakes.push(message)
       const { text, reason = 'complete' } = await this.script(message, sessionId)
@@ -44,8 +52,34 @@ class FakeSessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (sessionId: string, listener: () => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
+    pendingPermissionAsks: (sessionId: string) => [...(this.pending.get(sessionId) ?? [])],
+    respondToPermission: (sessionId: string, requestId: string, allowed: boolean) => {
+      this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(p => p.requestId !== requestId))
+      this.answers.push({ sessionId, requestId, allowed })
+      this.waiting.get(requestId)?.()
+      return true
+    },
+    cancelProcessing: async () => { this.onCancel?.() },
+    updateWorkingDirectory: (sessionId: string, path: string) => {
+      this.folders.push([sessionId, path])
+      this.ids.set(sessionId, { workingDirectory: path })
+    },
   } as unknown as CoordinatorSessions
+
+  /** The coordinator's agent asks the person (a permission prompt), announcing activity as the app does. */
+  ask(sessionId: string, request: { requestId: string; toolName?: string; description?: string }) {
+    this.pending.set(sessionId, [...(this.pending.get(sessionId) ?? []), request])
+    this.activity.get(sessionId)?.()
+  }
+
+  /** Resolves once the prompt is answered. */
+  answered(requestId: string): Promise<void> {
+    return new Promise(resolve => { this.waiting.set(requestId, resolve) })
+  }
 }
 
 let dir: string
@@ -216,7 +250,78 @@ describe('ProjectCoordinator', () => {
     expect(sessions.wakes[0]).toContain('not trusted yet')
   })
 
+  it('reads the folder from its next turn once the person trusts it, in the same chat', async () => {
+    let trusted = false
+    const later = new ProjectCoordinator(
+      { sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => trusted },
+      (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!,
+    )
+    const project = newProject()
+    later.postMessage('ws', project.slug, 'Hi')
+    await later.idle('ws', project.id)
+    expect(sessions.created[0]?.workingDirectory).toBe('none')
+    trusted = true
+    later.postMessage('ws', project.slug, 'I trusted it')
+    await later.idle('ws', project.id)
+    later.postMessage('ws', project.slug, 'And again')
+    await later.idle('ws', project.id)
+    expect(sessions.created).toHaveLength(1)
+    expect(sessions.folders).toEqual([['coord-1', folder]])
+  })
+
+  it('refuses a permission prompt in its hidden chat, and the turn goes on', async () => {
+    const project = newProject()
+    sessions.script = async (_wake, sessionId) => {
+      sessions.ask(sessionId, { requestId: 'req_1', toolName: 'Ls', description: 'Reads outside the connected folders' })
+      await sessions.answered('req_1')
+      return { text: 'I could not read that folder.' }
+    }
+    coordinator.postMessage('ws', project.slug, 'Look around')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.answers).toEqual([{ sessionId: 'coord-1', requestId: 'req_1', allowed: false }])
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: 'I could not read that folder.' })
+  })
+
+  it('Stop ends its reply: the chat says the person stopped it, and nothing is asked again', async () => {
+    const project = newProject()
+    let cancel: (() => void) | undefined
+    sessions.script = () => new Promise(resolve => { cancel = () => resolve({ reason: 'interrupted' }) })
+    sessions.onCancel = () => cancel?.()
+    coordinator.postMessage('ws', project.slug, 'Build the app')
+    await Bun.sleep(5)
+    await coordinator.stop('ws', project.slug)
+    await coordinator.idle('ws', project.id)
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_stopped' })
+    expect(chat.some(e => e.kind === 'event' && e.event === 'coordinator_failed')).toBe(false)
+    expect(sessions.wakes).toHaveLength(1)
+    // Its chat stays (unlike Restart): the next message goes to the same one.
+    sessions.script = async () => ({ text: 'Carrying on.' })
+    coordinator.postMessage('ws', project.slug, 'Go on')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.created).toHaveLength(1)
+    expect(sessions.wakes[1]).toContain('the person stopped your reply')
+  })
+
   describe('first open', () => {
+    it('waits for Trust folder before its first look', async () => {
+      let trusted = false
+      const waiting = new ProjectCoordinator(
+        { sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => trusted },
+        (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!,
+      )
+      const project = newProject()
+      expect(waiting.firstOpen('ws', project.slug)).toEqual({ firstLook: false })
+      expect(readThreadsIndex(root, project.slug).firstOpenPending).toBe(true)
+      expect(readProjectChat(root, project.slug)).toEqual([])
+      expect(sessions.wakes).toEqual([])
+      trusted = true
+      expect(waiting.firstOpen('ws', project.slug)).toEqual({ firstLook: true })
+      await waiting.idle('ws', project.id)
+      expect(sessions.wakes[0]).toContain(`A folder you can read: ${folder}`)
+      expect(readThreadsIndex(root, project.slug).firstOpenPending).toBeUndefined()
+    })
+
     it('takes a first look when exploreOnFirstOpen is on, once', async () => {
       const project = newProject()
       sessions.script = async () => ({ text: 'Starting a read-only look at the folder.' })

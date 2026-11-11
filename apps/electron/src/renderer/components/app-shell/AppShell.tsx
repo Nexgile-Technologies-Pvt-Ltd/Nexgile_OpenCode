@@ -182,7 +182,7 @@ import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
-import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -2210,8 +2210,8 @@ function AppShellContent({
   // Keyboard order mirrors the sidebar: primary navigation, the history rows of expanded groups
   // (the same layout SidebarHistory renders), then Settings. Customize / More open their menu.
   const sidebarHistoryLayout = React.useMemo(
-    () => buildHistory(activeSessionMetas, projects, historyBuildOptions(t, historyView, effectiveSessionStatuses)),
-    [activeSessionMetas, projects, t, historyView, effectiveSessionStatuses],
+    () => buildHistory(activeSessionMetas, projects, historyBuildOptions(t, historyView, effectiveSessionStatuses, threadsEnabled)),
+    [activeSessionMetas, projects, t, historyView, effectiveSessionStatuses, threadsEnabled],
   )
   const unifiedSidebarItems = React.useMemo((): SidebarItem[] => {
     const clickItem = (id: string) => () => sidebarItemRefs.current.get(id)?.click()
@@ -2505,11 +2505,33 @@ function AppShellContent({
     }
   }, [activeWorkspaceId, t])
 
-  const { archive: archiveProject } = useProjectActions(activeWorkspaceId)
+  const { archive: archiveProject, requestDelete: requestDeleteProject, deleteDialog: projectDeleteDialog } = useProjectActions(activeWorkspaceId, {
+    // Deleted from the sidebar while its page is open: back to the Projects page
+    onDeleted: (project) => {
+      if (isProjectsNavigation(navState) && navState.details?.projectSlug === project.config.slug) navigate(routes.view.projects())
+    },
+  })
   const handleArchiveProject = useCallback((projectSlug: string) => {
     const project = projects.find(p => p.config.slug === projectSlug)
     if (project) void archiveProject(project)
   }, [projects, archiveProject])
+  const handleDeleteProject = useCallback((projectSlug: string) => {
+    const project = projects.find(p => p.config.slug === projectSlug)
+    if (project) requestDeleteProject(project)
+  }, [projects, requestDeleteProject])
+  // Rename and Settings from a pinned project's menu: the project opens with them (its Settings tab while Threads is off)
+  const setProjectRenameRequest = useSetAtom(projectRenameRequestAtom)
+  const setProjectSettingsOpen = useSetAtom(projectSettingsOpenAtom)
+  const handleRenameProject = useCallback((projectSlug: string) => {
+    navigate(routes.view.projects(projectSlug))
+    if (threadsEnabled) setProjectRenameRequest(projectSlug)
+    else setProjectTabRequest({ projectSlug, tab: 'settings' })
+  }, [threadsEnabled, setProjectRenameRequest, setProjectTabRequest])
+  const handleOpenProjectSettings = useCallback((projectSlug: string) => {
+    navigate(routes.view.projects(projectSlug))
+    if (threadsEnabled) setProjectSettingsOpen({ projectSlug, section: 'general' })
+    else setProjectTabRequest({ projectSlug, tab: 'settings' })
+  }, [threadsEnabled, setProjectSettingsOpen, setProjectTabRequest])
 
   const historyActions = useMemo<HistorySessionActions>(() => ({
     sessionStatuses: effectiveSessionStatuses,
@@ -2544,6 +2566,9 @@ function AppShellContent({
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
       onArchiveProject={handleArchiveProject}
+      onRenameProject={handleRenameProject}
+      onOpenProjectSettings={handleOpenProjectSettings}
+      onDeleteProject={handleDeleteProject}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
@@ -3384,6 +3409,8 @@ function AppShellContent({
         sessionId={effectiveSessionId ?? undefined}
         workspaceId={activeWorkspaceId ?? undefined}
       />
+      {/* A project deleted from its pinned row's menu: what goes with it and what stays */}
+      {projectDeleteDialog}
       {/* THR-24: Continue This Chat as a Project, and Move This Chat to a Thread with several projects */}
       {activeWorkspaceId && (
         <ChatToProjectDialog

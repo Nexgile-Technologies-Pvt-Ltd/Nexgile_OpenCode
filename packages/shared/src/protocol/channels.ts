@@ -1079,6 +1079,10 @@ export const RPC_CHANNELS = {
     UPDATE_PROJECT_SETTINGS: 'threads:updateProjectSettings',
     GET_SETTINGS_INFO: 'threads:getSettingsInfo',
     RESTART_COORDINATOR: 'threads:restartCoordinator',
+    /** Stop (or Esc) in the project chat's box: the coordinator's reply stops. */
+    STOP_COORDINATOR: 'threads:stopCoordinator',
+    /** A file pasted into the project chat's box (a screenshot): saved in the project, attached by its path. */
+    SAVE_PASTED_FILE: 'threads:savePastedFile',
     MEASURE_WORKTREES: 'threads:measureWorktrees',
     /** THR-06: Edit / Add on a thread's card: its "Done when" lines. */
     SET_DONE_WHEN: 'threads:setDoneWhen',

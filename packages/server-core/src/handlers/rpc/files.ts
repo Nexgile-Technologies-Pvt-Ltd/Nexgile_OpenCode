@@ -124,13 +124,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.OPEN_DIALOG, async (ctx) => {
     const result = await requestClientOpenFileDialog(server, ctx.clientId, {
       properties: ['openFile', 'multiSelections'],
-      filters: [
-        // Allow all files by default - the agent can figure out how to handle them
-        { name: 'All Files', extensions: ['*'] },
-        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'] },
-        { name: 'Documents', extensions: ['pdf', 'docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'txt', 'md', 'rtf'] },
-        { name: 'Code', extensions: ['js', 'ts', 'tsx', 'jsx', 'py', 'json', 'css', 'html', 'xml', 'yaml', 'yml', 'sh', 'sql', 'go', 'rs', 'rb', 'php', 'java', 'c', 'cpp', 'h', 'swift', 'kt'] },
-      ]
+      // All files - the agent can figure out how to handle them. Only this one filter: on Windows
+      // Electron preselects the first filter that isn't *.*, so any narrower one listed after it
+      // (Images, Documents…) opened the picker on that one and hid every other file.
+      filters: [{ name: 'All Files', extensions: ['*'] }]
     })
     return result.canceled ? [] : result.filePaths
   })

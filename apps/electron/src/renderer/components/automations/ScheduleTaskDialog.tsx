@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -88,7 +89,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   }
 
   return (
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl" data-testid="schedule-task-dialog">
+      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl" data-testid="schedule-task-dialog">
         <DialogHeader>
           <DialogTitle>{t('scheduleCommand.title')}</DialogTitle>
           <DialogDescription>
@@ -97,6 +98,8 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
               : t('scheduleCommand.workspaceDescription')}
           </DialogDescription>
         </DialogHeader>
+
+        <DialogBody>
 
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.nameLabel')}</div>
@@ -126,6 +129,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
         )}
 
         <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
+        </DialogBody>
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

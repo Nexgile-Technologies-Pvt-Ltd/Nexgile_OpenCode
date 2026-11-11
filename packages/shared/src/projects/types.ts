@@ -99,7 +99,8 @@ export interface ProjectConfig {
    * them back to this state and clears the field.
    */
   archivedScheduleStates?: Record<string, boolean>;
-  /** When the project was pinned (sidebar "Pinned" section, Projects page); null/absent = not pinned.
+  /** When the project was pinned (sidebar "Pinned" section, Projects page); null = the person
+   *  unpinned it; absent = never chosen, which reads as pinned (as in Claude) unless archived.
    *  null (not undefined) unpins: it survives the JSON round-trip of an update patch. */
   pinnedAt?: number | null;
   /** Per-project Kanban columns. Absent → the board uses the default 3 columns. */
@@ -231,6 +232,8 @@ export interface CreateProjectInput {
   copyFromProjectId?: string;
   /** "Threads open pull requests on GitHub" (THR-02); absent = on. */
   threadsOpenPullRequests?: boolean;
+  /** Pinned from the start (the sidebar's Pinned section), as a project made in the app is. */
+  pinned?: boolean;
 }
 
 /** One file for a project's `assets/` folder: base64, text, or a path to copy from. */

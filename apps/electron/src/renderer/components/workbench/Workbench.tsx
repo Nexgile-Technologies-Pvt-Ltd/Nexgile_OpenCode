@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { ArrowLeftRight, Columns2, FileCode2, FolderOpen, MessageSquare, MessageSquareText, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom, workbenchStateAtom } from '@/atoms/workbench'
@@ -133,9 +134,9 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
   const activeIsMarkdown = activeTab?.kind === 'file' && isMarkdownReviewPath(activeTab.path)
   const reviewing = activeIsMarkdown && !!activeTab?.path && reviewPaths.has(activeTab.path)
 
-  const requestClose = React.useCallback((tab: WorkbenchTab) => {
+  const requestClose = React.useCallback(async (tab: WorkbenchTab) => {
     if (tab.kind === 'file' && tab.path && fileModels.isDirty(tab.path)) {
-      if (!window.confirm(t('workbench.confirmDiscard', { name: getPathBasename(tab.path) }))) return
+      if (!await confirmDialog({ title: t('workbench.confirmDiscard', { name: getPathBasename(tab.path) }), confirmLabel: t('workbench.discard'), destructive: true })) return
       void fileModels.reload(tab.path)
     }
     update(state => closeTab(state, group.id, tab.id))

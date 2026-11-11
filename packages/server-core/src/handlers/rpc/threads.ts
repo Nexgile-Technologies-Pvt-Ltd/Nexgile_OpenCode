@@ -38,6 +38,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.UPDATE_PROJECT_SETTINGS,
   RPC_CHANNELS.threads.GET_SETTINGS_INFO,
   RPC_CHANNELS.threads.RESTART_COORDINATOR,
+  RPC_CHANNELS.threads.STOP_COORDINATOR,
+  RPC_CHANNELS.threads.SAVE_PASTED_FILE,
   RPC_CHANNELS.threads.MEASURE_WORKTREES,
   RPC_CHANNELS.threads.SET_DONE_WHEN,
   RPC_CHANNELS.threads.CARD_ACTION,
@@ -558,6 +560,22 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.RESTART_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = workspaceOf(workspaceId)
     await getThreadsService().coordinator.restart(workspace.id, projectIdOrSlug)
+  })
+
+  // Stop (or Esc) in the project chat's box: the coordinator's reply stops, as Stop does in a chat.
+  server.handle(RPC_CHANNELS.threads.STOP_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    await getThreadsService().coordinator.stop(workspace.id, projectIdOrSlug)
+  })
+
+  // THR-03: a file pasted into the project chat's box with no path of its own (a screenshot) is saved
+  // in the project's threads folder; the message attaches it by the path returned.
+  server.handle(RPC_CHANNELS.threads.SAVE_PASTED_FILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, name: unknown, base64: unknown) => {
+    const workspace = workspaceOf(workspaceId)
+    const project = getThreadsService().project(workspace.id, projectIdOrSlug)
+    const { getProjectThreadsPath } = await import('@nexgile/shared/threads')
+    const { savePastedFile } = await import('../../threads/attached-files')
+    return savePastedFile(getProjectThreadsPath(workspace.rootPath, project.config.slug), name, base64)
   })
 
   // THR-09: Edit and Delete of the person's own messages; nothing is rewound.

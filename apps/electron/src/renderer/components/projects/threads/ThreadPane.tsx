@@ -1,42 +1,44 @@
 /**
  * The thread pane (THR-07, issue #148), after the Coding Agent's `ThreadPane.tsx`: a thread opened
- * from its card, its Threads row or its Overview row, in place of the project chat. It shows every
- * step of the thread (each cut at 4,000 characters, with **Show more** / **Show less**), its own
- * **Profile and effort**, its "Done when" lines and checks, **Stop** (the button, or Esc anywhere
- * in the pane), and its own message box: the words go to that thread as the person's, read at its
- * next step while it works, carried on with once it reported, added to its task before it starts.
+ * from its card, its row in the threads list or a link, in the panel at the right of the project
+ * chat (header: Threads › title, Stop, Review changes, Resolve, More actions, expand, close).
  *
- * Once it reported or stopped, **What went wrong?** under its steps looks back over it (one
- * request with no tools) and keeps its Insights on the thread: points with their evidence, the
- * smallest change to the project's instructions (**Use this change** saves it) and a fact the
- * coordinator can remember (**Remember this**).
+ * A thread that started shows its own chat as the session view does (its messages, tools and the
+ * working line, newest at the bottom, its message box with Stop; Esc twice stops it): what the person writes
+ * there goes to the thread through the runner, read at its next step while it works and carried on
+ * with once it reported. Above the chat are what it waits on (asks, budget, folders, Resume) and
+ * its "Done when" checklist. A thread that has not started shows its task, its checklist, and a
+ * box whose words are added to its task, with its own **Profile and effort**.
  *
  * ➕ OpenCode: **Open its chat** opens the thread's session in the session view.
  *
- * THR-11: **Review changes** shows what the thread changed in place of its steps (Esc closes it,
- * and never stops the thread); **More actions** has **Apply to my folder** and **Move back to my
- * folder**.
+ * THR-11: **Review changes** shows what the thread changed in place of its chat (Esc closes it,
+ * and never stops the thread); **More actions** has **Steps** (each step, cut at 4,000 characters
+ * with **Show more**, and THR-12's **Rewind to here**), **What went wrong?** (once it reported or
+ * stopped: one request with no tools that keeps its Insights on the thread), **Open its chat**,
+ * **Reopen**, **Update from base**, **Apply to my folder** and **Move back to my folder**.
  *
- * THR-23: the header has the project's **Pause** (**Resume** while it is paused); a thread the
+ * THR-23: **More actions** has the project's **Pause** (**Resume** while it is paused); a thread the
  * app's closing stopped has **Resume**; in a window that shows the project read-only (another
- * window runs it) the message box sends nothing.
+ * window runs it) nothing typed here is sent.
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ExternalLink, FileDiff, Lightbulb, Loader2, MoreHorizontal, Square } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUp, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
-import { SettingsMenuSelect } from '@/components/settings'
-import { useAppShellContext } from '@/context/AppShellContext'
+import { Button, IconButton } from '@/components/ui/button'
+import { Markdown } from '@/components/markdown'
+import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
+import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
+import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { navigate, routes } from '@/lib/navigate'
-import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
+import ChatPage from '@/pages/ChatPage'
 import type { ThreadRecord, ThreadRewindMode } from '@nexgile/shared/threads/types'
 import type { ThreadStep, ThreadStepKind } from '@nexgile/shared/threads/pane'
-import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
@@ -46,14 +48,17 @@ import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './Th
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
-import { ProjectPauseButton, ThreadResumeLine } from './ThreadLifecycle'
+import { ThreadResumeLine } from './ThreadLifecycle'
+import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
+import { ThreadModelPicker } from './ComposerSelect'
 import { applyOffered, canReviewChanges, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   StyledDropdownMenuContent,
   StyledDropdownMenuItem,
+  StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 
 const STEP_KIND_KEYS: Record<ThreadStepKind, string> = {
@@ -72,6 +77,9 @@ const STATE_COLORS: Record<ReturnType<typeof threadState>, BadgeColor> = {
   working: 'default', queued: 'muted', needs_you: 'warning', finished: 'success', blocked: 'warning', failed: 'destructive', stopped: 'default', resolved: 'muted',
 }
 const STOPPABLE = new Set(['working', 'queued', 'needs_you'])
+
+/** What the pane's body shows: the thread's chat, or a view More actions opens in its place. */
+type PaneView = 'chat' | 'review' | 'steps' | 'insights'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -100,170 +108,346 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, pausedAt, runningElsewhere, onClose, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
-  /** THR-23: the project is paused (the header offers Resume). */
+  /** THR-23: the project is paused (the menu offers Resume). */
   pausedAt?: string
   /** THR-23: another window runs the project: this pane is read-only. */
   runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Closes the panel: the project chat alone again. */
   onClose: () => void
+  /** "Threads" in the header: back to the project's threads list. */
+  onBackToList: () => void
+  /** The panel fills the page (the chat hidden), or sits beside the chat. */
+  expanded?: boolean
+  onToggleExpand?: () => void
   onStop: (threadId: string) => void
 }) {
   const { t } = useTranslation()
   const titleId = useId()
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
-  const { steps, more, rewind } = useThreadSteps(workspaceId, projectSlug, thread)
+  const started = !!thread.sessionId
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
-  const [reviewing, setReviewing] = useState(false)
+  // Another thread opened here starts on its chat (on What went wrong? when opened from it).
+  const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
+  useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
+  const [busy, setBusy] = useState(false)
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
     onClose()
     navigate(routes.view.allSessions(sessionId))
   })
   const moveBack = moveBackState(thread)
-  const showMore = applyOffered(thread) || moveBack !== 'hidden'
+  const held = !!pausedAt || !!runningElsewhere
+  const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const showsChat = view === 'chat' && started
+  const { handleEscapePress } = useEscapeInterrupt()
+  // The pane is "in use" from a click or focus inside it until one elsewhere, as the app's focused
+  // panel is: its chat's box lets go of focus on Esc, so the second Esc comes from outside it.
+  const paneRef = useRef<HTMLElement>(null)
+  const inUse = useRef(false)
+  useEffect(() => {
+    const note = (event: Event) => {
+      if (event.target instanceof Node && event.target !== document.body) inUse.current = !!paneRef.current?.contains(event.target)
+    }
+    window.addEventListener('pointerdown', note, true)
+    window.addEventListener('focusin', note, true)
+    return () => {
+      window.removeEventListener('pointerdown', note, true)
+      window.removeEventListener('focusin', note, true)
+    }
+  }, [])
+  // In its chat, Esc twice stops it, as in a chat (its box says "Press Esc again" first). The app's
+  // own Esc, which stops the chat open in the session view, is kept out.
+  const working = showsChat && stoppable && !!thread.running
+  const threadId = thread.id
+  useEffect(() => {
+    if (!working) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !inUse.current || hasOpenOverlay()) return
+      event.stopPropagation()
+      if (handleEscapePress()) onStop(threadId)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [working, threadId, handleEscapePress, onStop])
+  const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
+    setBusy(true)
+    void window.electronAPI.threads[action](workspaceId, projectSlug, thread.id)
+      .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: errorText(err) }))
+      .finally(() => setBusy(false))
+  }
 
   return (
     <section
-      className="relative space-y-3"
+      ref={paneRef}
+      className="flex h-full min-h-0 flex-col"
       aria-labelledby={titleId}
       data-testid="thread-pane"
       data-thread-id={thread.id}
+      data-view={view}
       onKeyDown={(event) => {
-        // Esc anywhere in the pane stops the thread (a menu that is open takes it first).
-        if (event.key !== 'Escape' || event.defaultPrevented || !stoppable) return
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        // Esc closes Review changes, Steps and What went wrong? first, and never stops the thread there.
+        if (view !== 'chat') {
+          event.preventDefault()
+          setView('chat')
+          return
+        }
+        // In its chat, Esc is the window's (above); elsewhere it stops the thread.
+        if (showsChat || !stoppable) return
         event.preventDefault()
         onStop(thread.id)
       }}
     >
-      <div className="relative flex flex-wrap items-center gap-2 rounded-md px-3 py-2 inset-ring inset-ring-border">
+      <header className="relative flex h-12 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-4">
         <ThreadColorStripe color={thread.color} />
-        <Button size="sm" variant="ghost" onClick={onClose} aria-label={t('threads.pane.back')} title={t('threads.pane.back')} data-testid="thread-pane-back">
-          <ArrowLeft className="size-4" aria-hidden="true" />
-        </Button>
-        <h2 id={titleId} className="min-w-0 flex-1 truncate text-label font-semibold">{thread.title}</h2>
-        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
-        {thread.sessionId && (
-          <Button size="sm" variant="ghost" onClick={() => navigate(routes.view.allSessions(thread.sessionId!))} data-testid="thread-pane-open-chat">
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-            {t('threads.pane.openChat')}
+        {/* Filling the page, the way back to the project chat is spelled out, not only ⤡. */}
+        {expanded && onToggleExpand && (
+          <Button size="sm" variant="ghost" className="-ml-2 mr-1 shrink-0" onClick={onToggleExpand} data-testid="thread-pane-back-to-project">
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            {t('threads.pane.back')}
           </Button>
+        )}
+        <nav className="flex min-w-0 flex-1 items-center gap-1 text-label" aria-label={t('threads.tab.threads')}>
+          <button type="button" className="shrink-0 rounded-sm px-1 text-secondary hover:bg-fill-hover hover:text-foreground" onClick={onBackToList} data-testid="thread-pane-back-to-list">
+            {t('threads.tab.threads')}
+          </button>
+          <ChevronRight className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+          <h2 id={titleId} className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
+        </nav>
+        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
+        {stoppable && (
+          <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.stopHint')} tooltip icon={<Square className="size-3.5" />} onClick={() => onStop(thread.id)} data-testid="thread-pane-stop" />
         )}
         {canReviewChanges(thread) && (
-          <Button size="sm" variant={reviewing ? 'secondary' : 'ghost'} aria-pressed={reviewing} onClick={() => setReviewing(on => !on)} data-testid="thread-pane-review">
-            <FileDiff className="size-3.5" aria-hidden="true" />
-            {t('threads.review.open')}
-          </Button>
+          <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.review.open')} tooltip aria-pressed={view === 'review'} icon={<FileDiff className="size-4" />} onClick={() => toggle('review')} data-testid="thread-pane-review" />
         )}
-        {stoppable && (
-          <Button size="sm" variant="ghost" onClick={() => onStop(thread.id)} title={t('threads.pane.stopHint')} data-testid="thread-pane-stop">
-            <Square className="size-3" aria-hidden="true" />
-            {t('threads.pane.stop')}
-          </Button>
+        {!thread.resolvedAt && thread.sessionId && (
+          <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.row.resolve')} tooltip disabled={busy} icon={<CheckCircle2 className="size-4" />} onClick={() => run('resolveThread')} data-testid="thread-resolve" />
         )}
-        <ProjectPauseButton workspaceId={workspaceId} projectSlug={projectSlug} paused={!!pausedAt} disabled={runningElsewhere} />
-        {showMore && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label={t('threads.pane.moreActions')} title={t('threads.pane.moreActions')} data-testid="thread-pane-more">
-                <MoreHorizontal className="size-3.5" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end">
-              {applyOffered(thread) && (
-                <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
-                  <span className="flex-1">{t('threads.apply.action')}</span>
-                </StyledDropdownMenuItem>
-              )}
-              {moveBack !== 'hidden' && (
-                <StyledDropdownMenuItem
-                  disabled={moveBack !== 'offered' || !!folderActions.busy}
-                  title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
-                  onClick={() => void folderActions.run('move_back')}
-                  data-testid="thread-pane-move-back"
-                >
-                  <span className="flex-1">{t('threads.moveBack.action')}</span>
-                </StyledDropdownMenuItem>
-              )}
-            </StyledDropdownMenuContent>
-          </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.moreActions')} tooltip icon={<MoreHorizontal className="size-4" />} data-testid="thread-pane-more" />
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end" minWidth="min-w-52">
+            {started && (
+              <StyledDropdownMenuItem onClick={() => toggle('steps')} data-testid="thread-pane-steps">
+                <ListOrdered className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.pane.steps')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {looksBack && (
+              <StyledDropdownMenuItem onClick={() => toggle('insights')} data-testid="thread-pane-insights">
+                <Lightbulb className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.insights.run')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {thread.sessionId && (
+              <StyledDropdownMenuItem onClick={() => navigate(routes.view.allSessions(thread.sessionId!))} data-testid="thread-pane-open-chat">
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.pane.openChat')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {thread.resolvedAt && !thread.movedToFolderAt && (
+              <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.row.reopen')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {!thread.resolvedAt && hasWorktree && !thread.running && (
+              <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
+                <GitMerge className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.row.updateFromBase')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {applyOffered(thread) && (
+              <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
+                <ArrowDownToLine className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.apply.action')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            {moveBack !== 'hidden' && (
+              <StyledDropdownMenuItem
+                disabled={moveBack !== 'offered' || !!folderActions.busy}
+                title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
+                onClick={() => void folderActions.run('move_back')}
+                data-testid="thread-pane-move-back"
+              >
+                <FolderInput className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.moveBack.action')}</span>
+              </StyledDropdownMenuItem>
+            )}
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem
+              disabled={!!runningElsewhere}
+              onClick={() => void setProjectPaused(workspaceId, projectSlug, !pausedAt, t)}
+              data-testid={pausedAt ? 'thread-pane-resume-project' : 'thread-pane-pause-project'}
+            >
+              {pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              <span className="flex-1">{t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
+            </StyledDropdownMenuItem>
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+        {onToggleExpand && (
+          <IconButton
+            size="md"
+            tooltipSide="bottom"
+            aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
+            tooltip
+            icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            onClick={onToggleExpand}
+            data-testid="thread-pane-expand"
+          />
         )}
-      </div>
-      {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
-      <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={!!pausedAt || !!runningElsewhere} />
-      {/* THR-10: its spend, and Approve / Deny at its budget. */}
-      {thread.budget && (
-        <div className="px-1">
-          <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-        </div>
-      )}
-      {thread.rewound && (
-        <div className="px-3">
-          <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: !!pausedAt || !!runningElsewhere }} />
-        </div>
-      )}
-      {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
-      {(thread.asks?.length ?? 0) > 0 && (
-        <div className="px-1">
-          <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-        </div>
-      )}
-      {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
-      {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
-        <div className="flex flex-col gap-1.5 px-1">
-          <ThreadFoldersLine thread={thread} />
-          <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-          <ThreadFolderGrants thread={thread} />
-        </div>
-      ) : null}
-      {folderActions.refusal && (
-        <div className="px-3 text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
-      )}
-      {thread.movedToFolderAt && (
-        <div className="px-3 text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
-      )}
+        <IconButton size="md" tooltipSide="bottom" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} data-testid="thread-pane-close" />
+      </header>
 
-      <ThreadProfile workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
-      <div className="px-3">
-        <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
-      </div>
-
-      {reviewing ? (
-        <ThreadChanges workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setReviewing(false)} />
-      ) : (
-      <div>
-        <h3 className="px-3 pb-1 text-label-sm font-medium text-secondary">{t('threads.pane.steps')}</h3>
-        {steps === null ? (
-          <div className="flex items-center gap-2 px-3 py-2 text-label text-tertiary" role="status">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            {t('threads.pane.loading')}
+      {/* What it waits on, in view above its chat (a long list scrolls on its own). */}
+      <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+        {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
+        <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
+        {/* THR-10: its spend, and Approve / Deny at its budget. */}
+        {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+        {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
+        {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
+        {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+        {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
+        {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
+          <div className="flex flex-col gap-1.5">
+            <ThreadFoldersLine thread={thread} />
+            <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+            <ThreadFolderGrants thread={thread} />
           </div>
-        ) : steps.length === 0 ? (
-          <div className="px-3 py-2 text-label text-tertiary">{t('threads.pane.noSteps')}</div>
-        ) : (
-          <ol className="space-y-1.5" data-testid="thread-steps">
-            {more && <li className="px-3 text-label-sm text-tertiary">{t('threads.pane.more')}</li>}
-            {steps.map(step => (
-              <StepItem key={step.id} step={step} workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id}>
-                {/* THR-12: Rewind to here, on a message with a checkpoint, while the thread is idle. */}
-                {!thread.running && rewind[step.id] && (
-                  <RewindToHere step={step} modes={rewind[step.id]!} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-                )}
-              </StepItem>
-            ))}
-          </ol>
+        ) : null}
+        {folderActions.refusal && (
+          <div className="text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
         )}
+        {thread.movedToFolderAt && (
+          <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
+        )}
+        {/* Pinned above its chat, open: what it is checked against stays in view while the chat scrolls. */}
+        {showsChat && <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} framed />}
       </div>
+
+      {/* Its chat is its own `panel` container: the chat box's chips fit this pane's width (they read a
+          panel's container queries), not the whole project page's. */}
+      {showsChat ? (
+        <div className="@container/panel min-h-0 flex-1" data-testid="thread-chat">
+          <ThreadChat workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
+        </div>
+      ) : (
+        <>
+          <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+            {view !== 'chat' && (
+              <button
+                type="button"
+                className="-ml-1 flex items-center gap-1 rounded-sm px-1 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground"
+                onClick={() => setView('chat')}
+                data-testid="thread-pane-back-to-chat"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                {t(started ? 'threads.pane.backToChat' : 'common.back')}
+              </button>
+            )}
+            {view === 'review' ? (
+              <ThreadChanges workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} />
+            ) : view === 'insights' ? (
+              <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />
+            ) : view === 'steps' ? (
+              <ThreadSteps workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
+            ) : (
+              <>
+                {/* Not started: what it was asked, then how its result is checked. */}
+                <section className="rounded-xl border border-subtle px-3 py-2.5" data-testid="thread-task">
+                  <h3 className="mb-1 text-label-sm font-medium text-secondary">{t('threads.pane.kind.task')}</h3>
+                  <div className="text-label"><Markdown mode="minimal">{thread.task}</Markdown></div>
+                </section>
+                <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} framed />
+              </>
+            )}
+          </div>
+          {!started && (
+            <div className="shrink-0 px-3 pt-2 pb-3">
+              <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
+            </div>
+          )}
+        </>
       )}
-
-      {looksBack && <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />}
-
-      <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
     </section>
+  )
+}
+
+/**
+ * The thread's own chat, as the session view shows it: its messages and tools, the working line,
+ * newest at the bottom, and its message box (model, effort, Stop, Esc). The words go to the thread
+ * through the runner (`threads:sendToThread`), so it is followed as a thread: read at its next step
+ * while it works, carried on with once it reported. Files are not sent to a thread.
+ */
+function ThreadChat({ workspaceId, projectSlug, thread, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean }) {
+  const { t } = useTranslation()
+  const parent = useAppShellContext()
+  // Its own ref and no list search: the session view's are not this chat's.
+  const chatRef = useRef<ChatDisplayHandle>(null)
+  const threadId = thread.id
+  const value = useMemo<AppShellContextType>(() => ({
+    ...parent,
+    chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
+    sessionListSearchQuery: undefined,
+    isSearchModeActive: false,
+    onChatMatchInfoChange: undefined,
+    onSendMessage: (_sessionId, message, attachments) => {
+      if (readOnly) {
+        toast.error(t('threads.windows.placeholder'))
+        return
+      }
+      const words = message.trim()
+      if (!words) return
+      if (attachments?.length) toast.info(t('threads.pane.noAttachments'))
+      void window.electronAPI.threads.sendToThread(workspaceId, projectSlug, threadId, words)
+        .catch((err: unknown) => toast.error(t('threads.pane.sendFailed'), { description: errorText(err) }))
+    },
+  }), [parent, workspaceId, projectSlug, threadId, readOnly, t])
+  return (
+    <AppShellProvider value={value}>
+      <ChatPage sessionId={thread.sessionId!} hideHeader />
+    </AppShellProvider>
+  )
+}
+
+/** More actions > Steps: each step of the thread, with THR-12's Rewind to here while it is idle. */
+function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
+  const { t } = useTranslation()
+  const { steps, more, rewind } = useThreadSteps(workspaceId, projectSlug, thread)
+  return (
+    <div>
+      <h3 className="pb-1 text-label-sm font-medium text-secondary">{t('threads.pane.steps')}</h3>
+      {steps === null ? (
+        <div className="flex items-center gap-2 py-2 text-label text-tertiary" role="status">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          {t('threads.pane.loading')}
+        </div>
+      ) : steps.length === 0 ? (
+        <div className="py-2 text-label text-tertiary">{t('threads.pane.noSteps')}</div>
+      ) : (
+        <ol className="-mx-3 space-y-1.5" data-testid="thread-steps">
+          {more && <li className="px-3 text-label-sm text-tertiary">{t('threads.pane.more')}</li>}
+          {steps.map(step => (
+            <StepItem key={step.id} step={step} workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id}>
+              {/* THR-12: Rewind to here, on a message with a checkpoint, while the thread is idle. */}
+              {!thread.running && rewind[step.id] && (
+                <RewindToHere step={step} modes={rewind[step.id]!} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+              )}
+            </StepItem>
+          ))}
+        </ol>
+      )}
+    </div>
   )
 }
 
@@ -318,60 +502,10 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
   )
 }
 
-/** Profile of this thread: its own connection (until it starts) and effort. */
-function ThreadProfile({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
-  const { t } = useTranslation()
-  const { llmConnections } = useAppShellContext()
-  const labelId = useId()
-  const value: ProjectModelChoice = thread.profile ?? {}
-  const started = !!thread.sessionId
-  const unknown = value.connection && !llmConnections.some(c => c.slug === value.connection)
-  const profiles = [
-    { value: '', label: t('threads.pane.model.noProfile') },
-    ...llmConnections.map(c => ({ value: c.slug, label: c.name })),
-    ...(unknown ? [{ value: value.connection!, label: value.connection! }] : []),
-  ]
-  const efforts = [
-    { value: '', label: t('threads.pane.model.profileEffort') },
-    // Minimal only where a model is known to take it (PRV-04)
-    ...thinkingLevelsForModel(undefined).map(level => ({ value: level.id, label: t(level.nameKey) })),
-  ]
-  const choose = async (patch: Partial<ProjectModelChoice>) => {
-    const next = { ...value, ...patch }
-    try {
-      await window.electronAPI.threads.setThreadProfile(workspaceId, projectSlug, thread.id, {
-        ...(next.connection ? { connection: next.connection } : {}),
-        ...(next.effort ? { effort: next.effort } : {}),
-      })
-    } catch (err) {
-      toast.error(t('threads.pane.model.failed'), { description: errorText(err) })
-    }
-  }
-  return (
-    <div className="space-y-1 px-3" data-testid="thread-profile">
-      <div id={labelId} className="text-label-sm font-medium text-secondary">{t('threads.pane.model.label')}</div>
-      <div className="flex flex-wrap gap-2" role="group" aria-labelledby={labelId}>
-        <SettingsMenuSelect
-          aria-label={t('threads.pane.model.profile')}
-          value={value.connection ?? ''}
-          options={profiles}
-          disabled={started}
-          onValueChange={(connection) => void choose({ connection: connection || undefined })}
-        />
-        <SettingsMenuSelect
-          aria-label={t('threads.pane.model.effort')}
-          value={value.effort ?? ''}
-          options={efforts}
-          disabled={!!thread.resolvedAt}
-          onValueChange={(effort) => void choose({ effort: (effort || undefined) as ProjectModelChoice['effort'] })}
-        />
-      </div>
-      <div className="text-label-sm text-tertiary">{t(started ? 'threads.pane.model.startedHint' : 'threads.pane.model.hint')}</div>
-    </div>
-  )
-}
-
-/** The thread's own message box: Enter sends, Shift+Enter starts a new line, Esc stops the thread. */
+/**
+ * The box of a thread that has not started: its words are added to its task. Like the chat's
+ * box: the words, then the thread's own profile and effort and Send on a row under them.
+ */
 function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -396,8 +530,8 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { work
   const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t('threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
-      <div className="flex items-end gap-2">
-        <Textarea
+      <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
+        <textarea
           ref={ref}
           value={text}
           disabled={locked}
@@ -410,11 +544,18 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { work
           }}
           placeholder={placeholder}
           aria-label={t('threads.pane.box', { title: thread.title })}
-          rows={2}
-          className="min-h-11 flex-1 resize-none"
+          rows={1}
+          className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-label text-foreground outline-none placeholder:text-tertiary disabled:cursor-not-allowed disabled:text-disabled"
           data-testid="thread-pane-input"
         />
-        <Button type="submit" disabled={!text.trim() || sending || locked} data-testid="thread-pane-send">{t('threads.pane.send')}</Button>
+        <div className="flex items-center gap-1 px-1.5 pb-1.5" data-testid="thread-profile">
+          <div className="ml-auto flex min-w-0 items-center gap-0.5">
+            {!readOnly && <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}
+          </div>
+          <Button type="submit" variant="primary" size="icon" className="shrink-0 rounded-full" disabled={!text.trim() || sending || locked} aria-label={t('threads.pane.send')} title={t('threads.pane.send')} data-testid="thread-pane-send">
+            <ArrowUp className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       {sent && <div className="text-label-sm text-tertiary" role="status" data-testid="thread-pane-sent">{t(`threads.pane.sent.${sent}`)}</div>}
     </form>

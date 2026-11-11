@@ -45,15 +45,19 @@ DialogOverlay.displayName = "DialogOverlay"
 
 /**
  * A dialog never grows past the window: taller content (a long form in a small window)
- * scrolls inside it, so its buttons stay reachable.
+ * scrolls inside it, so its buttons stay reachable. With `scrollBody`, only its `DialogBody`
+ * scrolls: the header and footer stay in place.
  */
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  scrollBody = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** Header and footer stay put; the `DialogBody` between them scrolls. */
+  scrollBody?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -62,7 +66,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "motion-dialog fixed top-[50%] left-[50%] z-modal grid w-full grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-floating p-5 text-foreground shadow-elev-3 outline-none sm:max-w-lg",
+          "motion-dialog fixed top-[50%] left-[50%] z-modal w-full max-w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-floating p-5 text-foreground shadow-elev-3 outline-none sm:max-w-lg",
+          scrollBody ? "flex flex-col overflow-hidden" : "grid grid-cols-[minmax(0,1fr)] overflow-y-auto",
           className
         )}
         {...props}
@@ -87,6 +92,17 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-header"
       className={cn("flex flex-col gap-1 text-center sm:text-left", className)}
+      {...props}
+    />
+  )
+}
+
+/** The part of a `scrollBody` dialog that scrolls, between hairlines under the header and over the footer. */
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn("-mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-y border-separator px-5 py-4", className)}
       {...props}
     />
   )
@@ -133,6 +149,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

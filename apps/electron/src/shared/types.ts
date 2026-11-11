@@ -542,6 +542,8 @@ export interface ElectronAPI {
   getVersions(): { node: string; chrome: string; electron: string }
   /** Returns the renderer host environment without going through RPC. */
   getRuntimeEnvironment(): 'electron' | 'web'
+  /** Preload-local: the page answers the server's confirmations with its own dialog; null gives them back to the system's message box. */
+  setConfirmDialogHandler?(handler: ((spec: import('@nexgile/server-core/transport/client').ConfirmDialogSpec) => Promise<{ response: number }>) | null): void
   getHomeDir(): Promise<string>
   isDebugMode(): Promise<boolean>
 
@@ -1355,6 +1357,10 @@ export interface ElectronAPI {
     getSettingsInfo(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsSettingsInfo>
     /** THR-21: Restart coordinator: its reply in progress is lost; threads are not affected. */
     restartCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** Stop (or Esc) in the project chat's box: the coordinator's reply stops; what it answered is not asked again. */
+    stopCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** A file pasted into the project chat's box with no path (a screenshot): saved in the project; returns its path to attach. */
+    savePastedFile(workspaceId: string, projectIdOrSlug: string, name: string, base64: string): Promise<string>
     /** THR-21: Check disk use: what the project's thread worktrees take on disk. */
     measureWorktrees(workspaceId: string, projectIdOrSlug: string): Promise<{ bytes: number; worktrees: number }>
     /** THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line. */

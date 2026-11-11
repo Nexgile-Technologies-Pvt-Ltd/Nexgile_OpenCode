@@ -325,6 +325,7 @@ export function createProject(
     colorTheme: input.colorTheme,
     ...(input.color ? { color: input.color } : {}),
     ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
+    ...(input.pinned ? { pinnedAt: now } : {}),
     createdAt: now,
     updatedAt: now,
   };

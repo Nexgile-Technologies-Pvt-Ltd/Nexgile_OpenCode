@@ -75,7 +75,7 @@ export type ProjectModelChoice = z.infer<typeof projectModelChoiceSchema>
 export const threadApprovalsSchema = z.object({
   /** **Threads run in auto mode**. Absent reads as on (`threadsRunInAutoMode`). */
   autoMode: z.boolean().optional(),
-  /** **Edit files inside the thread's own folder**. */
+  /** **Edit files inside the thread's own folder**. Absent reads as on (`threadEditsApproved`). */
   edits: z.boolean().optional(),
   /** **Commands threads run without asking**, one pattern each (`npm test`, `pnpm lint *`). */
   commands: z.array(z.string().trim().min(1).max(THREAD_APPROVAL_COMMAND_MAX)).max(THREAD_APPROVAL_MAX_COMMANDS).optional(),
@@ -207,6 +207,11 @@ export function threadLanding(config: SettingsSource): ThreadLanding {
 /** Whether the project's threads run in auto mode: on unless the person turned it off. */
 export function threadsRunInAutoMode(approvals: Pick<ThreadApprovals, 'autoMode'> | undefined): boolean {
   return approvals?.autoMode !== false
+}
+
+/** Whether the project's threads edit files inside their own folder without asking: on unless the person turned it off. */
+export function threadEditsApproved(approvals: Pick<ThreadApprovals, 'edits'> | undefined): boolean {
+  return approvals?.edits !== false
 }
 
 /** A project's thread settings with every default filled in. */

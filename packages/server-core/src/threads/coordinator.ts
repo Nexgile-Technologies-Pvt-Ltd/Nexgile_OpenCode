@@ -11,7 +11,11 @@
  *
  * A new project's first open (`firstOpen`) may take a first look: when `exploreOnFirstOpen` is
  * on, the person has not written yet and its folder can be read, the chat says "Taking a first
- * look at <folder>…" and the coordinator is woken with a `first_open` event. It is decided once.
+ * look at <folder>…" and the coordinator is woken with a `first_open` event. It is decided once,
+ * when the folder is trusted (the coordinator reads only then; Trust folder opens the project again).
+ *
+ * Nobody sees the coordinator's hidden chat, so a permission prompt there would wait for ever:
+ * the coordinator's turn refuses each one, and the agent goes on without what it asked for.
  */
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -119,8 +123,9 @@ import { runScheduleTool } from './schedule-tool'
 
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
-  // THR-21: Coordinator effort on each turn, and Restart coordinator.
-  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'cancelProcessing'>>
+  // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
+  // is refused; a folder trusted after its chat started becomes that chat's folder.
+  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'cancelProcessing' | 'pendingPermissionAsks' | 'respondToPermission' | 'updateWorkingDirectory'>>
 
 export interface CoordinatorHost {
   sessions: CoordinatorSessions
@@ -186,6 +191,8 @@ interface CurrentTurn {
   sessionId?: string
   events: CoordinatorWakeEvent[]
   restarted?: boolean
+  /** Stop (or Esc) in the project chat: its reply is cut, and what it answered is not asked again. */
+  stopped?: boolean
   /** THR-09: it has run over `silentMs`. */
   silent?: boolean
   /** THR-24: Pause stopped it: what it answered waits for Resume. */
@@ -194,6 +201,10 @@ interface CurrentTurn {
   deleted: Set<string>
 }
 const DEFAULT_MAX_MS = 30 * 60_000
+/** Activity comes a moment before the prompt it brings: its hidden chat is looked at then. */
+const ASK_CHECK_MS = 150
+/** And now and then while the turn runs, for a prompt that came later. */
+const ASK_SWEEP_MS = 5_000
 
 /** A folder this process can list. */
 function readableFolder(path: string): boolean {
@@ -350,22 +361,29 @@ export class ProjectCoordinator {
   /**
    * The project page opened. A project made while Threads was on is opened for the first time
    * once: then, unless the setting is off, the person wrote already, or no folder can be read,
-   * the chat says it takes a first look and the coordinator is woken for it.
+   * the chat says it takes a first look and the coordinator is woken for it. A folder not trusted
+   * yet keeps it waiting: Trust folder opens the project again.
    */
   firstOpen(workspaceId: string, projectIdOrSlug: string): { firstLook: boolean } {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     if (!readThreadsIndex(root, config.slug).firstOpenPending) return { firstLook: false }
+    const raw = config.workingDirectory?.trim()
+    const expanded = raw ? expandPath(raw) : null
+    // The folder a first look would read, if it takes one.
+    const folder = expanded && readableFolder(expanded)
+      && this.host.settings().exploreOnFirstOpen
+      && !readProjectChat(root, config.slug).some(e => e.kind === 'user_message')
+      ? expanded
+      : null
+    // The coordinator reads only a trusted folder: the look waits for Trust folder.
+    if (folder && !this.host.isFolderTrusted(folder)) return { firstLook: false }
     const at = new Date().toISOString()
     updateThreadsIndex(root, config.slug, index => {
       index.firstOpenPending = undefined
       index.firstOpenedAt ??= at
     })
-    if (!this.host.settings().exploreOnFirstOpen) return { firstLook: false }
-    if (readProjectChat(root, config.slug).some(e => e.kind === 'user_message')) return { firstLook: false }
-    const raw = config.workingDirectory?.trim()
-    const folder = raw ? expandPath(raw) : null
-    if (!folder || !readableFolder(folder)) return { firstLook: false }
+    if (!folder) return { firstLook: false }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'first_look', folder })
     this.host.changed(workspaceId, config.id)
     this.enqueue(workspaceId, project, { kind: 'system', type: FIRST_OPEN_EVENT, at, text: firstOpenEventText(folder) })
@@ -437,6 +455,20 @@ export class ProjectCoordinator {
       turn.restarted = true
       if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
     }
+  }
+
+  /**
+   * **Stop** (or Esc) in the project chat's box, as in a chat: the coordinator's reply stops and is
+   * lost, what it was answering is not asked again, and the chat says the person stopped it. Its
+   * chat stays (unlike Restart); threads are not affected.
+   */
+  async stop(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const turn = this.current.get(`${workspaceId}:${project.config.id}`)
+    if (!turn || turn.restarted || turn.paused || turn.stopped) return
+    turn.stopped = true
+    this.host.log?.info(`[threads] coordinator of ${project.config.slug} stopped by the person`)
+    if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
   }
 
   /**
@@ -613,7 +645,7 @@ export class ProjectCoordinator {
     try {
       const sessionId = await this.ensureSession(workspaceId, project)
       turn.sessionId = sessionId
-      if (turn.restarted) throw new Error('restarted')
+      if (turn.restarted || turn.stopped) throw new Error('restarted')
       this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
@@ -649,6 +681,17 @@ export class ProjectCoordinator {
         })
       }
     } catch (error) {
+      if (turn.stopped && !turn.restarted && !turn.paused) {
+        // Stop: what it answered is not asked again; the chat says the person stopped it.
+        appendProjectChatEntry(root, config.slug, {
+          id: newThreadsId('msg'),
+          at: new Date().toISOString(),
+          kind: 'event',
+          event: 'coordinator_stopped',
+        })
+        this.host.changed(workspaceId, config.id)
+        return
+      }
       if (turn.restarted || turn.paused) {
         // Restart coordinator: its reply is lost, and what it answered wakes the fresh chat first.
         // THR-24: Pause stopped it: what it answered waits for Resume.
@@ -683,12 +726,16 @@ export class ProjectCoordinator {
     const effort = coordinator.effort
     const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
     const existing = recorded ? await this.host.sessions.getSession(recorded) : null
+    const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
     // A chat keeps its connection once it started: another profile takes a fresh coordinator chat.
     if (recorded && existing && (!connection || existing.llmConnection === connection)) {
       if (effort && existing.thinkingLevel !== effort) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
+      // Started before the person trusted the folder: it reads the folder from now on.
+      if (folder && this.host.isFolderTrusted(folder) && existing.workingDirectory !== folder) {
+        this.host.sessions.updateWorkingDirectory?.(recorded, folder)
+      }
       return recorded
     }
-    const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
     const session = await this.host.sessions.createSession(workspaceId, {
       name: `${config.name} · Coordinator`,
       hidden: true,
@@ -696,8 +743,9 @@ export class ProjectCoordinator {
       projectId: config.id,
       ...(connection ? { llmConnection: connection } : {}),
       ...(effort ? { thinkingLevel: effort } : {}),
-      // Coordinator mode reads only (no edit, command or MCP tool): nothing it does asks the person,
-      // and nobody would see a prompt in a hidden chat.
+      // Coordinator mode reads only (no edit, command or MCP tool), so little it does asks the person;
+      // nobody would see a prompt in a hidden chat, and its turn refuses one that comes (a read
+      // outside its folder).
       permissionMode: 'allow-all',
       // It reads the folder only once the person trusted it, as threads work only there.
       workingDirectory: folder && this.host.isFolderTrusted(folder) ? folder : 'none',
@@ -727,7 +775,24 @@ export class ProjectCoordinator {
         clearTimeout(idleTimer)
         idleTimer = setTimeout(() => finish(() => reject(new Error(`no progress for ${Math.round(idleMs / 1000)} s`))), idleMs)
       }
-      cleanups.push(sessions.onSessionActivity(sessionId, armIdle))
+      // Nobody answers a prompt in the hidden chat: each is refused, and the agent goes on.
+      const refuseAsks = () => {
+        for (const ask of sessions.pendingPermissionAsks?.(sessionId) ?? []) {
+          this.host.log?.warn(`[threads] coordinator session ${sessionId} asked "${ask.description ?? ask.toolName ?? ask.type ?? 'permission'}": refused, nobody sees its chat`)
+          sessions.respondToPermission?.(sessionId, ask.requestId, false, false)
+        }
+      }
+      let askCheck: ReturnType<typeof setTimeout> | undefined
+      cleanups.push(sessions.onSessionActivity(sessionId, () => {
+        armIdle()
+        clearTimeout(askCheck)
+        askCheck = setTimeout(refuseAsks, ASK_CHECK_MS)
+      }))
+      const askSweep = setInterval(refuseAsks, ASK_SWEEP_MS)
+      cleanups.push(() => {
+        clearTimeout(askCheck)
+        clearInterval(askSweep)
+      })
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
         if (evt.reason !== 'complete') {

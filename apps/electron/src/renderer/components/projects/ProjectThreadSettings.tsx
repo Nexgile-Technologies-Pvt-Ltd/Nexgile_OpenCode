@@ -47,6 +47,7 @@ import {
   projectThreadSettings,
   threadCommandList,
   threadCommandsProblem,
+  threadEditsApproved,
   threadsRunInAutoMode,
   type FinishedAlerts,
   type ProjectModelChoice,
@@ -666,7 +667,7 @@ export function ProjectThreadApprovalsSection({ workspaceId, project }: { worksp
   const autoMode = threadsRunInAutoMode(approvals)
   const store = (next: ThreadApprovals) => save({
     approvals: {
-      ...(next.edits ? { edits: true } : {}),
+      ...(threadEditsApproved(next) ? {} : { edits: false }),
       ...(next.commands?.length ? { commands: next.commands } : {}),
       ...(next.pushOwnBranch ? { pushOwnBranch: true } : {}),
       ...(threadsRunInAutoMode(next) ? {} : { autoMode: false }),
@@ -693,7 +694,7 @@ export function ProjectThreadApprovalsSection({ workspaceId, project }: { worksp
         <SwitchRow
           label={t('projectSettings.approvals.edits.label')}
           hint={t('projectSettings.approvals.edits.hint')}
-          checked={approvals.edits === true}
+          checked={threadEditsApproved(approvals)}
           onChange={(edits) => { void store({ ...approvals, edits }) }}
           testId="thread-approvals-edits"
         />

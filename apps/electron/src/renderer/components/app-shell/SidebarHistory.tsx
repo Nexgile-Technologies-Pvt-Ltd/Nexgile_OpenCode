@@ -1,7 +1,10 @@
 /**
  * SidebarHistory — the sidebar's session history (below the primary navigation).
  *
- * - Pinned: pinned projects, then pinned (flagged) sessions.
+ * - Pinned: pinned projects (hover or right-click: Unpin, Rename, Settings, Archive, Delete), then
+ *   pinned (flagged) sessions.
+ * - While Threads is on, a project's sessions are listed in the project (its Threads panel), as in
+ *   Claude: the history has no project groups, and Recents holds the sessions bound to none.
  * - Collapsible groups, by project (default: "Recents" holds sessions bound to none), working
  *   folder or status. Groups follow their latest activity (statuses keep their configured order);
  *   rows are sorted by last update, creation or name; the list can show unread sessions only.
@@ -45,6 +48,7 @@ import type { SessionStatus, SessionStatusId } from "@/config/session-status-con
 import type { LabelConfig } from "@nexgile/shared/labels"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
 import { HistorySessionMenu } from "./HistorySessionMenu"
+import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import type { SessionMenuProjectOption } from "./SessionMenu"
 
 /** Menu wiring shared by every session row (handlers take the row's session id) */
@@ -92,6 +96,10 @@ interface SidebarHistoryProps {
   onSetProjectPinned: (projectSlug: string, pinned: boolean) => void
   /** Archive a project from its pinned row's menu (PRJ-04). */
   onArchiveProject?: (projectSlug: string) => void
+  /** Rename, open the Settings of, or delete a project from its pinned row's menu. */
+  onRenameProject?: (projectSlug: string) => void
+  onOpenProjectSettings?: (projectSlug: string) => void
+  onDeleteProject?: (projectSlug: string) => void
   actions: HistorySessionActions
   view: HistoryViewOptions
   onViewChange: (view: HistoryViewOptions) => void
@@ -111,8 +119,14 @@ export const HISTORY_RECENTS_GROUP = "history:recents"
 export const historySessionItemId = (sessionId: string) => `history:session:${sessionId}`
 export const historyProjectItemId = (projectSlug: string) => `history:projectItem:${projectSlug}`
 
+/**
+ * Pinned, as in Claude: a project is pinned until the person unpins it (`pinnedAt: null`), so one
+ * that never had the choice is pinned too; an archived one only when the person pinned it.
+ */
 export function isProjectPinned(project: LoadedProject): boolean {
-  return typeof project.config.pinnedAt === "number" && project.config.pinnedAt > 0
+  const { pinnedAt } = project.config
+  if (pinnedAt === undefined) return !project.config.archivedAt
+  return typeof pinnedAt === "number" && pinnedAt > 0
 }
 
 interface HistoryGroup {
@@ -134,6 +148,8 @@ export interface HistoryBuildOptions {
   noFolderTitle: string
   statuses: SessionStatus[]
   statusTitle: (status: SessionStatus) => string
+  /** Threads on: a project's sessions are listed in the project, not in the history */
+  sessionsInProjects?: boolean
 }
 
 const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path
@@ -205,6 +221,7 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
 
   for (const s of topLevel) {
     if (s.isFlagged) continue
+    if (opts.sessionsInProjects && s.projectId && projectById.has(s.projectId)) continue
     if (view.show === "unread" && !hasUnreadMeta(s)) continue
     const group = groupFor(s)
     group.rows.push(s)
@@ -220,7 +237,8 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
 
   const pinnedProjects = projects
     .filter(p => isProjectPinned(p) && !p.config.archivedAt)
-    .sort((a, b) => (a.config.pinnedAt ?? 0) - (b.config.pinnedAt ?? 0))
+    // In the order they were pinned (pinned by default: when they were made)
+    .sort((a, b) => (a.config.pinnedAt ?? a.config.createdAt ?? 0) - (b.config.pinnedAt ?? b.config.createdAt ?? 0))
 
   return { pinnedProjects, pinnedSessions, groups: orderedGroups, children }
 }
@@ -237,6 +255,9 @@ export function SidebarHistory({
   onSelectProject,
   onSetProjectPinned,
   onArchiveProject,
+  onRenameProject,
+  onOpenProjectSettings,
+  onDeleteProject,
   actions,
   view,
   onViewChange,
@@ -246,9 +267,10 @@ export function SidebarHistory({
   getItemProps,
 }: SidebarHistoryProps) {
   const { t } = useTranslation()
+  const threadsEnabled = useThreadsEnabled()
   const { pinnedProjects, pinnedSessions, groups, children } = React.useMemo(
-    () => buildHistory(sessions, projects, historyBuildOptions(t, view, actions.sessionStatuses)),
-    [sessions, projects, t, view, actions.sessionStatuses],
+    () => buildHistory(sessions, projects, historyBuildOptions(t, view, actions.sessionStatuses, threadsEnabled)),
+    [sessions, projects, t, view, actions.sessionStatuses, threadsEnabled],
   )
   const groupActions: GroupActions = { view, onViewChange, onNewSessionIn, onNewProject, onViewAll }
   // Sub-session lists start folded (not persisted: a parent's family is opened for a look)
@@ -299,6 +321,9 @@ export function SidebarHistory({
               onSelect={() => onSelectProject(p.config.slug)}
               onUnpin={() => onSetProjectPinned(p.config.slug, false)}
               onArchive={onArchiveProject ? () => onArchiveProject(p.config.slug) : undefined}
+              onRename={onRenameProject ? () => onRenameProject(p.config.slug) : undefined}
+              onSettings={onOpenProjectSettings ? () => onOpenProjectSettings(p.config.slug) : undefined}
+              onDelete={onDeleteProject ? () => onDeleteProject(p.config.slug) : undefined}
               itemProps={getItemProps?.(historyProjectItemId(p.config.slug))}
             />
           ))}
@@ -332,9 +357,11 @@ export function historyBuildOptions(
   t: TFunction,
   view: HistoryViewOptions,
   statuses: SessionStatus[],
+  threadsEnabled = false,
 ): HistoryBuildOptions {
   return {
     view,
+    sessionsInProjects: threadsEnabled,
     recentsTitle: t("sidebar.recents"),
     noFolderTitle: t("historyView.noFolder"),
     statuses,
@@ -666,6 +693,9 @@ function PinnedProjectRow({
   onSelect,
   onUnpin,
   onArchive,
+  onRename,
+  onSettings,
+  onDelete,
   itemProps,
 }: {
   project: LoadedProject
@@ -673,41 +703,100 @@ function PinnedProjectRow({
   onSelect: () => void
   onUnpin: () => void
   onArchive?: () => void
+  onRename?: () => void
+  onSettings?: () => void
+  onDelete?: () => void
   itemProps?: Record<string, unknown>
 }) {
   const { t } = useTranslation()
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const menu = <ProjectRowMenu onUnpin={onUnpin} onRename={onRename} onSettings={onSettings} onArchive={onArchive} onDelete={onDelete} />
   return (
     <ContextMenu modal={true}>
       <ContextMenuTrigger asChild>
-        <button
-          type="button"
-          {...itemProps}
-          onClick={onSelect}
-          data-selected={isSelected}
-          data-testid="pinned-project-row"
-          className={ROW_CLASS}
-        >
-          <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
-          <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
-            {project.config.name}
-          </span>
-        </button>
+        <div className="group/project relative" data-project-slug={project.config.slug}>
+          <button
+            type="button"
+            {...itemProps}
+            onClick={onSelect}
+            data-selected={isSelected}
+            data-testid="pinned-project-row"
+            className={cn(ROW_CLASS, "pr-9")}
+          >
+            <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
+            <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
+              {project.config.name}
+            </span>
+          </button>
+          {/* The "···" menu, on hover / focus / open (the same items as a right-click) */}
+          <div
+            className={cn(
+              "absolute inset-y-0 right-1 flex items-center",
+              menuOpen ? "opacity-100" : "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100",
+            )}
+          >
+            <DropdownMenu modal={true} open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={t("projectsPage.projectActions", { name: project.config.name })}
+                  className="flex size-6 items-center justify-center rounded-md text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed"
+                  data-testid="pinned-project-menu"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="start" side="right" minWidth="min-w-44">
+                <DropdownMenuProvider>{menu}</DropdownMenuProvider>
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
       </ContextMenuTrigger>
       <StyledContextMenuContent>
-        <ContextMenuProvider>
-          <UnpinMenuItem onUnpin={onUnpin} label={t("historyMenu.unpin")} />
-          {onArchive && <UnpinMenuItem onUnpin={onArchive} label={t("projectArchive.archive")} />}
-        </ContextMenuProvider>
+        <ContextMenuProvider>{menu}</ContextMenuProvider>
       </StyledContextMenuContent>
     </ContextMenu>
   )
 }
 
-function UnpinMenuItem({ onUnpin, label }: { onUnpin: () => void; label: string }) {
-  const { MenuItem } = useMenuComponents()
+/** A pinned project's menu, as Claude's: Unpin, Rename, Settings, then Archive and Delete. */
+function ProjectRowMenu({ onUnpin, onRename, onSettings, onArchive, onDelete }: {
+  onUnpin: () => void
+  onRename?: () => void
+  onSettings?: () => void
+  onArchive?: () => void
+  onDelete?: () => void
+}) {
+  const { t } = useTranslation()
+  const { MenuItem, Separator } = useMenuComponents()
   return (
-    <MenuItem onClick={onUnpin}>
-      <span className="flex-1">{label}</span>
-    </MenuItem>
+    <>
+      <MenuItem onClick={onUnpin}>
+        <span className="flex-1">{t("historyMenu.unpin")}</span>
+      </MenuItem>
+      {onRename && (
+        <MenuItem onClick={onRename}>
+          <span className="flex-1">{t("common.rename")}</span>
+        </MenuItem>
+      )}
+      {onSettings && (
+        <MenuItem onClick={onSettings}>
+          <span className="flex-1">{t("projectInfo.tabSettings")}</span>
+        </MenuItem>
+      )}
+      {(onArchive || onDelete) && <Separator />}
+      {onArchive && (
+        <MenuItem onClick={onArchive}>
+          <span className="flex-1">{t("projectArchive.archive")}</span>
+        </MenuItem>
+      )}
+      {onDelete && (
+        <MenuItem onClick={onDelete} variant="destructive">
+          <span className="flex-1">{t("projectsList.delete")}</span>
+        </MenuItem>
+      )}
+    </>
   )
 }
