@@ -108,6 +108,7 @@ export function InstallBadges({ states, detail }: { states: MarketplaceInstallSt
   const { t } = useTranslation()
   if (states.length === 0) return null
   const updateAvailable = states.some(state => state.updateAvailable ?? (detail ? detail.treeSha !== state.treeSha : false))
+  const highInstalled = Math.max(0, ...states.map(state => state.scan?.counts.high ?? 0))
   return (
     <>
       {states.map(state => (
@@ -125,6 +126,12 @@ export function InstallBadges({ states, detail }: { states: MarketplaceInstallSt
         <span className="inline-flex items-center gap-1 rounded-sm bg-warning/10 px-1.5 py-px text-caption text-warning" data-testid="skills-marketplace-modified">
           <PenLine className="size-3" aria-hidden />
           {t('skillsMarketplace.badge.modifiedLocally')}
+        </span>
+      )}
+      {/* What the install scan found in the version installed (Coding Agent SK-21) */}
+      {highInstalled > 0 && (
+        <span className="inline-flex items-center gap-1 rounded-sm bg-destructive/10 px-1.5 py-px text-caption text-destructive" data-testid="skills-marketplace-high-findings">
+          {t('settings.skills.scan.highBadge', { count: highInstalled })}
         </span>
       )}
     </>

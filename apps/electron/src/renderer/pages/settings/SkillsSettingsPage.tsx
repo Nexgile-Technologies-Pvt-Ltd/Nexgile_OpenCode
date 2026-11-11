@@ -54,7 +54,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { navigate, routes } from '@/lib/navigate'
-import { openFileInWorkbench } from '@/atoms/workbench'
+import { openFileInWorkbench, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { useCustomModes } from '@/hooks/useCustomModes'
@@ -78,8 +78,10 @@ function closeSettings() {
   window.dispatchEvent(new CustomEvent('craft:close-settings'))
 }
 
-function openSkillFile(path: string, line?: number) {
-  openFileInWorkbench(path, line ? { line, column: 1 } : undefined)
+function openSkillFile(path: string, line?: number, readOnly = false) {
+  // Skills that ship with Nexgile or come from the organisation's repository open read only
+  if (readOnly) openReadOnlyFileInWorkbench(path)
+  else openFileInWorkbench(path, line ? { line, column: 1 } : undefined)
   closeSettings()
 }
 
@@ -408,7 +410,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           aria-label={viewLabel}
           title={viewLabel}
           icon={readOnly ? <Eye className="size-4" /> : <Pencil className="size-4" />}
-          onClick={() => openSkillFile(row.file)}
+          onClick={() => openSkillFile(row.file, undefined, readOnly)}
         />
         {row.source !== 'plugin' && !readOnly && !row.nested && (
           <IconButton
@@ -483,7 +485,7 @@ function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow
                 aria-label={t('settings.skills.builtin.view')}
                 title={t('settings.skills.builtin.view')}
                 icon={<Eye className="size-4" />}
-                onClick={() => openSkillFile(item.skill!.file)}
+                onClick={() => openSkillFile(item.skill!.file, undefined, true)}
               />
             </li>
           ))}

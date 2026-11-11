@@ -11,6 +11,7 @@ import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib
 import { clearActiveFile, EDITOR_REVEAL_EVENT, setActiveFile, takeReveal, type RevealRequest } from '@/lib/editor-status'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
 import { useOptionalActionRegistry } from '@/actions'
+import { isReadOnlyWorkbenchPath } from '@/atoms/workbench'
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
 import { applySaveTransforms, autoSaveFor, monacoOptionsFor, saveTransformsFor } from '@nexgile/shared/editor-settings'
 import { monaco, monacoThemeName, subscribeEditorTheme } from './monaco'
@@ -164,8 +165,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
 
   // Editor settings (editor-settings.json) apply live, per the file's language
   React.useEffect(() => {
-    editorRef.current?.updateOptions(options.editor as monaco.editor.IEditorOptions)
-  }, [options.editor])
+    editorRef.current?.updateOptions({ ...(options.editor as monaco.editor.IEditorOptions), readOnly: isReadOnlyWorkbenchPath(path) })
+  }, [options.editor, path])
   const model = entry?.status === 'ready' ? entry.model : null
   React.useEffect(() => {
     if (!model || model.isDisposed()) return
@@ -216,6 +217,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       if (previous === loaded.model) return
       if (previous) viewStates.set(`${groupId}:${previous.uri.fsPath}`, editor.saveViewState())
       editor.setModel(loaded.model)
+      editor.updateOptions({ readOnly: isReadOnlyWorkbenchPath(path) })
       const state = viewStates.get(`${groupId}:${path}`)
       if (state) editor.restoreViewState(state)
       const reveal = takeReveal(path)

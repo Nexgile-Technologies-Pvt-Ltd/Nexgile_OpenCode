@@ -128,6 +128,7 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
   await expect(agentsBlocked).toHaveAttribute('data-reason', 'projectSkills')
   await expect(agentsBlocked).toContainText(`local-helper (${join(project, '.agents', 'skills', 'local-helper')})`)
   await expect(banner.getByTestId('skills-policy-file')).toHaveText(`Skills policy from ${env.NEXGILE_MANAGED_SETTINGS_FILE}`)
+  await expect(banner.getByTestId('skills-policy-open-file')).toHaveText('Open the policy file (read-only)')
 
   // AC: a forbidden name is listed as Not allowed and offers no Install
   await expect(row(window, 'Docx').getByTestId('skills-marketplace-not-allowed')).toHaveText('Not allowed by your organisation')
@@ -161,6 +162,8 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
   await install.click()
   await expect(detail.getByTestId('skills-marketplace-installed-scope')).toHaveText('Installed (Global)')
   await expect(actions.getByTestId('skill-scan-installed').getByTestId('skill-scan-counts')).toHaveText(/^1 High/)
+  // The installed version's High finding shows as a badge, as in the Coding Agent's Installed list
+  await expect(detail.getByTestId('skills-marketplace-high-findings')).toHaveText('1 High finding')
   const marker = JSON.parse(readFileSync(join(globalSkills, 'setup', '.nexgile-skill.json'), 'utf-8'))
   expect(marker.scan.counts.high).toBe(1)
   expect(marker.scan.policy).toBe('warn')
@@ -173,6 +176,7 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
   const setupRow = installs.getByTestId('skills-marketplace-install-row').filter({ hasText: 'Setup' })
   await installs.getByRole('button', { name: 'Check for updates' }).click()
   await expect(setupRow.getByTestId('skills-marketplace-update-available')).toHaveText('Update available')
+  await expect(setupRow.getByTestId('skills-marketplace-high-findings')).toHaveText('1 High finding')
   await setupRow.click()
   await actions.getByRole('button', { name: 'Update', exact: true }).click()
   const gate = actions.getByTestId('skill-scan-gate-notice')

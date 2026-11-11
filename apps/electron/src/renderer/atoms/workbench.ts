@@ -34,10 +34,23 @@ function update(fn: (state: WorkbenchState) => WorkbenchState): void {
   window.dispatchEvent(new CustomEvent<(state: WorkbenchState) => WorkbenchState>(WORKBENCH_UPDATE_EVENT, { detail: fn }))
 }
 
+/** Files opened to be read only (a managed policy file): the editor takes no edits for them. */
+const readOnlyPaths = new Set<string>()
+
+export function isReadOnlyWorkbenchPath(path: string): boolean {
+  return readOnlyPaths.has(path)
+}
+
 /** Open a file in the editor; with a position, the editor moves there once the file is loaded. */
 export function openFileInWorkbench(path: string, position?: Omit<RevealRequest, 'path'>): void {
   update(state => openTab(state, makeFileTab(path)))
   if (position) requestReveal({ path, ...position })
+}
+
+/** Open a file in the editor to read it: edits are refused while it is open. */
+export function openReadOnlyFileInWorkbench(path: string): void {
+  readOnlyPaths.add(path)
+  openFileInWorkbench(path)
 }
 
 export function openChatInWorkbench(sessionId: string): void {

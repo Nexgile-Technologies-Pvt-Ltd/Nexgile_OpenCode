@@ -15,8 +15,14 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Building2 } from 'lucide-react'
 import { policyRestricts, type SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import { useManagedSettings } from '@/hooks/useManagedSettings'
+import { openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 
 const K = 'settings.skills.policy'
+
+/** A policy read from a file (not a registry key or an MDM profile) can be opened to read */
+function isPolicyFilePath(location: string): boolean {
+  return /^(\/|[A-Za-z]:[\\/])/.test(location) && !/^HKEY_/i.test(location)
+}
 
 /**
  * The skills policy as the host summarises it: asked for when a view mounts, and
@@ -48,7 +54,22 @@ export function SkillsPolicyBanner({ policy }: { policy: SkillsPolicySummary | u
   const { t } = useTranslation()
   if (!policy?.file) return null
 
-  const fileLine = <span className="break-all text-tertiary" data-testid="skills-policy-file">{t(`${K}.from`, { location: policy.file })}</span>
+  const file = policy.file
+  const fileLine = (
+    <span className="flex flex-col gap-0.5">
+      <span className="break-all text-tertiary" data-testid="skills-policy-file">{t(`${K}.from`, { location: file })}</span>
+      {isPolicyFilePath(file) && (
+        <button
+          type="button"
+          className="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-accent underline"
+          data-testid="skills-policy-open-file"
+          onClick={() => { openReadOnlyFileInWorkbench(file); window.dispatchEvent(new CustomEvent('craft:close-settings')) }}
+        >
+          {t(`${K}.openFile`)}
+        </button>
+      )}
+    </span>
+  )
 
   if (policy.failedClosed !== undefined) {
     return (
