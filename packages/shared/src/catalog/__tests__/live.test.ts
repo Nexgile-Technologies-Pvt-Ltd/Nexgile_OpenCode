@@ -63,6 +63,8 @@ const OFFICIAL = [
 const SMITHERY = [
   { qualifiedName: 'neon/postgres', displayName: 'Neon Postgres', description: 'Serverless Postgres database', verified: true, useCount: 900, remote: true, homepage: 'https://neon.tech' },
   { qualifiedName: 'someone/pg-helper', displayName: 'PG Helper', description: 'postgres helper', verified: false, useCount: 3, remote: true },
+  // The MCP Registry's io.github.acme/postgres-mcp again, by its repository (MCP-01-04)
+  { qualifiedName: 'acme/postgres-mcp-mirror', displayName: 'Postgres MCP mirror', description: 'postgres-mcp on Smithery', verified: false, remote: true, homepage: 'https://www.github.com/postgres-mcp/repo.git' },
   { qualifiedName: 'acme/grafana', displayName: 'Grafana', description: 'Dashboards and alerts', verified: true, remote: true },
 ];
 
@@ -215,6 +217,15 @@ describe('normalization', () => {
 });
 
 describe('searchMcpMarketplace', () => {
+  it('MCP-01-04: shows a server both registries list (same repository) once', async () => {
+    expect(normalizeSmitheryServer(SMITHERY.find(s => s.qualifiedName === 'acme/postgres-mcp-mirror'))?.repository)
+      .toBe('https://www.github.com/postgres-mcp/repo.git');
+    expect(normalizeSmitheryServer({ qualifiedName: 'a/b', homepage: 'https://neon.tech' })?.repository).toBeUndefined();
+    expect(normalizeSmitheryServer({ qualifiedName: 'a/b', repository: { url: 'https://gitlab.com/a/b' } })?.repository).toBe('https://gitlab.com/a/b');
+    const result = await searchMcpMarketplace(workspaceRoot, { query: 'postgres-mcp', configDir });
+    expect(result.entries.map(e => `${e.registryId}:${e.entry.name}`)).toEqual(['mcp-registry:Postgres Mcp']);
+  });
+
   it('finds "postgres" in both registries, verified ones first, interleaved', async () => {
     const result = await searchMcpMarketplace(workspaceRoot, { query: 'postgres', configDir });
     expect(result.status).toBe('ok');
