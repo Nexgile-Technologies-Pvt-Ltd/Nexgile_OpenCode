@@ -85,11 +85,17 @@ test('Select an element and Annotate put Browser Feedback with a picture into th
   // The page never got the click: its button would have opened a window
   expect(await popupOpened(app)).toBe(windowsBefore)
 
-  // Escape cancels a pick and nothing more is added
+  // Escape (focus still on the app after "Select element") and Cancel end a pick; nothing more is added
+  const composerBefore = await composer(window).innerText()
+  await selectElement.click()
+  await expect(picking).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(picking).toHaveCount(0, { timeout: 15_000 })
   await selectElement.click()
   await expect(picking).toBeVisible()
   await window.locator('[data-browser-picking]').getByRole('button', { name: 'Cancel' }).click()
   await expect(picking).toHaveCount(0, { timeout: 15_000 })
+  expect(await composer(window).innerText()).toBe(composerBefore)
 
   // --- Annotate ---
   await window.getByRole('button', { name: /^Annotate: mark what is wrong/ }).click()
