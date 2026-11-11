@@ -1,14 +1,16 @@
 /**
  * THR-03: the project chat's message box. Enter sends, Shift+Enter starts a new line;
  * **Attach files** adds files to the message, `@` mentions a file or folder of the project's
- * folder, and `/` lists the project's command files (`/name args` runs one: the coordinator reads
- * its text with the message). While the coordinator answers, Send becomes **Stop** (the box empty)
+ * folder, and `/` lists the project chat's own commands (`PROJECT_COMMANDS`: `/btw`, `/goal`,
+ * `/batch`, `/context`, `/model`, … each runs in the app, only `/batch` reaches the coordinator),
+ * then the project's command files (`/name args` runs one: the coordinator reads its text with the
+ * message). While the coordinator answers, Send becomes **Stop** (the box empty)
  * and Esc twice stops it, as in a chat (the first says "Press Esc again"); the lower row has its
  * profile and effort.
  */
 
 import * as React from 'react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,11 +21,13 @@ import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/compone
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import { cn } from '@/lib/utils'
-import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
+import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
+import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 
 const NO_SKILLS: LoadedSkill[] = []
+
 const NO_SOURCES: LoadedSource[] = []
 
 /** The last part of a path, for a file's chip. */
@@ -41,21 +45,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-/**
- * The command files the `/` menu offers for what is typed: only while the message is `/` and the
- * start of a name (no space yet), the used ones whose name starts with it, then those containing it.
- */
-export function commandMatches(text: string, commands: readonly SlashInvocation[]): SlashInvocation[] | null {
-  const typed = /^\/([\w.-]*)$/.exec(text)
-  if (!typed) return null
-  const query = typed[1]!.toLowerCase()
-  const usable = commands.filter(c => c.kind === 'file' && !c.commandFile?.unused)
-  const starts = usable.filter(c => c.name.toLowerCase().startsWith(query))
-  const contains = usable.filter(c => !starts.includes(c) && c.name.toLowerCase().includes(query))
-  return [...starts, ...contains]
-}
-
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, paused, runningElsewhere, leading, toolbar, working, onStop }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -69,6 +59,11 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   onStop?: () => void
   /** THR-09: `/btw <question>` is asked in the side pane (a bare `/btw` opens it); it never reaches the coordinator. */
   onSideQuestion?: (question: string) => void
+  /**
+   * The project chat's own commands (`/goal`, `/context`, `/model`, …) run here, never sent;
+   * without it only `/btw` and the command files are offered.
+   */
+  onCommand?: (command: ParsedProjectCommand) => void
   /** THR-24: the project is paused: the box takes no message until Resume. */
   paused?: boolean
   /** THR-23: another window runs the project: nothing typed here is sent until that window closes. */
@@ -87,16 +82,19 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const basePath = folder && folderTrusted ? folder : undefined
   const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId })
   const { invocations } = useSlashMenuSources(workspaceId, basePath, folderTrusted ?? undefined)
-  const matched = commandsDismissed ? null : commandMatches(text, invocations)
-  // THR-09: `/btw` is offered first while what is typed could be it.
-  const btwTyped = !commandsDismissed && !!onSideQuestion && /^\/([\w.-]*)$/.exec(text)?.[1] !== undefined && 'btw'.startsWith(text.slice(1).toLowerCase())
-  const commands = matched || btwTyped
-    ? [
-        ...(btwTyped ? [{ name: 'btw', kind: 'file', description: t('threads.side.command'), argumentHint: t('threads.side.commandHint') } as unknown as SlashInvocation] : []),
-        ...(matched ?? []).filter(c => c.name !== 'btw'),
-      ]
-    : null
+  const commands = commandsDismissed ? null : projectChatMenu(text, invocations, { sideQuestions: !!onSideQuestion, commands: !!onCommand })
   const commandsOpen = !!commands && commands.length > 0
+  // Arrow keys keep the chosen row in view (the list scrolls past its first rows)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (commandsOpen) menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [commandIndex, commandsOpen])
+  // A built-in's words in the menu (literal keys keep the translation check effective)
+  const describe = (item: ProjectChatMenuItem): { hint?: string; description?: string } => {
+    if (item.kind === 'file') return { hint: item.invocation.argumentHint, description: item.invocation.description }
+    const texts = PROJECT_COMMAND_TEXT[item.command.name]
+    return { hint: texts.hint ? t(texts.hint) : undefined, description: t(texts.description) }
+  }
 
   const change = (value: string, cursor: number) => {
     setText(value)
@@ -110,8 +108,15 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       inputRef.current?.setSelectionRange(position, position)
     }, 0)
   }
-  const pickCommand = (command: SlashInvocation) => {
-    const value = `/${command.name} `
+  const pickCommand = (item: ProjectChatMenuItem) => {
+    // One that takes no words runs at once, as Claude's menu does; the others wait for them.
+    if (item.kind === 'project' && item.command.takes === 'none') {
+      setText('')
+      setCommandsDismissed(false)
+      onCommand?.({ command: item.command, args: '' })
+      return
+    }
+    const value = `/${item.name} `
     setText(value)
     setCommandsDismissed(true)
     placeCaret(value.length)
@@ -164,6 +169,20 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       setCommandsDismissed(false)
       return
     }
+    // The chat's own commands run here; only `/batch` (with what to do) goes to the coordinator.
+    const parsed = onCommand ? parseProjectCommand(message) : undefined
+    if (parsed && parsed.command.name !== 'btw') {
+      if (parsed.command.takes === 'required' && !parsed.args) {
+        toast.info(t('threads.commands.needsWords', { name: parsed.command.name }), { description: t(PROJECT_COMMAND_TEXT[parsed.command.name].description) })
+        return
+      }
+      if (!parsed.command.sends) {
+        onCommand!(parsed)
+        setText('')
+        setCommandsDismissed(false)
+        return
+      }
+    }
     setSending(true)
     try {
       await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files)
@@ -197,7 +216,13 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       }
       if (event.key === 'Enter' || event.key === 'Tab') {
         event.preventDefault()
-        pickCommand(commands[Math.min(commandIndex, commands.length - 1)]!)
+        const picked = commands[Math.min(commandIndex, commands.length - 1)]!
+        // `/goal` typed whole runs as it is (shows the goal); Tab still completes it for words
+        if (event.key === 'Enter' && picked.kind === 'project' && picked.command.takes === 'optional' && text.slice(1).toLowerCase() === picked.name) {
+          void send()
+          return
+        }
+        pickCommand(picked)
         return
       }
       if (event.key === 'Escape') {
@@ -227,24 +252,33 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       data-testid="project-chat-composer"
     >
       {commandsOpen && (
-        <div className={cn(INLINE_MENU_SURFACE, 'absolute bottom-full left-0 z-dropdown mb-1 w-80 max-w-full')} role="listbox" aria-label={t('threads.chat.commands')} data-testid="project-chat-commands">
+        <div ref={menuRef} className={cn(INLINE_MENU_SURFACE, 'absolute bottom-full left-0 z-dropdown mb-1 w-[26rem] max-w-full')} role="listbox" aria-label={t('threads.chat.commands')} data-testid="project-chat-commands">
           <div className={cn(INLINE_MENU_SECTION_LABEL, 'px-3')}>{t('threads.chat.commands')}</div>
           <div className={cn(INLINE_MENU_LIST, 'pt-0')}>
-            {commands.map((command, index) => (
-              <div
-                key={command.name}
-                role="option"
-                aria-selected={index === commandIndex}
-                className={cn(INLINE_MENU_ITEM, index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
-                onMouseEnter={() => setCommandIndex(index)}
-                onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
-                data-command={command.name}
-              >
-                <span className="shrink-0 font-medium">/{command.name}</span>
-                {command.argumentHint && <span className="shrink-0 text-tertiary">{command.argumentHint}</span>}
-                {command.description && <span className="min-w-0 truncate text-secondary">{command.description}</span>}
-              </div>
-            ))}
+            {commands.map((command, index) => {
+              const { hint, description } = describe(command)
+              return (
+                <div
+                  key={`${command.kind}:${command.name}`}
+                  role="option"
+                  aria-selected={index === commandIndex}
+                  className={cn(INLINE_MENU_ITEM, index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
+                  onMouseEnter={() => setCommandIndex(index)}
+                  onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
+                  data-command={command.name}
+                  data-command-kind={command.kind}
+                >
+                  {/* As the chat's menu: the name and its words, then what it does under them */}
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="shrink-0 font-medium">/{command.name}</span>
+                      {hint && <span className="min-w-0 truncate font-mono text-label-sm text-tertiary">{hint}</span>}
+                    </span>
+                    {description && <span className="min-w-0 truncate text-label-sm text-secondary">{description}</span>}
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

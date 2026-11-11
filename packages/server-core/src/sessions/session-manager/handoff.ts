@@ -29,6 +29,8 @@ import type { SessionManager } from '../SessionManager'
 export async function continueSessionInNewSession(this: SessionManager, sessionId: string, codingMode: boolean): Promise<{ sessionId: string }> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error(`Session ${sessionId} not found`)
+  // A project's thread stays in its project: switching Coding mode would continue it outside
+  if (managed.modeLocked) throw new Error("This is a project's thread: its project chose its modes, so it cannot continue in another session.")
 
   const session = await this.createSession(managed.workspace.id, {
     permissionMode: managed.permissionMode,

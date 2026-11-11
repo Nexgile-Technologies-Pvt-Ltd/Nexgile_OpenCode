@@ -27,6 +27,7 @@ import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
+import type { ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
@@ -150,7 +151,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -161,6 +162,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   onOpenThread: (threadId: string, runInsights?: boolean) => void
   onSideQuestion: (question: string) => void
+  /** The project chat's own `/` commands (`/goal`, `/context`, `/model`, …), run by the page. */
+  onCommand?: (command: ParsedProjectCommand) => void
   onCompare: (threadIds: readonly string[]) => void
 }) {
   const { t } = useTranslation()
@@ -295,6 +298,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           folder={state.folder}
           folderTrusted={state.folderTrusted}
           onSideQuestion={onSideQuestion}
+          onCommand={onCommand}
           paused={!!state.pausedAt}
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}

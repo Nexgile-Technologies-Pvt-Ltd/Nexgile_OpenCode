@@ -113,7 +113,9 @@ export interface ISessionManager {
   /** Turn memory on or off for one session (CW-44); applies from the session's next turn. */
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void
   setSessionAgent(sessionId: string, agentId: string | null): void
-  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<import('@nexgile/shared/modes').ModeProfileOutcome | undefined>
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean; allowLocked?: boolean }): Promise<import('@nexgile/shared/modes').ModeProfileOutcome | undefined>
+  /** Keep a project's thread (or coordinator) in the mode its project chose, from now on (no mode picker, no switch_mode). */
+  lockSessionMode(sessionId: string): void
   setSessionSupervised(sessionId: string, enabled: boolean): void
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */

@@ -48,6 +48,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'agentId',
   // Mode (MSH-01): the role the session works in (modes/builtin.ts; 'code' when unset)
   'modeSlug',
+  // A project's thread or coordinator: its mode is the project's choice, never switched (stored only when on)
+  'modeLocked',
   // Supervised mode (#35): pause after each step that edits files (stored only when on)
   'supervised',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
@@ -195,6 +197,8 @@ export interface SessionConfig {
   agentId?: string;
   /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
   modeSlug?: string;
+  /** A project's thread or coordinator: the project chose its mode, so neither the person nor the agent switches it. */
+  modeLocked?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -357,6 +361,8 @@ export interface SessionHeader {
   agentId?: string;
   /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
   modeSlug?: string;
+  /** A project's thread or coordinator: the project chose its mode, so neither the person nor the agent switches it. */
+  modeLocked?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -490,6 +496,8 @@ export interface SessionMetadata {
   agentId?: string;
   /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
   modeSlug?: string;
+  /** A project's thread or coordinator: the project chose its mode, so neither the person nor the agent switches it. */
+  modeLocked?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */

@@ -182,7 +182,7 @@ import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
-import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -329,6 +329,11 @@ function AppShellContent({
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
   const [resumeProjectDraft, setResumeProjectDraft] = useState(false)
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
+  // `/feedback` in a project's chat asks for Send feedback (each ask counts up)
+  const feedbackRequest = useAtomValue(feedbackDialogRequestAtom)
+  useEffect(() => {
+    if (feedbackRequest > 0) setFeedbackDialogOpen(true)
+  }, [feedbackRequest])
   // Search palette (sidebar "Search", ⌘K / Ctrl+K)
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
   // Rename dialog for a sidebar history row

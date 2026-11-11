@@ -2067,10 +2067,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               thinkingLevel,
               onThinkingLevelChange,
               codingMode,
-              onCodingModeChange,
-              onContinueWithCodingMode: handleContinueWithCodingMode,
+              // A project's thread keeps the modes its project chose: no Coding chip (whose "continue
+              // in a new session" would take the work out of the thread), no Mode picker, no `/mode`
+              // and no Next Mode / Previous Mode
+              onCodingModeChange: session.modeLocked ? undefined : onCodingModeChange,
+              onContinueWithCodingMode: session.modeLocked ? undefined : handleContinueWithCodingMode,
               modeSlug: session.modeSlug,
-              onModeChange: handleModeChange,
+              onModeChange: session.modeLocked ? undefined : handleModeChange,
               agentId: session.agentId,
               onAgentChange: handleAgentChange,
               specType: sessionSpecType,

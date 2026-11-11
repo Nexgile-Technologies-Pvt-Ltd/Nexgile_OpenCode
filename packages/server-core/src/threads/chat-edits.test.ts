@@ -126,6 +126,7 @@ describe('Edit and Delete (THR-09)', () => {
     await coordinator.idle('ws', project.id)
     expect(() => coordinator.editMessage('ws', project.slug, entry.id, '   ')).toThrow('A message needs words or a file')
     expect(() => coordinator.editMessage('ws', project.slug, entry.id, '/btw what is this?')).toThrow('cannot turn a message into a /btw')
+    expect(() => coordinator.editMessage('ws', project.slug, entry.id, '/memory')).toThrow('runs in the app')
     expect(coordinator.editMessage('ws', project.slug, entry.id, 'Hello')).toBeNull()
     expect(sessions.wakes).toHaveLength(1)
     // A coordinator reply is not the person's to edit.

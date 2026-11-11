@@ -85,6 +85,7 @@
     "./threads/verify": "./src/threads/verify.ts",
     "./threads/cards": "./src/threads/cards.ts",
     "./threads/pane": "./src/threads/pane.ts",
+    "./threads/project-commands": "./src/threads/project-commands.ts",
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
     "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",

@@ -87,3 +87,12 @@ export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(nu
 
 /** THR-24: **Continue as project…** asked for from a chat's menu (the app shell opens its dialog). */
 export const continueChatAsProjectRequestAtom = atom<{ sessionId: string; title?: string } | null>(null)
+
+/**
+ * The project chat's `/model` and `/effort`: open the coordinator's profile or effort choice
+ * under the message box (`CoordinatorModelPicker` takes it, and clears it).
+ */
+export const projectChatPickerRequestAtom = atom<{ projectSlug: string; picker: 'profile' | 'effort' } | null>(null)
+
+/** `/feedback` in a project's chat (or anywhere outside the app shell): the app shell opens Send feedback. */
+export const feedbackDialogRequestAtom = atom<number>(0)

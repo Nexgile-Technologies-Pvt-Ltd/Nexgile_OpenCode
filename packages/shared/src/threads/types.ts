@@ -911,6 +911,8 @@ export interface ProjectThreadsState {
   folder: string | null
   /** THR-03: the coordinator is answering (a turn of its chat runs). */
   coordinatorWorking?: boolean
+  /** The coordinator's own (hidden) session, once it has one: the project chat's `/context` reads its context use. */
+  coordinatorSessionId?: string
   /** THR-14: the project has a run command and apps can run here: its threads' cards offer **Run**. */
   appsAvailable?: boolean
   /**

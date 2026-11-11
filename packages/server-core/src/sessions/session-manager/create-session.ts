@@ -558,6 +558,8 @@ export async function createSession(
     messagesLoaded: !isBranch,  // Branched sessions: lazy-load messages from JSONL
   })
   if (options?.unattended) managed.unattended = true
+  // A project's thread or coordinator keeps the mode its project chose (never a branch of one)
+  if (options?.modeLocked && !validatedBranch) managed.modeLocked = true
   if (customAgent) {
     if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = customAgent.permissions.mode
     if (customAgent.model && !options?.model) managed.model = customAgent.model

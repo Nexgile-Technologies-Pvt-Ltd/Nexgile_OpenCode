@@ -151,7 +151,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
+> & Partial<Pick<ISessionManager, 'lockSessionMode' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -263,10 +263,15 @@ const ACTIVITY_CHECK_MS = 150
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
 
-/** The mode a thread runs in: its own when the app has it (never Coordinator), else Code. */
+/**
+ * The mode a thread runs in: its own when it is one of the app's modes a person can pick, else
+ * Code. Never a hidden mode (Coordinator, the Explore helper, Greenfield): those are started by
+ * the app for their own purpose only.
+ */
 export function threadModeSlug(mode: string | undefined): string {
-  if (!mode || mode === COORDINATOR_MODE_SLUG || !getModeBySlug(mode)) return 'code'
-  return mode
+  const known = mode ? getModeBySlug(mode) : undefined
+  if (!known || known.hidden || mode === COORDINATOR_MODE_SLUG) return 'code'
+  return mode!
 }
 
 /** The report a turn that ended without `report_to_project` leaves. */
@@ -1387,6 +1392,8 @@ export class ThreadRunner {
       const session = await this.host.sessions.createSession(workspaceId, {
         name: thread.title,
         modeSlug,
+        // Its project chose its mode: no mode picker in its pane, and switch_mode is refused
+        modeLocked: true,
         projectId: config.id,
         workingDirectory: place.dir,
         // THR-07: its own profile and effort (Profile of this thread), else the project's.
@@ -1484,6 +1491,8 @@ export class ThreadRunner {
     this.bySession.get(sessionId)?.offActivity?.()
     const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder }
     this.bySession.set(sessionId, live)
+    // A thread started before threads kept their mode is locked once it is taken up again
+    this.host.sessions.lockSessionMode?.(sessionId)
     // THR-15: a thread with a branch, taken up again, still signs its commits.
     if (thread.branch) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
     // THR-22: Thread approvals, as they are when it starts or is taken up again.

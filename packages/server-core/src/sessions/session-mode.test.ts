@@ -130,3 +130,44 @@ describe('switch_mode and plan_exit (MSH-02)', () => {
   })
 })
 
+
+describe("a project's thread keeps its mode (modeLocked)", () => {
+  it('keeps the lock when the session is opened again', () => {
+    expect(createManagedSession({ id: 's_keep', modeSlug: 'chat', modeLocked: true }, workspace as never).modeLocked).toBe(true)
+  })
+
+  it('refuses the picker and command files, but not the same mode or the app’s own steps', () => {
+    const { sm, managed } = managerWith({ id: 's_lock', modeSlug: 'chat', modeLocked: true })
+    managed.agent = { setModeSlug: () => {} } as never
+    expect(() => sm.setSessionMode('s_lock', 'code')).toThrow("This is a project's thread")
+    expect(managed.modeSlug).toBe('chat')
+    // Same mode: nothing to refuse
+    expect(() => sm.setSessionMode('s_lock', 'chat')).not.toThrow()
+    // A Plan thread's approved plan moves it to Code
+    sm.setSessionMode('s_lock', 'code', { allowLocked: true })
+    expect(managed.modeSlug).toBe('code')
+  })
+
+  it('refuses switch_mode with what to do instead', () => {
+    const { sm, managed } = managerWith({ id: 's_lock2', modeSlug: 'chat', modeLocked: true, sdkSessionId: 'sdk-1' })
+    const result = sm.switchSessionModeFromAgent('s_lock2', 'code')
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.error).toContain('report_to_project')
+    expect(managed.modeSlug).toBe('chat')
+  })
+
+  it('lockSessionMode stores the lock once and tells the windows', () => {
+    const { sm, managed, events, persisted } = managerWith({ id: 's_lock3', modeSlug: 'plan' })
+    sm.lockSessionMode('s_lock3')
+    sm.lockSessionMode('s_lock3')
+    expect(managed.modeLocked).toBe(true)
+    expect(persisted).toEqual(['s_lock3'])
+    expect(events).toEqual([{ type: 'session_metadata_changed', sessionId: 's_lock3', changes: { modeLocked: true } }])
+    expect(() => sm.setSessionMode('s_lock3', 'code')).toThrow("This is a project's thread")
+  })
+
+  it('a locked session cannot continue in a new session (Coding mode switch)', async () => {
+    const { sm } = managerWith({ id: 's_lock4', modeLocked: true })
+    await expect(sm.continueSessionInNewSession('s_lock4', true)).rejects.toThrow('cannot continue in another session')
+  })
+})
