@@ -136,6 +136,41 @@ describe('ThreadRunner', () => {
     expect(thread(project.slug, 'One').stopped?.reason).toBe('person')
   })
 
+  it('starts a Queued thread as soon as Threads at once is raised, and lowering it stops nothing (THR-04-14, THR-04-15)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['One', 'Two', 'Three', 'Four'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'queued' })
+
+    // Raised to 4: the 4th starts now, with no thread stopping first.
+    settings = { ...settings, maxAtOnce: 4 }
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'working' })
+
+    // Lowered to 1 with 4 working, and a 5th Queued: the running threads go on, none is stopped,
+    // and nothing new starts until fewer than 1 are working.
+    addThreads(project.slug, ['Five'])
+    settings = { ...settings, maxAtOnce: 1 }
+    await runner.schedule('ws', project.id)
+    expect(sessions.cancelled).toEqual([])
+    expect(states(project.slug)).toMatchObject({ One: 'working', Two: 'working', Three: 'working', Four: 'working', Five: 'queued' })
+    for (const id of ['s1', 's2', 's3']) {
+      sessions.end(id, 'complete', 'Done.')
+      await runner.schedule('ws', project.id)
+      expect(thread(project.slug, 'Five').sessionId).toBeUndefined()
+    }
+    sessions.end('s4', 'complete', 'Done.')
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug).Five).toBe('working')
+
+    // A project's own Threads at once wins over Settings → Threads'.
+    const other = createProject(root, { name: 'Blog', workingDirectory: folder })
+    updateProject(root, other.slug, { threadSettings: { threadsAtOnce: 2 } } as never)
+    addThreads(other.slug, ['A', 'B', 'C'])
+    await runner.schedule('ws', other.id)
+    expect(states(other.slug)).toEqual({ A: 'working', B: 'working', C: 'queued' })
+  })
+
   it('puts each report under its card: Finished, Blocked, Failed and Stopped', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['Done', 'Stuck', 'Broken', 'Halted'])

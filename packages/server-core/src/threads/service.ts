@@ -397,6 +397,15 @@ export class ThreadsService {
     return this.githubEventsInstance
   }
 
+  /**
+   * THR-04: Settings → Threads' Threads at once changed: each open project's Queued threads start
+   * if they now have a place (a project with its own Threads at once keeps it).
+   */
+  scheduleOpenProjects(): void {
+    if (!this.runnerInstance) return
+    for (const { workspaceId, projectId } of this.openProjects.values()) void this.runnerInstance.schedule(workspaceId, projectId)
+  }
+
   /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
   watchProject(workspaceId: string, projectId: string): void {
     const key = `${workspaceId}/${projectId}`

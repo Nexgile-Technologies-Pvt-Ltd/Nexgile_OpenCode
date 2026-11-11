@@ -223,6 +223,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { setThreadsSettings } = await import('@nexgile/shared/config/storage')
     const next = setThreadsSettings(patch ?? {})
     pushTyped(server, RPC_CHANNELS.threads.SETTINGS_CHANGED, { to: 'all' }, next)
+    // THR-04: Threads at once may have grown: Queued threads of the open projects start if they
+    // now have a place. Nothing starts the threads service just for this.
+    if (patch && typeof patch === 'object' && 'maxAtOnce' in patch && threadsServiceStarted()) getThreadsService().scheduleOpenProjects()
     return next
   })
 
