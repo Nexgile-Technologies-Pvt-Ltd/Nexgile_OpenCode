@@ -29,15 +29,26 @@ function coordinator(body: any, startThread: string): FakeTurn {
   if (lastMessageRole(body) === 'tool') {
     const results = toolResultTexts(body)
     coordinatorToolResults.push(...results)
+    if (results.at(-1)?.includes('Setup recommendations card')) return { content: 'That chat added a login page; tests are left to do.' }
     return { content: results.some(r => r.includes('daily cap')) ? 'The daily cap stops a new thread today.' : 'Started a thread for the tests.' }
   }
+  if (text.includes('setup_updated')) return { content: 'NO_REPLY' }
   if (text.includes('continues the chat')) {
     continuedEvents.push(text)
+    // THR-24: Setup recommendations for picking up the chat's work; nothing starts until Update setup.
+    const recommend = offeredToolName(body, /recommend_setup$/)
+    if (recommend) {
+      return { toolCalls: [{ name: recommend, arguments: { items: [
+        { kind: 'thread', label: 'Add the login tests', title: 'Add the login tests', task: 'Add tests for the login page.' },
+        { kind: 'run_command', label: 'Run the dev server', command: 'npm run dev -- --port $PORT' },
+      ] } }] }
+    }
     return { content: 'That chat added a login page; tests are left to do.' }
   }
   const at = text.lastIndexOf('<event source="person"')
   if (at >= 0 && text.slice(at).includes('Start a thread')) {
-    return { toolCalls: [{ name: startThread, arguments: { title: 'Add tests', task: 'Add tests for the login page.' } }] }
+    const more = text.slice(at).includes('more tests')
+    return { toolCalls: [{ name: startThread, arguments: { title: more ? 'Add more tests' : 'Add tests', task: more ? 'Add more tests for the login page.' : 'Add tests for the login page.' } }] }
   }
   return { content: 'NO_REPLY' }
 }
@@ -132,6 +143,14 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await screenshot(window, 'thr24-1-palette')
   await window.keyboard.press('Escape')
 
+  // ── The chat's own menu has Continue as project… too ──
+  await window.locator('[data-session-id]').first().click({ button: 'right' })
+  await window.getByRole('menuitem', { name: 'Continue as project…' }).click()
+  await expect(window.getByTestId('chat-to-project-dialog')).toBeVisible()
+  await expect(window.getByTestId('chat-to-project-dialog').getByTestId('chat-to-project-option').first()).toContainText('New project: "Login page"')
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('chat-to-project-dialog')).toBeHidden()
+
   // ── Continue This Chat as a Project: a project named after the chat, with its folder ──
   await runCommand(window, 'continue this chat', 'threads.continueChatAsProject')
   const dialog = window.getByTestId('chat-to-project-dialog')
@@ -154,7 +173,23 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   expect(continuedEvents[0]).toContain('Person: Add a login page')
   expect(continuedEvents[0]).toContain('Assistant: Login page added.')
   await expect(window.getByTestId('project-chat')).toContainText('That chat added a login page; tests are left to do.', { timeout: 60_000 })
+  // THR-24: its Setup recommendations, each switched on; nothing starts until Update setup.
+  const setup = window.getByTestId('setup-card')
+  await expect(setup).toBeVisible()
+  await expect(setup).toContainText('Setup recommendations')
+  await expect(setup.getByTestId('setup-card-switch')).toHaveCount(2)
+  await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(0)
   await screenshot(window, 'thr24-3-continued-project')
+  await setup.getByRole('checkbox', { name: 'Add the login tests' }).uncheck()
+  await setup.getByTestId('setup-card-update').click()
+  await expect(setup.getByTestId('setup-card-updated')).toContainText('Updated setup: kept 1 of 2')
+  await expect.poll(async () => window.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: any }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const projects = await api.getProjects(workspace.id)
+    return projects[0]?.config.environment?.runCommand
+  })).toBe('npm run dev -- --port $PORT')
+  await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(0)
 
   // ── Pause / Resume ──
   await runCommand(window, 'threads pause', 'threads.pause')

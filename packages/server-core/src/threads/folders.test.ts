@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadFolderAccess, getThreadReportCallbacks } from '@nexgile/shared/agent'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { threadFolderRefusal } from '@nexgile/shared/threads/folders'
@@ -232,6 +232,27 @@ describe('a thread across several repositories', () => {
   })
 })
 
+describe('the setup command across several repositories', () => {
+  it('runs in the thread\'s worktree and in each of its other repositories\' worktrees', async () => {
+    const project = createProject(root, { name: 'Store', workingDirectory: work })
+    updateProject(root, project.slug, { environment: { setupCommand: 'echo set > .setup-ran' } })
+    const thread = add(project.slug, 'Items end to end', { repoFolders: [join(work, 'web')] })
+    await runner.schedule('ws', project.id)
+    const until = async (check: () => boolean) => {
+      const end = Date.now() + 25_000
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timed out: ${JSON.stringify(get(project.slug, thread.id).setup)}`)
+        await new Promise(r => setTimeout(r, 20))
+      }
+    }
+    await until(() => !!get(project.slug, thread.id).setup && get(project.slug, thread.id).setup!.state !== 'running')
+    expect(get(project.slug, thread.id).setup).toMatchObject({ state: 'done' })
+    const started = get(project.slug, thread.id)
+    expect(existsSync(join(started.worktree!, '.setup-ran'))).toBe(true)
+    expect(existsSync(join(started.repos![0]!.worktree, '.setup-ran'))).toBe(true)
+  }, 30_000)
+})
+
 describe('a thread that asks for another folder', () => {
   const lib = () => join(dir, 'lib')
 
@@ -282,7 +303,9 @@ describe('a thread that asks for another folder', () => {
     const { project, thread, callbacks } = await startOne()
     const sessionId = thread.sessionId!
     await callbacks.requestFolder!({ path: lib(), reason: 'The helper needs a fix.', access: 'change' })
-    expect(get(project.slug, thread.id).folderRequest?.git).toBe(true)
+    // The card says its branch, and that it is not one of the project's folders.
+    expect(get(project.slug, thread.id).folderRequest).toMatchObject({ git: true, branch: 'main' })
+    expect(get(project.slug, thread.id).folderRequest?.inProject).toBeUndefined()
     sessions.end(sessionId)
     await runner.answerFolderRequest('ws', project.id, thread.id, get(project.slug, thread.id).folderRequest!.id, 'change')
     const given = get(project.slug, thread.id)

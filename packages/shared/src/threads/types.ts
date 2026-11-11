@@ -597,8 +597,40 @@ export type DecisionOption = z.infer<typeof decisionOptionSchema>
  * person's **Done editing** on a Plan card; the plan as they left it is kept on the card, so it
  * shows again after a reload and is what starts, from **Start** or from "go" in the chat.
  */
-export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss', 'edit_plan', 'save', 'remove', 'start_attempts'] as const
+export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss', 'edit_plan', 'save', 'remove', 'start_attempts', 'update_setup'] as const
 export type CardDecisionAction = (typeof CARD_DECISION_ACTIONS)[number]
+
+/** THR-24: the kinds of row a Setup recommendations card holds. */
+export const SETUP_ITEM_KINDS = ['folder', 'thread', 'schedule', 'setup_command', 'run_command', 'worktree_include'] as const
+export type SetupItemKind = (typeof SETUP_ITEM_KINDS)[number]
+
+/**
+ * THR-24: one row of a Setup recommendations card, switched on until the person switches it off:
+ * a folder for the project (`folder`), a thread to start (`thread`), a scheduled task to create
+ * (`schedule`, as `schedule_task` takes it), the project's setup or run command (`command`), or
+ * lines for a repository's `.worktreeinclude` (`folder` and `lines`).
+ */
+export const setupItemSchema = z.object({
+  key: nonEmpty,
+  kind: z.enum(SETUP_ITEM_KINDS),
+  label: nonEmpty,
+  detail: z.string().optional(),
+  folder: nonEmpty.optional(),
+  thread: z.object({ title: nonEmpty, task: nonEmpty, mode: nonEmpty.optional() }).optional(),
+  schedule: z.object({
+    name: nonEmpty,
+    instructions: nonEmpty,
+    schedule: z.enum(['hourly', 'daily', 'weekdays', 'weekly', 'once', 'interval']),
+    time: z.string().optional(),
+    minute: z.number().int().min(0).max(59).optional(),
+    day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).optional(),
+    at: z.string().optional(),
+    everyMinutes: z.number().int().min(1).optional(),
+  }).optional(),
+  command: nonEmpty.optional(),
+  lines: z.array(nonEmpty).optional(),
+})
+export type SetupItem = z.infer<typeof setupItemSchema>
 
 /**
  * THR-17: one attempt on an attempts card, as it will start: its number, the profile (an AI
@@ -706,6 +738,16 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     replyTo: nonEmpty.optional(),
   }),
   /**
+   * THR-24: the coordinator's **Setup recommendations** card (`recommend_setup`): folders, threads,
+   * scheduled tasks, the project's setup and run commands and `.worktreeinclude` lines, each switched
+   * on. Nothing is added or started until the person's **Update setup** (an `update_setup` decision
+   * with the rows left on); **Dismiss** applies nothing.
+   */
+  entry('setup_card', {
+    items: z.array(setupItemSchema).min(1),
+    replyTo: nonEmpty.optional(),
+  }),
+  /**
    * THR-08: what the person did on a card, recorded when they did it (`at`): a suggestion started
    * (`start`, its `itemKey`), a plan started (`start_plan`), an option chosen (`choose`, its index),
    * or the card dismissed; THR-03: an instructions card saved (`save`), a folder removed (`remove`).
@@ -717,6 +759,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     cardId: nonEmpty,
     action: z.enum(CARD_DECISION_ACTIONS),
     itemKey: nonEmpty.optional(),
+    /** THR-24: the rows of a Setup recommendations card the person left on (`update_setup`). */
+    selected: z.array(nonEmpty).optional(),
+    /** THR-24: what Update setup could not apply, row by row, in words. */
+    failed: z.array(z.object({ key: nonEmpty, reason: z.string() })).optional(),
     option: z.number().int().min(0).optional(),
     text: z.string().optional(),
     threadIds: z.array(nonEmpty).optional(),

@@ -34,10 +34,11 @@ import {
   Check,
   Brain,
   GitBranchPlus,
+  FolderPlus,
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
-import { moveChatToThreadRequestAtom } from '@/atoms/project-page'
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import type { SessionStatus } from '@/config/session-status-config'
@@ -119,6 +120,7 @@ export function SessionMenu({
   // THR-11: Move This Chat to a Thread (a sub-task cannot move: move the chat that started it).
   const threadsEnabled = useThreadsEnabled()
   const requestMove = useSetAtom(moveChatToThreadRequestAtom)
+  const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -213,6 +215,13 @@ export function SessionMenu({
         <MenuItem onClick={() => requestMove({ sessionId })} data-testid="session-menu-move-to-thread">
           <GitBranchPlus className="h-3.5 w-3.5" />
           <span className="flex-1">{t("threads.move.menu")}</span>
+        </MenuItem>
+      )}
+      {/* THR-24: Continue as project… (a new project, or one that picks up this chat) */}
+      {threadsEnabled && !item.parentSessionId && (
+        <MenuItem onClick={() => requestContinue({ sessionId, title: item.name })} data-testid="session-menu-continue-as-project">
+          <FolderPlus className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("threads.continueChat.menu")}</span>
         </MenuItem>
       )}
 

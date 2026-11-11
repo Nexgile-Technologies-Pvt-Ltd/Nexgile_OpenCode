@@ -34,10 +34,10 @@ import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadAsks } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
-import { ThreadFolderRequest } from './ThreadFolders'
+import { ThreadFolderRequestRow } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { useThreadFolderActions } from './thread-folder-actions'
-import { applyOffered, moveBackState } from '@nexgile/shared/threads/review'
+import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
@@ -364,7 +364,8 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
         <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
         <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={onOpen} />
-        <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+        {/* THR-13: "Folder: …" with Open the folder request (the card is in the thread's pane). */}
+        <ThreadFolderRequestRow thread={thread} onOpen={onOpen} />
         {(showSnooze || snoozed) && thread.snoozed && (
           <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
             {thread.snoozed.until
@@ -466,7 +467,7 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
           {moveBack !== 'hidden' && (
             <StyledDropdownMenuItem
               disabled={moveBack !== 'offered' || !!folderActions.busy}
-              title={moveBack === 'worktree_removed' ? t('threads.moveBack.worktreeRemoved') : undefined}
+              title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
               onClick={() => void folderActions.run('move_back')}
               data-testid="overview-menu-move-back"
             >

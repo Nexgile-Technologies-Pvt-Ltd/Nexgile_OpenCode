@@ -8,6 +8,7 @@
 
 import type {
   AskPersonToolInput,
+  RecommendSetupToolInput,
   CardToolResult,
   ChangeInstructionsToolInput,
   FolderToolInput,
@@ -129,6 +130,12 @@ export async function handleStartAttempts(ctx: SessionToolContext, args: StartAt
 export async function handleAskPerson(ctx: SessionToolContext, args: AskPersonToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('ask_person', tools?.askPerson ? () => tools.askPerson!(args) : undefined);
+}
+
+/** THR-24: `recommend_setup`: a Setup recommendations card the person applies with Update setup. */
+export async function handleRecommendSetup(ctx: SessionToolContext, args: RecommendSetupToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('recommend_setup', tools?.recommendSetup ? () => tools.recommendSetup!(args) : undefined);
 }
 
 /** THR-03: `change_instructions`: a Project instructions card the person saves or dismisses. */

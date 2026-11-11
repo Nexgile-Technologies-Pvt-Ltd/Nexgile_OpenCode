@@ -139,6 +139,24 @@ describe('ProjectCoordinator', () => {
     expect(orderProjectChat(chat).map(e => e.id)).toEqual([message.id, chat[1]!.id])
   })
 
+  it('refuses the same start_thread again within 15 minutes (a turn cut off by the app closing came back)', async () => {
+    const project = newProject()
+    let refusal = ''
+    sessions.script = async (_wake, sessionId) => {
+      const tools = coordinator.toolCallbacksFor(sessionId)!
+      await tools.startThread({ title: 'Add a health endpoint', task: 'Add GET /health.' })
+      await tools.startThread({ title: '  add a HEALTH endpoint ', task: 'Add  GET /health.' }).catch((e: Error) => { refusal = e.message })
+      // Another task is another thread.
+      await tools.startThread({ title: 'Add a health endpoint', task: 'Add GET /healthz.' })
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    coordinator.postMessage('ws', project.slug, 'Add a health endpoint')
+    await coordinator.idle('ws', project.id)
+    expect(refusal).toContain('You already started "Add a health endpoint"')
+    expect(refusal).toContain('Do not start it again')
+    expect(readThreadsIndex(root, project.slug).threads).toHaveLength(2)
+  })
+
   it('refuses the tools to a session that is no coordinator, and a thread with no task', async () => {
     expect(coordinator.toolCallbacksFor('some-session')).toBeNull()
     const project = newProject()

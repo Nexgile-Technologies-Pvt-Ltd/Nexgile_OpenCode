@@ -192,6 +192,7 @@ export type {
   ScheduleTaskToolRow,
   ScheduleTaskToolResult,
   AskPersonToolInput,
+  RecommendSetupToolInput,
   ChangeInstructionsToolInput,
   FolderToolInput,
   ListThreadsToolInput,

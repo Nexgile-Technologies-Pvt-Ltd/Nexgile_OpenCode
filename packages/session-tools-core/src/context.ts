@@ -983,6 +983,32 @@ export interface AskPersonToolInput {
   thread_id?: string;
 }
 
+/** THR-24: what `recommend_setup` is asked: one Setup recommendations card. */
+export interface RecommendSetupToolInput {
+  items: Array<{
+    kind: 'folder' | 'thread' | 'schedule' | 'setup_command' | 'run_command' | 'worktree_include';
+    label: string;
+    detail?: string | null;
+    path?: string | null;
+    title?: string | null;
+    task?: string | null;
+    mode?: string | null;
+    schedule?: {
+      name: string;
+      instructions: string;
+      schedule: 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'once' | 'interval';
+      time?: string | null;
+      minute?: number | null;
+      day?: string | null;
+      at?: string | null;
+      every_minutes?: number | null;
+    } | null;
+    command?: string | null;
+    lines?: string[] | null;
+  }>;
+  message_id?: string | null;
+}
+
 /** THR-08: what a card tool answers. */
 export interface CardToolResult {
   cardId?: string;
@@ -1037,6 +1063,8 @@ export interface ThreadsToolCallbacks {
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
+  /** THR-24 */
+  recommendSetup?(input: RecommendSetupToolInput): Promise<CardToolResult>;
   /** THR-17 */
   startAttempts?(input: StartAttemptsToolInput): Promise<CardToolResult>;
   /** THR-20 */

@@ -488,6 +488,11 @@ export class ThreadReviewGit {
     return { ref, snapshot, from, dropped }
   }
 
+  /** Lets go of what the last rewind kept (`refs/nexgile/rewind/<thread8>`). */
+  async dropRewindRef(top: string, threadId: string): Promise<void> {
+    await git(top, ['update-ref', '-d', threadRewindRef(threadId)])
+  }
+
   /** Puts the worktree back as `rewindWorktree` found it (a later step failed). */
   async restoreWorktree(top: string, rewound: { snapshot: string; from: string }): Promise<void> {
     await this.putWorktree(top, rewound.from, rewound.snapshot)

@@ -109,6 +109,8 @@ function ProjectDeleteDialog({
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const [fileCount, setFileCount] = React.useState<number | null>(null)
   const [deleting, setDeleting] = React.useState(false)
+  // THR-23: **Also delete worktrees with unpushed work** (off: they are kept and named).
+  const [deleteUnpushed, setDeleteUnpushed] = React.useState(false)
 
   React.useEffect(() => {
     let cancelled = false
@@ -128,7 +130,7 @@ function ProjectDeleteDialog({
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      const result = await window.electronAPI.deleteProject(workspaceId, project.config.slug)
+      const result = await window.electronAPI.deleteProject(workspaceId, project.config.slug, deleteUnpushed ? { unpushed: true } : undefined)
       toast.success(t('projectsList.deleted', { name: project.config.name }))
       // THR-23: thread worktrees with unpushed work stay, named here.
       const keptWorktrees = result?.keptWorktrees ?? []
@@ -155,7 +157,7 @@ function ProjectDeleteDialog({
   ]
   const kept: { label: string; count?: number }[] = [
     { label: t('projectDelete.sessionsUnlinked'), count: summary.sessions },
-    ...(project.config.workingDirectory ? [{ label: t('projectDelete.workingDirectoryKept') }, { label: t('projectDelete.unpushedWorktreesKept') }] : []),
+    ...(project.config.workingDirectory ? [{ label: t('projectDelete.workingDirectoryKept') }, { label: t(deleteUnpushed ? 'projectDelete.branchesKept' : 'projectDelete.unpushedWorktreesKept') }] : []),
   ]
 
   return (
@@ -183,6 +185,19 @@ function ProjectDeleteDialog({
             ))}
           </ul>
         </section>
+
+        {project.config.workingDirectory && (
+          <label className="flex items-center gap-2 text-label text-secondary">
+            <input
+              type="checkbox"
+              checked={deleteUnpushed}
+              disabled={deleting}
+              onChange={(event) => setDeleteUnpushed(event.target.checked)}
+              data-testid="project-delete-unpushed"
+            />
+            {t('projectDelete.deleteUnpushed')}
+          </label>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={deleting}>

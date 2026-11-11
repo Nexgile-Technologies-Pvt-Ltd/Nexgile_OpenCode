@@ -156,6 +156,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'folder_removal_card':
     // THR-17: an attempts card sits under the message that asked for the attempts.
     case 'attempts_card':
+    // THR-24: Setup recommendations sit under the message they answer.
+    case 'setup_card':
       return entry.replyTo
     case 'decision':
       return entry.cardId

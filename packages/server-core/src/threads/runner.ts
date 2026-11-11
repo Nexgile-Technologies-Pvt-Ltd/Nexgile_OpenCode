@@ -1333,7 +1333,17 @@ export class ThreadRunner {
       const env = await this.host.setupEnv?.(workspaceId, project).catch(() => ({})) ?? {}
       const cwd = thread.workDir ?? thread.worktree!
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} runs its setup command in ${cwd}`)
-      const setup = await this.worktrees.runSetup(command, cwd, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+      let setup = await this.worktrees.runSetup(command, cwd, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+      // THR-13: and in each of its worktrees in its other repositories, one after the other.
+      const repos = (readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)?.repos ?? thread.repos ?? [])
+        .filter(repo => !repo.removedAt && repo.worktree && existsSync(repo.worktree))
+      for (const repo of repos) {
+        if (setup.state !== 'done') break
+        this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} runs its setup command in ${repo.worktree}`)
+        const more = await this.worktrees.runSetup(command, repo.worktree, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+        const output = [setup.output, more.output ? `${repo.worktree}:\n${more.output}` : undefined].filter(Boolean).join('\n\n')
+        setup = { ...more, ...(output ? { output } : {}) }
+      }
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === thread.id)
         if (th) th.setup = setup
@@ -2328,9 +2338,13 @@ export class ThreadRunner {
     if (access === 'change' && git && (thread.repos?.length ?? 0) >= THREAD_REPOS_MAX) {
       throw new Error(`A thread works in at most ${THREAD_REPOS_MAX} repositories besides its own folder.`)
     }
+    // The card says whether it is already one of the project's folders, and its branch.
+    const branch = git ? (await gitText(path, ['branch', '--show-current']).catch(() => '')).trim() : ''
+    const projectFolder = config.workingDirectory?.trim() ? normalFolder(expandPath(config.workingDirectory.trim())) : ''
+    const inProject = !!projectFolder && (path === projectFolder || path.startsWith(`${projectFolder}/`) || path.startsWith(`${projectFolder}\\`))
     const at = new Date().toISOString()
     const saved = this.patch(project, thread.id, th => {
-      th.folderRequest = { id: newThreadsId('msg').replace(/^msg_/, 'fold_'), path, reason: cutText(reason, 1000), access, at, ...(git ? { git: true } : {}) }
+      th.folderRequest = { id: newThreadsId('msg').replace(/^msg_/, 'fold_'), path, reason: cutText(reason, 1000), access, at, ...(git ? { git: true } : {}), ...(branch ? { branch } : {}), ...(inProject ? { inProject: true } : {}) }
       th.lastActivityAt = at
     }) ?? thread
     this.fenceFolders(sessionId, project, saved)
@@ -2505,8 +2519,12 @@ export class ThreadRunner {
    */
   async archive(workspaceId: string, projectIdOrSlug: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    this.host.log?.info(`[threads] ${project.config.slug}: archived, its working threads stop`)
+    this.host.log?.info(`[threads] ${project.config.slug}: archived, its working threads and their apps stop`)
     await this.stopWorking(workspaceId, project, 'archived')
+    // THR-14/THR-23: so do its threads' running apps.
+    for (const thread of readThreadsIndex(project.workspaceRootPath, project.config.slug).threads) {
+      await this.apps.stop(thread.id).catch(() => false)
+    }
   }
 
   /**
@@ -2514,7 +2532,7 @@ export class ThreadRunner {
    * their other repositories) go, unless they hold unpushed work: commits no remote has, changes
    * no commit holds, or a merge in progress. Branches stay. Returns the worktrees kept.
    */
-  async removeForDelete(workspaceId: string, projectIdOrSlug: string): Promise<string[]> {
+  async removeForDelete(workspaceId: string, projectIdOrSlug: string, options: { unpushed?: boolean } = {}): Promise<string[]> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     for (const thread of readThreadsIndex(root, config.slug).threads) {
@@ -2531,14 +2549,28 @@ export class ThreadRunner {
         ...(thread.worktree && !thread.worktreeRemovedAt ? [{ worktree: thread.worktree, base: thread.base }] : []),
         ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ worktree: repo.worktree, base: repo.base })),
       ]
+      // THR-11/THR-12: its Last turn snapshot, rewind checkpoints and what a rewind kept go with it.
+      const tops = new Set<string>()
+      for (const dir of [thread.folder || config.workingDirectory, ...(thread.repos ?? []).map(repo => repo.folder)]) {
+        const folder = expandPath((dir || '').trim())
+        const top = folder ? await this.review.topOf(folder).catch(() => null) : null
+        if (top) tops.add(top)
+      }
+      for (const top of tops) {
+        await this.review.dropTurnSnapshot(top, thread.id).catch(() => undefined)
+        await this.review.dropPoints(top, thread.id).catch(() => undefined)
+        await this.review.dropRewindRef(top, thread.id).catch(() => undefined)
+      }
       for (const place of places) {
         if (!existsSync(place.worktree)) continue
-        const dirty = await gitText(place.worktree, ['status', '--porcelain']).then(text => text.trim().length > 0, () => false)
-        if (dirty) {
-          kept.push(place.worktree)
-          continue
+        if (!options.unpushed) {
+          const dirty = await gitText(place.worktree, ['status', '--porcelain']).then(text => text.trim().length > 0, () => false)
+          if (dirty) {
+            kept.push(place.worktree)
+            continue
+          }
         }
-        const result = await this.worktrees.remove({ projectId: config.id, thread: { id: thread.id, worktree: place.worktree, base: place.base }, why: 'resolved' })
+        const result = await this.worktrees.remove({ projectId: config.id, thread: { id: thread.id, worktree: place.worktree, base: place.base }, why: options.unpushed ? 'delete' : 'resolved' })
         if (result.outcome === 'kept') kept.push(place.worktree)
       }
     }

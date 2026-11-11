@@ -14,7 +14,7 @@
  * look at <folder>…" and the coordinator is woken with a `first_open` event. It is decided once.
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
@@ -81,8 +81,24 @@ import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } 
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import { threadRepositories } from '@nexgile/shared/threads/folders'
+import { repeatedThread, repeatedThreadMessage } from '@nexgile/shared/threads/coordinator-actions'
+import {
+  SETUP_RECOMMENDATIONS_MAX,
+  SETUP_UPDATED_EVENT,
+  WORKTREE_INCLUDE,
+  WORKTREE_INCLUDE_LINES_MAX,
+  setupCommandProblem,
+  setupDismissedEventText,
+  setupStatus,
+  setupUpdatedEventText,
+  worktreeIncludeLineProblem,
+  type SetupCard,
+  type SetupOutcome,
+} from '@nexgile/shared/threads/setup'
+import type { SetupItem } from '@nexgile/shared/threads/types'
 import type {
   AskPersonToolInput,
+  RecommendSetupToolInput,
   CardThreadToolInput,
   CardToolResult,
   ChangeInstructionsToolInput,
@@ -509,6 +525,7 @@ export class ProjectCoordinator {
       proposeThreads: async (input) => this.proposeThreads(binding, input),
       planThreads: async (input) => this.planThreads(binding, input),
       askPerson: async (input) => this.askPerson(binding, input),
+      recommendSetup: async (input) => this.recommendSetup(binding, input),
       startAttempts: async (input) => this.startAttempts(binding, input),
       // THR-20: the project's scheduled tasks, from the person's words in the project chat.
       scheduleTask: async (input) => {
@@ -746,6 +763,9 @@ export class ProjectCoordinator {
         throw new Error(`More than ${PLAN_THREADS_OVER} threads for one message are a plan: post them with plan_threads (operation "post") and let the person Start it.`)
       }
     }
+    // THR-23: the same call again within 15 minutes (a turn the app's closing cut off came back).
+    const repeat = repeatedThread(readThreadsIndex(root, config.slug).threads, { title: String(input.title ?? ''), task: String(input.task ?? '') }, Date.now())
+    if (repeat) throw new Error(repeatedThreadMessage(repeat))
     return this.createThread(binding.workspaceId, project, {
       title: input.title,
       task: input.task,
@@ -919,13 +939,22 @@ export class ProjectCoordinator {
           return []
         }
         break
+      case 'setup_card':
+        if (action.action === 'update_setup') throw new Error('Update setup runs through updateSetupCard')
+        if (action.action === 'dismiss') {
+          if (setupStatus(this.decisionsOf(project, card.id)).decided) throw new Error('This setup was updated or dismissed already.')
+          const decision = this.recordDecision(workspaceId, project, { cardId: card.id, action: 'dismiss' })
+          this.enqueue(workspaceId, project, { kind: 'system', type: SETUP_UPDATED_EVENT, at: decision.at, text: setupDismissedEventText(card) })
+          return []
+        }
+        break
     }
     throw new Error(`"${action.action}" is not an action of this card`)
   }
 
-  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard {
+  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard | SetupCard {
     const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
-    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card' && card.kind !== 'instructions_card' && card.kind !== 'folder_removal_card')) {
+    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card' && card.kind !== 'instructions_card' && card.kind !== 'folder_removal_card' && card.kind !== 'setup_card')) {
       throw new Error(`There is no card ${cardId} in this project's chat`)
     }
     return card
@@ -1281,6 +1310,202 @@ export class ProjectCoordinator {
     return { cardId: card.id, message: `Decision card ${card.id} posted. Do not ask the same question in your reply, and do not wait: the person's choice arrives as a ${CARD_DECIDED_EVENT} event.` }
   }
 
+  // ─── Setup recommendations (THR-24) ───────────────────────────────────────
+
+  /**
+   * `recommend_setup`: a Setup recommendations card under the person's message, each row checked
+   * now (a folder that exists, a setup or run command the project lacks, lines inside the
+   * repository); nothing is added or started until the person's **Update setup**.
+   */
+  private recommendSetup(binding: Binding, input: RecommendSetupToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const asked = Array.isArray(input?.items) ? input.items : []
+    if (asked.length === 0) throw new Error('A Setup recommendations card needs at least one row')
+    if (asked.length > SETUP_RECOMMENDATIONS_MAX) throw new Error(`A Setup recommendations card holds at most ${SETUP_RECOMMENDATIONS_MAX} rows`)
+    const counts = new Map<string, number>()
+    const projectFolder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : undefined
+    let folder = projectFolder
+    const items: SetupItem[] = []
+    const oneLine = (text: string | null | undefined, max: number) => {
+      const out = String(text ?? '').replace(/\s+/g, ' ').trim()
+      return out.length > max ? `${out.slice(0, max - 1)}…` : out
+    }
+    for (const row of asked) {
+      const kind = row?.kind
+      const n = (counts.get(kind) ?? 0) + 1
+      counts.set(kind, n)
+      const label = oneLine(row.label, 120)
+      if (!label) throw new Error('Each row needs a label')
+      const detail = oneLine(row.detail, 400)
+      const base = { key: `${kind}-${n}`, kind, label, ...(detail ? { detail } : {}) } as SetupItem
+      switch (kind) {
+        case 'folder': {
+          const path = expandPath(String(row.path ?? '').trim()).replace(/[\\/]+$/, '')
+          if (!path || !(path.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(path))) throw new Error(`Recommend a folder by its full path, as you saw it: "${row.path ?? ''}" is not one`)
+          let isFolder = false
+          try { isFolder = statSync(path).isDirectory() } catch { /* missing */ }
+          if (!isFolder) throw new Error(`There is no folder ${path}`)
+          if (folder) throw new Error(sameFolder(folder, path) ? `${path} is the project's folder already` : `The project has its folder (${folder}), and a project has one folder for now`)
+          folder = path
+          items.push({ ...base, folder: path })
+          break
+        }
+        case 'thread': {
+          const title = oneLine(row.title || row.label, THREADS_TITLE_MAX)
+          const task = String(row.task ?? '').trim()
+          if (!task) throw new Error(`The thread "${title}" needs a task`)
+          const mode = row.mode?.trim() && row.mode.trim() !== 'code' ? row.mode.trim() : undefined
+          if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
+          items.push({ ...base, thread: { title, task, ...(mode ? { mode } : {}) } })
+          break
+        }
+        case 'schedule': {
+          const s = row.schedule
+          if (!s?.name?.trim() || !s.instructions?.trim() || !s.schedule) throw new Error(`The scheduled task "${label}" needs a name, instructions and a schedule`)
+          items.push({
+            ...base,
+            schedule: {
+              name: oneLine(s.name, 120),
+              instructions: s.instructions.trim(),
+              schedule: s.schedule,
+              ...(s.time ? { time: s.time } : {}),
+              ...(typeof s.minute === 'number' ? { minute: s.minute } : {}),
+              ...(s.day ? { day: s.day as NonNullable<NonNullable<SetupItem['schedule']>['day']> } : {}),
+              ...(s.at ? { at: s.at } : {}),
+              ...(typeof s.every_minutes === 'number' ? { everyMinutes: s.every_minutes } : {}),
+            },
+          })
+          break
+        }
+        case 'setup_command':
+        case 'run_command': {
+          const command = String(row.command ?? '').trim()
+          const problem = setupCommandProblem(command)
+          if (problem) throw new Error(problem)
+          const had = kind === 'setup_command' ? config.environment?.setupCommand?.trim() : config.environment?.runCommand?.trim()
+          if (had) throw new Error(`The project has its ${kind === 'setup_command' ? 'setup' : 'run'} command already: ${had}`)
+          if (n > 1) throw new Error(`One ${kind === 'setup_command' ? 'setup' : 'run'} command a card`)
+          items.push({ ...base, command })
+          break
+        }
+        case 'worktree_include': {
+          if (!folder || findGitRoot(folder) === null) throw new Error('.worktreeinclude lines are for a git folder, and the project has none')
+          const top = findGitRoot(folder)!
+          const have = new Set(readIncludeLines(join(top, WORKTREE_INCLUDE)))
+          const lines: string[] = []
+          for (const written of row.lines ?? []) {
+            const line = String(written ?? '').trim()
+            if (!line) continue
+            const problem = worktreeIncludeLineProblem(line)
+            if (problem) throw new Error(problem)
+            if (have.has(line)) continue
+            have.add(line)
+            lines.push(line)
+          }
+          if (lines.length === 0) throw new Error(`${join(top, WORKTREE_INCLUDE)} has those lines already`)
+          if (lines.length > WORKTREE_INCLUDE_LINES_MAX) throw new Error(`At most ${WORKTREE_INCLUDE_LINES_MAX} lines a row`)
+          items.push({ ...base, folder: top, lines })
+          break
+        }
+        default:
+          throw new Error(`There is no kind of row "${String(kind)}"`)
+      }
+    }
+    const replyTo = this.cardReplyTo(project, binding, input.message_id ?? undefined)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'setup_card',
+      items,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Setup recommendations card ${card.id} posted with ${items.length} rows. Nothing is added or started until the person clicks Update setup: a ${SETUP_UPDATED_EVENT} event tells you what was. Start none of it yourself.` }
+  }
+
+  /**
+   * **Update setup**: applies the rows the person left on, in order (the folder, the commands and
+   * the `.worktreeinclude` lines, the threads, the scheduled tasks). One that fails does not stop the
+   * others; each is named on the card. Decided once; the coordinator hears what came of it.
+   */
+  async updateSetupCard(workspaceId: string, projectIdOrSlug: string, cardId: string, selected: readonly string[] | undefined): Promise<StartedThread[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const card = this.cardOf(project, cardId)
+    if (card.kind !== 'setup_card') throw new Error(`Card ${cardId} is no Setup recommendations card`)
+    return this.updateSetup(workspaceId, project, card, selected)
+  }
+
+  private async updateSetup(workspaceId: string, project: LoadedProject, card: SetupCard, selected: readonly string[] | undefined): Promise<StartedThread[]> {
+    if (setupStatus(this.decisionsOf(project, card.id)).decided) throw new Error('This setup was updated or dismissed already.')
+    const kept = new Set((Array.isArray(selected) ? selected : []).filter(key => card.items.some(item => item.key === key)))
+    const { workspaceRootPath: root, config } = project
+    const outcome: SetupOutcome = { folders: [], commands: [], includes: [], threads: [], schedules: [], failed: [], off: card.items.filter(item => !kept.has(item.key)).map(item => item.label) }
+    const on = (kind: SetupItem['kind']) => card.items.filter(item => item.kind === kind && kept.has(item.key))
+    const failed = (item: SetupItem, error: unknown) => outcome.failed.push({ key: item.key, label: item.label, reason: (error instanceof Error ? error.message : String(error)).replace(/\.$/, '') })
+    const current = () => this.resolve(workspaceId, config.id).config
+
+    for (const item of on('folder')) {
+      try {
+        const have = current().workingDirectory?.trim()
+        if (have && !sameFolder(have, item.folder!)) throw new Error(`The project has its folder (${have}) now`)
+        if (!have) {
+          updateProject(root, config.slug, { workingDirectory: item.folder! })
+          appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'folder_added', folder: item.folder! })
+          this.host.projectChanged?.(workspaceId)
+        }
+        outcome.folders.push(item.folder!)
+      } catch (error) { failed(item, error) }
+    }
+    for (const kind of ['setup_command', 'run_command'] as const) {
+      for (const item of on(kind)) {
+        try {
+          const environment = current().environment ?? {}
+          const field = kind === 'setup_command' ? 'setupCommand' : 'runCommand'
+          if (environment[field]?.trim()) throw new Error(`The project has its ${kind === 'setup_command' ? 'setup' : 'run'} command now: ${environment[field]!.trim()}`)
+          updateProject(root, config.slug, { environment: { ...environment, [field]: item.command! } })
+          this.host.projectChanged?.(workspaceId)
+          outcome.commands.push({ kind: kind === 'setup_command' ? 'setup' : 'run', command: item.command! })
+        } catch (error) { failed(item, error) }
+      }
+    }
+    for (const item of on('worktree_include')) {
+      try {
+        const file = join(item.folder!, WORKTREE_INCLUDE)
+        outcome.includes.push({ file, added: appendIncludeLines(file, item.lines ?? []) })
+      } catch (error) { failed(item, error) }
+    }
+    const started: StartedThread[] = []
+    for (const item of on('thread')) {
+      try {
+        const one = this.createThread(workspaceId, this.resolve(workspaceId, config.id), { title: item.thread!.title, task: item.thread!.task, ...(item.thread!.mode ? { mode: item.thread!.mode } : {}) }, card.id)
+        started.push({ threadId: one.threadId, title: item.thread!.title, state: one.state })
+        outcome.threads.push({ threadId: one.threadId, title: item.thread!.title, state: one.state })
+      } catch (error) { failed(item, error) }
+    }
+    for (const item of on('schedule')) {
+      const s = item.schedule!
+      try {
+        const result = await runScheduleTool(root, config.id, {
+          action: 'create', name: s.name, instructions: s.instructions, schedule: s.schedule,
+          ...(s.time ? { time: s.time } : {}), ...(s.minute !== undefined ? { minute: s.minute } : {}), ...(s.day ? { day: s.day } : {}),
+          ...(s.at ? { at: s.at } : {}), ...(s.everyMinutes !== undefined ? { every_minutes: s.everyMinutes } : {}),
+        })
+        outcome.schedules.push({ name: s.name, ...(result.task?.id ? { taskId: result.task.id } : {}) })
+      } catch (error) { failed(item, error) }
+    }
+    const decision = this.recordDecision(workspaceId, project, {
+      cardId: card.id,
+      action: 'update_setup',
+      selected: [...kept],
+      ...(started.length ? { threadIds: started.map(th => th.threadId) } : {}),
+      ...(outcome.failed.length ? { failed: outcome.failed.map(f => ({ key: f.key, reason: f.reason })) } : {}),
+    })
+    this.host.log?.info(`[threads] ${config.slug}: Update setup on ${card.id}: ${kept.size} kept, ${outcome.failed.length} failed`)
+    this.enqueue(workspaceId, project, { kind: 'system', type: SETUP_UPDATED_EVENT, at: decision.at, text: setupUpdatedEventText(card, outcome) })
+    return started
+  }
+
   /** THR-03 `change_instructions`: a Project instructions card with the whole new text; nothing changes until Save. */
   private changeInstructions(binding: Binding, input: ChangeInstructionsToolInput): CardToolResult {
     const project = this.resolve(binding.workspaceId, binding.projectId)
@@ -1411,4 +1636,35 @@ export class ProjectCoordinator {
 function sameFolder(a: string, b: string): boolean {
   const norm = (p: string) => expandPath(p.trim()).replace(/[\\/]+$/, '')
   return norm(a) === norm(b)
+}
+
+/** THR-24: the lines a `.worktreeinclude` has, trimmed; none when there is no such file. */
+function readIncludeLines(file: string): string[] {
+  let text = ''
+  try { text = readFileSync(file, 'utf8') } catch { return [] }
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+}
+
+/**
+ * THR-24: appends `lines` to a repository's `.worktreeinclude`, each once, creating it when it is
+ * missing. Nothing is staged or committed. Returns the lines it added.
+ */
+function appendIncludeLines(file: string, lines: readonly string[]): string[] {
+  let existing = ''
+  try { existing = readFileSync(file, 'utf8') } catch { /* a new file */ }
+  const have = new Set(existing.split(/\r?\n/).map(line => line.trim()))
+  const added: string[] = []
+  for (const written of lines) {
+    const line = written.trim()
+    if (!line || have.has(line)) continue
+    const problem = worktreeIncludeLineProblem(line)
+    if (problem) throw new Error(problem)
+    have.add(line)
+    added.push(line)
+  }
+  if (added.length === 0) return []
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n'
+  const lead = existing.length > 0 && !existing.endsWith('\n') ? eol : ''
+  writeFileSync(file, `${existing}${lead}${added.join(eol)}${eol}`, 'utf8')
+  return added
 }

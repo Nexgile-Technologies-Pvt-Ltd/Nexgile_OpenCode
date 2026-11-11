@@ -15,6 +15,8 @@
  *   **Dismiss** leaves the instructions as they were.
  * - THR-03 **Remove folder**: the folder and the threads still working there; **Remove** takes it
  *   off the project (no thread is stopped), **Dismiss** keeps it.
+ * - THR-24 **Setup recommendations**: a folder, threads, scheduled tasks, the setup and run commands
+ *   and `.worktreeinclude` lines, each with a switch; **Update setup** applies the ones left on.
  *
  * What the person does is recorded on the server (`threads:cardAction`); the cards read it back
  * from the chat's `decision` entries.
@@ -23,7 +25,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Trash2, X } from 'lucide-react'
+import { ArrowRight, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -42,8 +44,10 @@ import {
   type FolderRemovalCard,
   type InstructionsCard,
   type PlanCard,
+  type SetupCard,
   type SuggestedThreadsCard,
 } from '@nexgile/shared/threads/cards'
+import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
 
 interface CardProps<C> {
@@ -402,4 +406,78 @@ export function useProjectCardAction(workspaceId: string, projectSlug: string) {
       return false
     }
   }, [workspaceId, projectSlug, t])
+}
+
+/**
+ * THR-24 **Setup recommendations**: each row with a switch, all on; **Update setup** applies the rows
+ * left on, **Dismiss** applies nothing. Then what was kept, and each row that could not be applied.
+ */
+export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const status = setupStatus(decisions)
+  const [on, setOn] = useState<Set<string>>(() => new Set(card.items.map(item => item.key)))
+  const decided = status.decided
+  return (
+    <CardFrame kind="setup-card" icon={<Settings2 className="size-3.5" aria-hidden="true" />} title={t('threads.cards.setup.title')} testId="setup-card">
+      {!decided && <div className="text-label-sm text-secondary">{t('threads.cards.setup.intro')}</div>}
+      <ul className="divide-y divide-separator rounded-sm bg-fill-hover/40" aria-label={t('threads.cards.setup.title')}>
+        {card.items.map(item => {
+          const checked = decided ? status.kept.has(item.key) : on.has(item.key)
+          const failed = status.failed.get(item.key)
+          const summary = setupItemSummary(item)
+          return (
+            <li key={item.key} className="flex items-start gap-2 px-2.5 py-2" data-setup-key={item.key} data-setup-kind={item.kind}>
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={checked}
+                disabled={!!decided || busy}
+                aria-label={item.label}
+                onChange={(event) => {
+                  const next = new Set(on)
+                  if (event.target.checked) next.add(item.key)
+                  else next.delete(item.key)
+                  setOn(next)
+                }}
+                data-testid="setup-card-switch"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{item.label}</span>
+                  <span className="text-label-sm text-tertiary">{t(`threads.cards.setup.kind.${item.kind}`)}</span>
+                </div>
+                {item.thread && <div className="text-label-sm text-secondary line-clamp-3 whitespace-pre-wrap">{item.thread.task}</div>}
+                {item.schedule && <div className="text-label-sm text-secondary">{item.schedule.name}</div>}
+                {summary && <div className={cn('text-label-sm text-secondary break-all', (item.command || item.lines) && 'font-mono')}>{summary}</div>}
+                {item.kind === 'setup_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.setupNote')}</div>}
+                {item.kind === 'run_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.runNote')}</div>}
+                {item.kind === 'worktree_include' && item.folder && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.includeIn', { folder: item.folder })}</div>}
+                {failed && <div className="text-label-sm text-destructive" data-testid="setup-card-failed">{t('threads.cards.setup.failed', { reason: failed })}</div>}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {decided ? (
+        <div className="text-label-sm text-tertiary" data-testid={decided.action === 'update_setup' ? 'setup-card-updated' : 'card-dismissed'}>
+          {decided.action === 'update_setup'
+            ? t('threads.cards.setup.updated', { count: status.kept.size, total: card.items.length, time: when(decided.at) })
+            : t('threads.cards.dismissed', { time: when(decided.at) })}
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'update_setup', selected: card.items.map(item => item.key).filter(key => on.has(key)) }) }} data-testid="setup-card-update">
+            <Check className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.setup.update')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }} data-testid="setup-card-dismiss">
+            <X className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.dismiss')}
+          </Button>
+        </div>
+      )}
+    </CardFrame>
+  )
 }

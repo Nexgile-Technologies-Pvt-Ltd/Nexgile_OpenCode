@@ -287,6 +287,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (!action || typeof action !== 'object' || typeof action.action !== 'string') throw new Error('Nothing to do')
+    // THR-24: Update setup applies a Setup recommendations card's rows (some of them async).
+    if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected)
     return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action)
   })
 

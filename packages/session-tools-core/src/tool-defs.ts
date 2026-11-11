@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -529,6 +529,32 @@ export const AskPersonSchema = z.object({
   })).min(2).max(4).describe('Two to four options'),
   recommended: z.number().int().min(0).describe('The index of the option you recommend, from 0'),
   thread_id: z.string().optional().describe('The thread that asked you to put this choice to the person: their choice is sent to it too'),
+});
+
+// THR-24: the coordinator's Setup recommendations card (the Coding Agent's recommend_setup).
+export const RecommendSetupSchema = z.object({
+  items: z.array(z.object({
+    kind: z.enum(['folder', 'thread', 'schedule', 'setup_command', 'run_command', 'worktree_include']).describe('folder: a folder for a project that has none. thread: a thread to start. schedule: a scheduled task to create. setup_command: the command that prepares a new thread worktree (installs dependencies). run_command: the command Run starts the app with (it is given PORT). worktree_include: ignored files new worktrees need copied in, such as .env.'),
+    label: z.string().min(1).max(120).describe('The row, in a few words'),
+    detail: z.string().max(400).nullable().optional().describe('Why, in a sentence'),
+    path: z.string().nullable().optional().describe('folder: its full path, as you saw it'),
+    title: z.string().max(120).nullable().optional().describe('thread: its title'),
+    task: z.string().nullable().optional().describe('thread: its complete brief, as for start_thread'),
+    mode: z.string().nullable().optional().describe('thread: the mode it runs in, as for start_thread'),
+    schedule: z.object({
+      name: z.string().min(1).max(120),
+      instructions: z.string().min(1).max(20000),
+      schedule: z.enum(['hourly', 'daily', 'weekdays', 'weekly', 'once', 'interval']),
+      time: z.string().nullable().optional(),
+      minute: z.number().int().min(0).max(59).nullable().optional(),
+      day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).nullable().optional(),
+      at: z.string().nullable().optional(),
+      every_minutes: z.number().int().min(1).nullable().optional(),
+    }).nullable().optional().describe('schedule: the task, with the fields schedule_task "create" takes'),
+    command: z.string().max(500).nullable().optional().describe('setup_command and run_command: the command, one line'),
+    lines: z.array(z.string()).max(20).nullable().optional().describe('worktree_include: paths inside the repository, one per line, as .worktreeinclude takes them'),
+  })).min(1).max(8).describe('The rows, the most useful first'),
+  message_id: z.string().nullable().optional().describe('The person\'s message the card answers'),
 });
 
 // THR-20: the coordinator's scheduled tasks (the Coding Agent's schedule_task, its flat schedule fields).
@@ -1148,6 +1174,7 @@ Until the person allows it you may not use that folder, and you may not read out
   start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
   plan_threads: `A plan for a big ask: more than three threads for one message, or threads that wait for each other. operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
 
+  recommend_setup: `Post a Setup recommendations card in the project chat: a folder for a project that has none, threads to start, scheduled tasks to create, the project's setup and run commands and .worktreeinclude lines, each switched on. Nothing is added or started until the person clicks Update setup with the rows they kept; a setup_updated event then tells you what was done. Never recommend what the project already has, and never start a thread you recommended yourself.`,
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
 
   list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary. With detail true, also what you asked each thread (its task), its Done when lines, its branch and pull request, and from its last report what it did, assumed, could not reach and waits on: use it for "where is every thread" and "sum up where we are".`,
@@ -1355,6 +1382,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
   { name: 'start_attempts', description: TOOL_DESCRIPTIONS.start_attempts, inputSchema: StartAttemptsSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartAttempts },
   { name: 'ask_person', description: TOOL_DESCRIPTIONS.ask_person, inputSchema: AskPersonSchema, executionMode: 'registry', safeMode: 'block', handler: handleAskPerson },
+  { name: 'recommend_setup', description: TOOL_DESCRIPTIONS.recommend_setup, inputSchema: RecommendSetupSchema, executionMode: 'registry', safeMode: 'block', handler: handleRecommendSetup },
   { name: 'change_instructions', description: TOOL_DESCRIPTIONS.change_instructions, inputSchema: ChangeInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleChangeInstructions },
   { name: 'add_folder', description: TOOL_DESCRIPTIONS.add_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleAddFolder },
   { name: 'remove_folder', description: TOOL_DESCRIPTIONS.remove_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleRemoveFolder },
@@ -1446,6 +1474,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   plan_threads: 'project',
   start_attempts: 'project',
   ask_person: 'project',
+  recommend_setup: 'project',
   schedule_task: 'project',
   report_to_project: 'project',
   message_project: 'project',

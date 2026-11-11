@@ -3,7 +3,8 @@
  *
  * Text-only rows grouped by intent, with single-letter shortcuts that work while the menu is
  * open (P pin · U read/unread · R rename · A archive · D delete):
- *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects › · Memory
+ *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects ›
+ *   · Move to a Thread… · Continue as project… (Threads on) · Memory
  *   │ Archive · Delete
  *
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
@@ -16,6 +17,9 @@ import { DropdownMenuShortcut } from '@/components/ui/styled-dropdown'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useSetAtom } from 'jotai'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { openChatInWorkbench } from '@/atoms/workbench'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import type { SessionMeta } from '@/atoms/sessions'
@@ -90,6 +94,9 @@ export function HistorySessionMenu({
   const { t } = useTranslation()
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  const threadsEnabled = useThreadsEnabled()
+  const requestMove = useSetAtom(moveChatToThreadRequestAtom)
+  const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
   useMenuLetterShortcuts()
 
   const isFlagged = item.isFlagged ?? false
@@ -199,6 +206,18 @@ export function HistorySessionMenu({
             ))}
           </SubContent>
         </Sub>
+      )}
+
+      {/* THR-11 / THR-24: Move to a Thread… and Continue as project… (not for a sub-task) */}
+      {threadsEnabled && !item.parentSessionId && (
+        <>
+          <MenuItem onClick={() => requestMove({ sessionId: item.id })} data-testid="history-menu-move-to-thread">
+            <span className="flex-1">{t('threads.move.menu')}</span>
+          </MenuItem>
+          <MenuItem onClick={() => requestContinue({ sessionId: item.id, title: item.name })} data-testid="history-menu-continue-as-project">
+            <span className="flex-1">{t('threads.continueChat.menu')}</span>
+          </MenuItem>
+        </>
       )}
 
       {/* Memory on/off for this session (CW-44) */}

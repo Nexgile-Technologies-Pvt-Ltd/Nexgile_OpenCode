@@ -26,6 +26,7 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
+import { threadIdKey } from '@nexgile/shared/threads/worktrees'
 import { ThreadWorktrees } from './worktrees'
 import type { ThreadNotification } from './notifier'
 
@@ -224,9 +225,13 @@ describe('Archive and delete', () => {
     await service.runner.schedule('ws', project.id)
     expect(threadState(record(project.slug, first.id))).toBe('working')
 
+    const appsStopped: string[] = []
+    ;(service.runner.apps as unknown as { stop: (id: string) => Promise<boolean> }).stop = async (id) => { appsStopped.push(id); return true }
     updateProject(root, project.slug, { archivedAt: Date.now() })
     await service.archiveProject('ws', project.id)
     expect(record(project.slug, first.id).stopped?.reason).toBe('archived')
+    // Its threads' apps stop too.
+    expect(appsStopped.sort()).toEqual([first.id, next.id].sort())
     await service.runner.schedule('ws', project.id)
     expect(threadState(record(project.slug, next.id))).toBe('queued')
     expect(() => service.coordinator.postMessage('ws', project.id, 'hello')).toThrow('"Shop" is archived. Unarchive it to send messages.')
@@ -256,6 +261,28 @@ describe('Archive and delete', () => {
     expect(existsSync(dirtyTree)).toBe(true)
     // Its threads' chats were let go of, and stopped.
     expect(sessions.cancelled.sort()).toEqual(['s1', 's2'])
+  })
+
+  it('Delete with Also delete worktrees with unpushed work removes them all, and the threads\' refs go', async () => {
+    git(folder, ['init', '-q', '-b', 'main'])
+    git(folder, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first'])
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const dirty = addThread(root, project.slug, { title: 'Dirty', isolation: 'worktree' })
+    await service.runner.schedule('ws', project.id)
+    await until(() => !!record(project.slug, dirty.id).worktree && sessions.created.length === 1)
+    const dirtyTree = record(project.slug, dirty.id).worktree!
+    writeFileSync(join(dirtyTree, 'notes.txt'), 'not committed')
+    git(dirtyTree, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'unpushed'])
+    // A Last turn snapshot, a rewind checkpoint and what a rewind kept, as the thread's work leaves them.
+    const head = git(folder, ['rev-parse', 'HEAD'])
+    const key = threadIdKey(dirty.id)
+    for (const ref of [`refs/nexgile/turns/${key}`, `refs/nexgile/points/${key}/${head}`, `refs/nexgile/rewind/${key}`]) git(folder, ['update-ref', ref, head])
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/'])).not.toBe('')
+
+    const kept = await service.removeProjectThreads('ws', project.id, { unpushed: true })
+    expect(kept).toEqual([])
+    expect(existsSync(dirtyTree)).toBe(false)
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/turns/', 'refs/nexgile/points/', 'refs/nexgile/rewind/'])).toBe('')
   })
 })
 

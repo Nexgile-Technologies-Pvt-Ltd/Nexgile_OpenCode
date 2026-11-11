@@ -411,10 +411,10 @@ export class ThreadsService {
   }
 
   /** THR-23 **Delete project…**: its threads stop and their worktrees go, but those with unpushed work. Returns those kept. */
-  async removeProjectThreads(workspaceId: string, projectIdOrSlug: string): Promise<string[]> {
+  async removeProjectThreads(workspaceId: string, projectIdOrSlug: string, options: { unpushed?: boolean } = {}): Promise<string[]> {
     const { config } = this.project(workspaceId, projectIdOrSlug)
     await this.coordinatorIfStarted?.pause(workspaceId, config.id)
-    const kept = await this.runner.removeForDelete(workspaceId, config.id)
+    const kept = await this.runner.removeForDelete(workspaceId, config.id, options)
     const key = `${workspaceId}/${config.id}`
     this.openProjects.delete(key)
     this.owners.delete(key)
@@ -1073,6 +1073,7 @@ export class ThreadsService {
     const offered = moveBackState(thread)
     if (thread.running) return { outcome: 'refused', reason: 'working' }
     if (offered === 'worktree_removed') return { outcome: 'refused', reason: 'no_worktree' }
+    if (offered === 'several_repositories') return { outcome: 'refused', reason: 'several_repositories' }
     if (offered !== 'offered') return { outcome: 'refused', reason: 'not_offered' }
     const sessions = this.host.sessions
     const sessionId = thread.sessionId!

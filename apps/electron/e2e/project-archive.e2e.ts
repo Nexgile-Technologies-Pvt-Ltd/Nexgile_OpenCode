@@ -8,7 +8,7 @@
  *
  * Set PRJ04_SCREENSHOTS to a folder to save screenshots of each step.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -110,6 +110,17 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await expect(list.getByText(/^Next run:/)).toBeVisible()
 
+  // THR-23: a project with a folder offers to delete its thread worktrees with unpushed work too.
+  const folder = join(profile.home, 'code', 'archive-folder')
+  mkdirSync(folder, { recursive: true })
+  await window.evaluate(async ({ name, folder }) => {
+    const api = (window as unknown as { electronAPI: any }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const projects = await api.getProjects(workspace.id)
+    const project = projects.find((p: any) => p.config.name === name)
+    await api.updateProject(workspace.id, project.config.slug, { workingDirectory: folder })
+  }, { name: PROJECT, folder })
+
   // Delete: the confirmation lists what is removed and what stays.
   await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
   await window.getByRole('button', { name: 'Delete Project' }).click()
@@ -118,6 +129,11 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   for (const item of ['Files', 'Links', 'Scheduled tasks', 'Project memory', 'Sessions, unlinked from the project']) {
     await expect(confirm.getByText(item, { exact: true })).toBeVisible()
   }
+  const unpushed = confirm.getByRole('checkbox', { name: 'Also delete worktrees with unpushed work' })
+  await expect(unpushed).not.toBeChecked()
+  await expect(confirm.getByText('Thread worktrees with unpushed work, and every branch')).toBeVisible()
+  await unpushed.check()
+  await expect(confirm.getByText('Every branch, and its pull requests on GitHub')).toBeVisible()
   await shot(window, '03-delete-confirmation')
   await confirm.getByRole('button', { name: 'Delete Project' }).click()
   await expect(confirm).toBeHidden()

@@ -8,6 +8,7 @@ import {
   MOVE_REFUSAL_KEYS,
   applyOffered,
   canReviewChanges,
+  moveBackDisabledKey,
   moveBackState,
   movedBackMessage,
   movedChatMessage,
@@ -57,6 +58,19 @@ describe('what is offered', () => {
     expect(moveBackState({ ...t, resolvedAt: 'x' })).toBe('hidden')
     expect(moveBackState({ sessionId: 's' })).toBe('hidden')
     expect(moveBackState({ ...t, worktreeRemovedAt: 'x' })).toBe('worktree_removed')
+    expect(moveBackDisabledKey('worktree_removed')).toBe('threads.moveBack.worktreeRemoved')
+  })
+
+  it('hides Move back while the thread lands, and disables it across several repositories', () => {
+    const t = { worktree: '/w', sessionId: 's' }
+    const pr = { number: 1, url: 'u', repo: 'o/r', state: 'open', checks: 'pending', review: 'none', at: 'x' } as const
+    expect(moveBackState({ ...t, pr: { ...pr, mergeWhenReady: true } })).toBe('hidden')
+    expect(moveBackState({ ...t, pr: { ...pr, state: 'merged', mergeWhenReady: true } })).toBe('offered')
+    expect(moveBackState({ ...t, pr })).toBe('offered')
+    const several = moveBackState({ ...t, repos: [{ folder: '/r', worktree: '/r-w', branch: 'b', base: 'main' }] as never })
+    expect(several).toBe('several_repositories')
+    expect(moveBackDisabledKey(several)).toBe('threads.apply.refused.severalRepositories')
+    expect(moveBackDisabledKey('offered')).toBeUndefined()
   })
 
   it('words every refusal', () => {

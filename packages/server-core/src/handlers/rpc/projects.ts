@@ -234,7 +234,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
   // memory), its scheduled tasks, and unbinds projectId from sessions and pages that
   // referenced it (the sessions themselves are kept).
   // THR-23: its thread worktrees go too, but those with unpushed work (returned, so the app names them).
-  server.handle(RPC_CHANNELS.projects.DELETE, async (ctx, workspaceId: string, projectSlug: string) => {
+  // THR-23: `options.unpushed`: **Also delete worktrees with unpushed work** was ticked.
+  server.handle(RPC_CHANNELS.projects.DELETE, async (ctx, workspaceId: string, projectSlug: string, options?: { unpushed?: boolean }) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
 
@@ -260,7 +261,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     if (hasThreads && deps.sessionManager) {
       try {
-        keptWorktrees = await getThreadsService().removeProjectThreads(workspace.id, project.config.id)
+        keptWorktrees = await getThreadsService().removeProjectThreads(workspace.id, project.config.id, { unpushed: options?.unpushed === true })
       } catch (error) {
         log.warn(`Could not remove the thread worktrees of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
       }

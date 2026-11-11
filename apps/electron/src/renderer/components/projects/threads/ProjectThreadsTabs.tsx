@@ -23,7 +23,8 @@ import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
 import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
-import { DecisionCardView, FolderRemovalCardView, InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
+import { DecisionCardView, FolderRemovalCardView, SetupCardView,
+  InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { ThreadPane } from './ThreadPane'
 import { AttemptKeptLine, AttemptsCardView, ThreadsSideBySide } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
@@ -421,6 +422,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return <InstructionsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     case 'folder_removal_card':
       return <FolderRemovalCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    // THR-24: Setup recommendations.
+    case 'setup_card':
+      return <SetupCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     // THR-17: several attempts at one task.
     case 'attempts_card':
       return <AttemptsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} onOpen={onOpen} onCompare={onCompare} />

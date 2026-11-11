@@ -182,7 +182,7 @@ import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
-import { moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -1162,6 +1162,15 @@ function AppShellContent({
     if (!chat) return
     setChatToProject({ kind: 'continue', ...chat, projects: projects.filter(p => !p.config.archivedAt).map(p => ({ id: p.config.id, name: p.config.name })) })
   }, { enabled: () => threadsEnabled }, [threadsEnabled, threadsChatInFocus, projects])
+  // THR-24: **Continue as project…** from a chat's menu.
+  const [continueRequest, setContinueRequest] = useAtom(continueChatAsProjectRequestAtom)
+  React.useEffect(() => {
+    if (!continueRequest) return
+    setContinueRequest(null)
+    const meta = store.get(sessionMetaMapAtom).get(continueRequest.sessionId)
+    const title = continueRequest.title?.trim() || meta?.name?.trim() || t('threads.continueChat.untitled')
+    setChatToProject({ kind: 'continue', sessionId: continueRequest.sessionId, title, projects: projects.filter(p => !p.config.archivedAt).map(p => ({ id: p.config.id, name: p.config.name })) })
+  }, [continueRequest, setContinueRequest, store, projects, t])
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {

@@ -60,3 +60,6 @@ export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefi
 
 /** THR-11: **Move This Chat to a Thread** asked for this chat (its dialog is open); null: closed. */
 export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(null)
+
+/** THR-24: **Continue as project…** asked for from a chat's menu (the app shell opens its dialog). */
+export const continueChatAsProjectRequestAtom = atom<{ sessionId: string; title?: string } | null>(null)

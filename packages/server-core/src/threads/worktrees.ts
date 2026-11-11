@@ -525,7 +525,11 @@ export class ThreadWorktrees {
   async remove(request: {
     projectId: string
     thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
-    why: 'resolved' | 'cap'
+    /**
+     * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
+     * work**: it goes whatever it holds, with no snapshot (the project's records go too).
+     */
+    why: 'resolved' | 'cap' | 'delete'
     /** The repository, for a worktree folder deleted by hand (git still lists it). */
     repoRoot?: string
   }): Promise<ThreadWorktreeRemoval> {
@@ -559,6 +563,16 @@ export class ThreadWorktrees {
     }
     if (!entry || entry.locked !== lock) return failed(`${worktree} is not this thread's worktree`)
 
+    if (why === 'delete') {
+      await git(repoRoot, ['worktree', 'unlock', worktree])
+      const removed = await git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+      if (!removed.ok) {
+        await git(repoRoot, ['worktree', 'lock', '--reason', lock, worktree])
+        return failed(gitReason(removed.stderr))
+      }
+      this.log(`removed ${worktree} with its project`)
+      return { outcome: 'removed' }
+    }
     try {
       if (await this.mergeInProgress(worktree)) return { outcome: 'kept', kept: { reason: 'merging' } }
       if (why !== 'cap') {

@@ -54,7 +54,7 @@ const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
  * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
  * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
  */
-export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
+export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
 
 /**
  * The app's delegation tools (MSH-07). Every mode has them except the Explore helper, which never

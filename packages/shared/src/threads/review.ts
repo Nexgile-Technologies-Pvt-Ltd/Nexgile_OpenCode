@@ -232,12 +232,24 @@ export const MOVE_REFUSAL_KEYS: Record<MoveToThreadRefusal, string> = {
 
 /**
  * Whether **Move back to my folder** is offered for a thread, and if shown disabled, why: it needs a
- * worktree of its own that is still there, and a thread that is not working and not resolved.
+ * worktree of its own that is still there, in one repository, and a thread that is not working, not
+ * landing (Merge when ready on) and not resolved.
  */
-export function moveBackState(thread: Pick<ThreadRecord, 'worktree' | 'worktreeRemovedAt' | 'running' | 'resolvedAt' | 'sessionId'>): 'offered' | 'hidden' | 'worktree_removed' {
+export function moveBackState(thread: Pick<ThreadRecord, 'worktree' | 'worktreeRemovedAt' | 'running' | 'resolvedAt' | 'sessionId' | 'repos' | 'pr'>): 'offered' | 'hidden' | 'worktree_removed' | 'several_repositories' {
   if (!thread.worktree || !thread.sessionId || thread.resolvedAt || thread.running) return 'hidden'
+  // Landing: its pull request has Merge when ready on (turn it off first, so the same change cannot
+  // reach both the folder and the base branch).
+  if (thread.pr?.mergeWhenReady && (thread.pr.state === 'open' || thread.pr.state === 'draft')) return 'hidden'
+  if (thread.repos?.length) return 'several_repositories'
   if (thread.worktreeRemovedAt) return 'worktree_removed'
   return 'offered'
+}
+
+/** The i18n key of the reason Move back is shown disabled, if it is. */
+export function moveBackDisabledKey(state: ReturnType<typeof moveBackState>): string | undefined {
+  if (state === 'worktree_removed') return 'threads.moveBack.worktreeRemoved'
+  if (state === 'several_repositories') return 'threads.apply.refused.severalRepositories'
+  return undefined
 }
 
 /** **Apply to my folder** is offered for a thread with a worktree of its own (disabled while it works). */

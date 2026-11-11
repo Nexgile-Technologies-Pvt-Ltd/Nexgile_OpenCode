@@ -42,13 +42,13 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
 import { ThreadAsks } from './ThreadAsks'
-import { ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
+import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
 import { ProjectPauseButton, ThreadResumeLine } from './ThreadLifecycle'
 import { useThreadFolderActions } from './thread-folder-actions'
-import { applyOffered, canReviewChanges, moveBackState } from '@nexgile/shared/threads/review'
+import { applyOffered, canReviewChanges, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -182,7 +182,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
               {moveBack !== 'hidden' && (
                 <StyledDropdownMenuItem
                   disabled={moveBack !== 'offered' || !!folderActions.busy}
-                  title={moveBack === 'worktree_removed' ? t('threads.moveBack.worktreeRemoved') : undefined}
+                  title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
                   onClick={() => void folderActions.run('move_back')}
                   data-testid="thread-pane-move-back"
                 >
@@ -213,10 +213,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
         </div>
       )}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
-      {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length) ? (
+      {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
         <div className="flex flex-col gap-1.5 px-1">
           <ThreadFoldersLine thread={thread} />
           <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+          <ThreadFolderGrants thread={thread} />
         </div>
       ) : null}
       {folderActions.refusal && (

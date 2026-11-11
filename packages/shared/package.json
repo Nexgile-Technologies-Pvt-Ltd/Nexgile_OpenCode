@@ -97,6 +97,8 @@
     "./threads/rewind": "./src/threads/rewind.ts",
     "./threads/lifecycle": "./src/threads/lifecycle.ts",
     "./threads/apps": "./src/threads/apps.ts",
+    "./threads/coordinator-actions": "./src/threads/coordinator-actions.ts",
+    "./threads/setup": "./src/threads/setup.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

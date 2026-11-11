@@ -1570,7 +1570,7 @@ export interface ElectronAPI {
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   /** THR-23: the thread worktrees kept because they hold unpushed work. */
-  deleteProject(workspaceId: string, projectSlug: string): Promise<{ keptWorktrees: string[] } | undefined>
+  deleteProject(workspaceId: string, projectSlug: string, options?: { unpushed?: boolean }): Promise<{ keptWorktrees: string[] } | undefined>
   archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   unarchiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>

@@ -163,6 +163,8 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     // THR-03: the Project instructions card and the folder removal card.
     case 'instructions_card':
     case 'folder_removal_card':
+    // THR-24: the Setup recommendations card, with what the person kept.
+    case 'setup_card':
       return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
     // THR-17: an attempts card says whether the attempts started, and as which threads.
     case 'attempts_card':

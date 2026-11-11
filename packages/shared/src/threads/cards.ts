@@ -10,6 +10,7 @@
  * Pure and browser-safe: the project page draws the cards from the same rules.
  */
 
+import { setupCardChatLine } from './setup.ts'
 import type { DecisionOption, PlannedThread, ProjectChatEntry } from './types.ts'
 
 export type SuggestedThreadsCard = Extract<ProjectChatEntry, { kind: 'suggested_threads' }>
@@ -19,7 +20,9 @@ export type CardDecision = Extract<ProjectChatEntry, { kind: 'decision' }>
 /** THR-03: the coordinator's Project instructions card and folder removal card. */
 export type InstructionsCard = Extract<ProjectChatEntry, { kind: 'instructions_card' }>
 export type FolderRemovalCard = Extract<ProjectChatEntry, { kind: 'folder_removal_card' }>
-export type ProjectCard = SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard
+/** THR-24: the coordinator's Setup recommendations card. */
+export type SetupCard = Extract<ProjectChatEntry, { kind: 'setup_card' }>
+export type ProjectCard = SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard | SetupCard
 
 /** What the person did on a card, from the project page. */
 export type CardAction =
@@ -33,6 +36,8 @@ export type CardAction =
   | { action: 'dismiss' }
   /** THR-17: **Start** on an attempts card. */
   | { action: 'start_attempts' }
+  /** THR-24: **Update setup** on a Setup recommendations card, with the rows left on. */
+  | { action: 'update_setup'; selected: string[] }
 
 /** The most threads one card holds. */
 export const CARD_THREADS_MAX = 12
@@ -43,7 +48,7 @@ export const PLAN_THREADS_OVER = 3
 /** Whether a chat entry is one of the coordinator's cards. */
 export function isProjectCard(entry: ProjectChatEntry): entry is ProjectCard {
   return entry.kind === 'suggested_threads' || entry.kind === 'plan_card' || entry.kind === 'decision_card'
-    || entry.kind === 'instructions_card' || entry.kind === 'folder_removal_card'
+    || entry.kind === 'instructions_card' || entry.kind === 'folder_removal_card' || entry.kind === 'setup_card'
 }
 
 /** Every card's decisions, in the order they were made, by card id. */
@@ -79,7 +84,7 @@ export function suggestionsStatus(card: SuggestedThreadsCard, decisions: readonl
 
 /** The decision that ended a Plan or Decision card (started, chosen or dismissed), if any: a card is decided once. */
 export function cardOutcome(decisions: readonly CardDecision[] = []): CardDecision | undefined {
-  return decisions.find(d => d.action === 'start_plan' || d.action === 'choose' || d.action === 'dismiss' || d.action === 'save' || d.action === 'remove')
+  return decisions.find(d => d.action === 'start_plan' || d.action === 'choose' || d.action === 'dismiss' || d.action === 'save' || d.action === 'remove' || d.action === 'update_setup')
 }
 
 /**
@@ -230,6 +235,8 @@ export function cardChatLine(card: ProjectCard, decisions: readonly CardDecision
       const state = outcome?.action === 'remove' ? 'removed by the person' : outcome ? 'dismissed by the person (the folder stays)' : 'waiting for the person to Remove'
       return `your card to remove the folder ${card.folder} (id=${card.id}), ${state}`
     }
+    case 'setup_card':
+      return setupCardChatLine(card, decisions)
   }
 }
 
