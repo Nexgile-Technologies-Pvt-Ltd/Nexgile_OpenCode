@@ -27,6 +27,13 @@ on:
         description: "Release notes (one line, shown in Settings > install a different version)"
         type: string
         default: ""
+      edition:
+        description: "Edition (PRV-07): standard, or taa for the TAA edition, which has its own update feed (releases/taa)"
+        type: choice
+        options:
+          - standard
+          - taa
+        default: standard
 
 permissions:
   contents: read
@@ -38,6 +45,8 @@ concurrency:
 env:
   # A real release unless this is a manual dry run.
   RELEASE: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+  # A tag push builds the standard edition; the TAA edition is released by hand.
+  EDITION: ${{ inputs.edition || 'standard' }}
 
 jobs:
   prepare:
@@ -104,6 +113,7 @@ jobs:
         run: |
           args=(--platform=${{ matrix.platform }} --arch=${{ matrix.arch }})
           if [ "$RELEASE" = "true" ]; then args+=(--release); fi
+          if [ "$EDITION" = "taa" ]; then args+=(--taa); fi
           bun run scripts/build.ts "${args[@]}"
         env:
           # Baked into the app at build time
@@ -165,7 +175,7 @@ jobs:
             apps/electron/release/latest*.yml
 
   publish:
-    name: Publish ${{ needs.prepare.outputs.version }}
+    name: Publish ${{ needs.prepare.outputs.version }} (${{ inputs.edition || 'standard' }})
     needs: [prepare, build]
     runs-on: ubuntu-latest
     environment: release
@@ -193,7 +203,9 @@ jobs:
         shell: bash
         run: |
           args=(--artifacts dist/release-artifacts --version "${{ needs.prepare.outputs.version }}" \
-                --require "$REQUIRED_BUILDS" --site dist/nexgile-site)
+                --require "$REQUIRED_BUILDS" --edition "$EDITION")
+          # The site (docs, relay page, install scripts) is the standard edition's; a TAA release only adds releases/taa.
+          if [ "$EDITION" = "standard" ]; then args+=(--site dist/nexgile-site); fi
           if [ -n "$NOTES" ]; then args+=(--notes "$NOTES"); fi
           if [ "$RELEASE" = "true" ]; then
             args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}")

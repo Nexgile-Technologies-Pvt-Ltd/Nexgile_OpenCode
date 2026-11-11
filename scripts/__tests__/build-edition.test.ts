@@ -10,6 +10,7 @@ import {
   TRUSTED_EDITION_SOURCE,
   editionBunDefineArgs,
   editionChildEnv,
+  editionBuilderArgs,
   editionDefineFlag,
   editionMarker,
   editionViteDefine,
@@ -81,5 +82,21 @@ describe('edition defines and marker', () => {
       })
       expect(run.stdout.toString().trim()).toBe(`${edition} nexgile-edition:${edition}`)
     }
+  })
+})
+
+describe('the TAA installer reads its own update feed (PRV-07)', () => {
+  it('points app-update.yml at releases/taa/latest for a TAA build only', () => {
+    expect(editionBuilderArgs('standard')).toEqual([])
+    expect(editionBuilderArgs('taa')).toEqual(['-c.publish.url=https://code.nexgile.com/releases/taa/latest'])
+    expect(editionBuilderArgs('taa', 'http://127.0.0.1:8787/')).toEqual(['-c.publish.url=http://127.0.0.1:8787/releases/taa/latest'])
+  })
+
+  it('is passed to electron-builder by scripts/build.ts and the release workflow', () => {
+    const root = join(import.meta.dir, '..', '..')
+    expect(readFileSync(join(root, 'scripts', 'build.ts'), 'utf-8')).toContain("editionBuilderArgs(args.taa ? 'taa' : 'standard')")
+    const workflow = readFileSync(join(root, '.github', 'workflows', 'release.yml'), 'utf-8')
+    expect(workflow).toContain('args+=(--taa)')
+    expect(workflow).toContain('--edition "$EDITION"')
   })
 })

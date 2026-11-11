@@ -43,7 +43,7 @@ import {
   verifySubprocessServersExist,
 } from './build/common'
 import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
-import { editionChildEnv } from './build/edition'
+import { editionBuilderArgs, editionChildEnv } from './build/edition'
 
 export interface BuildArgs {
   platform: Platform
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
 
   const plan = planSigning(args.platform, process.env)
   const releaseArgs = args.release ? releaseSigningArgs(plan) : []
-  config.builderArgs = [...plan.builderArgs, ...releaseArgs]
+  config.builderArgs = [...plan.builderArgs, ...releaseArgs, ...editionBuilderArgs(args.taa ? 'taa' : 'standard')]
   Object.assign(process.env, plan.env)
 
   console.log(`=== Building Nexgile Code for ${args.platform}-${args.arch}${args.release ? ' (release)' : ''} ===`)

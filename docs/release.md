@@ -249,5 +249,32 @@ change it. When building, `NEXGILE_EDITION=taa` alone in a shell or `.env` is
 ignored with a warning; only `--taa` or the scripts above make a TAA build. The
 main process logs `[edition] nexgile-edition:<edition>` at startup.
 
-Both editions read the same update feed, so publish TAA installers to their own
-feed; an update from the standard feed would turn a TAA install into a standard one.
+Each edition has its own update feed, so an update never turns a TAA install
+into a standard one. The standard edition reads `releases/` and the TAA edition
+`releases/taa/` on the same site (`editionReleasesFolder` in
+`packages/shared/src/nexgile-services.ts`; with `NEXGILE_UPDATE_URL` set, a TAA
+build reads `<that url>/taa`). The app picks its tree from the edition baked
+into it, for updates (`latest`, `beta`), Settings > install a different version
+(`versions.json`, `v<version>/`) and the version manifest. `bun run build --taa`
+also writes `releases/taa/latest` as the feed into the installer's
+`app-update.yml`.
+
+```
+releases/taa/latest/latest*.yml        # the TAA edition's stable channel
+releases/taa/beta/latest*.yml          # its beta channel
+releases/taa/v<version>/...            # its installers
+releases/taa/versions.json             # its version list
+```
+
+Publish a TAA release with `--edition taa`:
+
+```bash
+bun run scripts/build.ts --taa --release
+bun run release:publish --artifacts <dir> --version <version> --edition taa \
+  --verify-url https://code.nexgile.com
+```
+
+In GitHub Actions, run **Release** by hand with **Edition** set to `taa`. A tag
+push always releases the standard edition. A TAA publish never uploads the site
+(docs, relay page, install scripts) and never touches `releases/` outside
+`releases/taa/`.

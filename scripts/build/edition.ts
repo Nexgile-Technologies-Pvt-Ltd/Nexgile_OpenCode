@@ -56,3 +56,12 @@ export function editionChildEnv(edition: BuildEdition): Record<string, string> {
 export function editionBunDefineArgs(edition: BuildEdition): string[] {
   return ['--define', `__NEXGILE_EDITION__="${edition}"`]
 }
+
+/**
+ * electron-builder arguments for the edition (PRV-07): a TAA build's app-update.yml names
+ * the TAA tree of the update feed. The app sets the same URL at run time from the edition
+ * baked into it (`getNexgileUpdateFeedUrl`), so a TAA install never reads the standard feed.
+ */
+export function editionBuilderArgs(edition: BuildEdition, siteUrl = 'https://code.nexgile.com'): string[] {
+  return edition === 'taa' ? [`-c.publish.url=${siteUrl.replace(/\/+$/, '')}/releases/taa/latest`] : []
+}

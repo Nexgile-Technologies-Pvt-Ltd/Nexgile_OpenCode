@@ -229,6 +229,33 @@ describe('publishing', () => {
     expect(versionOf('beta')).toBe('1.3.0')
   })
 
+  it('publishes a TAA release under releases/taa/ only, leaving the standard feed alone (PRV-07)', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publish('1.2.0', site)
+    const builds = join(work, 'builds-taa')
+    fakeAllBuilds(builds, '1.3.0')
+    const release = await prepareRelease(builds, { version: '1.3.0', releasesUrl: `${RELEASES_URL}/taa`, require: ALL })
+    const result = await publishRelease(site, release, { edition: 'taa' })
+    expect(result.root).toBe('releases/taa')
+    expect(result.keys.every(key => key.startsWith('releases/taa/'))).toBe(true)
+    expect(result.keys.at(-1)).toBe('releases/taa/versions.json')
+    for (const folder of ['1.3.0', 'latest', 'beta']) {
+      expect(existsSync(join(root, 'releases', 'taa', folder, 'latest-linux.yml'))).toBe(true)
+    }
+    expect(JSON.parse(readFileSync(join(root, 'releases', 'taa', 'latest', 'manifest.json'), 'utf-8')).version).toBe('1.3.0')
+    expect(JSON.parse(readFileSync(join(root, 'releases', 'taa', 'versions.json'), 'utf-8')).versions.map((v: { version: string }) => v.version)).toEqual(['1.3.0'])
+    // The standard edition still serves 1.2.0 and does not list the TAA release
+    expect(JSON.parse(readFileSync(join(root, 'releases', 'latest', 'manifest.json'), 'utf-8')).version).toBe('1.2.0')
+    expect(JSON.parse(readFileSync(join(root, 'releases', 'versions.json'), 'utf-8')).versions.map((v: { version: string }) => v.version)).toEqual(['1.2.0'])
+    // Publishing it to the TAA tree twice is refused like a standard release
+    await expect(publishRelease(site, release, { edition: 'taa' })).rejects.toThrow(/already published/)
+
+    expect(parseArgs([]).edition).toBe('standard')
+    expect(parseArgs(['--edition', 'taa']).edition).toBe('taa')
+    expect(() => parseArgs(['--edition', 'other'])).toThrow(/standard or taa/)
+  })
+
   it('picks the channel from the version unless --channel is given', async () => {
     const { defaultChannelFor } = await import('../release/publish')
     expect(defaultChannelFor('1.3.0-beta.1')).toBe('beta')

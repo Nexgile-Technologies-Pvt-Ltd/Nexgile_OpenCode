@@ -17,6 +17,9 @@
  *              (1.3.0-beta.1), else stable. See PublishOptions.channel.
  * --require-signed-checksums
  *              Fail unless SHA256SUMS can be signed (NEXGILE_LINUX_GPG_PRIVATE_KEY).
+ * --edition    standard (default) or taa (PRV-07). A TAA build's installers go to
+ *              releases/taa/ (its own latest/, beta/, <version>/ and versions.json),
+ *              the only tree a TAA install reads updates from.
  *
  * With NEXGILE_LINUX_GPG_PRIVATE_KEY set (issue #88), SHA256SUMS.asc (a detached
  * OpenPGP signature of SHA256SUMS) and nexgile-code-release-key.asc (the public
@@ -40,7 +43,8 @@ import {
 } from './feed'
 import { detachedSignature, exportPublicKey, hasLinuxSigningKey, openGpgSession, type GpgSession } from './linux-signing'
 import { DirectoryStore, S3Store, s3ConfigFromEnv, type PutOptions, type ReleaseStore } from './store'
-import { DEFAULT_NEXGILE_SITE_URL } from '../../packages/shared/src/nexgile-services'
+import { DEFAULT_NEXGILE_SITE_URL, editionReleasesFolder } from '../../packages/shared/src/nexgile-services'
+import type { NexgileEdition } from '../../packages/shared/src/config/taa'
 import { parseVersionsIndex } from '../../packages/shared/src/version/manifest'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
@@ -87,6 +91,8 @@ export interface PublishOptions {
   forceLatest?: boolean
   /** Re-publish an already published version. */
   force?: boolean
+  /** Which edition's tree to publish to (PRV-07): releases/ or releases/taa/. */
+  edition?: NexgileEdition
   log?: (line: string) => void
 }
 
@@ -95,6 +101,8 @@ export interface PublishResult {
   channel: ReleaseChannel
   movedLatest: boolean
   movedBeta: boolean
+  /** The tree published to: releases or releases/taa. */
+  root: string
   keys: string[]
 }
 
@@ -112,41 +120,42 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   const log = options.log ?? (() => {})
   const { version } = release
   const keys: string[] = []
+  const root = editionReleasesFolder(options.edition ?? 'standard')
 
-  const indexText = await store.read('releases/versions.json')
+  const indexText = await store.read(`${root}/versions.json`)
   let index: unknown = { versions: [] }
   if (indexText) {
     try {
       index = JSON.parse(indexText)
     } catch {
-      throw new Error('releases/versions.json on the release host is not valid JSON; fix it before publishing')
+      throw new Error(`${root}/versions.json on the release host is not valid JSON; fix it before publishing`)
     }
   }
   const alreadyListed = parseVersionsIndex(index).some(v => v.version === version)
-  if (!options.force && (alreadyListed || await store.exists(`releases/${version}/manifest.json`))) {
+  if (!options.force && (alreadyListed || await store.exists(`${root}/${version}/manifest.json`))) {
     throw new Error(`Version ${version} is already published. Bump the version, or pass --force to replace it.`)
   }
 
   // 1. The version folder: binaries, then the metadata that points at them.
-  log(`Uploading ${release.binaries.length} files to releases/${version}/`)
+  log(`Uploading ${release.binaries.length} files to ${root}/${version}/`)
   for (const file of release.binaries) {
-    await put(store, `releases/${version}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_IMMUTABLE }, keys)
+    await put(store, `${root}/${version}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_IMMUTABLE }, keys)
     log(`  ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`)
   }
   for (const file of release.metadata) {
-    await put(store, `releases/${version}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }, keys)
+    await put(store, `${root}/${version}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }, keys)
   }
 
   const channel: ReleaseChannel = options.channel ?? 'stable'
   const copyTo = async (folder: string) => {
-    log(`Updating releases/${folder}/`)
+    log(`Updating ${root}/${folder}/`)
     for (const file of release.binaries) {
       const options: PutOptions = { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }
-      await store.copy(`releases/${version}/${file.name}`, `releases/${folder}/${file.name}`, options)
-      keys.push(`releases/${folder}/${file.name}`)
+      await store.copy(`${root}/${version}/${file.name}`, `${root}/${folder}/${file.name}`, options)
+      keys.push(`${root}/${folder}/${file.name}`)
     }
     for (const file of release.metadata) {
-      await put(store, `releases/${folder}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_NONE }, keys)
+      await put(store, `${root}/${folder}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_NONE }, keys)
     }
   }
 
@@ -156,7 +165,7 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   if (movedLatest) {
     await copyTo('latest')
   } else if (channel === 'stable') {
-    log(`A newer stable release is already published; releases/latest/ stays as it is`)
+    log(`A newer stable release is already published; ${root}/latest/ stays as it is`)
   }
 
   // releases/beta/ (beta channel): the newest release of any channel.
@@ -164,7 +173,7 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   if (movedBeta) {
     await copyTo('beta')
   } else {
-    log(`A newer release is already published; releases/beta/ stays as it is`)
+    log(`A newer release is already published; ${root}/beta/ stays as it is`)
   }
 
   // 3. The index of releases, last.
@@ -174,10 +183,10 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
     ...(release.notes ? { notes: release.notes } : {}),
     ...(channel === 'beta' ? { channel: 'beta' as const } : {}),
   })
-  await store.putText('releases/versions.json', JSON.stringify(nextIndex, null, 2) + '\n', { contentType: contentTypeFor('versions.json'), cacheControl: CACHE_NONE })
-  keys.push('releases/versions.json')
+  await store.putText(`${root}/versions.json`, JSON.stringify(nextIndex, null, 2) + '\n', { contentType: contentTypeFor('versions.json'), cacheControl: CACHE_NONE })
+  keys.push(`${root}/versions.json`)
 
-  return { version, channel, movedLatest, movedBeta, keys }
+  return { version, channel, movedLatest, movedBeta, root, keys }
 }
 
 /** Name of the public key file published next to each release (issue #88). */
@@ -224,10 +233,11 @@ export async function publishSite(store: ReleaseStore, siteDir: string, log: (li
  * was uploaded: the feeds and manifest must match byte for byte and every
  * binary must be reachable with the right size.
  */
-export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; beta?: boolean; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
+export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; beta?: boolean; edition?: NexgileEdition; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
   const fetchImpl = options.fetchImpl ?? fetch
   const base = siteUrl.replace(/\/+$/, '')
-  const folders = [`releases/${release.version}`, ...(options.latest ? ['releases/latest'] : []), ...(options.beta ? ['releases/beta'] : [])]
+  const root = editionReleasesFolder(options.edition ?? 'standard')
+  const folders = [`${root}/${release.version}`, ...(options.latest ? [`${root}/latest`] : []), ...(options.beta ? [`${root}/beta`] : [])]
   const problems: string[] = []
   for (const folder of folders) {
     for (const file of release.metadata) {
@@ -245,9 +255,9 @@ export async function verifyPublished(siteUrl: string, release: PreparedRelease,
       if (length && length !== file.size) problems.push(`${url}: size ${length}, expected ${file.size}`)
     }
   }
-  const index = await fetchImpl(`${base}/releases/versions.json`, { cache: 'no-store' } as RequestInit)
+  const index = await fetchImpl(`${base}/${root}/versions.json`, { cache: 'no-store' } as RequestInit)
   if (!index.ok || !(await index.text()).includes(`"${release.version}"`)) {
-    problems.push(`${base}/releases/versions.json does not list ${release.version}`)
+    problems.push(`${base}/${root}/versions.json does not list ${release.version}`)
   }
   if (problems.length) throw new Error(`The site does not serve the release correctly:\n  ${problems.join('\n  ')}`)
 }
@@ -264,10 +274,11 @@ interface CliArgs {
   forceLatest: boolean
   requireSignedChecksums: boolean
   channel?: ReleaseChannel
+  edition: NexgileEdition
 }
 
 export function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { require: [], force: false, forceLatest: false, requireSignedChecksums: false }
+  const args: CliArgs = { require: [], force: false, forceLatest: false, requireSignedChecksums: false, edition: 'standard' }
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i]!
     const [flag, inline] = raw.includes('=') ? [raw.slice(0, raw.indexOf('=')), raw.slice(raw.indexOf('=') + 1)] : [raw, undefined]
@@ -293,6 +304,12 @@ export function parseArgs(argv: string[]): CliArgs {
         args.channel = channel
         break
       }
+      case '--edition': {
+        const edition = value()
+        if (edition !== 'standard' && edition !== 'taa') throw new Error('--edition must be standard or taa')
+        args.edition = edition
+        break
+      }
       default: throw new Error(`Unknown option ${raw}`)
     }
   }
@@ -309,7 +326,7 @@ async function main(): Promise<void> {
 
   let release = await prepareRelease(args.artifacts, {
     version,
-    releasesUrl: `${siteUrl}/releases`,
+    releasesUrl: `${siteUrl}/${editionReleasesFolder(args.edition)}`,
     notes: args.notes,
     require: args.require,
   })
@@ -338,12 +355,12 @@ async function main(): Promise<void> {
 
   if (args.site) await publishSite(store, args.site, console.log)
   const channel = args.channel ?? defaultChannelFor(version)
-  const result = await publishRelease(store, release, { channel, force: args.force, forceLatest: args.forceLatest, log: console.log })
-  const moved = [result.movedLatest ? 'releases/latest/' : null, result.movedBeta ? 'releases/beta/' : null].filter(Boolean)
-  console.log(`Published ${result.keys.length} objects to the ${channel} channel${moved.length ? ` (${moved.join(' and ')} now serve this release)` : ''}`)
+  const result = await publishRelease(store, release, { channel, force: args.force, forceLatest: args.forceLatest, edition: args.edition, log: console.log })
+  const moved = [result.movedLatest ? `${result.root}/latest/` : null, result.movedBeta ? `${result.root}/beta/` : null].filter(Boolean)
+  console.log(`Published ${result.keys.length} objects to the ${args.edition} edition's ${channel} channel${moved.length ? ` (${moved.join(' and ')} now serve this release)` : ''}`)
 
   if (args.verifyUrl) {
-    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta })
+    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta, edition: args.edition })
     console.log(`Verified: ${args.verifyUrl} serves ${version}`)
   }
 }

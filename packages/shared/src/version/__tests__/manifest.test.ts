@@ -8,7 +8,9 @@ import {
 import {
   getNexgileUpdateFeedUrl,
   getNexgileVersionFeedUrl,
+  getNexgileReleasesUrl,
   getNexgileVersionsIndexUrl,
+  editionReleasesFolder,
 } from '../../nexgile-services'
 
 const realFetch = globalThis.fetch
@@ -41,6 +43,32 @@ describe('update feed URLs (issue #1)', () => {
     expect(getNexgileUpdateFeedUrl()).toBe('http://127.0.0.1:4567/releases/latest')
     expect(getNexgileVersionFeedUrl('1.0.0')).toBe('http://127.0.0.1:4567/releases/1.0.0')
     expect(getManifestUrl('1.0.0')).toBe('http://127.0.0.1:4567/releases/1.0.0/manifest.json')
+  })
+})
+
+describe('the TAA edition has its own update feed (PRV-07)', () => {
+  it('reads releases/taa/ for updates, the version list and older versions', () => {
+    delete process.env.NEXGILE_SITE_URL
+    delete process.env.NEXGILE_UPDATE_URL
+    expect(editionReleasesFolder('standard')).toBe('releases')
+    expect(editionReleasesFolder('taa')).toBe('releases/taa')
+    expect(getNexgileReleasesUrl('taa')).toBe('https://code.nexgile.com/releases/taa')
+    expect(getNexgileUpdateFeedUrl('stable', 'taa')).toBe('https://code.nexgile.com/releases/taa/latest')
+    expect(getNexgileUpdateFeedUrl('beta', 'taa')).toBe('https://code.nexgile.com/releases/taa/beta')
+    expect(getNexgileVersionFeedUrl('1.2.0', 'taa')).toBe('https://code.nexgile.com/releases/taa/1.2.0')
+    expect(getNexgileVersionsIndexUrl('taa')).toBe('https://code.nexgile.com/releases/taa/versions.json')
+    // The standard edition (this build) is unchanged
+    expect(getNexgileUpdateFeedUrl('stable')).toBe('https://code.nexgile.com/releases/latest')
+    expect(getNexgileVersionsIndexUrl()).toBe('https://code.nexgile.com/releases/versions.json')
+  })
+
+  it('keeps its own tree under NEXGILE_UPDATE_URL and NEXGILE_SITE_URL', () => {
+    process.env.NEXGILE_UPDATE_URL = 'http://127.0.0.1:4567/feed/'
+    expect(getNexgileUpdateFeedUrl('stable', 'taa')).toBe('http://127.0.0.1:4567/feed/taa/latest')
+    expect(getNexgileUpdateFeedUrl('stable', 'standard')).toBe('http://127.0.0.1:4567/feed/latest')
+    delete process.env.NEXGILE_UPDATE_URL
+    process.env.NEXGILE_SITE_URL = 'http://127.0.0.1:4567'
+    expect(getNexgileUpdateFeedUrl('stable', 'taa')).toBe('http://127.0.0.1:4567/releases/taa/latest')
   })
 })
 
