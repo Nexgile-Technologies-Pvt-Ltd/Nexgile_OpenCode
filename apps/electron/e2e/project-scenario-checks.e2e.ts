@@ -1,0 +1,235 @@
+/**
+ * Scenarios from the Projects / Threads / Cowork test plan that had no automated test (11 Nov 2026).
+ *
+ * - THR-01-03: turning Threads back on, with no restart, brings the tabs, the commands and the
+ *   project's chat back unchanged.
+ * - THR-03-19: a message of only spaces cannot be sent, by the button or by Enter.
+ * - THR-03-20: a 100,000-character message is sent and answered, and the page stays usable; the
+ *   coordinator's wake carries it cut to a bounded size, with a note of what was left out.
+ * - PRJ-01-20: a New project draft is still on the Projects page after a restart.
+ * - PRJ-04-14: an archived project is still archived after a restart, and its schedule still off.
+ * - COW-02-10: Cancel on the `/schedule` form makes no task and sends nothing to the agent.
+ * - COW-02-09: View in the "Scheduled task created" toast opens the task.
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
+
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+let llm: FakeLlmServer
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({
+    reply: 'Done.',
+    respond: (body) => {
+      if (!offeredToolName(body, /start_thread$/)) return undefined // not the coordinator
+      return { content: 'Read it.' }
+    },
+  })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+function workspaceRoot(configDir: string): string {
+  const config = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
+  return config.workspaces[0]!.rootPath
+}
+
+interface ScheduleEntry { id?: string; name?: string; enabled?: boolean; projectId?: string }
+function readSchedules(configDir: string): ScheduleEntry[] {
+  const file = join(workspaceRoot(configDir), 'automations.json')
+  if (!existsSync(file)) return []
+  const automations = JSON.parse(readFileSync(file, 'utf-8')) as { automations?: { SchedulerTick?: ScheduleEntry[] } }
+  return automations.automations?.SchedulerTick ?? []
+}
+
+const answerOpenDialog = (app: ElectronApplication, paths: string[]) =>
+  app.evaluate(({ dialog }, filePaths) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog
+  }, paths)
+
+const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
+
+async function createProjectWithFolder(app: ElectronApplication, window: Page, folder: string, name: string): Promise<void> {
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  const dialog = window.getByRole('dialog')
+  await answerOpenDialog(app, [folder])
+  await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(window.getByRole('heading', { name })).toBeVisible()
+  await expect(window.getByTestId('project-chat')).toBeVisible()
+}
+
+async function createProject(window: Page, name: string): Promise<void> {
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await window.getByPlaceholder('Project name').fill(name)
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(window.getByRole('heading', { name })).toBeVisible()
+}
+
+function repo(home: string, name: string): string {
+  const dir = join(home, 'code', name)
+  mkdirSync(dir, { recursive: true })
+  execFileSync('git', ['init', '-q', dir])
+  writeFileSync(join(dir, 'README.md'), `# ${name}\n`)
+  return dir
+}
+
+const coordinatorWakes = () => llm.requests.filter(r => r.body && offeredToolName(r.body, /start_thread$/))
+
+test('project chat: spaces are not sent, a very long message is, and Threads off then on brings the chat back (THR-03-19, THR-03-20, THR-01-03)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await window.evaluate(() => (window as unknown as { electronAPI: { threads: { setSettings(patch: object): Promise<unknown> } } })
+    .electronAPI.threads.setSettings({ exploreOnFirstOpen: false }))
+  await createProjectWithFolder(app, window, repo(profile.home, 'shop'), 'shop')
+
+  const input = window.getByTestId('project-chat-input')
+  const send = window.getByTestId('project-chat-send')
+  const users = window.locator('[data-chat-kind="user"]')
+
+  // THR-03-19: only spaces: Send stays disabled and Enter posts nothing.
+  await input.fill('     ')
+  await expect(send).toBeDisabled()
+  await input.press('Enter')
+  await expect(users).toHaveCount(0)
+  expect(coordinatorWakes()).toHaveLength(0)
+
+  // THR-03-20: 100,000 characters: sent, read by the coordinator, answered; the page stays usable.
+  const long = `Please read this. ${'a'.repeat(100_000)} END-OF-LONG`
+  await input.fill(long)
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(input).toHaveValue('')
+  await expect(users).toHaveCount(1)
+  await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Read it.', { timeout: 60_000 })
+  // The coordinator's wake carries the message cut to a bounded size, with a note of what was left out.
+  const wake = coordinatorWakes().map(r => lastUserText(r.body)).find(text => text.includes('Please read this.'))
+  expect(wake).toBeTruthy()
+  expect(wake!).toMatch(/\[\d+ more characters not shown\]/)
+  expect(wake!.length).toBeLessThan(long.length)
+  await input.fill('still typing')
+  await expect(input).toHaveValue('still typing')
+  await input.fill('')
+
+  // THR-01-03: Threads off, then on again with no restart: tabs, commands and chat come back.
+  await openSettingsPage(window, 'Threads')
+  const dialog = window.getByRole('dialog')
+  const toggle = dialog.getByRole('switch', { name: /^Threads in projects/ })
+  await toggle.click()
+  await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(false)
+  await closeSettings(window)
+  for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toHaveCount(0)
+
+  await openSettingsPage(window, 'Threads')
+  await dialog.getByRole('switch', { name: /^Threads in projects/ }).click()
+  await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(true)
+  await closeSettings(window)
+  for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toBeVisible()
+  await tab(window, 'Chat').click()
+  await expect(users).toHaveCount(1)
+  await expect(users).toContainText('END-OF-LONG')
+  await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Read it.')
+  await window.keyboard.press(`${MOD}+Shift+P`)
+  await window.keyboard.type('open project threads')
+  await expect(window.getByTestId('command-palette').locator('[data-action-id="threads.openThreads"]')).toBeVisible()
+  await window.keyboard.press('Escape')
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a New project draft and an archived project both survive a restart (PRJ-01-20, PRJ-04-14)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const first = await launch()
+  let window = first.window
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  // A project with a scheduled task, archived.
+  await createProject(window, 'Old shop')
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await window.getByRole('button', { name: 'New scheduled task' }).click()
+  const taskDialog = window.getByRole('dialog')
+  await taskDialog.getByPlaceholder('Weekly status report').fill('Nightly check')
+  await taskDialog.getByPlaceholder('Summarize what changed', { exact: false }).fill('Check the shop')
+  await taskDialog.getByRole('button', { name: 'Create task' }).click()
+  await expect(taskDialog).toBeHidden()
+  await window.getByRole('button', { name: 'Archive', exact: true }).click()
+  await expect(window.getByText('This project is archived')).toBeVisible()
+  await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
+
+  // A half-filled New project form, closed: a Draft.
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await window.getByPlaceholder('Project name').fill('Half done')
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('project-draft-card').getByText('Half done')).toBeVisible()
+  await first.app.close()
+
+  const second = await launch()
+  window = second.window
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  // PRJ-01-20: the draft is still there and resumes with what was typed.
+  const draft = window.getByTestId('project-draft-card')
+  await expect(draft.getByText('Half done')).toBeVisible()
+  await draft.getByRole('button', { name: 'Resume draft Half done' }).click()
+  await expect(window.getByRole('dialog').getByPlaceholder('Project name')).toHaveValue('Half done')
+  await window.keyboard.press('Escape')
+
+  // PRJ-04-14: still archived (hidden from Projects, listed under Archived), its task still off.
+  await window.getByRole('tab', { name: 'Archived' }).click()
+  await window.getByRole('button', { name: /^Old shop/ }).first().click()
+  await expect(window.getByText('This project is archived')).toBeVisible()
+  expect(readSchedules(profile.configDir)[0]?.enabled).toBe(false)
+
+  expect(second.pageErrors).toEqual([])
+})
+
+test('/schedule: Cancel makes no task and sends nothing; View in the toast opens the task (COW-02-10, COW-02-09)', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const streamed = () => llm.requests.filter(r => r.body?.stream === true).length
+
+  const before = streamed()
+  await composer(window).click()
+  await window.keyboard.type('/schedule every monday at 9am triage the inbox')
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  const dialog = window.getByTestId('schedule-task-dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  expect(readSchedules(profile.configDir)).toHaveLength(0)
+  expect(streamed()).toBe(before)
+  expect(llm.requests.some(r => r.body?.stream === true && lastUserText(r.body).includes('triage the inbox'))).toBe(false)
+
+  // Again, created this time: View opens the task.
+  await composer(window).click()
+  await window.keyboard.type('/schedule every monday at 9am triage the inbox')
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Create task' }).click()
+  await expect(dialog).toBeHidden()
+  const toast = window.locator('[data-sonner-toast]').filter({ hasText: 'Scheduled task created' })
+  await expect(toast).toBeVisible()
+  await toast.getByRole('button', { name: 'View' }).click()
+  await expect(window.getByRole('heading', { name: 'triage the inbox', level: 2 })).toBeVisible()
+  await expect(window.locator('code').filter({ hasText: '0 9 * * 1' }).first()).toBeVisible()
+  expect(readSchedules(profile.configDir)).toHaveLength(1)
+
+  expect(pageErrors).toEqual([])
+})
