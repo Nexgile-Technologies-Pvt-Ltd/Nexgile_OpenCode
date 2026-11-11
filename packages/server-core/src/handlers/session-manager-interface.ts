@@ -34,6 +34,13 @@ import type { EventSink } from '../transport'
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
 
+/** What `onSessionActivity` listeners are given: the agent's event (its `type`, and a `retry` event's phase and line). */
+export interface SessionActivityEvent {
+  type: string
+  phase?: string
+  message?: string
+}
+
 export interface ISessionManager {
   /** The desktop app's dev-server host (named terminals); null when headless. Also runs a project's Run command (PRJ-07). */
   devServerHost?: import('@nexgile/shared/dev-servers').DevServerHost | null
@@ -192,8 +199,11 @@ export interface ISessionManager {
    * the message is recorded and answered with an info message instead of reaching the model.
    */
   setWorkflowCommandHandler?(handler: WorkflowCommandHandler): void
-  /** Called for every event a session's agent emits; lets callers time out only a stalled turn. */
-  onSessionActivity(sessionId: string, listener: () => void): () => void
+  /**
+   * Called for every event a session's agent emits, with the event; lets callers time out only a
+   * stalled turn (and THR-09: show the coordinator's "Retrying" line from its `retry` events).
+   */
+  onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** Whether the session waits for someone to answer a permission prompt. */
   isWaitingForPerson(sessionId: string): boolean
   /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */

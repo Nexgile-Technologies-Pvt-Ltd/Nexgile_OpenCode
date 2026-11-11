@@ -21,6 +21,11 @@ type Script = (wake: string) => Promise<{ text?: string; reason?: SessionComplet
 class FakeSessions {
   readonly wakes: string[] = []
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly activity = new Set<(event?: { type: string; phase?: string; message?: string }) => void>()
+  /** An event the coordinator's session emits (THR-09: a retry's backoff and what follows). */
+  emit(event: { type: string; phase?: string; message?: string }): void {
+    for (const listener of [...this.activity]) listener(event)
+  }
   private count = 0
   cancelled: string[] = []
   script: Script = async () => ({ text: 'Hello.' })
@@ -37,7 +42,10 @@ class FakeSessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (_sessionId: string, listener: (event?: { type: string; phase?: string; message?: string }) => void) => {
+      this.activity.add(listener)
+      return () => { this.activity.delete(listener) }
+    },
     cancelProcessing: async (sessionId: string) => {
       this.cancelled.push(sessionId)
       for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason: 'interrupted' })
@@ -213,6 +221,26 @@ describe('Retry and Restart (THR-09)', () => {
     second.retry('ws', project.slug)
     await second.idle('ws', project.id)
     expect(sessions.wakes.at(-1)).toContain('Unanswered one')
+  })
+
+  it('while its request is retried, the project state carries the retry line, until the session goes on', async () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const turn = held()
+    sessions.script = turn.script
+    coordinator.postMessage('ws', project.slug, 'Anything?')
+    await Bun.sleep(10)
+    expect(coordinator.retryingLine(project.id)).toBeUndefined()
+    sessions.emit({ type: 'retry', phase: 'backoff', message: 'Rate limited (429). Retrying in 5s (attempt 2/10)...' })
+    expect(coordinator.retryingLine(project.id)).toBe('Rate limited (429). Retrying in 5s (attempt 2/10)...')
+    sessions.emit({ type: 'retry', phase: 'end' })
+    expect(coordinator.retryingLine(project.id)).toBeUndefined()
+    sessions.emit({ type: 'retry', phase: 'backoff', message: 'Server error (500). Retrying (attempt 3/10)...' })
+    sessions.emit({ type: 'text_delta' })
+    expect(coordinator.retryingLine(project.id)).toBeUndefined()
+    turn.release('Answered.')
+    await coordinator.idle('ws', project.id)
+    expect(coordinator.retryingLine(project.id)).toBeUndefined()
   })
 
   it('a coordinator silent for 5 minutes shows Restart, which hands what it answered to a fresh chat', async () => {

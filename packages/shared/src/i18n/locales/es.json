@@ -6279,6 +6279,7 @@
   "threads.chat.restart": "Reiniciar",
   "threads.chat.retry": "Reintentar",
   "threads.chat.retryFailed": "No se pudo volver a preguntar al coordinador",
+  "threads.chat.retrying": "El coordinador lo está reintentando: {{detail}}",
   "threads.chat.rewindUndone": "Se deshizo el rebobinado de «{{title}}»: vuelve a estar como antes.",
   "threads.chat.rewound": "«{{title}}» se rebobinó al mensaje de {{time}}: sus archivos, rama y conversación vuelven a ese punto. «Deshacer el rebobinado» está en su panel hasta que vuelva a ejecutarse.",
   "threads.chat.rewoundConversation": "Se rebobinó la conversación de «{{title}}» al mensaje de {{time}}; sus archivos, commits y rama siguen igual. «Deshacer el rebobinado» está en su panel hasta que vuelva a ejecutarse.",

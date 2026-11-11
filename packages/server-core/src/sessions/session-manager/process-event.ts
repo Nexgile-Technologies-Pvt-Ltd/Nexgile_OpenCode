@@ -37,7 +37,7 @@ import { isAutoModel } from '@nexgile/shared/agent/model-router'
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
   const workspaceId = managed.workspace.id
-  this.notifySessionActivity(sessionId)
+  this.notifySessionActivity(sessionId, event)
   // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on
   agentTelemetry().observe(telemetryContext(managed), event)
 

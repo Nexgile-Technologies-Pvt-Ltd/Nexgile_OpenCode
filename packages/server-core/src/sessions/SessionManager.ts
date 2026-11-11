@@ -1,5 +1,5 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -238,7 +238,7 @@ export class SessionManager implements ISessionManager {
    * Used by the Tasks Conductor; empty until something subscribes, so zero overhead otherwise.
    */
   sessionCompletionListeners = new Set<(evt: SessionCompletionEvent) => void>()
-  readonly sessionActivityListeners = new Map<string, Set<() => void>>()
+  readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
@@ -1034,12 +1034,12 @@ export class SessionManager implements ISessionManager {
     return asks
   }
 
-  onSessionActivity(sessionId: string, listener: () => void): () => void {
+  onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
 
-  notifySessionActivity(sessionId: string): void {
-    return turnLifecycle.notifySessionActivity.call(this, sessionId)
+  notifySessionActivity(sessionId: string, event?: SessionActivityEvent): void {
+    return turnLifecycle.notifySessionActivity.call(this, sessionId, event)
   }
 
   emitSessionComplete(evt: SessionCompletionEvent): void {

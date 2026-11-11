@@ -293,7 +293,10 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         {state.coordinatorWorking && (
           <div className="flex items-center gap-2 px-3.5 pb-3 text-label text-tertiary" data-testid="project-chat-working" role="status">
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            <span>{t('threads.chat.working')}</span>
+            {/* THR-09: while its request is retried, what failed and the attempt, in place of "working". */}
+            {state.coordinatorRetrying
+              ? <span data-testid="project-chat-retrying">{t('threads.chat.retrying', { detail: state.coordinatorRetrying })}</span>
+              : <span>{t('threads.chat.working')}</span>}
           </div>
         )}
       </Info_Section>

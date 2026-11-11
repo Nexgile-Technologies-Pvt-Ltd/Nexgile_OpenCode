@@ -6279,6 +6279,7 @@
   "threads.chat.restart": "Restart",
   "threads.chat.retry": "Retry",
   "threads.chat.retryFailed": "The coordinator could not be asked again",
+  "threads.chat.retrying": "The coordinator is retrying: {{detail}}",
   "threads.chat.rewindUndone": "Undid the rewind of \"{{title}}\": it is back as it was before.",
   "threads.chat.rewound": "Rewound \"{{title}}\" to the message of {{time}}: its files, branch and conversation are back at that point. Undo rewind is in its pane until it runs again.",
   "threads.chat.rewoundConversation": "Rewound the conversation of \"{{title}}\" to the message of {{time}}; its files, commits and branch stayed as they are. Undo rewind is in its pane until it runs again.",

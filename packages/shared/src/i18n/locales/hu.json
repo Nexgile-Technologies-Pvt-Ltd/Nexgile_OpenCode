@@ -6279,6 +6279,7 @@
   "threads.chat.restart": "Újraindítás",
   "threads.chat.retry": "Újra",
   "threads.chat.retryFailed": "A koordinátort nem sikerült újra megkérdezni",
+  "threads.chat.retrying": "A koordinátor újrapróbálkozik: {{detail}}",
   "threads.chat.rewindUndone": "„{{title}}” visszatekerése visszavonva: olyan, mint előtte.",
   "threads.chat.rewound": "„{{title}}” visszatekerve a(z) {{time}} üzenetéhez: fájljai, ága és beszélgetése ott tartanak. A Visszatekerés visszavonása a paneljén van, amíg újra nem fut.",
   "threads.chat.rewoundConversation": "„{{title}}” beszélgetése visszatekerve a(z) {{time}} üzenetéhez; fájljai, commitjai és ága változatlanok. A Visszatekerés visszavonása a paneljén van, amíg újra nem fut.",

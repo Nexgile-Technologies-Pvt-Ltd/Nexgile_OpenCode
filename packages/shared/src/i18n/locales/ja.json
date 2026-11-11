@@ -6287,6 +6287,7 @@
   "threads.chat.restart": "再起動",
   "threads.chat.retry": "再試行",
   "threads.chat.retryFailed": "コーディネーターに再度依頼できませんでした",
+  "threads.chat.retrying": "コーディネーターが再試行中: {{detail}}",
   "threads.chat.rewindUndone": "「{{title}}」の巻き戻しを元に戻しました。以前の状態に戻っています。",
   "threads.chat.rewound": "「{{title}}」を {{time}} のメッセージまで巻き戻しました。ファイル、ブランチ、会話はその時点に戻っています。再び実行されるまで、ペインに「巻き戻しを元に戻す」があります。",
   "threads.chat.rewoundConversation": "「{{title}}」の会話を {{time}} のメッセージまで巻き戻しました。ファイル、コミット、ブランチはそのままです。再び実行されるまで、ペインに「巻き戻しを元に戻す」があります。",

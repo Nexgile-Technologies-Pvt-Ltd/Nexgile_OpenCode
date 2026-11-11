@@ -188,6 +188,8 @@ interface CurrentTurn {
   restarted?: boolean
   /** THR-09: it has run over `silentMs`. */
   silent?: boolean
+  /** THR-09: its request failed and is retried: the backend's line ("Rate limited. Retrying in 5s (attempt 2/10)..."). */
+  retrying?: string
   /** THR-24: Pause stopped it: what it answered waits for Resume. */
   paused?: boolean
   /** THR-09: the person's messages it carries that they deleted while it ran. */
@@ -233,6 +235,12 @@ export class ProjectCoordinator {
   isSilent(projectId: string): boolean {
     for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.silent) return true
     return false
+  }
+
+  /** THR-09: while the project's coordinator retries a failed request, the backend's line about it. */
+  retryingLine(projectId: string): string | undefined {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.retrying) return turn.retrying
+    return undefined
   }
 
   /** Resolves when the project's coordinator has nothing left to do (tests). */
@@ -635,7 +643,13 @@ export class ProjectCoordinator {
         chat: readProjectChat(root, config.slug),
         events,
       })
-      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake))).trim()
+      // THR-09: while its request is retried, the chat says so ("Retrying: …, attempt N").
+      const onRetry = (line: string | undefined) => {
+        if (turn.retrying === line) return
+        turn.retrying = line
+        this.host.changed(workspaceId, config.id)
+      }
+      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
@@ -708,7 +722,7 @@ export class ProjectCoordinator {
   }
 
   /** Sends the wake and resolves with the turn's last text. */
-  private waitForReply(sessionId: string, send: () => Promise<void>): Promise<string> {
+  private waitForReply(sessionId: string, send: () => Promise<void>, onRetry?: (line: string | undefined) => void): Promise<string> {
     const { sessions } = this.host
     const idleMs = this.host.idleMs ?? DEFAULT_IDLE_MS
     const maxMs = this.host.maxMs ?? DEFAULT_MAX_MS
@@ -727,7 +741,13 @@ export class ProjectCoordinator {
         clearTimeout(idleTimer)
         idleTimer = setTimeout(() => finish(() => reject(new Error(`no progress for ${Math.round(idleMs / 1000)} s`))), idleMs)
       }
-      cleanups.push(sessions.onSessionActivity(sessionId, armIdle))
+      cleanups.push(sessions.onSessionActivity(sessionId, (event) => {
+        armIdle()
+        if (!onRetry || !event) return
+        // A retry's backoff shows its line; anything else the session does next clears it.
+        if (event.type === 'retry') onRetry(event.phase === 'backoff' ? event.message || 'Retrying...' : undefined)
+        else onRetry(undefined)
+      }))
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
         if (evt.reason !== 'complete') {

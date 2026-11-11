@@ -6345,6 +6345,7 @@
   "threads.chat.restart": "Uruchom ponownie",
   "threads.chat.retry": "Ponów",
   "threads.chat.retryFailed": "Nie udało się ponownie zapytać koordynatora",
+  "threads.chat.retrying": "Koordynator ponawia próbę: {{detail}}",
   "threads.chat.rewindUndone": "Cofnięto przewinięcie „{{title}}”: jest taki jak wcześniej.",
   "threads.chat.rewound": "Przewinięto „{{title}}” do wiadomości z {{time}}: jego pliki, gałąź i rozmowa wróciły do tego punktu. „Cofnij przewinięcie” jest w jego panelu, dopóki znów nie zadziała.",
   "threads.chat.rewoundConversation": "Przewinięto rozmowę „{{title}}” do wiadomości z {{time}}; jego pliki, commity i gałąź zostały bez zmian. „Cofnij przewinięcie” jest w jego panelu, dopóki znów nie zadziała.",

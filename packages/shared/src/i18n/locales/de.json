@@ -6279,6 +6279,7 @@
   "threads.chat.restart": "Neu starten",
   "threads.chat.retry": "Erneut versuchen",
   "threads.chat.retryFailed": "Der Koordinator konnte nicht erneut gefragt werden",
+  "threads.chat.retrying": "Der Koordinator versucht es erneut: {{detail}}",
   "threads.chat.rewindUndone": "Zurückspulen von „{{title}}“ rückgängig gemacht: Der Thread ist wieder wie vorher.",
   "threads.chat.rewound": "„{{title}}“ auf die Nachricht von {{time}} zurückgespult: Dateien, Branch und Unterhaltung sind wieder auf diesem Stand. „Zurückspulen rückgängig machen“ steht im Thread-Bereich, bis er wieder läuft.",
   "threads.chat.rewoundConversation": "Die Unterhaltung von „{{title}}“ auf die Nachricht von {{time}} zurückgespult; Dateien, Commits und Branch blieben unverändert. „Zurückspulen rückgängig machen“ steht im Thread-Bereich, bis er wieder läuft.",

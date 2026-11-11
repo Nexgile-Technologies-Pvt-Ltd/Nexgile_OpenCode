@@ -910,6 +910,11 @@ export interface ProjectThreadsState {
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
    */
   coordinatorSilent?: boolean
+  /**
+   * THR-09: the coordinator's request failed and is being retried: its line ("Rate limited.
+   * Retrying in 5s (attempt 2/10)..."), shown in the chat in place of "working".
+   */
+  coordinatorRetrying?: string
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
   /**

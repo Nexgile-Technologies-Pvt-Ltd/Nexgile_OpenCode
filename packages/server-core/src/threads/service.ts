@@ -454,6 +454,7 @@ export class ThreadsService {
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
+      ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),
     }
   }
