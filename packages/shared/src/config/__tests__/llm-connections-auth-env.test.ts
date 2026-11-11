@@ -143,7 +143,7 @@ describe('Anthropic custom base URL and Authorization header (PRV-02)', () => {
     const saved = process.env.ANTHROPIC_AUTH_TOKEN
     process.env.ANTHROPIC_AUTH_TOKEN = 'left-over'
     resetManagedAnthropicAuthEnvVars()
-    expect(process.env.ANTHROPIC_AUTH_TOKEN).toBe(saved)
+    expect(process.env.ANTHROPIC_AUTH_TOKEN === saved).toBe(true)
     if (saved === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN
   })
 })
