@@ -10,6 +10,8 @@
  * - PRJ-04-14: an archived project is still archived after a restart, and its schedule still off.
  * - COW-02-10: Cancel on the `/schedule` form makes no task and sends nothing to the agent.
  * - COW-02-09: View in the "Scheduled task created" toast opens the task.
+ * - PRJ-06-16: a scheduled task's name field takes 120 characters; an empty prompt cannot be
+ *   created and a 20,001-character one is refused with the limit.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -230,6 +232,39 @@ test('/schedule: Cancel makes no task and sends nothing; View in the toast opens
   await expect(window.getByRole('heading', { name: 'triage the inbox', level: 2 })).toBeVisible()
   await expect(window.locator('code').filter({ hasText: '0 9 * * 1' }).first()).toBeVisible()
   expect(readSchedules(profile.configDir)).toHaveLength(1)
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a scheduled task takes at most 120 characters of name, and an empty or over-long prompt is refused (PRJ-06-16)', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await createProject(window, 'Limits')
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await window.getByRole('button', { name: 'New scheduled task' }).click()
+  const dialog = window.getByRole('dialog')
+  const name = dialog.getByPlaceholder('Weekly status report')
+  const prompt = dialog.getByPlaceholder('Summarize what changed', { exact: false })
+  const create = dialog.getByRole('button', { name: 'Create task' })
+
+  // 121 characters typed: the field keeps 120.
+  await name.click()
+  await window.keyboard.type('n'.repeat(121))
+  await expect(name).toHaveValue('n'.repeat(120))
+  // An empty prompt (or only spaces): Create stays disabled.
+  await prompt.fill('   ')
+  await expect(create).toBeDisabled()
+  // 20,001 characters: refused with the limit, nothing saved.
+  await prompt.fill('p'.repeat(20_001))
+  await create.click()
+  await expect(window.getByText('The task description is longer than 20000 characters').first()).toBeVisible()
+  expect(readSchedules(profile.configDir)).toHaveLength(0)
+  // 20,000 is fine, with the 120-character name.
+  await prompt.fill('p'.repeat(20_000))
+  await create.click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => readSchedules(profile.configDir).map(s => s.name)).toEqual(['n'.repeat(120)])
 
   expect(pageErrors).toEqual([])
 })

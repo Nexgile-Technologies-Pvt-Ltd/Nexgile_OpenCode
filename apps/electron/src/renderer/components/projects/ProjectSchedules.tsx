@@ -64,6 +64,7 @@ import {
   type ScheduleTemplate,
 } from './schedule-view'
 import { threadState } from '@nexgile/shared/threads/state'
+import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
 import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
@@ -595,6 +596,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
           <Input
             value={name}
             placeholder={t('projectSchedules.namePlaceholder')}
+            maxLength={SCHEDULE_NAME_MAX}
             onChange={(e) => setName(e.target.value)}
           />
         </label>

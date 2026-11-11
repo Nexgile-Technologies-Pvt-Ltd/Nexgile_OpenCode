@@ -30,8 +30,12 @@ export interface ProjectScheduleInput {
   githubTrigger?: GitHubTrigger | null;
 }
 
-const MAX_NAME_LENGTH = 120;
-const MAX_PROMPT_LENGTH = 20_000;
+/** A scheduled task's name: longer ones are cut, and the forms take no more. */
+export const SCHEDULE_NAME_MAX = 120;
+/** A scheduled task's prompt: longer ones are refused. */
+export const SCHEDULE_PROMPT_MAX = 20_000;
+const MAX_NAME_LENGTH = SCHEDULE_NAME_MAX;
+const MAX_PROMPT_LENGTH = SCHEDULE_PROMPT_MAX;
 
 /**
  * A scheduled task made from the app: a project's (with `projectId`) or, from `/schedule`
