@@ -18,7 +18,7 @@ import * as React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { CircleSlash, Pencil, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, FilePlus2, FileText } from 'lucide-react'
+import { AlertCircle, CircleSlash, Pencil, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, FilePlus2, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, IconButton } from '@/components/ui/button'
@@ -36,7 +36,7 @@ import {
   SettingsMenuSelectRow,
 } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { HooksJsonListEntry, LoadedHook } from '@nexgile/shared/hooks/types'
+import type { HookLoadIssue, HooksJsonListEntry, LoadedHook } from '@nexgile/shared/hooks/types'
 import type { HooksSettingsPatch, HooksSettingsState } from '@nexgile/shared/protocol'
 import { useHooksList } from '@/components/hooks-panel/useHooksList'
 import { useHookTrust } from '@/components/hooks-panel/useHookTrust'
@@ -228,8 +228,29 @@ export default function HooksSettingsPage() {
     </li>
   )
 
+  // A hook that does not load (unknown event or type, bad id…): listed with the reason, never silently
+  // left out, so a hooks.json edited from here shows what is wrong with it (NAM-03-11)
+  const renderIssue = (issue: HookLoadIssue) => (
+    <li
+      key={`issue/${issue.scope}/${issue.id}`}
+      data-hook-setting-issue={issue.id}
+      className="flex flex-col gap-1 border-l-2 border-destructive py-1.5 pl-3"
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
+        <span className="text-label font-medium text-foreground">{issue.name ?? issue.id}</span>
+        <Info_Badge color="destructive" className="shrink-0">{t('hooks.invalid')}</Info_Badge>
+      </div>
+      {issue.messages.map(message => (
+        <div key={message} className="break-words text-label-sm text-destructive">{message}</div>
+      ))}
+      <code className="break-all text-[11px] text-tertiary">{issue.filePath}</code>
+    </li>
+  )
+
   const renderScope = (scope: 'global' | 'project', list: HookItem[], file: { exists: boolean } | undefined, first: boolean) => {
     const exists = !!file?.exists
+    const issues = (data?.issues ?? []).filter(issue => issue.scope === scope)
     return (
       <section aria-label={t(`settings.hooks.scopes.${scope}`)} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -243,7 +264,7 @@ export default function HooksSettingsPage() {
                 onClick={() => { void refresh() }}
               />
             )}
-            {list.length > 0 && (
+            {(list.length > 0 || issues.length > 0) && (
               <IconButton
                 aria-label={t(`settings.hooks.edit.${scope}`)}
                 title={t(`settings.hooks.edit.${scope}`)}
@@ -258,8 +279,8 @@ export default function HooksSettingsPage() {
             {t('settings.hooks.policyDisabled')}
           </div>
         )}
-        {list.length > 0 ? (
-          <ul className="flex flex-col gap-2">{list.map(renderHook)}</ul>
+        {list.length > 0 || issues.length > 0 ? (
+          <ul className="flex flex-col gap-2">{list.map(renderHook)}{issues.map(renderIssue)}</ul>
         ) : (
           <div className="flex flex-col items-start gap-2">
             <Button variant="secondary" size="md" onClick={() => { void openFile(scope) }}>
