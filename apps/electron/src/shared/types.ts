@@ -1375,6 +1375,8 @@ export interface ElectronAPI {
     getApps(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus[]>
     /** THR-14: **Open trace** on a recording of a thread's report. */
     openTrace(workspaceId: string, projectIdOrSlug: string, threadId: string, trace: string): Promise<void>
+    /** THR-14: a recording's animation (base64), for its thumbnail; null when not kept or too large. */
+    recordingPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, video: string): Promise<{ mime: string; base64: string } | null>
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */

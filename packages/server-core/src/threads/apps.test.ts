@@ -242,6 +242,20 @@ describe("a thread's app", () => {
     expect(status).toMatchObject({ threadId: thread.id, by: 'thread', running: true, port: basePort })
   }, 30_000)
 
+  it('asks for a Page health check of each changed page, and an Accessibility one only when the instructions ask (THR-14)', async () => {
+    const project = newProject()
+    await addThread(project.slug, project.id, 'Home', '2026-11-11T10:00:00.000Z')
+    const first = sessions.messages.get('s1')?.[0] ?? ''
+    expect(first).toContain('"Page health of <path>"')
+    expect(first).toContain('Nobody asked for accessibility')
+
+    const a11y = createProject(root, { name: 'Shop A11y', workingDirectory: folder })
+    updateProject(root, a11y.slug, { details: 'Every page must meet WCAG 2.2 level AA.', environment: { variables: [], secretNames: [], runCommand: RUN_COMMAND, basePort: basePort + 10 } as never })
+    await addThread(a11y.slug, a11y.id, 'Form', '2026-11-11T10:05:00.000Z')
+    const second = sessions.messages.get('s2')?.[0] ?? ''
+    expect(second).toContain('add a row "Accessibility of <path>"')
+  })
+
   it('run_app says when the app stops at once, with the end of its output', async () => {
     const project = newProject('echo "Error: missing module express" >&2; exit 3')
     await addThread(project.slug, project.id, 'Home', '2026-11-11T10:00:00.000Z')
@@ -345,5 +359,9 @@ describe("a thread's screenshots and recordings", () => {
     const library = listProjectLibrary(root, project.slug)
     expect(library.map(e => e.name)).toEqual(['checkout.webm'])
     expect(report.recordings![0]!.copy).toBe(library[0]!.absolutePath)
+    // What its reports show is kept from pruning while it is open, and let go of once resolved.
+    expect(callbacks.shownRecordings!()).toEqual(expect.arrayContaining([join(runs, 'checkout.webm'), join(runs, 'checkout.zip')]))
+    await runner.resolveThread('ws', project.id, thread.id)
+    expect(callbacks.shownRecordings!()).toEqual([])
   })
 })

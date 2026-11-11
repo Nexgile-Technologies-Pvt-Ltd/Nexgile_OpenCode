@@ -362,3 +362,21 @@ describe('notifications', () => {
     expect(readProjectChat(root, project.slug).length).toBeGreaterThan(0)
   })
 })
+
+describe('a recording plays as its thumbnail (THR-14)', () => {
+  it('gives the video a report names, and nothing else', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const video = join(dir, 'runs', 'checkout.webm')
+    mkdirSync(join(dir, 'runs'), { recursive: true })
+    writeFileSync(video, 'webm bytes')
+    const thread = addThread(root, project.slug)
+    appendProjectChatEntry(root, project.slug, {
+      id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'thread_report', threadId: thread.id,
+      report: { outcome: 'finished', summary: 'Checkout works.', asked: 'Fix it', did: 'Fixed it.', assumed: [], couldNotReach: [], doneWhen: [], recordings: [{ journey: 'checkout', environment: 'local', at: new Date().toISOString(), video }] },
+    })
+    expect(service.recordingPreview('ws', project.id, thread.id, video)).toEqual({ mime: 'video/webm', base64: Buffer.from('webm bytes').toString('base64') })
+    expect(() => service.recordingPreview('ws', project.id, thread.id, join(folder, 'secret.webm'))).toThrow("not one of this thread's recordings")
+    rmSync(video)
+    expect(service.recordingPreview('ws', project.id, thread.id, video)).toBeNull()
+  })
+})

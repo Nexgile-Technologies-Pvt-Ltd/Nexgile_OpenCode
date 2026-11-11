@@ -48,6 +48,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.STOP_APP,
   RPC_CHANNELS.threads.GET_APPS,
   RPC_CHANNELS.threads.OPEN_TRACE,
+  RPC_CHANNELS.threads.RECORDING_PREVIEW,
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
@@ -355,6 +356,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     if (typeof trace !== 'string' || !trace) throw new Error('No trace named')
     threads.openTrace(id, projectIdOrSlug, threadId, trace)
+  })
+  // THR-14: a recording's animation, played as its thumbnail on the report card.
+  server.handle(RPC_CHANNELS.threads.RECORDING_PREVIEW, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, video: unknown) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof video !== 'string' || !video) throw new Error('No video named')
+    return threads.recordingPreview(id, projectIdOrSlug, threadId, video)
   })
   server.handle(RPC_CHANNELS.threads.GET_THREAD_STEP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string) => {
     const { id, threads } = service(workspaceId)

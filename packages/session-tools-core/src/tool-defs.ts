@@ -584,7 +584,7 @@ export const ReportToProjectSchema = z.object({
     line: z.string().min(1).describe('The line, as given.'),
     met: z.boolean().describe('Whether it holds.'),
     how: z.string().describe('How you checked it.'),
-  })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it.'),
+  })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it; plus, when your first message says so, a "Page health of <path>" row (and an "Accessibility of <path>" row) for each changed page you opened in the browser.'),
   delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file), where you work: they are copied into the project's Library. Not the code you changed. null when none."),
   screenshots: z.array(z.string()).max(20).nullable().optional().describe('The screenshot files the browser saved of each page you changed (screenshot --name), two a page: one at a desktop size and one as a phone, each taken after your last change. They show on your report card and are copied into the project\'s Library. null when you changed no page.'),
 });

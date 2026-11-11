@@ -864,6 +864,7 @@ export const CHANNEL_MAP = {
   'threads.stopApp': invoke(RPC_CHANNELS.threads.STOP_APP),
   'threads.getApps': invoke(RPC_CHANNELS.threads.GET_APPS),
   'threads.openTrace': invoke(RPC_CHANNELS.threads.OPEN_TRACE),
+  'threads.recordingPreview': invoke(RPC_CHANNELS.threads.RECORDING_PREVIEW),
   'threads.getThreadStep': invoke(RPC_CHANNELS.threads.GET_THREAD_STEP),
   'threads.sendToThread': invoke(RPC_CHANNELS.threads.SEND_TO_THREAD),
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),

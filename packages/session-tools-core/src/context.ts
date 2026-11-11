@@ -1110,6 +1110,8 @@ export interface ThreadReportToolCallbacks {
   runApp?(input: RunAppToolInput): Promise<{ message: string }>;
   /** THR-14: the thread reran saved journeys (`run_journeys`): what passed becomes its recordings. */
   journeysRan?(run: ThreadJourneyRun): void;
+  /** THR-14: the recording files (video, trace) an open thread's reports show: its journey runs are never pruned while they do. */
+  shownRecordings?(): string[];
 }
 
 /** THR-13: what `request_folder` is given. */

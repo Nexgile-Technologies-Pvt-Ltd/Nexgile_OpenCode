@@ -1287,7 +1287,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!outcome.ok) return { ok: false as const, error: outcome.error }
         // THR-14: a thread's own reruns are its recordings (the journeys that passed, with video and trace)
         try {
-          getThreadReportCallbacks(managed.id)?.journeysRan?.(outcome.result)
+          const thread = getThreadReportCallbacks(managed.id)
+          thread?.journeysRan?.(outcome.result)
+          // A thread keeps its newest runs, and every run an open report of it still shows.
+          if (thread) {
+            const { pruneJourneyRuns } = await import('@nexgile/shared/journeys')
+            pruneJourneyRuns(join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'), { keep: thread.shownRecordings?.() ?? [] })
+          }
         } catch {
           // A thread's recordings never fail the rerun.
         }

@@ -15,6 +15,9 @@ import {
   threadAppPort,
   threadAppRefusal,
   threadAppSection,
+  accessibilityAsked,
+  accessibilityCheckLine,
+  pageHealthCheckLine,
   threadNumber,
 } from '../apps.ts'
 
@@ -66,6 +69,26 @@ describe('the first message', () => {
     expect(text).toContain('http://localhost:4002')
     expect(text).toContain('--device phone')
     expect(text).toContain('`screenshots`')
+  })
+
+  it('makes each changed page a Page health check, and an Accessibility check only when the person asked', () => {
+    const plain = threadAppSection({ port: 4002, command: 'npm run dev' })
+    expect(plain).toContain('"Page health of <path>"')
+    expect(plain).toContain('check-accessibility')
+    expect(plain).toContain('Nobody asked for accessibility, so add no "Accessibility of" row')
+    const asked = threadAppSection({ port: 4002, command: 'npm run dev', accessibilityAsked: true })
+    expect(asked).toContain('add a row "Accessibility of <path>"')
+    expect(asked).toContain('serious or critical violation')
+    expect(pageHealthCheckLine('/broken')).toBe('Page health of /broken')
+    expect(accessibilityCheckLine('/a11y')).toBe('Accessibility of /a11y')
+  })
+
+  it('reads accessibility as asked only from words that name it', () => {
+    expect(accessibilityAsked(['Make the form meet WCAG 2.2 level AA'])).toBe(true)
+    expect(accessibilityAsked([undefined, 'All pages must work with a screen reader.'])).toBe(true)
+    expect(accessibilityAsked(['It has to be keyboard accessible'])).toBe(true)
+    expect(accessibilityAsked(['Add a cart page', 'Use TypeScript.'])).toBe(false)
+    expect(accessibilityAsked([])).toBe(false)
   })
 })
 

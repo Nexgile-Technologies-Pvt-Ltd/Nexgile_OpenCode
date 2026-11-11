@@ -143,6 +143,7 @@ import {
   threadAppRefusal,
   threadAppRefusalText,
   threadAppSection,
+  accessibilityAsked,
   type ThreadAppStatus,
 } from '@nexgile/shared/threads/apps'
 
@@ -696,6 +697,7 @@ export class ThreadRunner {
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
+      shownRecordings: () => this.shownRecordings(sessionId),
     })
     try {
       const project = this.resolve(live.workspaceId, live.projectId)
@@ -1434,7 +1436,12 @@ export class ThreadRunner {
     // THR-14: its app's port and how it starts it, when the project has a run command (not for a Chat thread).
     const runCommand = threadAppCommand(config)
     const appSection = runCommand && modeSlug !== 'chat' && place.dir !== 'none' && this.apps.available()
-      ? threadAppSection({ port: threadAppPort(config, thread.id, all), command: runCommand })
+      ? threadAppSection({
+        port: threadAppPort(config, thread.id, all),
+        command: runCommand,
+        // Only the person's own words or the project instructions ask for accessibility.
+        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined, config.details]),
+      })
       : undefined
     const message = [buildThreadFirstMessage({
       projectName: config.name,
@@ -1638,6 +1645,29 @@ export class ThreadRunner {
       })
     } catch (error) {
       this.host.log?.warn(`[threads] recordings of ${live.threadId} not kept: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * THR-14: the recording files an open thread's reports show (its recordings, its latest report's
+   * and those of its reports in the chat), so its journey runs are not pruned; none once resolved.
+   */
+  private shownRecordings(sessionId: string): string[] {
+    const live = this.bySession.get(sessionId)
+    if (!live) return []
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      const { workspaceRootPath: root, config } = project
+      const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === live.threadId)
+      if (!thread || thread.resolvedAt) return []
+      const recordings = [
+        ...(thread.recordings ?? []),
+        ...(thread.lastReport?.report.recordings ?? []),
+        ...readProjectChat(root, config.slug).flatMap(e => e.kind === 'thread_report' && e.threadId === thread.id ? e.report.recordings ?? [] : []),
+      ]
+      return [...new Set(recordings.flatMap(r => [r.video, r.trace].filter((f): f is string => !!f)))]
+    } catch {
+      return []
     }
   }
 

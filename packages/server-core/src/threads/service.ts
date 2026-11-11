@@ -12,7 +12,10 @@
 
 import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+
+/** THR-14: the largest recording a report card plays as its thumbnail. */
+export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -808,6 +811,31 @@ export class ThreadsService {
       child.on('error', error => this.host.log?.warn(`[threads] the Trace Viewer did not open: ${error.message}`))
       child.unref()
     })
+  }
+
+  /**
+   * THR-14: the animation a report card plays as a recording's thumbnail: a video one of the
+   * thread's reports names (its run's or the Library's copy), as bytes, at most
+   * `RECORDING_PREVIEW_MAX_BYTES`; null when it is no longer kept or too large to play there.
+   */
+  recordingPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, video: string): { mime: string; base64: string } | null {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const recordings = [
+      ...(thread.recordings ?? []),
+      ...(thread.lastReport?.report.recordings ?? []),
+      ...readProjectChat(root, config.slug).flatMap(e => e.kind === 'thread_report' && e.threadId === threadId ? e.report.recordings ?? [] : []),
+    ]
+    if (!recordings.some(r => r.video === video || r.copy === video)) throw new Error("That video is not one of this thread's recordings.")
+    const mime = /\.webm$/i.test(video) ? 'video/webm' : /\.mp4$/i.test(video) ? 'video/mp4' : /\.gif$/i.test(video) ? 'image/gif' : undefined
+    if (!mime) return null
+    try {
+      const size = statSync(video).size
+      if (!statSync(video).isFile() || size > RECORDING_PREVIEW_MAX_BYTES) return null
+      return { mime, base64: readFileSync(video).toString('base64') }
+    } catch {
+      return null
+    }
   }
 
   // ─── Attempts (THR-17) ────────────────────────────────────────────────────
