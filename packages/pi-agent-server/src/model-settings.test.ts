@@ -10,8 +10,8 @@ import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi
 import { THINKING_TO_PI } from '../../shared/src/agent/backend/pi/constants.ts';
 import { supportsMinimalReasoning } from '../../shared/src/agent/thinking-levels.ts';
 import { getPiModelsForAuthProvider } from '../../shared/src/config/models-pi.ts';
-import { applyCustomModelInfo, applyModelSettingsToPayload, createRequestRateLimiter } from './model-settings.ts';
-import { createRequestBodyExtension } from './request-body-extras.ts';
+import { applyCustomModelInfo, applyModelSettingsToPayload, applyPromptCacheToPayload, createRequestRateLimiter } from './model-settings.ts';
+import { createRequestBodyExtension, transformProviderRequest } from './request-body-extras.ts';
 
 interface Seen { url: string; body: Record<string, unknown> }
 
@@ -150,3 +150,47 @@ describe('custom model info (PRV-04)', () => {
     expect(applyCustomModelInfo({ ...model, input: ['text', 'image'] }, { supportsImages: false }).input).toEqual(['text']);
   });
 });
+
+describe('prompt cache breakpoints for OpenAI-compatible endpoints (PRV-04)', () => {
+  const on = { supportsPromptCache: true }
+  const body = () => ({
+    model: 'm',
+    messages: [
+      { role: 'system', content: 'You are helpful.' },
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'ok' },
+      { role: 'user', content: [{ type: 'text', text: 'second' }, { type: 'image_url', image_url: { url: 'data:' } }] },
+      { role: 'assistant', content: 'ok' },
+      { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:' } }] },
+    ],
+  })
+
+  it('marks the system prompt and the last two user messages, as the Coding Agent does', () => {
+    const next = applyPromptCacheToPayload(body(), on, 'openai-completions') as { messages: any[] }
+    expect(next.messages[0].content).toEqual([{ type: 'text', text: 'You are helpful.', cache_control: { type: 'ephemeral' } }])
+    // The first user message is not one of the last two
+    expect(next.messages[1].content).toBe('first')
+    expect(next.messages[3].content[0]).toEqual({ type: 'text', text: 'second', cache_control: { type: 'ephemeral' } })
+    expect(next.messages[3].content[1]).toEqual({ type: 'image_url', image_url: { url: 'data:' } })
+    // A message without a text part gets one to carry the breakpoint
+    expect(next.messages[5].content.at(-1)).toEqual({ type: 'text', text: '...', cache_control: { type: 'ephemeral' } })
+  })
+
+  it('changes nothing with the switch off, for other APIs, or when the request has breakpoints', () => {
+    expect(applyPromptCacheToPayload(body(), { supportsPromptCache: false }, 'openai-completions')).toBeUndefined()
+    expect(applyPromptCacheToPayload(body(), undefined, 'openai-completions')).toBeUndefined()
+    expect(applyPromptCacheToPayload(body(), on, 'anthropic-messages')).toBeUndefined()
+    const once = applyPromptCacheToPayload(body(), on, 'openai-completions')
+    expect(applyPromptCacheToPayload(once, on, 'openai-completions')).toBeUndefined()
+  })
+
+  it('is applied with the other request changes of a chat', () => {
+    const next = transformProviderRequest(body(), {
+      modelSettings: { temperature: 0.3, customModelInfo: on },
+      api: 'openai-completions',
+      customEndpoint: { api: 'openai-completions' } as never,
+    }) as { temperature: number; messages: any[] }
+    expect(next.temperature).toBe(0.3)
+    expect(next.messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' })
+  })
+})

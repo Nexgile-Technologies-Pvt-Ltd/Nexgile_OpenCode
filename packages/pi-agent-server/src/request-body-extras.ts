@@ -3,7 +3,7 @@ import type { CustomEndpointConfig } from './custom-endpoint-models.ts'
 import { applyProviderOptionsToPayload, type ProviderOptions } from '../../shared/src/config/provider-options.ts'
 import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts'
 import type { RequestRateLimiter } from '../../shared/src/agent/core/request-rate-limit.ts'
-import { applyModelSettingsToPayload } from './model-settings.ts'
+import { applyModelSettingsToPayload, applyPromptCacheToPayload } from './model-settings.ts'
 
 /**
  * Fields a connection adds to every chat request body its endpoint receives.
@@ -62,7 +62,9 @@ export function transformProviderRequest(payload: unknown, context: RequestBodyC
     numCtx: context.customEndpoint?.numCtx,
   })
   const withSettings = applyModelSettingsToPayload(withOptions ?? base, context.modelSettings, context.api)
-  return withSettings ?? withOptions ?? extended
+  // The custom model's "Prompt cache" (PRV-04): cache breakpoints on OpenAI-compatible requests
+  const withCache = applyPromptCacheToPayload(withSettings ?? withOptions ?? base, context.modelSettings?.customModelInfo, context.api)
+  return withCache ?? withSettings ?? withOptions ?? extended
 }
 
 /**

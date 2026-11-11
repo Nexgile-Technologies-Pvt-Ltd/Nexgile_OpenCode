@@ -100,6 +100,8 @@ test('PRV-04: model settings are saved on the profile and change the requests, t
   await dialog.getByTestId('profile-context-window').fill('64000')
   await dialog.getByTestId('profile-input-price').fill('100000')
   await dialog.getByTestId('profile-output-price').fill('200000')
+  // Prompt cache: breakpoints on the OpenAI-compatible requests
+  await dialog.getByTestId('profile-supports-prompt-cache').check()
   // A bad number is refused
   await dialog.getByTestId('profile-cache-reads-price').fill('-1')
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -114,7 +116,7 @@ test('PRV-04: model settings are saved on the profile and change the requests, t
     temperature: 0.4,
     rateLimitSeconds: 3,
     consecutiveMistakeLimit: 5,
-    customModelInfo: { maxTokens: 4096, contextWindow: 64000, inputPrice: 100000, outputPrice: 200000 },
+    customModelInfo: { maxTokens: 4096, contextWindow: 64000, inputPrice: 100000, outputPrice: 200000, supportsPromptCache: true },
   })
   expect(saved.customModelInfo.cacheReadsPrice).toBeUndefined()
 
@@ -138,6 +140,15 @@ test('PRV-04: model settings are saved on the profile and change the requests, t
   for (const request of requests) {
     expect(request.body.temperature).toBe(0.4)
     expect(request.body.verbosity).toBe('low')
+    // Prompt cache: the system prompt and the last two user messages carry a cache breakpoint
+    const messages: any[] = request.body.messages
+    const system = messages.find(m => m.role === 'system' || m.role === 'developer')
+    expect(system.content.at(-1).cache_control).toEqual({ type: 'ephemeral' })
+    const users = messages.filter(m => m.role === 'user').slice(-2)
+    for (const user of users) {
+      const texts = (user.content as any[]).filter(part => part.type === 'text')
+      expect(texts.at(-1).cache_control).toEqual({ type: 'ephemeral' })
+    }
   }
 
   // The cost comes from the profile's prices: each request is 10 input and 5 output tokens
