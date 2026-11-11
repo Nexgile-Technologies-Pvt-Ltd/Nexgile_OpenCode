@@ -417,7 +417,7 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
     expect(readThreadsIndex(root, project.slug).wakeTokens).toEqual({ [`thread:${threadId}`]: parsed.token })
     expect(svc.wakeLinkRefusal(parsed)).toBeNull()
     expect(svc.wakeLinkRefusal({ ...parsed, token: 'nope' })).toBe('its token is missing or wrong')
-    expect(svc.wakeLinkRefusal({ ...parsed, thread: 'th_gone' })).toBe('the project has no thread with that id')
+    expect(svc.wakeLinkRefusal({ ...parsed, thread: 'th_gone', task: undefined })).toBe('the project has no thread with that id')
     expect(() => svc.wakeLink('ws', project.id, 'th_gone', 'nexgilecode', 'thread')).toThrow('Thread not found')
 
     finish(project.slug, threadId)
