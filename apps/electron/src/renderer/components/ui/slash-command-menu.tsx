@@ -9,13 +9,12 @@ import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
   INLINE_MENU_FOOTER,
   INLINE_MENU_ITEM,
-  INLINE_MENU_ITEM_SELECTED,
   INLINE_MENU_LIST,
   INLINE_MENU_ORIGIN,
-  INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SEPARATOR,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
+import { Kbd, KbdGroup } from './kbd'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { permissionLevelLabelKey } from '../../lib/permission-labels'
 import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, SUBAGENT_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
@@ -203,8 +202,58 @@ export const DEFAULT_SLASH_COMMAND_GROUPS: CommandGroup[] = [
 const MENU_CONTAINER_STYLE = cn(INLINE_MENU_SURFACE, 'min-w-[200px]')
 const MENU_LIST_STYLE = INLINE_MENU_LIST
 const MENU_ITEM_STYLE = INLINE_MENU_ITEM
-const MENU_ITEM_SELECTED = INLINE_MENU_ITEM_SELECTED
-const MENU_SECTION_HEADER = INLINE_MENU_SECTION_LABEL
+
+// The inline `/` menu's own look (the @, # and permission menus keep the shared material above):
+// every row an icon tile, the name with its hint, and the description on a second line.
+const SLASH_MENU_WIDTH = 384
+const SLASH_LIST_STYLE = 'max-h-[min(400px,55vh)] overflow-y-auto overscroll-contain px-1.5 pb-1.5'
+const SLASH_ROW_STYLE =
+  'group flex min-h-9 cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 py-1 text-label text-foreground scroll-mt-9 scroll-mb-1.5'
+const SLASH_ROW_SELECTED = 'bg-fill-hover'
+const SLASH_ICON_TILE =
+  'flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary group-data-[selected=true]:bg-accent-tint group-data-[selected=true]:text-accent'
+/** Stays at the top of the list while its items scroll under it; a short fade below hides the edge of a row going under it */
+const SLASH_SECTION_HEADER =
+  'sticky top-0 z-10 -mx-1.5 bg-[var(--surface-floating)] px-3.5 pt-2.5 pb-1 text-label-sm font-semibold text-tertiary select-none ' +
+  "after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-1.5 after:content-[''] after:bg-[linear-gradient(to_bottom,var(--surface-floating),transparent)]"
+
+/** Argument and command hints (`<question>`, `[a|b]`, `/schedule`) are set in the code face; a plain name (a mode's "Plan") as text */
+function isCodeHint(hint: string): boolean {
+  return /^\/|[<[|]/.test(hint)
+}
+
+/** Name (with its hint) over a one-line description, for one row of the inline `/` menu */
+function SlashRowText({ label, hint, description }: { label: string; hint?: string; description?: string | null }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 items-baseline gap-1.5">
+        <span className="max-w-full shrink-0 truncate font-medium">{label}</span>
+        {hint && (
+          <span className={cn('min-w-0 truncate text-tertiary', isCodeHint(hint) && 'font-mono text-[12px] leading-4')}>{hint}</span>
+        )}
+      </div>
+      {description && <div className="mt-px truncate text-[12px] leading-4 text-tertiary">{description}</div>}
+    </div>
+  )
+}
+
+/** A command row of the inline `/` menu */
+function SlashCommandRowContent({ command, isActive }: { command: SlashCommand; isActive: boolean }) {
+  const { t } = useTranslation()
+  const isMode = isPermissionMode(command.id)
+  // COW-05: a permission level is shown by its full name (Explore, Ask to Edit, Guarded, Execute)
+  const label = isMode ? t(permissionLevelLabelKey(command.id), command.label) : command.label
+  const description = isMode && Object.hasOwn(MODE_DESCRIPTION_KEYS, command.id)
+    ? t(MODE_DESCRIPTION_KEYS[command.id as PermissionMode])
+    : command.description
+  return (
+    <>
+      <span className={SLASH_ICON_TILE}>{command.icon}</span>
+      <SlashRowText label={label} hint={command.hint} description={description} />
+      {isActive && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+    </>
+  )
+}
 
 /** Short per-mode descriptions (literal keys keep the i18n coverage check effective). */
 const MODE_DESCRIPTION_KEYS: Record<PermissionMode, string> = {
@@ -588,6 +637,10 @@ export function InlineSlashCommand({
   const bottomPosition = typeof window !== 'undefined'
     ? window.innerHeight - Math.round(position.y) + 8
     : 0
+  // A fixed width, so the menu does not jump while typing; kept inside the window near its right edge
+  const left = typeof window !== 'undefined'
+    ? Math.max(8, Math.min(Math.round(position.x) - 10, window.innerWidth - SLASH_MENU_WIDTH - 8))
+    : Math.round(position.x) - 10
 
   // Track current item index across all sections
   let currentItemIndex = 0
@@ -597,14 +650,14 @@ export function InlineSlashCommand({
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 320 }}
+      style={{ left, bottom: bottomPosition, width: SLASH_MENU_WIDTH, maxWidth: 'calc(100vw - 16px)' }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
-      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
-        {filteredSections.map((section, sectionIndex) => (
+      <div ref={listRef} className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
+        {filteredSections.map((section) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
-            <div className={MENU_SECTION_HEADER} data-slash-section={section.id}>
+            <div className={SLASH_SECTION_HEADER} data-slash-section={section.id}>
               {section.label}
             </div>
 
@@ -614,25 +667,19 @@ export function InlineSlashCommand({
               const isSelected = itemIndex === selectedIndex
 
               if (isFolder(item)) {
-                // Folder item - single line with path
+                // Folder item: its name over its path
                 return (
                   <div
                     key={`${section.id}-${item.id}`}
                     data-selected={isSelected}
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={cn(
-                      MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED
-                    )}
+                    className={cn(SLASH_ROW_STYLE, isSelected && SLASH_ROW_SELECTED)}
                   >
-                    <div className="shrink-0 text-secondary">
+                    <span className={SLASH_ICON_TILE}>
                       <Icon_Folder className={MENU_ICON_SIZE} strokeWidth={1.75} />
-                    </div>
-                    <div className="flex-1 min-w-0 truncate">
-                      <span>{item.label}</span>
-                      <span className="text-tertiary ml-1.5">{item.description}</span>
-                    </div>
+                    </span>
+                    <SlashRowText label={item.label} description={item.description} />
                   </div>
                 )
               } else {
@@ -651,12 +698,12 @@ export function InlineSlashCommand({
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
                     className={cn(
-                      MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED,
+                      SLASH_ROW_STYLE,
+                      isSelected && SLASH_ROW_SELECTED,
                       item.disabled && 'opacity-60 cursor-default'
                     )}
                   >
-                    <CommandItemContent command={item} isActive={isActive} />
+                    <SlashCommandRowContent command={item} isActive={isActive} />
                   </div>
                 )
               }
@@ -665,10 +712,15 @@ export function InlineSlashCommand({
           </React.Fragment>
         ))}
       </div>
-      {/* Always-visible footer hint for @ mentions */}
+      {/* Always-visible footer: the @ hint and the keys the menu answers to */}
       <div className="bg-separator h-px" />
-      <div className={INLINE_MENU_FOOTER}>
-        {t('slash.menuFooter')}
+      <div className={cn(INLINE_MENU_FOOTER, 'justify-between gap-3')}>
+        <span className="min-w-0 truncate">{t('slash.menuFooter')}</span>
+        <span className="flex shrink-0 items-center gap-2" aria-hidden="true">
+          <KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>
+          <Kbd>↵</Kbd>
+          <Kbd>esc</Kbd>
+        </span>
       </div>
     </div>
   )
