@@ -128,6 +128,7 @@ import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
+import { createMistakeLimitGate } from './mistake-limit-gate.ts';
 import { customEndpointApiKey, customEndpointProviderConfig, prefersCustomEndpoint, storeProviderCredential } from './provider-runtime.ts';
 
 // ============================================================
@@ -817,7 +818,7 @@ async function ensureSession(): Promise<AgentSession> {
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
-      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter),
+      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
     ],
   });
@@ -1502,6 +1503,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
   }
 
   if (event.type === 'tool_execution_end') {
+    chatMistakeGate.note(!!event.isError);
     const pending = pendingSessionToolCalls.get(event.toolCallId);
     if (pending) {
       pendingSessionToolCalls.delete(event.toolCallId);
@@ -1583,6 +1585,8 @@ function mainRequestBodyContext(): RequestBodyContext {
 
 /** The profile's rate limit between the chat's requests (PRV-04). */
 const chatRateLimiter = createRequestRateLimiter(() => initConfig?.modelSettings?.rateLimitSeconds);
+/** The profile's error limit (PRV-04): the next request waits for the host's stop at the limit. */
+const chatMistakeGate = createMistakeLimitGate(() => initConfig?.modelSettings?.consecutiveMistakeLimit);
 
 /** The model with the profile's custom model info (context window, max tokens, images; PRV-04). */
 function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T): T;
@@ -1634,6 +1638,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 }
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
+  chatMistakeGate.reset();
   currentUserMessage = msg.message;
 
   try {

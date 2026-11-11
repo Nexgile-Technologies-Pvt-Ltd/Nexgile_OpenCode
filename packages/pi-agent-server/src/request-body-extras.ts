@@ -71,9 +71,11 @@ export function transformProviderRequest(payload: unknown, context: RequestBodyC
  * (an edited connection) applies to the next request. With a rate limiter, each
  * request first waits until the profile's rate limit lets it go.
  */
-export function createRequestBodyExtension(getContext: () => RequestBodyContext, rateLimiter?: RequestRateLimiter): InlineExtension {
+export function createRequestBodyExtension(getContext: () => RequestBodyContext, rateLimiter?: RequestRateLimiter, beforeRequest?: () => Promise<void>): InlineExtension {
   const factory = (pi: ExtensionAPI): void => {
     pi.on('before_provider_request', async (event) => {
+      // The profile's error limit (PRV-04): after the limit of failed tool calls, the host's stop goes first
+      if (beforeRequest) await beforeRequest()
       // The profile's rate limit (PRV-04): each request of the chat waits its turn
       if (rateLimiter) await rateLimiter.wait()
       return transformProviderRequest(event.payload, getContext())
