@@ -79,7 +79,10 @@ export interface McpPromptGroup {
 
 export type EditorCommandRequest =
   | { kind: 'contextUsage' }
-  /** Answers stream as `btw_update` session events; the call resolves with the finished exchange */
+  /**
+   * Resolves at once with the pending exchange; the answer streams, and ends, as `btw_update`
+   * session events (an answer can take longer than a request may stay open)
+   */
   | { kind: 'btwAsk'; question: string; exchangeId: string }
   | { kind: 'btwStop'; exchangeId: string }
   | { kind: 'btwHistory' }

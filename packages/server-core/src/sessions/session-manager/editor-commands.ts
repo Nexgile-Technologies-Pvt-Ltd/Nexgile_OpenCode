@@ -274,7 +274,8 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
       managed.model) as R
     }
     case 'btwAsk':
-      return await btw.askBtw.call(this, managed, req.question, req.exchangeId) as R
+      // Replies at once; the answer comes as `btw_update` events (it can outlast a request)
+      return btw.startBtw.call(this, managed, req.question, req.exchangeId) as R
     case 'btwStop':
       btw.stopBtw(managed.id, req.exchangeId)
       return null as R

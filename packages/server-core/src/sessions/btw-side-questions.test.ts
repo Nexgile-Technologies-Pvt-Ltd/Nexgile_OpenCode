@@ -6,8 +6,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from '@nexgile/shared/agent/llm-tool'
-import { BTW_ANSWER_MAX, BTW_HISTORY_MAX, BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, BTW_SYSTEM_PROMPT_MARKER } from '@nexgile/shared/slash-commands/btw'
+import { BTW_ANSWER_MAX, BTW_HISTORY_MAX, BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, BTW_SYSTEM_PROMPT_MARKER, type BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './session-manager/btw'
+import { runEditorCommand } from './session-manager/editor-commands'
+
+/** Poll until `check` holds (the side answer runs on after btwAsk replies) */
+async function waitUntil(check: () => boolean, timeoutMs = 2000): Promise<void> {
+  const end = Date.now() + timeoutMs
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out waiting')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
 
 const configDir = mkdtempSync(join(tmpdir(), 'btw-test-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
@@ -186,6 +196,52 @@ describe('/btw side questions', () => {
     expect(result.status).toBe('error')
     expect(result.error!.length).toBeLessThanOrEqual(500)
     expect(result.error).not.toContain('a'.repeat(40))
+  })
+
+  // The bug: the request waited for the whole answer, so an answer past 30 s showed
+  // "Request timeout: sessions:command (30000ms)" and lost its Stop button.
+  it('btwAsk replies at once with the pending exchange; the answer comes as events however long it takes', async () => {
+    let finish!: (result: LLMQueryResult) => void
+    const { manager, managed, events } = setup(async (_request, options) => {
+      options?.onTextDelta?.('Part one. ')
+      return new Promise<LLMQueryResult>(resolve => { finish = resolve })
+    })
+    const reply = await runEditorCommand.call(manager, managed.id, { kind: 'btwAsk', question: '  a long question?  ', exchangeId: 'long1' })
+    // Replied while the model is still answering
+    expect(reply).toMatchObject({ id: 'long1', question: 'a long question?', answer: '', status: 'pending' })
+    expect(events[0]).toMatchObject({ type: 'btw_update', exchange: { id: 'long1', status: 'pending' } })
+
+    // The text streams in as events
+    await waitUntil(() => events.some(e => e.exchange.answer === 'Part one. '))
+
+    finish({ text: 'Part one. Part two.' })
+    await waitUntil(() => events.at(-1)?.exchange.status === 'done')
+    expect(events.at(-1)).toMatchObject({ exchange: { id: 'long1', status: 'done', answer: 'Part one. Part two.' }, usage: { calls: 1 } })
+    expect(btw.btwHistory.call(manager, managed).exchanges.at(-1)).toMatchObject({ id: 'long1', status: 'done' })
+  })
+
+  it('Stop works as soon as btwAsk has replied', async () => {
+    const { manager, managed, events } = setup(async (_request, options) => abortable(options))
+    await runEditorCommand.call(manager, managed.id, { kind: 'btwAsk', question: 'long?', exchangeId: 'stop2' })
+    await runEditorCommand.call(manager, managed.id, { kind: 'btwStop', exchangeId: 'stop2' })
+    await waitUntil(() => events.at(-1)?.exchange.status !== 'pending')
+    expect(events.at(-1)).toMatchObject({ exchange: { id: 'stop2', status: 'stopped' } })
+  })
+
+  it('a timeout still ends with its own error event when btwAsk has already replied', async () => {
+    process.env.NEXGILE_BTW_TIMEOUT_MS = '30'
+    const { manager, managed, events } = setup(async (_request, options) => abortable(options))
+    const reply = await runEditorCommand.call(manager, managed.id, { kind: 'btwAsk', question: 'slow?', exchangeId: 't2' }) as BtwExchange
+    expect(reply.status).toBe('pending')
+    await waitUntil(() => events.at(-1)?.exchange.status === 'error')
+    expect(events.at(-1).exchange.error).toBe('The side question timed out after 0 s.')
+  })
+
+  it('btwAsk refuses an empty question without starting a call', async () => {
+    const { manager, managed, calls, events } = setup(async () => ({ text: 'never' }))
+    await expect(runEditorCommand.call(manager, managed.id, { kind: 'btwAsk', question: '   ', exchangeId: 'empty1' })).rejects.toThrow('Type a question after /btw')
+    expect(calls).toHaveLength(0)
+    expect(events).toHaveLength(0)
   })
 
   it('stored history survives malformed files', () => {

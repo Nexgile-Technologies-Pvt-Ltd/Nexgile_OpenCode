@@ -204,6 +204,26 @@ export async function askBtw(this: SessionManager, managed: ManagedSession, ques
   return { ...exchange }
 }
 
+/**
+ * Start answering a side question without waiting for the answer: returns the pending exchange at
+ * once, and the answer streams, and ends (done, stopped or error), as `btw_update` events.
+ *
+ * The `btwAsk` request uses this. An answer may take up to {@link btwTimeoutMs} (120 s), longer
+ * than a request may stay open (30 s on the client, 60 s on the server), so a request that waited
+ * for it showed "Request timeout" at 30 s, dropped the Stop button and hid the text streamed so far,
+ * while the answer went on in the background.
+ */
+export function startBtw(this: SessionManager, managed: ManagedSession, question: string, exchangeId: string): BtwExchange {
+  const text = question.trim()
+  if (!text) throw new Error('Type a question after /btw')
+  const askedAt = Date.now()
+  // askBtw registers the exchange for Stop before its first await, so Stop works at once
+  void askBtw.call(this, managed, text, exchangeId).catch(error => {
+    sessionLog.warn(`[btw] Side question in ${managed.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+  })
+  return { id: exchangeId, question: text, answer: '', status: 'pending', askedAt }
+}
+
 /** Stop a side answer that is still streaming. */
 export function stopBtw(sessionId: string, exchangeId: string): void {
   const entry = active.get(exchangeId)
