@@ -1,5 +1,7 @@
 import * as React from 'react'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { useExtendedContext } from '@/hooks/useExtendedContext'
+import { isContext1MModelId, withContext1MEntries, withoutContext1M } from '@config/context-1m'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -409,6 +411,8 @@ export function FreeFormInput({
   })
 
   const allowedModels = useAllowedModels()
+  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
+  const extendedContext = useExtendedContext()
   // Compute available models from the effective connection.
   // All connections have models populated by backfillAllConnectionModels().
   const availableModels = React.useMemo(() => {
@@ -423,9 +427,9 @@ export function FreeFormInput({
       return ANTHROPIC_MODELS // Safety net — shouldn't happen
     }
 
-    // Only models the organization allows (managed settings, issue #79)
-    return allowedModels.filter(connection.models || ANTHROPIC_MODELS)
-  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable, allowedModels])
+    // Only models the organization allows (managed settings, issue #79); each 1M entry after its model (COW-04)
+    return withContext1MEntries(allowedModels.filter(connection.models || ANTHROPIC_MODELS), connection, extendedContext)
+  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable, allowedModels, extendedContext])
 
   // "Auto" picks the model per request; capability checks (thinking, images, context window) use
   // the connection's default model, which Auto uses for substantial work.
@@ -459,7 +463,9 @@ export function FreeFormInput({
     // Defensive: partial entries (custom-endpoint user-config or vision-toggle
     // promotions) may lack `name`. Fall back to the id so the trigger button
     // never goes blank.
-    return model.name ?? stripPiPrefixForDisplay(model.id)
+    const name = model.name ?? stripPiPrefixForDisplay(model.id)
+    // The 1M context entry shows as "Opus 4.8 · 1M" (COW-04)
+    return isContext1MModelId(model.id) ? t('chat.modelPicker.context1MName', { model: getModelDisplayName(withoutContext1M(model.id)) }) : name
   }, [availableModels, currentModel, connectionDefaultModel, t])
 
   // Group connections by provider type for hierarchical dropdown.

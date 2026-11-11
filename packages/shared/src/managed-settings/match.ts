@@ -36,6 +36,8 @@ function modelIdForms(modelId: string): string[] {
   const id = modelId.trim();
   const forms = [id];
   if (id.toLowerCase().startsWith('pi/')) forms.push(id.slice(3));
+  // A picker's 1M context entry (`<model>[1m]`, COW-04) is the model it runs
+  if (id.endsWith('[1m]')) forms.push(id.slice(0, -4));
   return forms;
 }
 

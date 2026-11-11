@@ -109,6 +109,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private mainAgentTasks = new Map<string, { toolUseId: string; taskType?: string; description?: string; announced?: boolean }>();
   private lastAssistantUsage: AssistantUsage | null = null;
   private cachedContextWindow?: number;
+  /** The model of the session agent's last API message (keys its result `modelUsage` entry). */
+  private lastMainModel?: string;
   private contextUsage?: ContextUsageSnapshot;
   private _sdkTools: string[] = [];
 
@@ -304,6 +306,11 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     if (structuredContextUsage) {
       this.contextUsage = structuredContextUsage;
       events.push({ type: 'context_usage', contextUsage: structuredContextUsage });
+    }
+    // The model the session's own agent answered with: its entry of the result's modelUsage is the
+    // session's context window (COW-04: a 1M entry runs with 1M, the CLI's helper models with theirs)
+    if (!isSidechain && typeof (message as any).message?.model === 'string') {
+      this.lastMainModel = (message as any).message.model;
     }
     if (!isSidechain && (message as any).message?.usage) {
       const usage = (message as any).message.usage;
@@ -572,8 +579,14 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     );
 
     // Get contextWindow from modelUsage
-    const modelUsageEntries = Object.values(msg.modelUsage || {});
-    const primaryModelUsage = modelUsageEntries[0] as any;
+    // The session agent's model, not whichever model the CLI used first (its helper calls run on
+    // other models); `[1m]`-suffixed keys are the same model
+    const modelUsage: Record<string, any> = msg.modelUsage || {};
+    const modelUsageEntries = Object.values(modelUsage);
+    const mainKey = this.lastMainModel
+      ? Object.keys(modelUsage).find(key => key === this.lastMainModel || key.replace(/\[1m\]$/, '') === this.lastMainModel)
+      : undefined;
+    const primaryModelUsage = (mainKey ? modelUsage[mainKey] : modelUsageEntries[0]) as any;
 
     if (primaryModelUsage?.contextWindow) {
       this.cachedContextWindow = primaryModelUsage.contextWindow;

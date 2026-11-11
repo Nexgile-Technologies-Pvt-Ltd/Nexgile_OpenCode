@@ -388,7 +388,8 @@ export function getDefaultSummarizationModel(): string {
  * by reverse-mapping to the bare Anthropic ID for lookup.
  */
 export function getModelById(modelId: string): ModelDefinition | undefined {
-  const normalized = normalizeDeprecatedModelId(modelId);
+  // A picker's 1M context entry (`<model>[1m]`, COW-04) is the same model
+  const normalized = normalizeDeprecatedModelId(modelId.endsWith('[1m]') ? modelId.slice(0, -4) : modelId);
   return MODEL_REGISTRY.find(m => m.id === normalized)
     ?? MODEL_REGISTRY.find(m => m.id === bedrockToBareId(normalized));
 }
@@ -441,6 +442,8 @@ export function getModelShortName(modelId: string): string {
  * Get known context window size for a model ID.
  */
 export function getModelContextWindow(modelId: string): number | undefined {
+  // The 1M context entry (COW-04) runs with the 1M window
+  if (modelId.endsWith('[1m]')) return 1_000_000;
   return getModelById(modelId)?.contextWindow;
 }
 

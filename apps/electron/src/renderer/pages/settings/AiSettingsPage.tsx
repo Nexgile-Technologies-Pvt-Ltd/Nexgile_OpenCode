@@ -24,6 +24,7 @@ import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
 import type { DecisionLayerFeature, DecisionLayerStatus, DecisionLayerSettingsPatch, DecisionProviderId, DecisionServerProbe, DecisionTestResult, DecisionToggleUsage } from '../../../shared/types'
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS, thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
+import { publishExtendedContext } from '@/hooks/useExtendedContext'
 import { ProfileModelSettingsDialog, type ProfileModelSettingsTarget } from '@/components/settings/ProfileModelSettingsDialog'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import {
@@ -1441,6 +1442,8 @@ export default function AiSettingsPage() {
   const handleEnable1MContextChange = useCallback(async (enabled: boolean) => {
     setEnable1MContext(enabled)
     await window.electronAPI?.setEnable1MContext(enabled)
+    // The model pickers offer the 1M entries while it is on (COW-04)
+    publishExtendedContext(enabled)
   }, [])
 
   const saveAutoCompactWindow = useCallback(async (tokens: number | null) => {

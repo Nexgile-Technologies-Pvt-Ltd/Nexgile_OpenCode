@@ -301,7 +301,7 @@ export interface CoreBackendConfig {
    */
   onImageResize?: (filePath: string, maxSizeBytes: number) => Promise<string | null>;
 
-  /** Enable 1M context window for current Opus models. Default: true. Set false to use 200K and conserve usage limits. */
+  /** Settings → AI → Extended Context (1M): the pickers offer a model's 1M context entry (`<model>[1m]`, COW-04), and only that entry runs with 1M. Default: true. */
   enable1MContext?: boolean;
 
   /** Auto-compact window in tokens (config.json `autoCompactWindow`), honored by Claude and Pi. Unset: each SDK's default (near the model's full window). */

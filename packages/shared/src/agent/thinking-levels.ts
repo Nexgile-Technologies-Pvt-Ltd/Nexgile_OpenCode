@@ -197,3 +197,19 @@ export function thinkingLevelsForModel(
 ): readonly ThinkingLevelDefinition[] {
   return supportsMinimalReasoning(model) ? THINKING_LEVELS : THINKING_LEVELS.filter(level => level.id !== 'minimal')
 }
+
+/** Current Opus models (4.7 and later): they take `xhigh`, Anthropic's recommended effort for agentic work there. */
+const XHIGH_RECOMMENDED_PATTERN = /claude-opus-(?:4[-.][7-9]|[5-9])(?![0-9])/
+
+/**
+ * The level the effort control marks "Default" for a model (COW-04): `xhigh` on current Opus
+ * models, where Anthropic recommends it for agentic and coding work, else the app's default level.
+ */
+export function recommendedThinkingLevel(
+  model: string | { id: string } | null | undefined,
+): ThinkingLevel {
+  if (!model) return DEFAULT_THINKING_LEVEL
+  const id = (typeof model === 'string' ? model : model.id).toLowerCase().replace(/\[1m\]$/, '')
+  const bare = id.split('/').pop() ?? id
+  return XHIGH_RECOMMENDED_PATTERN.test(bare) ? 'xhigh' : DEFAULT_THINKING_LEVEL
+}

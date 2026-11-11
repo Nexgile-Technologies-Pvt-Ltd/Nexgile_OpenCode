@@ -34,6 +34,7 @@
     "./config/taa": "./src/config/taa.ts",
     "./config/provider-presets": "./src/config/provider-presets.ts",
     "./config/provider-usage": "./src/config/provider-usage.ts",
+    "./config/context-1m": "./src/config/context-1m.ts",
     "./config/provider-credentials": "./src/config/provider-credentials.ts",
     "./config/notification-types": "./src/config/notification-types.ts",
     "./feedback": "./src/feedback/index.ts",

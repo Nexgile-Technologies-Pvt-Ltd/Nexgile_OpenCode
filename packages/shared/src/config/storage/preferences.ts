@@ -389,8 +389,9 @@ export function setBrowserToolEnabled(enabled: boolean): void {
 }
 
 /**
- * Get whether 1M context window is enabled.
- * When disabled, models use 200K context and the interceptor strips the context-1m beta header.
+ * Get whether 1M context window is enabled: the model pickers then offer a 1M context entry
+ * (`<model>[1m]`) for Claude models with a 1M window, and only that entry runs with 1M (COW-04).
+ * When disabled, the interceptor also strips the context-1m beta header.
  * Defaults to false — the 1M beta requires Anthropic Tier 4+, and enabling it by default
  * causes 400 "Invalid Request" for lower-tier API keys on large contexts (issue #567).
  * Users opt in via AI Settings → Performance → Extended Context (1M).

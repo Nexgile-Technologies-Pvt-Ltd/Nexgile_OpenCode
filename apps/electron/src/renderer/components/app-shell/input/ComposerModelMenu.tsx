@@ -20,7 +20,9 @@ import {
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, getModelShortName, type ModelDefinition } from '@config/models'
 import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
-import { thinkingLevelsForModel, getThinkingLevelNameKey, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { thinkingLevelsForModel, getThinkingLevelNameKey, recommendedThinkingLevel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { withContext1MEntries } from '@config/context-1m'
+import { useExtendedContext } from '@/hooks/useExtendedContext'
 import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import type { PickerMode } from './picker-mode'
@@ -152,6 +154,10 @@ export function ComposerModelMenu({
   // Minimal only for models that take it (PRV-04)
   const currentModelEntry = availableModels.find(m => (typeof m === 'string' ? m : m.id) === currentModel)
   const availableThinkingLevels = thinkingLevelsForModel(currentModelEntry ?? currentModel)
+  // "Default" marks the model's recommended effort (COW-04)
+  const recommendedLevel = recommendedThinkingLevel(currentModelEntry ?? currentModel)
+  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
+  const extendedContext = useExtendedContext()
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -275,13 +281,14 @@ export function ComposerModelMenu({
                             }}
                           />
                         )}
-                        {/* Show models for this connection - use provider-specific models as fallback */}
-                        {allowedModels.filter(conn.models || ANTHROPIC_MODELS).map((model) => {
+                        {/* Show models for this connection - use provider-specific models as fallback; 1M entries after their model (COW-04) */}
+                        {withContext1MEntries(allowedModels.filter(conn.models || ANTHROPIC_MODELS), conn, extendedContext).map((model) => {
                           const modelId = typeof model === 'string' ? model : model.id
                           const modelName = typeof model === 'string'
                             ? stripPiPrefixForDisplay(getModelShortName(model))
                             : (model.name ?? stripPiPrefixForDisplay(model.id))
                           const isSelectedModel = isCurrentConnection && currentModel === modelId
+                          const entryDescriptionKey = typeof model !== 'string' && model.descriptionKey === 'chat.modelPicker.context1M' ? model.descriptionKey : undefined
                           const showVisionToggle = isCompatProvider(conn.providerType)
                           const visionOn = showVisionToggle && modelSupportsImages(conn, modelId)
                           return (
@@ -297,7 +304,10 @@ export function ComposerModelMenu({
                               }}
                               className="flex cursor-pointer items-center justify-between"
                             >
-                              <div className={ITEM_NAME}>{modelName}</div>
+                              <div className="text-left">
+                                <div className={ITEM_NAME}>{modelName}</div>
+                                {entryDescriptionKey && <div className={ITEM_DESCRIPTION}>{t(entryDescriptionKey)}</div>}
+                              </div>
                               <div className="ml-3 flex shrink-0 items-center gap-1">
                                 {showVisionToggle && (
                                   <VisionToggle
@@ -404,7 +414,12 @@ export function ComposerModelMenu({
                       className="flex cursor-pointer items-center justify-between py-1.5"
                     >
                       <div className="text-left">
-                        <div className={ITEM_NAME}>{t(nameKey)}</div>
+                        <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+                          {t(nameKey)}
+                          {id === recommendedLevel && (
+                            <span data-testid="thinking-level-recommended" className="rounded bg-fill-hover px-1 text-caption font-normal text-tertiary">{t('thinking.recommended')}</span>
+                          )}
+                        </div>
                         <div className={ITEM_DESCRIPTION}>{t(descriptionKey)}</div>
                       </div>
                       {isSelected && (

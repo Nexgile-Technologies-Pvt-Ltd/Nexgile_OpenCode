@@ -11,8 +11,7 @@ import { getSystemPrompt } from '../../prompts/system.ts'
 import { parseError } from '../errors.ts'
 import { runErrorDiagnostics } from '../diagnostics.ts'
 import { type AuthType, getDefaultLlmConnection, getLlmConnection } from '../../config/storage.ts'
-import { getModelContextWindow } from '../../config/models.ts'
-import { vertexUses1MContext } from '../../config/provider-catalog.ts'
+import { applyContext1MEnv, context1MModelId, isContext1MModelId, offersContext1M, withoutContext1M } from '../../config/context-1m.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import type { FileAttachment } from '../../utils/files.ts'
 import { debug } from '../../utils/debug.ts'
@@ -212,8 +211,10 @@ export async function* chatTurn(
       : fullMcpServers;
     
     // Configure SDK options
-    // Model is always set by caller via connection config
-    const model = this._model;
+    // Model is always set by caller via connection config. The picker's 1M entry
+    // (`<model>[1m]`, COW-04) is the same model run with the 1M context window.
+    const model = withoutContext1M(this._model);
+    const wants1M = isContext1MModelId(this._model);
 
     // Log provider context for diagnostics (custom base URL = third-party provider)
     const defaultConnSlug = getDefaultLlmConnection();
@@ -257,21 +258,19 @@ export async function* chatTurn(
       });
     }
 
-    // Enable 1M context window for models that support it.
-    // Despite Anthropic docs claiming 1M is GA, the API still defaults to 200k
-    // without an explicit opt-in. The betas header only works for API key users;
-    // for OAuth the [1m] model suffix is the way. Use the suffix unconditionally
-    // since it works for both auth paths. See: anthropics/claude-agent-sdk-typescript#238
-    // Gated by enable1MContext in global config (~/.nexgile/config.json).
-    // The interceptor also reads this to strip the SDK-injected beta header.
-    const use1M = this.config.enable1MContext !== false;
-    // Claude on Vertex AI (PRV-01): the connection's "Enable 1M context window (Beta)"
-    // asks for 1M on the Claude 4.x models that offer it there.
-    const vertexConnection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
-    const vertex1M = vertexUses1MContext(vertexConnection?.vertex, model);
-    const effectiveModel = (use1M && getModelContextWindow(model) === 1_000_000) || vertex1M
-      ? `${model}[1m]`
-      : model;
+    // The 1M context window (COW-04): only the picker's 1M entry asks for it, and only where the
+    // connection offers it (Settings → AI → Extended Context (1M) for Claude models with a 1M window;
+    // Claude on Vertex AI: the connection's "Enable 1M context window (Beta)"). The `[1m]` model
+    // suffix works for API key and OAuth sign-in alike (anthropics/claude-agent-sdk-typescript#238).
+    // Every other entry runs with 1M turned off (CLAUDE_CODE_DISABLE_1M_CONTEXT below): the CLI
+    // would otherwise run first-party Opus with 1M by itself.
+    const connectionFor1M = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+    const use1M = wants1M && offersContext1M(
+      connectionFor1M ?? { providerType: 'anthropic' },
+      model,
+      this.config.enable1MContext !== false,
+    );
+    const effectiveModel = use1M ? context1MModelId(model) : model;
 
     // Capture the resolved spawn cwd here (rather than via an instance
     // field) so the catch handler reads the value passed to *this*
@@ -914,6 +913,10 @@ export async function* chatTurn(
         }
       })(),
     };
+
+    // Only the 1M entry runs with the 1M window (COW-04): every other entry turns it off in the CLI.
+    // Read when the CLI process starts, so a switch between the two starts a new query (persistent-query.ts).
+    options.env = applyContext1MEnv(options.env, effectiveModel);
 
     // Capture the binary path the SDK will actually use (Electron-bundled custom
     // path, CLI/dev-runtime path from getDefaultOptions, or undefined for SDK

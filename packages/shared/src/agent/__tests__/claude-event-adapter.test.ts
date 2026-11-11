@@ -400,6 +400,28 @@ describe('ClaudeEventAdapter', () => {
       });
     });
 
+    it('reports the context window of the session agent\'s model, not of the CLI\'s helper model (COW-04)', async () => {
+      await adapter.adapt({
+        type: 'assistant',
+        message: { model: 'claude-opus-4-8', content: [{ type: 'text', text: 'Hi' }], usage: { input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        parent_tool_use_id: null,
+        session_id: 'sess-1',
+      } as any);
+      const events = await adapter.adapt({
+        type: 'result',
+        subtype: 'success',
+        usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        total_cost_usd: 0.01,
+        // The CLI's helper call came first; the 1M entry's model ran with 1M
+        modelUsage: {
+          'claude-opus-4-6': { outputTokens: 5, contextWindow: 200000 },
+          'claude-opus-4-8': { outputTokens: 5, contextWindow: 1000000 },
+        },
+        session_id: 'sess-1',
+      } as any);
+      expect((events.find(e => e.type === 'complete') as any).usage.contextWindow).toBe(1000000);
+    });
+
     it('reports the SDK running totals, subagent models included', async () => {
       const events = await adapter.adapt({
         type: 'result',
