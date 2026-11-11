@@ -83,35 +83,28 @@ export function getSessionFilePath(workspaceRootPath: string, sessionId: string)
 }
 
 /**
- * Ensure session directory exists with all subdirectories
+ * Ensure session directory exists, with the plans and data subdirectories.
+ *
+ * plans/ and data/ must exist up front: the containment checks that let the agent write
+ * there (mode-manager `isPathWithinDirectory`, session-tools-core
+ * `isPathWithinDirectoryForCreation`) realpath the nearest existing ancestor, so a missing
+ * base folder makes a new file inside it look outside. attachments/, long_responses/ and
+ * downloads/ are created by their writers on first use (rpc/files.ts, utils/large-response.ts,
+ * utils/binary-detection.ts, pi web-fetch, the browser's download observer).
  */
 export function ensureSessionDir(workspaceRootPath: string, sessionId: string): string {
   const sessionDir = getSessionPath(workspaceRootPath, sessionId);
   if (!existsSync(sessionDir)) {
     mkdirSync(sessionDir, { recursive: true });
   }
-  // Also create plans, attachments, long_responses, and downloads directories
   const plansDir = join(sessionDir, 'plans');
   if (!existsSync(plansDir)) {
     mkdirSync(plansDir, { recursive: true });
-  }
-  const attachmentsDir = join(sessionDir, 'attachments');
-  if (!existsSync(attachmentsDir)) {
-    mkdirSync(attachmentsDir, { recursive: true });
-  }
-  const longResponsesDir = join(sessionDir, 'long_responses');
-  if (!existsSync(longResponsesDir)) {
-    mkdirSync(longResponsesDir, { recursive: true });
   }
   // Data directory for transform_data tool output (JSON files for datatable/spreadsheet)
   const dataDir = join(sessionDir, 'data');
   if (!existsSync(dataDir)) {
     mkdirSync(dataDir, { recursive: true });
-  }
-  // Downloads directory for binary files from API responses (PDFs, images, etc.)
-  const downloadsDir = join(sessionDir, 'downloads');
-  if (!existsSync(downloadsDir)) {
-    mkdirSync(downloadsDir, { recursive: true });
   }
   return sessionDir;
 }

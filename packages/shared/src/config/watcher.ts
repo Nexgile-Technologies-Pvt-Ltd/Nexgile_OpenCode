@@ -19,6 +19,7 @@
 import { watch, existsSync, readdirSync, statSync, readFileSync, mkdirSync } from 'fs';
 import { join, dirname, basename, relative } from 'path';
 import { platform } from 'os';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import type { FSWatcher } from 'fs';
 import { CONFIG_DIR } from './paths.ts';
 import { debug } from '../utils/debug.ts';
@@ -255,8 +256,8 @@ export class ConfigWatcher {
     const isPath = workspaceIdOrPath.includes('/') || workspaceIdOrPath.includes('\\');
     if (isPath) {
       this.workspaceDir = expandPath(workspaceIdOrPath);
-      // Extract workspace ID from path (last segment) - handle both separators
-      this.workspaceId = workspaceIdOrPath.split(/[/\\]/).pop() || workspaceIdOrPath;
+      // Workspace ID from the folder name (the one above a `.nexgile` data folder)
+      this.workspaceId = workspaceFolderName(workspaceIdOrPath) || workspaceIdOrPath;
     } else {
       this.workspaceId = workspaceIdOrPath;
       this.workspaceDir = getWorkspacePath(workspaceIdOrPath);
@@ -622,10 +623,8 @@ export class ConfigWatcher {
    * Scan sources directory to populate known sources
    */
   private scanSources(): void {
-    if (!existsSync(this.sourcesDir)) {
-      mkdirSync(this.sourcesDir, { recursive: true });
-      return;
-    }
+    // A missing folder means no sources yet; the first saved source creates it
+    if (!existsSync(this.sourcesDir)) return;
 
     try {
       const entries = readdirSync(this.sourcesDir);
@@ -779,10 +778,8 @@ export class ConfigWatcher {
    * Scan skills directory to populate known skills
    */
   private scanSkills(): void {
-    if (!existsSync(this.skillsDir)) {
-      mkdirSync(this.skillsDir, { recursive: true });
-      return;
-    }
+    // A missing folder means no skills yet; the first saved skill creates it
+    if (!existsSync(this.skillsDir)) return;
 
     try {
       const entries = readdirSync(this.skillsDir);

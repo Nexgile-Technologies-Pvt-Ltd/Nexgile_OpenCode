@@ -34,6 +34,7 @@ export {
   createWorkspaceAtPath,
   deleteWorkspaceFolder,
   isValidWorkspace,
+  resolveWorkspaceRoot,
   renameWorkspaceFolder,
   // Auto-discovery
   discoverWorkspacesInDefaultLocation,

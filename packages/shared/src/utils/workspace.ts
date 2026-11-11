@@ -22,7 +22,8 @@ export function readPluginName(workspaceRootPath: string): string | null {
 }
 
 // Re-export browser-safe slug extraction for convenience
-export { extractWorkspaceSlugFromPath } from './workspace-slug.ts';
+import { extractWorkspaceSlugFromPath } from './workspace-slug.ts';
+export { extractWorkspaceSlugFromPath, workspaceFolderName, WORKSPACE_DATA_DIR } from './workspace-slug.ts';
 
 /**
  * Extract workspace slug for SDK skill qualification.
@@ -38,7 +39,6 @@ export function extractWorkspaceSlug(rootPath: string, fallbackId: string): stri
   const pluginName = readPluginName(rootPath);
   if (pluginName) return pluginName;
 
-  // Fallback to last path component (legacy behavior)
-  const pathParts = rootPath.split(/[\\/]/).filter(Boolean);
-  return pathParts[pathParts.length - 1] || fallbackId;
+  // Fallback to the workspace's folder name (the folder above a `.nexgile` data folder)
+  return extractWorkspaceSlugFromPath(rootPath, fallbackId);
 }

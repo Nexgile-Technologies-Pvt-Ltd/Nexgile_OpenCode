@@ -5,7 +5,7 @@
  */
 
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
-import { join, basename } from 'path';
+import { join } from 'path';
 import { getCredentialManager } from '../../credentials/index.ts';
 import { getOrCreateLatestSession, type SessionConfig } from '../../sessions/index.ts';
 import {
@@ -13,9 +13,10 @@ import {
   loadWorkspaceConfig,
   createWorkspaceAtPath,
   isValidWorkspace,
+  resolveWorkspaceRoot,
 } from '../../workspaces/storage.ts';
 import { findIconFile } from '../../utils/icon.ts';
-import { extractWorkspaceSlugFromPath } from '../../utils/workspace-slug.ts';
+import { extractWorkspaceSlugFromPath, workspaceFolderName } from '../../utils/workspace-slug.ts';
 import type { Workspace } from '@nexgile/core/types';
 import { loadStoredConfig, saveConfig } from './config-file.ts';
 import { WORKSPACES_DIR } from './workspace-data.ts';
@@ -53,7 +54,7 @@ export function getWorkspaces(): Workspace[] {
   return workspaces.map(w => {
     // Read name from workspace folder config (single source of truth)
     const wsConfig = loadWorkspaceConfig(w.rootPath);
-    const name = wsConfig?.name || basename(w.rootPath) || 'Untitled';
+    const name = wsConfig?.name || workspaceFolderName(w.rootPath) || 'Untitled';
 
     // If workspace has a stored iconUrl that's a remote URL, use it
     // Otherwise check for local icon file
@@ -188,12 +189,15 @@ export async function switchWorkspaceAtomic(workspaceId: string): Promise<{ work
  * Add a workspace to the global config.
  * @param workspace - Workspace data (must include rootPath)
  */
-export function addWorkspace(workspace: Omit<Workspace, 'id' | 'createdAt' | 'slug'>): Workspace {
+export function addWorkspace(input: Omit<Workspace, 'id' | 'createdAt' | 'slug'>): Workspace {
   const config = loadStoredConfig();
   if (!config) {
     throw new Error('No config found');
   }
 
+  // The picked folder holds only `.nexgile`; the workspace's data root is that folder
+  // (an existing workspace of the older layout keeps its folder as the root)
+  const workspace = { ...input, rootPath: resolveWorkspaceRoot(input.rootPath) };
   const slug = extractWorkspaceSlugFromPath(workspace.rootPath, '');
 
   // Check if workspace with same rootPath already exists
