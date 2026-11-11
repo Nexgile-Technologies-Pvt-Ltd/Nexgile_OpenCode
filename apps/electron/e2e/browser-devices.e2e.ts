@@ -208,3 +208,32 @@ test('the agent taps, types, drags and mouse-clicks where it aims on a phone, an
   expect(desktop).toContain('pointerdown:mouse@pad(40,45)')
   expect(desktop).toContain('click:mouse@pad(40,45)')
 })
+
+test("the agent's first click lands while the Browser panel opens around the page, and is not sent twice", async ({ launch, profile }) => {
+  touchServer = createServer((_req, res) => { res.setHeader('content-type', 'text/html'); res.end(TOUCH_PAGE) })
+  await new Promise<void>(resolve => touchServer!.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(touchServer.address() as AddressInfo).port}/`
+  const tool = (command: string | string[]) => ({ toolPattern: /browser_tool$/, arguments: { command } })
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      tool(['navigate', url]), // 1: the panel opens and docks while the page loads
+      tool('click-at 50 60'), // 2
+      tool('click-at 100 355'), // 3
+      tool(['type', 'Ada']), // 4
+      tool(['evaluate', `JSON.stringify({ value: document.getElementById('name').value, events: window.events })`]), // 5
+    ],
+    finalReply: 'Clicked.',
+  })
+
+  const { window } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Click the page')
+  await expect.poll(() => llm!.toolResult(5), { timeout: 120_000 }).toBeDefined()
+
+  const page = probeOf(llm.toolResult(5))
+  expect(page.events.filter((event: string) => event.startsWith('pointerdown:mouse@pad(50,60)'))).toHaveLength(1)
+  expect(page.events.filter((event: string) => event.startsWith('click:mouse@pad(50,60)'))).toHaveLength(1)
+  expect(page.value).toBe('Ada')
+})

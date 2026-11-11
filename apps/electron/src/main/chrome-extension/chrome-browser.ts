@@ -233,7 +233,7 @@ export class ChromeBrowserController {
         await this.enforceSitePolicy(t)
         return { via, ...(note ? { note } : {}) }
       },
-      clickAt: async (x, y) => (await tab()).cdp.clickAtCoordinates(x, y),
+      clickAt: async (x, y) => { await (await tab()).cdp.clickAtCoordinates(x, y) },
       drag: async (x1, y1, x2, y2) => (await tab()).cdp.drag(x1, y1, x2, y2),
       fill: async (ref, value) => { await (await tab()).cdp.fillElement(ref, value) },
       type: async (text) => (await tab()).cdp.typeText(text),

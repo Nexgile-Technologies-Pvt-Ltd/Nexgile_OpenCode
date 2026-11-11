@@ -9,6 +9,7 @@
  */
 
 import { existsSync, readFileSync } from 'fs'
+import { waitForSteadyPage } from './input'
 import { join } from 'path'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { getBundledAssetsDir } from '@nexgile/shared/utils'
@@ -68,6 +69,9 @@ function requireSessionInstance(manager: BrowserPaneManager, sessionId: string, 
   return instance
 }
 
+/** Page-tool commands that send the mouse into the page: they wait until the page keeps its size. */
+const POINTER_OPS = new Set<string>(['mouse-move', 'mouse-click', 'mouse-down', 'mouse-up', 'mouse-wheel', 'hover', 'drop'])
+
 /** The pause between commands while the Browser panel's badge catches up. */
 function emit(manager: BrowserPaneManager, instance: BrowserInstance): void {
   manager.emitStateChange(instance)
@@ -86,6 +90,7 @@ export async function browserPageTool(
   }
   const instance = requireSessionInstance(this, sessionId, browserSession)
   const cdp = instance.cdp
+  if (POINTER_OPS.has(request.op)) await waitForSteadyPage(instance)
 
   switch (request.op) {
     case 'mouse-move':

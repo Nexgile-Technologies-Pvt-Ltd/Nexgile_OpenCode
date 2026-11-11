@@ -245,6 +245,31 @@ const READ_CLICK_PROBE_FN = `function() { /* craft:read-click-probe */ ${PAGE_HE
   return probe.seen
 }`
 
+/** Page-wide probe for a coordinate click: did any pointerdown, mousedown or touchstart arrive? */
+const ARM_POINT_PROBE_EXPR = `(() => { /* craft:arm-point-probe */
+  const old = window.__craftPointProbe
+  if (old) old.stop()
+  const seen = { any: false }
+  const onEvent = () => { seen.any = true }
+  const types = ['pointerdown', 'mousedown', 'touchstart']
+  for (const type of types) window.addEventListener(type, onEvent, { capture: true, passive: true })
+  window.__craftPointProbe = { seen, stop: () => { for (const type of types) window.removeEventListener(type, onEvent, { capture: true }) } }
+  return true
+})()`
+
+function readPointProbeExpr(x: number, y: number): string {
+  return `(() => { /* craft:read-point-probe */
+  const probe = window.__craftPointProbe
+  if (!probe) return 'unknown'
+  probe.stop()
+  delete window.__craftPointProbe
+  if (probe.seen.any) return 'arrived'
+  const hit = document.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0})
+  if (!hit || /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(hit.tagName)) return 'unknown'
+  return 'missed'
+})()`
+}
+
 /**
  * Click with DOM events: the pointer and mouse sequence frameworks listen to (Radix opens menus on
  * a mouse-type pointerdown), then element.click() for the activation itself. A cancelled pointerdown
@@ -1369,9 +1394,47 @@ export class BrowserCDP {
     }
   }
 
-  async clickAtCoordinates(x: number, y: number): Promise<void> {
-    if (await this.canUseCdpInput()) await this.clickAtCDP(x, y)
-    else await this.clickAtNative(x, y)
+  /**
+   * Click at a viewport point. Through CDP the click is checked: a capture-phase probe on the
+   * page's window records whether a pointerdown, mousedown or touchstart arrived. Chromium drops
+   * input sent while the page view is being resized (the Browser panel docking or a device
+   * switch), so when nothing arrived, the page still exists and the point isn't over a frame
+   * (whose events the probe can't see), `beforeRetry` runs and the click is sent once more.
+   */
+  async clickAtCoordinates(x: number, y: number, options: { beforeRetry?: () => Promise<void> } = {}): Promise<{ retried: boolean }> {
+    if (!(await this.canUseCdpInput())) {
+      await this.clickAtNative(x, y)
+      return { retried: false }
+    }
+    const armed = await this.armPointProbe()
+    await this.clickAtCDP(x, y)
+    if (!armed) return { retried: false }
+    const seen = await this.readPointProbe(x, y)
+    if (seen !== 'missed') return { retried: false }
+    mainLog.info(`[browser-cdp] click at ${Math.round(x)},${Math.round(y)} did not reach the page, sending it again`)
+    await options.beforeRetry?.()
+    await this.clickAtCDP(x, y)
+    return { retried: true }
+  }
+
+  private async armPointProbe(): Promise<boolean> {
+    try {
+      const result = await this.send('Runtime.evaluate', { expression: ARM_POINT_PROBE_EXPR, returnByValue: true })
+      return (result as any)?.result?.value === true
+    } catch {
+      return false
+    }
+  }
+
+  /** 'arrived', 'missed', or 'unknown' (the page went away, the point is over a frame, or the probe is gone). */
+  private async readPointProbe(x: number, y: number): Promise<'arrived' | 'missed' | 'unknown'> {
+    try {
+      const result = await this.send('Runtime.evaluate', { expression: readPointProbeExpr(x, y), returnByValue: true })
+      const value = (result as any)?.result?.value
+      return value === 'arrived' || value === 'missed' ? value : 'unknown'
+    } catch {
+      return 'unknown'
+    }
   }
 
   async drag(x1: number, y1: number, x2: number, y2: number): Promise<void> {

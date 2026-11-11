@@ -771,6 +771,47 @@ describe('BrowserCDP', () => {
   })
 })
 
+describe('clickAtCoordinates check and retry', () => {
+  function page(probe: (call: number) => string) {
+    let reads = 0
+    const wc = createMockWebContents(async (method, params) => {
+      if (method === 'Runtime.evaluate') {
+        if (String(params.expression).includes('craft:arm-point-probe')) return { result: { value: true } }
+        if (String(params.expression).includes('craft:read-point-probe')) return { result: { value: probe(++reads) } }
+      }
+      return {}
+    })
+    const presses = () => wc.debugger.sendCommand.mock.calls.filter((c: any[]) => c[0] === 'Input.dispatchMouseEvent' && c[1].type === 'mousePressed').length
+    return { wc, presses }
+  }
+
+  it('clicks once when the page got the click', async () => {
+    const { wc, presses } = page(() => 'arrived')
+    const beforeRetry = mock(async () => {})
+    expect(await new BrowserCDP(wc as any).clickAtCoordinates(20, 30, { beforeRetry })).toEqual({ retried: false })
+    expect(presses()).toBe(1)
+    expect(beforeRetry).not.toHaveBeenCalled()
+  })
+
+  it('waits and clicks once more when the click never reached the page', async () => {
+    const { wc, presses } = page(() => 'missed')
+    const beforeRetry = mock(async () => {})
+    expect(await new BrowserCDP(wc as any).clickAtCoordinates(20, 30, { beforeRetry })).toEqual({ retried: true })
+    expect(presses()).toBe(2)
+    expect(beforeRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not click again over a frame, or when the page went away', async () => {
+    const frame = page(() => 'unknown')
+    expect(await new BrowserCDP(frame.wc as any).clickAtCoordinates(20, 30)).toEqual({ retried: false })
+    expect(frame.presses()).toBe(1)
+
+    const gone = page(() => { throw new Error('Execution context was destroyed') })
+    expect(await new BrowserCDP(gone.wc as any).clickAtCoordinates(20, 30)).toEqual({ retried: false })
+    expect(gone.presses()).toBe(1)
+  })
+})
+
 describe('response bodies and the mouse (BRW-14)', () => {
   const message = (wc: ReturnType<typeof createMockWebContents>, method: string, params: any) => {
     for (const cb of wc._debuggerListeners['message'] || []) cb({}, method, params)
