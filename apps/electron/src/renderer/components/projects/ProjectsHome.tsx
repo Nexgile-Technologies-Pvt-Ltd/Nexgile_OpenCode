@@ -9,6 +9,7 @@
  * While Threads is on, each card says what its threads do: "2 working · 1 needs you" (THR-02).
  */
 
+import { matchesSearchQuery } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -112,7 +113,7 @@ export function ProjectsHome() {
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = projectsForView(projects, view).filter(p => !q || p.config.name.toLowerCase().includes(q))
+    const list = projectsForView(projects, view).filter(p => matchesSearchQuery(q, p.config.name))
     const compare: Record<ProjectSort, (a: LoadedProject, b: LoadedProject) => number> = {
       updated: (a, b) => (b.config.updatedAt ?? 0) - (a.config.updatedAt ?? 0),
       created: (a, b) => (b.config.createdAt ?? 0) - (a.config.createdAt ?? 0),

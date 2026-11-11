@@ -3,6 +3,7 @@
  * The unified mention menu supports both skills and sources with type badges.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
@@ -46,11 +47,7 @@ const MENU_ITEM_SELECTED = INLINE_MENU_ITEM_SELECTED
 function filterSkills(skills: LoadedSkill[], filter: string): LoadedSkill[] {
   if (!filter) return skills
   const lowerFilter = filter.toLowerCase()
-  return skills.filter(
-    skill =>
-      skill.slug.toLowerCase().includes(lowerFilter) ||
-      skill.metadata.name.toLowerCase().includes(lowerFilter)
-  )
+  return searchItems(skills, lowerFilter, skill => [skill.metadata.name || skill.slug, skill.slug])
 }
 
 // ============================================================================

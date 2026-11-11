@@ -3,6 +3,7 @@
  * filtering and turning lines into text for Copy.
  */
 
+import { matchesSearchSubstring } from '@nexgile/shared/search'
 import type { OutputLogEntry } from '@nexgile/shared/output-logs'
 
 /** Lines the panel keeps per channel (the main process keeps the same). */
@@ -32,7 +33,7 @@ export function filterOutputLines(lines: OutputLogEntry[], filter: OutputFilter)
   return lines.filter(line => {
     if (filter.source && line.source !== filter.source) return false
     if (filter.problemsOnly && line.level !== 'warn' && line.level !== 'error') return false
-    if (query && !line.message.toLowerCase().includes(query) && !line.source.toLowerCase().includes(query)) return false
+    if (!matchesSearchSubstring(query, line.message, line.source)) return false
     return true
   })
 }

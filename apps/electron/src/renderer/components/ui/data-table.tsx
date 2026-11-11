@@ -1,3 +1,4 @@
+import { matchesSearchQuery } from '@nexgile/shared/search'
 import * as React from 'react'
 import type {
   ColumnDef,
@@ -126,7 +127,15 @@ export function DataTable<TData, TValue>({
     onGlobalFilterChange: setInternalGlobalFilter,
     ...(paginationEnabled && { onPaginationChange: setPagination }),
     ...(getSubRows && { onExpandedChange: setExpanded }),
-    globalFilterFn: 'includesString',
+    // Match all query words across searchable cells; keep explicit column sorting.
+    globalFilterFn: (row, _columnId, value) => matchesSearchQuery(String(value ?? ''),
+      ...row.getAllCells().filter(cell => cell.column.getCanGlobalFilter()).map(cell => {
+        const text = cell.getValue()
+        return typeof text === 'string' || typeof text === 'number' ? String(text) : undefined
+      })),
+    defaultColumn: {
+      filterFn: (row, columnId, value) => matchesSearchQuery(String(value ?? ''), String(row.getValue(columnId) ?? '')),
+    },
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
     state: {

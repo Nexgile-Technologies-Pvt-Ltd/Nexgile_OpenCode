@@ -12,6 +12,7 @@
  * as its draft) · Esc close.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { Clock, CodeXml, CornerDownLeft, MessageCircle, MessageCirclePlus, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
@@ -174,10 +175,7 @@ function SearchPaletteBody({
       return out
     }
     const q = trimmed.toLowerCase()
-    const matches = scoped
-      .filter(i => i.title.toLowerCase().includes(q))
-      // Title prefix matches first; otherwise newest first (items are already sorted by time)
-      .sort((a, b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)))
+    const matches = searchItems(scoped, q, i => [i.title])
       .slice(0, LIST_LIMIT)
     if (matches.length > 0) out.push({ id: "results", title: t("searchPalette.results"), items: matches })
     if (sessionTab) {

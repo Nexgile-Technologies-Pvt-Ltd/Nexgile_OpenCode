@@ -5,6 +5,7 @@
  * Used for custom model name configuration in API settings.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Search } from 'lucide-react'
@@ -60,11 +61,7 @@ export function SearchableModelInput({
   const filteredModels = React.useMemo(() => {
     if (!searchQuery.trim()) return models
     const query = searchQuery.toLowerCase()
-    return models.filter(
-      (model) =>
-        model.id.toLowerCase().includes(query) ||
-        model.name?.toLowerCase().includes(query)
-    )
+    return searchItems(models, query, model => [model.name || model.id, model.id])
   }, [models, searchQuery])
 
   const handleSelect = (modelId: string) => {

@@ -15,6 +15,7 @@
  * `.nexgilemodes` holds its modes. Texts are saved when a field loses focus.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -138,7 +139,7 @@ export default function ModesSettingsPage() {
   // Mode selector
   const [selectorOpen, setSelectorOpen] = React.useState(false)
   const [search, setSearch] = React.useState('')
-  const filtered = modes.filter(mode => !search.trim() || `${mode.name} ${mode.slug}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const filtered = searchItems(modes, search, mode => [mode.name, mode.slug])
 
   // Rename
   const [renaming, setRenaming] = React.useState(false)

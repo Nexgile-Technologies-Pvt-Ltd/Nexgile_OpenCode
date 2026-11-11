@@ -9,6 +9,7 @@
  * using the shared EntityRow + createEntitySelection infrastructure.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -243,11 +244,7 @@ export function AutomationsListPanel({
   const searchFiltered = React.useMemo(() => {
     if (!isSearchMode) return categoryFiltered
     const q = searchQuery.toLowerCase()
-    return categoryFiltered.filter(a =>
-      a.name.toLowerCase().includes(q) ||
-      a.summary.toLowerCase().includes(q) ||
-      getEventDisplayName(a.event).toLowerCase().includes(q)
-    )
+    return searchItems(categoryFiltered, q, a => [a.name, a.summary, getEventDisplayName(a.event)])
   }, [categoryFiltered, isSearchMode, searchQuery])
 
   // Sort: most recently executed first, never-run at the bottom

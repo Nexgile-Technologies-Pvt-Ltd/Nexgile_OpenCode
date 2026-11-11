@@ -10,6 +10,7 @@
  * Used in: Onboarding CredentialsStep, Settings API dialog
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import { useState, useEffect, useCallback, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from "cmdk"
@@ -184,7 +185,7 @@ const PRESET_SEARCH_MIN_COUNT = 8
 /** Presets whose label contains the query (case-insensitive); all of them for an empty query. */
 export function filterPresets<T extends { label: string }>(presets: T[], query: string): T[] {
   const needle = query.trim().toLowerCase()
-  return needle ? presets.filter(p => p.label.toLowerCase().includes(needle)) : presets
+  return searchItems(presets, needle, p => [p.label])
 }
 
 const getPresetsForProvider = presetsForProviderType
@@ -1397,8 +1398,7 @@ export function ApiKeyInput({
                         />
                       </div>
                       <CommandPrimitive.List className="max-h-[240px] overflow-y-auto p-1">
-                        {piModels
-                          .filter(m => m.name.toLowerCase().includes(tierFilter.toLowerCase()))
+                        {searchItems(piModels, tierFilter, m => [m.name, m.id])
                           .map((model) => (
                             <CommandPrimitive.Item
                               key={model.id}

@@ -51,6 +51,8 @@ export interface Info_PageContentProps {
   className?: string
   /** The Projects page's 960px column instead of the 680px detail column (a project's page) */
   wide?: boolean
+  /** Use the available panel width instead of a fixed-width detail column. */
+  fullWidth?: boolean
 }
 
 function Info_PageRoot({
@@ -150,12 +152,12 @@ function Info_PageHero({ avatar, title, tagline, meta, actions, className }: Inf
   )
 }
 
-function Info_PageContent({ children, className, wide }: Info_PageContentProps) {
+function Info_PageContent({ children, className, wide, fullWidth }: Info_PageContentProps) {
   return (
     <div className="relative flex-1 min-h-0">
       {/* No edge mask: the hero sits 16px under the header and a fade would dim it. */}
       <ScrollArea className="h-full">
-        <div className={cn(DETAIL_COLUMN_CLASS, wide && 'max-w-[960px] px-8')}>
+        <div className={cn(DETAIL_COLUMN_CLASS, wide && 'max-w-[960px] px-8', fullWidth && 'max-w-full')}>
           <div className={cn('space-y-6', className)}>{children}</div>
         </div>
       </ScrollArea>

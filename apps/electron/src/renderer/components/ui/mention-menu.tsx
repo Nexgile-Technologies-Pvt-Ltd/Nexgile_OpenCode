@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
@@ -134,26 +135,6 @@ function filterCacheResults(cache: FileSearchResult[], query: string): MentionIt
 // Filter utilities
 // ============================================================================
 
-/**
- * Get match priority score for filtering (higher = better match)
- * 3 = starts with filter (first word)
- * 2 = word boundary match (2nd+ word after space/hyphen/underscore)
- * 1 = contains filter (mid-word)
- * 0 = no match
- */
-function getMatchScore(text: string, filter: string): number {
-  const lowerText = text.toLowerCase()
-  // Best: starts with filter (first word)
-  if (lowerText.startsWith(filter)) return 3
-  // Good: word boundary match (after space/hyphen/underscore)
-  const escapedFilter = filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const wordBoundaryPattern = new RegExp(`[\\s\\-_]${escapedFilter}`)
-  if (wordBoundaryPattern.test(lowerText)) return 2
-  // OK: contains filter anywhere
-  if (lowerText.includes(filter)) return 1
-  return 0
-}
-
 function filterSections(sections: MentionSection[], filter: string): MentionSection[] {
   if (!filter) return sections
   const lowerFilter = filter.trimEnd().toLowerCase()
@@ -161,27 +142,10 @@ function filterSections(sections: MentionSection[], filter: string): MentionSect
 
   // Collect all matching items across sections
   const allItems = sections.flatMap(section => section.items)
-  const matchingItems = allItems.filter(item =>
-    item.label?.toLowerCase().includes(lowerFilter) ||
-    item.id?.toLowerCase().includes(lowerFilter) ||
-    item.description?.toLowerCase().includes(lowerFilter)
+  const matchingItems = searchItems(
+    [...allItems].sort((a, b) => a.label.localeCompare(b.label)),
+    lowerFilter, item => [item.label, item.id, item.description],
   )
-
-  // Sort by match priority: first word > later word > contains
-  matchingItems.sort((a, b) => {
-    const aLabelScore = getMatchScore(a.label, lowerFilter)
-    const bLabelScore = getMatchScore(b.label, lowerFilter)
-    const aIdScore = getMatchScore(a.id, lowerFilter)
-    const bIdScore = getMatchScore(b.id, lowerFilter)
-
-    // Compare by best score (label or id)
-    const aScore = Math.max(aLabelScore, aIdScore)
-    const bScore = Math.max(bLabelScore, bIdScore)
-    if (aScore !== bScore) return bScore - aScore
-
-    // Same score tier: alphabetical by label
-    return a.label.localeCompare(b.label)
-  })
 
   // Return as flat list in a single virtual section (headers hidden when filtering)
   if (matchingItems.length === 0) return []

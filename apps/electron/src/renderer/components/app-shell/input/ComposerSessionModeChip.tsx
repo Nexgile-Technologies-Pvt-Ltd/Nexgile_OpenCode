@@ -1,3 +1,4 @@
+import { matchesSearchQuery } from '@nexgile/shared/search'
 /**
  * Mode picker chip in the composer toolbar (MSH-01, layout MSH-04): the role the session works in
  * (Code, Chat, Plan, …). Separate from the permission chip: the mode decides the role prompt and
@@ -61,7 +62,7 @@ export function filterPickerModes(modes: readonly ModeConfig[], query: string, d
   if (!q) return [...modes]
   const byName = matchModesForSlash(modes, q)
   const seen = new Set(byName.map(mode => mode.slug))
-  const byDescription = modes.filter(mode => !seen.has(mode.slug) && describe(mode).toLowerCase().includes(q))
+  const byDescription = modes.filter(mode => !seen.has(mode.slug) && matchesSearchQuery(q, describe(mode)))
   return [...byName, ...byDescription]
 }
 

@@ -437,6 +437,8 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
  * Order is determined by SETTINGS_PAGES in settings-registry.ts
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
+  // The Skills Marketplace is opened inside Skills, not as a separate menu item.
+  .filter(page => page.id !== 'skills-marketplace')
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,

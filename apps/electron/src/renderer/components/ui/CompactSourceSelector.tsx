@@ -1,3 +1,4 @@
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, DatabaseZap, Search } from 'lucide-react'
@@ -46,7 +47,7 @@ export function CompactSourceSelector({
   const filteredSources = React.useMemo(() => {
     const q = filter.trim().toLowerCase()
     if (!q) return sources
-    return sources.filter((source) => source.config.name.toLowerCase().includes(q))
+    return searchItems(sources, q, source => [source.config.name])
   }, [sources, filter])
 
   return (

@@ -14,6 +14,7 @@
  * and Uninstall (removed from the file they were installed to).
  */
 
+import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -401,7 +402,9 @@ export default function McpMarketplacePage() {
   const [tab, setTab] = React.useState<Tab>('marketplace')
   const [query, setQuery] = React.useState('')
   const [category, setCategory] = React.useState<McpMarketplaceCategory | null>(null)
-  const debouncedQuery = useDebounced(query.trim(), SEARCH_DELAY_MS)
+  const normalizedQuery = normalizeSearchText(query)
+  const debouncedQuery = useDebounced(normalizedQuery, SEARCH_DELAY_MS)
+  const searchPending = normalizedQuery !== debouncedQuery
   const [page, setPage] = React.useState<McpMarketplacePage | null>(null)
   const [entries, setEntries] = React.useState<CatalogListingEntry[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -436,7 +439,12 @@ export default function McpMarketplacePage() {
   }, [activeWorkspaceId, searchQuery, t])
 
   React.useEffect(() => {
+    const pendingRequests = requestRef
+    setEntries([])
+    setPage(null)
+    setLoadingMore(false)
     void load()
+    return () => { pendingRequests.current++ }
   }, [load])
 
   const loadInstalled = React.useCallback(async () => {
@@ -477,7 +485,7 @@ export default function McpMarketplacePage() {
   }, [activeWorkspaceId, refreshStates])
 
   const loadMore = async () => {
-    if (!activeWorkspaceId || !page?.nextCursor) return
+    if (!activeWorkspaceId || !page?.nextCursor || loading || loadingMore || searchPending) return
     const request = requestRef.current
     setLoadingMore(true)
     try {
@@ -489,9 +497,10 @@ export default function McpMarketplacePage() {
         return [...current, ...next.entries.filter(e => !seen.has(`${e.registryId}/${e.entry.id}`))]
       })
     } catch (error) {
+      if (request !== requestRef.current) return
       toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
-      setLoadingMore(false)
+      if (request === requestRef.current) setLoadingMore(false)
     }
   }
 
@@ -613,21 +622,21 @@ export default function McpMarketplacePage() {
               </button>
             ))}
           </div>
-          <StatusBanner page={page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} hasEntries={entries.length > 0} />
-          {loading && entries.length === 0 ? (
+          <StatusBanner page={searchPending ? null : page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} hasEntries={entries.length > 0} />
+          {searchPending || (loading && entries.length === 0) ? (
             <div role="status" className="flex items-center justify-center gap-2 py-12 text-label text-tertiary">
               <Spinner className="text-lg" />
               {t('mcpMarketplace.loading')}
             </div>
-          ) : entries.length === 0 ? (
+          ) : entries.length === 0 && !page?.nextCursor ? (
             <SettingsCard>
               <div className="px-6 py-8 text-center text-label text-secondary" data-testid="mcp-marketplace-empty">
                 {filtered ? t('mcpMarketplace.noMatches') : t('mcpMarketplace.empty')}
               </div>
             </SettingsCard>
-          ) : (
+          ) : entries.length > 0 ? (
             <SettingsCard className={cn(loading && 'opacity-60')}>
-              {entries.map(item => (
+              {searchItems(entries, debouncedQuery, ({ entry }) => [entry.name, entry.id, entry.description, entry.publisher, entry.kind === 'mcp' ? entry.sourceName : undefined, ...(entry.tags ?? [])]).map(item => (
                 <MarketplaceRow
                   key={`${item.registryId}/${item.entry.id}`}
                   item={item}
@@ -638,10 +647,10 @@ export default function McpMarketplacePage() {
                 />
               ))}
             </SettingsCard>
-          )}
-          {page?.nextCursor && entries.length > 0 && (
+          ) : null}
+          {page?.nextCursor && !searchPending && (
             <div className="mt-3 flex justify-center">
-              <Button variant="secondary" size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
+              <Button variant="secondary" size="sm" onClick={() => void loadMore()} disabled={loading || loadingMore}>
                 {loadingMore ? <Spinner className="text-sm" /> : null}
                 {loadingMore ? t('mcpMarketplace.loadingMore') : t('mcpMarketplace.loadMore')}
               </Button>

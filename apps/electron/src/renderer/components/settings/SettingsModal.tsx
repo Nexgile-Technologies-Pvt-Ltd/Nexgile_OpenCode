@@ -6,6 +6,7 @@
  * modal; the view underneath is untouched. Compact layouts keep the full-page settings route.
  */
 
+import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
@@ -58,8 +59,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   const items = React.useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return SETTINGS_ITEMS
-    return SETTINGS_ITEMS.filter(item =>
-      t(item.labelKey).toLowerCase().includes(q) || t(item.descriptionKey).toLowerCase().includes(q))
+    return searchItems(SETTINGS_ITEMS, q, item => [t(item.labelKey), t(item.descriptionKey)])
   }, [query, t])
 
   return (

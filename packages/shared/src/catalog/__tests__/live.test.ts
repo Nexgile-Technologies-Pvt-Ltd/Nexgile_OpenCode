@@ -69,7 +69,7 @@ const SMITHERY = [
 ];
 
 let server: Server;
-let mode: { official: 'ok' | 'down'; smithery: 'ok' | 'down' } = { official: 'ok', smithery: 'ok' };
+let mode: { official: 'ok' | 'down' | 'weather'; smithery: 'ok' | 'down' | 'search_down' | 'unfiltered' } = { official: 'ok', smithery: 'ok' };
 const requests: string[] = [];
 
 function page<T>(items: T[], start: number, size: number): T[] {
@@ -88,7 +88,12 @@ beforeAll(async () => {
       if (mode.official === 'down') return json(503, { error: 'down' });
       const q = (url.searchParams.get('search') ?? '').toLowerCase();
       const limit = Number(url.searchParams.get('limit') ?? '20');
-      const items = OFFICIAL.filter(s => !q || s.server.name.toLowerCase().includes(q));
+      const catalog = mode.official === 'weather' ? [
+        official('ai.smithery/national-weather-service'),
+        official('ai.example/international-call'),
+        official('ai.example/national-weather'),
+      ] : OFFICIAL;
+      const items = catalog.filter(s => !q || s.server.name.toLowerCase().includes(q));
       const start = Number(url.searchParams.get('cursor') ?? '0');
       const next = start + limit < items.length ? String(start + limit) : undefined;
       return json(200, { servers: page(items, start, limit), metadata: { count: items.length, ...(next ? { nextCursor: next } : {}) } });
@@ -101,9 +106,10 @@ beforeAll(async () => {
     if (url.pathname === '/servers') {
       if (mode.smithery === 'down') return json(500, { error: 'An unexpected error occurred' });
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      if (q && mode.smithery === 'search_down') return json(500, { error: 'Search index is down' });
       const size = Number(url.searchParams.get('pageSize') ?? '20');
       const pageNo = Number(url.searchParams.get('page') ?? '1');
-      const items = SMITHERY.filter(s => !q || `${s.qualifiedName} ${s.displayName} ${s.description}`.toLowerCase().includes(q));
+      const items = SMITHERY.filter(s => mode.smithery === 'unfiltered' || !q || `${s.qualifiedName} ${s.displayName} ${s.description}`.toLowerCase().includes(q));
       return json(200, {
         servers: page(items, (pageNo - 1) * size, size),
         pagination: { currentPage: pageNo, pageSize: size, totalPages: Math.max(1, Math.ceil(items.length / size)), totalCount: items.length },
@@ -226,13 +232,44 @@ describe('searchMcpMarketplace', () => {
     expect(result.entries.map(e => `${e.registryId}:${e.entry.name}`)).toEqual(['mcp-registry:Postgres Mcp']);
   });
 
-  it('finds "postgres" in both registries, verified ones first, interleaved', async () => {
+  it('retains and ranks hyphenated name matches for multiword and reversed searches', async () => {
+    mode.official = 'weather';
+    const one = await searchMcpMarketplace(workspaceRoot, { query: 'national', configDir });
+    expect(one.entries.some(e => e.entry.name === 'National Weather Service')).toBe(true);
+    expect(one.entries.some(e => e.entry.name === 'International Call')).toBe(false);
+    const phrase = await searchMcpMarketplace(workspaceRoot, { query: ' National  Weather ', configDir });
+    expect(phrase.entries.map(e => e.entry.name)).toEqual(['National Weather', 'National Weather Service']);
+    const reversed = await searchMcpMarketplace(workspaceRoot, { query: 'weather national', configDir });
+    expect(reversed.entries.map(e => e.entry.name)).toEqual(['National Weather Service', 'National Weather']);
+    expect(requests.some(r => r.includes('search=national+weather'))).toBe(false);
+    const missing = await searchMcpMarketplace(workspaceRoot, { query: 'national absent', configDir });
+    expect(missing.entries).toHaveLength(0);
+  });
+
+  it('falls back to matching browse results when the Smithery search index fails', async () => {
+    mode.smithery = 'search_down';
+    const result = await searchMcpMarketplace(workspaceRoot, { query: '  NEON   postgres ', configDir });
+    expect(names(result)).toEqual(['smithery:Neon Postgres']);
+    expect(result.entries[0]?.entry.verified).toBe(true);
+    expect(result.status).toBe('degraded');
+    expect(result.sources.find(s => s.id === 'smithery')?.error).toContain('Search is unavailable');
+  });
+
+  it('filters unrelated search results without changing category filters', async () => {
+    mode.smithery = 'unfiltered';
+    const result = await searchMcpMarketplace(workspaceRoot, { query: 'neon postgres', configDir });
+    expect(names(result)).toEqual(['smithery:Neon Postgres']);
+    const excluded = await searchMcpMarketplace(workspaceRoot, { query: 'neon postgres', category: 'monitoring', configDir });
+    expect(excluded.entries).toHaveLength(0);
+  });
+
+  it('ranks matching names before description matches across registries', async () => {
     const result = await searchMcpMarketplace(workspaceRoot, { query: 'postgres', configDir });
     expect(result.status).toBe('ok');
     expect(names(result)).toEqual([
       'mcp-registry:Postgres Mcp',
-      'smithery:Neon Postgres',
       'mcp-registry:Postgres Tools',
+      'smithery:Neon Postgres',
       'smithery:PG Helper',
     ]);
     expect(result.entries.find(e => e.entry.name === 'Neon Postgres')!.entry).toMatchObject({ verified: true });

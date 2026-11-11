@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback } from 'react'
-import { Check, X, Minus } from 'lucide-react'
+import { Check, X, Minus, FolderOpen } from 'lucide-react'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
@@ -119,6 +119,11 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   // Get skill name for header
   const skillName = skill?.metadata.name || skillSlug
   const canDeleteSkill = skill?.source === 'workspace'
+  const sourceLabel = skill?.source === 'project' ? t('skillInfo.sourceProject') :
+    skill?.source === 'global' ? t('skillInfo.sourceGlobal') :
+    skill?.source === 'builtin' ? t('skillInfo.sourceBuiltin') :
+    skill?.source === 'org' && skill.org ? t('skillInfo.sourceOrg', { repository: skill.org.repository, sha: skill.org.sha.slice(0, 7) }) :
+    t('skillInfo.sourceWorkspace')
 
   // Format path to show just the skill-relative portion (skills/{slug}/)
   const formatPath = (path: string) => {
@@ -148,8 +153,9 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
       error={error ?? undefined}
       empty={!skill && !loading && !error ? t('skillInfo.notFound') : undefined}
     >
-      {/* The name lives in the hero; the header carries the actions menu (same items as before) */}
+      {/* Keep the selected skill visible while reading long instructions. */}
       <Info_Page.Header
+        title={skillName}
         actions={
           <Info_HeaderMenu>
             <SkillMenu
@@ -167,13 +173,24 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
       />
 
       {skill && (
-        <Info_Page.Content>
-          {/* Hero: Avatar, title, and description */}
-          <Info_Page.Hero
-            avatar={<SkillAvatar skill={skill} fluid workspaceId={workspaceId} />}
-            title={skill.metadata.name}
-            tagline={skill.metadata.description}
-          />
+        <Info_Page.Content fullWidth>
+          <div className="rounded-lg bg-raised p-5 shadow-elev-1 @max-mobile/panel:p-4">
+            <Info_Page.Hero
+              className="mt-0 items-start"
+              avatar={<SkillAvatar skill={skill} fluid workspaceId={workspaceId} />}
+              title={skill.metadata.name}
+              meta={
+                <span className="mt-1 rounded-sm bg-muted px-2 py-0.5 text-caption font-medium text-secondary [overflow-wrap:anywhere]">
+                  {sourceLabel}
+                </span>
+              }
+            />
+            {skill.metadata.description && (
+              <p className="mt-4 text-label leading-relaxed text-secondary [overflow-wrap:anywhere]">
+                {skill.metadata.description}
+              </p>
+            )}
+          </div>
 
           {/* Metadata */}
           <Info_Section
@@ -195,22 +212,15 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
                 <span className="font-mono text-mono-ui">{skill.slug}</span>
               </Info_Table.Row>
               <Info_Table.Row label={t('common.name')}>{skill.metadata.name}</Info_Table.Row>
-              <Info_Table.Row label={t('common.description')}>
-                {skill.metadata.description}
-              </Info_Table.Row>
-              <Info_Table.Row label={t('common.source')}>
-                {skill.source === 'project' ? t('skillInfo.sourceProject') :
-                 skill.source === 'global' ? t('skillInfo.sourceGlobal') :
-                 skill.source === 'builtin' ? t('skillInfo.sourceBuiltin') :
-                 skill.source === 'org' && skill.org ? t('skillInfo.sourceOrg', { repository: skill.org.repository, sha: skill.org.sha.slice(0, 7) }) :
-                 t('skillInfo.sourceWorkspace')}
-              </Info_Table.Row>
               <Info_Table.Row label={t('common.location')}>
                 <button
+                  type="button"
                   onClick={handleLocationClick}
-                  className="-my-1 cursor-pointer rounded-xs py-1 text-left font-mono text-mono-ui [overflow-wrap:anywhere] hover:underline"
+                  title={skill.path}
+                  className="-my-1 flex max-w-full items-start gap-2 rounded-sm py-1 text-left text-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
-                  {formatPath(skill.path)}
+                  <FolderOpen className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 font-mono text-mono-ui [overflow-wrap:anywhere]">{formatPath(skill.path)}</span>
                 </button>
               </Info_Table.Row>
               {skill.metadata.requiredSources && skill.metadata.requiredSources.length > 0 && (
@@ -281,7 +291,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               />
             }
           >
-            <Info_Markdown maxHeight={540} fullscreen>
+            <Info_Markdown className="px-5 py-4 [overflow-wrap:anywhere] @max-mobile/panel:px-4" fullscreen>
               {skill.content || t('skillInfo.noInstructions')}
             </Info_Markdown>
           </Info_Section>

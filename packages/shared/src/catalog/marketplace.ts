@@ -10,6 +10,7 @@
  * `allowedMcpServers`) never appear.
  */
 
+import { matchesSearchQuery, normalizeSearchText, searchItems } from '../search/text.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { getManagedSettings } from '../managed-settings/loader.ts';
 import { categorizeMcpEntry, matchesMcpCategory } from './categories.ts';
@@ -32,10 +33,7 @@ import type {
 } from './types.ts';
 
 function matchesQuery(entry: McpCatalogEntry, query: string): boolean {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return [entry.name, entry.id, entry.description, entry.publisher ?? '', entry.sourceName ?? '', ...(entry.tags ?? [])]
-    .some(text => text.toLowerCase().includes(q));
+  return matchesSearchQuery(query, entry.name, entry.id, entry.description, entry.publisher, entry.sourceName, ...(entry.tags ?? []));
 }
 
 /** One page of the marketplace for a workspace (installed state from its sources) */
@@ -48,7 +46,7 @@ export async function searchMcpMarketplace(
   } = {},
 ): Promise<McpMarketplacePage> {
   const configDir = options.configDir ?? CONFIG_DIR;
-  const query = (options.query ?? '').trim();
+  const query = normalizeSearchText(options.query ?? '');
   const view = getCatalogSettingsView(configDir);
   if (options.refresh && !options.cursor) invalidateLiveRegistryCache();
   const installed = workspaceRoot ? catalogSourceSlugs(workspaceRoot) : new Map<string, string>();
@@ -110,7 +108,7 @@ export async function searchMcpMarketplace(
     entries.push(toListing(registryId, LIVE_REGISTRY_NAMES[registryId], entry));
   }
   return {
-    entries,
+    entries: searchItems(entries, query, ({ entry }) => [entry.name, entry.id, entry.description, entry.publisher, entry.kind === 'mcp' ? entry.sourceName : undefined, ...(entry.tags ?? [])]),
     sources: [...live.sources, ...sources],
     status: live.status,
     ...(live.nextCursor ? { nextCursor: live.nextCursor } : {}),
