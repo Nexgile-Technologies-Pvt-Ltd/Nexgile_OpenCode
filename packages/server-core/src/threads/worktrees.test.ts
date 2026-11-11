@@ -105,6 +105,20 @@ describe('ThreadWorktrees', () => {
     expect(sh(repo, ['show', `${b.branch}:app.ts`])).toBe('export const a = 3')
   })
 
+  // THR-05-18: the fetch of the base cannot reach origin (offline, or the remote gone): the
+  // thread starts from the last known origin/main, at once; nothing hangs.
+  it('starts from the last known base when origin cannot be reached', async () => {
+    sh(repo, ['remote', 'set-url', 'origin', join(dir, 'gone.git')])
+    const started = Date.now()
+    const a = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_offline00000', title: 'Offline', folder: repo })
+    expect(Date.now() - started).toBeLessThan(20_000)
+    if (a.kind !== 'worktree') throw new Error('expected a worktree')
+    expect(a.base).toBe('origin/main')
+    expect(sh(a.worktree, ['rev-parse', 'HEAD'])).toBe(sh(repo, ['rev-parse', 'origin/main']))
+    // And a named base branch too.
+    expect(await worktrees.namedBase(repo, 'main')).toBe('origin/main')
+  })
+
   it('works in the folder itself outside git, and in the same subfolder of its worktree', async () => {
     const plain = join(dir, 'plain')
     mkdirSync(plain)
