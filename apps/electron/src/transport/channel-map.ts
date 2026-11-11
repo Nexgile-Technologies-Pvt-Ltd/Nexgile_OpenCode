@@ -855,6 +855,7 @@ export const CHANNEL_MAP = {
   'threads.setDoneWhen': invoke(RPC_CHANNELS.threads.SET_DONE_WHEN),
   'threads.cardAction': invoke(RPC_CHANNELS.threads.CARD_ACTION),
   'threads.getThreadSteps': invoke(RPC_CHANNELS.threads.GET_THREAD_STEPS),
+  'threads.rewindThread': invoke(RPC_CHANNELS.threads.REWIND_THREAD),
   'threads.getThreadStep': invoke(RPC_CHANNELS.threads.GET_THREAD_STEP),
   'threads.sendToThread': invoke(RPC_CHANNELS.threads.SEND_TO_THREAD),
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),

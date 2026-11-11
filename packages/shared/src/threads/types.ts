@@ -61,7 +61,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -301,6 +301,21 @@ export const threadRetrySchema = z.object({
 })
 export type ThreadRetry = z.infer<typeof threadRetrySchema>
 
+/** THR-12: how a thread was rewound: its files and conversation, or its conversation only. */
+export const THREAD_REWIND_MODES = ['files', 'conversation'] as const
+export type ThreadRewindMode = (typeof THREAD_REWIND_MODES)[number]
+
+/** THR-12: a rewind, on the thread until it runs again. */
+export const threadRewoundSchema = z.object({
+  at: isoTime,
+  /** When the message it was rewound to arrived. */
+  messageAt: isoTime,
+  mode: z.enum(THREAD_REWIND_MODES),
+  /** Files and conversation: `refs/nexgile/rewind/<thread8>`, its worktree as the rewind found it. */
+  ref: nonEmpty.optional(),
+})
+export type ThreadRewound = z.infer<typeof threadRewoundSchema>
+
 /**
  * THR-22: one thing a thread asks the person to approve (a pending permission prompt of its
  * session), kept so the Overview row and the thread pane can say it and answer it.
@@ -396,6 +411,14 @@ export const threadRecordSchema = z.object({
   running: z.boolean().optional(),
   /** Asked the person something it waits on (a question, an approval): Needs you. */
   needsYou: z.boolean().optional(),
+  /**
+   * THR-12: where its worktree stood as each message the app handed it arrived (oldest first, at
+   * most `REWIND_MAX_POINTS`): a commit of its HEAD plus its uncommitted and new files, kept under
+   * `refs/nexgile/points/<thread8>/<commit>`. **Rewind to here** puts the worktree back to one.
+   */
+  rewindPoints: z.array(z.object({ at: isoTime, commit: nonEmpty })).optional().catch(undefined),
+  /** THR-12: it was rewound to before one of its messages (idle until its next message). */
+  rewound: threadRewoundSchema.optional().catch(undefined),
   /** THR-22: what it asks the person to approve, oldest first (its session's pending prompts). */
   asks: z.array(threadAskSchema).optional().catch(undefined),
   /** THR-22: **Allow for this thread** was chosen: its asks are approved until its chat stops. */
@@ -721,6 +744,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
+      'rewound',
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
@@ -736,6 +760,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     method: z.enum(THREAD_MERGE_METHODS).optional(),
     /** THR-10 `messaging_loop`: the other thread of the pair (`threadId` wrote last). */
     otherThreadId: nonEmpty.optional(),
+    /** THR-12 `rewound`: how (`detail`: when the message arrived). */
+    mode: z.enum(THREAD_REWIND_MODES).optional(),
     /**
      * THR-24: `daily_cap` (the cap, in `count`), `idle_wake` (how long the thread sat idle, in
      * `minutes`, and about how many `tokens` it reads again), `continued_from_chat` (the chat's

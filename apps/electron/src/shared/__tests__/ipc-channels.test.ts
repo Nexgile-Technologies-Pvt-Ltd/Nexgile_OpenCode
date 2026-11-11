@@ -705,6 +705,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:restartCoordinator',
   'threads:retryCoordinator',
   'threads:retrySetup',
+  'threads:rewindThread',
   'threads:runInsights',
   'threads:sendMessage',
   'threads:sendToThread',

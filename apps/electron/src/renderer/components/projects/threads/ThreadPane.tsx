@@ -30,7 +30,7 @@ import { SettingsMenuSelect } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
-import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import type { ThreadRecord, ThreadRewindMode } from '@nexgile/shared/threads/types'
 import type { ThreadStep, ThreadStepKind } from '@nexgile/shared/threads/pane'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -39,6 +39,7 @@ import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
 import { ThreadAsks } from './ThreadAsks'
 import { ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
+import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
 import { useThreadFolderActions } from './thread-folder-actions'
@@ -73,23 +74,25 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 function useThreadSteps(workspaceId: string, projectSlug: string, thread: ThreadRecord) {
   const [steps, setSteps] = useState<ThreadStep[] | null>(null)
   const [more, setMore] = useState(false)
+  const [rewind, setRewind] = useState<Record<string, ThreadRewindMode[]>>({})
   const load = useCallback(async () => {
     try {
       const result = await window.electronAPI.threads.getThreadSteps(workspaceId, projectSlug, thread.id)
       setSteps(result.steps)
       setMore(result.more)
+      setRewind(result.rewind ?? {})
     } catch {
       setSteps(prev => prev ?? [])
     }
   }, [workspaceId, projectSlug, thread.id])
   // Again whenever the thread changes (a report, a state), and every 2 s while it works.
-  useEffect(() => { void load() }, [load, thread.lastActivityAt, thread.running, thread.sessionId])
+  useEffect(() => { void load() }, [load, thread.lastActivityAt, thread.running, thread.sessionId, thread.needsYou, thread.resolvedAt])
   useEffect(() => {
     if (!thread.running) return
     const timer = setInterval(() => { void load() }, 2_000)
     return () => clearInterval(timer)
   }, [load, thread.running])
-  return { steps, more }
+  return { steps, more, rewind }
 }
 
 export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onClose, onStop }: {
@@ -105,8 +108,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
   const titleId = useId()
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
-  const { steps, more } = useThreadSteps(workspaceId, projectSlug, thread)
-  const looksBack = !!thread.lastReport || !!thread.stopped || !!thread.resolvedAt
+  const { steps, more, rewind } = useThreadSteps(workspaceId, projectSlug, thread)
+  const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   const [reviewing, setReviewing] = useState(false)
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
     onClose()
@@ -186,6 +189,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         </div>
       )}
+      {thread.rewound && (
+        <div className="px-3">
+          <ThreadRewoundLine thread={thread} />
+        </div>
+      )}
       {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
       {(thread.asks?.length ?? 0) > 0 && (
         <div className="px-1">
@@ -227,7 +235,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           <ol className="space-y-1.5" data-testid="thread-steps">
             {more && <li className="px-3 text-label-sm text-tertiary">{t('threads.pane.more')}</li>}
             {steps.map(step => (
-              <StepItem key={step.id} step={step} workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id} />
+              <StepItem key={step.id} step={step} workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id}>
+                {/* THR-12: Rewind to here, on a message with a checkpoint, while the thread is idle. */}
+                {!thread.running && rewind[step.id] && (
+                  <RewindToHere step={step} modes={rewind[step.id]!} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+                )}
+              </StepItem>
             ))}
           </ol>
         )}
@@ -242,7 +255,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
 }
 
 /** One step: what kind it is, when, and its words with Show more / Show less when they were cut. */
-export function StepItem({ step, workspaceId, projectSlug, threadId }: { step: ThreadStep; workspaceId: string; projectSlug: string; threadId: string }) {
+export function StepItem({ step, workspaceId, projectSlug, threadId, children }: { step: ThreadStep; workspaceId: string; projectSlug: string; threadId: string; children?: React.ReactNode }) {
   const { t, i18n } = useTranslation()
   const [full, setFull] = useState<string | null>(null)
   const [shown, setShown] = useState(false)
@@ -287,6 +300,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId }: { step: T
         </Button>
       )}
       {gone && <div className="text-label-sm text-tertiary">{t('threads.pane.stepGone')}</div>}
+      {children}
     </li>
   )
 }

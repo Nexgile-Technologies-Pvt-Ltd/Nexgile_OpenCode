@@ -92,6 +92,7 @@
     "./threads/approvals": "./src/threads/approvals.ts",
     "./threads/attempts": "./src/threads/attempts.ts",
     "./threads/folders": "./src/threads/folders.ts",
+    "./threads/rewind": "./src/threads/rewind.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

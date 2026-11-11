@@ -168,6 +168,8 @@ export function threadWaitLine(
 export function threadStateLabelKey(thread: Parameters<typeof threadState>[0]): string {
   const state = threadState(thread)
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
+  // THR-12: rewound by the person, idle until their next message.
+  if (state === 'stopped' && thread.stopped?.reason === 'rewound') return 'threads.state.rewound'
   return THREAD_STATE_LABEL_KEYS[state]
 }
 

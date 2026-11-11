@@ -10,6 +10,8 @@
  * not take a thread, and every start goes through it (THR-04).
  */
 
+import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
+import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
@@ -591,10 +593,35 @@ export class ThreadsService {
     return (session?.messages ?? []) as StepMessage[]
   }
 
-  /** THR-07: a thread's steps for its pane: the latest ones, each cut at 4,000 characters. */
-  async getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: ThreadStep[]; more: boolean }> {
+  /**
+   * THR-07: a thread's steps for its pane: the latest ones, each cut at 4,000 characters. THR-12:
+   * with the ways each message may be rewound to now (none while it works, waits or is resolved).
+   */
+  async getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: ThreadStep[]; more: boolean; rewind?: Record<string, ThreadRewindMode[]> }> {
     const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
-    return threadSteps(await this.sessionMessages(thread.sessionId))
+    const messages = await this.sessionMessages(thread.sessionId)
+    const out = threadSteps(messages)
+    if (rewindRefusalNow(thread) || !thread.sessionId || !this.host.sessions?.listSessionCheckpoints) return out
+    let checkpoints: Set<string>
+    try {
+      checkpoints = new Set((await this.host.sessions.listSessionCheckpoints(thread.sessionId)).map(c => c.messageId))
+    } catch {
+      return out
+    }
+    const rewind = rewindOptions({ thread, messages: messages as unknown as RewindMessage[], checkpoints })
+    return Object.keys(rewind).length ? { ...out, rewind } : out
+  }
+
+  /** THR-12: **Rewind to here** (see `ThreadRunner.rewindThread`); a refusal names its reason (`threads.rewind.refused.<code>`). */
+  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode): Promise<RewindResult> {
+    const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const messages = await this.sessionMessages(thread.sessionId)
+    try {
+      return { ok: true, thread: await this.runner.rewindThread(workspaceId, projectIdOrSlug, threadId, messageId, mode, messages as unknown as RewindMessage[]) }
+    } catch (error) {
+      if (error instanceof RewindRefusal) return { ok: false, code: error.code, message: error.message }
+      throw error
+    }
   }
 
   // ─── Attempts (THR-17) ────────────────────────────────────────────────────

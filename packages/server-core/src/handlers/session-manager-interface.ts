@@ -208,7 +208,8 @@ export interface ISessionManager {
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
   previewCheckpointRestore(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
   /** KR-107: files and conversation back to just before this prompt. */
-  restoreCheckpoint(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  /** `files: false` (THR-12 Conversation only, or a thread whose worktree git already put back): the conversation alone. */
+  restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   /** KR-108: undo the latest turn's file changes. */
   revertLatestTurn(sessionId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   updateMessageAnnotation(

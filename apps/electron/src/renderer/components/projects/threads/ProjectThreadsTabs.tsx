@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, History, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -39,6 +39,7 @@ import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWa
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { ThreadAsks } from './ThreadAsks'
+import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -396,7 +397,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   /** THR-07: open the thread's pane (and run What went wrong? there). */
   onOpen: (threadId: string, runInsights?: boolean) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   switch (entry.kind) {
     // THR-08: the coordinator's cards; what the person did on one shows on it, not as a line.
     case 'suggested_threads':
@@ -469,6 +470,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             {/* THR-13: its other repositories and folders, and a folder request waiting on the person. */}
             <ThreadFoldersLine thread={thread} />
             <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+            {/* THR-12: "Rewound to your message of …" until it runs again. */}
+            <ThreadRewoundLine thread={thread} />
           </div>
         )}
         {thread && <ThreadLimitLine thread={thread} />}
@@ -564,6 +567,15 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
                 ? t('threads.chat.movedToThread', { chat: entry.detail ?? '', folder: entry.folder ?? '' })
                 : t('threads.chat.movedToFolder', { title: thread?.title ?? '', folder: entry.folder ?? '' })}
             </span>
+          </li>
+        )
+      }
+      if (entry.event === 'rewound') {
+        // THR-12: the person rewound a thread to before one of its messages.
+        return (
+          <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="rewound" data-thread-id={entry.threadId} data-rewind-mode={entry.mode}>
+            <History className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t(entry.mode === 'files' ? 'threads.chat.rewound' : 'threads.chat.rewoundConversation', { title: thread?.title ?? '', time: entry.detail ? new Date(entry.detail).toLocaleString(i18n.language) : '' })}</span>
           </li>
         )
       }

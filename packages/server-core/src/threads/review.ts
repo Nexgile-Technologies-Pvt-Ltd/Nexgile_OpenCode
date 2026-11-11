@@ -32,6 +32,7 @@ import {
   type ThreadChanges,
   type ThreadChangesShow,
 } from '@nexgile/shared/threads/review'
+import { REWIND_MAX_UNTRACKED_BYTES, RewindRefusal, threadPointRef, threadPointRefs, threadRewindRef } from '@nexgile/shared/threads/rewind'
 import { gitReason } from '../services/coding-repos/worktree'
 import { git, gitText } from './worktrees'
 
@@ -423,5 +424,84 @@ export class ThreadReviewGit {
       if (rel.startsWith('..') || isAbsolute(rel)) continue
       rmSync(abs, { force: true })
     }
+  }
+
+  // ─── THR-12: Rewind to here ──────────────────────────────────────────────
+
+  /**
+   * Keeps a worktree checkpoint: the turn snapshot `commit` (HEAD plus uncommitted and new files)
+   * under `refs/nexgile/points/<thread8>/<commit>`, so it outlives the next turn's snapshot.
+   */
+  async keepPoint(top: string, threadId: string, commit: string): Promise<void> {
+    await gitText(top, ['update-ref', '-m', "nexgile: a thread's message arrived", threadPointRef(threadId, commit), commit])
+  }
+
+  /** Lets go of worktree checkpoints (all of them without `commits`). */
+  async dropPoints(top: string, threadId: string, commits?: readonly string[]): Promise<void> {
+    const refs = commits
+      ? commits.map(commit => threadPointRef(threadId, commit))
+      : (await gitText(top, ['for-each-ref', '--format=%(refname)', threadPointRefs(threadId)])).split('\n').filter(Boolean)
+    for (const ref of refs) await git(top, ['update-ref', '-d', ref])
+  }
+
+  /**
+   * **Files and conversation**, the git half: the worktree at `top` and its branch go back to the
+   * checkpoint `point` (HEAD then, plus its uncommitted and new files). First the worktree as it
+   * stands is kept as one commit under `refs/nexgile/rewind/<thread8>`. Never a force push: refused
+   * when a commit the reset would drop is on a remote copy of `branch`, or, with no remote-tracking
+   * branch to read, when the thread pushed or has a pull request (`published`). Files git ignores
+   * are never touched. Returns what `restoreWorktree` needs to undo it.
+   */
+  async rewindWorktree(input: { top: string; threadId: string; point: string; branch?: string; published?: boolean }): Promise<{ ref: string; snapshot: string; from: string; dropped: string[] }> {
+    const { top, threadId, point, branch, published } = input
+    const head = await gitText(top, ['rev-parse', '--verify', `${point}^{commit}^`])
+    const from = await gitText(top, ['rev-parse', '--verify', 'HEAD'])
+    const dropped = (await gitText(top, ['rev-list', `${head}..${from}`])).split('\n').filter(Boolean)
+    if (dropped.length > 0 && branch) {
+      const remotes = (await gitText(top, ['for-each-ref', '--format=%(refname)', 'refs/remotes'])).split('\n')
+        .filter(ref => ref.endsWith(`/${branch}`) && !ref.endsWith('/HEAD'))
+      if (remotes.length === 0 && published) {
+        throw new RewindRefusal('published', 'Its branch was pushed or has a pull request, and nothing here says what the remote holds; ask the thread to revert the change instead.')
+      }
+      const wanted = new Set(dropped)
+      for (const remote of remotes) {
+        const onRemote = (await gitText(top, ['rev-list', `${head}..${remote}`])).split('\n').filter(c => wanted.has(c))
+        if (onRemote.length > 0) throw new RewindRefusal('pushed', 'Its branch was pushed after this message; ask the thread to revert the change instead.', onRemote.join(', '))
+      }
+    }
+    if (await this.untrackedBytes(top) > REWIND_MAX_UNTRACKED_BYTES) {
+      throw new RewindRefusal('too_large', 'Its new files weigh more than 100 MB, too much to keep for the rewind.')
+    }
+    const tree = await this.stateTree(top, `rewind-${threadIdKey(threadId)}`)
+    const snapshot = await gitText(top, [
+      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+      'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree before a rewind`,
+    ])
+    const ref = threadRewindRef(threadId)
+    await gitText(top, ['update-ref', '-m', 'nexgile: a thread was rewound', ref, snapshot])
+    try {
+      await this.putWorktree(top, head, point)
+    } catch (error) {
+      await this.putWorktree(top, from, snapshot).catch(() => {})
+      throw error
+    }
+    return { ref, snapshot, from, dropped }
+  }
+
+  /** Puts the worktree back as `rewindWorktree` found it (a later step failed). */
+  async restoreWorktree(top: string, rewound: { snapshot: string; from: string }): Promise<void> {
+    await this.putWorktree(top, rewound.from, rewound.snapshot)
+  }
+
+  /**
+   * The branch to `head` and the files to the tree of `state` (a commit on `head`): tracked files
+   * as in it, uncommitted and new ones left uncommitted, new files since removed. Ignored files stay.
+   */
+  private async putWorktree(top: string, head: string, state: string): Promise<void> {
+    const quiet = this.noHooks()
+    await gitText(top, [...quiet, 'reset', '-q', '--hard', head], { timeoutMs: BIG_TIMEOUT_MS })
+    await gitText(top, [...quiet, 'clean', '-q', '-f', '-d'], { timeoutMs: BIG_TIMEOUT_MS })
+    await gitText(top, [...quiet, 'read-tree', '-u', '--reset', state], { timeoutMs: BIG_TIMEOUT_MS })
+    await gitText(top, [...quiet, 'reset', '-q'], { timeoutMs: BIG_TIMEOUT_MS })
   }
 }

@@ -65,7 +65,8 @@ export function waitsOnPerson(thread: OverviewThread): boolean {
     case 'failed':
       return true
     case 'stopped':
-      return thread.stopped?.reason !== 'coordinator'
+      // A thread the coordinator stopped, or the person rewound, waits on nothing (THR-12).
+      return thread.stopped?.reason !== 'coordinator' && thread.stopped?.reason !== 'rewound'
     default:
       return false
   }
@@ -93,7 +94,7 @@ export function needsYouKeys(thread: OverviewThread): string[] {
   // THR-13: a folder request waiting on the person.
   if (thread.folderRequest && !thread.running) keys.push(`folder:${thread.folderRequest.id}`)
   if (!thread.running) {
-    if (thread.stopped && thread.stopped.reason !== 'coordinator') keys.push(`stopped:${thread.stopped.at}`)
+    if (thread.stopped && thread.stopped.reason !== 'coordinator' && thread.stopped.reason !== 'rewound') keys.push(`stopped:${thread.stopped.at}`)
     if (thread.lastReport) keys.push(`report:${thread.lastReport.at}`)
   }
   return [...new Set(keys)]

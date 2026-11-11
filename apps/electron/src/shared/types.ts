@@ -1361,7 +1361,9 @@ export interface ElectronAPI {
     /** THR-08: the person's action on a card (Suggested threads, Plan, Decision); returns the threads it started. */
     cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: import('@nexgile/shared/threads/cards').CardAction): Promise<Array<{ threadId: string; title: string; state: string }>>
     /** THR-07: a thread's steps for its pane, each cut at 4,000 characters. */
-    getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: import('@nexgile/shared/threads/pane').ThreadStep[]; more: boolean }>
+    getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: import('@nexgile/shared/threads/pane').ThreadStep[]; more: boolean; rewind?: Record<string, import('@nexgile/shared/threads/types').ThreadRewindMode[]> }>
+    /** THR-12: Rewind to here. */
+    rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: import('@nexgile/shared/threads/types').ThreadRewindMode): Promise<import('@nexgile/shared/threads/rewind').RewindResult>
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */

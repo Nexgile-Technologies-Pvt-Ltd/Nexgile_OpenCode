@@ -49,6 +49,8 @@ import { expandPath } from '@nexgile/shared/utils'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
+import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
+import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, sameAsks, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
@@ -123,7 +125,7 @@ import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } fro
 import type { MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import { git, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadReviewGit } from './review'
 
@@ -131,7 +133,7 @@ import { ThreadReviewGit } from './review'
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission'>>
+> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -203,7 +205,7 @@ export interface ThreadRunnerHost {
  * THR-10: what the coordinator is told about a thread. `waiter_not_running`, `messaging_loop` are
  * quiet: read at its next turn, waking nothing (a report's own wake reads the first in the same turn).
  */
-export type ThreadEventType = 'thread_message' | 'budget_reached' | 'waiter_not_running' | 'messaging_loop'
+export type ThreadEventType = 'thread_message' | 'budget_reached' | 'waiter_not_running' | 'messaging_loop' | 'rewound'
 
 /** THR-15: what a PR button did: **Review PR** gives the address the page opens. */
 export interface ThreadPrActionResult {
@@ -446,12 +448,18 @@ export class ThreadRunner {
       th.worktreeKept = undefined
     }) ?? thread
     this.host.changed(workspaceId, project.config.id)
-    // THR-11: its Last turn snapshot goes.
-    if (current.turnStart) {
+    // THR-11: its Last turn snapshot goes; THR-12: so do its rewind checkpoints.
+    if (current.turnStart || current.rewindPoints?.length) {
       const folder = expandPath((current.folder || project.config.workingDirectory || '').trim())
       const top = folder ? await this.review.topOf(folder).catch(() => null) : null
-      if (top) await this.review.dropTurnSnapshot(top, threadId).catch(() => undefined)
-      current = this.patch(project, threadId, th => { th.turnStart = undefined }) ?? current
+      if (top) {
+        await this.review.dropTurnSnapshot(top, threadId).catch(() => undefined)
+        await this.review.dropPoints(top, threadId).catch(() => undefined)
+      }
+      current = this.patch(project, threadId, th => {
+        th.turnStart = undefined
+        th.rewindPoints = undefined
+      }) ?? current
     }
     // THR-10: a resolved thread lets the threads that wait for it start.
     this.refreshWaiters(workspaceId, project)
@@ -1080,7 +1088,22 @@ export class ThreadRunner {
       const top = await this.review.topOf(dir)
       if (!top) return
       const start = await this.review.turnSnapshot(top, threadId)
-      this.patch(project, threadId, th => { th.turnStart = start })
+      // THR-12: in its own worktree, the same commit is a Rewind to here checkpoint for the message
+      // it is about to get; the oldest go past REWIND_MAX_POINTS. Running again ends a rewind.
+      const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+      if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
+      if (thread.rewound?.ref) await git(top, ['update-ref', '-d', thread.rewound.ref]).catch(() => undefined)
+      let gone: string[] = []
+      this.patch(project, threadId, th => {
+        th.turnStart = start
+        th.rewound = undefined
+        if (inWorktree && start.commit) {
+          const points = [...(th.rewindPoints ?? []), { at: start.at, commit: start.commit }]
+          gone = points.slice(0, Math.max(0, points.length - REWIND_MAX_POINTS)).map(p => p.commit)
+          th.rewindPoints = points.slice(-REWIND_MAX_POINTS)
+        }
+      })
+      if (gone.length) await this.review.dropPoints(top, threadId, gone).catch(() => undefined)
       this.host.changed(workspaceId, project.config.id)
     } catch (error) {
       this.host.log?.warn(`[threads] could not keep where ${threadId}'s turn started: ${error instanceof Error ? error.message : String(error)}`)
@@ -1817,6 +1840,87 @@ export class ThreadRunner {
       ...(request.description ? { description: request.description } : {}),
       ...(request.alwaysAsk ? { alwaysAsk: request.alwaysAsk } : {}),
     }))
+  }
+
+  /**
+   * THR-12: **Rewind to here**: the thread back to just before one of its messages (`messages`: its
+   * session's, as the pane reads them). **Files and conversation** puts its worktree and branch back
+   * to the message's checkpoint (`ThreadReviewGit.rewindWorktree`, never a force push) and then cuts
+   * the conversation; if the cut fails, the worktree is put back as it was. **Conversation only**
+   * cuts the conversation and tells its next request that its files stayed. Afterwards it is idle
+   * (Stopped, `rewound`); the report written after the message leaves it; the project chat and the
+   * coordinator are told. Refused, with nothing changed, while it works, waits on the person or is
+   * resolved, for its first message, and for a message without the checkpoint the mode needs.
+   */
+  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, messages: readonly RewindMessage[]): Promise<ThreadRecord> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = this.threadOf(project, threadId)
+    const now = rewindRefusalNow(thread)
+    if (now) {
+      const why = { working: 'It is working: stop it first.', waiting: 'It waits on your answer: answer it first.', resolved: 'It is resolved: reopen it first.', no_session: 'It has not started yet.' } as Record<string, string>
+      throw new RewindRefusal(now, why[now] ?? now)
+    }
+    const sessionId = thread.sessionId!
+    const sessions = this.host.sessions
+    if (!sessions.listSessionCheckpoints || !sessions.restoreCheckpoint) throw new RewindRefusal('no_checkpoint', 'This message has no checkpoint to rewind to.')
+    const prompts = messages.filter(m => m.role === 'user')
+    if (prompts[0]?.id === messageId) throw new RewindRefusal('first_message', 'Its first message started it: there is nothing before it to rewind to.')
+    const message = prompts.find(m => m.id === messageId)
+    const checkpoints = new Set((await sessions.listSessionCheckpoints(sessionId)).map(c => c.messageId))
+    if (!message || message.hidden || !checkpoints.has(messageId)) throw new RewindRefusal('no_checkpoint', 'This message has no checkpoint to rewind to.')
+    const point = rewindPointsByMessage(messages, thread.rewindPoints).get(messageId)
+
+    let top: string | null = null
+    let undo: { ref: string; snapshot: string; from: string } | undefined
+    if (mode === 'files') {
+      if (!point || !rewindsFiles(thread)) throw new RewindRefusal('no_files', 'Its files cannot go back to this message: rewind its conversation only.')
+      const worktree = thread.worktree!
+      top = await this.review.topOf(worktree)
+      if (!top) throw new RewindRefusal('no_files', 'Its worktree is not there: rewind its conversation only.')
+      undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+    }
+    try {
+      await sessions.restoreCheckpoint(sessionId, messageId, { files: false })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      if (top && undo) {
+        await this.review.restoreWorktree(top, undo).catch(() => undefined)
+        await git(top, ['update-ref', '-d', undo.ref]).catch(() => undefined)
+      }
+      throw new RewindRefusal('failed', `The rewind failed and nothing changed: ${detail}`)
+    }
+
+    // Its checkpoints from this message on go with the conversation.
+    const cutoff = point?.at ?? new Date(message.timestamp).toISOString()
+    const gone = (thread.rewindPoints ?? []).filter(p => p.at >= cutoff).map(p => p.commit)
+    const dir = top ?? (thread.worktree && !thread.worktreeRemovedAt ? await this.review.topOf(thread.worktree).catch(() => null) : null)
+    if (dir && gone.length) await this.review.dropPoints(dir, threadId, gone).catch(() => undefined)
+    const at = new Date().toISOString()
+    const messageAt = new Date(message.timestamp).toISOString()
+    const rewound = this.patch(project, threadId, th => {
+      th.running = undefined
+      th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
+      th.stopped = { reason: 'rewound', at }
+      th.rewound = { at, messageAt, mode, ...(undo ? { ref: undo.ref } : {}) }
+      if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.turnStart = undefined
+      const kept = (th.rewindPoints ?? []).filter(p => !gone.includes(p.commit))
+      th.rewindPoints = kept.length ? kept : undefined
+      if (mode === 'conversation') th.pendingNotes = [...(th.pendingNotes ?? []), conversationRewoundNote()].slice(-20)
+      th.lastActivityAt = at
+    }) ?? thread
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'rewound', threadId, detail: messageAt, mode })
+    this.host.onThreadEvent?.(workspaceId, project, rewound, 'rewound',
+      `The person rewound thread "${rewound.title}" (id ${threadId}) to before its message of ${messageAt} (${mode === 'files' ? 'files and conversation' : 'conversation only'}). Its later work${mode === 'files' ? ' and commits' : ''} and its report after that point are gone from it; it is idle until the person writes to it.`, true)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} rewound to ${messageId} (${mode})`)
+    this.host.changed(workspaceId, config.id)
+    this.refreshWaiters(workspaceId, project)
+    return rewound
   }
 
   /**

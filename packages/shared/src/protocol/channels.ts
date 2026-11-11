@@ -1083,6 +1083,8 @@ export const RPC_CHANNELS = {
     CARD_ACTION: 'threads:cardAction',
     /** THR-07: the thread pane (steps, Show more, its message box, Profile of this thread) and What went wrong?. */
     GET_THREAD_STEPS: 'threads:getThreadSteps',
+    /** THR-12: Rewind to here (Files and conversation, or Conversation only) */
+    REWIND_THREAD: 'threads:rewindThread',
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',

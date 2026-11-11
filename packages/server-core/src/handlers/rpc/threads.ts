@@ -42,6 +42,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_DONE_WHEN,
   RPC_CHANNELS.threads.CARD_ACTION,
   RPC_CHANNELS.threads.GET_THREAD_STEPS,
+  RPC_CHANNELS.threads.REWIND_THREAD,
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
@@ -274,6 +275,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.GET_THREAD_STEPS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)
     return threads.getThreadSteps(id, projectIdOrSlug, threadId)
+  })
+  // THR-12: only the person rewinds a thread (no tool reaches this).
+  server.handle(RPC_CHANNELS.threads.REWIND_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: unknown, mode: unknown) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof messageId !== 'string' || !messageId) throw new Error('No message named')
+    if (mode !== 'files' && mode !== 'conversation') throw new Error('Files and conversation, or Conversation only')
+    return threads.rewindThread(id, projectIdOrSlug, threadId, messageId, mode)
   })
   server.handle(RPC_CHANNELS.threads.GET_THREAD_STEP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string) => {
     const { id, threads } = service(workspaceId)

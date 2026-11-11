@@ -174,15 +174,20 @@ export async function previewCheckpointRestore(this: SessionManager, sessionId: 
   }
 }
 
-/** KR-107: files and conversation back to just before this prompt. */
-export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string): Promise<CheckpointRestoreOutcome> {
+/**
+ * KR-107: files and conversation back to just before this prompt. `files: false` (THR-12) cuts the
+ * conversation only: a thread's Conversation only rewind, or one whose worktree git already put back.
+ */
+export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
   assertIdle(managed, 'restore a checkpoint')
   await this.ensureMessagesLoaded(managed)
   const sessionPath = sessionFolder(managed)
   const { index, plan, turnIds } = await restorePlanFor(managed, messageId)
 
-  const result = await applyCheckpointRestore(sessionPath, plan.filter(p => p.action !== 'none'))
+  const result = options?.files === false
+    ? { written: [], deleted: [], skipped: [], failed: [] }
+    : await applyCheckpointRestore(sessionPath, plan.filter(p => p.action !== 'none'))
   const restoredPrompt = managed.messages[index]!.content
   // The same text may have been sent again later; the Pi cut has to find this copy.
   const occurrenceFromEnd = managed.messages.slice(index).filter(m => m.role === 'user' && m.content.includes(restoredPrompt)).length

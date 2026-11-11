@@ -115,7 +115,7 @@ export function summarizeProjectThreads(
         summary.needsYou++
         break
       case 'stopped':
-        if (thread.stopped?.reason === 'coordinator') summary.idle++
+        if (thread.stopped?.reason === 'coordinator' || thread.stopped?.reason === 'rewound') summary.idle++
         else summary.needsYou++
         break
       case 'finished':
@@ -177,11 +177,27 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
 }
 
 /**
+ * THR-12: a thread's reports written after the message it was rewound to leave its card: a report
+ * is dropped when a later `rewound` event of its thread goes back to a message at or before it.
+ */
+export function withoutRewoundReports(entries: readonly ProjectChatEntry[]): ProjectChatEntry[] {
+  const rewinds: { threadId: string; to: string; at: string }[] = []
+  for (const e of entries) {
+    if (e.kind === 'event' && e.event === 'rewound' && e.threadId && e.detail) rewinds.push({ threadId: e.threadId, to: e.detail, at: e.at })
+  }
+  if (rewinds.length === 0) return [...entries]
+  return entries.filter(entry => entry.kind !== 'thread_report'
+    || !rewinds.some(r => r.threadId === entry.threadId && r.to <= entry.at && entry.at < r.at))
+}
+
+/**
  * The project chat in the order it is shown (THR-03): each answer and each thread card under the
  * person's message it answers, each thread's report under its card, the rest as written. An
- * entry whose message or card is not in the chat stays where it was written.
+ * entry whose message or card is not in the chat stays where it was written. Reports a rewind
+ * took back are left out (THR-12).
  */
-export function orderProjectChat(entries: readonly ProjectChatEntry[]): ProjectChatEntry[] {
+export function orderProjectChat(input: readonly ProjectChatEntry[]): ProjectChatEntry[] {
+  const entries = withoutRewoundReports(input)
   const keyOf = (entry: ProjectChatEntry) => (entry.kind === 'thread_card' ? `card:${entry.threadId}` : entry.id)
   const present = new Set(entries.map(keyOf))
   const children = new Map<string, ProjectChatEntry[]>()
