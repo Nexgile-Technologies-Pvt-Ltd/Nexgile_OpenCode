@@ -255,6 +255,21 @@ export function setThreadMergeGrant(sessionId: string, grant: import('../threads
   else threadMergeGrants.delete(sessionId);
 }
 
+// THR-13: the folders a thread's session may use (its own, those it was given to read, and those it
+// asked for and was not allowed). Read by pre-tool-use for each tool call.
+const threadFolderAccess = new Map<string, import('../threads/folders.ts').ThreadFolderAccess>();
+
+/** Set (or, with undefined, clear) the folders a thread's session may use. */
+export function setThreadFolderAccess(sessionId: string, access: import('../threads/folders.ts').ThreadFolderAccess | undefined): void {
+  if (access) threadFolderAccess.set(sessionId, access);
+  else threadFolderAccess.delete(sessionId);
+}
+
+/** The folders a thread's session may use; undefined for any other session. */
+export function getThreadFolderAccess(sessionId: string): import('../threads/folders.ts').ThreadFolderAccess | undefined {
+  return threadFolderAccess.get(sessionId);
+}
+
 /** The Merge it grant of a thread's session, if any (it may have run out). */
 export function getThreadMergeGrant(sessionId: string): import('../threads/pr-watch.ts').ThreadMergeGrant | undefined {
   return threadMergeGrants.get(sessionId);

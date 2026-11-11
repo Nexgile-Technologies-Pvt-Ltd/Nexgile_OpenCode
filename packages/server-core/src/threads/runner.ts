@@ -43,8 +43,11 @@
  */
 
 import { existsSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
-import { setThreadApprovals, setThreadCommandEnv, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import { askCoveredByAllowForThread, sameAsks, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
@@ -99,10 +102,25 @@ import {
   waitsMet as waitsMetShared,
 } from '@nexgile/shared/threads/waits'
 import { idleMinutes, nextRetry, retryMessage } from '@nexgile/shared/threads/limits'
+import {
+  closedFolders,
+  folderAnswerText,
+  folderRequestRefusal,
+  folderRequestWaitText,
+  linksAll,
+  normalFolder,
+  threadOwnFolders,
+  threadPullRequests,
+  threadReposText,
+  THREAD_REPOS_MAX,
+  withLinkedPullRequests,
+  type FolderAnswer,
+  type ThreadFolderAccess,
+} from '@nexgile/shared/threads/folders'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
-import type { MessageProjectToolInput, ReportToProjectToolInput } from '@nexgile/session-tools-core'
+import type { MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
@@ -311,6 +329,8 @@ export class ThreadRunner {
   private readonly github: ThreadGitHub
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
   private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
+  /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
+  private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
@@ -436,8 +456,49 @@ export class ThreadRunner {
     // THR-10: a resolved thread lets the threads that wait for it start.
     this.refreshWaiters(workspaceId, project)
     if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
+    // THR-13: its worktrees in its other repositories go as its own does (and stay when it stays).
+    if (current.repos?.length && !current.worktreeKept) current = (await this.releaseRepos(workspaceId, project, current)) ?? current
     void this.schedule(workspaceId, project.config.id)
     return current
+  }
+
+  /** THR-13: removes a resolved thread's worktrees in its other repositories (snapshotted). */
+  private async releaseRepos(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord | undefined> {
+    const { config } = project
+    const removed = new Map<string, string | undefined>()
+    for (const repo of thread.repos ?? []) {
+      if (repo.removedAt) continue
+      const result = await this.worktrees.remove({
+        projectId: config.id,
+        thread: { id: thread.id, worktree: repo.worktree, base: repo.base, running: thread.running, pinned: isPinned(thread) },
+        why: 'resolved',
+        repoRoot: repo.folder,
+      }).catch((error: unknown) => ({ outcome: 'kept' as const, kept: { reason: 'failed' as const, detail: error instanceof Error ? error.message : String(error) } }))
+      if (result.outcome === 'removed') removed.set(repo.worktree, result.snapshotRef)
+      else this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} worktree ${repo.worktree} kept (${result.kept.reason})`)
+    }
+    if (removed.size === 0) return thread
+    const at = new Date().toISOString()
+    const next = this.patch(project, thread.id, th => {
+      th.repos = th.repos?.map(r => removed.has(r.worktree) ? { ...r, removedAt: at, ...(removed.get(r.worktree) ? { snapshotRef: removed.get(r.worktree) } : {}) } : r)
+    })
+    this.host.changed(workspaceId, config.id)
+    return next
+  }
+
+  /** THR-13: brings back a reopened thread's worktrees in its other repositories. */
+  private async reopenRepos(project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    const { config } = project
+    const back: string[] = []
+    for (const repo of thread.repos ?? []) {
+      if (!repo.removedAt) continue
+      await this.worktrees.reopen({ projectId: config.id, thread: { id: thread.id, worktree: repo.worktree, branch: repo.branch, snapshotRef: repo.snapshotRef, folder: repo.folder } })
+      back.push(repo.worktree)
+    }
+    if (back.length === 0) return
+    this.patch(project, thread.id, th => {
+      th.repos = th.repos?.map(r => back.includes(r.worktree) ? { ...r, removedAt: undefined, snapshotRef: undefined } : r)
+    })
   }
 
   /** Removes a thread's worktree, or records why it stayed. */
@@ -483,6 +544,11 @@ export class ThreadRunner {
       }) ?? current
       const command = config.environment?.setupCommand?.trim()
       if (command) this.startSetup(workspaceId, project, current, command, !current.sessionId)
+    }
+    // THR-13: its worktrees in its other repositories come back too.
+    if (current.repos?.some(r => r.removedAt)) {
+      await this.reopenRepos(project, current)
+      current = this.threadOf(project, threadId)
     }
     this.host.changed(workspaceId, config.id)
     this.refreshWaiters(workspaceId, project)
@@ -593,7 +659,14 @@ export class ThreadRunner {
         return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
       },
       message: async (input) => this.messageProject(sessionId, input),
+      requestFolder: async (input) => this.requestFolder(sessionId, input),
     })
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      this.fenceFolders(sessionId, project, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === thread.id) ?? thread)
+    } catch {
+      // The project went meanwhile: nothing to fence.
+    }
   }
 
   /**
@@ -1034,6 +1107,7 @@ export class ThreadRunner {
     setThreadReportCallbacks(sessionId, undefined)
     setThreadCommandEnv(sessionId, undefined)
     setThreadApprovals(sessionId, undefined)
+    setThreadFolderAccess(sessionId, undefined)
   }
 
   // ─── Starting ─────────────────────────────────────────────────────────────
@@ -1173,6 +1247,11 @@ export class ThreadRunner {
       current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     }
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
+    // THR-13: a worktree and branch in each of its other repositories.
+    const reposFailed = await this.prepareRepos(workspaceId, project, current)
+    if (reposFailed) return { kind: 'failed', detail: reposFailed }
+    current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
+    if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
     const setupCommand = config.environment?.setupCommand?.trim()
     if (setupCommand && (!current.setup || current.setup.state === 'running')) {
       this.startSetup(workspaceId, project, current, setupCommand, true)
@@ -1306,7 +1385,7 @@ export class ThreadRunner {
       waitedOnBy,
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
-    }), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     await this.markTurnStart(workspaceId, project, thread.id)
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message))
@@ -1434,6 +1513,78 @@ export class ThreadRunner {
   }
 
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
+    const own = await this.lookUpOwnPr(workspaceId, project, threadId)
+    // THR-13: the PRs of its other repositories, and the links between them all.
+    if (!own?.repos?.length) return own
+    return this.lookUpRepoPrs(workspaceId, project, own)
+  }
+
+  /** THR-13: each other repository's PR (from its branch there), new ones carded; then they are linked. */
+  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+    const { workspaceRootPath: root, config } = project
+    for (const repo of thread.repos ?? []) {
+      const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
+      if (!existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) continue
+      try {
+        const found = await this.github.prForBranch(cwd, repo.branch)
+        if (found) {
+          const isNew = repo.pr?.number !== found.number
+          this.patch(project, thread.id, th => {
+            th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: { ...found, title: found.title ?? r.pr?.title ?? th.title }, pushed: true } : r)
+          })
+          if (isNew) {
+            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder })
+            this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
+          }
+        } else {
+          const pushed = await this.github.branchOnRemote(cwd, repo.branch)
+          if (pushed !== (repo.pushed ?? false)) {
+            this.patch(project, thread.id, th => {
+              th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pushed: pushed || undefined } : r)
+            })
+          }
+        }
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${repo.branch} in ${repo.folder}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    this.host.changed(workspaceId, config.id)
+    const now = this.threadOf(project, thread.id)
+    await this.linkPullRequests(project, now)
+    return now
+  }
+
+  /**
+   * THR-13: each open PR of a thread across several repositories links the others in its body
+   * (a section the app keeps, replaced when the set changes). Done once per set of PRs.
+   */
+  private async linkPullRequests(project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    const all = threadPullRequests(thread)
+    if (all.length < 2) return
+    const key = `${project.config.id}/${thread.id}:${all.map(pr => `${pr.repo}#${pr.number}`).join(',')}`
+    if (this.linkedPrs.has(key)) return
+    const places = [
+      ...(thread.pr ? [{ pr: thread.pr, cwd: this.prPlace(project, thread) }] : []),
+      ...(thread.repos ?? []).flatMap(r => r.pr ? [{ pr: r.pr, cwd: !r.removedAt && existsSync(r.worktree) ? r.worktree : r.folder }] : []),
+    ]
+    let done = true
+    for (const { pr, cwd } of places) {
+      if (!cwd || (pr.state !== 'open' && pr.state !== 'draft')) continue
+      const address = { number: pr.number, url: pr.url, repo: pr.repo || all.find(o => o.url === pr.url)?.repo || '' }
+      try {
+        const body = await this.github.prBody(cwd, address)
+        if (linksAll(body, address, all)) continue
+        await this.github.prEditBody(cwd, address, withLinkedPullRequests(body, address, all))
+        this.host.log?.info(`[threads] ${project.config.slug}: #${pr.number} in ${address.repo} now links the thread's other pull requests`)
+      } catch (error) {
+        done = false
+        this.host.log?.warn(`[threads] ${project.config.slug}: could not link the pull requests of thread ${thread.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (done) this.linkedPrs.add(key)
+  }
+
+  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
     const { config } = project
     const thread = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(th => th.id === threadId)
     if (!thread?.branch) return thread
@@ -1513,6 +1664,8 @@ export class ThreadRunner {
         body: threadPrBody(thread),
       })
       this.adoptPr(workspaceId, project, threadId, created, 'person')
+      // THR-13: one in each other repository whose branch is pushed, each linking the others.
+      if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId)
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
@@ -1523,6 +1676,24 @@ export class ThreadRunner {
     if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return {}
+  }
+
+  /** THR-13: **Create PR** in each other repository of the thread with its branch pushed and no PR yet. */
+  private async createRepoPrs(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const thread = this.threadOf(project, threadId)
+    for (const repo of thread.repos ?? []) {
+      if (repo.pr) continue
+      const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
+      if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
+      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread) })
+      this.patch(project, threadId, th => {
+        th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
+      })
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder })
+    }
+    this.host.changed(workspaceId, config.id)
+    await this.linkPullRequests(project, this.threadOf(project, threadId))
   }
 
   /**
@@ -1710,6 +1881,13 @@ export class ThreadRunner {
       return
     }
     live.budgetStop = undefined
+    // THR-13: it asked the person for another folder: it waits on their answer (Needs you).
+    if (thread.folderRequest && !live.stopping && evt.reason !== 'interrupted') {
+      live.report = undefined
+      this.waitForFolderAnswer(live.workspaceId, project, thread.id)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
     const stopReason: ThreadStopReason = live.stopping === 'paused' ? 'paused' : 'person'
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset).
@@ -1749,6 +1927,172 @@ export class ThreadRunner {
     }
     this.finish(live.workspaceId, project, thread.id, report, report.outcome === 'stopped' ? stopReason : undefined)
     void this.schedule(live.workspaceId, project.config.id)
+  }
+
+  // ─── Several repositories and folder requests (THR-13) ───────────────────
+
+  /** The project's folder, absolute (undefined: it has none). */
+  private projectFolderOf(project: LoadedProject): string | undefined {
+    const raw = project.config.workingDirectory?.trim()
+    return raw ? normalFolder(expandPath(raw)) : undefined
+  }
+
+  /** The folders a thread works in (its folder, worktrees and the project's folder). */
+  private ownFoldersOf(project: LoadedProject, thread: ThreadRecord): string[] {
+    const folder = thread.folder && thread.folder !== 'none' ? expandPath(thread.folder) : thread.folder
+    return threadOwnFolders({ ...thread, folder }, this.projectFolderOf(project))
+  }
+
+  /**
+   * What a thread's session may read, and the folders it may not use: its own folders, those the
+   * person allowed it to read, and the app's own (its config and session data, temp, skills).
+   */
+  folderAccessOf(project: LoadedProject, thread: ThreadRecord): ThreadFolderAccess {
+    const home = homedir()
+    return {
+      own: this.ownFoldersOf(project, thread),
+      read: (thread.readFolders ?? []).map(normalFolder),
+      closed: closedFolders(thread),
+      always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, join(home, '.agents'), join(home, '.claude')].map(normalFolder),
+    }
+  }
+
+  /** Puts what the thread's session may read where the pre-tool-use check reads it. */
+  private fenceFolders(sessionId: string, project: LoadedProject, thread: ThreadRecord): void {
+    setThreadFolderAccess(sessionId, this.folderAccessOf(project, thread))
+  }
+
+  /**
+   * A worktree and branch in each repository `start_thread` gave the thread besides its own
+   * folder. Returns why one could not be made, or undefined.
+   */
+  private async prepareRepos(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<string | undefined> {
+    const { config } = project
+    for (const raw of thread.repoFolders ?? []) {
+      const folder = normalFolder(expandPath(raw))
+      const now = this.threadOf(project, thread.id)
+      if ((now.repos ?? []).some(r => normalFolder(r.folder) === folder)) continue
+      let made
+      try {
+        made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder })
+      } catch (error) {
+        return `${folder}: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (made.kind !== 'worktree') return `${folder} is not a git repository`
+      this.patch(project, thread.id, th => {
+        th.repos = [...(th.repos ?? []), { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base }]
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} also works in ${made.worktree} on ${made.branch} (from ${made.base})`)
+      this.host.changed(workspaceId, config.id)
+    }
+    return undefined
+  }
+
+  /**
+   * **request_folder**: the thread asks the person for another folder. Refused for a folder it
+   * works in, one around its own, the whole disk or home folder, one it may read already, a
+   * folder that is not there, and while another request waits. It waits on the person (Needs
+   * you) once its turn ends; until they answer, it may not use that folder.
+   */
+  private async requestFolder(sessionId: string, input: RequestFolderToolInput): Promise<{ message: string }> {
+    const live = this.bySession.get(sessionId)
+    if (!live) throw new Error('This chat is not one of the project\'s threads now.')
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const { config } = project
+    const thread = this.threadOf(project, live.threadId)
+    if (thread.folderRequest) throw new Error(`You asked for ${thread.folderRequest.path} already: end your turn and wait for the person's answer.`)
+    const access = input.access === 'change' ? 'change' : 'read'
+    const raw = String(input.path ?? '').trim()
+    // Only a full path or its ~ form is expanded: a relative one is refused as it stands.
+    const path = /^(~|[/\\]|[A-Za-z]:)/.test(raw) ? normalFolder(expandPath(raw)) : normalFolder(raw)
+    const refusal = folderRequestRefusal(path, { home: homedir(), own: this.ownFoldersOf(project, thread), readFolders: thread.readFolders ?? [], access })
+    if (refusal) throw new Error(refusal)
+    if (!existsSync(path)) throw new Error(`${path} is not a folder on this computer.`)
+    const reason = String(input.reason ?? '').replace(/\s+/g, ' ').trim()
+    if (!reason) throw new Error('Say why your task needs this folder (reason).')
+    const git = !!(await this.worktrees.repoRootOf(path).catch(() => null))
+    if (access === 'change' && git && (thread.repos?.length ?? 0) >= THREAD_REPOS_MAX) {
+      throw new Error(`A thread works in at most ${THREAD_REPOS_MAX} repositories besides its own folder.`)
+    }
+    const at = new Date().toISOString()
+    const saved = this.patch(project, thread.id, th => {
+      th.folderRequest = { id: newThreadsId('msg').replace(/^msg_/, 'fold_'), path, reason: cutText(reason, 1000), access, at, ...(git ? { git: true } : {}) }
+      th.lastActivityAt = at
+    }) ?? thread
+    this.fenceFolders(sessionId, project, saved)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} asks to ${access} ${path}`)
+    this.host.changed(live.workspaceId, config.id)
+    return { message: folderRequestWaitText(path) }
+  }
+
+  /** The thread's turn ended with its folder request waiting: Needs you, its place freed. */
+  private waitForFolderAnswer(workspaceId: string, project: LoadedProject, threadId: string): void {
+    const at = new Date().toISOString()
+    this.clearRetry(project.config.id, threadId)
+    const waiting = this.patch(project, threadId, th => {
+      th.running = undefined
+      th.needsYou = undefined
+      th.retry = undefined
+      th.lastActivityAt = at
+      th.unread = true
+    })
+    if (waiting?.sessionId) this.setAwake(waiting.sessionId, false)
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} waits on the person for ${waiting?.folderRequest?.path}`)
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  /**
+   * The person's answer to a thread's folder request (only the person answers: this is reached
+   * from the project page alone). **Allow reading** lets it read the folder; **Allow changes**
+   * gives a thread in a worktree a worktree and branch of its own in that repository (another
+   * folder may be read, and edited as any folder outside its own); **Deny** gives nothing. The
+   * thread is told and goes on.
+   */
+  async answerFolderRequest(workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: FolderAnswer): Promise<ThreadRecord> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    if (answer !== 'read' && answer !== 'change' && answer !== 'deny') throw new Error(`"${String(answer)}" is not an answer to a folder request`)
+    const thread = this.threadOf(project, threadId)
+    const request = thread.folderRequest
+    if (!request || request.id !== requestId) throw new Error('This folder request was answered already.')
+    if (thread.resolvedAt) throw new Error('Reopen this thread to answer its request.')
+    let given: { worktree: string; branch: string; base: string } | undefined
+    let repo: NonNullable<ThreadRecord['repos']>[number] | undefined
+    if (answer === 'change' && request.git && thread.worktree && !thread.worktreeRemovedAt) {
+      if ((thread.repos?.length ?? 0) >= THREAD_REPOS_MAX) throw new Error(`A thread works in at most ${THREAD_REPOS_MAX} repositories besides its own folder.`)
+      const made = await this.worktrees.prepare({ projectId: config.id, threadId, title: thread.title, folder: request.path })
+      if (made.kind === 'worktree') {
+        repo = { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base, granted: true }
+        given = { worktree: made.workDir, branch: made.branch, base: made.base }
+      }
+    }
+    const at = new Date().toISOString()
+    const access = answer === 'deny' ? 'denied' as const : answer
+    const saved = this.patch(project, threadId, th => {
+      th.folderRequest = undefined
+      if (answer !== 'deny' && !repo) th.readFolders = [...new Set([...(th.readFolders ?? []), request.path])].slice(-20)
+      if (repo) th.repos = [...(th.repos ?? []), repo]
+      th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
+      th.lastActivityAt = at
+    }) ?? thread
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access })
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
+    if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
+    this.host.changed(workspaceId, config.id)
+    if (saved.sessionId) {
+      const text = folderAnswerText(request, answer, given)
+      const sessionId = saved.sessionId
+      if (saved.running && this.bySession.has(sessionId)) {
+        void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+          this.host.log?.warn(`[threads] could not tell thread ${threadId} the person's answer: ${error instanceof Error ? error.message : String(error)}`)
+        })
+      } else {
+        const live = this.bySession.get(sessionId)
+        if (live) live.report = undefined
+        if (this.wake(workspaceId, project, saved, text)) await this.turnStarted(threadId)
+      }
+    }
+    return this.threadOf(project, threadId)
   }
 
   // ─── Limits, Pause and moved chats (THR-24) ───────────────────────────────
@@ -2031,8 +2375,8 @@ export class ThreadRunner {
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (thread) this.tellWaiters(workspaceId, project, thread, report)
     if (thread) this.host.onReport?.(workspaceId, project, thread, report)
-    // THR-15: the PR it may have opened from its branch, or its branch pushed.
-    if (thread?.branch) void this.refreshPr(workspaceId, config.id, threadId)
+    // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
+    if (thread?.branch || thread?.repos?.length) void this.refreshPr(workspaceId, config.id, threadId)
   }
 
   private forget(sessionId: string): void {

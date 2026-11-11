@@ -88,8 +88,9 @@ import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { delegationApprovalPrompt } from './delegation-approval.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getThreadApprovals, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { threadApprovalRules } from './thread-approval-rules.ts';
+import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
@@ -1015,6 +1016,21 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (mergeRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${mergeRefusal}`);
       return { type: 'block', reason: mergeRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1d'. THREADS (THR-13): a thread reads, lists and searches only its own folders, those the
+  // person allowed it to read, and the app's own; a folder it asked for and was not allowed (its
+  // request waits, or was denied) is used by no tool and no command.
+  // ============================================================
+  const folderAccess = isThreadSession(sessionId) ? getThreadFolderAccess(sessionId) : undefined;
+  if (folderAccess) {
+    const base = workingDirectory ?? workspaceRootPath;
+    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => resolve(base, expandPath(path, base)));
+    if (folderRefusal) {
+      onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
+      return { type: 'block', reason: folderRefusal };
     }
   }
 

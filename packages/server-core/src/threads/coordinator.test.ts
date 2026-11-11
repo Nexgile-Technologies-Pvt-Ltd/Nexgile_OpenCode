@@ -244,6 +244,28 @@ describe('ProjectCoordinator', () => {
     })
   })
 
+  // THR-13
+  it('gives a thread the repositories it names: the first is its folder, the rest each get a worktree', async () => {
+    for (const name of ['api', 'web']) mkdirSync(join(folder, name, '.git'), { recursive: true })
+    mkdirSync(join(folder, 'notes'), { recursive: true })
+    const project = newProject()
+    const refusals: string[] = []
+    sessions.script = async (_wake, sessionId) => {
+      const tools = coordinator.toolCallbacksFor(sessionId)!
+      await tools.startThread({ title: 'Items', task: 'API and page', repositories: ['notes'] }).catch((e: Error) => { refusals.push(e.message) })
+      await tools.startThread({ title: 'Items', task: 'API and page', repositories: [join(dir, 'elsewhere')] }).catch((e: Error) => { refusals.push(e.message) })
+      await tools.startThread({ title: 'Items', task: 'API and page', repositories: ['api', join(folder, 'web')] })
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    coordinator.postMessage('ws', project.slug, 'Add items to the API and the web app')
+    await coordinator.idle('ws', project.id)
+    expect(refusals[0]).toContain('not a git repository')
+    expect(refusals[1]).toContain('not in the project\'s folder')
+    const threads = readThreadsIndex(root, project.slug).threads
+    expect(threads).toHaveLength(1)
+    expect(threads[0]).toMatchObject({ folder: join(folder, 'api'), repoFolders: [join(folder, 'web')] })
+  })
+
   // THR-04
   it('is woken when a thread reports, and refuses a mode a thread cannot run in', async () => {
     const project = newProject()

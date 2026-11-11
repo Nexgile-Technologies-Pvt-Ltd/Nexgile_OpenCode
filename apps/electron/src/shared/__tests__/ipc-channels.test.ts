@@ -672,6 +672,7 @@ const EXPECTED_CHANNELS: string[] = [
   'theme:workspaceThemeChanged',
   'threads:answerAsk',
   'threads:answerBudget',
+  'threads:answerFolderRequest',
   'threads:applyToFolder',
   'threads:askSideQuestion',
   'threads:cardAction',

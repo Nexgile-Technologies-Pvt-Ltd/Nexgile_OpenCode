@@ -868,6 +868,8 @@ export interface StartThreadToolInput {
   waits_for?: string[];
   /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
   budget?: number | string;
+  /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
+  repositories?: string[];
 }
 
 export interface StartThreadToolResult {
@@ -1058,6 +1060,16 @@ export interface ThreadReportToolCallbacks {
   report(input: ReportToProjectToolInput): Promise<{ message: string }>;
   /** THR-10: `message_project`: a message to the coordinator or a thread it waits for (or that waits for it). */
   message?(input: MessageProjectToolInput): Promise<{ message: string }>;
+  /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
+  requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
+}
+
+/** THR-13: what `request_folder` is given. */
+export interface RequestFolderToolInput {
+  /** Full path or `~` form. */
+  path: string;
+  reason: string;
+  access: 'read' | 'change';
 }
 
 /** THR-10: what `message_project` is given. */

@@ -38,6 +38,7 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
 import { ThreadAsks } from './ThreadAsks'
+import { ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
 import { useThreadFolderActions } from './thread-folder-actions'
@@ -191,6 +192,13 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         </div>
       )}
+      {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
+      {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length) ? (
+        <div className="flex flex-col gap-1.5 px-1">
+          <ThreadFoldersLine thread={thread} />
+          <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+        </div>
+      ) : null}
       {folderActions.refusal && (
         <div className="px-3 text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
       )}

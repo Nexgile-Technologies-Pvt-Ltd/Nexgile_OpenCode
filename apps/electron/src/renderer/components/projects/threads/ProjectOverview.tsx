@@ -34,6 +34,7 @@ import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadAsks } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
+import { ThreadFolderRequest } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { applyOffered, moveBackState } from '@nexgile/shared/threads/review'
@@ -348,6 +349,7 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
         <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
         <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={onOpen} />
+        <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         {(showSnooze || snoozed) && thread.snoozed && (
           <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
             {thread.snoozed.until

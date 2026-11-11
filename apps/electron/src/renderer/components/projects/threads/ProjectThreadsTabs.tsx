@@ -36,6 +36,7 @@ import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
+import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { ThreadAsks } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
@@ -465,6 +466,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
             <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={() => onOpen(thread.id)} />
+            {/* THR-13: its other repositories and folders, and a folder request waiting on the person. */}
+            <ThreadFoldersLine thread={thread} />
+            <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           </div>
         )}
         {thread && <ThreadLimitLine thread={thread} />}
@@ -497,6 +501,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       )
     case 'event':
       if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
+      if (entry.event === 'folder_answer') return <FolderAnswerLine entry={entry} />
       if (entry.event === 'messaging_loop') {
         // THR-10: two threads keep messaging each other; the coordinator was told.
         const title = (id?: string) => (id ? threads.get(id)?.title ?? id : '')
@@ -610,6 +615,8 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
                 <ThreadWorktreeLine thread={thread} />
                 <ThreadWaitsLine thread={thread} threads={state.threads} />
                 <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+                <ThreadFoldersLine thread={thread} />
+                <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
                 {thread.pr && (
                   <span className="flex items-center gap-1 text-label-sm text-tertiary" data-thread-pr={thread.pr.number} data-pr-state={thread.pr.state}>
                     <GitPullRequest className="size-3 shrink-0" aria-hidden="true" />

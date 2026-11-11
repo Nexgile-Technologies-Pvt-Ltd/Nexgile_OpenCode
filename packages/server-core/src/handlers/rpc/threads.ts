@@ -52,6 +52,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
+  RPC_CHANNELS.threads.ANSWER_FOLDER_REQUEST,
   RPC_CHANNELS.threads.EDIT_MESSAGE,
   RPC_CHANNELS.threads.DELETE_MESSAGE,
   RPC_CHANNELS.threads.RETRY_COORDINATOR,
@@ -355,6 +356,16 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof askId !== 'string' || !askId) throw new Error('No ask named')
     if (typeof answer !== 'string' || !(THREAD_ASK_ANSWERS as readonly string[]).includes(answer)) throw new Error('Approve, Allow for this thread or Deny')
     return getThreadsService().runner.answerAsk(workspace.id, projectIdOrSlug, threadId, askId, answer as ThreadAskAnswer)
+  })
+
+  // THR-13: only the person answers a thread's folder request (no session tool reaches this).
+  server.handle(RPC_CHANNELS.threads.ANSWER_FOLDER_REQUEST, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (typeof requestId !== 'string' || !requestId) throw new Error('No folder request named')
+    if (answer !== 'read' && answer !== 'change' && answer !== 'deny') throw new Error('Allow reading, Allow changes or Deny')
+    return getThreadsService().runner.answerFolderRequest(workspace.id, projectIdOrSlug, threadId, requestId, answer)
   })
   // THR-11: Review changes (only reads), Apply to my folder and Move back to my folder (refused,
   // naming the files, while one has local edits or unsaved changes in an editor), and Move This

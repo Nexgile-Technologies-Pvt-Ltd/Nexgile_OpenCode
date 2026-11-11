@@ -1382,6 +1382,8 @@ export interface ElectronAPI {
     answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-22: Approve, Allow for this thread or Deny what a thread asks. */
     answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: import('@nexgile/shared/threads/approvals').ThreadAskAnswer): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-13: the person's answer to a thread's folder request. */
+    answerFolderRequest(workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: 'read' | 'change' | 'deny'): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
     editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */

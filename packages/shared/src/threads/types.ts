@@ -186,6 +186,55 @@ export const threadPrSchema = z.object({
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
 
+/**
+ * THR-13: one more repository of a thread across several: its worktree and branch there, and its
+ * pull request once one is found.
+ */
+export const threadRepoSchema = z.object({
+  /** The repository's own folder (its top). */
+  folder: nonEmpty,
+  worktree: nonEmpty,
+  workDir: nonEmpty.optional(),
+  branch: nonEmpty,
+  base: nonEmpty,
+  pr: threadPrSchema.optional(),
+  pushed: z.boolean().optional(),
+  /** Given by the person's **Allow changes** on a folder request (not by start_thread). */
+  granted: z.boolean().optional(),
+  /** Its worktree was removed when the thread was resolved; Reopen brings it back. */
+  removedAt: isoTime.optional(),
+  /** Where its uncommitted changes were saved when its worktree went. */
+  snapshotRef: z.string().optional(),
+})
+export type ThreadRepo = z.infer<typeof threadRepoSchema>
+
+/** THR-13: a thread's request for another folder, waiting on the person (Needs you). */
+export const threadFolderRequestSchema = z.object({
+  id: nonEmpty,
+  /** The folder, absolute. */
+  path: nonEmpty,
+  reason: z.string(),
+  access: z.enum(['read', 'change']),
+  at: isoTime,
+  /** It is in a git repository: **Allow changes** can give a worktree there. */
+  git: z.boolean().optional(),
+  /** Its branch, when it is in a git repository. */
+  branch: z.string().optional(),
+  /** It is the project's folder, or in it. */
+  inProject: z.boolean().optional(),
+})
+export type ThreadFolderRequest = z.infer<typeof threadFolderRequestSchema>
+
+/** THR-13: what the person gave a thread for a folder request (its pane and card show these). */
+export const threadFolderGrantSchema = z.object({
+  path: nonEmpty,
+  access: z.enum(['read', 'change', 'denied']),
+  at: isoTime,
+  worktree: z.string().optional(),
+  branch: z.string().optional(),
+})
+export type ThreadFolderGrant = z.infer<typeof threadFolderGrantSchema>
+
 /** THR-16: how `gh pr merge` merges: `--merge`, `--squash` or `--rebase`. */
 export const THREAD_MERGE_METHODS = ['merge', 'squash', 'rebase'] as const
 export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
@@ -423,6 +472,19 @@ export const threadRecordSchema = z.object({
   retry: threadRetrySchema.optional().catch(undefined),
   /** THR-17: one of several attempts at one task. One that cannot be read is dropped. */
   attempt: threadAttemptSchema.optional().catch(undefined),
+  /**
+   * THR-13: the repositories it was given besides its own folder (`start_thread` `repositories`,
+   * each a git repository in the project's folder), before their worktrees are made.
+   */
+  repoFolders: z.array(nonEmpty).max(5).optional(),
+  /** THR-13: its worktree and branch in each of those, and in a repository the person gave it. */
+  repos: z.array(threadRepoSchema).max(6).optional().catch(undefined),
+  /** THR-13: folders the person allowed it to read (Allow reading). */
+  readFolders: z.array(nonEmpty).max(20).optional(),
+  /** THR-13: its request for another folder, waiting on the person. */
+  folderRequest: threadFolderRequestSchema.optional().catch(undefined),
+  /** THR-13: the person's answers to its folder requests, oldest first. */
+  folderGrants: z.array(threadFolderGrantSchema).max(50).optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -652,10 +714,12 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     number: z.number().int().positive(),
     url: nonEmpty,
     by: z.literal('person').optional(),
+    /** THR-13: the PR is in this one of the thread's other repositories (its folder), not its own. */
+    repo: z.string().optional(),
   }),
   entry('event', {
     event: z.enum([
-      'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder',
+      'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
     ]),
     folder: z.string().optional(),

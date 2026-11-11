@@ -16,6 +16,7 @@ import type {
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
+  RequestFolderToolInput,
   ScheduleTaskToolInput,
   SessionToolContext,
   StartAttemptsToolInput,
@@ -69,6 +70,18 @@ export async function handleMessageProject(ctx: SessionToolContext, args: Messag
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`message_project refused: ${toError(error)}`);
+  }
+}
+
+/** THR-13: `request_folder`: a thread asks the person for another folder; only the person answers. */
+export async function handleRequestFolder(ctx: SessionToolContext, args: RequestFolderToolInput): Promise<ToolResult> {
+  const request = ctx.threadReport?.requestFolder;
+  if (!request) return errorResponse('request_folder is only available to a thread of a project.');
+  try {
+    const result = await request.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`request_folder refused: ${toError(error)}`);
   }
 }
 

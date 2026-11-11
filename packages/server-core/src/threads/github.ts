@@ -15,6 +15,9 @@
  * `prMerge` (`gh pr merge <n> -R <repo> --<method> --match-head-commit <head>`, so a push after
  * the PR was read is never merged unread). Each names the PR's own host and repository, never the
  * worktree's checkout.
+ *
+ * THR-13, for a thread across several repositories: `prBody` and `prEditBody` (`gh pr edit <n>
+ * -R <repo> --body-file -`), so each PR's body links the others.
  */
 
 import { spawn } from 'node:child_process'
@@ -205,6 +208,28 @@ export class ThreadGitHub {
     if (result.code === 0) return result.stdout.trim().length > 0
     if (result.code === 2) return false
     throw failure(result, `Could not tell whether ${branch} is on its remote`)
+  }
+
+  // ─── THR-13: pull requests that link each other ─────────────────────────
+
+  /** A PR's body (`gh pr view <n> -R <repo> --json body`). */
+  async prBody(cwd: string, pr: PrAddress): Promise<string> {
+    const target = prTarget(pr)
+    const result = await this.run(this.binary, ['pr', 'view', String(pr.number), '-R', target.repo, '--json', 'body'], { cwd, timeoutMs: VIEW_MS })
+    if (result.code !== 0) throw failure(result, `Could not read the description of #${pr.number}`)
+    try {
+      const body = (JSON.parse(result.stdout) as { body?: unknown }).body
+      return typeof body === 'string' ? body : ''
+    } catch {
+      throw new GitHubCliError(`The description of #${pr.number} could not be read.`)
+    }
+  }
+
+  /** Replaces a PR's body (`gh pr edit <n> -R <repo> --body-file -`, the body on stdin). */
+  async prEditBody(cwd: string, pr: PrAddress, body: string): Promise<void> {
+    const target = prTarget(pr)
+    const result = await this.run(this.binary, ['pr', 'edit', String(pr.number), '-R', target.repo, '--body-file', '-'], { cwd, input: body, timeoutMs: CREATE_MS })
+    if (result.code !== 0) throw failure(result, `Could not change the description of #${pr.number}`)
   }
 
   // ─── THR-16: watching and merging ───────────────────────────────────────

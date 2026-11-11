@@ -44,9 +44,11 @@ export const THREAD_STATE_LABEL_KEYS: Record<ThreadState, string> = {
  * - Queued while it waits for a place (no session yet);
  * - else Working (started, its first turn about to run).
  */
-export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed'>>): ThreadState {
+export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed' | 'folderRequest'>>): ThreadState {
   if (thread.resolvedAt) return 'resolved'
   if (thread.needsYou) return 'needs_you'
+  // THR-13: it asked for another folder and waits on the person's answer (once its turn ended).
+  if (thread.folderRequest && !thread.running) return 'needs_you'
   // THR-10: at its budget it waits on Approve / Deny; a thread it waits for failed or was stopped.
   if (thread.budget?.ask) return 'needs_you'
   if (thread.waitFailed && !thread.sessionId) return 'needs_you'
@@ -168,7 +170,7 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       // THR-16: what the PR watcher saw goes under the thread's card too.
       // THR-17: Keep this one goes under the kept attempt's card.
       // THR-10: two threads that keep messaging each other: under the card of the one that wrote last. THR-24: a thread's idle notice goes under its card too.
-      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake' || entry.event === 'attempt_kept') && entry.threadId ? `card:${entry.threadId}` : undefined
+      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake' || entry.event === 'attempt_kept' || entry.event === 'folder_answer') && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }

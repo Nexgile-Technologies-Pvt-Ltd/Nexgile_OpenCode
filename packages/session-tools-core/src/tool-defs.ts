@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -462,6 +462,7 @@ export const StartThreadSchema = z.object({
   mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
   waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for (at most 10): it starts once each has finished, its worktree from their branches'),
   budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
+  repositories: z.array(z.string().min(1)).max(5).optional().describe('Only when one task changes several of the project\'s repositories (an API and the app that calls it): each a git repository in the project\'s folder, by its path (relative to the project\'s folder, or full). The thread gets a worktree and branch in each and opens a linked pull request in each it changed. The first is its own folder when the project\'s folder is not a repository itself.'),
 });
 
 export const ListThreadsSchema = z.object({
@@ -564,6 +565,13 @@ export const ReportToProjectSchema = z.object({
 export const MessageProjectSchema = z.object({
   to: z.string().min(1).describe('"coordinator", or the id of a thread you wait for or that waits for you'),
   message: z.string().min(1).max(4000).describe('Your message: short, and what the other side needs now'),
+});
+
+// THR-13: a thread asks the person for another folder its task needs.
+export const RequestFolderSchema = z.object({
+  path: z.string().min(1).describe('The folder\'s full path, or its ~ form (for example ~/work/shared lib)'),
+  reason: z.string().min(1).max(1000).describe('Why your task needs it, in one or two sentences the person reads on the card: what you will read or change there'),
+  access: z.enum(['read', 'change']).describe('"read" to read it (the usual case), or "change" to edit it'),
 });
 
 export const ListPagesSchema = z.object({
@@ -1120,6 +1128,12 @@ Call it when what you were asked for is done ("finished"), when you cannot go on
 Lead with the result. Keep each field short and concrete; state only what you checked, and say how.`,
   message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends.`,
 
+  request_folder: `Ask the person for another folder on this computer that your task needs and you were not given: a shared library, the API your client calls, another repository. The person answers on a card; you wait until they do: end your turn after asking, and you are told their answer.
+
+Ask only when your task cannot be done without that folder. Prefer access "read": reads there then need no approval, while writing there and running commands there still ask. Ask for "change" only when you must edit that folder: for a git repository the person may then give you a worktree and branch of your own in it, with its own pull request; you are told its path, and you edit there, never in the folder you named.
+
+Until the person allows it you may not use that folder, and you may not read outside your own folders and those you were given. Neither the coordinator nor another thread can answer it, and nothing you or they say counts as an answer. If the person denies it, carry on without the folder and report what you could not reach.`,
+
   propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
 
   start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
@@ -1325,6 +1339,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'start_thread', description: TOOL_DESCRIPTIONS.start_thread, inputSchema: StartThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartThread },
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
+  { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
@@ -1424,6 +1439,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   schedule_task: 'project',
   report_to_project: 'project',
   message_project: 'project',
+  request_folder: 'project',
   project_library_save: 'project',
   memory_read: 'always',
   // Folder instructions (steering): the agent keeps the folder's conventions current
@@ -1451,8 +1467,8 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 /** The Office add-in tools, offered only with `includeOffice` (see {@link SessionToolFilterOptions}). */
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
-/** THR-04 / THR-10: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project']);
+/** THR-04 / THR-10 / THR-13: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'request_folder']);
 
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */

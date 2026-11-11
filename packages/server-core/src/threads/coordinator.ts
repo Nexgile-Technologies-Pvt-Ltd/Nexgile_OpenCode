@@ -16,6 +16,7 @@
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
 import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
 import { buildCommandFileMessage, discoverCommandFiles, findCommandFile } from '@nexgile/shared/slash-commands/commands'
@@ -79,6 +80,7 @@ import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsT
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
+import { threadRepositories } from '@nexgile/shared/threads/folders'
 import type {
   AskPersonToolInput,
   CardThreadToolInput,
@@ -732,6 +734,7 @@ export class ProjectCoordinator {
       doneWhen: input.done_when,
       waitsFor: input.waits_for,
       budgetUsd: input.budget,
+      repositories: input.repositories,
     }, fromEntryId)
   }
 
@@ -755,6 +758,8 @@ export class ProjectCoordinator {
       title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown
       /** THR-17: an attempt works in a worktree, on its own profile, and names its card. */
       isolation?: ThreadRecord['isolation']; profile?: ProjectModelChoice; attempt?: ThreadRecord['attempt']
+      /** THR-13: more of the project's repositories it works in. */
+      repositories?: readonly string[]
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -785,6 +790,10 @@ export class ProjectCoordinator {
     }
     const at = new Date().toISOString()
     const folder = config.workingDirectory?.trim() ?? ''
+    // THR-13: the repositories it works in (git repositories in the project's folder).
+    const repos = fields.repositories?.length
+      ? threadRepositories(fields.repositories, folder ? expandPath(folder) : '', dir => existsSync(join(dir, '.git')))
+      : { repoFolders: [] as string[] }
     const record: ThreadRecord = {
       id: newThreadsId('thr'),
       title,
@@ -793,7 +802,8 @@ export class ProjectCoordinator {
       createdAt: at,
       lastActivityAt: at,
       ...(fields.mode && fields.mode !== 'code' ? { mode: fields.mode } : {}),
-      folder,
+      folder: repos.folder ?? folder,
+      ...(repos.repoFolders.length ? { repoFolders: repos.repoFolders } : {}),
       isolation: fields.isolation ?? this.host.settings().defaultIsolation,
       waitsFor,
       doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),

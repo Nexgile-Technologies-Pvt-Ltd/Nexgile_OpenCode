@@ -36,6 +36,8 @@ export {
   getThreadMergeGrant,
   setThreadApprovals,
   getThreadApprovals,
+  setThreadFolderAccess,
+  getThreadFolderAccess,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

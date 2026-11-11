@@ -179,6 +179,7 @@ export type {
   ThreadsToolCallbacks,
   ThreadReportToolCallbacks,
   MessageProjectToolInput,
+  RequestFolderToolInput,
   ReportToProjectToolInput,
   StartThreadToolInput,
   CardThreadToolInput,

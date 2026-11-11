@@ -148,6 +148,23 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
   onAction: (action: ThreadPrButton) => void | Promise<void>
 }) {
   const { t } = useTranslation()
+  // THR-13: a PR in another of the thread's repositories: its state, read only (buttons and switches act on the thread's own PR).
+  if (entry.repo) {
+    const other = thread?.repos?.find(r => r.folder === entry.repo)?.pr
+    const repoPr = other?.number === entry.number ? other : undefined
+    return (
+      <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-repo={entry.repo} data-pr-state={repoPr?.state}>
+        <div className="flex min-w-0 items-center gap-2">
+          <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+          <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
+          {repoPr?.title && <span className="min-w-0 truncate text-secondary">{repoPr.title}</span>}
+        </div>
+        <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
+        {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(repoPr).map(key => t(key)).join(' · ')}</div>}
+        {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+      </li>
+    )
+  }
   const pr = thread?.pr?.number === entry.number ? thread.pr : undefined
   return (
     <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-state={pr?.state}>
@@ -156,6 +173,8 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
         <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
         {pr?.title && <span className="min-w-0 truncate text-secondary">{pr.title}</span>}
       </div>
+      {/* THR-13: a thread across several repositories names each PR's repository. */}
+      {pr?.repo && !!thread?.repos?.length && <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: pr.repo })}</div>}
       {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
       {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
       {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
