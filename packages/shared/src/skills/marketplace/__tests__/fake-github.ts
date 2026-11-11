@@ -18,6 +18,8 @@ export interface FakeGitHub {
   requests: Array<{ path: string; authorization?: string }>;
   /** Corrupt the bytes served for this repo path (blob sha check) */
   tamper: Set<string>;
+  /** Branches and tags a repo has (`owner/repo` → names); without an entry every ref resolves */
+  refs: Record<string, string[]>;
   close(): Promise<void>;
   useEnv(): void;
 }
@@ -46,6 +48,7 @@ export async function startFakeGitHub(repos: FakeRepos): Promise<FakeGitHub> {
     rateLimited: false,
     requests: [],
     tamper: new Set(),
+    refs: {},
     close: async () => {},
     useEnv: () => {
       process.env[GITHUB_API_URL_ENV] = `${state.url}/api`;
@@ -65,6 +68,9 @@ export async function startFakeGitHub(repos: FakeRepos): Promise<FakeGitHub> {
     let m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/commits\/([^/]+)$/);
     if (m) {
       const files = state.repos[`${m[1]}/${m[2]}`];
+      const refs = state.refs[`${m[1]}/${m[2]}`];
+      const ref = decodeURIComponent(m[3]!);
+      if (refs && ref !== 'HEAD' && !/^[0-9a-f]{40}$/.test(ref) && !refs.includes(ref)) return json(422, { message: `No commit found for SHA: ${ref}` });
       return files ? json(200, { sha: commitOf(files) }) : json(404, { message: 'Not Found' });
     }
     m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/git\/commits\/([^/]+)$/);
