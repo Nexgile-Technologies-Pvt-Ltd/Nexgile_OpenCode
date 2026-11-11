@@ -7,6 +7,8 @@
  * offline are emulated and undone. Screenshots are the device's whole screen.
  */
 import { readFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
@@ -16,12 +18,15 @@ import { startSiteServer, type SiteServer } from './support/site-server'
 const MODEL = 'fake-model'
 let llm: ScriptedLlmServer | undefined
 let site: SiteServer | undefined
+let touchServer: Server | undefined
 
 test.afterEach(async () => {
   await llm?.close()
   await site?.close()
+  touchServer?.close()
   llm = undefined
   site = undefined
+  touchServer = undefined
 })
 
 /** What the page sees, as JSON. */
@@ -141,4 +146,65 @@ test('a session becomes a phone and a tablet with its sign-in kept, emulates dar
   await expect(rail.locator('li', { hasText: 'Go offline' })).toHaveAttribute('data-step-status', 'ok')
   await expect(rail.locator('li', { hasText: 'The session is now a tablet (Galaxy Tab S9)' })).toHaveAttribute('data-step-status', 'note')
   expect(pageErrors).toEqual([])
+})
+
+/** A page that logs where each touch and mouse event lands. */
+const TOUCH_PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Touch</title></head><body style="margin:0">
+<div id="pad" style="position:absolute;left:0;top:0;width:300px;height:300px;background:#eee"></div>
+<input id="name" aria-label="Name" style="position:absolute;left:20px;top:340px;width:200px;height:30px">
+<script>window.events = []
+for (const type of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown', 'click']) document.addEventListener(type, (event) => {
+  const point = event.touches ? (event.touches[0] || event.changedTouches[0]) : event
+  window.events.push(type + (event.pointerType ? ':' + event.pointerType : '') + '@' + (event.target.id || event.target.tagName) + '(' + Math.round(point.clientX) + ',' + Math.round(point.clientY) + ')')
+}, true)</script></body></html>`
+
+test('the agent taps, types, drags and mouse-clicks where it aims on a phone, and every call returns (BRW-10)', async ({ launch, profile }) => {
+  touchServer = createServer((_req, res) => { res.setHeader('content-type', 'text/html'); res.end(TOUCH_PAGE) })
+  await new Promise<void>(resolve => touchServer!.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(touchServer.address() as AddressInfo).port}/`
+  const tool = (command: string | string[]) => ({ toolPattern: /browser_tool$/, arguments: { command } })
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      tool(['navigate', url, '--device', 'phone']), // 1
+      tool('click-at 50 60'), // 2
+      tool('click-at 100 355'), // 3
+      tool(['type', 'Ada']), // 4
+      tool('mouse-click 70 80'), // 5
+      tool(['drag', '20', '20', '200', '200']), // 6
+      tool(['evaluate', `JSON.stringify({ value: document.getElementById('name').value, events: window.events })`]), // 7
+      tool(['device', 'desktop']), // 8
+      tool('click-at 40 45'), // 9
+      tool(['evaluate', 'JSON.stringify({ events: window.events })']), // 10
+    ],
+    finalReply: 'Tapped.',
+  })
+
+  const { window } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Tap the page on a phone')
+  await expect.poll(() => llm!.toolResult(10), { timeout: 120_000 }).toBeDefined()
+
+  expect(llm.toolResult(2)).toContain('Clicked at coordinates (50, 60)')
+  const phone = probeOf(llm.toolResult(7))
+  // A finger tap, at the point the agent named, then the click the page makes of it
+  expect(phone.events.slice(0, 5)).toEqual([
+    'pointerdown:touch@pad(50,60)', 'touchstart@pad(50,60)', 'touchend@pad(50,60)', 'mousedown@pad(50,60)', 'click:touch@pad(50,60)',
+  ])
+  // Tapping the field focuses it and typing fills it
+  expect(phone.events).toContain('touchstart@name(100,355)')
+  expect(phone.value).toBe('Ada')
+  // An explicit mouse command is a mouse, not a finger, at its point
+  expect(phone.events).toContain('pointerdown:mouse@pad(70,80)')
+  expect(phone.events).toContain('click:mouse@pad(70,80)')
+  // A drag on a touch screen is a finger moving
+  expect(phone.events).toContain('touchstart@pad(20,20)')
+  expect(phone.events.some((event: string) => event.startsWith('touchmove@pad('))).toBe(true)
+  expect(llm.toolResult(6)).toContain('Dragged from (20, 20) to (200, 200)')
+
+  // Back on the desktop the agent clicks with the mouse again
+  const desktop = probeOf(llm.toolResult(10)).events
+  expect(desktop).toContain('pointerdown:mouse@pad(40,45)')
+  expect(desktop).toContain('click:mouse@pad(40,45)')
 })

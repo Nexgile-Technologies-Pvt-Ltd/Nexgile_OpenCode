@@ -691,6 +691,73 @@ describe('BrowserCDP', () => {
       expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', { userAgent: '' })
     })
 
+    function touchPage() {
+      const wc = createMockWebContents(async (method) => {
+        if (method === 'Runtime.evaluate') return { result: { value: true } }
+        return {}
+      })
+      ;(wc as any).isDestroyed = () => false
+      const calls = () => wc.debugger.sendCommand.mock.calls.map((c: any[]) => ({ method: c[0], params: c[1] }))
+      return { wc, calls }
+    }
+
+    it('taps with touch events on a touch device instead of mouse events, so the call returns', async () => {
+      const { wc, calls } = touchPage()
+      const cdp = new BrowserCDP(wc as any)
+      await cdp.setEmulation({ device: phone })
+      wc.debugger.sendCommand.mockClear()
+      await cdp.clickAtCoordinates(50, 60)
+      const touches = calls().filter(c => c.method === 'Input.dispatchTouchEvent').map(c => c.params)
+      expect(touches.map(t => t.type)).toEqual(['touchStart', 'touchEnd'])
+      expect(touches[0].touchPoints[0]).toMatchObject({ x: 50, y: 60 })
+      expect(calls().some(c => c.method === 'Input.dispatchMouseEvent')).toBe(false)
+
+      wc.debugger.sendCommand.mockClear()
+      await cdp.drag(10, 10, 100, 100)
+      const dragTypes = calls().filter(c => c.method === 'Input.dispatchTouchEvent').map(c => c.params.type)
+      expect(dragTypes[0]).toBe('touchStart')
+      expect(dragTypes).toContain('touchMove')
+      expect(dragTypes[dragTypes.length - 1]).toBe('touchEnd')
+      expect(calls().some(c => c.method === 'Input.dispatchMouseEvent')).toBe(false)
+    })
+
+    it('aims taps and mouse events at CSS points when the device is shown scaled down', async () => {
+      const { wc, calls } = touchPage()
+      const cdp = new BrowserCDP(wc as any)
+      await cdp.setEmulation({ device: { ...phone, scale: 0.5 } })
+      wc.debugger.sendCommand.mockClear()
+      await cdp.clickAtCoordinates(100, 60)
+      const start = calls().find(c => c.method === 'Input.dispatchTouchEvent')!.params
+      expect(start.touchPoints[0]).toMatchObject({ x: 50, y: 30 })
+
+      wc.debugger.sendCommand.mockClear()
+      await cdp.mouseClick(80, 40)
+      const pressed = calls().find(c => c.method === 'Input.dispatchMouseEvent' && c.params.type === 'mousePressed')!.params
+      expect(pressed).toMatchObject({ x: 40, y: 20 })
+
+      // Back on the desktop the points are sent as they are
+      await cdp.setEmulation(null)
+      wc.debugger.sendCommand.mockClear()
+      await cdp.mouseClick(80, 40)
+      const plain = calls().find(c => c.method === 'Input.dispatchMouseEvent' && c.params.type === 'mousePressed')!.params
+      expect(plain).toMatchObject({ x: 80, y: 40 })
+    })
+
+    it('turns touch-from-mouse off around mouse commands on a touch device and back on after', async () => {
+      const { wc, calls } = touchPage()
+      const cdp = new BrowserCDP(wc as any)
+      await cdp.setEmulation({ device: phone })
+      wc.debugger.sendCommand.mockClear()
+      await cdp.mouseClick(30, 40)
+      const methods = calls().map(c => c.method)
+      const toggles = calls().filter(c => c.method === 'Emulation.setEmitTouchEventsForMouse').map(c => c.params.enabled)
+      expect(toggles[0]).toBe(false)
+      expect(toggles[toggles.length - 1]).toBe(true)
+      const firstMouse = methods.indexOf('Input.dispatchMouseEvent')
+      expect(firstMouse).toBeGreaterThan(methods.indexOf('Emulation.setEmitTouchEventsForMouse'))
+      expect(methods.lastIndexOf('Emulation.setEmitTouchEventsForMouse')).toBeGreaterThan(methods.lastIndexOf('Input.dispatchMouseEvent'))
+    })
+
     it('sends the overrides again after the debugger was detached', async () => {
       const wc = createMockWebContents(async () => ({}))
       ;(wc as any).isDestroyed = () => false
