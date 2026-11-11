@@ -343,10 +343,24 @@ const SKILL_MCP_STATE_KEYS = {
   policyOff: 'settings.skills.mcp.policyOff',
 } as const
 
-/** The MCP servers a skill's mcp.json brings (MCP-11), or null. */
+/**
+ * The MCP servers a skill brings (MCP-11), each with its state, or null: its mcp.json's own,
+ * and the configured ones its `mcp-servers` claims, as in the Coding Agent's `skillMcpLine`.
+ */
 function mcpLine(t: (key: string, options?: Record<string, unknown>) => string, row: Pick<SkillSettingsRow, 'mcp'>): string | null {
-  if (!row.mcp || row.mcp.servers.length === 0) return null
-  return t('settings.skills.mcp.line', { servers: row.mcp.servers.join(', '), state: t(SKILL_MCP_STATE_KEYS[row.mcp.state]) })
+  const own = row.mcp?.servers ?? []
+  const existing = row.mcp?.existing ?? []
+  if (!row.mcp || (own.length === 0 && existing.length === 0)) return null
+  const policyOff = row.mcp.state === 'policyOff'
+  const entry = (name: string, state: string) => t('settings.skills.mcp.entry', { name, state })
+  const entries = [
+    ...own.map(name => entry(name, t(SKILL_MCP_STATE_KEYS[row.mcp!.state]))),
+    // A claimed server is offered once a session loads the skill; one the workspace lacks says so
+    ...existing.map(server => entry(server.name, t(policyOff
+      ? 'settings.skills.mcp.policyOff'
+      : server.configured ? 'settings.skills.mcp.claimed' : 'settings.skills.mcp.notConfigured'))),
+  ]
+  return t('settings.skills.mcp.line', { servers: entries.join(', ') })
 }
 
 function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeName }: SkillRowProps) {

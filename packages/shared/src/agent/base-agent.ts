@@ -87,6 +87,7 @@ import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
 import { SessionSkillMcp } from '../skills/skill-mcp.ts';
+import { claimedSkillMcpServers, hiddenSkillMcpServers } from '../skills/skill-mcp-claims.ts';
 import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { getModelContextWindow } from '../config/models.ts';
 // Agent ignore files (E6-4)
@@ -1448,10 +1449,20 @@ export abstract class BaseAgent implements AgentBackend {
    * Subclasses may override to handle provider-specific MCP setup.
    */
   async setSourceServers(
-    mcpServers: Record<string, SdkMcpServerConfig>,
-    apiServers: Record<string, unknown>,
-    intendedSlugs?: string[]
+    allMcpServers: Record<string, SdkMcpServerConfig>,
+    allApiServers: Record<string, unknown>,
+    allIntendedSlugs?: string[]
   ): Promise<void> {
+    // Kept as given: a skill that claims a server (MCP-11) applies them again when loaded
+    this.lastSourceServers = { mcpServers: allMcpServers, apiServers: allApiServers, intendedSlugs: allIntendedSlugs };
+    // Configured servers a skill claims (`mcp-servers`) are this session's only once it loaded such a skill
+    const hidden = this.hiddenClaimedServers();
+    const keep = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([slug]) => !hidden.has(slug)));
+    const mcpServers = hidden.size > 0 ? keep(allMcpServers) : allMcpServers;
+    const apiServers = hidden.size > 0 ? keep(allApiServers) : allApiServers;
+    const intendedSlugs = hidden.size > 0 ? allIntendedSlugs?.filter(slug => !hidden.has(slug)) : allIntendedSlugs;
+    if (hidden.size > 0) this.debug(`[skills] servers skills claim, not loaded in this session: ${[...hidden].join(', ')}`);
+
     // Update SourceManager state (common tracking)
     this.sourceManager.updateActiveState(
       Object.keys(mcpServers),
@@ -2515,6 +2526,39 @@ ${formattedMessages}
     return [...this.sourceManager.getActiveSlugs(), ...skillServers];
   }
 
+  /** The sources last given to setSourceServers, before claimed servers were left out (MCP-11). */
+  private lastSourceServers: { mcpServers: Record<string, SdkMcpServerConfig>; apiServers: Record<string, unknown>; intendedSlugs?: string[] } | null = null;
+  /** Configured servers that skills this session loaded claim (`mcp-servers`, MCP-11). */
+  private loadedClaimedServers = new Set<string>();
+
+  /** The configured servers some skill claims that no skill this session loaded claims. Never throws. */
+  private hiddenClaimedServers(): Set<string> {
+    if (this.isMiniAgent()) return new Set();
+    try {
+      const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+      const projectRoot = this.config.session?.workingDirectory;
+      const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills];
+      return hiddenSkillMcpServers(claimedSkillMcpServers(skills), this.loadedClaimedServers);
+    } catch (error) {
+      this.debug(`[skills] claimed MCP servers: ${error instanceof Error ? error.message : String(error)}`);
+      return new Set();
+    }
+  }
+
+  /** A loaded skill claims configured servers: offer them from now on (the turn waits for it). */
+  private useClaimedServers(skill: LoadedSkill): void {
+    const names = claimedSkillMcpServers([skill]);
+    const added = [...names].filter(name => !this.loadedClaimedServers.has(name));
+    if (added.length === 0) return;
+    for (const name of added) this.loadedClaimedServers.add(name);
+    this.debug(`[skills] ${skill.slug} claims ${added.join(', ')}: offered from now on`);
+    const last = this.lastSourceServers;
+    if (!last) return;
+    this.skillMcpLoads.push(this.setSourceServers(last.mcpServers, last.apiServers, last.intendedSlugs).catch((error) => {
+      this.debug(`[skills] claimed MCP servers of ${skill.slug}: ${error instanceof Error ? error.message : String(error)}`);
+    }));
+  }
+
   /** Servers skills loaded in this session brought (MCP-11): created with the first load. */
   private skillMcp: SessionSkillMcp | null = null;
   private skillMcpLoads: Promise<void>[] = [];
@@ -2526,9 +2570,11 @@ ${formattedMessages}
    * session's own pool (the approved ones; a notification asks for the others). Never throws.
    */
   protected loadSkillMcp(skill: LoadedSkill): void {
+    if (this.isMiniAgent()) return;
+    if (skill.metadata.mcpServers?.length) this.useClaimedServers(skill);
     const pool = this.config.mcpPool;
     const workspaceRootPath = this.config.workspace?.rootPath;
-    if (this.isMiniAgent() || !pool || !workspaceRootPath) return;
+    if (!pool || !workspaceRootPath) return;
     this.skillMcp ??= new SessionSkillMcp({
       sessionId: this._sessionId,
       workspaceRootPath,

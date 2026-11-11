@@ -140,3 +140,76 @@ test('MCP-11: a skill\'s server starts in the session that loads it, after appro
 
   expect(pageErrors).toEqual([])
 })
+
+/**
+ * AC 3 (the reference's `mcp-servers`): a skill names a server the workspace already has. Its
+ * tools are offered only to a session that loaded the skill; Settings → Skills says which named
+ * server is not configured.
+ */
+test('MCP-11: a configured server a skill claims is offered only once a session loads the skill', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const claimFolder = join(profile.configDir, 'skills', 'db-claim')
+  mkdirSync(claimFolder, { recursive: true })
+  const claimSkill = join(claimFolder, 'SKILL.md')
+  writeFileSync(claimSkill, '---\nname: db-claim\ndescription: Query the team database.\nmcp-servers: [team-db, missing-db]\n---\n\n# db-claim\n')
+  const TEAM_TOOL = 'mcp__team-db__fast'
+
+  llm = await startToolCallLlmServer({
+    rules: [
+      { match: 'load the claim skill', tool: 'read', arguments: { path: claimSkill } },
+      { match: 'call the team tool', tool: TEAM_TOOL, arguments: { q: 'rows' } },
+    ],
+    fallbackReply: 'No such tool here.',
+  })
+
+  const first = await launch()
+  await setUpCustomEndpoint(first.window, llm.baseUrl)
+  await first.app.close()
+  const appConfig = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
+  const root = appConfig.workspaces[0]!.rootPath
+  // The workspace's own server, on for new sessions
+  mkdirSync(join(root, 'sources', 'team-db'), { recursive: true })
+  writeFileSync(join(root, 'sources', 'team-db', 'config.json'), JSON.stringify({
+    id: 'team-db_1', slug: 'team-db', name: 'Team DB', type: 'mcp', provider: 'fake', enabled: true,
+    mcp: { transport: 'stdio', command: 'node', args: [SERVER], authType: 'none' },
+    connectionStatus: 'connected',
+  }, null, 2))
+  const wsConfig = JSON.parse(readFileSync(join(root, 'config.json'), 'utf-8')) as { defaults?: Record<string, unknown> }
+  wsConfig.defaults = { ...wsConfig.defaults, enabledSourceSlugs: ['team-db'] }
+  writeFileSync(join(root, 'config.json'), JSON.stringify(wsConfig, null, 2))
+
+  const { window, pageErrors } = await launch()
+  const streamed = (from: number) => llm.requests.slice(from).filter(request => request?.stream)
+
+  // Session A: the server is on, but the skill claims it: not offered until the skill is loaded
+  await newChat(window)
+  let before = llm.requests.length
+  await sendMessage(window, 'hello before the skill')
+  await expect.poll(() => streamed(before).length, { timeout: 60_000 }).toBeGreaterThan(0)
+  expect(streamed(before).some(request => offers(request, TEAM_TOOL))).toBe(false)
+
+  await sendMessage(window, 'please load the claim skill')
+  await expect(window.getByText(/TOOL RESULT:/).first()).toBeVisible({ timeout: 60_000 })
+  // From the next request on, its tools are offered, and the agent calls one
+  await sendMessage(window, 'please call the team tool')
+  await expect(window.getByText(/TOOL RESULT:.*fast done/).first()).toBeVisible({ timeout: 60_000 })
+  expect(llm.toolResults.some(text => text.includes('fast done'))).toBe(true)
+
+  // Session B never loaded the skill: not offered there
+  before = llm.requests.length
+  await newChat(window)
+  await sendMessage(window, 'please call the team tool')
+  await expect.poll(() => streamed(before).length, { timeout: 60_000 }).toBeGreaterThan(0)
+  expect(streamed(before).some(request => offers(request, TEAM_TOOL))).toBe(false)
+
+  // Settings → Skills: the claimed servers, and the one the workspace does not have
+  await openSettingsPage(window, 'Skills')
+  await expect(window.locator('[data-skill-row="db-claim"] [data-skill-mcp]')).toHaveText(
+    'MCP servers: team-db (offered when a session loads the skill), missing-db (not configured)', { timeout: 30_000 })
+  if (shots) {
+    await window.locator('[data-skill-row="db-claim"]').scrollIntoViewIfNeeded()
+    await window.screenshot({ path: join(shots, 'mcp11-claimed-servers.png') })
+  }
+
+  expect(pageErrors).toEqual([])
+})

@@ -39,6 +39,8 @@ import {
   type SkillMcpPool,
 } from '../skill-mcp.ts'
 import type { LoadedSkill } from '../types.ts'
+import { claimedSkillMcpServers, hiddenSkillMcpServers, readSkillMcpServers } from '../skill-mcp-claims.ts'
+import { loadSkillsFromDir } from '../storage.ts'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../mcp/__tests__/fixtures')
 
@@ -228,3 +230,32 @@ describe('approval (AC 2)', () => {
     }
   })
 })
+
+describe('configured servers a skill claims (`mcp-servers`, AC 3)', () => {
+  it('reads a list, or names separated by spaces or commas; anything else is a problem', () => {
+    expect(readSkillMcpServers({})).toEqual({})
+    expect(readSkillMcpServers({ 'mcp-servers': ['team-db', ' docs ', 'team-db'] })).toEqual({ names: ['team-db', 'docs'] })
+    expect(readSkillMcpServers({ 'mcp-servers': 'team-db, docs  wiki' })).toEqual({ names: ['team-db', 'docs', 'wiki'] })
+    expect(readSkillMcpServers({ 'mcp-servers': [1] }).problem).toContain('MCP server names')
+    expect(readSkillMcpServers({ 'mcp-servers': [] })).toEqual({})
+  })
+
+  it('a SKILL.md\'s front matter claims them; a session that loaded none of its skills is not offered them', () => {
+    const dir = join(tmp, 'skills')
+    mkdirSync(join(dir, 'db-claim'), { recursive: true })
+    writeFileSync(join(dir, 'db-claim', 'SKILL.md'), '---\nname: db-claim\ndescription: Query the team database.\nmcp-servers: [team-db]\n---\n')
+    const skill = loadSkillsFromDir(dir, 'global').find(item => item.slug === 'db-claim')!
+    expect(skill.metadata.mcpServers).toEqual(['team-db'])
+    const claimed = claimedSkillMcpServers([skill, loaded(dir, 'other')])
+    expect([...claimed]).toEqual(['team-db'])
+    expect([...hiddenSkillMcpServers(claimed, new Set())]).toEqual(['team-db'])
+    expect([...hiddenSkillMcpServers(claimed, new Set(['team-db']))]).toEqual([])
+  })
+
+  it('the skills policy (allowSkillMcp: false) makes `mcp-servers` have no effect', () => {
+    const skill = { ...loaded(tmp, 'db-claim'), metadata: { name: 'db-claim', description: 'x', mcpServers: ['team-db'] } } as LoadedSkill
+    setManagedSettingsProvider(() => ({ skillsPolicy: { policy: { allowSkillMcp: false } } }))
+    expect([...claimedSkillMcpServers([skill])]).toEqual([])
+  })
+})
+

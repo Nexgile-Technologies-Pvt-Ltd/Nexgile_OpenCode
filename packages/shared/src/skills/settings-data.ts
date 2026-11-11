@@ -13,6 +13,7 @@ import { skillOverrideOf, isSkillRunnable } from './overrides.ts';
 import { getSkillOverridesView } from './override-store.ts';
 import { findSkillProblems } from './problems.ts';
 import { summarizeSkillMcp } from './skill-mcp.ts';
+import { loadAllSources } from '../sources/storage.ts';
 import {
   skillStubContent,
   validateNewSkill,
@@ -69,6 +70,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
     entry.nameOnly || entry.listing === 'name-only' ? 'name-only' : entry.listing === 'not-listed' ? 'not-listed' : 'full',
   ]));
 
+  const configured = configuredMcpServers(input.workspaceRoot);
   const rows = skills
     .map(skill => {
       const { state, scope } = skillOverrideOf(overrides, skill.slug);
@@ -87,7 +89,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
         ...(skill.nested ? { nested: skill.nested } : {}),
         ...(skill.org ? { org: skill.org } : {}),
         ...(skill.metadata.modeSlugs ? { modes: skill.metadata.modeSlugs } : {}),
-        ...mcpOf(skill.path),
+        ...mcpOf(skill.path, skill.metadata.mcpServers, configured),
         state,
         scope,
         placement: placementOf.get(skill.slug) ?? 'not-in-list',
@@ -195,11 +197,30 @@ export function updateSkillModes(input: { slug: string; source: SkillSource; wor
 }
 
 /** A skill's MCP servers line (MCP-11), when its folder has an mcp.json. */
-function mcpOf(folder: string): { mcp?: ReturnType<typeof summarizeSkillMcp> } {
+function mcpOf(folder: string, claims: string[] | undefined, configured: () => Set<string>): { mcp?: ReturnType<typeof summarizeSkillMcp> } {
   try {
-    const mcp = summarizeSkillMcp(folder);
-    return mcp ? { mcp } : {};
+    const own = summarizeSkillMcp(folder);
+    // `mcp-servers` (MCP-11): the configured servers it claims, and which are not configured
+    const policyOff = !currentSkillsPolicy().allowSkillMcp;
+    const existing = claims?.length ? claims.map(name => ({ name, configured: configured().has(name) })) : undefined;
+    if (!own && !existing) return {};
+    return { mcp: { ...(own ?? { servers: [], state: policyOff ? 'policyOff' : 'idle' }), ...(existing ? { existing } : {}) } };
   } catch {
     return {};
   }
+}
+
+/** The workspace's configured MCP servers, by slug, read once when first needed. */
+function configuredMcpServers(workspaceRoot: string): () => Set<string> {
+  let slugs: Set<string> | undefined;
+  return () => {
+    if (!slugs) {
+      try {
+        slugs = new Set(loadAllSources(workspaceRoot).filter(source => source.config.type === 'mcp').map(source => source.config.slug));
+      } catch {
+        slugs = new Set();
+      }
+    }
+    return slugs;
+  };
 }

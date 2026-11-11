@@ -103,3 +103,4 @@ export {
   summarizeSkillMcp,
 } from './skill-mcp.ts';
 export type { SkillMcpDecision, SkillMcpServerEntry, SkillMcpServerState, SkillMcpSummary } from './skill-mcp-types.ts';
+export { claimedSkillMcpServers, hiddenSkillMcpServers, readSkillMcpServers } from './skill-mcp-claims.ts';

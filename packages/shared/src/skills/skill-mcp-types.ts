@@ -58,4 +58,9 @@ export interface SkillMcpSummary {
   state: 'running' | 'stopped' | 'idle' | 'policyOff';
   /** Why the file could not be used in full. */
   problem?: string;
+  /**
+   * Configured servers its front matter `mcp-servers` claims (MCP-11): whether each is a
+   * configured MCP server of the workspace. Not when the skills policy turns this off.
+   */
+  existing?: Array<{ name: string; configured: boolean }>;
 }

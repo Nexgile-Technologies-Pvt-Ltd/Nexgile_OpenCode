@@ -25,6 +25,7 @@ import { recordSkillScan } from './scans.ts';
 import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
 import type { SkillsPolicyDecision } from './skills-policy.ts';
 import { readSkillPaths } from './skill-paths.ts';
+import { readSkillMcpServers } from './skill-mcp-claims.ts';
 import { builtinSkillsDir, isBuiltinSkillUsable } from './builtin-skills.ts';
 import { listOrgSkillFolders } from './org-skills.ts';
 import { findNestedSkillFolders, listNestedSkillDirectories, nestedSkillName, type NestedSearchProblem } from './nested-skills.ts';
@@ -98,6 +99,12 @@ function modeSlugsField(data: Record<string, unknown>): { modeSlugs?: string[] }
   return modeSlugs ? { modeSlugs } : {};
 }
 
+/** `mcpServers`: the configured MCP servers front matter `mcp-servers` claims (MCP-11) */
+function mcpServersField(data: Record<string, unknown>): { mcpServers?: string[] } {
+  const names = readSkillMcpServers(data).names;
+  return names ? { mcpServers: names } : {};
+}
+
 // ============================================================
 // Parsing
 // ============================================================
@@ -137,6 +144,7 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
           ? { hooks: parsed.data.hooks as Record<string, unknown> }
           : {}),
         ...modeSlugsField(parsed.data),
+        ...mcpServersField(parsed.data),
       },
       body: parsed.content,
     };

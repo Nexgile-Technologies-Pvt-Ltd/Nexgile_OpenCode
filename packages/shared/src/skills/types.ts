@@ -46,6 +46,11 @@ export interface SkillMetadata {
    * Missing means Any mode. See mode-availability.ts.
    */
   modeSlugs?: string[];
+  /**
+   * Configured MCP servers (sources, by slug) the skill claims, from front matter `mcp-servers`
+   * (MCP-11): their tools are offered only to a session that loaded the skill.
+   */
+  mcpServers?: string[];
 }
 
 /**
