@@ -45,6 +45,8 @@ import { setManagedSettingsStateForTests } from '../../managed-settings/loader.t
 // ------------------------------------------------------------
 
 let version = '1.0.0';
+/** The registry no longer lists the weather server (404) */
+let weatherGone = false;
 
 function servers() {
   return [
@@ -91,7 +93,7 @@ beforeAll(async () => {
     }
     if (url.pathname.startsWith('/v0/servers/')) {
       const name = decodeURIComponent(url.pathname.slice('/v0/servers/'.length).replace(/\/versions\/latest$/, ''));
-      const found = servers().find(s => s.server.name === name);
+      const found = servers().find(s => s.server.name === name && !(weatherGone && name === 'io.github.acme/weather'));
       return found ? json(200, found) : json(404, { error: 'not found' });
     }
     if (url.pathname === '/servers') return json(200, { servers: [], pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 0 } });
@@ -140,6 +142,7 @@ beforeEach(() => {
   process.env[MANAGED_CATALOG_ENV] = join(tempDir, 'no-managed-catalog.json');
   process.env.NEXGILE_CONFIG_DIR = configDir;
   version = '1.0.0';
+  weatherGone = false;
   store = new FakeStore();
   invalidateCatalogCache();
   invalidateLiveRegistryCache();
@@ -366,5 +369,19 @@ describe('MCP-02 test scenario run (2026-11-11)', () => {
     expect(readFileSync(path, 'utf-8')).toBe('{ "mcpServers": { broken');
     expect(store.values.size).toBe(0);
     expect(readMarketplaceInstalls(configDir)).toEqual([]);
+  });
+
+  it('MCP-02-28: a server the registry no longer lists says so, Update refuses, Uninstall still works', async () => {
+    const { id } = await installWeather();
+    weatherGone = true;
+    invalidateLiveRegistryCache();
+    const [item] = await listMcpInstalled({ projectRoot, configDir });
+    expect(item?.notInCatalog).toBe(true);
+    expect(item?.error).toBeUndefined();
+    expect(item?.install.updateAvailable).toBeFalsy();
+    const update = await updateMcpInstall(id, { store, configDir });
+    expect(update).toEqual({ ok: false, error: 'This server is no longer in the catalog' });
+    expect((await uninstallMcpInstall(id, { store, configDir })).ok).toBe(true);
+    expect(readMcpConfig(getUserMcpConfigPath(configDir)).servers).toEqual([]);
   });
 });
