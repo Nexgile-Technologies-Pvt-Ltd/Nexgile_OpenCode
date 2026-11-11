@@ -90,6 +90,29 @@ describe('summarizeProjectUsage', () => {
     expect(summarizeProjectUsage({ sessions, records: [], limitUsd: null }).reached).toBe(false)
     expect(isCostLimitReached(5, undefined)).toBe(false)
     expect(isCostLimitReached(5, 5)).toBe(true)
+    expect(isCostLimitReached(0, 1)).toBe(false)
+  })
+})
+
+describe('a model with no known price (PRJ-10-12)', () => {
+  it('counts its tokens, spends nothing it cannot price, and never reaches the limit by itself', () => {
+    const summary = summarizeProjectUsage({
+      sessions: [
+        { id: 's1', name: 'Local model', costUsd: 0, outputTokens: 900 },
+        { id: 's2', name: 'Broken cost', costUsd: Number.NaN, outputTokens: 50 },
+      ],
+      records: [
+        record({ sessionId: 's1', model: 'my-local-model', costUsd: 0, inputTokens: 12_000, outputTokens: 900 }),
+        record({ sessionId: 's2', model: 'my-local-model', costUsd: 0, inputTokens: 100, outputTokens: 50 }),
+      ],
+      limitUsd: 1,
+    })
+    expect(summary.spentUsd).toBe(0)
+    expect(summary.reached).toBe(false)
+    expect(summary.inputTokens).toBe(12_100)
+    expect(summary.outputTokens).toBe(950)
+    expect(summary.turns).toBe(2)
+    expect(summary.byModel).toEqual([expect.objectContaining({ key: 'my-local-model', costUsd: 0, turns: 2 })])
   })
 })
 
