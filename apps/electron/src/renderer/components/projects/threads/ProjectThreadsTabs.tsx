@@ -499,6 +499,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <div className="whitespace-pre-wrap">{entry.report.summary}</div>
           {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
           {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
+          {(entry.report.delivered?.length ?? 0) > 0 && (
+            <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
+          )}
           <ReportDoneWhen doneWhen={entry.report.doneWhen} />
         </li>
       )

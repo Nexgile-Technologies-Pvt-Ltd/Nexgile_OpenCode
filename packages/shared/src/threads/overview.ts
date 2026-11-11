@@ -306,6 +306,7 @@ export function threadExportMarkdown({
     list(t('threads.export.assumed'), report.assumed)
     list(t('threads.export.couldNotReach'), report.couldNotReach)
     field(t('threads.export.waitsOn'), report.waitsOn)
+    list(t('threads.export.delivered'), report.delivered ?? [])
     list(
       t('threads.export.doneWhen'),
       report.doneWhen.map(line => `[${line.met ? 'x' : ' '}] ${line.line}${line.how ? ` (${line.how})` : ''}`),

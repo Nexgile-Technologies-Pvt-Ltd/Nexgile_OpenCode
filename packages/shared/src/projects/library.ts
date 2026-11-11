@@ -58,7 +58,7 @@ export const LIBRARY_FOLDER_LIMITS = {
 } as const;
 
 export type LibraryItemKind = 'file' | 'folder';
-/** `added`: the person added it; `produced`: a session saved it as its output. */
+/** `added`: the person added it; `produced`: a session saved it as its output, or a thread delivered it (THR-19). */
 export type LibraryItemOrigin = 'added' | 'produced';
 
 /** One row of library.json. */
@@ -81,6 +81,9 @@ export interface LibraryItem {
   /** A session's output: the session, and its name when it saved the file. */
   sessionId?: string;
   sessionName?: string;
+  /** THR-19: a file a thread delivered in its report: the thread, and its title then. */
+  threadId?: string;
+  threadTitle?: string;
   copiedAt: number;
 }
 
@@ -127,6 +130,11 @@ export class LibraryError extends Error {
     super(message);
     this.name = 'LibraryError';
   }
+}
+
+/** The Coding Agent's words for a file over the per-file limit. */
+function fileTooBig(file: string): LibraryError {
+  return new LibraryError('fileTooBig', `${file} is larger than ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB, the most one file can be.`);
 }
 
 const LIBRARY_FILENAME = 'library.json';
@@ -358,7 +366,7 @@ function folderPickOf(folder: string): FolderPick {
   if (pick.files.length === 0) {
     throw new LibraryError(
       'folderEmpty',
-      `"${basename(folder)}" has no files to copy: hidden files, node_modules and files over ${LIBRARY_FOLDER_LIMITS.fileBytes / MB} MB are left out.`,
+      `${basename(folder)} has no files to copy: hidden files, files over ${LIBRARY_FOLDER_LIMITS.fileBytes / MB} MB and node_modules are left out.`,
     );
   }
   return pick;
@@ -423,7 +431,7 @@ export function listProjectLibrary(workspaceRootPath: string, projectSlug: strin
 /** Checks a pick of files against the pick limits; refuses the whole pick in words. */
 function checkFilePick(paths: readonly string[]): { path: string; size: number; mtimeMs: number }[] {
   if (paths.length > LIBRARY_FILE_LIMITS.files) {
-    throw new LibraryError('tooManyFiles', `Pick at most ${LIBRARY_FILE_LIMITS.files} files at a time (${paths.length} were picked).`);
+    throw new LibraryError('tooManyFiles', `Pick at most ${LIBRARY_FILE_LIMITS.files} files at a time.`);
   }
   let total = 0;
   const files = paths.map((raw) => {
@@ -435,14 +443,12 @@ function checkFilePick(paths: readonly string[]): { path: string; size: number; 
       stat = undefined;
     }
     if (!stat?.isFile()) throw new LibraryError('notAFile', `${path} is not a file.`);
-    if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) {
-      throw new LibraryError('fileTooBig', `${path} is over ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB.`);
-    }
+    if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) throw fileTooBig(path);
     total += stat.size;
     return { path, size: stat.size, mtimeMs: stat.mtimeMs };
   });
   if (total > LIBRARY_FILE_LIMITS.totalBytes) {
-    throw new LibraryError('pickTooBig', `The files picked are over ${LIBRARY_FILE_LIMITS.totalBytes / MB / 1024} GB in all.`);
+    throw new LibraryError('pickTooBig', `These files come to more than ${LIBRARY_FILE_LIMITS.totalBytes / MB / 1024} GB, the most one pick can be.`);
   }
   return files;
 }
@@ -499,7 +505,7 @@ export function addProjectLibraryFolder(
   const folder = resolve(folderPath);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   if (library.items.filter((item) => item.kind === 'folder').length >= LIBRARY_FOLDER_LIMITS.folders) {
-    throw new LibraryError('tooManyFolders', `A project holds up to ${LIBRARY_FOLDER_LIMITS.folders} folders. Remove one first.`);
+    throw new LibraryError('tooManyFolders', `A project's Library holds at most ${LIBRARY_FOLDER_LIMITS.folders} folders.`);
   }
   const pick = folderPickOf(folder);
   const name = freeName(dir, copyName(folder));
@@ -578,12 +584,14 @@ export function replaceProjectLibraryItem(
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   const index = library.items.findIndex((item) => item.id === id);
   const item = library.items[index];
-  if (!item) throw new LibraryError('unknownEntry', 'That file is no longer in the Library.');
+  if (!item) throw new LibraryError('unknownEntry', 'That item is no longer in the Library.');
   if (item.origin === 'produced' && !picked) {
-    throw new LibraryError('producedReplace', `"${item.name}" came from a session; the session replaces it when it saves it again.`);
+    throw new LibraryError('producedReplace', item.threadId
+      ? `${item.name} was delivered by a thread: its next report of the file replaces it.`
+      : `${item.name} came from a session: the session replaces it when it saves it again.`);
   }
   const source = picked ? resolve(picked) : item.source;
-  if (!source) throw new LibraryError('noOriginal', `"${item.name}" has no original to copy again. Pick a file to replace it with.`);
+  if (!source) throw new LibraryError('noOriginal', `${item.name} has no original to copy again.`);
   const copy = join(dir, item.name);
   let notice: string | undefined;
 
@@ -594,10 +602,8 @@ export function replaceProjectLibraryItem(
     } catch {
       stat = undefined;
     }
-    if (!stat?.isFile()) throw new LibraryError('originalGone', `The original of "${item.name}" is no longer there: ${source}`);
-    if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) {
-      throw new LibraryError('fileTooBig', `${source} is over ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB.`);
-    }
+    if (!stat?.isFile()) throw new LibraryError('originalGone', `The original of ${item.name} is gone (${source}).`);
+    if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) throw fileTooBig(source);
     copyOver(source, copy);
     library.items[index] = {
       id: item.id, name: item.name, kind: 'file', origin: 'added',
@@ -609,7 +615,7 @@ export function replaceProjectLibraryItem(
       pick = folderPickOf(source);
     } catch (error) {
       if (error instanceof LibraryError && error.code === 'notAFolder' && !picked) {
-        throw new LibraryError('originalGone', `The original of "${item.name}" is no longer there: ${source}`);
+        throw new LibraryError('originalGone', `The original of ${item.name} is gone (${source}).`);
       }
       throw error;
     }
@@ -681,9 +687,7 @@ export function saveSessionOutputToLibrary(
     stat = undefined;
   }
   if (!stat?.isFile()) throw new LibraryError('notAFile', `${file} is not a file.`);
-  if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) {
-    throw new LibraryError('fileTooBig', `${file} is over ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB.`);
-  }
+  if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) throw fileTooBig(file);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   const earlier = library.items.findIndex(
     (item) => item.origin === 'produced' && item.sessionId === input.sessionId && item.source === file,
@@ -705,6 +709,77 @@ export function saveSessionOutputToLibrary(
   writeLibrary(workspaceRootPath, projectSlug, library);
   const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === item.id)!;
   return { entry, replaced: earlier >= 0 };
+}
+
+export interface ThreadDeliveriesInput {
+  threadId: string;
+  threadTitle: string;
+  /** Where the thread works (its worktree, or the folder): the files must lie inside it. */
+  where: string;
+  /** The report's `delivered`: paths where it works, absolute or relative to it. */
+  files: readonly string[];
+}
+
+/**
+ * THR-19: the files a thread delivered in its report (`report_to_project` `delivered`), copied into
+ * the Library with the thread's id and title. The thread's next report of the same file replaces
+ * that copy. A file outside where it works, a link, or one over 480 MB is skipped, with why.
+ */
+export function saveThreadDeliveriesToLibrary(
+  workspaceRootPath: string,
+  projectSlug: string,
+  input: ThreadDeliveriesInput,
+): { copied: LibraryItem[]; skipped: { file: string; reason: string }[] } {
+  const where = resolve(input.where);
+  const files = [...new Set(input.files.map((file) => resolve(where, file)))];
+  const copied: LibraryItem[] = [];
+  const skipped: { file: string; reason: string }[] = [];
+  if (files.length === 0) return { copied, skipped };
+  const { dir, library } = settled(workspaceRootPath, projectSlug);
+  for (const file of files) {
+    if (!inside(where, file)) {
+      skipped.push({ file, reason: 'it is not where the thread works' });
+      continue;
+    }
+    let stat;
+    try {
+      stat = lstatSync(file);
+    } catch {
+      stat = undefined;
+    }
+    if (!stat?.isFile()) {
+      skipped.push({ file, reason: 'it is not a file' });
+      continue;
+    }
+    if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) {
+      skipped.push({ file, reason: fileTooBig(file).message });
+      continue;
+    }
+    try {
+      const earlier = library.items.findIndex(
+        (item) => item.origin === 'produced' && item.threadId === input.threadId && item.source === file,
+      );
+      const name = earlier >= 0 ? library.items[earlier]!.name : freeName(dir, copyName(file));
+      copyOver(file, join(dir, name));
+      const item: LibraryItem = {
+        id: earlier >= 0 ? library.items[earlier]!.id : newId(),
+        name,
+        kind: 'file',
+        origin: 'produced',
+        source: file,
+        threadId: input.threadId,
+        threadTitle: input.threadTitle,
+        copiedAt: Date.now(),
+      };
+      if (earlier >= 0) library.items[earlier] = item;
+      else library.items.push(item);
+      copied.push(item);
+    } catch (error) {
+      skipped.push({ file, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (copied.length > 0) writeLibrary(workspaceRootPath, projectSlug, library);
+  return { copied, skipped };
 }
 
 /**

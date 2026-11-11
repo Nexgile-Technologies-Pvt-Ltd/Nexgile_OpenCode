@@ -485,7 +485,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               )}
             </Info_Section>
 
-            <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} />
+            <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} threadsEnabled={threadsEnabled} />
 
             {/* Saved web pages, next to the files (issue #60, CW-58) */}
             <Info_Section title={t('projectInfo.linksTitle')} description={t('projectInfo.linksHint')}>

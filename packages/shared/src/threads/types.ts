@@ -57,6 +57,8 @@ export const threadReportSchema = z.object({
   waitsOn: z.string().optional(),
   /** Each "Done when" line: met or not, and how it was checked. */
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
+  /** THR-19: files it made for the person, where it works; copied into the project's Library. */
+  delivered: z.array(z.string()).max(50).optional(),
 })
 export type ThreadReport = z.infer<typeof threadReportSchema>
 

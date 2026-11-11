@@ -5,12 +5,14 @@
  *   (its first 100 files, 200 MB at most, without hidden files, `node_modules` or files
  *   over 30 MB; the row and a notice say how many were left out).
  * - A file a session saved as its output (`project_library_save`) is listed with that
- *   session's name, which opens the session.
+ *   session's name, which opens the session. A file a thread delivered in its report (THR-19)
+ *   is listed with the thread's title, which opens its pane.
  * - When the original of an added file or folder changed since it was copied, or is gone,
  *   the row says so and **Replace** copies it again (or a file you pick in its place).
  * - **Open**, **Reveal in folder** and **Remove** on each row.
  *
- * The limits and messages follow the Nexgile Coding Agent's Library tab.
+ * The limits and messages follow the Nexgile Coding Agent's Library tab. It shows under Context,
+ * and (THR-19) as the Overview's **Library** tab (`inline`).
  */
 
 import * as React from 'react'
@@ -22,6 +24,7 @@ import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
+import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
 const LIMITS = { pickFiles: 100, fileMb: 480, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
@@ -41,11 +44,18 @@ function formatSize(bytes: number): string {
 interface ProjectLibrarySectionProps {
   workspaceId: string
   projectSlug: string
+  /** THR-19: inside the Overview (its Library tab): no section of its own. */
+  inline?: boolean
+  /** Threads are on: a thread's row opens its pane. */
+  threadsEnabled?: boolean
+  /** Reloads when it changes (the Overview passes its threads' latest reports). */
+  reloadKey?: string
 }
 
-export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibrarySectionProps) {
+export function ProjectLibrarySection({ workspaceId, projectSlug, inline, threadsEnabled, reloadKey }: ProjectLibrarySectionProps) {
   const { t } = useTranslation()
   const { onOpenFile } = useAppShellContext()
+  const openThread = useOpenThreadPane(workspaceId, projectSlug)
   const [entries, setEntries] = React.useState<ProjectLibraryEntry[]>([])
   const [loaded, setLoaded] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -64,7 +74,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibra
 
   React.useEffect(() => {
     void load()
-  }, [load])
+  }, [load, reloadKey])
 
   // Another window, or a session saving its output, changes the Library: reload with the project.
   React.useEffect(() => {
@@ -170,13 +180,8 @@ export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibra
   }, [onOpenFile])
 
   const listLabel = t('projectLibrary.title')
-
-  return (
-    <Info_Section
-      title={listLabel}
-      count={entries.length}
-      description={t('projectLibrary.hint', { fileMb: LIMITS.fileMb, files: LIMITS.pickFiles })}
-      actions={
+  const hint = t('projectLibrary.hint', { fileMb: LIMITS.fileMb, files: LIMITS.pickFiles })
+  const actions = (
         <div className="flex items-center gap-2">
           <IconButton
             size="sm"
@@ -194,27 +199,42 @@ export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibra
             {t('projectLibrary.addFolder')}
           </Button>
         </div>
-      }
-    >
-      {loaded && entries.length === 0 ? (
-        <div className="px-3.5 py-6 text-label text-tertiary">{t('projectLibrary.empty')}</div>
+  )
+  const body = loaded && entries.length === 0 ? (
+        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{t('projectLibrary.empty')}</div>
       ) : (
-        <ul className="divide-y divide-separator" aria-label={listLabel}>
+        <ul className="divide-y divide-separator" aria-label={listLabel} data-testid="project-library-list">
           {entries.map((entry) => {
             const when = new Date(entry.copiedAt).toLocaleString()
             const details: string[] = [formatSize(entry.sizeBytes)]
             if (entry.kind === 'folder' && entry.files !== undefined) details.push(t('projectLibrary.folderFiles', { count: entry.files }))
-            if (entry.leftOut) details.push(t('projectLibrary.leftOut', { count: entry.leftOut }))
             details.push(when)
             return (
-              <li key={entry.id} className="flex min-h-11 items-start gap-3 px-3.5 py-2.5" data-library-origin={entry.origin}>
+              <li key={entry.id} className="flex min-h-11 items-start gap-3 px-3.5 py-2.5" data-library-origin={entry.origin} data-library-name={entry.name} {...(entry.threadId ? { 'data-thread-id': entry.threadId } : {})}>
                 {entry.kind === 'folder'
                   ? <Folder className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />
                   : <FileIcon className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-label text-foreground">{entry.name}</div>
                   <div className="truncate text-label-sm text-tertiary tabular-nums">
-                    {entry.origin === 'produced' && entry.sessionId ? (
+                    {entry.origin === 'produced' && entry.threadId ? (
+                      <>
+                        {threadsEnabled ? (
+                          <button
+                            type="button"
+                            className="underline-offset-2 hover:text-foreground hover:underline"
+                            aria-label={t('projectLibrary.openThread', { title: entry.threadTitle ?? entry.threadId })}
+                            onClick={() => openThread(entry.threadId!)}
+                            data-testid="library-from-thread"
+                          >
+                            {t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}
+                          </button>
+                        ) : (
+                          <span data-testid="library-from-thread">{t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}</span>
+                        )}
+                        {' · '}
+                      </>
+                    ) : entry.origin === 'produced' && entry.sessionId ? (
                       <>
                         <button
                           type="button"
@@ -228,6 +248,9 @@ export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibra
                     ) : null}
                     {details.join(' · ')}
                   </div>
+                  {entry.leftOut ? (
+                    <div className="text-label-sm text-tertiary" data-testid="library-left-out">{t('projectLibrary.leftOut', { count: entry.leftOut })}</div>
+                  ) : null}
                   {(entry.changed || entry.sourceGone) && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-label-sm text-warning" role="status">
                       <span>{entry.sourceGone ? t('projectLibrary.originalGone') : t('projectLibrary.originalChanged')}</span>
@@ -265,7 +288,22 @@ export function ProjectLibrarySection({ workspaceId, projectSlug }: ProjectLibra
             )
           })}
         </ul>
-      )}
+      )
+
+  if (inline) {
+    return (
+      <div className="space-y-2 py-3" data-testid="project-library">
+        <div className="flex flex-wrap items-start justify-between gap-2 px-3.5">
+          <p className="min-w-0 flex-1 text-label-sm text-tertiary">{hint}</p>
+          {actions}
+        </div>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <Info_Section title={listLabel} count={entries.length} description={hint} actions={actions}>
+      <div data-testid="project-library">{body}</div>
     </Info_Section>
   )
 }

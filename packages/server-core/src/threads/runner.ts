@@ -46,6 +46,7 @@ import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
+import { saveThreadDeliveriesToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
@@ -277,6 +278,7 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
     couldNotReach: list(input.could_not_reach),
     ...(input.waits_on?.trim() ? { waitsOn: input.waits_on.trim() } : {}),
     doneWhen: (input.done_when ?? []).filter(d => d && typeof d.line === 'string' && d.line.trim()).map(d => ({ line: d.line.trim(), met: !!d.met, how: String(d.how ?? '') })),
+    ...(list(input.delivered).length ? { delivered: [...new Set(list(input.delivered))].slice(0, 50) } : {}),
   }
 }
 
@@ -2467,6 +2469,8 @@ export class ThreadRunner {
       this.host.setSessionTools?.(sessionId, undefined)
     }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
+    // THR-19: the files it delivered go into the project's Library, with the thread.
+    if (report.delivered?.length) this.deliverToLibrary(project, threadId, report.delivered)
     // THR-07: with Offer insights when a thread had trouble on, What went wrong? is offered, once per report.
     const reported = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     const reason = reported && projectThreadSettings(config).offerInsights ? insightsReason(reported) : undefined
@@ -2481,6 +2485,27 @@ export class ThreadRunner {
     if (thread) this.host.onReport?.(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     if (thread?.branch || thread?.repos?.length) void this.refreshPr(workspaceId, config.id, threadId)
+  }
+
+  /**
+   * THR-19: copies the files a thread's report delivered into the project's Library, with its id
+   * and title. Only files where it works (its worktree, else its folder) of at most 480 MB; any
+   * other is left out and logged. Never fails the report.
+   */
+  private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): void {
+    const { workspaceRootPath: root, config } = project
+    try {
+      const thread = this.threadOf(project, threadId)
+      const where = thread.worktree && !thread.worktreeRemovedAt
+        ? (thread.workDir ?? thread.worktree)
+        : expandPath((thread.folder || config.workingDirectory || '').trim())
+      if (!where || where === 'none') return
+      const { copied, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, files })
+      for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} delivered ${s.file}, not copied into the Library: ${s.reason}`)
+      if (copied.length) this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} delivered ${copied.length} file(s) into the Library`)
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId}'s delivered files were not copied: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   private forget(sessionId: string): void {

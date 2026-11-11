@@ -1053,6 +1053,8 @@ export interface ReportToProjectToolInput {
   could_not_reach?: string[];
   waits_on?: string | null;
   done_when?: Array<{ line: string; met: boolean; how: string }>;
+  /** THR-19: files it made for the person to keep, where it works: copied into the project's Library. */
+  delivered?: string[] | null;
 }
 
 export interface ThreadReportToolCallbacks {

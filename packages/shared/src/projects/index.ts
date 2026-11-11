@@ -119,6 +119,7 @@ export {
   replaceProjectLibraryItem,
   removeProjectLibraryItem,
   saveSessionOutputToLibrary,
+  saveThreadDeliveriesToLibrary,
   listProjectLibraryFilesForPrompt,
   copyProjectLibrary,
 } from './library.ts';
@@ -130,6 +131,7 @@ export type {
   AddLibraryFilesResult,
   AddLibraryFolderResult,
   SaveSessionOutputInput,
+  ThreadDeliveriesInput,
   FolderPick,
 } from './library.ts';
 

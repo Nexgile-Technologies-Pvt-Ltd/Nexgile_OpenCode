@@ -220,6 +220,7 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)
   if (report.couldNotReach.length) lines.push(`Could not reach: ${report.couldNotReach.join('; ')}`)
   if (report.waitsOn) lines.push(`Waits on: ${report.waitsOn}`)
+  if (report.delivered?.length) lines.push(`Delivered (copied into the project's Library): ${report.delivered.join('; ')}`)
   for (const d of report.doneWhen) lines.push(`Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`)
   return lines.join('\n')
 }

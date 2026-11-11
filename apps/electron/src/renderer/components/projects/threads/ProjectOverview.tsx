@@ -42,6 +42,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
+import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, threadState } from '@nexgile/shared/threads/state'
 import {
@@ -144,8 +145,8 @@ interface OverviewProps {
 export function ProjectOverview({ workspaceId, projectSlug, projectName, state, stateColors }: OverviewProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<ThreadFilter>('all')
-  // THR-16: the Pull requests tab appears once a thread has a pull request.
-  const [view, setView] = useState<'threads' | 'pull_requests'>('threads')
+  // THR-16: the Pull requests tab appears once a thread has a pull request. THR-19: the Library tab, always.
+  const [view, setView] = useState<'threads' | 'pull_requests' | 'library'>('threads')
   const [now, setNow] = useState(() => Date.now())
   // A snooze's time passing brings its row back without waiting for the next change.
   useEffect(() => {
@@ -180,18 +181,12 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
   const openPane = useOpenThreadPane(workspaceId, projectSlug)
   const open = (thread: ThreadRecord) => openPane(thread.id)
 
-  if (threads.length === 0) {
-    return (
-      <Info_Section title={t('threads.tab.overview')}>
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
-      </Info_Section>
-    )
-  }
-
   const hasPullRequests = threads.some(thread => !!thread.pr)
-  const viewTabs = hasPullRequests ? (
+  const views = hasPullRequests ? (['threads', 'pull_requests', 'library'] as const) : (['threads', 'library'] as const)
+  const VIEW_LABELS = { threads: 'threads.overview.view.threads', pull_requests: 'threads.overview.view.pullRequests', library: 'threads.overview.view.library' } as const
+  const viewTabs = (
     <div className="flex gap-1 px-3.5 pt-3" role="tablist" aria-label={t('threads.tab.overview')} data-testid="overview-views">
-      {(['threads', 'pull_requests'] as const).map(v => (
+      {views.map(v => (
         <Button
           key={v}
           size="sm"
@@ -201,11 +196,31 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
           onClick={() => setView(v)}
           data-overview-view={v}
         >
-          {t(v === 'threads' ? 'threads.overview.view.threads' : 'threads.overview.view.pullRequests')}
+          {t(VIEW_LABELS[v])}
         </Button>
       ))}
     </div>
-  ) : null
+  )
+
+  if (view === 'library') {
+    // THR-19: the project's Library: the files you add and the files threads deliver.
+    const reloadKey = threads.map(thread => thread.lastReport?.at ?? '').join('|')
+    return (
+      <Info_Section title={t('threads.tab.overview')}>
+        {viewTabs}
+        <ProjectLibrarySection workspaceId={workspaceId} projectSlug={projectSlug} inline threadsEnabled reloadKey={reloadKey} />
+      </Info_Section>
+    )
+  }
+
+  if (threads.length === 0) {
+    return (
+      <Info_Section title={t('threads.tab.overview')}>
+        {viewTabs}
+        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
+      </Info_Section>
+    )
+  }
 
   if (hasPullRequests && view === 'pull_requests') {
     return (

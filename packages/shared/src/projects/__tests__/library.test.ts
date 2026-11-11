@@ -3,7 +3,7 @@
  * named after the session, "original changed" with Replace, and the prompt manifest.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -15,6 +15,7 @@ import {
   removeProjectLibraryItem,
   replaceProjectLibraryItem,
   saveSessionOutputToLibrary,
+  saveThreadDeliveriesToLibrary,
 } from '../library.ts';
 import { buildProjectPromptContext, createProject, getProjectAssetsPath, loadProject, uploadProjectAsset } from '../storage.ts';
 
@@ -62,7 +63,7 @@ describe('Add files', () => {
   it('refuses a pick of more than 100 files, or a folder in a file pick', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const many = Array.from({ length: 101 }, (_, i) => write(join(outside, `f${i}.txt`), 'x'));
-    expect(() => addProjectLibraryFiles(workspaceRoot, slug, many)).toThrow('at most 100 files');
+    expect(() => addProjectLibraryFiles(workspaceRoot, slug, many)).toThrow('Pick at most 100 files at a time.');
     expect(() => addProjectLibraryFiles(workspaceRoot, slug, [outside])).toThrow('is not a file');
     expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
   });
@@ -105,7 +106,7 @@ describe('Add folder', () => {
 
     const empty = join(outside, 'empty');
     write(join(empty, '.only-hidden'), 'x');
-    expect(() => addProjectLibraryFolder(workspaceRoot, slug, empty)).toThrow('has no files to copy');
+    expect(() => addProjectLibraryFolder(workspaceRoot, slug, empty)).toThrow('has no files to copy: hidden files, files over 30 MB and node_modules are left out.');
 
     for (let i = 0; i < 9; i++) {
       const f = join(outside, `folder${i}`);
@@ -114,7 +115,7 @@ describe('Add folder', () => {
     }
     const eleventh = join(outside, 'eleventh');
     write(join(eleventh, 'x.txt'), 'x');
-    expect(() => addProjectLibraryFolder(workspaceRoot, slug, eleventh)).toThrow('up to 10 folders');
+    expect(() => addProjectLibraryFolder(workspaceRoot, slug, eleventh)).toThrow("A project's Library holds at most 10 folders.");
   });
 });
 
@@ -149,7 +150,7 @@ describe('original changed, Replace', () => {
     const [file] = addProjectLibraryFiles(workspaceRoot, slug, [original]).added;
     rmSync(original);
     expect(listProjectLibrary(workspaceRoot, slug).find(e => e.id === file!.id)!.sourceGone).toBe(true);
-    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, file!.id)).toThrow('no longer there');
+    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, file!.id)).toThrow(`The original of ${file!.name} is gone (`);
     const other = write(join(outside, 'other.txt'), 'other');
     const replaced = replaceProjectLibraryItem(workspaceRoot, slug, file!.id, other);
     expect(replaced.entry).toMatchObject({ name: 'gone.txt', source: other });
@@ -185,7 +186,7 @@ describe('a session output', () => {
     write(join(sessionDir, 'data', 'chart.png'), 'png');
     expect(saveSessionOutputToLibrary(workspaceRoot, slug, { ...input, path: join(sessionDir, 'data', 'chart.png') }).entry.name).toBe('chart.png');
     // Replace is for the person's own files.
-    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, first.entry.id)).toThrow('came from a session');
+    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, first.entry.id)).toThrow('report.csv came from a session: the session replaces it when it saves it again.');
   });
 
   it('refuses a file outside where the session works', () => {
@@ -196,6 +197,73 @@ describe('a session output', () => {
     const input = { baseDir: work, allowedRoots: [work], sessionId: 's1', sessionName: 'S' };
     expect(() => saveSessionOutputToLibrary(workspaceRoot, slug, { ...input, path: secret })).toThrow('not in this session');
     expect(() => saveSessionOutputToLibrary(workspaceRoot, slug, { ...input, path: '../outside/secret.txt' })).toThrow('not in this session');
+    expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
+  });
+});
+
+/** A sparse file of `bytes` (nothing is written to disk). */
+function sized(path: string, bytes: number): string {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, '');
+  truncateSync(path, bytes);
+  return path;
+}
+
+describe('THR-19: the limits, in the Coding Agent\'s words', () => {
+  it('refuses a file over 480 MB and a pick over 2 GB, copying nothing', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const big = sized(join(outside, 'big.bin'), 480 * 1024 * 1024 + 1);
+    expect(() => addProjectLibraryFiles(workspaceRoot, slug, [big])).toThrow(`${big} is larger than 480 MB, the most one file can be.`);
+    const parts = Array.from({ length: 5 }, (_, i) => sized(join(outside, `part${i}.bin`), 450 * 1024 * 1024));
+    expect(() => addProjectLibraryFiles(workspaceRoot, slug, parts)).toThrow('These files come to more than 2 GB, the most one pick can be.');
+    expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
+  });
+});
+
+describe('THR-19: files a thread delivers', () => {
+  it('copies them in with the thread, and its next report of the same file replaces the copy', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const work = join(tempDir, 'worktree');
+    write(join(work, 'out', 'report.pdf'), 'v1');
+    write(join(work, 'chart.png'), 'png');
+    const input = { threadId: 'thr_aaa', threadTitle: 'Quarterly report', where: work, files: ['out/report.pdf', join(work, 'chart.png')] };
+    const first = saveThreadDeliveriesToLibrary(workspaceRoot, slug, input);
+    expect(first.skipped).toEqual([]);
+    expect(first.copied.map(i => i.name)).toEqual(['report.pdf', 'chart.png']);
+    const entries = listProjectLibrary(workspaceRoot, slug);
+    expect(entries.map(e => [e.name, e.origin, e.threadId, e.threadTitle])).toEqual([
+      ['chart.png', 'produced', 'thr_aaa', 'Quarterly report'],
+      ['report.pdf', 'produced', 'thr_aaa', 'Quarterly report'],
+    ]);
+    const report = entries.find(e => e.name === 'report.pdf')!
+
+    write(join(work, 'out', 'report.pdf'), 'v2');
+    const again = saveThreadDeliveriesToLibrary(workspaceRoot, slug, { ...input, files: ['out/report.pdf'] });
+    expect(again.copied[0]!.id).toBe(report.id);
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(2);
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, slug), 'report.pdf'), 'utf-8')).toBe('v2');
+    // Another thread's file of the same name gets its own copy.
+    expect(saveThreadDeliveriesToLibrary(workspaceRoot, slug, { ...input, threadId: 'thr_bbb', files: ['out/report.pdf'] }).copied[0]!.name).toBe('report (2).pdf');
+    // Replace is for the person's own files.
+    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, report.id)).toThrow('report.pdf was delivered by a thread: its next report of the file replaces it.');
+  });
+
+  it('skips a file outside where the thread works, a link, a folder and one over 480 MB', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const work = join(tempDir, 'worktree');
+    const secret = write(join(outside, 'secret.txt'), 'x');
+    mkdirSync(join(work, 'dir'), { recursive: true });
+    symlinkSync(secret, join(work, 'link.txt'));
+    sized(join(work, 'huge.bin'), 480 * 1024 * 1024 + 1);
+    const result = saveThreadDeliveriesToLibrary(workspaceRoot, slug, {
+      threadId: 'thr_aaa', threadTitle: 'T', where: work, files: [secret, '../outside/secret.txt', 'link.txt', 'dir', 'huge.bin', 'missing.txt'],
+    });
+    expect(result.copied).toEqual([]);
+    // The two names of the secret are one file, skipped once.
+    expect(result.skipped.map(s => s.reason)).toEqual([
+      'it is not where the thread works', 'it is not a file', 'it is not a file',
+      `${join(work, 'huge.bin')} is larger than 480 MB, the most one file can be.`, 'it is not a file',
+    ]);
     expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
   });
 });

@@ -559,6 +559,7 @@ export const ReportToProjectSchema = z.object({
     met: z.boolean().describe('Whether it holds.'),
     how: z.string().describe('How you checked it.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it.'),
+  delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file), where you work: they are copied into the project's Library. Not the code you changed. null when none."),
 });
 
 // THR-10: a thread writes to the coordinator, or to a thread it waits for or that waits for it.
