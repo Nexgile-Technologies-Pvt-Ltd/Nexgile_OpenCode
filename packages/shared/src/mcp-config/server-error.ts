@@ -77,11 +77,21 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
       text.includes('enotfound') ||
       text.includes('eai_again') ||
       text.includes('getaddrinfo') ||
-      text.includes('dns'),
+      text.includes('dns') ||
+      // No route to the host or its network (Node codes, and the OS wording)
+      text.includes('ehostunreach') ||
+      text.includes('enetunreach') ||
+      text.includes('no route to host') ||
+      text.includes('network is unreachable'),
   },
   {
     key: 'refused',
-    matches: (text) => text.includes('econnrefused') || text.includes('connection refused'),
+    matches: (text) =>
+      text.includes('econnrefused') ||
+      text.includes('connection refused') ||
+      // OpenCode: Bun's fetch words a refused connection this way (code ConnectionRefused)
+      text.includes('connectionrefused') ||
+      text.includes('unable to connect. is the computer able to access the url'),
   },
   {
     key: 'timedOut',

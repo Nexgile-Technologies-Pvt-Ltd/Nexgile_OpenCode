@@ -569,6 +569,7 @@ export const ScheduleTaskSchema = z.object({
   day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).nullable().optional().describe('For weekly: the day it runs on.'),
   at: z.string().nullable().optional().describe('For once: the local date and time, "YYYY-MM-DDTHH:MM", still to come.'),
   every_minutes: z.number().int().min(1).nullable().optional().describe('For interval: the minutes between runs: a divisor of 60 (2, 3, 4, 5, 6, 10, 12, 15, 20, 30), or whole hours that divide a day.'),
+  run_mode: z.enum(['new_thread', 'inside_thread']).nullable().optional().describe('new_thread (the default): each run starts its own thread. inside_thread: each run continues the task\'s own thread until it is resolved. For update, absent keeps it.'),
 });
 
 // THR-04: a thread reports back to its project (the Coding Agent's report_to_project).
@@ -584,6 +585,7 @@ export const ReportToProjectSchema = z.object({
     text: z.string().min(1).describe('The question, in a sentence the person can answer without reading your report.'),
     suggestions: z.array(z.string().min(1)).max(4).optional().describe('Up to four answers you suggest, each short enough for a button. Empty when you cannot guess.'),
   }).nullable().optional().describe('blocked only, when what you wait on is an answer only the person can give: it shows as a question card with your suggested answers, a box for their own answer and Send. Their answer reaches you as their next message. null otherwise.'),
+  nothing_new: z.boolean().nullable().optional().describe('finished only, in a run of a scheduled task: true when the run found nothing new to report. The task\'s history then says "Nothing new" and no one is notified. Omit otherwise.'),
   done_when: z.array(z.object({
     line: z.string().min(1).describe('The line, as given.'),
     met: z.boolean().describe('Whether it holds.'),

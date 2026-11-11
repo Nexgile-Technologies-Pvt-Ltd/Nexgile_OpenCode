@@ -14,6 +14,7 @@ import { checkAutomationCondition } from '../../decisions/automation-condition'
 import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
 import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
+import { runEventOf, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
 import { costLimitRefusal } from './project-usage'
 import type { SessionManager } from '../SessionManager'
@@ -143,7 +144,13 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
           taskId: pending.matcherId,
           name: pending.automationName ?? 'Scheduled task',
           prompt: pending.prompt,
+          ...(pending.runMode ? { runMode: pending.runMode } : {}),
         })
+        if (started && 'skipped' in started) {
+          void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: started.skipped })
+          sessionLog.info(`[Automations] Scheduled task ${pending.matcherId} skipped: ${started.skipped}`)
+          return
+        }
         if (started) {
           void writeHistory({ matcherId: pending.matcherId, ok: true, threadId: started.threadId, prompt: pending.prompt })
           sessionLog.info(`[Automations] Started thread ${started.threadId} from scheduled task ${pending.matcherId}`)
@@ -192,8 +199,8 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
  */
 export async function runScheduledTask(
   this: SessionManager,
-  input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link'; text?: string },
-): Promise<{ threadId?: string; sessionId?: string }> {
+  input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: GitHubEvent },
+): Promise<{ threadId?: string; sessionId?: string; skipped?: string }> {
   const workspace = getWorkspaceByNameOrId(input.workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   const { readFile } = await import('node:fs/promises')
@@ -209,23 +216,29 @@ export async function runScheduledTask(
     ? (scheduled as Array<Record<string, unknown>>).find(m => m && m.id === input.taskId)
     : undefined
   if (!task) throw new Error('Scheduled task not found')
-  if (input.trigger === 'wake_link' && task.enabled === false) throw new Error('The scheduled task is switched off')
+  if ((input.trigger === 'wake_link' || input.trigger === 'github') && task.enabled === false) throw new Error('The scheduled task is switched off')
   const action = (Array.isArray(task.actions) ? task.actions as Array<Record<string, unknown>> : []).find(a => a?.type === 'prompt')
   const prompt = typeof action?.prompt === 'string' ? action.prompt : ''
   if (!prompt.trim()) throw new Error('The scheduled task has no prompt to run')
   const name = typeof task.name === 'string' && task.name.trim() ? task.name.trim() : 'Scheduled task'
   const projectId = typeof task.projectId === 'string' && task.projectId ? task.projectId : undefined
   const scriptText = input.trigger === 'wake_link' && input.text?.trim() ? input.text : undefined
+  const runEvent = input.trigger === 'github' && input.event ? runEventOf(input.event) : undefined
   const writeHistory = (entry: Parameters<typeof createPromptHistoryEntry>[0]) =>
-    appendAutomationHistoryEntry(workspace.rootPath, createPromptHistoryEntry({ ...entry, trigger: input.trigger }))
+    appendAutomationHistoryEntry(workspace.rootPath, createPromptHistoryEntry({ ...entry, trigger: input.trigger, ...(runEvent ? { event: runEvent } : {}) }))
       .catch(e => sessionLog.warn('[Automations] Failed to write history:', e))
+  const runMode = task.runMode === 'inside_thread' ? 'inside_thread' as const : undefined
 
   try {
     if (projectId) {
-      const skip = await archivedProjectSkipReason(workspace.rootPath, projectId)
-      if (skip) throw new Error('The project this task belongs to is archived')
-      const overLimit = await costLimitRefusal(this.sessions.values(), { id: workspace.id, rootPath: workspace.rootPath }, projectId)
-      if (overLimit) throw new Error(overLimit)
+      // An archived project or one over its cost limit: the run is skipped and says why.
+      const archived = await archivedProjectSkipReason(workspace.rootPath, projectId)
+      const overLimit = archived ? null : await costLimitRefusal(this.sessions.values(), { id: workspace.id, rootPath: workspace.rootPath }, projectId)
+      const refused = archived ?? overLimit
+      if (refused) {
+        await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: refused })
+        return { skipped: refused }
+      }
       const started = await sessionRuntimeHooks.startScheduledThread?.({
         workspaceId: workspace.id,
         workspaceRootPath: workspace.rootPath,
@@ -235,11 +248,23 @@ export async function runScheduledTask(
         prompt,
         trigger: input.trigger,
         ...(scriptText ? { scriptText } : {}),
+        ...(input.event ? { event: input.event } : {}),
+        ...(runMode ? { runMode } : {}),
       })
+      if (started && 'skipped' in started) {
+        await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: started.skipped })
+        return { skipped: started.skipped }
+      }
       if (started) {
         await writeHistory({ matcherId: input.taskId, ok: true, threadId: started.threadId, prompt })
         return { threadId: started.threadId }
       }
+    }
+    // A GitHub event runs a project's task only while it runs threads.
+    if (input.trigger === 'github') {
+      const skipped = 'Threads is off for the project'
+      await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped })
+      return { skipped }
     }
     const { sessionId } = await this.executePromptAutomation({
       workspaceId: workspace.id,

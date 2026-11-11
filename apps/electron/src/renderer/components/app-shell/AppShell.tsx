@@ -1032,6 +1032,9 @@ function AppShellContent({
       const nextMode = modes[nextIndex]
       contextValue.onSessionOptionsChange(effectiveSessionId, { permissionMode: nextMode })
     }
+  }, {
+    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12)
+    enabled: () => !document.querySelector('[data-inline-menu]'),
   })
 
   // Whether the next sidebar/list show-hide animates: pointer toggles glide (FLIP), keyboard toggles

@@ -81,6 +81,11 @@ export const threadReportSchema = z.object({
     text: nonEmpty,
     suggestions: z.array(nonEmpty).max(4),
   }).optional().catch(undefined),
+  /**
+   * THR-20: a run of a scheduled task that found nothing new (a finished report only): its history
+   * reads Nothing new, and no one is told.
+   */
+  nothingNew: z.boolean().optional().catch(undefined),
   /** Each "Done when" line: met or not, and how it was checked. */
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
   /** THR-19: files it made for the person, where it works; copied into the project's Library. */
@@ -279,7 +284,7 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
@@ -514,7 +519,9 @@ export const threadRecordSchema = z.object({
   scheduled: z.object({
     taskId: nonEmpty,
     name: z.string(),
-    trigger: z.enum(['schedule', 'run_now', 'wake_link']),
+    trigger: z.enum(['schedule', 'run_now', 'wake_link', 'github']),
+    /** Each run continues this thread (the task's `inside_thread`): when its latest run started. */
+    lastRunAt: z.string().optional(),
   }).optional().catch(undefined),
   /**
    * THR-10: its budget in USD (`usd`, raised by each **Approve** by `base`, the budget it was given)

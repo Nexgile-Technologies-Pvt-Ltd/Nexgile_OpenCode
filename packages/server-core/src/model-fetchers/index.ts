@@ -37,9 +37,10 @@ type CredentialResolver = (slug: string) => Promise<ModelFetcherCredentials>
 // ModelRefreshService
 // ============================================================
 
-class ModelRefreshService {
+/** Exported for tests; the app uses getModelRefreshService(). */
+export class ModelRefreshService {
   private timers = new Map<string, ReturnType<typeof setInterval>>()
-  private inFlight = new Map<string, Promise<void>>()
+  private inFlight = new Map<string, Promise<string | undefined>>()
 
   constructor(
     private fetchers: ModelFetcherMap,
@@ -51,7 +52,8 @@ class ModelRefreshService {
    * Deduplicates concurrent calls for the same slug — if a refresh is already
    * in progress, callers share the same promise instead of racing.
    */
-  async refreshConnection(slug: string): Promise<void> {
+  /** Resolves to the provider's error when the live list could not be fetched (the stored list is kept). */
+  async refreshConnection(slug: string): Promise<string | undefined> {
     const existing = this.inFlight.get(slug)
     if (existing) return existing
 
@@ -68,7 +70,7 @@ class ModelRefreshService {
    * Preserves user's defaultModel if still valid.
    * Updates connection.models in storage on success.
    */
-  private async _doRefresh(slug: string): Promise<void> {
+  private async _doRefresh(slug: string): Promise<string | undefined> {
     const connection = getLlmConnection(slug)
     if (!connection) {
       handlerLog.warn(`Model refresh: connection not found: ${slug}`)
@@ -97,6 +99,7 @@ class ModelRefreshService {
 
     let newModels: ModelDefinition[] | null = null
     let serverDefault: string | undefined
+    let fetchError: string | undefined
 
     // Layer 1: Provider API/SDK
     try {
@@ -110,12 +113,13 @@ class ModelRefreshService {
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       handlerLog.warn(`Model refresh [${slug}]: provider fetch failed: ${msg}`)
+      fetchError = msg
     }
 
     // Layer 2: Persisted connection.models (keep what we have)
     if (!newModels && connection.models && connection.models.length > 0) {
       handlerLog.warn(`Model refresh [${slug}]: keeping ${connection.models.length} stale persisted models (live fetch failed)`)
-      return // Nothing to update
+      return fetchError // Nothing to update
     }
 
     // Layer 3: MODEL_REGISTRY hardcoded fallback
@@ -129,7 +133,7 @@ class ModelRefreshService {
 
     if (!newModels || newModels.length === 0) {
       handlerLog.warn(`Model refresh [${slug}]: no models available from any source`)
-      return
+      return fetchError
     }
 
     // For Pi connections with explicit user-owned 3-tier selection,
@@ -144,7 +148,7 @@ class ModelRefreshService {
       if (modelCount > 10) {
         handlerLog.warn(`Model refresh [${slug}]: userDefined3Tier has suspicious model count (${modelCount})`)
       }
-      return
+      return fetchError
     }
 
     // Preserve user's defaultModel if still valid
@@ -158,6 +162,7 @@ class ModelRefreshService {
       models: newModels,
       ...(newDefault && !stillValid ? { defaultModel: newDefault } : {}),
     })
+    return fetchError
   }
 
   /**
@@ -208,12 +213,13 @@ class ModelRefreshService {
    * Also starts a periodic timer if the fetcher supports it.
    * Called when: connection created, auth completed, user clicks refresh.
    */
-  async refreshNow(slug: string): Promise<void> {
-    await this.refreshConnection(slug)
+  /** Refresh now; resolves to the provider's error when the live list could not be fetched. */
+  async refreshNow(slug: string): Promise<string | undefined> {
+    const fetchError = await this.refreshConnection(slug)
 
     // Ensure periodic timer is running
     const connection = getLlmConnection(slug)
-    if (!connection || isCompatProvider(connection.providerType)) return
+    if (!connection || isCompatProvider(connection.providerType)) return fetchError
 
     const providerType = connection.providerType as FetchableProvider
     const fetcher = this.fetchers[providerType]
@@ -223,6 +229,7 @@ class ModelRefreshService {
     } else if (fetcher && fetcher.refreshIntervalMs > 0 && !this.timers.has(slug)) {
       this.startTimer(slug, fetcher.refreshIntervalMs)
     }
+    return fetchError
   }
 
   /**

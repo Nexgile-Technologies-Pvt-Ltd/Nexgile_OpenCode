@@ -28,6 +28,7 @@ import {
   parseInlineComments,
   parsePrView,
   pickMergeMethod,
+  type BaseFailures,
   type PrInlineComment,
   type PrView,
 } from '@nexgile/shared/threads/pr-watch'
@@ -283,6 +284,22 @@ export class ThreadGitHub {
     return method
   }
 
+  /**
+   * THR-16: the checks that fail on a PR's base branch at its latest commit (check runs and commit
+   * statuses), so a failure the PR did not cause can be told as "also fails on main at abc1234".
+   */
+  async baseFailingChecks(cwd: string, pr: PrAddress, branch: string): Promise<BaseFailures> {
+    const target = prTarget(pr)
+    if (!branch || /[\s~^:?*[\\]/.test(branch) || branch.startsWith('-')) throw new GitHubCliError(`"${branch}" is not a branch name.`)
+    const ref = branch.split('/').map(encodeURIComponent).join('/')
+    const api = (endpoint: string) => this.run(this.binary, ['api', ...target.hostArgs, endpoint], { cwd, timeoutMs: VIEW_MS })
+    const runs = await api(`repos/${target.ownerName}/commits/${ref}/check-runs?per_page=100`)
+    if (runs.code !== 0) throw failure(runs, `Could not read the checks of ${branch}`)
+    const statuses = await api(`repos/${target.ownerName}/commits/${ref}/status`)
+    if (statuses.code !== 0) throw failure(statuses, `Could not read the statuses of ${branch}`)
+    return parseBaseFailures(branch, runs.stdout, statuses.stdout)
+  }
+
   /** **Merge when ready**'s merge, at the head commit that was read. The branch is left on the remote. */
   async prMerge(cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void> {
     const target = prTarget(pr)
@@ -292,4 +309,31 @@ export class ThreadGitHub {
     const result = await this.run(this.binary, ['pr', 'merge', String(pr.number), '-R', target.repo, `--${options.method}`, '--match-head-commit', options.head], { cwd, timeoutMs: CREATE_MS })
     if (result.code !== 0) throw failure(result, `Pull request #${pr.number} was not merged`)
   }
+}
+
+const BASE_FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'])
+
+/** THR-16: what `baseFailingChecks` read: the commit and the names of what fails on it. */
+export function parseBaseFailures(branch: string, runsJson: string, statusJson: string): BaseFailures {
+  let sha = ''
+  const names = new Set<string>()
+  try {
+    const runs = (JSON.parse(runsJson) as { check_runs?: Array<{ name?: unknown; conclusion?: unknown; head_sha?: unknown }> }).check_runs ?? []
+    for (const run of runs) {
+      if (!sha && typeof run.head_sha === 'string') sha = run.head_sha
+      if (typeof run.name === 'string' && typeof run.conclusion === 'string' && BASE_FAILED_CONCLUSIONS.has(run.conclusion.toLowerCase())) names.add(run.name)
+    }
+  } catch {
+    throw new GitHubCliError(`The checks of ${branch} could not be read.`)
+  }
+  try {
+    const status = JSON.parse(statusJson) as { sha?: unknown; statuses?: Array<{ context?: unknown; state?: unknown }> }
+    if (typeof status.sha === 'string') sha = status.sha
+    for (const item of status.statuses ?? []) {
+      if (typeof item.context === 'string' && (item.state === 'failure' || item.state === 'error')) names.add(item.context)
+    }
+  } catch {
+    throw new GitHubCliError(`The statuses of ${branch} could not be read.`)
+  }
+  return { branch, sha, names: [...names] }
 }

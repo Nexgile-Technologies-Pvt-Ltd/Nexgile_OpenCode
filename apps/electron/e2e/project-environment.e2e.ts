@@ -5,7 +5,7 @@
  * page starts the app in the project's folder with the variables and the base port,
  * and shows the address it prints.
  */
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -75,7 +75,7 @@ function filesContaining(dir: string, needle: string, skip: string[] = []): stri
   return hits
 }
 
-test('PRJ-07: a project secret reaches a session\'s shell command but no file or log; Run starts the app and shows its address', async ({ launch, profile }) => {
+test('PRJ-07: a project secret reaches a session\'s shell command but no file or log, nor a session outside the project; Run starts the app and shows its address', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const { app, window, pageErrors, mainLog } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
@@ -163,6 +163,22 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   const sessionDir = findSessionDirs(profile.configDir).find(d => !before.has(d))!
   expect(JSON.parse(readFileSync(join(sessionDir, 'session.jsonl'), 'utf-8').split('\n')[0]!).projectId).toBe(saved.id)
   await screenshot(window, 'prj07-3-session')
+
+  // PRJ-07-13: a session outside the project runs the same command and sees neither.
+  rmSync(outFile, { force: true })
+  const beforeOutside = new Set(findSessionDirs(profile.configDir))
+  await window.locator('[data-tutorial="new-chat-button"]').first().click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await expect.poll(() => findSessionDirs(profile.configDir).filter(d => !beforeOutside.has(d)).length, { timeout: 20_000 }).toBe(1)
+  const outsideDir = findSessionDirs(profile.configDir).find(d => !beforeOutside.has(d))!
+  expect(JSON.parse(readFileSync(join(outsideDir, 'session.jsonl'), 'utf-8').split('\n')[0]!).projectId ?? null).toBeNull()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await sendPrompt(window, TRIGGER)
+  const allowOutside = window.getByRole('button', { name: 'Allow', exact: true })
+  if (await allowOutside.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await allowOutside.click()
+  await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true)
+  await expect.poll(() => readFileSync(outFile, 'utf-8'), { timeout: 10_000 }).toBe('')
 
   // Nowhere in plain text: no file of the profile (config.json, sessions, logs, local
   // storage; the credential store is encrypted) other than the command's own output,

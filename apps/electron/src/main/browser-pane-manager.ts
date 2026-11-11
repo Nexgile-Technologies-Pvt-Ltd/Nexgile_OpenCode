@@ -1209,10 +1209,15 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   layoutPageView(instance: BrowserInstance): void {
     const host = this.getViewHost(instance)
     const area = { x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) }
+    const before = typeof instance.pageView.getBounds === 'function' ? instance.pageView.getBounds() : null
     // A phone or tablet (BRW-10): its screen, centred and fitted to the area
     if (!emulationModule.layoutDevicePage.call(this, instance, area)) {
       instance.pageView.setBounds(area)
       instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
+    }
+    const after = typeof instance.pageView.getBounds === 'function' ? instance.pageView.getBounds() : null
+    if (before && after && (before.x !== after.x || before.y !== after.y || before.width !== after.width || before.height !== after.height)) {
+      instance.pageBoundsChangedAt = Date.now()
     }
     this.updateNativeOverlayState(instance)
   }

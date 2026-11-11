@@ -330,6 +330,9 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
         ...(project ? { projectId: project.config.id } : {}),
+        // THR-20: how each run goes and a GitHub event trigger belong to a project's task.
+        ...(project && input.runMode ? { runMode: input.runMode } : {}),
+        ...(project && input.githubTrigger ? { githubTrigger: input.githubTrigger } : {}),
       }, generateShortId(), Date.now())
       scheduled.push(matcher as unknown as Record<string, unknown>)
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
@@ -366,6 +369,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         cron: input.cron,
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(projectId && input.runMode ? { runMode: input.runMode } : {}),
+        ...(projectId && input.githubTrigger !== undefined ? { githubTrigger: input.githubTrigger } : {}),
       }, Date.now())
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
       log.info(`[Automations] Edited scheduled task ${input.id}`)
@@ -386,6 +391,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     await withAutomationMatcher(workspaceId, eventName, matcherIndex, (matchers, idx) => {
       if (enabled) {
         delete matchers[idx].enabled
+        // THR-20: a GitHub event trigger switched on again counts events from now, not from while it was off.
+        if (matchers[idx].githubTrigger) matchers[idx].githubTriggerSince = new Date().toISOString()
       } else {
         matchers[idx].enabled = false
       }

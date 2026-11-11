@@ -24,6 +24,14 @@ describe('runResult', () => {
     expect(runResult(run({ ok: false, error: 'boom' }), () => false)).toEqual({ kind: 'failed', error: 'boom' })
     expect(runResult(run({ ok: true, skipped: 'condition' }), () => false)).toEqual({ kind: 'skipped', reason: 'condition' })
   })
+
+  it('THR-20: a run whose thread found nothing new reads Nothing new; a skipped one says why', () => {
+    const threadOf = (state: 'finished' | 'resolved', nothingNew: boolean) => () => ({ state, outcome: 'finished' as const, nothingNew })
+    expect(runResult(run({ threadId: 'th' }), () => false, threadOf('finished', true))).toEqual({ kind: 'nothing_new' })
+    expect(runResult(run({ threadId: 'th' }), () => false, threadOf('resolved', true))).toEqual({ kind: 'nothing_new' })
+    expect(runResult(run({ threadId: 'th' }), () => false, threadOf('finished', false))).toEqual({ kind: 'finished' })
+    expect(runResult(run({ skipped: 'the previous run is still going' }), () => false)).toEqual({ kind: 'skipped', reason: 'the previous run is still going' })
+  })
 })
 
 describe('onceState', () => {

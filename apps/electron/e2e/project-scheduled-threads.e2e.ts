@@ -7,6 +7,10 @@
  * - The task's wake link, opened the way the OS hands a link to a running app, starts a run, and
  *   History says "started by a script's wake link"; the script's text reaches the thread as data.
  *
+ * - Edit: each run continues one thread, and a GitHub event trigger with a filter; the next run goes
+ *   to the task's thread, which finds nothing new: History says "Nothing new".
+ * - A thread's own wake link (its More actions) wakes it with the script's text.
+ *
  * The fake model plays the coordinator (it calls schedule_task) and each run's thread (it calls
  * report_to_project).
  */
@@ -40,8 +44,13 @@ function coordinator(body: any, scheduleTask: string): FakeTurn | undefined {
 }
 
 function thread(body: any, report: string): FakeTurn | undefined {
-  if (!lastUserText(body).includes(INSTRUCTIONS) && lastMessageRole(body) !== 'tool') return undefined
+  const woken = lastUserText(body).includes('Thread ping 7')
+  if (!woken && !lastUserText(body).includes(INSTRUCTIONS) && lastMessageRole(body) !== 'tool') return undefined
   if (lastMessageRole(body) === 'tool') return { content: 'Reported.' }
+  // A continued run (THR-20) finds nothing new.
+  if (lastUserText(body).includes('runs again in this thread')) {
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Nothing new since the last run.', did: 'Ran the audit again.', nothing_new: true } }] }
+  }
   return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Two packages need updating.', did: 'Ran the audit.' } }] }
 }
 
@@ -83,7 +92,7 @@ async function openLink(app: ElectronApplication, link: string): Promise<void> {
   }, link)
 }
 
-interface ScheduleEntry { id: string; name?: string; cron?: string; projectId?: string }
+interface ScheduleEntry { id: string; name?: string; cron?: string; projectId?: string; runMode?: string; githubTrigger?: unknown }
 
 function workspaceRoot(configDir: string): string {
   const config = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
@@ -185,5 +194,46 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await window.getByTestId('project-tabs').getByRole('button', { name: 'Threads', exact: true }).click()
   await expect(window.getByText(new RegExp(`${TASK} · \\d{4}-\\d{2}-\\d{2}`)).first()).toBeVisible()
   expect(readSchedules(profile.configDir)).toHaveLength(1)
+
+  // 4. A thread's own wake link, from its More actions, wakes it with the script's text. The
+  // Threads tab took the pane's place: open the run's thread again from its row.
+  await window.getByTestId('project-threads').getByRole('button', { name: new RegExp(`^${TASK} · \\d{4}-\\d{2}-\\d{2}$`) }).first().click()
+  await expect(pane).toBeVisible()
+  await window.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-copy-wake-link').click()
+  await expect(window.getByText('Wake link copied')).toBeVisible()
+  const threadLink = await app.evaluate(({ clipboard }) => clipboard.readText())
+  expect(threadLink).toMatch(/^nexgilecode:\/\/threads\/wake\?workspace=.+&project=.+&thread=.+&token=.+$/)
+  await openLink(app, `${threadLink}&text=${encodeURIComponent('Thread ping 7')}`)
+  await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('Thread ping 7')), { timeout: 30_000 }).toBe(true)
+  await window.keyboard.press('Escape')
+
+  // 5. Edit: each run continues one thread, and a GitHub event trigger whose filter needs a value.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await window.getByRole('button', { name: `Edit ${TASK}` }).click()
+  const dialog = window.getByRole('dialog')
+  await dialog.getByTestId('schedule-run-mode-inside_thread').click()
+  await expect(dialog.getByText("Each run goes to the task's own thread until it is resolved")).toBeVisible()
+  await dialog.getByTestId('schedule-github-toggle').click()
+  await dialog.getByTestId('schedule-github-add-filter').click()
+  await expect(dialog.getByText('A filter needs a value.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await dialog.getByTestId('schedule-github-filter-value').fill('octocat')
+  await screenshot(window, 'thr20-6-edit')
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => readSchedules(profile.configDir)[0]).toMatchObject({
+    runMode: 'inside_thread',
+    githubTrigger: { event: 'pr_opened', filters: [{ field: 'author', op: 'equals', value: 'octocat' }], requireWriteAccess: true },
+  })
+  await expect(row.getByText('Also on Pull request opened · Continues one thread')).toBeVisible()
+
+  // 6. The next run goes to the task's thread, which finds nothing new: History says so.
+  await window.getByRole('button', { name: `Run ${TASK} now` }).click()
+  const historyButton = window.getByRole('button', { name: `History of ${TASK}`, exact: true })
+  if (await historyButton.getAttribute('aria-expanded') !== 'true') await historyButton.click()
+  await expect(history.getByRole('listitem')).toHaveCount(3, { timeout: 30_000 })
+  await expect(history.getByRole('listitem').first()).toHaveAttribute('data-run-result', 'nothing_new', { timeout: 60_000 })
+  await expect(history.getByRole('listitem').first()).toContainText('Nothing new')
+  await screenshot(window, 'thr20-7-nothing-new')
   expect(pageErrors).toEqual([])
 })

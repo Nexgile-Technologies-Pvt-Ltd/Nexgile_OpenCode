@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { addWorkspace } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
+import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { parseWakeLink } from '@nexgile/shared/threads/scheduled-tasks'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
@@ -29,6 +29,7 @@ import { acceptThreadsWakeLink } from '../handlers/rpc/threads'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { nextRunOf, runScheduleTool } from './schedule-tool'
 import { ThreadsService } from './service'
+import { reportFromTool } from './runner'
 
 let dir: string
 let root: string
@@ -176,7 +177,7 @@ describe('a scheduled run starts a thread (THR-20)', () => {
     const taskId = writeTask(project.id)
     const started = serviceWith({ enabled: true }).startScheduledRun('ws', project.id, {
       taskId, name: 'Dependency audit', prompt: 'Check the dependency audit.', trigger: 'run_now', at: new Date(2026, 10, 16, 9, 0),
-    })!
+    }) as { threadId: string }
     const thread = readThreadsIndex(root, project.slug).threads.find(th => th.id === started.threadId)!
     expect(thread).toMatchObject({
       title: 'Dependency audit · 2026-11-16',
@@ -220,8 +221,13 @@ describe('wake links (THR-20)', () => {
     const taskId = writeTask(project.id)
     const otherTask = writeTask(other.id)
     const parsed = parseWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))!
-    expect(service().wakeLinkRefusal({ ...parsed, token: `${parsed.token.slice(0, -1)}x` })).toBe('its token is missing or wrong')
-    expect(service().wakeLinkRefusal({ ...parsed, task: otherTask })).toBe('its scheduled task was not found in the project')
+    // The token is random base64url, so its last character may already be any letter: change it
+    // to one it is not, or the "wrong" token is sometimes the right one (1 run in 64).
+    const wrong = `${parsed.token.slice(0, -1)}${parsed.token.endsWith('x') ? 'y' : 'x'}`
+    expect(wrong).not.toBe(parsed.token)
+    expect(service().wakeLinkRefusal({ ...parsed, token: wrong })).toBe('its token is missing or wrong')
+    expect(service().wakeLinkRefusal({ ...parsed, token: '' })).toBe('its token is missing or wrong')
+    expect(service().wakeLinkRefusal({ ...parsed, task: otherTask, thread: undefined })).toBe('its scheduled task was not found in the project')
     expect(service().wakeLinkRefusal({ ...parsed, project: 'proj_gone' })).toBe('its project was not found')
     expect(() => service().wakeLink('ws', project.id, otherTask, 'nexgilecode')).toThrow('Scheduled task not found')
     // Before the app registered its handlers, a link starts nothing.
@@ -320,5 +326,177 @@ describe('Run now and wake links run the task once (THR-20)', () => {
       { sessionId: undefined, matcherId: 'lbl1', prompt: 'x', mentions: [], projectId: project.id, event: 'LabelAdd' },
     ])
     expect(created).toHaveLength(1)
+  })
+})
+
+describe('runs that cannot start are Skipped with the reason; runs that continue one thread (THR-20)', () => {
+  let sent: Array<{ sessionId: string; text: string }>
+  function serviceWith(settings: Partial<ThreadsSettings> = {}) {
+    sent = []
+    const complete = new Set<(evt: SessionCompletionEvent) => void>()
+    return new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, enabled: true, ...settings }),
+      onChanged: () => {},
+      sessions: {
+        createSession: async () => ({ id: 's1' }) as never,
+        getSession: async () => null,
+        sendMessage: async (sessionId: string, text: string) => { sent.push({ sessionId, text }) },
+        onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
+        onSessionActivity: () => () => {},
+      } as never,
+    })
+  }
+  const run = (svc: ThreadsService, projectId: string, over: Record<string, unknown> = {}) =>
+    svc.startScheduledRun('ws', projectId, { taskId: 'task1', name: 'Audit', prompt: 'Check the audit.', trigger: 'schedule', ...over })
+  /** The thread ran (in the folder, session s1) and its run ended with a finished report: it is no longer going. */
+  const finish = (slug: string, threadId: string) => updateThreads(root, slug, threads => {
+    const th = threads.find(t => t.id === threadId)!
+    th.sessionId = 's1'
+    th.isolation = 'folder'
+    th.running = false
+    th.lastReport = { at: new Date().toISOString(), report: { outcome: 'finished', summary: 'done', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+  })
+
+  it('the previous run still going, the project paused, the Daily cap', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const svc = serviceWith()
+    const first = run(svc, project.id) as { threadId: string }
+    expect(first.threadId).toBeTruthy()
+    // Its thread is queued or working: the next run by its schedule or Run now is skipped.
+    expect(run(svc, project.id)).toEqual({ skipped: 'the previous run is still going' })
+    expect(run(svc, project.id, { trigger: 'run_now' })).toEqual({ skipped: 'the previous run is still going' })
+    // A wake link's or a GitHub event's run is its own.
+    expect(run(svc, project.id, { trigger: 'wake_link' })).toHaveProperty('threadId')
+    await svc.runner.settled()
+
+    updateThreadsIndex(root, project.slug, index => { index.paused = { at: new Date().toISOString() } as never })
+    expect(run(svc, project.id, { trigger: 'wake_link' })).toEqual({ skipped: 'the project is paused' })
+    updateThreadsIndex(root, project.slug, index => { delete index.paused })
+
+    const capped = serviceWith({ dailyCap: 2 })
+    expect(run(capped, project.id, { trigger: 'github' })).toEqual({ skipped: expect.stringContaining('The daily cap is reached') })
+    expect(readThreadsIndex(root, project.slug).threads).toHaveLength(2)
+  })
+
+  it("a task whose runs continue one thread sends the next run to it, until it is resolved", async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const svc = serviceWith()
+    const first = run(svc, project.id, { runMode: 'inside_thread' }) as { threadId: string }
+    await svc.runner.settled()
+    finish(project.slug, first.threadId)
+
+    const second = run(svc, project.id, { runMode: 'inside_thread', trigger: 'run_now' })
+    expect(second).toEqual({ threadId: first.threadId, continued: true })
+    expect(readThreadsIndex(root, project.slug).threads).toHaveLength(1)
+    expect(readThreadsIndex(root, project.slug).threads[0]!.scheduled).toMatchObject({ taskId: 'task1', trigger: 'run_now', lastRunAt: expect.any(String) })
+    await svc.runner.settled()
+    for (let i = 0; i < 50 && !sent.some(m => m.text.includes('runs again in this thread')); i++) await new Promise(r => setTimeout(r, 10))
+    expect(sent.find(m => m.text.includes('runs again in this thread'))).toMatchObject({ sessionId: 's1', text: expect.stringContaining('Check the audit.') })
+
+    // A run's thread that never started finds the next run at the end of its task.
+    const queued = run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread' }) as { threadId: string }
+    await svc.runner.settled()
+    updateThreads(root, project.slug, threads => { const th = threads.find(t => t.id === queued.threadId)!; th.running = false; th.lastReport = threads.find(t => t.id === first.threadId)!.lastReport })
+    expect(run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread', trigger: 'wake_link', scriptText: 'Build 42' })).toEqual({ threadId: queued.threadId, continued: true })
+    expect(readThreadsIndex(root, project.slug).threads.find(t => t.id === queued.threadId)!.task).toContain('<script_message>\nBuild 42\n</script_message>')
+
+    // Resolved: the next run starts the task's next thread.
+    finish(project.slug, first.threadId)
+    updateThreads(root, project.slug, threads => { threads[0]!.resolvedAt = new Date().toISOString() })
+    const third = run(svc, project.id, { runMode: 'inside_thread' }) as { threadId: string }
+    expect(third.threadId).not.toBe(first.threadId)
+    await svc.runner.settled()
+  })
+
+  it("a thread's own wake link: a token per thread, its text to the thread as a script's data", async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const svc = serviceWith()
+    const { threadId } = run(svc, project.id) as { threadId: string }
+    await svc.runner.settled()
+    const link = svc.wakeLink('ws', project.slug, threadId, 'nexgilecode', 'thread')
+    expect(svc.wakeLink('ws', project.id, threadId, 'nexgilecode', 'thread')).toBe(link)
+    const parsed = parseWakeLink(link)!
+    expect(parsed).toMatchObject({ project: project.id, thread: threadId })
+    expect(readThreadsIndex(root, project.slug).wakeTokens).toEqual({ [`thread:${threadId}`]: parsed.token })
+    expect(svc.wakeLinkRefusal(parsed)).toBeNull()
+    expect(svc.wakeLinkRefusal({ ...parsed, token: 'nope' })).toBe('its token is missing or wrong')
+    expect(svc.wakeLinkRefusal({ ...parsed, thread: 'th_gone', task: undefined })).toBe('the project has no thread with that id')
+    expect(() => svc.wakeLink('ws', project.id, 'th_gone', 'nexgilecode', 'thread')).toThrow('Thread not found')
+
+    finish(project.slug, threadId)
+    svc.wakeThreadFromScript('ws', project.id, threadId, 'Deploy finished')
+    for (let i = 0; i < 50 && !sent.some(m => m.text.includes('Deploy finished')); i++) await new Promise(r => setTimeout(r, 10))
+    expect(sent.find(m => m.text.includes('Deploy finished'))!.text).toContain("<script_message>\nDeploy finished\n</script_message>")
+    await svc.runner.settled()
+
+    // A thread the person stopped, or a resolved one, takes none.
+    updateThreads(root, project.slug, threads => { threads[0]!.running = false; threads[0]!.stopped = { reason: 'person', at: new Date().toISOString() } })
+    expect(() => svc.wakeThreadFromScript('ws', project.id, threadId, 'x')).toThrow('the person stopped the thread')
+    updateThreads(root, project.slug, threads => { threads[0]!.resolvedAt = new Date().toISOString() })
+    expect(() => svc.wakeThreadFromScript('ws', project.id, threadId, 'x')).toThrow('the thread is resolved')
+  })
+
+  it("Nothing new: only a scheduled run's finished report says it", () => {
+    const input = { outcome: 'finished' as const, summary: 'Nothing changed.', did: '', nothing_new: true }
+    const scheduled = { taskId: 'task1', name: 'Audit', trigger: 'schedule' as const }
+    expect(reportFromTool({ task: 'x', scheduled }, input).nothingNew).toBe(true)
+    expect(reportFromTool({ task: 'x' }, input).nothingNew).toBeUndefined()
+    expect(reportFromTool({ task: 'x', scheduled }, { ...input, outcome: 'blocked' }).nothingNew).toBeUndefined()
+  })
+})
+
+describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
+  let sm: SessionManager
+  const savedHook = sessionRuntimeHooks.startScheduledThread
+  let answer: { threadId: string } | { skipped: string } | null
+  let inputs: Array<Record<string, unknown>>
+
+  beforeEach(() => {
+    if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
+    if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never)
+    sm = new SessionManager()
+    inputs = []
+    ;(sm as unknown as { createSession: unknown }).createSession = async () => ({ id: 'sess-1' })
+    ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
+    setSessionRuntimeHooks({ startScheduledThread: async (input) => { inputs.push({ ...input }); return answer } })
+  })
+  afterEach(() => { setSessionRuntimeHooks({ startScheduledThread: savedHook }) })
+
+  it('a skipped Run now says why, in its result and its history', async () => {
+    answer = { skipped: 'the previous run is still going' }
+    const workspace = addWorkspace({ name: `thr20k-${Date.now()}`, rootPath: root })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id, { runMode: 'inside_thread' })
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'run_now' })).toEqual({ skipped: 'the previous run is still going' })
+    expect(inputs[0]).toMatchObject({ runMode: 'inside_thread' })
+    expect(history()).toEqual([expect.objectContaining({ id: taskId, ok: true, skipped: 'the previous run is still going', trigger: 'run_now' })])
+  })
+
+  it('a run that comes due and is skipped is in the history as Skipped', async () => {
+    answer = { skipped: 'the project is paused' }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    await sm.runReadyPrompts('ws_test', root, [
+      { sessionId: undefined, matcherId: 'abc123', automationName: 'Audit', prompt: 'Check it.', mentions: [], projectId: project.id, event: 'SchedulerTick', runMode: 'inside_thread' },
+    ])
+    for (let i = 0; i < 50 && history().length === 0; i++) await new Promise(r => setTimeout(r, 10))
+    expect(inputs[0]).toMatchObject({ runMode: 'inside_thread' })
+    expect(history()).toEqual([expect.objectContaining({ id: 'abc123', ok: true, skipped: 'the project is paused' })])
+  })
+
+  it("a GitHub event's run carries the event, and history names it", async () => {
+    answer = { threadId: 'thr-9' }
+    const workspace = addWorkspace({ name: `thr20g-${Date.now()}`, rootPath: root })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const taskId = writeTask(project.id)
+    const event = { key: 'pr_opened:12', kind: 'pr_opened' as const, at: 'c', ref: '#12', url: 'https://github.com/o/r/pull/12', title: 'Add login', author: 'octocat', body: '', fields: {}, writeAccess: true }
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'github', event })).toEqual({ threadId: 'thr-9' })
+    expect(inputs[0]).toMatchObject({ trigger: 'github', event })
+    expect(history()).toEqual([expect.objectContaining({ threadId: 'thr-9', trigger: 'github', event: { kind: 'pr_opened', ref: '#12', url: 'https://github.com/o/r/pull/12', author: 'octocat' } })])
+    // Off: an event starts nothing.
+    const off = writeTask(project.id, { enabled: false })
+    await expect(sm.runScheduledTask({ workspaceId: workspace.id, taskId: off, trigger: 'github', event })).rejects.toThrow('switched off')
   })
 })

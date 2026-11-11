@@ -7,6 +7,7 @@
 import { describeSchedule, type ScheduleDescription } from '@nexgile/shared/automations/schedule-describe'
 import type { ThreadState } from '@nexgile/shared/threads/state'
 import type { ThreadOutcome } from '@nexgile/shared/threads/types'
+import type { ScheduleRunEvent } from '@nexgile/shared/threads/github-events'
 
 /** One run as `automations:getHistory` returns it (newest first). */
 export interface ScheduleRun {
@@ -19,8 +20,10 @@ export interface ScheduleRun {
   skipped?: string
   /** THR-20: the thread the run started (a project that runs threads). */
   threadId?: string
-  /** THR-20: what started it when it was not its time: Run now, or a script's wake link. */
-  trigger?: 'run_now' | 'wake_link'
+  /** THR-20: what started it when it was not its time: Run now, a script's wake link, a GitHub event. */
+  trigger?: 'run_now' | 'wake_link' | 'github'
+  /** THR-20: the GitHub event the run was for (or skipped for). */
+  event?: ScheduleRunEvent
 }
 
 /** What a run's line says. */
@@ -28,6 +31,7 @@ export type RunResult =
   | { kind: 'queued' }
   | { kind: 'running' }
   | { kind: 'finished' }
+  | { kind: 'nothing_new' }
   | { kind: 'waiting' }
   | { kind: 'stopped' }
   | { kind: 'failed'; error?: string }
@@ -37,6 +41,8 @@ export type RunResult =
 export interface RunThread {
   state: ThreadState
   outcome?: ThreadOutcome
+  /** Its last report said it found nothing new (a finished one). */
+  nothingNew?: boolean
 }
 
 /**
@@ -45,7 +51,8 @@ export interface RunThread {
  * could not start is Failed, one a condition or the loop guard held back is Skipped.
  * THR-20: a run that started a thread reads its thread (the Coding Agent's results): Queued while
  * it waits for a place, Running, Finished, Waiting on you (it waits on an answer or was blocked),
- * Failed or Stopped. A resolved thread keeps what its last report said.
+ * Failed or Stopped. A resolved thread keeps what its last report said. A finished run whose report
+ * found nothing new reads Nothing new.
  */
 export function runResult(
   run: ScheduleRun,
@@ -64,11 +71,11 @@ export function runResult(
       case 'blocked': return { kind: 'waiting' }
       case 'failed': return { kind: 'failed' }
       case 'stopped': return { kind: 'stopped' }
-      case 'finished': return { kind: 'finished' }
+      case 'finished': return thread.nothingNew ? { kind: 'nothing_new' } : { kind: 'finished' }
       case 'resolved':
         if (thread.outcome === 'failed') return { kind: 'failed' }
         if (thread.outcome === 'stopped') return { kind: 'stopped' }
-        return { kind: 'finished' }
+        return thread.nothingNew ? { kind: 'nothing_new' } : { kind: 'finished' }
     }
   }
   if (run.sessionId && isSessionWorking(run.sessionId)) return { kind: 'running' }

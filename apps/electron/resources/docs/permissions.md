@@ -26,11 +26,11 @@ Two kinds of action need an explicit **Allow** every time, at every permission l
 
 These prompts never offer "Always Allow", and earlier "Always Allow" answers do not skip them.
 
-Change the default mode and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask switched to Guarded once, when Guarded became the default; pick another mode there to change it back.
+Change the default permission level and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask to Edit switched to Guarded once, when Guarded became the default; pick another level there to change it back.
 
 ## Permission rules: deny, ask, allow
 
-Rules say, per tool and per connector, what happens regardless of the permission mode. Each rule has a **capability**, a **match** and an **effect**, in the `rules` list of a `permissions.json` (app `default.json`, workspace, or source):
+Rules say, per tool and per connector, what happens regardless of the permission level. Each rule has a **capability**, a **match** and an **effect**, in the `rules` list of a `permissions.json` (app `default.json`, workspace, or source):
 
 ```json
 {
@@ -54,13 +54,13 @@ Rules say, per tool and per connector, what happens regardless of the permission
 | `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). |
 | `tool` | Any tool by name (`WebFetch`, `mcp__github__*`). |
 
-**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the Guarded-mode screen: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
+**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the Guarded screen: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
 
 | Effect | What happens |
 |--------|--------------|
-| `deny` | Blocked in every mode, including Execute. The agent is told which rule blocked it. |
+| `deny` | Blocked at every permission level, including Execute. The agent is told which rule blocked it. |
 | `ask` | Asks every time, in Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore never asks, so it blocks. |
-| `allow` | Runs without a prompt in Ask mode and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; Explore still never runs shell commands or writes that its own lists do not allow. |
+| `allow` | Runs without a prompt in Ask to Edit and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; Explore still never runs shell commands or writes that its own lists do not allow. |
 
 **Precedence:** deny beats ask beats allow. Your own rules (app, workspace and active sources together) are checked first; the preset's only when none of yours match, so an explicit `allow` for `git push origin *` overrides a preset that asks before `git push`. For a line with several commands (`npm test && git push`), deny and ask apply when any command matches, allow only when every command does. The always-ask class above (deletion, protected paths) still asks even when an allow rule matches.
 
@@ -72,17 +72,17 @@ Rules in a source's `permissions.json` that are `mcp` or `api` rules are scoped 
 
 | Preset | Rules |
 |--------|-------|
-| `strict` | Never force-push (`git push --force` / `-f` is denied). Asks before anything `@risky` (irreversible, external or outside the project) for shell, connector tools and API calls, and before file writes outside the project, in every mode. |
+| `strict` | Never force-push (`git push --force` / `-f` is denied). Asks before anything `@risky` (irreversible, external or outside the project) for shell, connector tools and API calls, and before file writes outside the project, at every permission level. |
 | `balanced` | Asks before `@irreversible` and `@external` actions (shell, connector tools, API calls), even in Execute. |
-| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (Ask and Guarded modes too); still asks before `@irreversible` actions. |
+| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (in Ask to Edit and Guarded too); still asks before `@irreversible` actions. |
 
 ### Per-tool connector permissions
 
-**Settings → Permissions → Connector Tools** lists every tool of each MCP connector with **Always allow**, **Needs approval** or **Blocked** (or **Mode default**). A choice is saved as an `mcp` rule in that connector's `permissions.json`, for example `{ "capability": "mcp", "match": "create_issue", "effect": "ask" }`. When another rule or the preset decides a tool, the list says which.
+**Settings → Permissions → Connector Tools** lists every tool of each MCP connector with **Always allow**, **Needs approval** or **Blocked** (or **Follow permissions**, where the permission level decides). A choice is saved as an `mcp` rule in that connector's `permissions.json`, for example `{ "capability": "mcp", "match": "create_issue", "effect": "ask" }`. When another rule or the preset decides a tool, the list says which.
 
 ### "Always Deny"
 
-Permission prompts for commands, file writes and connector tools offer **Always Deny** next to **Deny**. It denies the call and saves a deny rule to the workspace `permissions.json`, so later attempts are blocked in every mode:
+Permission prompts for commands, file writes and connector tools offer **Always Deny** next to **Deny**. It denies the call and saves a deny rule to the workspace `permissions.json`, so later attempts are blocked at every permission level:
 
 | Prompt | Saved rule |
 |--------|------------|
@@ -95,13 +95,13 @@ Remove the rule from `permissions.json` (or the Permissions settings) to undo it
 
 ### blockedTools
 
-`blockedTools` entries are deny rules: a tool name blocks that tool in every mode. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.
+`blockedTools` entries are deny rules: a tool name blocks that tool at every permission level. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.
 
 ## Trusted folders
 
 A folder you open is **untrusted** until you trust it. In an untrusted folder:
 
-- shell commands that change something ask first in every mode, including Guarded and Execute (read-only commands such as `ls` or `git status` still run);
+- shell commands that change something ask first at every permission level, including Guarded and Execute (read-only commands such as `ls` or `git status` still run);
 - project skills (`.agents/skills`), project context files (`AGENTS.md`, `CLAUDE.md`) and the project's `.nexgile/` steering, hooks and agents are not loaded;
 - the chat shows a banner with **Trust folder**.
 
@@ -109,7 +109,7 @@ Trust a folder from the banner, or under **Settings → Permissions → Trusted 
 
 ## Folder confinement
 
-The agent works in the folders connected to the session: its working directory, the trusted folders, the workspace and config folders, and the system temp folder. In every mode:
+The agent works in the folders connected to the session: its working directory, the trusted folders, the workspace and config folders, and the system temp folder. At every permission level:
 
 - **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
 - **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
@@ -118,7 +118,7 @@ Explore never asks, so it blocks these calls instead. **Always Allow** on the pr
 
 ## Overview
 
-Explore mode is a read-only mode that blocks potentially destructive operations.
+Explore is a read-only permission level that blocks potentially destructive operations.
 Custom permission rules let you allow specific operations that would otherwise be blocked.
 
 Permission files are located at:
@@ -186,7 +186,7 @@ The system converts it to `mcp__<sourceSlug>__.*list` internally. This means:
 
 ### allowedMcpPatterns
 
-Regex patterns for MCP tool names to allow in Explore mode.
+Regex patterns for MCP tool names to allow in Explore.
 
 For **source-level** permissions.json, use simple patterns (auto-scoped):
 ```json
@@ -240,7 +240,7 @@ Regex patterns for bash commands to allow.
 
 ### blockedTools
 
-Tools to block in every mode (each entry is a `deny` rule; see "Permission rules" above).
+Tools to block at every permission level (each entry is a `deny` rule; see "Permission rules" above).
 
 ```json
 {
@@ -250,7 +250,7 @@ Tools to block in every mode (each entry is a `deny` rule; see "Permission rules
 
 ### allowedWritePaths
 
-Glob patterns for directories where writes are allowed. Applies in **Explore** and **Ask to Edit** mode: writes to a matching path run without a prompt, writes elsewhere are blocked in Explore and prompt in Ask to Edit. Use it to let automations run in Ask to Edit instead of Execute.
+Glob patterns for directories where writes are allowed. Applies in **Explore** and **Ask to Edit**: writes to a matching path run without a prompt, writes elsewhere are blocked in Explore and prompt in Ask to Edit. Use it to let automations run in Ask to Edit instead of Execute.
 
 ```json
 {
@@ -264,7 +264,7 @@ Glob patterns for directories where writes are allowed. Applies in **Explore** a
 
 ### blockedCommandHints
 
-Command-specific guidance shown when a Bash command is blocked in Explore mode.
+Command-specific guidance shown when a Bash command is blocked in Explore.
 This provides deterministic explanations for known commands instead of relying only on closest-pattern heuristics.
 
 ```json
@@ -319,7 +319,7 @@ Fields:
 
 ### Read-Only Bash Commands
 
-These commands are allowed in Explore mode without custom configuration:
+These commands are allowed in Explore without custom configuration:
 
 | Category | Commands |
 |----------|----------|
@@ -384,7 +384,7 @@ Example: `git status > file.txt` is blocked because `>` could overwrite files.
 
 Nothing is remembered for dangerous commands (`rm`, `sudo`, `git push`, `git reset`, `git stash`, `kubectl delete`, `terraform apply`, `npm publish`, ...), for a destructive verb among a CLI's leading words (`aws s3 rm`, `gh repo delete`, `docker volume rm`), for chains, pipes, redirects or substitutions, for wrappers that run another command (`env`, `xargs`, `pkexec`, ...), when a flag comes before the subcommand (`git -C dir push`), or for `gh api` (its method is a flag). A remembered key never auto-allows a chained command: approving `git commit` does not approve `git commit -m x && rm -rf ~`.
 
-Sessions created with `spawn_session` can be stricter than the session that spawned them, never looser: a requested mode above the parent's is lowered to it.
+Sessions created with `spawn_session` can be stricter than the session that spawned them, never looser: a requested permission level above the parent's is lowered to it.
 
 ## Cascading Rules
 
@@ -393,7 +393,7 @@ Rules cascade from workspace → source → agent:
 2. Source rules extend workspace rules for that source
 3. Agent rules extend both for that agent's session
 
-The Explore-mode lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
+The Explore lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
 
 ## Best Practices
 
@@ -434,7 +434,7 @@ The Explore-mode lists (`allowed*`) are additive: they can only allow more opera
 
 ## Planning in Explore
 
-In Explore mode, you can create implementation plans that the user can accept to transition to execution.
+In Explore, you can create implementation plans that the user can accept to transition to execution.
 
 ### When to Create Plans
 
@@ -448,7 +448,7 @@ Create a plan when:
 1. Write your plan to a markdown file in the session's plans folder
 2. Call `SubmitPlan` with the file path
 3. The user sees a formatted plan with an "Accept Plan" button
-4. Clicking "Accept Plan" exits Explore mode and begins implementation
+4. Clicking "Accept Plan" leaves Explore and begins implementation
 
 ### Plan Format
 
@@ -470,7 +470,7 @@ The recommended workflow:
 1. **Explore** - Read files, search code, understand the codebase
 2. **Plan** - Write a structured plan to the plans folder
 3. **Submit** - Call `SubmitPlan` to present to user
-4. **Accept** - User clicks "Accept Plan" to exit Explore mode
+4. **Accept** - User clicks "Accept Plan" to leave Explore
 5. **Execute** - Implement the plan with full permissions
 
 This provides a smooth transition from exploration to implementation with user oversight.

@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, BellOff, CheckCheck, Circle, Download, ExternalLink, FolderInput, MoreHorizontal, Palette, Pencil, Pin, PinOff } from 'lucide-react'
+import { ArrowDownToLine, BellOff, CheckCheck, Circle, Columns3, Download, ExternalLink, FolderInput, MoreHorizontal, Palette, Pencil, Pin, PinOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge, Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -29,6 +29,8 @@ import {
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
 import { useOpenThreadPane } from './useOpenThreadPane'
+import { useShowSideBySide } from './useShowSideBySide'
+import { compareAttemptsIds } from '@nexgile/shared/threads/attempts'
 import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
@@ -180,6 +182,8 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
   // THR-07: a row opens the thread's pane (its card's), on the Chat tab.
   const openPane = useOpenThreadPane(workspaceId, projectSlug)
   const open = (thread: ThreadRecord) => openPane(thread.id)
+  // THR-17: Compare attempts side by side / Show side by side, on the Chat tab.
+  const showSideBySide = useShowSideBySide(projectSlug)
 
   const hasPullRequests = threads.some(thread => !!thread.pr)
   const views = hasPullRequests ? (['threads', 'pull_requests', 'library'] as const) : (['threads', 'library'] as const)
@@ -277,6 +281,7 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
                     showSnooze={filter === 'snoozed'}
                     stateColor={stateColors[threadState(thread)]}
                     onOpen={() => open(thread)}
+                    onSideBySide={() => showSideBySide(compareAttemptsIds(thread, state.threads))}
                     onMarks={(patch) => setMarks(thread, patch)}
                     onExport={() => void exportThread({ thread, projectName, t })}
                     workspaceId={workspaceId}
@@ -305,6 +310,8 @@ interface RowProps {
   showSnooze: boolean
   stateColor: BadgeColor
   onOpen: () => void
+  /** THR-17: its attempts side by side, or the thread alone (more can be added there). */
+  onSideBySide: () => void
   onMarks: (patch: ThreadMarksPatch) => Promise<boolean>
   onExport: () => void
   /** THR-10: for its waits line and its budget's Approve / Deny. */
@@ -313,7 +320,7 @@ interface RowProps {
   threads: readonly ThreadRecord[]
 }
 
-function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
+function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onSideBySide, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
   const { t } = useTranslation()
   const ago = useAgo()
   const [renaming, setRenaming] = useState(false)
@@ -403,6 +410,10 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
           <StyledDropdownMenuItem onClick={onOpen} data-testid="overview-menu-open">
             <ExternalLink className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.open')}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={onSideBySide} data-testid={thread.attempt ? 'overview-menu-compare-attempts' : 'overview-menu-side-by-side'}>
+            <Columns3 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t(thread.attempt ? 'threads.overview.menu.compareAttempts' : 'threads.overview.menu.sideBySide')}</span>
           </StyledDropdownMenuItem>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">

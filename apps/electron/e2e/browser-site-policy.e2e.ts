@@ -6,12 +6,14 @@
  * link, gets redirected, opens a pop-up, or the agent navigates. A refused page shows why, and
  * the refused site's server is never contacted.
  *
- * The test server answers as two sites: 127.0.0.1 (allowed) and localhost (refused).
+ * The test server answers as two sites: 127.0.0.1 (allowed) and localhost (refused by the block-list).
+ * The allow-list test reaches it as `shop.test` and `other.test`, since loopback always opens there.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import type { LaunchOptions } from './support/app'
 import { startSiteServer, type SiteServer } from './support/site-server'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 
@@ -131,35 +133,59 @@ test('the block-list refuses a site typed in the address bar, linked, redirected
   expect(pageErrors).toEqual([])
 })
 
+/**
+ * Loopback always opens under an allow-list (BRW01-021), so the allow-list test needs two sites
+ * that are not this machine: Chromium resolves `*.test` to the test server.
+ */
+const NO_PROXY = [process.env.no_proxy ?? process.env.NO_PROXY, '.test'].filter(Boolean).join(',')
+const TEST_HOSTS: LaunchOptions = {
+  args: ['--host-resolver-rules=MAP *.test 127.0.0.1'],
+  // A proxy from the environment would resolve the names itself.
+  env: { no_proxy: NO_PROXY, NO_PROXY },
+}
+
 test('an allow-list limits the browser to the listed sites and survives a restart (CW-54)', async ({ launch }) => {
-  const first = await launch()
+  const allowedOrigin = `http://shop.test:${site.port}`
+  const refusedOrigin = `http://other.test:${site.port}`
+  const first = await launch(TEST_HOSTS)
   await first.window.getByText('Setup later').click()
-  await saveSiteLists(first.window, { allow: '127.0.0.1', block: '' })
+  await saveSiteLists(first.window, { allow: 'shop.test', block: '' })
 
   const { toolbar, instanceId } = await openDockedBrowser(first.app, first.window)
   const address = toolbar.locator('input')
-  await address.fill(`${site.otherOrigin}/secret`)
+  await address.fill(`${refusedOrigin}/secret`)
   await address.press('Enter')
-  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${site.otherOrigin}/secret`, title: 'Site blocked' })
-  await expect.poll(() => pageText(first.app, `${site.otherOrigin}/secret`)).toContain('localhost is not on the allow-list')
+  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${refusedOrigin}/secret`, title: 'Site blocked' })
+  await expect.poll(() => pageText(first.app, `${refusedOrigin}/secret`)).toContain('other.test is not on the allow-list')
 
   // Search terms go to a search site, which is not listed either.
   await address.fill('nexgile site policy')
   await address.press('Enter')
   await expect.poll(() => browserState(first.window, instanceId)).toMatchObject({ title: 'Site blocked' })
 
-  await address.fill(`${site.allowedOrigin}/page`)
+  await address.fill(`${allowedOrigin}/page`)
   await address.press('Enter')
-  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${site.allowedOrigin}/page`, title: 'Allowed page' })
-  expect(site.requests.filter(r => r.startsWith('localhost '))).toEqual([])
+  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${allowedOrigin}/page`, title: 'Allowed page' })
+
+  // BRW01-021: this machine's own addresses open whatever the allow-list says (a local dev server).
+  await address.fill(`${site.otherOrigin}/dev`)
+  await address.press('Enter')
+  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${site.otherOrigin}/dev`, title: 'Secret page' })
+  await address.fill(`${site.allowedOrigin}/dev`)
+  await address.press('Enter')
+  await expect.poll(() => browserState(first.window, instanceId)).toEqual({ url: `${site.allowedOrigin}/dev`, title: 'Allowed page' })
+  expect(site.requests).toContain('localhost /dev')
+  expect(site.requests).toContain('127.0.0.1 /dev')
+  expect(site.requests.filter(r => r.startsWith('other.test '))).toEqual([])
   expect(first.pageErrors).toEqual([])
   await first.app.close()
 
   // The lists are kept and shown again after a restart.
-  const second = await launch()
+  const second = await launch(TEST_HOSTS)
   await openBrowserSettings(second.window)
-  await expect(second.window.getByLabel('Allow-list')).toHaveValue('127.0.0.1')
+  await expect(second.window.getByLabel('Allow-list')).toHaveValue('shop.test')
   await expect(second.window.getByLabel('Block-list')).toHaveValue('')
+  await expect(second.window.getByText('Local addresses (localhost, 127.0.0.1) always open.')).toBeVisible()
   // An invalid entry is reported and cannot be saved.
   await second.window.getByLabel('Block-list').fill('ftp://files.example.com')
   await expect(second.window.getByText(/Only http:\/\/ and https:\/\/ addresses can be listed/)).toBeVisible()

@@ -57,6 +57,7 @@ export class PromptHandler implements AutomationHandler {
       matcherId: string | undefined;
       automationName: string;
       projectId: string | undefined;
+      runMode?: 'inside_thread';
       semanticCondition: AutomationMatcher['semanticCondition'];
       prompts: Array<{ prompt: PromptAction; labels?: string[]; permissionMode?: PermissionMode }>;
     }> = [];
@@ -75,6 +76,7 @@ export class PromptHandler implements AutomationHandler {
           matcherId: matcher.id,
           automationName: deriveAutomationName(event, matcher),
           projectId: matcher.projectId,
+          ...(matcher.runMode === 'inside_thread' ? { runMode: 'inside_thread' as const } : {}),
           semanticCondition: matcher.semanticCondition,
           prompts,
         });
@@ -92,7 +94,7 @@ export class PromptHandler implements AutomationHandler {
     // Process prompts per matcher
     const pendingPrompts: PendingPrompt[] = [];
 
-    for (const { matcherId, automationName, projectId, semanticCondition, prompts } of matcherPrompts) {
+    for (const { matcherId, automationName, projectId, runMode, semanticCondition, prompts } of matcherPrompts) {
       for (const { prompt, labels, permissionMode } of prompts) {
         // Expand environment variables in the prompt
         const expandedPrompt = expandEnvVars(prompt.prompt, env);
@@ -113,6 +115,7 @@ export class PromptHandler implements AutomationHandler {
           ...(projectId ? { projectId } : {}),
           // THR-20: a project's scheduled run (SchedulerTick) starts a thread while Threads is on.
           ...(event === 'SchedulerTick' ? { event } : {}),
+          ...(runMode ? { runMode } : {}),
           permissionMode,
           llmConnection: prompt.llmConnection,
           model: prompt.model,

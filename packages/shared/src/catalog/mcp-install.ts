@@ -21,7 +21,7 @@ import {
 } from '../mcp-config/marketplace.ts';
 import { scanMcpServer } from '../security-scan/scanner.ts';
 import { normalizeFolderPath } from '../config/trusted-folders.ts';
-import { LIVE_REGISTRY_NAMES, fetchLiveEntry, inferMcpRuntime, isLiveRegistryId } from './live.ts';
+import { LIVE_REGISTRY_NAMES, LiveRegistryError, fetchLiveEntry, inferMcpRuntime, isLiveRegistryId } from './live.ts';
 import { findCatalogEntry, loadCatalogRegistries } from './registry.ts';
 import { checkMcpRuntime } from './runtime-check.ts';
 import type {
@@ -150,10 +150,16 @@ export async function installMcpFromCatalog(
   }
 }
 
-/** The registry's current entry for an install (newest version) */
+/** The registry's current entry for an install (newest version); null when the registry no longer lists it */
 async function latestEntryOf(install: McpMarketplaceInstall, configDir: string): Promise<McpCatalogEntry | null> {
   if (isLiveRegistryId(install.registryId) && install.sourceName) {
-    return fetchLiveEntry(install.registryId, install.sourceName);
+    try {
+      return await fetchLiveEntry(install.registryId, install.sourceName);
+    } catch (e) {
+      // A 404 is the registry saying the server is gone (MCP-02-28), not a failure to ask
+      if (e instanceof LiveRegistryError && e.kind === 'http' && (e.status === 404 || e.status === 410)) return null;
+      throw e;
+    }
   }
   return (await findMcpEntry(install.registryId, install.entryId, configDir, install.sourceName))?.entry ?? null;
 }
@@ -166,7 +172,7 @@ export async function listMcpInstalled(context: { projectRoot: string | null; co
     const registryName = await registryNameOf(install.registryId, configDir).catch(() => install.registryId);
     try {
       const latest = await latestEntryOf(install, configDir);
-      return { install: toMcpInstallSummary(install, latest?.version), registryName };
+      return { install: toMcpInstallSummary(install, latest?.version), registryName, ...(latest ? {} : { notInCatalog: true }) };
     } catch (e) {
       return { install: toMcpInstallSummary(install), registryName, error: e instanceof Error ? e.message : String(e) };
     }

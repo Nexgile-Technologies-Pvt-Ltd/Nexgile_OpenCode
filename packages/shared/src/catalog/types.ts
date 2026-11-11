@@ -429,4 +429,6 @@ export interface McpInstalledItem {
   registryName: string;
   /** The registry could not be asked for the latest version */
   error?: string;
+  /** The registry no longer lists this server (it can still be uninstalled) */
+  notInCatalog?: boolean;
 }

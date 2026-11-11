@@ -13,6 +13,7 @@
 
 import { Cron } from 'croner';
 import type { AutomationMatcher, PromptAction } from './types.ts';
+import { parseGitHubTrigger, type GitHubTrigger } from '../threads/github-events.ts';
 
 export interface ProjectScheduleInput {
   projectId: string;
@@ -23,10 +24,18 @@ export interface ProjectScheduleInput {
   timezone?: string;
   /** Once: the one time the task runs (ISO 8601). */
   runAt?: string;
+  /** THR-20: each run continues the task's own thread, or starts a new thread (the default). */
+  runMode?: 'inside_thread' | 'new_thread';
+  /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it. */
+  githubTrigger?: GitHubTrigger | null;
 }
 
-const MAX_NAME_LENGTH = 120;
-const MAX_PROMPT_LENGTH = 20_000;
+/** A scheduled task's name: longer ones are cut, and the forms take no more. */
+export const SCHEDULE_NAME_MAX = 120;
+/** A scheduled task's prompt: longer ones are refused. */
+export const SCHEDULE_PROMPT_MAX = 20_000;
+const MAX_NAME_LENGTH = SCHEDULE_NAME_MAX;
+const MAX_PROMPT_LENGTH = SCHEDULE_PROMPT_MAX;
 
 /**
  * A scheduled task made from the app: a project's (with `projectId`) or, from `/schedule`
@@ -69,6 +78,8 @@ export function validateScheduleInput(input: ScheduleInput, now?: number): void 
       throw new Error(`Unknown time zone: ${input.timezone}`);
     }
   }
+  if (input.runMode !== undefined && input.runMode !== 'inside_thread' && input.runMode !== 'new_thread') throw new Error('Each run continues one thread or starts a new thread');
+  if (input.githubTrigger) parseGitHubTrigger(input.githubTrigger);
   if (input.runAt !== undefined && input.runAt !== '') {
     if (typeof input.runAt !== 'string') throw new Error('Invalid date and time');
     parseRunAt(input.runAt, now);
@@ -138,6 +149,8 @@ export function buildScheduleMatcher(input: ScheduleInput, id: string, now?: num
     ...(input.timezone ? { timezone: input.timezone } : {}),
     ...(runAt ? { runAt } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
+    ...(input.runMode === 'inside_thread' ? { runMode: 'inside_thread' as const } : {}),
+    ...(input.githubTrigger ? { githubTrigger: parseGitHubTrigger(input.githubTrigger), githubTriggerSince: new Date(now ?? Date.now()).toISOString() } : {}),
     actions: [action],
   };
 }
@@ -169,6 +182,22 @@ export function applyScheduleEdit(
     if (existing.runAt !== rebuilt.runAt) delete next.enabled;
   } else {
     delete next.runAt;
+  }
+  // THR-20: how each run goes (absent: as it was).
+  if (input.runMode === 'inside_thread') next.runMode = 'inside_thread';
+  else if (input.runMode === 'new_thread') delete next.runMode;
+  // THR-20: the GitHub event trigger (absent: as it was; null: removed). Its events count from the
+  // save that adds it or puts it on another event; a filter edit keeps when it counts from.
+  if (input.githubTrigger === null) {
+    delete next.githubTrigger;
+    delete next.githubTriggerSince;
+  } else if (input.githubTrigger) {
+    const trigger = parseGitHubTrigger(input.githubTrigger);
+    const before = existing.githubTrigger as GitHubTrigger | undefined;
+    next.githubTrigger = trigger;
+    if (!before || before.event !== trigger.event || typeof existing.githubTriggerSince !== 'string') {
+      next.githubTriggerSince = new Date(now ?? Date.now()).toISOString();
+    }
   }
   return next;
 }

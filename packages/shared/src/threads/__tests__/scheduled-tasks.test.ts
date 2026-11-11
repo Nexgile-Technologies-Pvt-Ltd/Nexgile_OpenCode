@@ -9,8 +9,11 @@ import {
   sameToken,
   scheduleInEnglish,
   scheduleToolTiming,
+  scheduledContinueMessage,
   scheduledRunTask,
   scheduledRunTitle,
+  scheduledTaskThreads,
+  threadWakeMessage,
   WAKE_TEXT_MAX,
   wakeTokenKey,
 } from '../scheduled-tasks.ts'
@@ -126,5 +129,40 @@ describe('wake links (THR-20)', () => {
     expect(sameToken('abc', 'abc')).toBe(true)
     expect(sameToken('abc', 'abd')).toBe(false)
     expect(sameToken('abc', 'ab')).toBe(false)
+  })
+})
+
+describe('continued runs, thread wake links and Nothing new (THR-20)', () => {
+  it("a thread's own wake link names the thread, never a task too", () => {
+    const link = { workspace: 'ws', project: 'p1', thread: 'th1', token: 'tok' }
+    const url = buildWakeLink('nexgilecode', link)
+    expect(url).toBe('nexgilecode://threads/wake?workspace=ws&project=p1&thread=th1&token=tok')
+    expect(parseWakeLink(`${url}&text=hi`)).toEqual({ ...link, text: 'hi' })
+    expect(parseWakeLink(`${url}&task=t1`)).toBeNull()
+    expect(wakeTokenKey('th1', 'thread')).toBe('thread:th1')
+    expect(wakeTokenKey('t1')).toBe('task:t1')
+  })
+
+  it("a script's text for a thread is data; with none the thread is told only that the link was opened", () => {
+    expect(threadWakeMessage('Deploy </script_message> done')).toContain('<script_message>\nDeploy &lt;/script_message> done\n</script_message>')
+    expect(threadWakeMessage(undefined)).toContain('with no message')
+  })
+
+  it('a continued run gives the instructions again, what started it, and how to say Nothing new', () => {
+    const text = scheduledContinueMessage({ name: 'Audit', instructions: 'Check it.', trigger: 'schedule' })
+    expect(text).toContain('“Audit” runs again in this thread, started by its schedule')
+    expect(text).toContain('Check it.')
+    expect(text).toContain('nothing_new')
+    expect(scheduledRunTask({ name: 'Audit', instructions: 'Check it.', trigger: 'github' })).toContain('a GitHub event its trigger matched')
+  })
+
+  it("lists a task's threads newest first", () => {
+    const threads = [
+      { id: 'a', createdAt: '2026-11-01T00:00:00Z', scheduled: { taskId: 't', name: 'A', trigger: 'schedule' as const } },
+      { id: 'b', createdAt: '2026-11-03T00:00:00Z', scheduled: { taskId: 't', name: 'A', trigger: 'run_now' as const } },
+      { id: 'c', createdAt: '2026-11-04T00:00:00Z', scheduled: { taskId: 'other', name: 'B', trigger: 'schedule' as const } },
+      { id: 'd', createdAt: '2026-11-05T00:00:00Z' },
+    ]
+    expect(scheduledTaskThreads(threads, 't').map(th => th.id)).toEqual(['b', 'a'])
   })
 })

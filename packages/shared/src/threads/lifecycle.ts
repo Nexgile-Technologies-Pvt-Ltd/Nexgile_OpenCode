@@ -107,7 +107,8 @@ export function allNotificationsOff(settings: ProjectNotifications): boolean {
 
 /** What the notifier remembers of a project between two looks. */
 export interface NoticeSnapshot {
-  threads: Record<string, { title: string; state: ThreadState; reportAt?: string; keys: string[] }>
+  /** `quiet`: its last report is a scheduled run's Nothing new (THR-20), which no one is told about. */
+  threads: Record<string, { title: string; state: ThreadState; reportAt?: string; keys: string[]; quiet?: true }>
   /** The coordinator's posts seen so far. */
   posts: string[]
 }
@@ -124,6 +125,7 @@ export function noticeSnapshot(threads: readonly ThreadRecord[], chat: readonly 
       title: th.title,
       state: threadState(th),
       ...(th.lastReport ? { reportAt: th.lastReport.at } : {}),
+      ...(th.lastReport?.report.nothingNew ? { quiet: true as const } : {}),
       keys: needsYouKeys(th).filter(key => WAIT_KEY.test(key)),
     }
   }
@@ -168,6 +170,8 @@ export function projectNotices(
       if (settings.needsYou && away) notices.push({ kind: 'needs_you', key: 'threads.notify.needsYou', values: { thread }, english: `"${thread}" needs your input`, threadId })
       continue
     }
+    // THR-20: a scheduled run that found nothing new is kept, but no one is told.
+    if (reported && now.quiet) continue
     if (reported && now.state === 'finished') {
       const finishedShown = settings.finished === 'always' || (settings.finished === 'background' && !view.focused)
       if (finishedShown) notices.push({ kind: 'finished', key: 'threads.notify.finished', values: { thread }, english: `"${thread}" finished its task`, threadId })

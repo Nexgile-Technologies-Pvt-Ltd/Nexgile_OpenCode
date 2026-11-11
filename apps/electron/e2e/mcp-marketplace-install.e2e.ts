@@ -31,6 +31,8 @@ test.afterEach(async () => {
 
 const SECRET = 'sk-e2e-very-secret-4711'
 let weatherVersion = '1.0.0'
+/** The registry stops listing the weather server (MCP-02-28) */
+let weatherGone = false
 
 function registryServers() {
   return [
@@ -78,7 +80,7 @@ async function startFakeRegistry(): Promise<{ url: string; close(): Promise<void
     }
     if (url.pathname.startsWith('/v0/servers/')) {
       const name = decodeURIComponent(url.pathname.slice('/v0/servers/'.length).replace(/\/versions\/latest$/, ''))
-      const found = registryServers().find(s => s.server.name === name)
+      const found = registryServers().find(s => s.server.name === name && !(weatherGone && name === 'io.github.e2e/weather'))
       return found ? json(200, found) : json(404, { error: 'not found' })
     }
     if (url.pathname === '/servers') return json(200, { servers: [], pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 0 } })
@@ -121,6 +123,7 @@ async function shot(window: Page, name: string): Promise<void> {
 test('installs, updates and uninstalls marketplace servers, with secrets kept out of mcp.json', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   weatherVersion = '1.0.0'
+  weatherGone = false
   const registry = await startFakeRegistry()
   const userMcp = join(profile.configDir, 'mcp.json')
   // A server the user added by hand: never listed under Installed
@@ -232,8 +235,16 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     expect(readJson(userMcp).mcpServers['weather-tools']).toEqual({ command: 'npx', args: ['-y', '@e2e/weather-mcp@1.1.0'], env: { WEATHER_UNITS: 'metric' } })
     expect(readFileSync(userMcp, 'utf-8')).not.toContain(SECRET)
 
-    // AC3: Uninstall removes each server from the file it was installed to.
+    // MCP-02-28: the registry stops listing it → the row says so, no Update, Uninstall still works.
     await window.getByRole('radio', { name: 'Installed (2)' }).click()
+    weatherGone = true
+    await window.getByRole('button', { name: 'Refresh catalog' }).click()
+    await expect(installedRow(window, 'Weather Tools').getByTestId('mcp-installed-not-in-catalog')).toHaveText('This server is no longer in the catalog.')
+    await expect(installedRow(window, 'Weather Tools').getByRole('button', { name: 'Update Weather Tools' })).toHaveCount(0)
+    await expect(installedRow(window, 'Weather Tools')).not.toContainText('Could not check for updates')
+    await shot(window, 'not-in-catalog')
+
+    // AC3: Uninstall removes each server from the file it was installed to.
     await installedRow(window, 'Notes Remote').getByRole('button', { name: 'Uninstall Notes Remote' }).click()
     await expect(installedRow(window, 'Notes Remote')).toHaveCount(0)
     expect(serverNames(projectMcp)).toEqual([])

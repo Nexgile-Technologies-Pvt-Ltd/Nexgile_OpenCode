@@ -245,6 +245,31 @@ const READ_CLICK_PROBE_FN = `function() { /* craft:read-click-probe */ ${PAGE_HE
   return probe.seen
 }`
 
+/** Page-wide probe for a coordinate click: did any pointerdown, mousedown or touchstart arrive? */
+const ARM_POINT_PROBE_EXPR = `(() => { /* craft:arm-point-probe */
+  const old = window.__craftPointProbe
+  if (old) old.stop()
+  const seen = { any: false }
+  const onEvent = () => { seen.any = true }
+  const types = ['pointerdown', 'mousedown', 'touchstart']
+  for (const type of types) window.addEventListener(type, onEvent, { capture: true, passive: true })
+  window.__craftPointProbe = { seen, stop: () => { for (const type of types) window.removeEventListener(type, onEvent, { capture: true }) } }
+  return true
+})()`
+
+function readPointProbeExpr(x: number, y: number): string {
+  return `(() => { /* craft:read-point-probe */
+  const probe = window.__craftPointProbe
+  if (!probe) return 'unknown'
+  probe.stop()
+  delete window.__craftPointProbe
+  if (probe.seen.any) return 'arrived'
+  const hit = document.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0})
+  if (!hit || /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(hit.tagName)) return 'unknown'
+  return 'missed'
+})()`
+}
+
 /**
  * Click with DOM events: the pointer and mouse sequence frameworks listen to (Radix opens menus on
  * a mouse-type pointerdown), then element.click() for the activation itself. A cancelled pointerdown
@@ -669,10 +694,28 @@ export class BrowserCDP {
     }
   }
 
+  /**
+   * Input events at a CSS point of the page, in the coordinates Chromium reads them in. When an
+   * emulated device is shown scaled down to fit the panel (`scale` below 1), Chromium reads
+   * `Input.dispatchMouseEvent` and `Input.dispatchTouchEvent` points in the scaled view's pixels,
+   * so without this a click at (50, 50) on a phone shown at 0.77 lands at (65, 65).
+   */
+  private inViewPixels(method: string, params?: Record<string, unknown>): Record<string, unknown> | undefined {
+    const scale = this.appliedEmulation?.device?.scale
+    if (!params || !scale || scale === 1) return params
+    if (method === 'Input.dispatchMouseEvent' && typeof params.x === 'number' && typeof params.y === 'number') {
+      return { ...params, x: params.x * scale, y: params.y * scale }
+    }
+    if (method === 'Input.dispatchTouchEvent' && Array.isArray(params.touchPoints)) {
+      return { ...params, touchPoints: (params.touchPoints as Array<{ x: number; y: number }>).map(point => ({ ...point, x: point.x * scale, y: point.y * scale })) }
+    }
+    return params
+  }
+
   private async send(method: string, params?: Record<string, unknown>): Promise<any> {
     await this.ensureAttached()
     try {
-      return await this.webContents.debugger.sendCommand(method, params)
+      return await this.webContents.debugger.sendCommand(method, this.inViewPixels(method, params))
     } finally {
       // Keep detach countdown tied to completed calls so we do not detach mid-flight.
       this.resetIdleDetachTimer()
@@ -1158,8 +1201,67 @@ export class BrowserCDP {
     this.webContents.sendInputEvent(event as any)
   }
 
+  /**
+   * Whether the page is a touch screen now (a phone or tablet, BRW-10). There the page's mouse is
+   * turned into touches (`Emulation.setEmitTouchEventsForMouse`, so the person's mouse in the panel
+   * taps), and Chromium never answers a CDP mouse event it turned into a touch: `dispatchMouseEvent`
+   * would never return and the agent's call would hang. The agent taps with touch events instead,
+   * and its explicit mouse commands run with the conversion off (`withPlainMouse`).
+   */
+  private isTouchScreen(): boolean {
+    return this.attached && this.appliedEmulation?.device?.touch === true
+  }
+
+  private touchPoint(x: number, y: number): { x: number; y: number; radiusX: number; radiusY: number; force: number; id: number } {
+    return { x, y, radiusX: 1, radiusY: 1, force: 1, id: 0 }
+  }
+
+  /** A tap at a point, as a finger: touchstart and touchend (the page then gets its click). */
+  private async tapCDP(x: number, y: number): Promise<void> {
+    const point = this.touchPoint(x, y)
+    await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await sleep(20 + Math.random() * 40)
+    await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+
+  /** A finger moved from one point to another (a swipe or a drag on a touch screen). */
+  private async touchDragCDP(x1: number, y1: number, x2: number, y2: number): Promise<void> {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const steps = Math.max(5, Math.min(20, Math.round(Math.sqrt(dx * dx + dy * dy) / 20)))
+    const at = (x: number, y: number) => this.touchPoint(x, y)
+    await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(x1, y1)] })
+    try {
+      for (let i = 1; i <= steps; i++) {
+        await this.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(x1 + dx * (i / steps), y1 + dy * (i / steps))] })
+        if (i < steps) await sleep(10)
+      }
+    } finally {
+      await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+  }
+
+  /**
+   * Run CDP mouse events on a touch screen with the mouse-to-touch conversion off, so each one is
+   * answered (see `isTouchScreen`); it is turned back on afterwards. Elsewhere it just runs them.
+   */
+  private async withPlainMouse<T>(run: () => Promise<T>): Promise<T> {
+    if (!this.isTouchScreen()) return run()
+    await this.send('Emulation.setEmitTouchEventsForMouse', { enabled: false })
+    try {
+      return await run()
+    } finally {
+      if (this.isTouchScreen()) {
+        await this.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' }).catch((error: unknown) => {
+          mainLog.warn(`[browser-cdp] touch emulation for the mouse not restored: ${error instanceof Error ? error.message : String(error)}`)
+        })
+      }
+    }
+  }
+
   /** A left click through CDP, approached along a short trajectory like a person would. */
   private async clickAtCDP(x: number, y: number): Promise<void> {
+    if (this.isTouchScreen()) return this.tapCDP(x, y)
     const targetX = Math.round(x)
     const targetY = Math.round(y)
     const startX = targetX + (Math.random() - 0.5) * 60
@@ -1199,6 +1301,7 @@ export class BrowserCDP {
   }
 
   private async dragCDP(x1: number, y1: number, x2: number, y2: number): Promise<void> {
+    if (this.isTouchScreen()) return this.touchDragCDP(x1, y1, x2, y2)
     const dx = x2 - x1
     const dy = y2 - y1
     const distance = Math.sqrt(dx * dx + dy * dy)
@@ -1291,9 +1394,47 @@ export class BrowserCDP {
     }
   }
 
-  async clickAtCoordinates(x: number, y: number): Promise<void> {
-    if (await this.canUseCdpInput()) await this.clickAtCDP(x, y)
-    else await this.clickAtNative(x, y)
+  /**
+   * Click at a viewport point. Through CDP the click is checked: a capture-phase probe on the
+   * page's window records whether a pointerdown, mousedown or touchstart arrived. Chromium drops
+   * input sent while the page view is being resized (the Browser panel docking or a device
+   * switch), so when nothing arrived, the page still exists and the point isn't over a frame
+   * (whose events the probe can't see), `beforeRetry` runs and the click is sent once more.
+   */
+  async clickAtCoordinates(x: number, y: number, options: { beforeRetry?: () => Promise<void> } = {}): Promise<{ retried: boolean }> {
+    if (!(await this.canUseCdpInput())) {
+      await this.clickAtNative(x, y)
+      return { retried: false }
+    }
+    const armed = await this.armPointProbe()
+    await this.clickAtCDP(x, y)
+    if (!armed) return { retried: false }
+    const seen = await this.readPointProbe(x, y)
+    if (seen !== 'missed') return { retried: false }
+    mainLog.info(`[browser-cdp] click at ${Math.round(x)},${Math.round(y)} did not reach the page, sending it again`)
+    await options.beforeRetry?.()
+    await this.clickAtCDP(x, y)
+    return { retried: true }
+  }
+
+  private async armPointProbe(): Promise<boolean> {
+    try {
+      const result = await this.send('Runtime.evaluate', { expression: ARM_POINT_PROBE_EXPR, returnByValue: true })
+      return (result as any)?.result?.value === true
+    } catch {
+      return false
+    }
+  }
+
+  /** 'arrived', 'missed', or 'unknown' (the page went away, the point is over a frame, or the probe is gone). */
+  private async readPointProbe(x: number, y: number): Promise<'arrived' | 'missed' | 'unknown'> {
+    try {
+      const result = await this.send('Runtime.evaluate', { expression: readPointProbeExpr(x, y), returnByValue: true })
+      const value = (result as any)?.result?.value
+      return value === 'arrived' || value === 'missed' ? value : 'unknown'
+    } catch {
+      return 'unknown'
+    }
   }
 
   async drag(x1: number, y1: number, x2: number, y2: number): Promise<void> {
@@ -1366,17 +1507,17 @@ export class BrowserCDP {
   async mouseMove(x: number, y: number): Promise<void> {
     this.mouse.x = Math.round(x)
     this.mouse.y = Math.round(y)
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: this.mouse.x, y: this.mouse.y, button: 'none', buttons: this.mouse.buttons })
+    await this.withPlainMouse(() => this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: this.mouse.x, y: this.mouse.y, button: 'none', buttons: this.mouse.buttons }))
   }
 
   async mouseDown(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
     this.mouse.buttons |= BrowserCDP.buttonBit(button)
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+    await this.withPlainMouse(() => this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount }))
   }
 
   async mouseUp(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
     this.mouse.buttons &= ~BrowserCDP.buttonBit(button)
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+    await this.withPlainMouse(() => this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount }))
   }
 
   /** A click at a point: down and up `clickCount` times, `delayMs` between each down and up. */
@@ -1393,7 +1534,7 @@ export class BrowserCDP {
 
   /** The mouse wheel where the mouse is: a positive deltaY scrolls down. */
   async mouseWheel(deltaX: number, deltaY: number): Promise<void> {
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: this.mouse.x, y: this.mouse.y, deltaX, deltaY, button: 'none', buttons: this.mouse.buttons })
+    await this.withPlainMouse(() => this.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: this.mouse.x, y: this.mouse.y, deltaX, deltaY, button: 'none', buttons: this.mouse.buttons }))
   }
 
   /** Move the mouse over an element (scrolled into view first), as a person hovering it. */

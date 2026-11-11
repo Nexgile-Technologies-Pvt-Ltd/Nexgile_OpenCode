@@ -59,6 +59,18 @@ export function isValidSkillListBudget(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= SKILL_LIST_BUDGET_MIN && value <= SKILL_LIST_BUDGET_MAX;
 }
 
+/**
+ * What the person typed in "Skill list size": `null` for empty (automatic), else the number, with
+ * commas, spaces and the locale's digit grouping (`groupSeparator`, the "." of "2.000" in German)
+ * taken out, so the limits the error names, written the way the locale writes them, are accepted.
+ * `NaN` when it is no number.
+ */
+export function parseSkillListBudgetInput(text: string, groupSeparator = ','): number | null {
+  let trimmed = text.replace(/[,\s]/g, '');
+  if (groupSeparator && !/^[\s,]$/.test(groupSeparator)) trimmed = trimmed.split(groupSeparator).join('');
+  return trimmed === '' ? null : Number(trimmed);
+}
+
 /** The automatic budget for a model with this context window (tokens): `max(4,000, round(window × 0.04))`. */
 export function skillListBudgetChars(contextWindow: number | undefined): number {
   if (typeof contextWindow !== 'number' || !Number.isFinite(contextWindow) || contextWindow <= 0) return SKILL_LIST_BUDGET_FLOOR;

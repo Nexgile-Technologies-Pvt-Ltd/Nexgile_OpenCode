@@ -25,7 +25,7 @@ export function ProjectPullRequests({ workspaceId, projectSlug, state }: { works
     <ul className="space-y-1 px-3.5 py-3" data-testid="pull-requests">
       {rows.map(({ thread, pr }) => (
         <li
-          key={`${thread.id}#${pr.number}`}
+          key={`${thread.id}#${pr.repo}#${pr.number}`}
           className="space-y-1 rounded-md px-3 py-2 text-label inset-ring inset-ring-border"
           data-thread-id={thread.id}
           data-pr-number={pr.number}

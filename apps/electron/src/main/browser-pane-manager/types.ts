@@ -72,6 +72,12 @@ export interface BrowserInstance {
   pendingShowOnReady: boolean
   pendingShowToken: number
   lastAction: LastBrowserAction | null
+  /**
+   * When the page's view last changed size or place (the Browser panel opening, a card or bar
+   * showing, a device switch). A click sent while the page is still taking its new size is lost,
+   * so the agent's pointer input waits for it to settle (`waitForSteadyPage`).
+   */
+  pageBoundsChangedAt?: number
   /** The last action drawn by "Show what the agent does in the browser" (BRW-01), for tests and logs. */
   lastActionVisual: (import('./overlay').AgentActionVisual & { at: number }) | null
   /** Bumped when the agent opens this browser and Settings > Browser keeps it in the Browser panel. */

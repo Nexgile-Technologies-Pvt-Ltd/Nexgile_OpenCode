@@ -19,6 +19,8 @@ import { buildSkillList } from '../skill-list-builder.ts';
 import {
   SKILL_LIST_BUDGET_FLOOR,
   fitSkillList,
+  isValidSkillListBudget,
+  parseSkillListBudgetInput,
   renderAvailableSkills,
   renderSkillGuidance,
   resolveSkillListBudget,
@@ -212,6 +214,25 @@ describe('the skill list the agent gets', () => {
     const fitted = fitSkillList(entries, {}, 100_000);
     expect(fitted).toEqual(entries);
     expect(renderAvailableSkills(fitted)).not.toContain('yyyy');
+  });
+});
+
+describe('Skill list size input', () => {
+  it('SKL-05-19: reads the limits as each locale writes them', () => {
+    expect(parseSkillListBudgetInput('')).toBeNull();
+    expect(parseSkillListBudgetInput('  ')).toBeNull();
+    expect(parseSkillListBudgetInput('2,000')).toBe(2000);
+    expect(parseSkillListBudgetInput('200 000')).toBe(200000);
+    // German writes 2.000 and 200.000: before, "2.000" was read as 2 and refused
+    expect(parseSkillListBudgetInput('2.000', '.')).toBe(2000);
+    expect(parseSkillListBudgetInput('200.000', '.')).toBe(200000);
+    expect(isValidSkillListBudget(parseSkillListBudgetInput('2.000', '.'))).toBe(true);
+    // French and Polish group with a (narrow) no-break space
+    expect(parseSkillListBudgetInput('50\u202f000', '\u202f')).toBe(50000);
+    expect(parseSkillListBudgetInput('50\u00a0000', '\u00a0')).toBe(50000);
+    // With "," grouping a "." stays a decimal point: not a whole number, so refused
+    expect(isValidSkillListBudget(parseSkillListBudgetInput('2000.5'))).toBe(false);
+    expect(Number.isNaN(parseSkillListBudgetInput('lots'))).toBe(true);
   });
 });
 

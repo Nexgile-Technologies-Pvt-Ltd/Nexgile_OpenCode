@@ -48,7 +48,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   await expect(tabBar.getByRole('button')).toHaveText(tabs)
 
   // Instructions: the saved text is there, with its count.
-  await window.getByRole('button', { name: 'Instructions', exact: true }).click()
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Instructions', exact: true }).click()
   const instructions = window.getByRole('textbox', { name: 'Instructions' })
   await expect(instructions).toHaveValue('Use British spelling.')
   await expect(window.getByText('21 of 16,000 characters')).toBeVisible()
@@ -82,7 +82,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   // Context: the folder, the files and the links.
   await window.getByRole('button', { name: 'Context', exact: true }).click()
   await expect(window.getByText('No folder yet', { exact: false })).toBeVisible()
-  await expect(window.getByText('No files yet', { exact: false })).toBeVisible()
+  await expect(window.getByText('Nothing here yet. Add files or a folder', { exact: false })).toBeVisible()
   await expect(window.getByText('No links yet', { exact: false })).toBeVisible()
 
   // Settings: Goal (one line). "Details" is no longer here.
@@ -103,7 +103,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   const legacy = stored()
   legacy.details = 'L'.repeat(17_000)
   writeFileSync(join(projectDir, 'config.json'), JSON.stringify(legacy, null, 2))
-  await window.getByRole('button', { name: 'Instructions', exact: true }).click()
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Instructions', exact: true }).click()
   await window.getByRole('button', { name: 'Settings', exact: true }).filter({ hasText: 'Settings' }).click()
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(window.getByText('Project saved').first()).toBeVisible()

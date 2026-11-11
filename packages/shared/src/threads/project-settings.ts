@@ -117,6 +117,11 @@ const atOnce = z.number().int().min(THREADS_SETTING_LIMITS.maxAtOnce.min).max(TH
 export const projectThreadSettingsSchema = z.object({
   /** **Threads at once** for this project. Absent: Settings → Threads' `maxAtOnce`. */
   threadsAtOnce: atOnce.optional(),
+  /**
+   * THR-16: **Check pull requests every (minutes)** for this project's threads. Absent: Settings →
+   * Threads' `prPollMinutes`.
+   */
+  prPollMinutes: z.number().int().min(THREADS_SETTING_LIMITS.prPollMinutes.min).max(THREADS_SETTING_LIMITS.prPollMinutes.max).optional(),
   /** **Start threads**. Default `start`. */
   startPolicy: z.enum(THREAD_START_POLICIES).optional(),
   /** **Verify threads before review** (THR-06). Default off: each check costs. */
@@ -153,6 +158,8 @@ export type StoredProjectThreadSettings = z.infer<typeof projectThreadSettingsSc
 export interface ProjectThreadSettings {
   /** Null: Settings → Threads' `maxAtOnce` (the project chose none). */
   threadsAtOnce: number | null
+  /** THR-16: null: Settings → Threads' `prPollMinutes` (the project chose none). */
+  prPollMinutes: number | null
   startPolicy: ThreadStartPolicy
   verify: boolean
   secondOpinion: boolean
@@ -214,6 +221,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
   const stored = readStoredProjectThreadSettings(config.threadSettings)
   return {
     threadsAtOnce: stored.threadsAtOnce ?? null,
+    prPollMinutes: stored.prPollMinutes ?? null,
     startPolicy: stored.startPolicy ?? 'start',
     verify: stored.verify ?? false,
     secondOpinion: stored.secondOpinion ?? false,
@@ -228,6 +236,11 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     issueThreads: stored.issueThreads ?? { on: false },
     baseBranch: stored.baseBranch ?? null,
   }
+}
+
+/** THR-16: how often a project's open pull requests are read: its own minutes, else the app's `threads.prPollMinutes`. */
+export function projectPrPollMinutes(config: SettingsSource, appMinutes: number): number {
+  return readStoredProjectThreadSettings(config.threadSettings).prPollMinutes ?? appMinutes
 }
 
 /** **Threads at once** for a project: its own, else the app's `threads.maxAtOnce`. */

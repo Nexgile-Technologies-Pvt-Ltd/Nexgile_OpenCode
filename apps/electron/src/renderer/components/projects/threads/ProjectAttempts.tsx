@@ -15,11 +15,12 @@
 import * as React from 'react'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Check, Columns3, Play, Split } from 'lucide-react'
+import { ArrowLeft, Check, Columns3, Play, Plus, Split, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
-import { attemptRunsOn, attemptThreads, attemptsTotal, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
+import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
+import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { THREAD_STATE_LABEL_KEYS, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import type { PlannedAttempt, ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -73,7 +74,7 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
   threads: ReadonlyMap<string, ThreadRecord>
   onAction: (cardId: string, action: CardAction) => Promise<boolean>
   onOpen: (threadId: string) => void
-  onCompare: (threadIds: string[]) => void
+  onCompare: (threadIds: readonly string[]) => void
 }) {
   const { t } = useTranslation()
   const line = useAttemptLine()
@@ -161,11 +162,13 @@ export function AttemptKeptLine({ entry, thread }: { entry: Extract<ProjectChatE
 }
 
 /** Threads side by side, in place of the project chat: each one's result, changes and last steps. */
-export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads, onClose, onOpen }: {
+export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads, onChange, onClose, onOpen }: {
   workspaceId: string
   projectSlug: string
   threadIds: string[]
   threads: ReadonlyMap<string, ThreadRecord>
+  /** **Add a thread** and a column's **Remove** change what is shown (up to four). */
+  onChange?: (threadIds: readonly string[]) => void
   onClose: () => void
   onOpen: (threadId: string) => void
 }) {
@@ -197,7 +200,8 @@ export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads
         <Button size="icon" variant="ghost" onClick={onClose} aria-label={t('threads.sideBySide.back')} title={t('threads.sideBySide.back')} data-testid="side-by-side-back">
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
-        <h2 id={titleId} className="text-[15px] font-semibold">{t('threads.sideBySide.title')}</h2>
+        <h2 id={titleId} className="flex-1 text-[15px] font-semibold">{t('threads.sideBySide.title')}</h2>
+        {onChange && <AddThreadMenu shown={rows.map(th => th.id)} threads={threads} onAdd={(id) => onChange([...rows.map(th => th.id), id])} />}
       </header>
       {error && <div className="text-label text-destructive" role="alert">{error}</div>}
       <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, rows.length)}, minmax(16rem, 1fr))` }}>
@@ -209,6 +213,7 @@ export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads
             thread={thread}
             column={columns?.find(c => c.threadId === thread.id)}
             onOpen={onOpen}
+            {...(onChange && rows.length > 1 ? { onRemove: () => onChange(rows.filter(th => th.id !== thread.id).map(th => th.id)) } : {})}
           />
         ))}
       </div>
@@ -216,12 +221,37 @@ export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads
   )
 }
 
-function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen }: {
+/** THR-17: **Add a thread** to the side-by-side view, while fewer than four are shown. */
+function AddThreadMenu({ shown, threads, onAdd }: { shown: readonly string[]; threads: ReadonlyMap<string, ThreadRecord>; onAdd: (threadId: string) => void }) {
+  const { t } = useTranslation()
+  const candidates = sideBySideCandidates(shown, threads.values())
+  if (candidates.length === 0) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="secondary" data-testid="side-by-side-add">
+          <Plus className="size-3.5" aria-hidden="true" />
+          {t('threads.sideBySide.add')}
+        </Button>
+      </DropdownMenuTrigger>
+      <StyledDropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
+        {candidates.map(thread => (
+          <StyledDropdownMenuItem key={thread.id} onClick={() => onAdd(thread.id)} data-testid="side-by-side-add-thread" data-thread-id={thread.id}>
+            <span className="flex-1 truncate">{thread.title}</span>
+          </StyledDropdownMenuItem>
+        ))}
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen, onRemove }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
   column?: SideBySideColumn
   onOpen: (threadId: string) => void
+  onRemove?: () => void
 }) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -249,6 +279,11 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
             <button type="button" className="max-w-full truncate text-left hover:underline" title={thread.title} onClick={() => onOpen(thread.id)}>{thread.title}</button>
           </h3>
           <StateBadge thread={thread} />
+          {onRemove && (
+            <Button size="icon" variant="ghost" className="size-6" onClick={onRemove} aria-label={t('threads.sideBySide.remove', { title: thread.title })} title={t('threads.sideBySide.remove', { title: thread.title })} data-testid="side-by-side-remove">
+              <X className="size-3.5" aria-hidden="true" />
+            </Button>
+          )}
         </div>
         <p className="text-label-sm text-tertiary">
           {[attempt ? t('threads.attempts.attempt', { index: attempt.index }) : undefined, runsOn, thread.profile?.effort ? t('threads.attempts.effort', { effort: thread.profile.effort }) : undefined, spent !== undefined ? t('threads.sideBySide.spent', { usd: spent.toFixed(2) }) : undefined].filter(Boolean).join(' · ')}

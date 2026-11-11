@@ -69,8 +69,10 @@ export function createPromptHistoryEntry(opts: {
   skipped?: string;
   /** THR-20: the thread a project's scheduled run started (instead of a session). */
   threadId?: string;
-  /** THR-20: what started the run when it was not its time: Run now, or a script's wake link. */
-  trigger?: 'run_now' | 'wake_link';
+  /** THR-20: what started the run when it was not its time: Run now, a script's wake link, a GitHub event. */
+  trigger?: 'run_now' | 'wake_link' | 'github';
+  /** THR-20: the GitHub event the run was for (or skipped for). */
+  event?: { kind: string; ref: string; url?: string; author?: string };
 }): Record<string, unknown> {
   return {
     id: opts.matcherId,
@@ -79,6 +81,7 @@ export function createPromptHistoryEntry(opts: {
     ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
     ...(opts.threadId ? { threadId: opts.threadId } : {}),
     ...(opts.trigger ? { trigger: opts.trigger } : {}),
+    ...(opts.event ? { event: opts.event } : {}),
     ...(opts.prompt ? { prompt: opts.prompt.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.error ? { error: opts.error.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.skipped ? { skipped: opts.skipped.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),

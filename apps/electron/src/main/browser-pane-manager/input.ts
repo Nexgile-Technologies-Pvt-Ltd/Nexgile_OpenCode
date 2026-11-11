@@ -26,12 +26,34 @@ async function showTarget(manager: BrowserPaneManager, instance: BrowserInstance
   }
 }
 
+/** How long the page's view must keep its size before the agent clicks at a point in it. */
+export const STEADY_PAGE_MS = 300
+/** The longest an agent's pointer input waits for that. */
+export const STEADY_PAGE_MAX_WAIT_MS = 1_500
+
+/**
+ * Wait until the page's view has kept its size and place for STEADY_PAGE_MS (at most
+ * STEADY_PAGE_MAX_WAIT_MS). Chromium drops mouse and touch input that reaches a page while it
+ * takes a new size: the agent's first click after the Browser panel opened, or after a card or
+ * bar changed the page's height, did nothing and still reported "Clicked".
+ */
+export async function waitForSteadyPage(instance: BrowserInstance, now: () => number = Date.now): Promise<void> {
+  const deadline = now() + STEADY_PAGE_MAX_WAIT_MS
+  for (;;) {
+    const changedAt = instance.pageBoundsChangedAt
+    const left = changedAt === undefined ? 0 : changedAt + STEADY_PAGE_MS - now()
+    if (left <= 0 || now() >= deadline) return
+    await new Promise(resolve => setTimeout(resolve, Math.min(left, Math.max(1, deadline - now()))))
+  }
+}
+
 export async function clickAtCoordinates(this: BrowserPaneManager, id: string, x: number, y: number): Promise<void> {
   const instance = this.requireAliveInstance(id)
 
   try {
+    await waitForSteadyPage(instance)
     await this.showAgentAction(instance, { point: { x, y }, click: true })
-    await instance.cdp.clickAtCoordinates(x, y)
+    await instance.cdp.clickAtCoordinates(x, y, { beforeRetry: () => waitForSteadyPage(instance) })
     instance.lastAction = {
       tool: 'browser_click_at',
       status: 'succeeded',
@@ -51,6 +73,7 @@ export async function drag(this: BrowserPaneManager, id: string, x1: number, y1:
   const instance = this.requireAliveInstance(id)
 
   try {
+    await waitForSteadyPage(instance)
     await this.showAgentAction(instance, { point: { x: x1, y: y1 } })
     await instance.cdp.drag(x1, y1, x2, y2)
     await this.showAgentAction(instance, { point: { x: x2, y: y2 } })
@@ -101,6 +124,7 @@ export async function clickElement(
   const popupMark = this.popupEventSeq
 
   try {
+    await waitForSteadyPage(instance)
     await showTarget(this, instance, ref, true)
     const { via, note, point: _point, ...geometry } = await instance.cdp.clickElement(ref)
     instance.lastAction = {

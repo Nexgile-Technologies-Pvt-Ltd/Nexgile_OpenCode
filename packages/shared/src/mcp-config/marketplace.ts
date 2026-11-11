@@ -237,6 +237,18 @@ export interface MarketplaceInstallResult {
   replaced: boolean
 }
 
+/**
+ * Installs, updates and uninstalls run one at a time: each reads the installs file, awaits the
+ * credential store and writes the file back, so two at once (two Install clicks) would
+ * otherwise drop one record (MCP-02-31).
+ */
+let installQueue: Promise<unknown> = Promise.resolve()
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = installQueue.then(work, work)
+  installQueue = run.catch(() => undefined)
+  return run
+}
+
 function writeEntry(install: Pick<McpMarketplaceInstall, 'scope' | 'projectRoot' | 'configPath' | 'serverName'>, entry: PluginMcpServerEntry): boolean {
   // The app writes the project file itself, so the folder's approval carries over (MCP-03)
   const before = install.scope === 'project' && install.projectRoot ? readProjectMcpState(install.projectRoot) : null
@@ -245,7 +257,11 @@ function writeEntry(install: Pick<McpMarketplaceInstall, 'scope' | 'projectRoot'
   return replaced
 }
 
-export async function installMarketplaceServer(options: InstallMarketplaceServerOptions): Promise<MarketplaceInstallResult> {
+export function installMarketplaceServer(options: InstallMarketplaceServerOptions): Promise<MarketplaceInstallResult> {
+  return oneAtATime(() => installServer(options))
+}
+
+async function installServer(options: InstallMarketplaceServerOptions): Promise<MarketplaceInstallResult> {
   const { entry, scope, store } = options
   if (scope === 'project' && !options.projectRoot) throw new Error('No project folder: open a session in a folder first')
   const configPath = scope === 'global'
@@ -272,8 +288,15 @@ export async function installMarketplaceServer(options: InstallMarketplaceServer
     updatedAt: now,
   }
   // Secrets first: the file change starts the server, which then finds them
+  const before = previous ? await readMcpServerSecrets(store, install.id) : null
   await writeMcpServerSecrets(store, install.id, built.secrets)
-  writeEntry(install, built.entry)
+  try {
+    writeEntry(install, built.entry)
+  } catch (e) {
+    // The file could not be written (MCP-02-17): leave no secret behind for an install that did not happen
+    await writeMcpServerSecrets(store, install.id, before ?? { env: {}, headers: {} }).catch(() => undefined)
+    throw e
+  }
   writeMarketplaceInstalls([...installs.filter(i => i.id !== install.id), install], options.configDir)
   return { install, replaced: !!previous }
 }
@@ -295,7 +318,11 @@ function currentFileValues(install: McpMarketplaceInstall): Record<string, strin
  * Update an install to a newer registry entry: the new command (package version) or URL,
  * the same plain values as before, and the stored secrets (new secret inputs need a value).
  */
-export async function updateMarketplaceServer(installId: string, latest: McpCatalogEntry, options: { store: McpSecretStore; values?: Record<string, string>; configDir?: string }): Promise<McpMarketplaceInstall> {
+export function updateMarketplaceServer(installId: string, latest: McpCatalogEntry, options: { store: McpSecretStore; values?: Record<string, string>; configDir?: string }): Promise<McpMarketplaceInstall> {
+  return oneAtATime(() => updateServer(installId, latest, options))
+}
+
+async function updateServer(installId: string, latest: McpCatalogEntry, options: { store: McpSecretStore; values?: Record<string, string>; configDir?: string }): Promise<McpMarketplaceInstall> {
   const installs = readMarketplaceInstalls(options.configDir)
   const install = installs.find(i => i.id === installId)
   if (!install) throw new Error('This server was not installed from the marketplace')
@@ -312,7 +339,12 @@ export async function updateMarketplaceServer(installId: string, latest: McpCata
   const merged = { ...kept, ...(built.entry[key] ?? {}) }
   const entry: PluginMcpServerEntry = Object.keys(merged).length ? { ...built.entry, [key]: merged } : built.entry
   await writeMcpServerSecrets(options.store, install.id, built.secrets)
-  writeEntry(install, entry)
+  try {
+    writeEntry(install, entry)
+  } catch (e) {
+    await writeMcpServerSecrets(options.store, install.id, secrets).catch(() => undefined)
+    throw e
+  }
   const next: McpMarketplaceInstall = {
     ...install,
     displayName: latest.name,
@@ -326,7 +358,11 @@ export async function updateMarketplaceServer(installId: string, latest: McpCata
 }
 
 /** Remove an install from the file it was written to, with its secrets */
-export async function uninstallMarketplaceServer(installId: string, options: { store: McpSecretStore; configDir?: string }): Promise<McpMarketplaceInstall> {
+export function uninstallMarketplaceServer(installId: string, options: { store: McpSecretStore; configDir?: string }): Promise<McpMarketplaceInstall> {
+  return oneAtATime(() => uninstallServer(installId, options))
+}
+
+async function uninstallServer(installId: string, options: { store: McpSecretStore; configDir?: string }): Promise<McpMarketplaceInstall> {
   const installs = readMarketplaceInstalls(options.configDir)
   const install = installs.find(i => i.id === installId)
   if (!install) throw new Error('This server was not installed from the marketplace')

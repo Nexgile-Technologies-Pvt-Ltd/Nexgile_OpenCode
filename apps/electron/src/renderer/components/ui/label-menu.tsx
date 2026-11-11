@@ -200,7 +200,9 @@ export function InlineLabelMenu({
     if (totalItemCount === 0 && !showAddLabel) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
+      // Shift+Tab moves up the list, as in a listbox; it never picks an item or reaches the
+      // Cycle Permissions shortcut while the menu is open (NAM-01-12)
+      switch (e.key === 'Tab' && e.shiftKey ? 'ArrowUp' : e.key) {
         case 'ArrowDown':
           e.preventDefault()
           if (!showAddLabel) {

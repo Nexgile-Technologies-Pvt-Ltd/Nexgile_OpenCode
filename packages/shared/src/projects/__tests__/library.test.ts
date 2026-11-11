@@ -60,6 +60,22 @@ describe('Add files', () => {
     expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, slug), 'notes (2).md'), 'utf-8')).toMatch(/notes/);
   });
 
+  // PRJ-05-15: names that differ only in case. On a case-insensitive disk (macOS, Windows) the
+  // second finds the first taken and becomes "logo (2).png"; on a case-sensitive one both names
+  // are free. Either way both files are kept and neither is overwritten.
+  it('keeps Logo.png and logo.png both, overwriting neither', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const upper = write(join(outside, 'a', 'Logo.png'), 'UPPER');
+    const lower = write(join(outside, 'b', 'logo.png'), 'lower');
+    const result = addProjectLibraryFiles(workspaceRoot, slug, [upper, lower]);
+    expect(result.failed).toEqual([]);
+    expect(result.added).toHaveLength(2);
+    const assets = getProjectAssetsPath(workspaceRoot, slug);
+    const contents = result.added.map(e => readFileSync(join(assets, e.name), 'utf-8')).sort();
+    expect(contents).toEqual(['UPPER', 'lower']);
+    expect(new Set(result.added.map(e => e.name)).size).toBe(2);
+  });
+
   it('refuses a pick of more than 100 files, or a folder in a file pick', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const many = Array.from({ length: 101 }, (_, i) => write(join(outside, `f${i}.txt`), 'x'));

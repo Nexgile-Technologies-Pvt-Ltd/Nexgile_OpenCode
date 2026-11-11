@@ -87,6 +87,7 @@
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
     "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",
+    "./threads/github-events": "./src/threads/github-events.ts",
     "./threads/waits": "./src/threads/waits.ts",
     "./threads/chat-edits": "./src/threads/chat-edits.ts",
     "./threads/review": "./src/threads/review.ts",

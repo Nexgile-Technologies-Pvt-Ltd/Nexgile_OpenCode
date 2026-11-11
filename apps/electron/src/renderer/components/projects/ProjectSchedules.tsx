@@ -64,8 +64,10 @@ import {
   type ScheduleTemplate,
 } from './schedule-view'
 import { threadState } from '@nexgile/shared/threads/state'
+import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
+import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
 const HISTORY_LIMIT = 20
@@ -104,9 +106,18 @@ function resultText(result: RunResult, t: TFn): string {
     case 'stopped': return t('projectSchedules.result.stopped')
     case 'running': return t('projectSchedules.result.running')
     case 'finished': return t('projectSchedules.result.finished')
+    case 'nothing_new': return t('projectSchedules.result.nothingNew')
     case 'failed': return t('projectSchedules.result.failed')
     case 'skipped': return t('projectSchedules.result.skipped', { reason: result.reason })
   }
+}
+
+/** THR-20: the GitHub event a run was for: "for Pull request opened #12 by octocat". */
+function githubRunText(event: NonNullable<ScheduleRun['event']>, t: TFn): string {
+  const name = t(`projectSchedules.github.event.${event.kind}`)
+  return event.author
+    ? t('projectSchedules.byGitHubAuthor', { event: name, ref: event.ref, author: event.author })
+    : t('projectSchedules.byGitHub', { event: name, ref: event.ref })
 }
 
 function useDateTimeFormat() {
@@ -166,7 +177,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const openThreadPane = useOpenThreadPane(workspaceId, projectSlug ?? '')
   const threadOf = React.useCallback((threadId: string): RunThread | undefined => {
     const thread = runThreads.get(threadId)
-    return thread ? { state: threadState(thread), outcome: thread.lastReport?.report.outcome } : undefined
+    return thread ? { state: threadState(thread), outcome: thread.lastReport?.report.outcome, nothingNew: !!thread.lastReport?.report.nothingNew } : undefined
   }, [runThreads])
   const openThread = projectSlug ? openThreadPane : undefined
   const automations = useAtomValue(automationsAtom)
@@ -213,8 +224,11 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const runNow = async (task: AutomationListItem) => {
     setRunning(prev => ({ ...prev, [task.id]: true }))
     try {
-      const { threadId, sessionId } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
-      if (threadId && openThread) {
+      const { threadId, sessionId, skipped } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
+      if (skipped) {
+        // THR-20: the run could not start (the previous run is still going, the project is paused, the Daily cap).
+        toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: skipped })
+      } else if (threadId && openThread) {
         toast.success(t('projectSchedules.runStartedThread', { name: task.name }), {
           action: { label: t('projectSchedules.openThread'), onClick: () => openThread(threadId) },
         })
@@ -307,6 +321,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
         workspaceId={workspaceId}
         projectId={projectId}
         projectName={projectName}
+        threadsEnabled={threadsEnabled}
       />
     </>
   )
@@ -370,6 +385,14 @@ function ScheduleRow({
           <div className="truncate text-label-sm text-secondary">
             {when} · <span className={cn(!task.enabled && 'text-tertiary')}>{nextText}</span>
           </div>
+          {(task.githubTrigger || task.runMode === 'inside_thread') && (
+            <div className="truncate text-label-sm text-secondary" data-testid={`schedule-${task.id}-extras`}>
+              {[
+                task.githubTrigger ? t('projectSchedules.github.alsoOn', { event: t(`projectSchedules.github.event.${task.githubTrigger.event}`) }) : null,
+                task.runMode === 'inside_thread' ? t('projectSchedules.runMode.continues') : null,
+              ].filter(Boolean).join(' · ')}
+            </div>
+          )}
           <div className="truncate text-label-sm text-tertiary">
             {last
               ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking, threadOf), t) })
@@ -435,6 +458,7 @@ function ScheduleRow({
                     <span className={cn('min-w-0 flex-1 truncate text-label-sm', result.kind === 'failed' ? 'text-destructive' : 'text-foreground')} title={result.kind === 'failed' ? result.error : undefined}>
                       {resultText(result, t)}
                       {run.trigger === 'wake_link' && <span className="text-secondary"> · {t('projectSchedules.byWakeLink')}</span>}
+                      {run.trigger === 'github' && run.event && <span className="text-secondary"> · {githubRunText(run.event, t)}</span>}
                     </span>
                     {run.threadId && onOpenThread && (
                       <Button size="sm" variant="ghost" onClick={() => onOpenThread(run.threadId!)}>
@@ -463,9 +487,11 @@ interface ProjectScheduleDialogProps {
   workspaceId: string
   projectId: string
   projectName: string
+  /** THR-20: the project runs threads: each run's thread, and a GitHub event trigger. */
+  threadsEnabled?: boolean
 }
 
-function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName }: ProjectScheduleDialogProps) {
+function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName, threadsEnabled = false }: ProjectScheduleDialogProps) {
   const { t } = useTranslation()
   const open = form !== null
   const [name, setName] = React.useState('')
@@ -473,6 +499,8 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const [repeat, setRepeat] = React.useState<'repeat' | 'once'>('repeat')
   const [cron, setCron] = React.useState(DEFAULT_CRON)
   const [onceAt, setOnceAt] = React.useState(defaultOnceValue())
+  const [runMode, setRunMode] = React.useState<'new_thread' | 'inside_thread'>('new_thread')
+  const [github, setGithub] = React.useState<GitHubTriggerDraft>({ on: false, trigger: DEFAULT_GITHUB_TRIGGER })
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   // Schedules made here run on this computer's clock
@@ -484,6 +512,10 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
     if (!form) return
     setSaving(false)
     setError(null)
+    setRunMode(form.mode === 'edit' && form.task.runMode === 'inside_thread' ? 'inside_thread' : 'new_thread')
+    setGithub(form.mode === 'edit' && form.task.githubTrigger
+      ? { on: true, trigger: form.task.githubTrigger }
+      : { on: false, trigger: DEFAULT_GITHUB_TRIGGER })
     if (form.mode === 'edit') {
       const task = form.task
       const action = task.actions.find(a => a.type === 'prompt')
@@ -508,7 +540,8 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   }, [form, t])
 
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
-  const canSave = prompt.trim().length > 0 && !saving &&
+  const githubProblem = threadsEnabled ? githubDraftProblem(github, t) : null
+  const canSave = prompt.trim().length > 0 && !saving && !githubProblem &&
     (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5)
 
   const handleSave = async () => {
@@ -523,6 +556,13 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
       cron: repeat === 'once' ? '' : cron.trim(),
       timezone,
       ...(runAt ? { runAt } : {}),
+      // THR-20: how each run goes and the GitHub event trigger (a project that runs threads).
+      ...(threadsEnabled ? {
+        runMode,
+        githubTrigger: github.on
+          ? { ...github.trigger, filters: github.trigger.filters.map(f => ({ ...f, value: f.value.trim() })) }
+          : (form.mode === 'edit' ? null : undefined),
+      } : {}),
     }
     try {
       if (form.mode === 'edit') {
@@ -556,6 +596,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
           <Input
             value={name}
             placeholder={t('projectSchedules.namePlaceholder')}
+            maxLength={SCHEDULE_NAME_MAX}
             onChange={(e) => setName(e.target.value)}
           />
         </label>
@@ -601,6 +642,34 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
             <div className="mt-1 text-label-sm text-tertiary">{t('projectSchedules.onceHint')}</div>
           </label>
         )}
+
+        {threadsEnabled && (
+          <div>
+            <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.runMode.label')}</div>
+            <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={t('projectSchedules.runMode.label')}>
+              {(['new_thread', 'inside_thread'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={runMode === mode}
+                  onClick={() => setRunMode(mode)}
+                  data-testid={`schedule-run-mode-${mode}`}
+                  className={cn(
+                    'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
+                    runMode === mode ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
+                  )}
+                >
+                  {mode === 'new_thread' ? t('projectSchedules.runMode.new') : t('projectSchedules.runMode.inside')}
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 text-label-sm text-tertiary">{runMode === 'inside_thread' ? t('projectSchedules.runMode.insideHint') : t('projectSchedules.runMode.newHint')}</div>
+          </div>
+        )}
+
+        {threadsEnabled && <ScheduleGitHubTrigger draft={github} onChange={setGithub} />}
+        {githubProblem && <div className="text-label-sm text-destructive">{githubProblem}</div>}
 
         {error && (
           <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">{error}</div>

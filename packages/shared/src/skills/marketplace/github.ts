@@ -68,14 +68,16 @@ export function parseGitHubUrl(url: string): GitHubLocation | undefined {
   if (!rest) return undefined;
 
   const segments: string[] = [];
-  for (const raw of rest.split('/')) {
+  for (const [index, raw] of rest.split('/').entries()) {
     let segment: string;
     try {
       segment = decodeURIComponent(raw);
     } catch {
       return undefined;
     }
-    if (!segment || segment === '.' || segment === '..' || /[\\/\0]/.test(segment)) return undefined;
+    // The ref may hold an encoded slash (`feature%2Fx`, as githubTreeUrl writes a branch named feature/x)
+    const parts = index === 3 ? segment.split('/') : [segment];
+    if (parts.some(part => !part || part === '.' || part === '..' || /[\\/\0]/.test(part))) return undefined;
     segments.push(segment);
   }
 
@@ -138,9 +140,13 @@ async function request(url: string, accept: string, opts: GitHubRequestOptions &
   }
   if (response.ok) return response;
   if (response.status === 404) throw new GitHubError('not_found', `GitHub returned 404 for ${new URL(url).pathname}`);
+  // A branch, tag or commit that does not exist: GitHub answers 422 "No commit found for SHA"
+  if (response.status === 422 && /\/commits\/[^/]+$/.test(new URL(url).pathname)) {
+    throw new GitHubError('not_found', `GitHub has no commit for ${new URL(url).pathname}`);
+  }
   const reset = rateLimitReset(response.status, response.headers);
   if (reset !== null) {
-    throw new GitHubError('rate_limited', "GitHub's API rate limit has been reached. Try again later.", new Date(reset).toISOString());
+    throw new GitHubError('rate_limited', "GitHub's API rate limit has been reached. Try again later.", reset ? new Date(reset).toISOString() : undefined);
   }
   throw new GitHubError('network', `GitHub returned ${response.status} for ${new URL(url).pathname}`);
 }

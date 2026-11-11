@@ -34,6 +34,7 @@ import {
   parseGitHubUrl,
   resolveCommitSha,
   toCatalogId,
+  type GitHubLocation,
   type GitHubRequestOptions,
 } from './github.ts';
 import {
@@ -616,17 +617,46 @@ export async function uninstallMarketplaceSkill(req: SkillInstallRequest, ctx: I
  * https github.com links to a repository or a folder are accepted, and the folder must
  * hold a SKILL.md. A link to an Official skill opens that skill (Official wins).
  */
+/** How many path segments a branch or tag name may take up */
+const MAX_REF_SLASHES = 4;
+
+/**
+ * `/tree/feature/x/skills/notes` reads as ref `feature`, path `x/skills/notes`. When that ref
+ * does not exist, try `feature/x` (path `skills/notes`) and so on, as GitHub resolves its links.
+ */
+async function resolveSlashedRef(location: GitHubLocation, opts: GitHubRequestOptions): Promise<{ location: GitHubLocation; commitSha: string } | null> {
+  if (!location.ref) return null;
+  const parts = location.path.split('/').filter(Boolean);
+  for (let i = 1; i <= Math.min(parts.length, MAX_REF_SLASHES); i++) {
+    const candidate: GitHubLocation = { ...location, ref: [location.ref, ...parts.slice(0, i)].join('/'), path: parts.slice(i).join('/') };
+    try {
+      return { location: candidate, commitSha: await resolveCommitSha(candidate.owner, candidate.repo, candidate.ref, opts) };
+    } catch (error) {
+      if (!(error instanceof GitHubError && error.code === 'not_found')) throw error;
+    }
+  }
+  return null;
+}
+
 export async function resolveGitHubSkillUrl(url: string, opts: GitHubRequestOptions & { policy?: SkillsPolicyDecision } = {}): Promise<SkillResolveUrlResult> {
   try {
     // `installFromUrl: false` (SKL-04): the link is refused before anything is requested
     const decision = opts.policy ?? currentSkillsPolicy();
     if (!channelAllowed(decision, 'url')) throw marketplacePolicyFailure(decision, 'turnedOff');
-    const location = parseGitHubUrl(url);
+    let location = parseGitHubUrl(url);
     if (!location) {
       throw marketplaceFailure('unsupported', 'Only https://github.com links that point to a repository or a skill folder are supported.');
     }
+    let commitSha: string;
+    try {
+      commitSha = await resolveCommitSha(location.owner, location.repo, location.ref, opts);
+    } catch (error) {
+      // A branch or tag with a slash (`feature/x`): its link runs the ref into the path (SKL-03-16)
+      const found = error instanceof GitHubError && error.code === 'not_found' ? await resolveSlashedRef(location, opts) : null;
+      if (!found) throw error;
+      ({ location, commitSha } = found);
+    }
     const locationKey = skillLocationKey(githubTreeUrl(location));
-    const commitSha = await resolveCommitSha(location.owner, location.repo, location.ref, opts);
     let text: string;
     try {
       text = (await fetchRawFile(location.owner, location.repo, commitSha, location.path ? `${location.path}/SKILL.md` : 'SKILL.md', opts)).toString('utf-8');

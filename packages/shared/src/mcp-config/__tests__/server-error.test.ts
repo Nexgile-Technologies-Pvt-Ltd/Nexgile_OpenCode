@@ -62,6 +62,14 @@ describe('summariseServerError', () => {
     // The page's own refusal for an OAuth or bearer server without a credential
     expect(summariseServerError(MCP_AUTH_REQUIRED_ERROR)?.key).toBe('unauthorized')
   })
+
+  it('MCP-06-11: an unreachable host and Bun\'s refused connection get their own sentence', () => {
+    expect(summariseServerError('connect EHOSTUNREACH 10.255.255.1:443')?.key).toBe('unreachable')
+    expect(summariseServerError('connect ENETUNREACH 10.0.0.1:443')?.key).toBe('unreachable')
+    expect(summariseServerError('No route to host')?.key).toBe('unreachable')
+    expect(summariseServerError('Unable to connect. Is the computer able to access the url?')?.key).toBe('refused')
+    expect(summariseServerError('ConnectionRefused: fetch failed')?.key).toBe('refused')
+  })
 })
 
 describe('isSignInError', () => {

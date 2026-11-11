@@ -31,6 +31,20 @@ import {
 export const THREAD_STEP_MAX_CHARS = 4_000
 /** The most steps the pane shows: the latest ones ("Older steps are not shown."). */
 export const THREAD_PANE_MAX_STEPS = 300
+/** A report's text on its card in the project chat: longer is cut there, with Show more. */
+export const REPORT_CARD_MAX_CHARS = 2_000
+
+/**
+ * A report's summary (or Did) as its card shows it: whole, or cut at `REPORT_CARD_MAX_CHARS` on a
+ * line or word end with "…" while it is not expanded. `cut` says whether Show more is offered.
+ */
+export function reportCardText(text: string, expanded: boolean, max = REPORT_CARD_MAX_CHARS): { text: string; cut: boolean } {
+  if (text.length <= max) return { text, cut: false }
+  if (expanded) return { text, cut: true }
+  const head = text.slice(0, max)
+  const end = Math.max(head.lastIndexOf('\n'), head.lastIndexOf(' '))
+  return { text: `${(end > max * 0.8 ? head.slice(0, end) : head).trimEnd()}…`, cut: true }
+}
 /** The most of one step **Show more** gives. */
 export const THREAD_STEP_FULL_MAX_CHARS = 200_000
 

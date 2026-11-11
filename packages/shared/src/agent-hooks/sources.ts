@@ -26,7 +26,7 @@ import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction 
 import { clampHookTimeout } from '../hooks/schema.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from '../hooks/settings.ts';
-import type { HookConfirmOption, HookDefinition, HookFileScope, HookTrigger, LoadedHook } from '../hooks/types.ts';
+import { HOOK_TRIGGER_EVENT_NAMES, type HookConfirmOption, type HookDefinition, type HookFileScope, type HookTrigger, type LoadedHook } from '../hooks/types.ts';
 import {
   AGENT_HOOK_TRIGGERS,
   agentHookExtraEnv,
@@ -332,7 +332,7 @@ export function recordAgentHookRuns(
           channel: 'hooks',
           level: run.ok ? 'info' : 'warn',
           source: run.hook.name,
-          message: `${trigger} hook (${run.hook.origin ?? 'agent'}): ${run.ok ? 'ok' : `failed${run.exitCode != null ? ` (exit ${run.exitCode})` : ''}`} in ${run.durationMs} ms${!run.output ? '' : isHookVerboseLogging() ? `\n${run.output}` : ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}`}`,
+          message: `${HOOK_TRIGGER_EVENT_NAMES[trigger as HookTrigger] ?? trigger} hook (${run.hook.origin ?? 'agent'}): ${run.ok ? 'ok' : `failed${run.exitCode != null ? ` (exit ${run.exitCode})` : ''}`} in ${run.durationMs} ms${!run.output ? '' : isHookVerboseLogging() ? `\n${run.output}` : ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}`}`,
         });
       }
     } catch {

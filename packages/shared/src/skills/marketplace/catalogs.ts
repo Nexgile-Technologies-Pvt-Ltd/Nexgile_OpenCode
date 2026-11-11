@@ -104,7 +104,10 @@ export interface FetchOptions {
   githubToken?: string | null;
 }
 
-/** GitHub's rate-limit answer: 403/429 with no requests left (or a Retry-After) */
+/**
+ * GitHub's rate-limit answer: 403/429 with no requests left (or a Retry-After). The reset time
+ * in ms, 0 when the limit is spent but GitHub gave no time, null when it is no rate limit.
+ */
 export function rateLimitReset(status: number, headers: Headers, now = Date.now()): number | null {
   if (status !== 403 && status !== 429) return null;
   const remaining = headers.get('x-ratelimit-remaining');
@@ -112,7 +115,9 @@ export function rateLimitReset(status: number, headers: Headers, now = Date.now(
   const retryAfter = Number(headers.get('retry-after'));
   if (remaining === '0' && Number.isFinite(reset) && reset > 0) return reset * 1000;
   if (Number.isFinite(retryAfter) && retryAfter > 0) return now + retryAfter * 1000;
-  if (remaining === '0') return now + 60_000;
+  // Spent, but GitHub said nothing about when it resets: 0, so the app says "Try again later"
+  // instead of a made-up time
+  if (remaining === '0' || status === 429) return 0;
   return null;
 }
 

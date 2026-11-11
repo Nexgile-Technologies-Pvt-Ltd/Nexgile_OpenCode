@@ -31,7 +31,8 @@ import { ProjectChatComposer } from './ProjectChatComposer'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import { ProjectSidePane, useProjectSideQuestions } from './ProjectSidePane'
 import { useAtom } from 'jotai'
-import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
+import { projectOpenThreadAtom, projectSideBySideAtom, type OpenThreadPane } from '@/atoms/project-page'
+import { useShowSideBySide } from './useShowSideBySide'
 import { useOpenThreadPane } from './useOpenThreadPane'
 import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
@@ -44,6 +45,7 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { reportCardText } from '@nexgile/shared/threads/pane'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -161,9 +163,11 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   // THR-09: the /btw side pane, at the right of the chat.
   const side = useProjectSideQuestions(workspaceId, projectSlug)
   const [sideOpen, setSideOpen] = useState(false)
-  // THR-17: threads compared side by side, in place of the chat.
-  const [compared, setCompared] = useState<string[] | null>(null)
-  const closeCompare = useCallback(() => setCompared(null), [])
+  // THR-17: threads compared side by side, in place of the chat (also from an Overview row's menu).
+  const [sideBySide] = useAtom(projectSideBySideAtom)
+  const compared = sideBySide[projectSlug]
+  const setCompared = useShowSideBySide(projectSlug)
+  const closeCompare = useCallback(() => setCompared([]), [setCompared])
   const onSideQuestion = useCallback((question: string) => {
     setSideOpen(true)
     if (question) void side.ask(question)
@@ -205,6 +209,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         projectSlug={projectSlug}
         threadIds={compared}
         threads={threads}
+        onChange={setCompared}
         onClose={closeCompare}
         onOpen={(threadId) => openPane({ threadId })}
       />
@@ -394,7 +399,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
   /** THR-17: Compare side by side. */
-  onCompare: (threadIds: string[]) => void
+  onCompare: (threadIds: readonly string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
   startedFor: ReadonlyMap<string, number>
   /** THR-09: this is the coordinator's latest failed turn, with nothing answered since: it offers Retry. */
@@ -519,8 +524,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
           <Info_Badge color={OUTCOME_COLORS[entry.report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</Info_Badge>
-          <div className="whitespace-pre-wrap">{entry.report.summary}</div>
-          {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
+          <ReportCardText text={entry.report.summary} testId="thread-report-summary" />
+          {entry.report.did && <ReportCardText text={entry.report.did} className="text-secondary" />}
           {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
           {(entry.report.delivered?.length ?? 0) > 0 && (
             <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
@@ -764,5 +769,27 @@ export function ProjectOverviewTab({ workspaceId, projectSlug, projectId, projec
       state={state}
       stateColors={THREAD_STATE_COLORS}
     />
+  )
+}
+
+/** THR-04: a report's text on its card, cut when it is long, with Show more / Show less. */
+function ReportCardText({ text, className, testId }: { text: string; className?: string; testId?: string }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const shown = reportCardText(text, expanded)
+  return (
+    <div className={className} data-testid={testId}>
+      <div className="whitespace-pre-wrap break-words">{shown.text}</div>
+      {shown.cut && (
+        <button
+          type="button"
+          className="mt-0.5 text-label-sm font-medium text-accent hover:underline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(v => !v)}
+        >
+          {expanded ? t('threads.pane.showLess') : t('threads.pane.showMore')}
+        </button>
+      )}
+    </div>
   )
 }

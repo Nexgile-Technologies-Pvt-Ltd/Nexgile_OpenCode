@@ -10,7 +10,8 @@
  * - search and Load more;
  * - Community lists Smithery and GitHub with the "not reviewed" notice and Verified badges,
  *   leaving out what Official already lists;
- * - with GitHub rate-limited, the list says so and shows the reset time;
+ * - with GitHub rate-limited, the list says so and shows the reset time (or "Try again later"
+ *   when GitHub gives none);
  * - Installed lists the workspace's skills;
  * - a GitHub token is saved to the credential store and sent to GitHub.
  */
@@ -63,7 +64,8 @@ const GITHUB_REPOS = [
 
 interface FakeCatalogs {
   url: string
-  githubRateLimited: boolean
+  /** 'no_reset': spent, with no reset time in the answer (SKL-01-16) */
+  githubRateLimited: boolean | 'no_reset'
   requests: Array<{ path: string; headers: IncomingHttpHeaders }>
   close(): Promise<void>
 }
@@ -78,7 +80,7 @@ async function startFakeCatalogs(): Promise<FakeCatalogs> {
       res.end(JSON.stringify(body))
     }
     if (url.pathname.startsWith('/api/') && state.githubRateLimited) {
-      return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(RESET_SECONDS) })
+      return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', ...(state.githubRateLimited === 'no_reset' ? {} : { 'x-ratelimit-reset': String(RESET_SECONDS) }) })
     }
     let m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/commits\/HEAD$/)
     if (m) return COLLECTIONS[`${m[1]}/${m[2]}`] ? json(200, { sha: `sha-${m[2]}` }) : json(404, {})
@@ -219,6 +221,12 @@ test('Skills Marketplace: Official, Community and Installed tabs, search, paging
     await window.getByRole('button', { name: 'Refresh', exact: true }).click()
     await expect(window.getByTestId('skills-marketplace-rate-limit')).toContainText('Affected: GitHub.')
     await expect(row(window, 'Release Notes Writer')).toBeVisible()
+    // SKL-01-16: no reset time in GitHub's answer: "Try again later", never a made-up time
+    catalogs.githubRateLimited = 'no_reset'
+    await tab(window, 'Official').click()
+    await window.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await expect(window.getByTestId('skills-marketplace-rate-limit')).toContainText("GitHub's rate limit was reached. Try again later.")
+    await expect(window.getByTestId('skills-marketplace-rate-limit')).not.toContainText('It resets at')
 
     // A GitHub token is saved and sent to GitHub (only).
     catalogs.githubRateLimited = false

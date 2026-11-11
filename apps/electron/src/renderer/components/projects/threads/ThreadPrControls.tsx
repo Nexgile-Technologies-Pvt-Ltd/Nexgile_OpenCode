@@ -188,10 +188,13 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
 export function PrWatchLine({ entry, thread }: { entry: Extract<ProjectChatEntry, { kind: 'event' }>; thread?: ThreadRecord }) {
   const { t } = useTranslation()
   if (!entry.news || !entry.number) return null
+  // THR-16: a PR of one of its other repositories names that repository, and its own base.
+  const repo = entry.folder ? thread?.repos?.find(r => r.folder === entry.folder) : undefined
+  const repoName = entry.folder ? entry.folder.split(/[\\/]/).filter(Boolean).pop() : undefined
   const values = {
     pr: entry.number,
     title: thread?.title ?? '',
-    base: thread?.base?.replace(/^origin\//, '') ?? t('threads.pr.theBase'),
+    base: (repo ? repo.base : thread?.base)?.replace(/^origin\//, '') ?? t('threads.pr.theBase'),
     method: entry.method ? t(`threads.pr.method.${entry.method}`) : '',
     detail: entry.detail ?? '',
   }
@@ -199,7 +202,10 @@ export function PrWatchLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   return (
     <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="pr-watch" data-thread-id={entry.threadId} data-pr-news={entry.news} data-pr-number={entry.number}>
       {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
-      <span>{t(THREAD_PR_NEWS_KEYS[entry.news], values)}</span>
+      <span>
+        {t(THREAD_PR_NEWS_KEYS[entry.news], values)}
+        {repoName && <span className="text-tertiary" data-testid="pr-watch-repo"> · {repoName}</span>}
+      </span>
     </li>
   )
 }
