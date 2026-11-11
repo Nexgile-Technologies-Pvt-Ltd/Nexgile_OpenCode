@@ -104,7 +104,7 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
   const tmp = join(profile.home, 'tmp')
   mkdirSync(tmp, { recursive: true })
   const env = writePolicy({ version: 1, scanBeforeInstall: 'warn', catalogs: { community: false }, forbiddenSkills: ['docx'], allowProjectSkills: false })
-  const globalSkills = join(profile.home, '.agents', 'skills')
+  const globalSkills = join(profile.configDir, 'skills')
   const { window, pageErrors } = await launch({ env: { ...sources.env(), ...env, TMPDIR: tmp } })
   await setUpFakeModel(window, llm)
   const project = await sessionInFolder(window, profile)
@@ -221,6 +221,7 @@ test('block-high refuses a High finding; a broken policy turns installing off', 
   await expect(card.getByTestId('skill-scan-accept')).toHaveCount(0)
   await expect(actions.getByRole('button', { name: 'Install', exact: true })).toBeDisabled()
   if (shots) { await card.getByTestId('skill-scan-blocked').scrollIntoViewIfNeeded(); await first.window.screenshot({ path: join(shots, 'skl04-block-high.png') }) }
+  expect(existsSync(join(profile.configDir, 'skills', 'setup'))).toBe(false)
   expect(existsSync(join(profile.home, '.agents', 'skills', 'setup'))).toBe(false)
   await first.app.close()
 
