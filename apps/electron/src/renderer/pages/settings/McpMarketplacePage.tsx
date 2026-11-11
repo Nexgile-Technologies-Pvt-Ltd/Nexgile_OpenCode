@@ -12,6 +12,11 @@
  *
  * Installed tab: only the servers installed from the marketplace, with Update
  * and Uninstall (removed from the file they were installed to).
+ *
+ * Part of the MCP Servers section (`parent: 'mcp'` in settings-registry): it has
+ * no row in the settings navigator, MCP Servers stays selected while it shows
+ * (Add MCP opens it, Back returns to the server list), and its route stays for
+ * the links and the command that open it.
  */
 
 import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
