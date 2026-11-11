@@ -51,7 +51,11 @@ export type CommandFileUnused =
   /** Project commands run only in trusted folders */
   | { code: 'untrusted' }
   /** The file's name cannot be typed after `/` (letters, digits, `.`, `-` and `_` only) */
-  | { code: 'name' };
+  | { code: 'name' }
+  /** Larger than the limit (`limitKb`): it is not read, so it never fills the context (MSH-10-17) */
+  | { code: 'tooLarge'; limitKb: number }
+  /** Not text (holds NUL bytes): never sent to the model (MSH-10-17) */
+  | { code: 'binary' };
 
 export interface CommandFileInfo {
   /** Text after the slash */
@@ -113,6 +117,8 @@ export function commandFolders(projectRoot: string | null | undefined, globalDir
 
 const MAX_DEPTH = 5;
 const MAX_FILES_PER_FOLDER = 500;
+/** A command file larger than this is listed as not used and never read (MSH-10-17) */
+export const MAX_COMMAND_FILE_BYTES = 256 * 1024;
 const NAME_PATTERN = /^[a-z0-9][\w.-]*$/i;
 
 /** Built-in names a command file never replaces */
@@ -220,8 +226,19 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
     const name = commandName(path, folder.ext);
     // Listed (MSH-11) so Settings can say why it is not used, but `/name` never reaches it
     const badName = !NAME_PATTERN.test(name);
+    const base = { name, scope, origin: folder.origin, path, displayPath: display(path), disableModelInvocation: false, body: '' };
+    // Too large to send, or not text: listed with the reason (Settings and the / menu), never read into a message
+    const size = statOrNull(path)?.size ?? 0;
+    if (size > MAX_COMMAND_FILE_BYTES) {
+      files.push({ ...base, unused: { code: 'tooLarge', limitKb: MAX_COMMAND_FILE_BYTES / 1024 } });
+      continue;
+    }
     const parsed = readCommand(path);
     if (!parsed) continue;
+    if (parsed.body.includes('\u0000')) {
+      files.push({ ...base, unused: { code: 'binary' } });
+      continue;
+    }
     const fm = parsed.frontmatter;
     const description = stringField(fm, 'description');
     const argumentHint = stringField(fm, 'argument-hint', 'argumentHint', 'argument_hint');
