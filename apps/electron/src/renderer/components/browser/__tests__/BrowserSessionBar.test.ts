@@ -82,3 +82,36 @@ describe('BrowserSessionBar badges (BRW-10)', () => {
     expect(html).not.toContain('data-browser-offline')
   })
 })
+
+describe('In a browser window status (BRW-13)', () => {
+  const statusOf = async (args: { isTask: boolean; info?: Partial<BrowserInstanceInfo>; waitingForUser?: boolean }) => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { useInWindowStatusText } = await import('../BrowserSessionBar')
+    let result: { text: string; driver: string } | undefined
+    function Probe() {
+      const status = useInWindowStatusText()
+      result = status({ isTask: args.isTask, info: args.info ? info('b-main', args.info) : undefined, waitingForUser: !!args.waitingForUser })
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+    return result!
+  }
+
+  it('the panel\'s own browsing only says it is in a window', async () => {
+    expect(await statusOf({ isTask: false, info: {} })).toEqual({ text: 'browser.sessions.inWindowOnly', driver: 'yours' })
+  })
+
+  it('one of the agent\'s sessions says who drives it: nobody, the agent, or the user (and what the agent waits to do)', async () => {
+    expect(await statusOf({ isTask: true, info: {} })).toEqual({ text: 'browser.sessions.inWindowIdle', driver: 'idle' })
+    expect(await statusOf({ isTask: true, info: { agentControlActive: true } })).toEqual({ text: 'browser.sessions.inWindowWorking', driver: 'agent' })
+    expect(await statusOf({ isTask: true, info: { takeover: { kind: 'user', since: 1 } } })).toEqual({ text: 'browser.sessions.inWindowYours', driver: 'user' })
+    expect((await statusOf({ isTask: true, info: { takeover: { kind: 'user', since: 1, awaiting: { command: 'click', target: '@e5' } } } })).text).toBe('browser.sessions.inWindowYoursAwaiting')
+  })
+
+  it('a request, Pause and a question in the chat keep the session bar\'s words', async () => {
+    expect((await statusOf({ isTask: true, info: { takeover: { kind: 'request', reason: 'Sign in', since: 1 } } })).text).toBe('browser.sessions.agentAsksYou')
+    expect((await statusOf({ isTask: true, info: { pause: { paused: true, held: null } } })).text).toBe('browser.sessions.paused')
+    expect((await statusOf({ isTask: true, info: {}, waitingForUser: true })).text).toBe('browser.sessions.agentWaiting')
+  })
+})

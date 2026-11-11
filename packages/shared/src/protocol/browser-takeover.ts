@@ -32,6 +32,8 @@ export interface BrowserTakeoverState {
   lastUserInputAt?: number
   /** BRW-09: the agent asked them to record a journey test; what they do is recorded until Done. */
   record?: { name?: string }
+  /** BRW-13: the agent's call that waits for the session back, named as Pause names its held one. */
+  awaiting?: Omit<BrowserHeldCall, 'since'>
 }
 
 /** BRW-09: what came of a recording the agent asked for, when the user pressed Done or Skip. */
@@ -92,7 +94,8 @@ export type BrowserPauseGate =
 
 /** What the agent's side asks of a session's takeover state. */
 export type BrowserTakeoverAction =
-  | { op: 'status' }
+  /** The status; a call waiting for the session back names itself (`awaiting`) for the panel (BRW-13). */
+  | { op: 'status'; awaiting?: Omit<BrowserHeldCall, 'since'> }
   /** The status, and `ended` is cleared: only one result is told how it ended. */
   | { op: 'consume' }
   /** The agent asks the user to take over (`browser_request_takeover`). */

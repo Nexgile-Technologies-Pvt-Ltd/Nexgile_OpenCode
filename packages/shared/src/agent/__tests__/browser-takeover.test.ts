@@ -156,6 +156,17 @@ describe('the agent waits while the user has the browser (Take over)', () => {
     expect(b.state.ended).toBeNull()
   })
 
+  it('BRW-13: the waiting call names itself on every poll, so the panel can say what the agent waits to do', async () => {
+    const b = browser()
+    b.state.takeover = { kind: 'user', since: Date.now() }
+    let polls = 0
+    b.setOnPoll(() => { if (++polls === 2) b.end('done', 'panel') })
+    await executeBrowserToolCommand({ command: 'navigate https://a.example', fns: b.fns, sessionId: 's1' })
+    const statuses = b.actions.filter(a => a.op === 'status')
+    expect(statuses.length).toBeGreaterThanOrEqual(2)
+    for (const action of statuses) expect(action).toEqual({ op: 'status', awaiting: { command: 'navigate', target: 'a.example' } })
+  })
+
   it('a chat message hands it back, and the note says to read the message', async () => {
     const b = browser()
     b.state.takeover = { kind: 'user', since: Date.now() }

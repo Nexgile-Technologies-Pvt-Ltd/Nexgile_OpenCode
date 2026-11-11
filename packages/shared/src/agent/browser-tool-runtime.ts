@@ -29,6 +29,7 @@ import {
   browserPauseWaitTimeoutError,
   describeBrowserHeldCommand,
   type BrowserHeldCall,
+  type BrowserTakeoverAction,
   type BrowserTakeoverStatus,
 } from '../protocol/browser-takeover.ts';
 import { isBrowserStepCommand } from '../protocol/browser-steps.ts';
@@ -1055,15 +1056,17 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Waits while the user has the session, up to 30 minutes, and returns the note for how they
  * handed it back (undefined when they never had it). Fails when they keep it the whole time.
  */
-async function waitForUserControl(fns: BrowserPaneFns, name: string): Promise<string | undefined> {
+async function waitForUserControl(fns: BrowserPaneFns, name: string, call?: Omit<BrowserHeldCall, 'since'>): Promise<string | undefined> {
   if (!fns.takeover) return undefined;
-  let status: BrowserTakeoverStatus = await fns.takeover({ op: 'status' });
+  // The waiting call names itself, so the panel can say what the agent waits to do (BRW-13)
+  const ask: BrowserTakeoverAction = call ? { op: 'status', awaiting: call } : { op: 'status' };
+  let status: BrowserTakeoverStatus = await fns.takeover(ask);
   if (status.takeover) {
     const waitMs = userControlWaitMs();
     const deadline = Date.now() + waitMs;
     while (status.takeover && Date.now() < deadline) {
       await sleep(takeoverPollMs());
-      status = await fns.takeover({ op: 'status' });
+      status = await fns.takeover(ask);
     }
     if (status.takeover) throw new Error(browserTakeoverWaitTimeoutError(name, Math.max(1, Math.round(waitMs / 60_000))));
   }
@@ -1118,12 +1121,12 @@ async function waitAtPause(fns: BrowserPaneFns, name: string, call: Omit<Browser
  */
 async function passBrowserGates(fns: BrowserPaneFns, name: string, call: Omit<BrowserHeldCall, 'since'>): Promise<string[]> {
   const notes: string[] = [];
-  const handedBack = await waitForUserControl(fns, name);
+  const handedBack = await waitForUserControl(fns, name, call);
   if (handedBack) notes.push(handedBack);
   const how = await waitAtPause(fns, name, call);
   if (how) {
     notes.push(browserPausePassNote(name, how));
-    const again = await waitForUserControl(fns, name);
+    const again = await waitForUserControl(fns, name, call);
     if (again) notes.push(again);
   }
   return notes;

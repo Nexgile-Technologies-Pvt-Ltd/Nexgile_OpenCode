@@ -224,6 +224,14 @@ export function browserTakeover(this: BrowserPaneManager, sessionId: string, bro
       endTakeover(this, instance, 'expired', 'timeout')
     }
   }
+  // A call that waits for the session back names itself, for the panel's status (BRW-13)
+  if (action.op === 'status' && action.awaiting && instance?.takeover) {
+    const before = instance.takeover.awaiting
+    if (before?.command !== action.awaiting.command || before?.target !== action.awaiting.target) {
+      instance.takeover.awaiting = { command: action.awaiting.command, ...(action.awaiting.target ? { target: action.awaiting.target } : {}) }
+      this.emitStateChange(instance)
+    }
+  }
   const status = statusOf(instance)
   if (action.op === 'consume' && instance?.takeoverEnded) instance.takeoverEnded = null
   return status
@@ -236,6 +244,24 @@ export function handBackBrowserForSession(this: BrowserPaneManager, sessionId: s
       endTakeover(this, instance, 'done', 'message')
     }
   }
+}
+
+/** A press, tap or key: what touching a browser window means (pointer moves and wheel do not). */
+const TOUCH_INPUT_TYPES = new Set(['mouseDown', 'pointerDown', 'touchStart', 'gestureTapDown', 'keyDown', 'rawKeyDown'])
+
+/**
+ * BRW-13: the user touched one of the agent's sessions in its own browser window (Open window, or
+ * Settings > Browser opening them there): the session is theirs, as with Take over. The agent's
+ * calls wait until they give it back or send a message. True when it took the session over.
+ */
+export function takeOverOnTouch(this: BrowserPaneManager, instance: BrowserInstance, inputType: string | undefined): boolean {
+  if (!inputType || !TOUCH_INPUT_TYPES.has(inputType)) return false
+  // One of the agent's sessions: bound to its chat now, or kept for its next turn (unbound after one)
+  const agentSession = instance.ownerType === 'session' || !!instance.ownerSessionId
+  if (instance.dock || !agentSession || instance.takeover) return false
+  if (instance.window.isDestroyed() || !instance.isVisible) return false
+  this.takeoverPanelAction(instance.id, 'take-over')
+  return !!instance.takeover
 }
 
 /** The user typed, clicked or scrolled in the page: a request that runs out now stays theirs. */

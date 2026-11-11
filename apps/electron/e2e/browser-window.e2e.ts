@@ -7,6 +7,9 @@
  *   and Close Window Entirely. Bring back puts it back in the panel, and its cookies stay.
  * - With "Show what the agent does in the browser" on (the default), each click of the agent
  *   draws its pointer and a ripple on the page.
+ * - One of the agent's sessions in its own window says who drives it (the agent working, nothing
+ *   running, the user with control and the call the agent waits to make). Touching the window
+ *   takes the session over, as Take over does.
  */
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -61,6 +64,9 @@ test('Open window moves a session to its own window; Show window and Bring back,
   const tabs = window.getByRole('tablist', { name: 'Browser panel' })
   await expect(tabs).toBeVisible()
   await expect(tabs.getByRole('tab')).toHaveCount(1)
+  await window.getByRole('button', { name: 'Open window', exact: true }).hover()
+  await expect(window.getByRole('tooltip')).toContainText('The panel keeps showing it. Touching the window takes it over.')
+  await window.mouse.move(0, 0)
   const appWindows = await visibleWindowIds(app)
   expect(await visibleBrowserWindows(app, appWindows)).toBe(0)
 
@@ -68,9 +74,10 @@ test('Open window moves a session to its own window; Show window and Bring back,
   await window.getByRole('button', { name: 'Open window', exact: true }).click()
   const inWindow = window.locator('[data-browser-in-window]')
   await expect(inWindow).toHaveCount(1)
-  await expect(inWindow).toContainText('In a browser window')
-  await expect(inWindow.getByRole('button', { name: 'Show window' })).toHaveAttribute('title', "Bring this session's browser window to the front.")
-  await expect(inWindow.getByRole('button', { name: 'Bring back' })).toHaveAttribute('title', 'Move this session back into the Browser panel. Its cookies and sign-ins stay.')
+  // The chat's browser, with nothing running, says to touch the window; the hints are the Coding Agent's
+  await expect(inWindow.locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. Nothing is running now; touch the window to take over.')
+  await expect(inWindow.getByRole('button', { name: 'Show window' })).toHaveAttribute('title', "Bring the session's browser window to the front.")
+  await expect(inWindow.getByRole('button', { name: 'Bring back' })).toHaveAttribute('title', 'Close the browser window and keep the session here, with its cookies and sign-ins.')
   await expect.poll(() => visibleBrowserWindows(app, appWindows)).toBe(1)
 
   // Closing and opening the panel again leaves it in its window
@@ -154,5 +161,91 @@ test('with "Show what the agent does in the browser" on, each click of the agent
   for (const script of clicks) expect(script).toContain('agent-ripple')
   // The clicks did happen
   expect(llm.toolResult(2)).toBeDefined()
+  expect(pageErrors).toEqual([])
+})
+
+/** Press in the browser window that shows `origin`: on its page, or on the agent's overlay over it. */
+async function touchBrowserWindow(app: ElectronApplication, origin: string, where: 'page' | 'overlay'): Promise<boolean> {
+  return app.evaluate(({ BrowserWindow }, { origin, where }) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      const views = w.getBrowserViews()
+      const page = views.find(v => v.webContents.getURL().startsWith(origin))
+      if (!page) continue
+      const target = where === 'page' ? page : views.find(v => v.webContents.getURL().startsWith('data:text/html'))
+      if (!target) return false
+      target.webContents.sendInputEvent({ type: 'mouseDown', x: 40, y: 40, button: 'left', clickCount: 1 })
+      target.webContents.sendInputEvent({ type: 'mouseUp', x: 40, y: 40, button: 'left', clickCount: 1 })
+      return true
+    }
+    return false
+  }, { origin, where })
+}
+
+test("an agent session in its own window says who drives it; touching the window takes it over (BRW-13)", async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  site = await startSiteServer()
+  const items = `${site.allowedOrigin}/items`
+  const MODEL = 'fake-model'
+  let running: { app: ElectronApplication; window: Page } | undefined
+  const row = () => running!.window.locator('[data-browser-in-window]')
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', items] } },
+      {
+        // A call that takes a while: the agent works in the window meanwhile
+        toolPattern: /browser_tool$/,
+        arguments: { command: 'wait text NeverOnThisPage 20000' },
+        // Between the agent's calls: move its session to a window of its own
+        before: async () => {
+          const { window } = running!
+          await window.getByRole('button', { name: 'Browser', exact: true }).click()
+          await expect(window.locator('[data-browser-session-bar]')).toBeVisible()
+          await window.getByRole('button', { name: 'Open window', exact: true }).click()
+          await expect(row()).toHaveCount(1)
+          await expect(row()).toHaveAttribute('data-driver', 'idle')
+          await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. Nothing is running now; touch the window to take over.')
+        },
+      },
+      { toolPattern: /browser_tool$/, arguments: { command: 'click-at 120 115' } },
+    ],
+    finalReply: 'Clicked.',
+  })
+
+  const launched = await launch()
+  running = launched
+  const { app, window, pageErrors } = launched
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Press the first button on the items page')
+
+  // The agent works in its window; touching the window takes the session over
+  await expect(row()).toHaveAttribute('data-driver', 'agent', { timeout: 90_000 })
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. The agent is working…')
+  expect(await touchBrowserWindow(app, site.allowedOrigin, 'overlay')).toBe(true)
+  await expect(row()).toHaveAttribute('data-driver', 'user')
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(/^ · In a browser window\. You have control; the agent waits /)
+
+  // The agent's next call waits for the session back, and the panel names it
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. You have control; the agent waits to click a point in the browser (120 115). Give it back, or send it a message.', { timeout: 60_000 })
+  expect(llm.toolResult(3)).toBeUndefined()
+
+  // Back in the panel, the session bar says the same and Give back lets the call run
+  await row().getByRole('button', { name: 'Bring back' }).click()
+  const bar = window.locator('[data-browser-session-bar]')
+  await expect(bar).toHaveAttribute('data-driver', 'user')
+  await expect(bar).toContainText('You have control. The agent waits to click a point in the browser (120 115): give it back, or send it a message.')
+  await bar.getByRole('button', { name: 'Give back' }).click()
+  await expect.poll(() => llm!.toolResult(3), { timeout: 60_000 }).toBeDefined()
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 60_000 })
+
+  // Nothing running: the window says to touch it, and touching it takes the session over
+  await window.getByRole('button', { name: 'Open window', exact: true }).click()
+  await expect(row()).toHaveAttribute('data-driver', 'idle')
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. Nothing is running now; touch the window to take over.')
+  expect(await touchBrowserWindow(app, site.allowedOrigin, 'page')).toBe(true)
+  await expect(row()).toHaveAttribute('data-driver', 'user')
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. You have control; the agent waits until you give it back or send it a message.')
+
   expect(pageErrors).toEqual([])
 })

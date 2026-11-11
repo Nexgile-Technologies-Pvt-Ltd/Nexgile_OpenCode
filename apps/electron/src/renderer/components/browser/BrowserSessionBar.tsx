@@ -97,6 +97,40 @@ export function useHeldActionLabel() {
   }
 }
 
+/**
+ * BRW-13: the status of a session in a browser window of its own, as the Browser panel's row says
+ * it. The panel's own browsing is only "In a browser window."; one of the agent's sessions says who
+ * drives it there: nothing running (touch the window to take over), the agent working, or the user
+ * with control (and the call the agent waits to make). Pause, a request and a chat question keep
+ * the session bar's words.
+ */
+export function useInWindowStatusText() {
+  const { t } = useTranslation()
+  const heldLabel = useHeldActionLabel()
+  return (args: { isTask: boolean; info: BrowserInstanceInfo | undefined; waitingForUser: boolean }): { text: string; driver: 'yours' | 'user' | 'waiting' | 'agent' | 'idle' } => {
+    const { isTask, info, waitingForUser } = args
+    if (!isTask || !info) return { text: t('browser.sessions.inWindowOnly'), driver: 'yours' }
+    const takeover = info.takeover
+    const pause = info.pause
+    if (pause?.paused && !takeover) {
+      return { text: pause.held ? t('browser.sessions.pausedHolding', { action: heldLabel(pause.held) }) : t('browser.sessions.paused'), driver: 'idle' }
+    }
+    if (takeover) {
+      if (takeover.kind !== 'user') return { text: t('browser.sessions.agentAsksYou'), driver: 'user' }
+      return {
+        text: takeover.awaiting
+          ? t('browser.sessions.inWindowYoursAwaiting', { action: heldLabel(takeover.awaiting) })
+          : t('browser.sessions.inWindowYours'),
+        driver: 'user',
+      }
+    }
+    if (waitingForUser) return { text: t('browser.sessions.agentWaiting'), driver: 'waiting' }
+    return info.agentControlActive
+      ? { text: t('browser.sessions.inWindowWorking'), driver: 'agent' }
+      : { text: t('browser.sessions.inWindowIdle'), driver: 'idle' }
+  }
+}
+
 export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack, onPause, onStep, onResume }: BrowserSessionBarProps) {
   const { t } = useTranslation()
   const heldLabel = useHeldActionLabel()
@@ -117,7 +151,10 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
   const status = paused && !takeover
     ? (pause?.held ? t('browser.sessions.pausedHolding', { action: heldLabel(pause.held) }) : t('browser.sessions.paused'))
     : driver === 'user'
-    ? (takeover?.kind === 'user' ? t('browser.sessions.youDrive') : t('browser.sessions.agentAsksYou'))
+    ? (takeover?.kind === 'user'
+      // The agent's next call waits for Give back: named, as Pause names its held one
+      ? (takeover.awaiting ? t('browser.sessions.youDriveAwaiting', { action: heldLabel(takeover.awaiting) }) : t('browser.sessions.youDrive'))
+      : t('browser.sessions.agentAsksYou'))
     : driver === 'waiting'
     ? t('browser.sessions.agentWaiting')
     : driver === 'agent'

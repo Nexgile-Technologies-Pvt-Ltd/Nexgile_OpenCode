@@ -15,7 +15,7 @@ import {
   NEXGILE_DEEPLINK_SCHEME_PREFIX,
 } from './constants'
 import { originOf } from './sign-in-popups'
-import { noteUserInput } from './takeover'
+import { noteUserInput, takeOverOnTouch } from './takeover'
 import { recordingInfo } from './recording'
 import { pauseStateOf } from './pause'
 import { pageCardState } from './page-cards'
@@ -126,13 +126,27 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     }
   })
 
-  // While the user has the page (BRW-03), their input keeps a request that runs out theirs
-  pageWc.on('input-event', () => noteUserInput(instance))
+  // While the user has the page (BRW-03), their input keeps a request that runs out theirs.
+  // Touching an agent session's own browser window takes it over (BRW-13).
+  pageWc.on('input-event', (_event, input) => {
+    if (!instance.agentControl?.active) takeOverOnTouch.call(this, instance, input?.type)
+    noteUserInput(instance)
+  })
+  // A press is not always reported as an input event: the mouse is seen before the page gets it
+  pageWc.on('before-mouse-event', (_event, mouse) => {
+    if (!instance.agentControl?.active) takeOverOnTouch.call(this, instance, mouse?.type)
+  })
 
   toolbarWc.on('before-input-event', (event) => {
     if (instance.lockState.active) {
       event.preventDefault()
     }
+  })
+
+  // While the agent works, its overlay's shield takes the pointer: touching the session's own
+  // browser window there takes it over (BRW-13)
+  overlayWc.on('input-event', (_event, input) => {
+    if (instance.agentControl?.active && !instance.toolbarMenuOverlayActive) takeOverOnTouch.call(this, instance, input?.type)
   })
 
   overlayWc.on('before-input-event', (event, input) => {
@@ -425,7 +439,7 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),
     ...(instance.takeover
-      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt, ...(instance.takeover.record ? { record: instance.takeover.record } : {}) } }
+      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt, ...(instance.takeover.record ? { record: instance.takeover.record } : {}), ...(instance.takeover.awaiting ? { awaiting: { ...instance.takeover.awaiting } } : {}) } }
       : {}),
     // The page's open dialog, file chooser or picker, shown as a card in the Browser panel (BRW-11)
     ...(pageCardState(instance).card ? { pageCard: { ...pageCardState(instance).card! } } : {}),

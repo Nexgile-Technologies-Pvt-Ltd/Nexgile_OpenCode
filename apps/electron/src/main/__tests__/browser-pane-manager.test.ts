@@ -2641,6 +2641,76 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       expect(infoOf(id)?.agentControlActive).toBe(true)
     })
 
+    it('BRW-13: touching an agent session in its own browser window takes it over; in the panel it does not', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-touch')
+      const instance = (manager as any).instances.get(id)
+      instance.isVisible = true
+      const pageWc = instance.pageView.webContents
+      const overlayWc = instance.nativeOverlayView.webContents
+
+      // In the Browser panel: a click is just a click
+      instance.dock = { host: createdWindows[0], rect: { x: 0, y: 0, width: 800, height: 600 } }
+      pageWc._emit('input-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+
+      // In its own window, nothing running: moving the pointer is not a touch, a press is
+      instance.dock = null
+      pageWc._emit('input-event', { type: 'mouseMove' })
+      pageWc._emit('input-event', { type: 'mouseWheel' })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      pageWc._emit('input-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'user' })
+      manager.takeoverPanelAction(id, 'give-back')
+      manager.browserTakeover('sess-touch', undefined, { op: 'consume' })
+      pageWc._emit('before-mouse-event', { type: 'mouseMove' })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      pageWc._emit('before-mouse-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'user' })
+      manager.takeoverPanelAction(id, 'give-back')
+      manager.browserTakeover('sess-touch', undefined, { op: 'consume' })
+
+      // The agent works there: the page does not take the agent's own input, the overlay takes the user's
+      // Between turns its browser is kept for the chat's next one: still the agent's session
+      manager.unbindAllForSession('sess-touch')
+      pageWc._emit('before-mouse-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'user' })
+      manager.takeoverPanelAction(id, 'give-back')
+      manager.browserTakeover('sess-touch', undefined, { op: 'consume' })
+      manager.bindSession(id, 'sess-touch')
+      // A window the user opened is theirs already: nothing to take over
+      const mine = (manager as any).instances.get(manager.createInstance('mine-touch'))
+      mine.isVisible = true
+      mine.pageView.webContents._emit('before-mouse-event', { type: 'mouseDown' })
+      expect(mine.takeover ?? null).toBeNull()
+
+      manager.setAgentControl('sess-touch', { displayName: 'Click' })
+      pageWc._emit('input-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      overlayWc._emit('input-event', { type: 'mouseMove' })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      overlayWc._emit('input-event', { type: 'mouseDown' })
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'user' })
+      expect(infoOf(id)?.agentControlActive).toBe(false)
+    })
+
+    it('BRW-13: a call that waits for the session back names itself; the panel shows it until Give back', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-await')
+      manager.takeoverPanelAction(id, 'take-over')
+      // Before Pause, an agent asks without naming its call
+      manager.browserTakeover('sess-await', undefined, { op: 'status' })
+      expect(infoOf(id)?.takeover?.awaiting).toBeUndefined()
+      const status = manager.browserTakeover('sess-await', undefined, { op: 'status', awaiting: { command: 'click', target: '@e5' } })
+      expect(status.takeover?.awaiting).toEqual({ command: 'click', target: '@e5' })
+      expect(infoOf(id)?.takeover?.awaiting).toEqual({ command: 'click', target: '@e5' })
+      manager.takeoverPanelAction(id, 'give-back')
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      // Nothing to name when the user does not have the session
+      manager.browserTakeover('sess-await', undefined, { op: 'status', awaiting: { command: 'click' } })
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+    })
+
     it('a request opens the session in the Browser panel with its reason; Done and Skip end it', () => {
       writeAppConfig()
       const expiresAt = Date.now() + 60_000

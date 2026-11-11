@@ -36,7 +36,7 @@ import { JourneySaveDialog } from './JourneySaveDialog'
 import { defaultJourneyName } from '../../../shared/browser-journey-test'
 import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
-import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
+import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, useInWindowStatusText, type BrowserPanelSession } from './BrowserSessionBar'
 import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
@@ -367,6 +367,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const waitingForUser = !!(appShell?.pendingPermissions.get(sessionId)?.length || appShell?.pendingCredentials.get(sessionId)?.length)
   const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
   const currentSession = currentBrowserPanelSession(panelSessions, dock.active)
+  const inWindowStatus = useInWindowStatusText()
 
   // In a browser window (BRW-13): what this panel sent to its own window, and the chat's agent
   // sessions showing in a window of their own (Settings > Browser can open them there)
@@ -379,7 +380,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     }
     return [...ids].filter(id => !dock.tabs.includes(id)).map(id => {
       const session = panelSessions.find(s => s.instanceId === id && s.name !== null)
-      return { id, label: session?.name && session.name !== DEFAULT_BROWSER_SESSION ? session.name : tabLabel(id) }
+      return { id, isTask: !!session, label: session?.name && session.name !== DEFAULT_BROWSER_SESSION ? session.name : tabLabel(id) }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dock.windowed, dock.tabs, infos, panelSessions])
@@ -786,12 +787,14 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         onResume={(session) => takeoverAction(session, 'resume')}
       />
 
-      {inWindow.map(({ id, label }) => (
-        <div key={id} role="status" data-browser-in-window={id} className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-background px-3 text-[13px]">
+      {inWindow.map(({ id, isTask, label }) => {
+        const status = inWindowStatus({ isTask, info: infos[id], waitingForUser })
+        return (
+        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-background px-3 text-[13px]">
           <AppWindow className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">
+          <span className="min-w-0 flex-1 truncate" title={status.text}>
             <span className="text-foreground">{label}</span>
-            <span className="text-secondary"> · {t('browser.inBrowserWindow')}</span>
+            <span className="text-secondary" data-browser-in-window-status=""> · {status.text}</span>
           </span>
           <button type="button" title={t('browser.showWindowHint')} onClick={() => showWindow(id)} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
             {t('browser.showWindow')}
@@ -800,7 +803,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             {t('browser.bringBack')}
           </button>
         </div>
-      ))}
+        )
+      })}
 
       {currentSession && currentTakeover && currentTakeover.kind !== 'user' && (
         <BrowserTakeoverBanner

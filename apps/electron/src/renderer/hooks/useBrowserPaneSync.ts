@@ -41,6 +41,8 @@ export function useBrowserPaneSync(enabled: boolean): void {
       if (!sessionId) return
       store.set(browserDockTabsAtom, (prev) => {
         const dock = prev[sessionId] ?? EMPTY_DOCK_TABS
+        // Moved to its own window (BRW-13): the agent works on there; the panel keeps its row
+        if (isTabInWindow(dock, info.id)) return prev
         const tabs = dock.tabs.includes(info.id) ? dock.tabs : [info.id, ...dock.tabs]
         return { ...prev, [sessionId]: { ...dock, tabs, active: info.id } }
       })
