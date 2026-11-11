@@ -15,10 +15,11 @@ import {
 import { homedir } from 'os';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { resolveConfigDir } from '../config/paths.ts';
-import { join } from 'path';
+import { basename, dirname, join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
-import { skillModeSlugsFromFrontMatter } from './mode-availability.ts';
+import { frontMatterNamesModes, skillModeSlugsFromFrontMatter } from './mode-availability.ts';
+import { normalizeModeSlug } from '../modes/builtin.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
@@ -68,6 +69,70 @@ export function globalSkillsDirs(): string[] {
 /** A folder's skill folders, lowest priority first: `.agents/skills`, then `.nexgile/skills` */
 export function projectSkillsDirs(projectRoot: string): string[] {
   return [join(projectRoot, PROJECT_AGENT_SKILLS_DIR), join(projectRoot, PROJECT_NEXGILE_SKILLS_DIR)];
+}
+
+/** One skill folder, and the mode its skills are limited to when it is a `skills-<mode>` folder (SKL-09). */
+export interface SkillsDirEntry {
+  dir: string;
+  mode?: string;
+}
+
+const MODE_SKILLS_DIR = /^skills-([A-Za-z0-9][\w-]*)$/;
+
+/**
+ * A mode's own skill folders beside a `skills` folder (SKL-09, as in the Coding Agent):
+ * `<parent>/skills-<mode>`, sorted. Their skills are offered only in that mode (an old slug,
+ * `skills-architect`, counts for the renamed mode).
+ */
+export function modeSkillsDirs(skillsDir: string): SkillsDirEntry[] {
+  const parent = dirname(skillsDir);
+  if (basename(skillsDir) !== 'skills' || !existsSync(parent)) return [];
+  try {
+    return readdirSync(parent, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
+      .map(entry => MODE_SKILLS_DIR.exec(entry.name))
+      .filter((match): match is RegExpExecArray => match !== null)
+      .map(match => ({ dir: join(parent, match[0]), mode: match[1]! }))
+      .sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+  } catch {
+    return [];
+  }
+}
+
+/** Each folder of `dirs`, then its `skills-<mode>` siblings (which win a name over it), lowest priority first. */
+export function withModeSkillsDirs(dirs: readonly string[]): SkillsDirEntry[] {
+  return dirs.flatMap(dir => [{ dir }, ...modeSkillsDirs(dir)]);
+}
+
+/**
+ * A `skills-<mode>` folder's skill is limited to that mode, unless its front matter names its
+ * modes itself (`modeSlugs: []` is Any mode), as in the Coding Agent: front matter, then folder.
+ */
+function withFolderMode(skill: LoadedSkill, mode: string | undefined): LoadedSkill {
+  if (!mode || skill.metadata.modeSlugs) return skill;
+  try {
+    if (frontMatterNamesModes(readFileSync(join(skill.path, 'SKILL.md'), 'utf-8'))) return skill;
+  } catch {
+    // Unreadable now: the folder's mode
+  }
+  return { ...skill, metadata: { ...skill.metadata, modeSlugs: [normalizeModeSlug(mode)] } };
+}
+
+/** One skill of a folder, limited to the folder's mode when it is a `skills-<mode>` folder. */
+function loadSkillFromDirEntry(entry: SkillsDirEntry, slug: string, source: SkillSource): LoadedSkill | null {
+  const skill = loadSkillFromDir(entry.dir, slug, source);
+  return skill ? withFolderMode(skill, entry.mode) : null;
+}
+
+/** The skills of one folder; a `skills-<mode>` folder's are limited to its mode (SKL-09). */
+export function loadSkillsFromDirEntry(entry: SkillsDirEntry, source: SkillSource): LoadedSkill[] {
+  const skills = loadSkillsFromDir(entry.dir, source);
+  return entry.mode ? skills.map(skill => withFolderMode(skill, entry.mode)) : skills;
+}
+
+/** Whether a skill's folder is in a `skills-<mode>` folder (SKL-09). */
+export function isInModeSkillsDir(skillPath: string): boolean {
+  return MODE_SKILLS_DIR.test(basename(dirname(skillPath)));
 }
 
 /**
@@ -404,8 +469,9 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   }
 
   // 1. Global skills: ~/.agents/skills/, then ~/.nexgile/skills/ (wins a name)
-  for (const dir of globalSkillsDirs()) {
-    for (const skill of loadSkillsFromDir(dir, 'global')) {
+  //    …each followed by its `skills-<mode>` folders (SKL-09)
+  for (const entry of withModeSkillsDirs(globalSkillsDirs())) {
+    for (const skill of loadSkillsFromDirEntry(entry, 'global')) {
       skillsBySlug.set(skill.slug, skill);
     }
   }
@@ -417,8 +483,8 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 
   // 3. Project skills: {projectRoot}/.agents/skills/, then {projectRoot}/.nexgile/skills/ (wins a name)
   if (projectRoot) {
-    for (const dir of projectSkillsDirs(projectRoot)) {
-      for (const skill of loadSkillsFromDir(dir, 'project')) {
+    for (const entry of withModeSkillsDirs(projectSkillsDirs(projectRoot))) {
+      for (const skill of loadSkillsFromDirEntry(entry, 'project')) {
         skillsBySlug.set(skill.slug, skill);
       }
     }
@@ -453,8 +519,8 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
 
   // Then project-level (only from a trusted folder, issue #15; not when the skills policy says no, SKL-04)
   if (projectRoot && policy.allowProjectSkills && isFolderTrusted(projectRoot)) {
-    for (const dir of [...projectSkillsDirs(projectRoot)].reverse()) {
-      const skill = loadSkillFromDir(dir, slug, 'project');
+    for (const entry of withModeSkillsDirs(projectSkillsDirs(projectRoot)).reverse()) {
+      const skill = loadSkillFromDirEntry(entry, slug, 'project');
       if (skill) return allowed(skill);
     }
   }
@@ -464,8 +530,8 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
   if (workspaceSkill) return allowed(workspaceSkill);
 
   // Low priority: global
-  for (const dir of [...globalSkillsDirs()].reverse()) {
-    const globalSkill = loadSkillFromDir(dir, slug, 'global');
+  for (const entry of withModeSkillsDirs(globalSkillsDirs()).reverse()) {
+    const globalSkill = loadSkillFromDirEntry(entry, slug, 'global');
     if (globalSkill) return allowed(globalSkill);
   }
 

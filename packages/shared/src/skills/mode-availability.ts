@@ -38,6 +38,15 @@ export function skillModeSlugsFromFrontMatter(data: Record<string, unknown>): st
 }
 
 /** Whether a skill with these modes is offered in `modeSlug` (no list: every mode). */
+/** Whether front matter names the modes itself (an empty list too): it then wins over a `skills-<mode>` folder. */
+export function frontMatterNamesModes(content: string): boolean {
+  const block = FRONT_MATTER.exec(content)?.[1] ?? '';
+  return block.split(/\r?\n/).some(line => {
+    const key = TOP_LEVEL_KEY.exec(line)?.[1];
+    return key !== undefined && (SKILL_MODE_KEYS as readonly string[]).includes(key);
+  });
+}
+
 export function isSkillAvailableInMode(modeSlugs: readonly string[] | undefined, modeSlug: string | undefined): boolean {
   if (!modeSlugs || modeSlugs.length === 0) return true;
   if (!modeSlug) return false;
@@ -58,7 +67,7 @@ const TOP_LEVEL_KEY = /^([A-Za-z0-9_-]+)[ \t]*:/;
  * the rest of the front matter (comments, quoting, order) and the body stay as written. The list
  * goes in as `modeSlugs`, and `modes` / `mode` are taken out. Null when the file has no front matter.
  */
-export function setSkillModesInFrontMatter(content: string, modeSlugs: readonly string[] | undefined): string | null {
+export function setSkillModesInFrontMatter(content: string, modeSlugs: readonly string[] | undefined, options: { explicitAnyMode?: boolean } = {}): string | null {
   const match = FRONT_MATTER.exec(content);
   if (!match) return null;
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
@@ -78,6 +87,9 @@ export function setSkillModesInFrontMatter(content: string, modeSlugs: readonly 
   const slugs = [...new Set((modeSlugs ?? []).map(slug => normalizeModeSlug(slug.trim())).filter(Boolean))];
   if (slugs.length > 0) {
     kept.push('modeSlugs:', ...slugs.map(slug => `  - ${slug}`));
+  } else if (options.explicitAnyMode) {
+    // A skill in a `skills-<mode>` folder (SKL-09) is Any mode only when its front matter says so
+    kept.push('modeSlugs: []');
   }
   const rest = content.slice(match[0].length);
   return `---${newline}${kept.map(line => `${line}${newline}`).join('')}---${newline}${rest}`;

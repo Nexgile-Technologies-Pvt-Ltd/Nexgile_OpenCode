@@ -18,6 +18,8 @@ import {
   isSkillForbiddenByPolicy,
   loadPluginSkills,
   loadSkillsFromDir,
+  loadSkillsFromDirEntry,
+  withModeSkillsDirs,
 } from './storage.ts';
 import { currentSkillsPolicyState } from './policy-state.ts';
 import {
@@ -47,13 +49,13 @@ export function listSkillsBlockedByPolicy(opts: PolicyBlockedOptions, policy: Sk
     blocked.push({ name: skill.metadata.name, path: skill.path, reason });
   };
   const project = opts.projectRoot && isFolderTrusted(opts.projectRoot)
-    ? POLICY_PROJECT_SKILL_DIRS.flatMap(dir => loadSkillsFromDir(join(opts.projectRoot!, dir), 'project'))
+    ? withModeSkillsDirs(POLICY_PROJECT_SKILL_DIRS.map(dir => join(opts.projectRoot!, dir))).flatMap(entry => loadSkillsFromDirEntry(entry, 'project'))
     : [];
   // A repository's skills first: "not loaded" says more than the name rule
   if (!policy.allowProjectSkills) for (const skill of project) add(skill, 'projectSkills');
   const everywhere = [
     ...loadPluginSkills(opts.workspaceRoot),
-    ...(opts.globalSkillsDir ? [opts.globalSkillsDir] : globalSkillsDirs()).flatMap(dir => loadSkillsFromDir(dir, 'global')),
+    ...withModeSkillsDirs(opts.globalSkillsDir ? [opts.globalSkillsDir] : globalSkillsDirs()).flatMap(entry => loadSkillsFromDirEntry(entry, 'global')),
     ...loadSkillsFromDir(getWorkspaceSkillsPath(opts.workspaceRoot), 'workspace'),
     ...project,
   ];

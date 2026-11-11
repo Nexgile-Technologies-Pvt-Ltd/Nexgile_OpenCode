@@ -3,6 +3,8 @@
  *
  * - A skill whose front matter limits it to Debug (`modeSlugs: [debug]`) is not offered in Code:
  *   not in the `/` menu and not in the agent's skill list. In Debug it is offered in both.
+ * - A skill in a mode's own folder (`~/.nexgile/skills-debug`, as in the Coding Agent) is Debug's
+ *   alone in the same way.
  * - Settings → Skills shows a "Debug only" badge, and Mode availability opens the Coding Agent's
  *   "Configure Skill Modes" dialog (Any mode, or chosen modes), which writes the SKILL.md.
  */
@@ -82,6 +84,8 @@ test('SKL-09: a skill limited to Debug is not offered in Code; Configure Skill M
   const skillsDir = join(workspaceRoot(profile.configDir), 'skills')
   const traceFile = writeSkill(skillsDir, 'trace-bug', 'TRACE-DESC-17: use to trace a failing test.', 'modeSlugs:\n  - debug\n')
   writeSkill(skillsDir, 'any-helper', 'ANY-DESC-29: use for anything.')
+  // A mode's own folder (as in the Coding Agent): ~/.nexgile/skills-debug holds Debug's skills
+  writeSkill(join(profile.configDir, 'skills-debug'), 'folder-trace', 'FOLDER-DESC-41: a Debug folder skill.')
 
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
@@ -90,18 +94,22 @@ test('SKL-09: a skill limited to Debug is not offered in Code; Configure Skill M
   await openSlash(window)
   await expect(slashMenu(window).locator('[data-slash-command="skill:any-helper"]')).toBeAttached({ timeout: 30_000 })
   await expect(slashMenu(window).locator('[data-slash-command="skill:trace-bug"]')).toHaveCount(0)
+  await expect(slashMenu(window).locator('[data-slash-command="skill:folder-trace"]')).toHaveCount(0)
   await window.keyboard.press('Escape')
   const inCode = await send(window, 'first in code CODE-17')
   expect(inCode).toContain('ANY-DESC-29')
   expect(inCode).not.toContain('TRACE-DESC-17')
+  expect(inCode).not.toContain('FOLDER-DESC-41')
 
   // In Debug it is offered in both
   await pickMode(window, 'debug')
   await openSlash(window)
   await expect(slashMenu(window).locator('[data-slash-command="skill:trace-bug"]')).toBeAttached()
+  await expect(slashMenu(window).locator('[data-slash-command="skill:folder-trace"]')).toBeAttached()
   await window.keyboard.press('Escape')
   const inDebug = await send(window, 'then in debug DEBUG-29')
   expect(inDebug).toContain('TRACE-DESC-17')
+  expect(inDebug).toContain('FOLDER-DESC-41')
 
   // Settings → Skills: the badge and Mode availability
   await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
@@ -111,6 +119,7 @@ test('SKL-09: a skill limited to Debug is not offered in Code; Configure Skill M
   const traceRow = settings.locator('[data-skill-row="trace-bug"]')
   await expect(traceRow.locator('[data-skill-badge="modes"]')).toHaveText('Debug only')
   await expect(settings.locator('[data-skill-row="any-helper"] [data-skill-badge="modes"]')).toHaveCount(0)
+  await expect(settings.locator('[data-skill-row="folder-trace"] [data-skill-badge="modes"]')).toHaveText('Debug only')
 
   await traceRow.getByRole('button', { name: 'Mode availability' }).click()
   const modes = window.getByTestId('skill-modes-dialog')

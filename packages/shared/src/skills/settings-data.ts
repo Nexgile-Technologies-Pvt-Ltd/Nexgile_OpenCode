@@ -22,7 +22,7 @@ import {
   type SkillsSettingsView,
 } from './settings-view.ts';
 import { buildSkillList } from './skill-list-builder.ts';
-import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache, isSkillForbiddenByPolicy, loadAllSkills, loadBuiltinSkills, loadNestedSkills } from './storage.ts';
+import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache, isInModeSkillsDir, isSkillForbiddenByPolicy, loadAllSkills, loadBuiltinSkills, loadNestedSkills } from './storage.ts';
 import { getOrgSkillsState } from './org-skills.ts';
 import { NESTED_SCOPE_MAX_LENGTH, NESTED_SKILLS_MAX_DEPTH, type NestedSearchProblem } from './nested-skills.ts';
 import type { ReplacedBuiltinSkill, SkillProblem } from './settings-view.ts';
@@ -189,7 +189,8 @@ export function updateSkillModes(input: { slug: string; source: SkillSource; wor
   const skill = loadAllSkills(input.workspaceRoot, input.projectRoot).find(s => s.slug === input.slug && s.source === input.source);
   if (!skill) return false;
   const file = join(skill.path, 'SKILL.md');
-  const next = setSkillModesInFrontMatter(readFileSync(file, 'utf-8'), input.modeSlugs);
+  // A `skills-<mode>` folder's skill (SKL-09) says Any mode in its front matter, over its folder
+  const next = setSkillModesInFrontMatter(readFileSync(file, 'utf-8'), input.modeSlugs, { explicitAnyMode: isInModeSkillsDir(skill.path) });
   if (next === null) return false;
   writeFileSync(file, next, 'utf-8');
   invalidateSkillsCache();

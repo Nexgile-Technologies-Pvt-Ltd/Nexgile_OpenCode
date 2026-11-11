@@ -15,7 +15,7 @@
 import { currentSkillsPolicy } from '../skills/policy-state.ts';
 import { join } from 'node:path';
 import type { LoadedSkill } from '../skills/types.ts';
-import { loadSkillsFromDir, projectSkillsDirs } from '../skills/storage.ts';
+import { loadSkillsFromDirEntry, projectSkillsDirs, withModeSkillsDirs } from '../skills/storage.ts';
 import { parseClaudeHooksObject, type ClaudeHooksParseResult } from './claude-format.ts';
 
 /** The hooks a skill declares (none when its front matter has no `hooks`). */
@@ -38,9 +38,9 @@ export function loadProjectSkillHooks(projectRoot: string): ClaudeHooksParseResu
   if (!currentSkillsPolicy().allowProjectSkills) return result;
   // As loadAllSkills: a `.nexgile/skills` skill wins a name over a `.agents/skills` one
   const bySlug = new Map<string, LoadedSkill>();
-  for (const dir of projectSkillsDirs(projectRoot)) {
+  for (const entry of withModeSkillsDirs(projectSkillsDirs(projectRoot))) {
     try {
-      for (const skill of loadSkillsFromDir(dir, 'project')) bySlug.set(skill.slug, skill);
+      for (const skill of loadSkillsFromDirEntry(entry, 'project')) bySlug.set(skill.slug, skill);
     } catch {
       // An unreadable folder adds nothing
     }

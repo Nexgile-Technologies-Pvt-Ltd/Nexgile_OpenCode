@@ -13,7 +13,9 @@ import {
   skillNotInModeReason,
 } from '../mode-availability.ts';
 import { buildSkillList } from '../skill-list-builder.ts';
-import { invalidateSkillsCache, loadAllSkills } from '../storage.ts';
+import { invalidateSkillsCache, loadAllSkills, loadSkillBySlug, withModeSkillsDirs } from '../storage.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+import { findSkillProblems } from '../problems.ts';
 import { updateSkillModes } from '../settings-data.ts';
 import { listSlashInvocations } from '../../plugins/invocations.ts';
 
@@ -165,3 +167,64 @@ describe('skills limited to a mode (files)', () => {
     expect(updateSkillModes({ slug: 'trace-bug', source: 'global', workspaceRoot, modeSlugs: ['code'] })).toBe(false);
   });
 });
+
+describe('a mode\'s own skill folders, skills-<mode> (as in the Coding Agent)', () => {
+  let root: string;
+  let workspaceRoot: string;
+  let project: string;
+
+  const writeSkill = (dir: string, slug: string, extra = '') => {
+    mkdirSync(join(dir, slug), { recursive: true });
+    writeFileSync(join(dir, slug, 'SKILL.md'), `---\nname: ${slug}\ndescription: The ${slug} skill\n${extra}---\n\nBody of ${slug}\n`);
+    return join(dir, slug, 'SKILL.md');
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'skl09-dirs-'));
+    workspaceRoot = join(root, 'workspace');
+    project = join(root, 'project');
+    mkdirSync(join(workspaceRoot, 'skills'), { recursive: true });
+    mkdirSync(project, { recursive: true });
+    addTrustedFolder(project);
+    invalidateSkillsCache();
+  });
+
+  afterEach(() => {
+    removeTrustedFolder(project);
+    invalidateSkillsCache();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('reads .nexgile/skills-<mode> and .agents/skills-<mode> as that mode\'s skills; an old slug counts for the renamed mode', () => {
+    writeSkill(join(project, '.nexgile', 'skills-debug'), 'trace-bug');
+    writeSkill(join(project, '.agents', 'skills-architect'), 'draw-plan');
+    writeSkill(join(project, '.nexgile', 'skills'), 'everywhere');
+    const skills = loadAllSkills(workspaceRoot, project);
+    const modesOf = (slug: string) => skills.find(s => s.slug === slug)?.metadata.modeSlugs;
+    expect(modesOf('trace-bug')).toEqual(['debug']);
+    expect(modesOf('draw-plan')).toEqual(['plan']);
+    expect(modesOf('everywhere')).toBeUndefined();
+    expect(isSkillAvailableInMode(modesOf('trace-bug'), 'code')).toBe(false);
+    expect(isSkillAvailableInMode(modesOf('trace-bug'), 'debug')).toBe(true);
+    expect(loadSkillBySlug(workspaceRoot, 'trace-bug', project)?.metadata.modeSlugs).toEqual(['debug']);
+    expect(withModeSkillsDirs([join(project, '.agents', 'skills'), join(project, '.nexgile', 'skills')]).map(entry => entry.mode ?? '-'))
+      .toEqual(['-', 'architect', '-', 'debug']);
+  });
+
+  it('front matter names the modes over the folder; Any mode on such a skill writes modeSlugs: []', () => {
+    const file = writeSkill(join(project, '.nexgile', 'skills-debug'), 'trace-bug', 'modeSlugs:\n  - test\n');
+    expect(loadAllSkills(workspaceRoot, project).find(s => s.slug === 'trace-bug')?.metadata.modeSlugs).toEqual(['test']);
+    expect(updateSkillModes({ slug: 'trace-bug', source: 'project', workspaceRoot, projectRoot: project })).toBe(true);
+    expect(readFileSync(file, 'utf-8')).toContain('modeSlugs: []\n---');
+    expect(loadAllSkills(workspaceRoot, project).find(s => s.slug === 'trace-bug')?.metadata.modeSlugs).toBeUndefined();
+  });
+
+  it('a mode folder\'s skill wins a name over the plain folder beside it, which Problems reports as hidden', () => {
+    writeSkill(join(project, '.nexgile', 'skills'), 'review');
+    writeSkill(join(project, '.nexgile', 'skills-debug'), 'review');
+    expect(loadAllSkills(workspaceRoot, project).find(s => s.slug === 'review')?.path).toBe(join(project, '.nexgile', 'skills-debug', 'review'));
+    const hidden = findSkillProblems(workspaceRoot, project).find(problem => problem.reason === 'hiddenBy' && problem.name === 'review');
+    expect(hidden?.folder).toBe(join(project, '.nexgile', 'skills', 'review'));
+  });
+});
+

@@ -15,7 +15,7 @@ import matter from 'gray-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs } from './storage.ts';
+import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs, withModeSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
 
@@ -34,9 +34,10 @@ export function skillDirsFor(workspaceRoot: string, projectRoot?: string): Skill
   } catch {
     // No plugins
   }
-  for (const dir of globalSkillsDirs()) dirs.push({ dir, source: 'global' });
+  // Each followed by its `skills-<mode>` folders (SKL-09), as loadAllSkills reads them
+  for (const { dir } of withModeSkillsDirs(globalSkillsDirs())) dirs.push({ dir, source: 'global' });
   dirs.push({ dir: getWorkspaceSkillsPath(workspaceRoot), source: 'workspace' });
-  if (projectRoot && isFolderTrusted(projectRoot)) for (const dir of projectSkillsDirs(projectRoot)) dirs.push({ dir, source: 'project' });
+  if (projectRoot && isFolderTrusted(projectRoot)) for (const { dir } of withModeSkillsDirs(projectSkillsDirs(projectRoot))) dirs.push({ dir, source: 'project' });
   return dirs;
 }
 

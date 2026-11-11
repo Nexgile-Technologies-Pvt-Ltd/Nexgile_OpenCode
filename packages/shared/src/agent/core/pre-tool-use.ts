@@ -43,7 +43,7 @@ import {
 } from '../../config/cli-domains.ts';
 import { FEATURE_FLAGS } from '../../feature-flags.ts';
 import { AGENTS_PLUGIN_NAME } from '../../skills/types.ts';
-import { globalSkillsDirs, projectSkillsDirs } from '../../skills/storage.ts';
+import { globalSkillsDirs, projectSkillsDirs, withModeSkillsDirs } from '../../skills/storage.ts';
 import {
   shouldAllowToolInMode,
   isReadOnlyBashCommandWithConfig,
@@ -309,7 +309,8 @@ function resolveSkillPlugin(
   // Priority order matches loadAllSkills: project (highest) > workspace > global (lowest)
 
   // 1. Project: {workingDir}/.nexgile/skills/{slug}/SKILL.md or .agents/skills (NAM-06)
-  if (workingDirectory && projectSkillsDirs(workingDirectory).some(dir => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
+  // …and their `skills-<mode>` folders (SKL-09)
+  if (workingDirectory && withModeSkillsDirs(projectSkillsDirs(workingDirectory)).some(({ dir }) => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 
@@ -319,7 +320,7 @@ function resolveSkillPlugin(
   }
 
   // 3. Global: ~/.nexgile/skills/{slug}/SKILL.md or ~/.agents/skills (NAM-06)
-  if (globalSkillsDirs().some(dir => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
+  if (withModeSkillsDirs(globalSkillsDirs()).some(({ dir }) => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 

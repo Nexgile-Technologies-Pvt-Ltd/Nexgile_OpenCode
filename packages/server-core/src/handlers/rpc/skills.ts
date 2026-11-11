@@ -229,13 +229,14 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory)
       ? workingDirectory
       : undefined
-    const { annotateSkillOverrides, globalSkillsDirs, loadAllSkills, projectSkillsDirs } = await import('@nexgile/shared/skills')
+    const { annotateSkillOverrides, globalSkillsDirs, loadAllSkills, projectSkillsDirs, withModeSkillsDirs } = await import('@nexgile/shared/skills')
     // Live reload (SKL-10): a skill added, changed or removed in the global or the folder's
-    // `.nexgile/skills` / `.agents/skills` makes the clients list the skills again
-    watchSkillFolders(workspace.id, effectiveWorkingDir ?? null, [
+    // `.nexgile/skills` / `.agents/skills` (and their `skills-<mode>` folders, SKL-09) makes the
+    // clients list the skills again
+    watchSkillFolders(workspace.id, effectiveWorkingDir ?? null, withModeSkillsDirs([
       ...globalSkillsDirs(),
       ...(effectiveWorkingDir ? projectSkillsDirs(effectiveWorkingDir) : []),
-    ], () => {
+    ]).map(entry => entry.dir), () => {
       void pushSkillsChanged(server, workspace.id, workspace.rootPath)
     })
     const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir)
