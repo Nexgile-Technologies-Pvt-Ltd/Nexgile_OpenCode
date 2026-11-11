@@ -3464,6 +3464,8 @@
   "settings.agentIgnore.saveGlobal": "保存全局规则",
   "settings.agentIgnore.title": "代理忽略文件",
   "settings.ai.addConnection": "+ 添加连接",
+  "settings.ai.alwaysStartOnDefault": "新聊天始终使用默认设置",
+  "settings.ai.alwaysStartOnDefaultDesc": "新聊天使用上方的模型和思考级别。关闭时，新聊天使用你上次选择的模型和思考级别。",
   "settings.ai.chatStarters.add": "Add Starter",
   "settings.ai.chatStarters.desc": "Custom starter prompts shown on the new chat screen. Up to 3 are displayed; extras are ignored.",
   "settings.ai.chatStarters.empty": "No custom starters — auto-generated prompts will be shown.",

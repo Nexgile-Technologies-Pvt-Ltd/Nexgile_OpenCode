@@ -4,6 +4,8 @@
  * recommended level "Default". With Extended Context (1M) on, a Claude model with a 1M window is
  * offered twice: the 1M entry sends 1M-context requests, the plain entry does not. A fake Anthropic
  * Messages server stands in for the API and records each request's headers.
+ * The last model and effort chosen are remembered for new chats, unless Settings > AI says to
+ * always start new chats on the default.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +15,7 @@ import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from '
 import { startFakeLlmServer } from './support/fake-llm-server'
 import { findSessionDirs } from './support/session-dirs'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
+import { openSettingsPage } from './support/settings-dialog'
 
 const NO_PROXY = { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }
 const CONTEXT_1M_BETA = 'context-1m-2025-08-07'
@@ -130,6 +133,72 @@ test('the effort control shows Extra and marks Default; the 1M entry sends 1M re
     expect(pageErrors).toEqual([])
   } finally {
     await anthropic.close()
+    await llm.close()
+  }
+})
+
+/** The effort row of the composer's model menu (its name starts with the session's level). */
+const effortRow = (window: Page) => visible(window.getByRole('menuitem', { name: /Extended reasoning depth/ }))
+
+test('a new chat starts on the model and effort chosen last, unless set to always start on the default', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const llm = await startFakeLlmServer({ reply: 'unused' })
+  try {
+    const first = await launch()
+    await setUpFakeModel(first.window, llm)
+    const configPath = join(profile.configDir, 'config.json')
+    const config = JSON.parse(readFileSync(configPath, 'utf-8'))
+    for (const connection of config.llmConnections) {
+      Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', baseUrl: 'http://127.0.0.1:9', defaultModel: 'claude-opus-4-8', models: ['claude-opus-4-8', 'claude-sonnet-4-5'] })
+      delete connection.customEndpoint
+    }
+    writeFileSync(configPath, JSON.stringify(config, null, 2))
+    await first.app.close()
+
+    const { window, pageErrors } = await launch({ env: NO_PROXY })
+    await startNewSession(window)
+    await expect(modelChip(window)).toBeVisible()
+    const startEffort = /^(\S+)/.exec((await (async () => {
+      await modelChip(window).click()
+      const text = (await effortRow(window).innerText()).trim()
+      return text
+    })()))![1]!
+    expect(startEffort).not.toBe('High')
+
+    // Pick High, then Sonnet, in this chat
+    await effortRow(window).click()
+    await visible(window.getByRole('menuitem', { name: /^High/ })).click()
+    await window.keyboard.press('Escape')
+    await modelChip(window).click()
+    await visible(window.getByRole('menuitem', { name: /^Sonnet/ })).click()
+    const sonnetChip = window.getByRole('button', { name: /^(Sonnet|claude-sonnet)/ }).first()
+    await expect(sonnetChip).toBeVisible()
+    await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).lastSessionChoice).toMatchObject({ model: 'claude-sonnet-4-5', thinkingLevel: 'high' })
+
+    // A new chat starts on them
+    await startNewSession(window)
+    await expect(sonnetChip).toBeVisible()
+    await sonnetChip.click()
+    await expect(effortRow(window)).toHaveText(/^High/)
+    await window.keyboard.press('Escape')
+
+    // Settings > AI: always start new chats on the default
+    await openSettingsPage(window, 'AI')
+    const always = window.getByRole('dialog').getByRole('switch', { name: /^Always start new chats on the default/ })
+    await expect(always).not.toBeChecked()
+    await always.click()
+    await expect(always).toBeChecked()
+    await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).newSessionModelChoice).toBe('default')
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('dialog')).toHaveCount(0)
+
+    await startNewSession(window)
+    await expect(modelChip(window)).toBeVisible()
+    await modelChip(window).click()
+    await expect(effortRow(window)).toHaveText(new RegExp(`^${startEffort}`))
+    await window.keyboard.press('Escape')
+    expect(pageErrors).toEqual([])
+  } finally {
     await llm.close()
   }
 })

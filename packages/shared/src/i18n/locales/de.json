@@ -3464,6 +3464,8 @@
   "settings.agentIgnore.saveGlobal": "Globale Muster speichern",
   "settings.agentIgnore.title": "Ignorierdateien des Agenten",
   "settings.ai.addConnection": "+ Verbindung hinzufügen",
+  "settings.ai.alwaysStartOnDefault": "Neue Chats immer mit dem Standard starten",
+  "settings.ai.alwaysStartOnDefaultDesc": "Neue Chats starten mit dem Modell und der Denkstufe oben. Wenn aus, startet ein neuer Chat mit dem Modell und der Denkstufe, die Sie zuletzt gewählt haben.",
   "settings.ai.chatStarters.add": "Add Starter",
   "settings.ai.chatStarters.desc": "Custom starter prompts shown on the new chat screen. Up to 3 are displayed; extras are ignored.",
   "settings.ai.chatStarters.empty": "No custom starters — auto-generated prompts will be shown.",

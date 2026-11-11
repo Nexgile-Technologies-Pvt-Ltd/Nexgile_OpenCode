@@ -14,6 +14,7 @@ const api = (): Api => ({
   getRtkEnabled: async () => false,
   getRtkStatus: async () => ({ installed: false, version: null, path: null, outdated: false, minSafeVersion: '1.0.0', foundPath: null, updateCommand: '' }),
   getCredentialHealth: async () => ({ healthy: true, issues: [] }),
+  getNewSessionModelChoice: async () => 'default',
 })
 
 describe('initial AI settings snapshot', () => {
@@ -30,6 +31,8 @@ describe('initial AI settings snapshot', () => {
     expect(resolved).toBe(false)
     releaseHealth({ healthy: true, issues: [] })
     expect((await loading).enable1M).toBe(true)
+    // COW-04: Always start new chats on the default
+    expect((await loading).newSessionModelChoice).toBe('default')
   })
 
   it('does not serialize independent settings behind a slow workspace lookup', async () => {

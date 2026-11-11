@@ -10,6 +10,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
+import { rememberSessionChoice } from './session-choice'
 import { normalizeModeProfiles } from '@nexgile/shared/modes'
 
 export const HANDLED_CHANNELS = [
@@ -44,6 +45,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT,
   RPC_CHANNELS.settings.GET_TERMINAL_PROFILES,
   RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
+  RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE,
+  RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_HOOK_MODEL,
@@ -143,6 +146,18 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     setDefaultTerminalProfileId(id)
   })
 
+  // COW-04: a new chat starts on the last model and effort chosen ('last') or always on the defaults
+  server.handle(RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE, async () => {
+    const { getNewSessionModelChoice } = await import('@nexgile/shared/config/storage')
+    return getNewSessionModelChoice()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE, async (_ctx, choice: string) => {
+    if (choice !== 'last' && choice !== 'default') throw new Error(`Invalid new session model choice: ${String(choice)}. Valid values: last, default`)
+    const { setNewSessionModelChoice } = await import('@nexgile/shared/config/storage')
+    setNewSessionModelChoice(choice)
+  })
+
   // Default model for Claude subagents; null = the session's model.
   server.handle(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL, async () => {
     const { getSubagentModel } = await import('@nexgile/shared/config/storage')
@@ -196,6 +211,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Set session-specific model (and optionally connection)
   server.handle(RPC_CHANNELS.sessions.SET_MODEL, async (_ctx, sessionId: string, workspaceId: string, model: string | null, connection?: string) => {
     await deps.sessionManager.updateSessionModel(sessionId, workspaceId, model, connection)
+    // COW-04: the next new chat starts on it
+    rememberSessionChoice(await deps.sessionManager.getSession(sessionId), 'model')
     deps.platform.logger.info(`Session ${sessionId} model updated to: ${model}${connection ? ` (connection: ${connection})` : ''}`)
   })
 

@@ -189,6 +189,8 @@ export const CHANNEL_MAP = {
   setTerminalCommandTimeout: invoke(RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT),
   getTerminalProfiles: invoke(RPC_CHANNELS.settings.GET_TERMINAL_PROFILES),
   setDefaultTerminalProfile: invoke(RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE),
+  getNewSessionModelChoice: invoke(RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE),
+  setNewSessionModelChoice: invoke(RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE),
   getSubagentModel: invoke(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL),
   setSubagentModel: invoke(RPC_CHANNELS.settings.SET_SUBAGENT_MODEL),
   getHookModel: invoke(RPC_CHANNELS.settings.GET_HOOK_MODEL),

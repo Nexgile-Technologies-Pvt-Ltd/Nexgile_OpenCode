@@ -1550,6 +1550,9 @@ export interface ElectronAPI {
   /** Installed terminal profiles and the default one (#32); `selected` null = Automatic. */
   getTerminalProfiles(): Promise<TerminalProfilesInfo>
   setDefaultTerminalProfile(id: string | null): Promise<void>
+  /** COW-04: a new chat starts on the last model and effort chosen ('last'), or always on the defaults */
+  getNewSessionModelChoice(): Promise<'last' | 'default'>
+  setNewSessionModelChoice(choice: 'last' | 'default'): Promise<void>
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>

@@ -981,6 +981,8 @@ export default function AiSettingsPage() {
   // Model of prompt and verifier hooks (MSH-13): the connection's fast model or the session's
   // Smart intent detection (default on): questions are answered without changes
   const [intentDetection, setIntentDetectionValue] = useState(true)
+  // COW-04: new chats start on the last model and effort chosen, unless this is on
+  const [alwaysStartOnDefault, setAlwaysStartOnDefault] = useState(false)
   const [rtkEnabled, setRtkEnabled] = useState(false)
   const [rtkStatus, setRtkStatus] = useState<RtkStatusInfo | null>(null)
   const [rtkUpdateOpen, setRtkUpdateOpen] = useState(false)
@@ -1040,6 +1042,7 @@ export default function AiSettingsPage() {
       setAutoCompactDraft(settings.autoCompactWindow !== null ? String(settings.autoCompactWindow) : '')
       setSubagentModelValue(settings.subagentModel)
       setIntentDetectionValue(settings.intentDetection)
+      setAlwaysStartOnDefault(settings.newSessionModelChoice === 'default')
       setRtkEnabled(settings.rtkEnabled)
       setRtkStatus(settings.rtkStatus)
       setCredentialHealthIssues(settings.health.healthy ? [] : settings.health.issues)
@@ -1491,6 +1494,16 @@ export default function AiSettingsPage() {
     }
   }, [subagentModel])
 
+  const handleAlwaysStartOnDefaultToggle = useCallback(async (enabled: boolean) => {
+    setAlwaysStartOnDefault(enabled)
+    try {
+      await window.electronAPI?.setNewSessionModelChoice(enabled ? 'default' : 'last')
+    } catch (error) {
+      console.error('Failed to set the new chat model choice:', error)
+      setAlwaysStartOnDefault(!enabled)
+    }
+  }, [])
+
   const handleIntentDetectionToggle = useCallback(async (enabled: boolean) => {
     setIntentDetectionValue(enabled)
     try {
@@ -1817,6 +1830,12 @@ export default function AiSettingsPage() {
               label: t(nameKey),
               description: t(descriptionKey),
             }))}
+          />
+          <SettingsToggle
+            label={t("settings.ai.alwaysStartOnDefault")}
+            description={t("settings.ai.alwaysStartOnDefaultDesc")}
+            checked={alwaysStartOnDefault}
+            onCheckedChange={(enabled) => { void handleAlwaysStartOnDefaultToggle(enabled) }}
           />
           <SettingsToggle
             label={t("settings.ai.intent.title")}

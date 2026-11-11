@@ -5,6 +5,7 @@
  */
 
 import { normalizeSandboxSettings, type SandboxSettings } from '../../sandbox/settings.ts';
+import { normalizeThinkingLevel, type ThinkingLevel } from '../../agent/thinking-levels.ts';
 import { normalizeBrowserSettings } from '../browser-settings.ts';
 import {
   mergeDecisionLayerSettings,
@@ -502,6 +503,75 @@ export function setHooksVerboseLogging(enabled: boolean): void {
   if (!config) return;
   if (enabled) config.hooksVerboseLogging = true;
   else delete config.hooksVerboseLogging;
+  saveConfig(config);
+}
+
+/**
+ * COW-04: what a new chat starts on. `last` (the default): the model and effort last chosen in a
+ * chat, as the Coding Agent remembers them; `default`: always the connection, model and effort of
+ * Settings > AI (and of the workspace or project).
+ */
+export type NewSessionModelChoice = 'last' | 'default';
+
+export function getNewSessionModelChoice(): NewSessionModelChoice {
+  return loadStoredConfig()?.newSessionModelChoice === 'default' ? 'default' : 'last';
+}
+
+/** Set what a new chat starts on; `default` also forgets the last choice. */
+export function setNewSessionModelChoice(choice: NewSessionModelChoice): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (choice === 'default') {
+    config.newSessionModelChoice = 'default';
+    delete config.lastSessionChoice;
+  } else {
+    delete config.newSessionModelChoice;
+  }
+  saveConfig(config);
+}
+
+/** The model and effort last chosen in a chat (COW-04). */
+export interface LastSessionChoice {
+  llmConnection?: string;
+  model?: string;
+  thinkingLevel?: ThinkingLevel;
+}
+
+/** The last choice a new chat starts on, or undefined when new chats start on the defaults. */
+export function getLastSessionChoice(): LastSessionChoice | undefined {
+  const config = loadStoredConfig();
+  if (!config || config.newSessionModelChoice === 'default') return undefined;
+  const stored = config.lastSessionChoice;
+  if (!stored || typeof stored !== 'object') return undefined;
+  const choice: LastSessionChoice = {};
+  if (typeof stored.llmConnection === 'string' && stored.llmConnection) choice.llmConnection = stored.llmConnection;
+  if (typeof stored.model === 'string' && stored.model) choice.model = stored.model;
+  const level = normalizeThinkingLevel(stored.thinkingLevel);
+  if (level) choice.thinkingLevel = level;
+  return Object.keys(choice).length ? choice : undefined;
+}
+
+/**
+ * Remember what the user just chose in a chat, for the next new chat. A choice on another
+ * connection starts the record over: a model or effort only carries over with its connection.
+ * Nothing is kept while new chats always start on the defaults.
+ */
+export function rememberLastSessionChoice(choice: LastSessionChoice): void {
+  const config = loadStoredConfig();
+  if (!config || config.newSessionModelChoice === 'default') return;
+  const before = config.lastSessionChoice ?? {};
+  const sameConnection = (before.llmConnection ?? undefined) === (choice.llmConnection ?? undefined);
+  const next: LastSessionChoice = sameConnection ? { ...before } : {};
+  if (choice.llmConnection) next.llmConnection = choice.llmConnection; else delete next.llmConnection;
+  if ('model' in choice) {
+    if (choice.model) next.model = choice.model; else delete next.model;
+  }
+  if ('thinkingLevel' in choice) {
+    const level = normalizeThinkingLevel(choice.thinkingLevel);
+    if (level) next.thinkingLevel = level; else delete next.thinkingLevel;
+  }
+  if (JSON.stringify(next) === JSON.stringify(before)) return;
+  config.lastSessionChoice = next;
   saveConfig(config);
 }
 

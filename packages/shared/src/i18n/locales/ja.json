@@ -3464,6 +3464,8 @@
   "settings.agentIgnore.saveGlobal": "グローバルパターンを保存",
   "settings.agentIgnore.title": "エージェントの除外ファイル",
   "settings.ai.addConnection": "+ 接続を追加",
+  "settings.ai.alwaysStartOnDefault": "新しいチャットを常に既定の設定で開始",
+  "settings.ai.alwaysStartOnDefaultDesc": "新しいチャットは上のモデルと思考レベルで開始します。オフの場合は、最後に選んだモデルと思考レベルで開始します。",
   "settings.ai.chatStarters.add": "Add Starter",
   "settings.ai.chatStarters.desc": "Custom starter prompts shown on the new chat screen. Up to 3 are displayed; extras are ignored.",
   "settings.ai.chatStarters.empty": "No custom starters — auto-generated prompts will be shown.",

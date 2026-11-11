@@ -3506,6 +3506,8 @@
   "settings.agentIgnore.saveGlobal": "Zapisz wzorce globalne",
   "settings.agentIgnore.title": "Pliki wykluczeń agenta",
   "settings.ai.addConnection": "+ Dodaj połączenie",
+  "settings.ai.alwaysStartOnDefault": "Zawsze zaczynaj nowe czaty od ustawień domyślnych",
+  "settings.ai.alwaysStartOnDefaultDesc": "Nowe czaty zaczynają się od modelu i poziomu myślenia powyżej. Gdy wyłączone, nowy czat zaczyna się od ostatnio wybranego modelu i poziomu myślenia.",
   "settings.ai.chatStarters.add": "Add Starter",
   "settings.ai.chatStarters.desc": "Custom starter prompts shown on the new chat screen. Up to 3 are displayed; extras are ignored.",
   "settings.ai.chatStarters.empty": "No custom starters — auto-generated prompts will be shown.",

@@ -11,6 +11,7 @@ const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { setTransferableHandler } from './transfer'
+import { rememberSessionChoice } from './session-choice'
 
 interface ClientSessionWatchState {
   watcher: import('fs').FSWatcher
@@ -337,7 +338,10 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!isValidThinkingLevel(command.level)) {
           throw new Error(`Invalid thinking level: ${command.level}. Valid values: ${VALID_THINKING_LEVELS_LIST}`)
         }
-        return sessionManager.setSessionThinkingLevel(sessionId, command.level)
+        sessionManager.setSessionThinkingLevel(sessionId, command.level)
+        // COW-04: the next new chat starts on it
+        rememberSessionChoice(await sessionManager.getSession(sessionId), 'thinkingLevel')
+        return
       case 'setCodingMode':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid coding mode value: ${String(command.enabled)}. Expected a boolean`)
@@ -436,7 +440,10 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       // Connection selection (locked after first message)
       case 'setConnection':
         log.info(`IPC: setConnection received for session ${sessionId}, connection: ${command.connectionSlug}`)
-        return sessionManager.setSessionConnection(sessionId, command.connectionSlug)
+        await sessionManager.setSessionConnection(sessionId, command.connectionSlug)
+        // COW-04: the next new chat starts on it
+        rememberSessionChoice(await sessionManager.getSession(sessionId), 'connection')
+        return
       // Pending plan execution (Accept & Compact flow)
       case 'setPendingPlanExecution':
         return sessionManager.setPendingPlanExecution(sessionId, command.planPath, command.draftInputSnapshot)

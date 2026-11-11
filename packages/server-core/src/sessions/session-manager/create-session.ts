@@ -37,6 +37,7 @@ import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
 import { getLlmConnection } from '@nexgile/shared/config'
+import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
 import { takesProjectSessionDefaults, type ProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
 
 /** PRJ-09: the defaults of the project a new session is bound to; a connection that no longer exists is left out, with its model. */
@@ -50,6 +51,22 @@ async function projectSessionDefaultsFor(workspaceRootPath: string, projectId: s
     return Object.keys(rest).length ? rest : undefined
   }
   return defaults
+}
+
+/**
+ * COW-04: the model and effort last chosen in a chat, for a new chat. None when new chats always
+ * start on the defaults, when the connection no longer exists, or when the project picks another
+ * connection. A model the connection no longer lists is left out.
+ */
+function rememberedSessionChoice(projectConnection: string | undefined): LastSessionChoice | undefined {
+  const last = getLastSessionChoice()
+  if (!last?.llmConnection) return undefined
+  const connection = getLlmConnection(last.llmConnection)
+  if (!connection) return undefined
+  if (projectConnection && projectConnection !== last.llmConnection) return undefined
+  const listed = connection.models?.map(m => typeof m === 'string' ? m : m.id)
+  const model = last.model && (isAutoModel(last.model) || !listed?.length || listed.includes(last.model)) ? last.model : undefined
+  return { llmConnection: last.llmConnection, ...(model ? { model } : {}), ...(last.thinkingLevel ? { thinkingLevel: last.thinkingLevel } : {}) }
 }
 
 export async function createSession(
@@ -79,7 +96,15 @@ export async function createSession(
         ? this.sessions.get((options?.parentSessionId ?? options?.branchFromSessionId)!)?.projectId
         : undefined))
     : undefined
-  const sessionConnectionSlug = options?.llmConnection ?? projectDefaults?.llmConnection
+  // COW-04: a new chat starts on the model and effort last chosen in a chat (unless Settings > AI
+  // says to always start on the defaults). Only for a chat the user starts with no choice of its
+  // own: not a subtask, branch, hidden or unattended session. A project's connection, model or
+  // effort comes first; the remembered model and effort only go with their own connection.
+  const remembered = takesProjectSessionDefaults(options) && !options?.parentSessionId && !options?.unattended
+    && !options?.llmConnection && !options?.model
+    ? rememberedSessionChoice(projectDefaults?.llmConnection)
+    : undefined
+  const sessionConnectionSlug = options?.llmConnection ?? projectDefaults?.llmConnection ?? remembered?.llmConnection
   const projectChoicesApply = !!projectDefaults && (!options?.llmConnection || options.llmConnection === projectDefaults.llmConnection)
 
   // Read permission mode from workspace config, fallback to global defaults
@@ -101,7 +126,9 @@ export async function createSession(
   //   caller override → the profile's reasoning effort (PRV-03) → workspace default → global default.
   // Unknown inputs are ignored.
   const defaultThinkingLevel = resolveNewSessionThinkingLevel({
-    requested: options?.thinkingLevel ?? (projectChoicesApply ? projectDefaults?.thinkingLevel : undefined),
+    requested: options?.thinkingLevel
+      ?? (projectChoicesApply ? projectDefaults?.thinkingLevel : undefined)
+      ?? remembered?.thinkingLevel,
     profile: resolveSessionConnection(sessionConnectionSlug, wsConfig?.defaults?.defaultLlmConnection),
     workspaceDefault: wsConfig?.defaults?.thinkingLevel,
     appDefault: getDefaultThinkingLevel(),
@@ -110,7 +137,8 @@ export async function createSession(
   // (PRJ-09: the project's model; none when the project picks a connection but no model, as the
   // workspace's model may belong to another connection.)
   const defaultModel = (projectChoicesApply ? projectDefaults?.model : undefined)
-    ?? (projectDefaults?.llmConnection && !options?.llmConnection ? undefined : wsConfig?.defaults?.model)
+    ?? remembered?.model
+    ?? ((projectDefaults?.llmConnection || remembered?.llmConnection) && !options?.llmConnection ? undefined : wsConfig?.defaults?.model)
   // Get default enabled sources from workspace config
   const defaultEnabledSourceSlugs = options?.enabledSourceSlugs ?? wsConfig?.defaults?.enabledSourceSlugs
 
