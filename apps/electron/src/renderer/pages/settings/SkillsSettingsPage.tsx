@@ -28,6 +28,7 @@ import {
   SKILL_LIST_BUDGET_MAX,
   SKILL_LIST_BUDGET_MIN,
   isValidSkillListBudget,
+  parseSkillListBudgetInput,
 } from '@nexgile/shared/skills/skill-list'
 import {
   SKILL_OVERRIDE_KEEP_DAYS,
@@ -149,14 +150,16 @@ function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved
 
 // ── Skill list size ─────────────────────────────────────────────────────
 
+const DIGIT_GROUP_SEPARATOR = new Intl.NumberFormat().formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
+
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
   const { t } = useTranslation()
   const [text, setText] = useState(view.listSize.setting === null ? '' : String(view.listSize.setting))
   useEffect(() => {
     setText(view.listSize.setting === null ? '' : String(view.listSize.setting))
   }, [view.listSize.setting])
-  const trimmed = text.replace(/[,\s]/g, '')
-  const value = trimmed === '' ? null : Number(trimmed)
+  // The limits are shown with toLocaleString(), so read the same locale's digit grouping back
+  const value = parseSkillListBudgetInput(text, DIGIT_GROUP_SEPARATOR)
   const invalid = value !== null && !isValidSkillListBudget(value)
   const save = async () => {
     if (invalid || value === view.listSize.setting) return
