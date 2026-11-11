@@ -1240,6 +1240,10 @@ export interface CreateProjectScheduleInput {
   timezone?: string
   /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
   runAt?: string
+  /** THR-20: each run continues the task's own thread, or starts a new thread (the default) */
+  runMode?: 'inside_thread' | 'new_thread'
+  /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */
+  githubTrigger?: import('../threads/github-events.ts').GitHubTrigger | null
 }
 
 /** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */

@@ -35,7 +35,7 @@ export interface SessionRuntimeHooks {
    * while Threads is on. Returns the thread, or null to run it as a session (Threads off, no
    * project). Throws why the run could not start. Null where nothing runs threads.
    */
-  startScheduledThread: ((input: ScheduledThreadInput) => Promise<{ threadId: string } | null>) | null
+  startScheduledThread: ((input: ScheduledThreadInput) => Promise<ScheduledThreadStart | null>) | null
   /**
    * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
    * project. Absent where the host shows none.
@@ -54,10 +54,20 @@ export interface ScheduledThreadInput {
   name: string
   prompt: string
   /** What started the run (absent: its time came). */
-  trigger?: 'run_now' | 'wake_link'
+  trigger?: 'run_now' | 'wake_link' | 'github'
   /** A wake link's text from the script. */
   scriptText?: string
+  /** The GitHub event a `github` run is for. */
+  event?: import('@nexgile/shared/threads/github-events').GitHubEvent
+  /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
+  runMode?: 'inside_thread' | 'new_thread'
 }
+
+/**
+ * THR-20: what a scheduled run did: started (or continued) a thread, or was skipped and why
+ * (the previous run still going, the project paused, the Daily cap).
+ */
+export type ScheduledThreadStart = { threadId: string; continued?: true } | { skipped: string }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
   updateBadgeCount: () => {},

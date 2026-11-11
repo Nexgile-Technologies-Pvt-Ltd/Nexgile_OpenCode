@@ -125,7 +125,18 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
     navigate(routes.view.allSessions(sessionId))
   })
   const moveBack = moveBackState(thread)
-  const showMore = applyOffered(thread) || moveBack !== 'hidden'
+  // THR-20: Copy wake link is in More actions of every thread not yet resolved.
+  const wakeLinkOffered = !thread.resolvedAt
+  const showMore = applyOffered(thread) || moveBack !== 'hidden' || wakeLinkOffered
+  const copyWakeLink = useCallback(async () => {
+    try {
+      const link = await window.electronAPI.threads.getWakeLink(workspaceId, projectSlug, thread.id, 'thread')
+      await navigator.clipboard.writeText(link)
+      toast.success(t('threads.wakeLink.copied'), { description: t('threads.wakeLink.copiedHint') })
+    } catch (error) {
+      toast.error(t('threads.wakeLink.failed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [workspaceId, projectSlug, thread.id, t])
 
   return (
     <section
@@ -187,6 +198,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
                   data-testid="thread-pane-move-back"
                 >
                   <span className="flex-1">{t('threads.moveBack.action')}</span>
+                </StyledDropdownMenuItem>
+              )}
+              {wakeLinkOffered && (
+                <StyledDropdownMenuItem onClick={() => void copyWakeLink()} data-testid="thread-pane-copy-wake-link">
+                  <span className="flex-1">{t('threads.wakeLink.copy')}</span>
                 </StyledDropdownMenuItem>
               )}
             </StyledDropdownMenuContent>

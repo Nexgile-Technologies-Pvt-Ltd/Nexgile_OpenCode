@@ -11,6 +11,7 @@
  */
 
 import { computeNextRuns } from './utils'
+import { githubTriggerSchema, type GitHubTrigger } from '@nexgile/shared/threads/github-events'
 import type { PermissionMode } from '../../../shared/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { AUTOMATIONS_LOAD_ISSUES_KEY, type AutomationLoadIssue } from '@nexgile/shared/protocol'
@@ -239,6 +240,10 @@ export interface AutomationListItem {
   actions: AutomationAction[]
   /** Project the sessions this automation starts belong to (scheduled tasks made from a project) */
   projectId?: string
+  /** THR-20: a project's task while Threads is on: each run continues one thread (absent: a new thread each run) */
+  runMode?: 'inside_thread'
+  /** THR-20: a GitHub event that also starts a run, beside the schedule */
+  githubTrigger?: GitHubTrigger
   /** Timestamp of last execution (ms since epoch) */
   lastExecutedAt?: number
   /**
@@ -405,6 +410,12 @@ function isKnownAction(value: unknown): value is AutomationAction {
   return false
 }
 
+/** THR-20: a matcher's GitHub event trigger, when it can be read. */
+function githubTriggerOf(raw: unknown): { githubTrigger: GitHubTrigger } | undefined {
+  const parsed = githubTriggerSchema.safeParse(raw)
+  return parsed.success ? { githubTrigger: parsed.data } : undefined
+}
+
 interface AutomationsConfigMatcher {
   id?: string
   name?: string
@@ -417,6 +428,8 @@ interface AutomationsConfigMatcher {
   conditions?: AutomationConditionUI[]
   enabled?: boolean
   projectId?: string
+  runMode?: string
+  githubTrigger?: unknown
   actions?: unknown[]
 }
 
@@ -572,6 +585,8 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         conditions: matcher.conditions,
         actions,
         ...(typeof matcher.projectId === 'string' && matcher.projectId.length > 0 ? { projectId: matcher.projectId } : {}),
+        ...(matcher.runMode === 'inside_thread' ? { runMode: 'inside_thread' as const } : {}),
+        ...(githubTriggerOf(matcher.githubTrigger) ?? {}),
         issues,
       })
       index++

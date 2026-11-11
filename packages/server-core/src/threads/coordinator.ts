@@ -117,6 +117,9 @@ import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
 import { runScheduleTool } from './schedule-tool'
 
+/** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
+export class ThreadStartRefusal extends Error {}
+
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
   // THR-21: Coordinator effort on each turn, and Restart coordinator.
@@ -838,7 +841,7 @@ export class ProjectCoordinator {
         appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.settings().dailyCap, detail: capRefusal })
         this.host.changed(workspaceId, config.id)
       }
-      throw new Error(capRefusal)
+      throw new ThreadStartRefusal(capRefusal)
     }
     // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
     // project folder on a thread with a branch of its own.

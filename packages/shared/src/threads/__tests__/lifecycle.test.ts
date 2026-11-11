@@ -89,6 +89,15 @@ describe('notifications', () => {
     expect(notices([asks], [asks], away)).toEqual([])
   })
 
+  it("THR-20: a scheduled run that found nothing new is kept, but no one is told", () => {
+    const scheduled = { taskId: 'task1', name: 'Audit', trigger: 'schedule' as const }
+    const quiet = base({ scheduled, lastReport: { at: AT, report: { ...report('finished'), nothingNew: true } } })
+    const always = { ...DEFAULT_PROJECT_NOTIFICATIONS, finished: 'always' as const, threadTurns: true }
+    expect(notices([working], [quiet], away, [], always)).toEqual([])
+    const found = base({ scheduled, lastReport: { at: AT, report: report('finished') } })
+    expect(notices([working], [found], away, [], always).map(n => n.kind)).toEqual(['finished'])
+  })
+
   it('a finished task: in the background by default, always, or never', () => {
     const done = base({ lastReport: { at: AT, report: report('finished') } })
     expect(notices([working], [done], away).map(n => n.kind)).toEqual(['finished'])

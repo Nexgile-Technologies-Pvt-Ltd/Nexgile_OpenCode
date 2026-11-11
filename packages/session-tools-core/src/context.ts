@@ -1031,6 +1031,8 @@ export interface ScheduleTaskToolInput {
   day?: string | null;
   at?: string | null;
   every_minutes?: number | null;
+  /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
+  run_mode?: 'new_thread' | 'inside_thread' | null;
 }
 
 /** THR-20: one scheduled task as `schedule_task` lists it. */
@@ -1082,6 +1084,8 @@ export interface ReportToProjectToolInput {
   waits_on?: string | null;
   /** THR-22: a question for the person (blocked only), with up to four suggested answers. */
   question?: { text: string; suggestions?: string[] | null } | null;
+  /** THR-20: a scheduled run that found nothing new (finished only). */
+  nothing_new?: boolean | null;
   done_when?: Array<{ line: string; met: boolean; how: string }>;
   /** THR-19: files it made for the person to keep, where it works: copied into the project's Library. */
   delivered?: string[] | null;

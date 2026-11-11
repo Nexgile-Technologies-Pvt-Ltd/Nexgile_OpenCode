@@ -166,3 +166,33 @@ describe('AutomationSystem and Once tasks', () => {
     expect(summary).toEqual({ scheduledCount: 1, nextRunAt: Date.parse('2026-12-25T09:00:00.000Z') })
   })
 })
+
+describe('THR-20: each run continues one thread, and a GitHub event trigger', () => {
+  const trigger = { event: 'pr_opened' as const, filters: [{ field: 'base' as const, op: 'equals' as const, value: 'main' }], requireWriteAccess: true }
+  const NOW = Date.parse('2026-11-11T09:00:00Z')
+
+  it('keeps how each run goes and the trigger, counting its events from the save', () => {
+    const matcher = buildProjectScheduleMatcher({ projectId: 'p1', name: 'PR review', prompt: 'Review it.', cron: '0 9 * * 1-5', runMode: 'inside_thread', githubTrigger: trigger }, 'abc123', NOW)
+    expect(matcher).toMatchObject({ runMode: 'inside_thread', githubTrigger: trigger, githubTriggerSince: new Date(NOW).toISOString() })
+    expect(AutomationMatcherSchema.safeParse(matcher).success).toBe(true)
+    const plain = buildProjectScheduleMatcher({ projectId: 'p1', prompt: 'x', cron: '0 9 * * *', runMode: 'new_thread' }, 'def456', NOW)
+    expect(plain.runMode).toBeUndefined()
+    expect(plain.githubTrigger).toBeUndefined()
+    expect(() => buildProjectScheduleMatcher({ projectId: 'p1', prompt: 'x', cron: '0 9 * * *', githubTrigger: { ...trigger, filters: [{ field: 'tag', op: 'equals', value: 'v1' }] } }, 'x', NOW)).toThrow('has no tag')
+  })
+
+  it('an edit keeps when a filter change counts from, starts again on another event, and null removes it', () => {
+    const existing = buildProjectScheduleMatcher({ projectId: 'p1', prompt: 'x', cron: '0 9 * * *', githubTrigger: trigger }, 'abc123', NOW) as unknown as Record<string, unknown>
+    const later = NOW + 60_000
+    const filtered = applyScheduleEdit(existing, { prompt: 'x', cron: '0 9 * * *', githubTrigger: { ...trigger, filters: [] } }, later)
+    expect(filtered.githubTriggerSince).toBe(existing.githubTriggerSince)
+    const moved = applyScheduleEdit(existing, { prompt: 'x', cron: '0 9 * * *', githubTrigger: { ...trigger, event: 'push', filters: [] } }, later)
+    expect(moved.githubTriggerSince).toBe(new Date(later).toISOString())
+    const kept = applyScheduleEdit(existing, { prompt: 'y', cron: '0 9 * * *' }, later)
+    expect(kept.githubTrigger).toEqual(trigger)
+    const removed = applyScheduleEdit({ ...existing, runMode: 'inside_thread' }, { prompt: 'x', cron: '0 9 * * *', githubTrigger: null, runMode: 'new_thread' }, later)
+    expect(removed.githubTrigger).toBeUndefined()
+    expect(removed.githubTriggerSince).toBeUndefined()
+    expect(removed.runMode).toBeUndefined()
+  })
+})

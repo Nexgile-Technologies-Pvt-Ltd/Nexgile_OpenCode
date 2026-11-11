@@ -399,7 +399,7 @@ export interface ISessionManager {
   ): string[]
   executePromptAutomation(input: ExecutePromptAutomationInput): Promise<{ sessionId: string }>
   /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
-  runScheduledTask?(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link'; text?: string }): Promise<{ threadId?: string; sessionId?: string }>
+  runScheduledTask?(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: import('@nexgile/shared/threads/github-events').GitHubEvent }): Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
 }
 
 /**

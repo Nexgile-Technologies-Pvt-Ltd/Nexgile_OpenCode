@@ -283,7 +283,7 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'>, evt: Pick<Ses
 }
 
 /** A `report_to_project` call as a thread report. */
-export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: ReportToProjectToolInput): ThreadReport {
+export function reportFromTool(thread: Pick<ThreadRecord, 'task' | 'scheduled'>, input: ReportToProjectToolInput): ThreadReport {
   if (!['finished', 'blocked', 'failed'].includes(input.outcome)) throw new Error('outcome must be finished, blocked or failed')
   const summary = input.summary?.trim()
   if (!summary) throw new Error('A report needs a summary')
@@ -299,6 +299,8 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
     ...(input.outcome === 'blocked' && input.question?.text?.trim()
       ? { question: { text: input.question.text.trim(), suggestions: [...new Set(list(input.question.suggestions))].slice(0, THREAD_QUESTION_SUGGESTIONS_MAX) } }
       : {}),
+    // THR-20: only a scheduled run's finished report says it found nothing new.
+    ...(input.outcome === 'finished' && input.nothing_new === true && thread.scheduled ? { nothingNew: true } : {}),
     doneWhen: (input.done_when ?? []).filter(d => d && typeof d.line === 'string' && d.line.trim()).map(d => ({ line: d.line.trim(), met: !!d.met, how: String(d.how ?? '') })),
     ...(list(input.delivered).length ? { delivered: [...new Set(list(input.delivered))].slice(0, 50) } : {}),
     ...(list(input.screenshots).length ? { screenshots: [...new Set(list(input.screenshots))].slice(0, THREAD_SCREENSHOTS_MAX) } : {}),
@@ -1969,6 +1971,44 @@ export class ThreadRunner {
     this.wake(workspaceId, project, thread, text)
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} runs again with GitHub's news`)
     return true
+  }
+
+  /**
+   * THR-20: words for a thread that are not the person's: the next run of a scheduled task that
+   * continues it, or a script's text from its own wake link. A Working thread reads them at its
+   * next step, an idle one runs again with them, a Queued one that never started finds them at the
+   * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
+   */
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): 'sent' | 'added' | 'held' | 'woken' {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (thread.resolvedAt) throw new Error('The thread is resolved')
+    if (!thread.sessionId) {
+      this.patch(project, threadId, th => { th.task = `${th.task.trimEnd()}\n\n${text}` })
+      this.host.changed(workspaceId, project.config.id)
+      return 'added'
+    }
+    const sessionId = thread.sessionId
+    if (thread.running && this.bySession.has(sessionId)) {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      return 'sent'
+    }
+    if (this.isPaused(project)) {
+      this.holdNote(project, threadId, text)
+      return 'held'
+    }
+    const live = this.bySession.get(sessionId)
+    if (live) live.report = undefined
+    this.patch(project, threadId, th => {
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
+    })
+    return this.wake(workspaceId, project, thread, text) ? 'woken' : 'held'
   }
 
   /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. */
