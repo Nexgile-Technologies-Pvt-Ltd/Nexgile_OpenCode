@@ -135,6 +135,7 @@ public static class NexgileComputerUse {
     foreach (char ch in text) {
       if (ch == '\r') continue;
       if (ch == '\n') { Key(0x0D, false); Key(0x0D, true); Thread.Sleep(10); continue; }
+      if (ch == '\t') { Key(0x09, false); Key(0x09, true); Thread.Sleep(10); continue; }
       var i = new INPUT[2];
       i[0].type = 1; i[0].u.ki.wScan = ch; i[0].u.ki.dwFlags = 0x4;
       i[1].type = 1; i[1].u.ki.wScan = ch; i[1].u.ki.dwFlags = 0x4 | 0x2;
@@ -200,7 +201,7 @@ export class Win32ComputerUseDriver implements ComputerUseDriver {
     ], { timeoutMs })
   }
 
-  async unavailableReason(): Promise<string | null> {
+  async unavailableReason(_options?: { prompt?: boolean }): Promise<string | null> {
     try {
       await this.ensureHelper()
       return null
@@ -212,6 +213,11 @@ export class Win32ComputerUseDriver implements ComputerUseDriver {
   async listWindows(): Promise<ComputerUseWindow[]> {
     const raw = await this.call('[NexgileComputerUse]::ListWindows()')
     return (JSON.parse(raw.trim() || '[]') as ComputerUseWindow[]).filter(w => w.bounds.width >= 20 && w.bounds.height >= 20)
+  }
+
+  /** EnumWindows walks top-level windows in Z order, top first. */
+  async listStackedWindows(): Promise<{ windows: ComputerUseWindow[]; ordered: boolean }> {
+    return { windows: await this.listWindows(), ordered: true }
   }
 
   async activeWindow(): Promise<ComputerUseWindow | null> {

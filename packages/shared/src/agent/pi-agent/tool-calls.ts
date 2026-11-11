@@ -596,6 +596,7 @@ export async function executeSessionTool(
         input: args,
         fns: getSessionScopedToolCallbacks(this._sessionId)?.computerUseFns,
         sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
+        getModelSupport: () => getSessionScopedToolCallbacks(this._sessionId)?.computerUseModelSupport?.(),
       });
       // The transcript shows the screenshot through the saved file's image-preview block; the model gets the image.
       return {

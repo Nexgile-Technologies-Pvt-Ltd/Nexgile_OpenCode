@@ -8,7 +8,7 @@ import {
   type ComputerUseMode,
   type ComputerUseSettings,
 } from './types.ts';
-import { addAppToList, appListIncludes, removeAppFromList } from './app-policy.ts';
+import { addAppToList, appListIncludes, isEntireScreenApp, removeAppFromList } from './app-policy.ts';
 
 function cleanList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -25,7 +25,8 @@ export function normalizeComputerUseSettings(stored: Partial<ComputerUseSettings
   return {
     enabled: stored?.enabled === true,
     mode,
-    allowedApps: cleanList(stored?.allowedApps) ?? [...DEFAULT_COMPUTER_USE_SETTINGS.allowedApps],
+    // "Entire screen" is never saved: it is asked once per session (older versions saved it).
+    allowedApps: (cleanList(stored?.allowedApps) ?? [...DEFAULT_COMPUTER_USE_SETTINGS.allowedApps]).filter(app => !isEntireScreenApp(app)),
     blockedApps: cleanList(stored?.blockedApps) ?? [...DEFAULT_COMPUTER_USE_SETTINGS.blockedApps],
   };
 }
@@ -36,6 +37,30 @@ export function getComputerUseSettings(): ComputerUseSettings {
 
 export function getComputerUseEnabled(): boolean {
   return getComputerUseSettings().enabled;
+}
+
+/** What the desktop host last said about this machine: null = can work, a string = what is missing. */
+let lastUnavailableReason: string | null | undefined;
+
+function invalidateToolCaches(): void {
+  // Lazy import to avoid a cycle (storage ← session-scoped-tools ← storage).
+  import('../agent/session-scoped-tools.ts').then(m => m.invalidateAllSessionToolsCaches()).catch(() => {});
+}
+
+/**
+ * Record whether computer use can work on this machine (the desktop host checks: X11 and xdotool,
+ * macOS permissions). While it cannot, the tool is not offered; new turns pick up a change.
+ */
+export function setComputerUseUnavailableReason(reason: string | null): void {
+  if (lastUnavailableReason === reason) return;
+  const wasOffered = !lastUnavailableReason;
+  lastUnavailableReason = reason;
+  if (wasOffered !== !reason) invalidateToolCaches();
+}
+
+/** Whether the agent gets the `computer_use` tool: turned on, and not known to be unable to work here. */
+export function isComputerUseOffered(): boolean {
+  return getComputerUseEnabled() && !lastUnavailableReason;
 }
 
 /**
@@ -49,17 +74,14 @@ export function setComputerUseSettings(patch: Partial<ComputerUseSettings>): Com
   if (!config) return next;
   config.computerUse = next;
   saveConfig(config);
-  if (next.enabled !== current.enabled) {
-    // Lazy import to avoid a cycle (storage ← session-scoped-tools ← storage).
-    import('../agent/session-scoped-tools.ts').then(m => m.invalidateAllSessionToolsCaches()).catch(() => {});
-  }
+  if (next.enabled !== current.enabled) invalidateToolCaches();
   return next;
 }
 
 /** "Always allow" from a permission prompt: remember the app. */
 export function addComputerUseAllowedApp(app: string): ComputerUseSettings {
   const current = getComputerUseSettings();
-  if (appListIncludes(current.allowedApps, app)) return current;
+  if (!app.trim() || isEntireScreenApp(app) || appListIncludes(current.allowedApps, app)) return current;
   return setComputerUseSettings({ allowedApps: addAppToList(current.allowedApps, app) });
 }
 

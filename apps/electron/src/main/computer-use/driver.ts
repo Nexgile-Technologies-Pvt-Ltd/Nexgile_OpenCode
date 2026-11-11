@@ -11,10 +11,15 @@ import type { ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirectio
 import type { KeyCombo } from './keys'
 
 export interface ComputerUseDriver {
-  /** Why computer use cannot work here (missing tool, OS permission), or null. */
-  unavailableReason(): Promise<string | null>
+  /**
+   * Why computer use cannot work here (missing tool, OS permission), or null. `prompt: false`
+   * only checks, without opening an OS permission prompt.
+   */
+  unavailableReason(options?: { prompt?: boolean }): Promise<string | null>
   /** All visible top-level windows, this app's own included (the host filters them). */
   listWindows(): Promise<ComputerUseWindow[]>
+  /** The same windows front to back; `ordered: false` when the stacking order is unknown. */
+  listStackedWindows(): Promise<{ windows: ComputerUseWindow[]; ordered: boolean }>
   activeWindow(): Promise<ComputerUseWindow | null>
   focusWindow(window: ComputerUseWindow): Promise<void>
   pointerPosition(): Promise<{ x: number; y: number }>
@@ -29,12 +34,17 @@ export interface ComputerUseDriver {
 }
 
 /** Run a program and return stdout; rejects with stderr in the message. */
-export function run(file: string, args: string[], options?: { timeoutMs?: number; input?: string; maxBuffer?: number }): Promise<string> {
+export function run(
+  file: string,
+  args: string[],
+  options?: { timeoutMs?: number; input?: string; maxBuffer?: number; env?: NodeJS.ProcessEnv },
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, {
       timeout: options?.timeoutMs ?? 10_000,
       maxBuffer: options?.maxBuffer ?? 16 * 1024 * 1024,
       windowsHide: true,
+      ...(options?.env ? { env: options.env } : {}),
     }, (error, stdout, stderr) => {
       if (error) {
         const detail = String(stderr || '').trim() || error.message

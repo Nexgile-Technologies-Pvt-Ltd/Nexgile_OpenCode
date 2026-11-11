@@ -54,6 +54,7 @@ export async function* chatImpl(
       onAuthRequest: (request) => this.onAuthRequest?.(request),
       queryFn: (request) => this.queryLlm(request),
       browserModelVision: () => this.browserModelVision(),
+      computerUseModelSupport: () => this.computerUseModelSupport(),
       onBrowserTextOnly: (model) => this.onBrowserTextOnly?.(model),
     });
   }

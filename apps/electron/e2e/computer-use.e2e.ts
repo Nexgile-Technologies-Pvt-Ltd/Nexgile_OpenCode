@@ -6,6 +6,9 @@
  * - CW-48 background-window mode and a "Full control" option
  * - CW-49 per-app permission prompts, an app blocklist, screenshots in the transcript
  * - CW-50 order of preference: connectors, then the browser, then the screen
+ * - CU-08 a model that cannot see images is refused instead of working blind
+ * - CU-11 Settings says whether computer use can work on this machine
+ * - CU-16 an app can be added to "Always allowed apps" in Settings
  *
  * A scripted fake model drives the agent's `computer_use` calls against a tiny desktop app
  * (fixtures/computer-use-target.cjs) whose text field reports what was typed into it.
@@ -30,6 +33,7 @@ const MODEL = 'fake-model'
 const TYPED = 'hello from the agent'
 const OPERATE_PROMPT = 'Please type a greeting into CuTarget'
 const PLAIN_PROMPT = 'Say hello please'
+const BLIND_PROMPT = 'Please list the apps without images'
 const TARGET_SCRIPT = fileURLToPath(new URL('./fixtures/computer-use-target.cjs', import.meta.url))
 
 function canDriveDesktop(): { ok: boolean; reason: string } {
@@ -53,6 +57,13 @@ function messagesAfter(body: any, marker: string): any[] {
 
 /** The agent's steps: list apps, look, click the field, type, then try a blocked app. */
 function scriptedAgent(body: any): FakeTurn | undefined {
+  // CU-08: a model without image input asks for the app list once, then reports.
+  if (Array.isArray(body?.tools) && body.tools.length > 0 && JSON.stringify(body?.messages ?? []).includes(BLIND_PROMPT)) {
+    const tool = computerUseToolName(body)
+    if (!tool) return { text: 'No computer use tool was offered.' }
+    const done = messagesAfter(body, BLIND_PROMPT).filter(m => m?.role === 'tool').length
+    return done === 0 ? { toolCalls: [{ name: tool, arguments: { action: 'list_apps' } }] } : { text: 'Reported the blind refusal.' }
+  }
   const after = messagesAfter(body, OPERATE_PROMPT)
   const lastUser = [...(body?.messages ?? [])].reverse().find((m: any) => m?.role === 'user')
   const lastUserText = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '')
@@ -140,11 +151,24 @@ test('computer use: settings, order of preference, per-app prompt, blocklist and
   await expect(blocked.getByText('Secret Diary', { exact: true })).toBeVisible()
   await window.getByRole('button', { name: 'Remove Secret Diary' }).click()
   await expect(blocked.getByText('Secret Diary', { exact: true })).toBeHidden()
+  // CU-16: an app can be allowed from Settings too, and removed again.
+  const allowed = window.getByRole('group', { name: 'Always allowed apps' })
+  await window.getByPlaceholder('App name, for example Calculator').fill('Calculator')
+  await window.getByRole('button', { name: 'Allow app' }).click()
+  await expect(allowed.getByText('Calculator', { exact: true })).toBeVisible()
+  await window.getByRole('button', { name: 'Remove Calculator' }).click()
+  await expect(allowed.getByText('Calculator', { exact: true })).toBeHidden()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf8')).computerUse)
     .toMatchObject({ enabled: true, mode: 'background' })
   await closeSettings(window)
 
   const desktop = canDriveDesktop()
+  // CU-11: Settings says whether computer use can work here.
+  if (desktop.ok) {
+    await openAppSettings(window)
+    await expect(window.getByTestId('computer-use-status')).toContainText('Computer use can work on this computer.')
+    await closeSettings(window)
+  }
   if (!desktop.ok) {
     test.info().annotations.push({ type: 'skipped-part', description: `desktop control: ${desktop.reason}` })
     expect(pageErrors).toEqual([])
@@ -160,6 +184,20 @@ test('computer use: settings, order of preference, per-app prompt, blocklist and
   delete targetEnv.ELECTRON_RUN_AS_NODE
   target = spawn(electronBin, targetArgs, { env: targetEnv, stdio: 'ignore' })
   await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true)
+
+  // CU-08: the custom endpoint's model does not take images yet, so computer use is refused, not run blind.
+  await newChat(window)
+  await sendMessage(window, BLIND_PROMPT)
+  await expect(window.getByText('Reported the blind refusal.').first()).toBeVisible({ timeout: 90_000 })
+  const blindRequest = [...llm.requests].reverse().find(r => r.body?.stream === true && messagesAfter(r.body, BLIND_PROMPT).some(m => m?.role === 'tool'))
+  const blindResult = messagesAfter(blindRequest?.body, BLIND_PROMPT).find(m => m?.role === 'tool')
+  expect(JSON.stringify(blindResult?.content ?? '')).toContain('cannot see images')
+
+  // The model sees images: turn image input on in the composer's model picker.
+  await window.getByRole('button', { name: new RegExp(`^${MODEL}`) }).first().click()
+  await window.getByRole('button', { name: 'Image input disabled — click to enable' }).first().click({ force: true })
+  await expect(window.getByRole('button', { name: 'Image input enabled' }).first()).toBeVisible()
+  await window.keyboard.press('Escape')
 
   // CW-47: the agent lists apps, asks to use CuTarget (per-app prompt), looks at it, clicks and types.
   await newChat(window)

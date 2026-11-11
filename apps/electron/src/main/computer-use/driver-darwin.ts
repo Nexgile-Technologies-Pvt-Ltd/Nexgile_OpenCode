@@ -79,10 +79,10 @@ const MOUSE_TYPES: Record<ComputerUseMouseButton, { down: string; up: string; bu
 }
 
 export class DarwinComputerUseDriver implements ComputerUseDriver {
-  async unavailableReason(): Promise<string | null> {
+  async unavailableReason(options?: { prompt?: boolean }): Promise<string | null> {
     const { systemPreferences } = await import('electron')
-    // Prompting once opens System Settings at the right pane; later calls just check.
-    if (!systemPreferences.isTrustedAccessibilityClient(true)) {
+    // Prompting once opens System Settings at the right pane; later calls just check. Settings only checks.
+    if (!systemPreferences.isTrustedAccessibilityClient(options?.prompt !== false)) {
       return 'macOS has not allowed Nexgile Code to control the computer yet. Ask the user to turn on Nexgile Code in System Settings > Privacy & Security > Accessibility, then try again.'
     }
     if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
@@ -95,6 +95,11 @@ export class DarwinComputerUseDriver implements ComputerUseDriver {
     const raw = await jxa(LIST_WINDOWS_JXA)
     const windows = JSON.parse(raw.trim() || '[]') as ComputerUseWindow[]
     return windows.filter(w => w.app && w.bounds.width >= 20 && w.bounds.height >= 20)
+  }
+
+  /** CGWindowListCopyWindowInfo lists on-screen windows front to back. */
+  async listStackedWindows(): Promise<{ windows: ComputerUseWindow[]; ordered: boolean }> {
+    return { windows: await this.listWindows(), ordered: true }
   }
 
   async activeWindow(): Promise<ComputerUseWindow | null> {

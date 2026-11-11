@@ -1459,7 +1459,7 @@ function isKnownBashParserTokenizerBug(error: string): boolean {
  * Includes actionable guidance on how to customize permissions.
  */
 export function formatBashRejectionMessage(reason: BashRejectionReason, config: ToolCheckConfig): string {
-  const modeSwitchHint = `Switch to Ask or Allow All mode (${config.shortcutHint}) to run it.`;
+  const modeSwitchHint = `Switch to Ask or Execute mode (${config.shortcutHint}) to run it.`;
   const permissionGuidance = formatPermissionGuidance(config);
 
   switch (reason.type) {
@@ -1949,7 +1949,7 @@ export function shouldAllowToolInMode(
     if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
     return {
       allowed: false,
-      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Ask or Allow All mode (${config.shortcutHint}) to let the agent use apps.`,
+      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Ask or Execute mode (${config.shortcutHint}) to let the agent use apps.`,
     };
   }
 
@@ -1960,7 +1960,7 @@ export function shouldAllowToolInMode(
     if (!isolation) return { allowed: true };
     return {
       allowed: false,
-      reason: `${toolName} with \`isolation: ${String(isolation)}\` is blocked in ${config.displayName}: it sets up another copy of the repository. Run the agent without \`isolation\`, or switch to Ask or Allow All mode (${config.shortcutHint}).`,
+      reason: `${toolName} with \`isolation: ${String(isolation)}\` is blocked in ${config.displayName}: it sets up another copy of the repository. Run the agent without \`isolation\`, or switch to Ask or Execute mode (${config.shortcutHint}).`,
     };
   }
 
@@ -2047,7 +2047,7 @@ export function shouldAllowToolInMode(
     // No command provided - block with generic message
     return {
       allowed: false,
-      reason: `Bash command is missing or invalid. Switch to Ask or Allow All mode (${config.shortcutHint}) to run it.`,
+      reason: `Bash command is missing or invalid. Switch to Ask or Execute mode (${config.shortcutHint}) to run it.`,
     };
   }
 
@@ -2147,7 +2147,7 @@ export function shouldAllowToolInMode(
       // Write/auth/admin session tools - blocked in Explore mode
       return {
         allowed: false,
-        reason: `Session configuration changes are blocked in ${config.displayName}. Switch to Ask or Allow All mode (${config.shortcutHint}) to create, update, or delete sources and agents.`
+        reason: `Session configuration changes are blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to create, update, or delete sources and agents.`
       };
     }
 
@@ -2162,7 +2162,7 @@ export function shouldAllowToolInMode(
       }
       return {
         allowed: false,
-        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Allow All mode (${config.shortcutHint}) to make changes.`
+        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
       };
     }
 
@@ -2171,7 +2171,7 @@ export function shouldAllowToolInMode(
     }
     return {
       allowed: false,
-      reason: `MCP write operations are blocked in ${config.displayName}. Switch to Ask or Allow All mode (${config.shortcutHint}) to make changes.`
+      reason: `MCP write operations are blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
     };
   }
 
@@ -2185,7 +2185,7 @@ export function shouldAllowToolInMode(
     }
     return {
       allowed: false,
-      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Allow All mode (${config.shortcutHint}) to make changes.`
+      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Ask or Execute mode (${config.shortcutHint}) to make changes.`
     };
   }
 
@@ -2204,24 +2204,24 @@ function getBlockReasonWithConfig(toolName: string, config: ToolCheckConfig): st
   const shortcut = config.shortcutHint;
 
   if (toolName === 'Bash') {
-    return `Bash commands are blocked in ${displayName}. Switch to Ask or Allow All mode (${shortcut}) to run commands.`;
+    return `Bash commands are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to run commands.`;
   }
   if (toolName === 'Write' || toolName === 'Edit' || toolName === 'MultiEdit') {
-    return `File modifications are blocked in ${displayName}. Switch to Ask or Allow All mode (${shortcut}) to make changes.`;
+    return `File modifications are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
   }
   if (toolName.startsWith('mcp__')) {
-    return `MCP write operations are blocked in ${displayName}. Switch to Ask or Allow All mode (${shortcut}) to make changes.`;
+    return `MCP write operations are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
   }
   if (toolName.startsWith('api_')) {
-    return `API mutations are blocked in ${displayName}. Switch to Ask or Allow All mode (${shortcut}) to make changes.`;
+    return `API mutations are blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to make changes.`;
   }
   if (toolName === 'SendMessage') {
-    return `SendMessage is blocked in ${displayName}: it can reach other Claude sessions on this machine. To continue an agent's work, start a new agent with what it found, or switch to Ask or Allow All mode (${shortcut}).`;
+    return `SendMessage is blocked in ${displayName}: it can reach other Claude sessions on this machine. To continue an agent's work, start a new agent with what it found, or switch to Ask or Execute mode (${shortcut}).`;
   }
   if (toolName === 'Workflow') {
-    return `Workflow is blocked in ${displayName}: its agents can run in git worktrees. Use Agent instead, or switch to Ask or Allow All mode (${shortcut}).`;
+    return `Workflow is blocked in ${displayName}: its agents can run in git worktrees. Use Agent instead, or switch to Ask or Execute mode (${shortcut}).`;
   }
-  return `${toolName} is blocked in ${displayName}. Switch to Ask or Allow All mode (${shortcut}) to use this tool.`;
+  return `${toolName} is blocked in ${displayName}. Switch to Ask or Execute mode (${shortcut}) to use this tool.`;
 }
 
 /**

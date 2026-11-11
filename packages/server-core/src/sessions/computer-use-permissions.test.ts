@@ -3,10 +3,14 @@
  * requests and routes the user's Allow / Always Allow / Deny back to the waiting tool call.
  */
 import { describe, expect, it } from 'bun:test'
+import { setThreadApprovals } from '@nexgile/shared/agent'
 import {
+  claimComputer,
   denyPendingComputerUsePrompts,
+  pendingComputerUseAsks,
   requestComputerUsePermission,
   resolveComputerUsePermission,
+  type ComputerUseClaim,
   type PendingComputerUsePrompt,
 } from './session-manager/computer-use'
 import type { SessionManager } from './SessionManager'
@@ -14,11 +18,15 @@ import type { ManagedSession } from './session-manager/managed-session'
 
 function fakeManager() {
   const events: Array<{ event: any; workspaceId?: string }> = []
+  const activity: string[] = []
   const self = {
     pendingComputerUsePrompts: new Map<string, PendingComputerUsePrompt>(),
+    computerUseClaim: null as ComputerUseClaim | null,
+    sessions: new Map<string, { isProcessing: boolean }>(),
     sendEvent: (event: unknown, workspaceId?: string) => { events.push({ event, workspaceId }) },
+    notifySessionActivity: (sessionId: string) => { activity.push(sessionId) },
   }
-  return { self: self as unknown as SessionManager, events, pending: self.pendingComputerUsePrompts }
+  return { self: self as unknown as SessionManager, raw: self, events, activity, pending: self.pendingComputerUsePrompts }
 }
 
 const managed = { id: 's1', workspace: { id: 'w1' } } as unknown as ManagedSession
@@ -62,5 +70,72 @@ describe('computer use permission prompts', () => {
     denyPendingComputerUsePrompts.call(self, 's1')
     expect(await answer).toBe('deny')
     expect(pending.size).toBe(1)
+  })
+
+  it('the entire screen can never be remembered', async () => {
+    const { self, events } = fakeManager()
+    const answer = requestComputerUsePermission.call(self, managed, { app: 'Entire screen', action: 'see the entire screen' })
+    expect(events[0]!.event.request.canRemember).toBe(false)
+    expect(events[0]!.event.request.description).toContain('once for this session')
+    // Even an "Always Allow" sent anyway only allows it for this session.
+    resolveComputerUsePermission.call(self, events[0]!.event.request.requestId, true, true)
+    expect(await answer).toBe('once')
+  })
+
+  it('threads see the prompt as an ask, and every window drops the card once answered (CU-04)', async () => {
+    const { self, events, activity } = fakeManager()
+    const answer = requestComputerUsePermission.call(self, managed, { app: 'XClock', action: 'take a screenshot', windowTitle: 'xclock' })
+    expect(activity).toEqual(['s1'])
+    const asks = pendingComputerUseAsks.call(self, 's1')
+    expect(asks).toHaveLength(1)
+    expect(asks[0]).toMatchObject({ type: 'computer_use', toolName: 'computer_use' })
+    expect(asks[0]!.description).toContain('XClock')
+    expect(pendingComputerUseAsks.call(self, 's2')).toEqual([])
+
+    const requestId = events[0]!.event.request.requestId
+    resolveComputerUsePermission.call(self, requestId, true, false)
+    expect(await answer).toBe('once')
+    expect(events[1]!.event).toEqual({ type: 'permission_answered', sessionId: 's1', requestId })
+    expect(activity).toEqual(['s1', 's1'])
+    expect(pendingComputerUseAsks.call(self, 's1')).toEqual([])
+  })
+
+  it('a stopped session drops its prompt cards too', async () => {
+    const { self, events } = fakeManager()
+    void requestComputerUsePermission.call(self, managed, { app: 'A', action: 'click' })
+    const requestId = events[0]!.event.request.requestId
+    denyPendingComputerUsePrompts.call(self, 's1')
+    expect(events[1]!.event).toEqual({ type: 'permission_answered', sessionId: 's1', requestId })
+  })
+
+  it('a thread in auto mode is refused at once, without a prompt nobody would see', async () => {
+    const { self, events } = fakeManager()
+    const auto = { id: 'thread-s', workspace: { id: 'w1' }, permissionMode: 'guarded' } as unknown as ManagedSession
+    setThreadApprovals('thread-s', { autoMode: true } as never)
+    try {
+      const refused = await requestComputerUsePermission.call(self, auto, { app: 'XClock', action: 'click' }).then(() => null, (error: Error) => error.message)
+      expect(refused).toMatch(/Auto mode refused this.*Always allowed apps/s)
+      expect(refused).not.toContain('..')
+      expect(events).toEqual([])
+    } finally {
+      setThreadApprovals('thread-s', undefined)
+    }
+  })
+
+  it('one session uses the computer at a time', () => {
+    const { self, raw } = fakeManager()
+    raw.sessions.set('s1', { isProcessing: true })
+    raw.sessions.set('s2', { isProcessing: true })
+    claimComputer.call(self, 's1')
+    claimComputer.call(self, 's1')
+    expect(() => claimComputer.call(self, 's2')).toThrow(/Another chat is using the computer/)
+    // Free again once the first session's turn ended, or after two idle minutes.
+    raw.sessions.get('s1')!.isProcessing = false
+    claimComputer.call(self, 's2')
+    expect(raw.computerUseClaim?.sessionId).toBe('s2')
+    raw.sessions.get('s2')!.isProcessing = true
+    raw.computerUseClaim = { sessionId: 's2', at: Date.now() - 3 * 60_000 }
+    claimComputer.call(self, 's1')
+    expect(raw.computerUseClaim?.sessionId).toBe('s1')
   })
 })

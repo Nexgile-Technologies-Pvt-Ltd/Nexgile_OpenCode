@@ -13,6 +13,10 @@ interface StructuredInputProps {
   onResponse: (response: StructuredResponse) => void
   /** When true, removes container styling (shadow, bg, rounded) - used when wrapped by InputContainer */
   unstyled?: boolean
+  /** Stop the agent's turn (a computer-use prompt offers it, as the composer does). */
+  onStop?: () => void
+  /** False for a copy that is only measured, or a panel that is not focused: no keyboard shortcuts. */
+  keyboardActive?: boolean
 }
 
 /**
@@ -23,7 +27,7 @@ interface StructuredInputProps {
  * - credential: CredentialRequest (secure auth input)
  * - elicitation: ElicitationRequest (an MCP server asks for input, MCP-07)
  */
-export function StructuredInput({ state, onResponse, unstyled = false }: StructuredInputProps) {
+export function StructuredInput({ state, onResponse, unstyled = false, onStop, keyboardActive = true }: StructuredInputProps) {
   switch (state.type) {
     case 'permission':
       // Supervised mode (#35): the agent paused for a review of its file edits.
@@ -51,6 +55,8 @@ export function StructuredInput({ state, onResponse, unstyled = false }: Structu
           request={state.data as PermissionRequestType}
           onResponse={onResponse}
           unstyled={unstyled}
+          onStop={onStop}
+          keyboardActive={keyboardActive}
         />
       )
     case 'credential':

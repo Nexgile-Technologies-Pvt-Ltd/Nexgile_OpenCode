@@ -693,6 +693,8 @@ export const RPC_CHANNELS = {
     SET_BROWSER_TOOL_ENABLED: 'tools:setBrowserToolEnabled',
     GET_COMPUTER_USE_SETTINGS: 'tools:getComputerUseSettings',
     SET_COMPUTER_USE_SETTINGS: 'tools:setComputerUseSettings',
+    /** Whether computer use can work on this machine (missing tool, OS permission). */
+    GET_COMPUTER_USE_STATUS: 'tools:getComputerUseStatus',
   },
   memory: {
     /** Memory view: settings, global (account) memory and each project's memory, with types. */

@@ -45,6 +45,23 @@ export function parseComputerUseRequest(input: Record<string, unknown>): Compute
   };
 }
 
+/** Whether the session's model can do computer use (it has to see the screenshots). */
+export interface ComputerUseModelSupport {
+  supported: boolean;
+  model: string;
+  /** Why not: the model does not take images, or its profile has "Supports Computer Use" off. */
+  reason?: 'no-images' | 'profile-off';
+}
+
+/** The refusal a model gets when it cannot do computer use. */
+export function computerUseUnsupportedMessage(support: ComputerUseModelSupport): string {
+  const model = support.model ? `The current model (${support.model})` : 'The current model';
+  if (support.reason === 'profile-off') {
+    return `Computer use is turned off for this model: its profile has "Supports Computer Use" unchecked (Settings > AI > the profile's model settings). Nothing was done. Tell the user; do not retry.`;
+  }
+  return `${model} cannot see images, so it cannot use the computer (it would be working blind). Nothing was done. Tell the user to switch to a model that accepts images, or to mark this model as accepting images if it does. Do not retry.`;
+}
+
 export interface ComputerUseToolOutput {
   text: string;
   isError: boolean;
@@ -56,9 +73,20 @@ export async function runComputerUseTool(options: {
   fns: ComputerUseFns | undefined;
   /** Session folder; screenshots are saved under its `downloads/`. */
   sessionPath: string;
+  /** The session model's support (see {@link ComputerUseModelSupport}); unknown = supported. */
+  getModelSupport?: () => ComputerUseModelSupport | undefined;
 }): Promise<ComputerUseToolOutput> {
   if (!options.fns) {
     return { text: 'Computer use is not available. It needs the Nexgile Code desktop app.', isError: true };
+  }
+  let support: ComputerUseModelSupport | undefined;
+  try {
+    support = options.getModelSupport?.();
+  } catch {
+    support = undefined;
+  }
+  if (support && !support.supported) {
+    return { text: computerUseUnsupportedMessage(support), isError: true };
   }
   try {
     const request = parseComputerUseRequest(options.input);

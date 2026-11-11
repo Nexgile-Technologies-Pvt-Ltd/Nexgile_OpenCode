@@ -14,6 +14,7 @@ import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts';
 import type { SpawnSessionFn } from './spawn-session-tool.ts';
 import type { BrowserPaneFns } from './browser-tools.ts';
 import type { ComputerUseFns } from '../computer-use/types.ts';
+import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { DevServerFns } from '../dev-servers/types.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
@@ -71,6 +72,12 @@ export interface SessionScopedToolCallbacks {
    * desktop app provides a computer use host (screen capture + input control).
    */
   computerUseFns?: ComputerUseFns;
+
+  /**
+   * Whether the session's model can do computer use (it must see screenshots). Set by each
+   * agent backend; the `computer_use` tool refuses when it cannot.
+   */
+  computerUseModelSupport?: () => ComputerUseModelSupport;
 
   /**
    * Dev servers in named terminals for the `dev_server` tool. Set by the session manager when

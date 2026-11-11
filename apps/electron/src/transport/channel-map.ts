@@ -576,6 +576,7 @@ export const CHANNEL_MAP = {
   setBrowserToolEnabled: invoke(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED),
   getComputerUseSettings: invoke(RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS),
   setComputerUseSettings: invoke(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS),
+  getComputerUseStatus: invoke(RPC_CHANNELS.tools.GET_COMPUTER_USE_STATUS),
 
   // Memory (Settings → Memory)
   getMemoryOverview: invoke(RPC_CHANNELS.memory.GET_OVERVIEW),

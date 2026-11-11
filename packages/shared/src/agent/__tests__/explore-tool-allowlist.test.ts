@@ -21,7 +21,7 @@ describe('Explore tool allow-list', () => {
     for (const tool of ['EnterWorktree', 'ExitWorktree', 'CronCreate', 'CronDelete', 'ScheduleWakeup', 'RemoteTrigger', 'SomeFutureTool']) {
       expect([tool, explore(tool)]).toEqual([tool, {
         allowed: false,
-        reason: `${tool} is blocked in Explore. Switch to Ask or Allow All mode (SHIFT+TAB) to use this tool.`,
+        reason: `${tool} is blocked in Explore. Switch to Ask or Execute mode (SHIFT+TAB) to use this tool.`,
       }]);
     }
   });
@@ -47,7 +47,7 @@ describe('Explore tool allow-list', () => {
     for (const tool of ['mcp__tracker__Task', 'mcp__docs__WebFetch', 'mcp__chat__SendMessage', 'mcp__tracker__TaskCreate']) {
       expect([tool, explore(tool)]).toEqual([tool, {
         allowed: false,
-        reason: 'MCP write operations are blocked in Explore. Switch to Ask or Allow All mode (SHIFT+TAB) to make changes.',
+        reason: 'MCP write operations are blocked in Explore. Switch to Ask or Execute mode (SHIFT+TAB) to make changes.',
       }]);
     }
   });

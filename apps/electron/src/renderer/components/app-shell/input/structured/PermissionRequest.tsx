@@ -1,10 +1,12 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ban, Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Ban, Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
+import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import {
   DECISION_ACTION,
   DecisionActions,
@@ -23,6 +25,10 @@ interface PermissionRequestProps {
   onResponse: (response: PermissionResponse) => void
   /** When true, the composer slot (InputContainer) draws the card material and ring */
   unstyled?: boolean
+  /** Stop the agent's turn; a computer-use prompt shows a Stop button while the agent works. */
+  onStop?: () => void
+  /** Whether Escape may answer this card (false for a measured copy or an unfocused panel). */
+  keyboardActive?: boolean
 }
 
 /**
@@ -33,7 +39,7 @@ interface PermissionRequestProps {
  * a sunken well (scrollable), then Allow (primary) · Always Allow (secondary, only when there is
  * something to remember) · Deny (ghost).
  */
-export function PermissionRequest({ request, onResponse, unstyled = false }: PermissionRequestProps) {
+export function PermissionRequest({ request, onResponse, unstyled = false, onStop, keyboardActive = true }: PermissionRequestProps) {
   const { t } = useTranslation()
   // Decision-model risk badges (opt-in, informational). Literal keys keep the i18n coverage check effective.
   const riskLabels: Record<PermissionRisk, string> = {
@@ -70,6 +76,21 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
   const handleDeny = () => {
     onResponse({ type: 'permission', allowed: false, alwaysAllow: false })
   }
+
+  // Computer use: Escape denies, like closing the prompt. The prompt is a dismissible layer, so the
+  // app's own Escape handling (a double Escape stops the turn) leaves the first Escape to it.
+  const denyRef = useRef(handleDeny)
+  denyRef.current = handleDeny
+  useEffect(() => {
+    if (!isComputerUse || !keyboardActive) return
+    const bridge = getDismissibleLayerBridge()
+    if (!bridge) return
+    return bridge.registerLayer({
+      id: `computer-use-prompt-${request.requestId}`,
+      type: 'custom',
+      close: () => denyRef.current(),
+    })
+  }, [isComputerUse, keyboardActive, request.requestId])
 
   // "Always Deny" (issue #13): saves a deny rule (e.g. `git push *`) to the workspace permissions.json
   const denyRule = request.denyRule
@@ -140,6 +161,19 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           </Button>
         )}
         <DecisionSpacer />
+        {isComputerUse && onStop && (
+          <Button
+            variant="ghost"
+            size="lg"
+            className={DECISION_ACTION}
+            onClick={onStop}
+            title={t('chat.stopResponse')}
+            data-testid="permission-stop"
+          >
+            <Square className="size-3.5 fill-current" aria-hidden />
+            {t('chat.stopResponse')}
+          </Button>
+        )}
         {denyRule && (
           <Button
             variant="ghost"
@@ -157,6 +191,8 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           size="lg"
           className={DECISION_ACTION}
           onClick={handleDeny}
+          title={isComputerUse ? t('chat.computerUseDenyTitle') : undefined}
+          data-testid="permission-deny"
         >
           {t('chat.permissionDeny')}
         </Button>
