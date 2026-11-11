@@ -70,6 +70,7 @@
     "./projects/environment": "./src/projects/environment.ts",
     "./projects/instructions": "./src/projects/instructions.ts",
     "./projects/tools": "./src/projects/tools.ts",
+    "./projects/session-defaults": "./src/projects/session-defaults.ts",
     "./projects/icons": "./src/projects/icons.ts",
     "./projects/usage": "./src/projects/usage.ts",
     "./threads": "./src/threads/index.ts",

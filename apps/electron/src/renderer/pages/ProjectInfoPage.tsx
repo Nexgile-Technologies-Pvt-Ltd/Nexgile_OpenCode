@@ -42,6 +42,7 @@ import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
+import { ProjectSessionDefaultsSetting } from '@/components/projects/ProjectSessionDefaults'
 import {
   ProjectFoldersSection,
   ProjectNotificationsSection,
@@ -648,6 +649,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                   </Button>
                 </div>
               </div>
+              {/* PRJ-09: what "New session in {project}" starts with */}
+              {workspaceId && !archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
               {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
               {threadsEnabled && workspaceId && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
               {/* Archive or delete (PRJ-04) */}

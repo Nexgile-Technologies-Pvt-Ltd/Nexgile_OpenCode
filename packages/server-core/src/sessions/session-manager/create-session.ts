@@ -36,6 +36,21 @@ import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nex
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
+import { getLlmConnection } from '@nexgile/shared/config'
+import { takesProjectSessionDefaults, type ProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
+
+/** PRJ-09: the defaults of the project a new session is bound to; a connection that no longer exists is left out, with its model. */
+async function projectSessionDefaultsFor(workspaceRootPath: string, projectId: string | undefined): Promise<ProjectSessionDefaults | undefined> {
+  if (!projectId) return undefined
+  const { loadProjectById, normalizeProjectSessionDefaults } = await import('@nexgile/shared/projects')
+  const defaults = normalizeProjectSessionDefaults(loadProjectById(workspaceRootPath, projectId)?.config.sessionDefaults)
+  if (!defaults) return undefined
+  if (defaults.llmConnection && !getLlmConnection(defaults.llmConnection)) {
+    const { llmConnection: _gone, model: _itsModel, ...rest } = defaults
+    return Object.keys(rest).length ? rest : undefined
+  }
+  return defaults
+}
 
 export async function createSession(
   this: SessionManager,
@@ -54,6 +69,19 @@ export async function createSession(
   const wsConfig = loadWorkspaceConfig(workspaceRootPath)
   const globalDefaults = loadConfigDefaults()
 
+  // PRJ-09: the project's defaults for new sessions (Project Settings → New sessions) sit between
+  // the caller's choices and the workspace's. They are copied onto the session, so a later change
+  // to them leaves this session alone. A model or thinking level chosen for the project's own
+  // connection is not given to a session the caller put on another one.
+  const projectDefaults = takesProjectSessionDefaults(options)
+    ? await projectSessionDefaultsFor(workspaceRootPath, options?.projectId ?? (
+      (options?.parentSessionId ?? options?.branchFromSessionId)
+        ? this.sessions.get((options?.parentSessionId ?? options?.branchFromSessionId)!)?.projectId
+        : undefined))
+    : undefined
+  const sessionConnectionSlug = options?.llmConnection ?? projectDefaults?.llmConnection
+  const projectChoicesApply = !!projectDefaults && (!options?.llmConnection || options.llmConnection === projectDefaults.llmConnection)
+
   // Read permission mode from workspace config, fallback to global defaults
   // Callers may pass canonical names (`craft run --mode execute`); an unknown mode would
   // otherwise fall through to Explore's checks, so it is rejected.
@@ -64,6 +92,7 @@ export async function createSession(
   // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
   const defaultPermissionMode = requestedPermissionMode
     ?? getManagedSettings().defaultPermissionMode
+    ?? projectDefaults?.permissionMode
     ?? wsConfig?.defaults?.permissionMode
     ?? globalDefaults.workspaceDefaults.permissionMode
 
@@ -72,13 +101,16 @@ export async function createSession(
   //   caller override → the profile's reasoning effort (PRV-03) → workspace default → global default.
   // Unknown inputs are ignored.
   const defaultThinkingLevel = resolveNewSessionThinkingLevel({
-    requested: options?.thinkingLevel,
-    profile: resolveSessionConnection(options?.llmConnection, wsConfig?.defaults?.defaultLlmConnection),
+    requested: options?.thinkingLevel ?? (projectChoicesApply ? projectDefaults?.thinkingLevel : undefined),
+    profile: resolveSessionConnection(sessionConnectionSlug, wsConfig?.defaults?.defaultLlmConnection),
     workspaceDefault: wsConfig?.defaults?.thinkingLevel,
     appDefault: getDefaultThinkingLevel(),
   })
   // Get default model from workspace config (used when no session-specific model is set)
-  const defaultModel = wsConfig?.defaults?.model
+  // (PRJ-09: the project's model; none when the project picks a connection but no model, as the
+  // workspace's model may belong to another connection.)
+  const defaultModel = (projectChoicesApply ? projectDefaults?.model : undefined)
+    ?? (projectDefaults?.llmConnection && !options?.llmConnection ? undefined : wsConfig?.defaults?.model)
   // Get default enabled sources from workspace config
   const defaultEnabledSourceSlugs = options?.enabledSourceSlugs ?? wsConfig?.defaults?.enabledSourceSlugs
 
@@ -88,7 +120,7 @@ export async function createSession(
   let resolvedModelOption = options?.model || defaultModel
   if (resolvedModelOption === 'fast' || resolvedModelOption === 'default') {
     const tierConnection = resolveSessionConnection(
-      options?.llmConnection,
+      sessionConnectionSlug,
       wsConfig?.defaults?.defaultLlmConnection,
     )
     if (tierConnection) {
@@ -104,7 +136,7 @@ export async function createSession(
   // an allowed model of the same connection; a model the caller asked for by name is refused.
   const managedModelSettings = getManagedSettings()
   if (managedModelSettings.allowedModels) {
-    const modelConnection = resolveSessionConnection(options?.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
+    const modelConnection = resolveSessionConnection(sessionConnectionSlug, wsConfig?.defaults?.defaultLlmConnection)
     const candidate = resolvedModelOption || modelConnection?.defaultModel
     if (candidate && !isAutoModel(candidate) && !isModelAllowed(managedModelSettings, candidate)) {
       const askedByName = !!options?.model && options.model !== 'fast' && options.model !== 'default'
@@ -116,7 +148,7 @@ export async function createSession(
 
   // Resolve backend target early for branching policy checks.
   const targetBackendContext = resolveBackendContext({
-    sessionConnectionSlug: options?.llmConnection,
+    sessionConnectionSlug,
     workspaceDefaultConnectionSlug: wsConfig?.defaults?.defaultLlmConnection,
     managedModel: resolvedModelOption,
   })
@@ -478,7 +510,7 @@ export async function createSession(
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,
     model: resolvedModel,
-    llmConnection: options?.llmConnection,
+    llmConnection: sessionConnectionSlug,
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,

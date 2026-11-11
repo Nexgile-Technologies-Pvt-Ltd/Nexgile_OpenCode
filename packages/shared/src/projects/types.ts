@@ -131,6 +131,12 @@ export interface ProjectConfig {
    */
   threadsOpenPullRequests?: boolean;
   /**
+   * Defaults for new sessions in the project (PRJ-09, `./session-defaults.ts`): the AI connection
+   * (profile), model, thinking level and permission mode a new session starts with. Copied onto
+   * the session when it is created. Absent = the workspace's defaults.
+   */
+  sessionDefaults?: import('./session-defaults.ts').ProjectSessionDefaults;
+  /**
    * The project's thread settings (THR-21): profiles and efforts, Verify threads, Second
    * opinion, insights, landing, keep awake, Start threads, Threads at once, Thread approvals,
    * Notifications, New issues start threads. Every field optional; read them with
@@ -144,9 +150,11 @@ export interface ProjectConfig {
  * A change to a project's settings. `icon` and `color` take null to clear them (an
  * undefined field does not survive the JSON round-trip of an update).
  */
-export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color'>> & {
+export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color' | 'sessionDefaults'>> & {
   icon?: string | null;
   color?: string | null;
+  /** PRJ-09: replaces the project's defaults for new sessions; null or {} removes them. */
+  sessionDefaults?: import('./session-defaults.ts').ProjectSessionDefaults | null;
 };
 
 /** A plain (non-secret) environment variable of a project. */

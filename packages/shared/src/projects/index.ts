@@ -24,6 +24,10 @@ export type {
   ProjectRunStatus,
 } from './types.ts';
 
+// Defaults for new sessions (PRJ-09)
+export { normalizeProjectSessionDefaults, takesProjectSessionDefaults } from './session-defaults.ts';
+export type { ProjectSessionDefaults } from './session-defaults.ts';
+
 // Icons (PRJ-11)
 export { PROJECT_ICON_IDS, isProjectIconId } from './icons.ts';
 export type { ProjectIconId } from './icons.ts';

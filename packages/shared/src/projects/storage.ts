@@ -42,6 +42,7 @@ import type { MemoryMode } from '@nexgile/session-tools-core';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
+import { normalizeProjectSessionDefaults } from './session-defaults.ts';
 
 // ============================================================
 // Directory Utilities
@@ -439,6 +440,8 @@ export function updateProject(
     throw new Error(`Unknown project icon: ${patch.icon}`);
   }
   if ('costLimitUsd' in patch) assertValidCostLimit(patch.costLimitUsd);
+  // PRJ-09: unknown values are dropped; nothing left removes the key.
+  if ('sessionDefaults' in patch) patch = { ...patch, sessionDefaults: normalizeProjectSessionDefaults(patch.sessionDefaults) ?? null };
 
   const updated = {
     ...existing,
@@ -454,6 +457,7 @@ export function updateProject(
 
   // A removed cost limit leaves no key behind.
   if (updated.costLimitUsd === null || updated.costLimitUsd === undefined) delete updated.costLimitUsd;
+  if (!updated.sessionDefaults) delete updated.sessionDefaults;
 
   saveProjectConfig(workspaceRootPath, updated);
   return updated;
