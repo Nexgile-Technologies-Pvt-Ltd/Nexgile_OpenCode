@@ -61,7 +61,7 @@ const GITHUB_REPOS = [
 
 interface Fake {
   url: string;
-  mode: 'ok' | 'rate_limited' | 'smithery_down';
+  mode: 'ok' | 'rate_limited' | 'rate_limited_no_reset' | 'smithery_down';
   requests: Array<{ path: string; headers: IncomingHttpHeaders }>;
 }
 
@@ -82,6 +82,7 @@ beforeAll(async () => {
     if (api && fake.mode === 'rate_limited') {
       return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(RESET_SECONDS) });
     }
+    if (api && fake.mode === 'rate_limited_no_reset') return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0' });
     let m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/commits\/HEAD$/);
     if (m) return COLLECTIONS[`${m[1]}/${m[2]}`] ? json(200, { sha: `sha-${m[2]}` }) : json(404, {});
     m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/git\/trees\/([^/]+)$/);
@@ -199,6 +200,13 @@ describe('Official tab', () => {
     expect(fromDisk.sources[0]).toMatchObject({ state: 'rate_limited', fromCache: true, resetAt: RESET_SECONDS * 1000 });
   });
 
+  it('SKL-01-16: a rate limit without a reset time is rate_limited with no resetAt', async () => {
+    fake.mode = 'rate_limited_no_reset';
+    const limited = await searchSkillsMarketplace({ tab: 'official', configDir });
+    expect(limited.sources.map(s => s.state)).toEqual(['rate_limited', 'rate_limited']);
+    expect(limited.sources.every(s => s.resetAt === undefined)).toBe(true);
+  });
+
   it('sends the GitHub token to the GitHub API only', async () => {
     await searchSkillsMarketplace({ tab: 'official', githubToken: 'ghp_secret', configDir });
     await searchSkillsMarketplace({ tab: 'community', githubToken: 'ghp_secret', configDir });
@@ -268,6 +276,9 @@ describe('helpers', () => {
     expect(rateLimitReset(429, headers({ 'retry-after': '30' }), 1_000)).toBe(31_000);
     expect(rateLimitReset(403, headers({ 'x-ratelimit-remaining': '10' }))).toBeNull();
     expect(rateLimitReset(500, headers({ 'x-ratelimit-remaining': '0' }))).toBeNull();
+    // SKL-01-16: spent with no reset time is 0 ("Try again later"), never a made-up time
+    expect(rateLimitReset(403, headers({ 'x-ratelimit-remaining': '0' }), 1_000)).toBe(0);
+    expect(rateLimitReset(429, headers({}), 1_000)).toBe(0);
   });
 
   it('marks installed skills by name with their scopes', () => {

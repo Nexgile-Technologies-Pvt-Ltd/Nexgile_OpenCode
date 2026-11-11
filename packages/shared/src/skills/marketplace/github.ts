@@ -146,7 +146,7 @@ async function request(url: string, accept: string, opts: GitHubRequestOptions &
   }
   const reset = rateLimitReset(response.status, response.headers);
   if (reset !== null) {
-    throw new GitHubError('rate_limited', "GitHub's API rate limit has been reached. Try again later.", new Date(reset).toISOString());
+    throw new GitHubError('rate_limited', "GitHub's API rate limit has been reached. Try again later.", reset ? new Date(reset).toISOString() : undefined);
   }
   throw new GitHubError('network', `GitHub returned ${response.status} for ${new URL(url).pathname}`);
 }
