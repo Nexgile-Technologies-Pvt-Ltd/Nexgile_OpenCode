@@ -3169,7 +3169,9 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     expect(answered.result).toContain('Accepted')
     expect(event.returnValue).toEqual({ accept: true, text: undefined })
     expect(card(id)).toBeUndefined()
-    await expect(manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true })).rejects.toThrow('No dialog is open')
+    // Answering again says nothing is open and does not read as if this call answered something
+    const again = await manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true }).catch((error: Error) => error.message)
+    expect(again).toStartWith('No dialog is open on this page; nothing was answered now. The last one: ')
   })
 
   it('the user answers a prompt from the panel; a stale answer goes nowhere', async () => {
