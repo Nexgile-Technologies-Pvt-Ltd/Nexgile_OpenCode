@@ -195,7 +195,10 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await expect(window.getByText(new RegExp(`${TASK} · \\d{4}-\\d{2}-\\d{2}`)).first()).toBeVisible()
   expect(readSchedules(profile.configDir)).toHaveLength(1)
 
-  // 4. A thread's own wake link, from its More actions, wakes it with the script's text.
+  // 4. A thread's own wake link, from its More actions, wakes it with the script's text. The
+  // Threads tab took the pane's place: open the run's thread again from its row.
+  await window.getByTestId('project-threads').getByRole('button', { name: new RegExp(`^${TASK} · \\d{4}-\\d{2}-\\d{2}$`) }).first().click()
+  await expect(pane).toBeVisible()
   await window.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-copy-wake-link').click()
   await expect(window.getByText('Wake link copied')).toBeVisible()
