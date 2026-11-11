@@ -29,12 +29,16 @@ describe('browser-tool-detection', () => {
       expect(getBrowserToolCommandVerb({ command: '  SNAPSHOT   ' })).toBe('snapshot')
       expect(getBrowserToolCommandVerb({ command: '--help' })).toBe('--help')
       expect(getBrowserToolCommandVerb({ command: 'navigate https://example.com' })).toBe('navigate')
+      expect(getBrowserToolCommandVerb({ command: ['navigate', 'https://example.com'] })).toBe('navigate')
+      expect(getBrowserToolCommandVerb({ command: [' Snapshot '] })).toBe('snapshot')
     })
 
     it('returns empty string for invalid inputs', () => {
       expect(getBrowserToolCommandVerb({})).toBe('')
       expect(getBrowserToolCommandVerb({ command: 123 })).toBe('')
       expect(getBrowserToolCommandVerb(null)).toBe('')
+      expect(getBrowserToolCommandVerb({ command: [] })).toBe('')
+      expect(getBrowserToolCommandVerb({ command: [1, 'x'] })).toBe('')
     })
   })
 
@@ -63,6 +67,8 @@ describe('browser-tool-detection', () => {
 
     it('activates for browser_tool actionable commands', () => {
       expect(shouldActivateBrowserOverlay('browser_tool', { command: 'snapshot' })).toBe(true)
+      expect(shouldActivateBrowserOverlay('mcp__session__browser_tool', { command: ['navigate', 'https://linear.app'] })).toBe(true)
+      expect(shouldActivateBrowserOverlay('browser_tool', { command: ['release'] })).toBe(false)
       expect(shouldActivateBrowserOverlay('mcp__session__browser_tool', { command: 'navigate https://linear.app' })).toBe(true)
     })
   })

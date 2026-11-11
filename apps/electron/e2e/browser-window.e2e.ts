@@ -200,12 +200,12 @@ test("an agent session in its own window says who drives it; touching the window
         // Between the agent's calls: move its session to a window of its own
         before: async () => {
           const { window } = running!
-          await window.getByRole('button', { name: 'Browser', exact: true }).click()
+          // The panel opened by itself when the agent took control of its browser
           await expect(window.locator('[data-browser-session-bar]')).toBeVisible()
           await window.getByRole('button', { name: 'Open window', exact: true }).click()
           await expect(row()).toHaveCount(1)
-          await expect(row()).toHaveAttribute('data-driver', 'idle')
-          await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. Nothing is running now; touch the window to take over.')
+          // Between its calls the agent keeps control of the session until its turn ends
+          await expect(row()).toHaveAttribute('data-driver', 'agent')
         },
       },
       { toolPattern: /browser_tool$/, arguments: { command: 'click-at 120 115' } },
@@ -247,5 +247,44 @@ test("an agent session in its own window says who drives it; touching the window
   await expect(row()).toHaveAttribute('data-driver', 'user')
   await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. You have control; the agent waits until you give it back or send it a message.')
 
+  expect(pageErrors).toEqual([])
+})
+
+test('with the inline Browser panel off, a session the agent opens shows in its own window and the panel keeps its row (BRW-13)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const home = `${site.allowedOrigin}/home`
+  llm = await startScriptedLlmServer({
+    model: 'fake-model',
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', home] } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['snapshot'] } },
+    ],
+    finalReply: 'Opened in its window.',
+  })
+  const { app, window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, 'fake-model')
+  await window.evaluate(async () => {
+    const api = (globalThis as any).electronAPI
+    const state = await api.browserSettings.get()
+    await api.browserSettings.set({ settings: { ...state.settings, inlinePanel: false } })
+  })
+  const appWindows = await visibleWindowIds(app)
+  await sendMessage(window, 'Open the home page')
+  await expect.poll(() => llm!.toolResult(2), { timeout: 60_000 }).toBeDefined()
+
+  // Its own window, showing the page
+  await expect.poll(() => visibleBrowserWindows(app, appWindows), { timeout: 15_000 }).toBe(1)
+  const urls = await app.evaluate(({ BrowserWindow }, keep) => BrowserWindow.getAllWindows()
+    .filter(w => !keep.includes(w.id) && w.isVisible())
+    .flatMap(w => w.getBrowserViews().map(v => v.webContents.getURL())), appWindows)
+  expect(urls).toContain(home)
+
+  // The chat's Browser panel lists it as in a browser window, with Show window and Bring back
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  const inWindow = window.locator('[data-browser-in-window]')
+  await expect(inWindow).toHaveCount(1)
+  await expect(inWindow.getByRole('button', { name: 'Show window' })).toBeVisible()
+  await expect(window.getByText('Opened in its window.').first()).toBeVisible({ timeout: 60_000 })
   expect(pageErrors).toEqual([])
 })
