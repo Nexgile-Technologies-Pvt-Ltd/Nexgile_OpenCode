@@ -12,7 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addWorkspace } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
@@ -42,6 +42,17 @@ beforeEach(() => {
   mkdirSync(folder, { recursive: true })
 })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+
+/**
+ * Adds a workspace for `root` and points `root` at where the workspace keeps its data: a new
+ * workspace's data lives in `<folder>/.nexgile` (resolveWorkspaceRoot), and the project, its
+ * threads and automations.json must be written there for the app to find them.
+ */
+function workspaceAtRoot(name: string): ReturnType<typeof addWorkspace> {
+  const workspace = addWorkspace({ name, rootPath: root })
+  root = workspace.rootPath.replace(/^~(?=$|[\\/])/, homedir())
+  return workspace
+}
 
 function automations(): { automations?: Record<string, Array<Record<string, unknown>>> } {
   const path = resolveAutomationsConfigPath(root)
@@ -267,7 +278,7 @@ describe('Run now and wake links run the task once (THR-20)', () => {
   afterEach(() => { setSessionRuntimeHooks({ startScheduledThread: savedHook }) })
 
   it('Run now starts a thread and leaves the next run where it was', async () => {
-    const workspace = addWorkspace({ name: `thr20-${Date.now()}`, rootPath: root })
+    const workspace = workspaceAtRoot(`thr20-${Date.now()}`)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id)
     const before = readFileSync(resolveAutomationsConfigPath(root), 'utf-8')
@@ -283,7 +294,7 @@ describe('Run now and wake links run the task once (THR-20)', () => {
   })
 
   it("a wake link's run carries the script's text, and history says a script's wake link started it", async () => {
-    const workspace = addWorkspace({ name: `thr20w-${Date.now()}`, rootPath: root })
+    const workspace = workspaceAtRoot(`thr20w-${Date.now()}`)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id)
     await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'wake_link', text: 'Deploy finished' })
@@ -298,7 +309,7 @@ describe('Run now and wake links run the task once (THR-20)', () => {
 
   it('runs a session, as before, while Threads is off (the wake text as a script\'s data)', async () => {
     threadsOn = false
-    const workspace = addWorkspace({ name: `thr20s-${Date.now()}`, rootPath: root })
+    const workspace = workspaceAtRoot(`thr20s-${Date.now()}`)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id)
     let sent = ''
@@ -467,7 +478,7 @@ describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
 
   it('a skipped Run now says why, in its result and its history', async () => {
     answer = { skipped: 'the previous run is still going' }
-    const workspace = addWorkspace({ name: `thr20k-${Date.now()}`, rootPath: root })
+    const workspace = workspaceAtRoot(`thr20k-${Date.now()}`)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id, { runMode: 'inside_thread' })
     expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'run_now' })).toEqual({ skipped: 'the previous run is still going' })
@@ -488,7 +499,7 @@ describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
 
   it("a GitHub event's run carries the event, and history names it", async () => {
     answer = { threadId: 'thr-9' }
-    const workspace = addWorkspace({ name: `thr20g-${Date.now()}`, rootPath: root })
+    const workspace = workspaceAtRoot(`thr20g-${Date.now()}`)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id)
     const event = { key: 'pr_opened:12', kind: 'pr_opened' as const, at: 'c', ref: '#12', url: 'https://github.com/o/r/pull/12', title: 'Add login', author: 'octocat', body: '', fields: {}, writeAccess: true }
