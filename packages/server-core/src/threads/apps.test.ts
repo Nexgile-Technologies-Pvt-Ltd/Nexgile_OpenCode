@@ -120,9 +120,24 @@ let sessions: FakeSessions
 let host: ProcessHost
 let runner: ThreadRunner
 let basePort: number
+
+/** A port where it and the next `count - 1` are free now, so a test's apps do not meet another listener. */
+async function freePorts(count: number): Promise<number> {
+  const free = (port: number) => new Promise<boolean>(resolve => {
+    const server = createServer()
+    server.once('error', () => resolve(false))
+    server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
+  })
+  for (;;) {
+    const start = 20_000 + Math.floor(Math.random() * 20_000)
+    let ok = true
+    for (let i = 0; i < count && ok; i++) ok = await free(start + i)
+    if (ok) return start
+  }
+}
 const blockers: Server[] = []
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'thr14-'))
   root = join(dir, 'workspace')
   folder = join(dir, 'shop')
@@ -134,7 +149,7 @@ beforeEach(() => {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'start'], { cwd: folder })
   sessions = new FakeSessions()
   host = new ProcessHost()
-  basePort = 20_000 + Math.floor(Math.random() * 20_000)
+  basePort = await freePorts(2)
   runner = new ThreadRunner(
     {
       sessions: sessions.api,
