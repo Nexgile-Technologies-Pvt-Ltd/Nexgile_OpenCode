@@ -55,6 +55,23 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(items('modes').length).toBe(DEFAULT_PERMISSION_MODES.length)
   })
 
+  it("puts a subfolder's skills (SKL-06) in a group per folder, headed by the folder, after Commands", () => {
+    const nested: SlashInvocation[] = [
+      { kind: 'skill', name: 'apps-web:release-notes', label: 'release-notes', description: 'Web release notes', skillSlug: 'apps-web:release-notes', folder: 'apps/web', path: '/r/apps/web/.nexgile/skills/release-notes/SKILL.md' },
+      { kind: 'skill', name: 'apps-api:deploy', label: 'deploy', description: 'Deploy the API', skillSlug: 'apps-api:deploy', folder: 'apps/api', path: '/r/apps/api/.nexgile/skills/deploy/SKILL.md' },
+      { kind: 'skill', name: 'apps-web:lint', label: 'lint', description: 'Lint the web app', skillSlug: 'apps-web:lint', folder: 'apps/web', path: '/r/apps/web/.nexgile/skills/lint/SKILL.md' },
+    ]
+    const sections = buildSlashSections(input({ invocations: [...invocations, ...nested] }), t)
+    expect(sections.map(s => s.id).slice(0, 3)).toEqual(['commands', 'skill-folder:apps/web', 'skill-folder:apps/api'])
+    expect(sections[1]!.label).toBe('apps/web')
+    expect(items('skill-folder:apps/web', sections).map(c => [c.label, c.insertText])).toEqual([
+      ['/apps-web:release-notes', '/apps-web:release-notes '],
+      ['/apps-web:lint', '/apps-web:lint '],
+    ])
+    expect(items('commands', sections).some(c => c.id.startsWith('skill:apps-'))).toBe(false)
+    expect(ids(sections, 'apps-web:rel')).toEqual(['skill:apps-web:release-notes'])
+  })
+
   it('every header is a translated key', () => {
     const files: SlashInvocation[] = [
       { kind: 'file', name: 'btw', label: 'btw', path: '/p/.nexgile/commands/btw.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/btw.md', disableModelInvocation: false, unused: { code: 'reserved', by: 'btw' } } },

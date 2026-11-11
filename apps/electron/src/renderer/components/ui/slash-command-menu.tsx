@@ -942,12 +942,27 @@ export function buildSlashSections(
       // A global command file can replace a prompt command (MSH-10): then only the file is listed
       ...promptSlashCommands(t).filter(item => !custom.used.some(file => file.label === item.label)),
       ...custom.used,
-      ...invocations.filter(item => item.kind === 'skill').map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
+      ...invocations.filter(item => item.kind === 'skill' && !item.folder).map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
       ...invocations.filter(item => item.kind === 'command').map(item => invocationItem(item, <Puzzle className={MENU_ICON_SIZE} />, 'command')),
       scheduleCommand,
       ...(workflowsEnabled ? [workflowRunCommand] : []),
     ],
   })
+
+  // A subfolder's skills (SKL-06) in a group per folder, headed by the folder (`apps/web`),
+  // as in the Coding Agent's `/` menu
+  const skillFolders = new Map<string, SlashInvocation[]>()
+  for (const item of invocations) {
+    if (item.kind !== 'skill' || !item.folder) continue
+    skillFolders.set(item.folder, [...(skillFolders.get(item.folder) ?? []), item])
+  }
+  for (const [folder, items] of skillFolders) {
+    result.push({
+      id: `skill-folder:${folder}`,
+      label: folder,
+      items: items.map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
+    })
+  }
 
   // Modes (MSH-04): `/slug` switches the session's mode; typed text is matched on slug
   // and name, an exact slug first (Coding Agent `context-mentions.ts`)
