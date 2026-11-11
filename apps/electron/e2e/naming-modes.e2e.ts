@@ -4,7 +4,8 @@
  * The composer shows the role picker as "Mode" and the permission control as
  * "Permissions"; the `/` menu lists the levels under "Permissions"; Settings
  * says "Default permissions" and "Permissions Cycling"; Shift+Tab still cycles
- * the permission level and leaves the mode alone.
+ * the permission level and leaves the mode alone, but not while the `/` menu is open (there it
+ * moves up the list, NAM-01-12).
  */
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -54,7 +55,19 @@ test('NAM-01: Mode is the role picker, Permissions is the permission control, Sh
   await expect(menu.locator('[data-slash-command="mode:code"]')).toContainText('/code')
   await expect(menu.locator('[data-slash-command^="mode:"]').filter({ hasText: 'Explore' })).toHaveCount(0)
   await expect(menu.getByRole('option', { name: 'Explore', exact: true })).toBeVisible()
+  // NAM-01-12: while the menu is open, Shift+Tab moves up the list; it neither picks an item
+  // nor cycles the permission level
+  const firstItem = (await menu.getByRole('option', { selected: true }).getAttribute('data-slash-command'))!
+  await window.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('option', { selected: true })).not.toHaveAttribute('data-slash-command', firstItem)
+  await window.keyboard.press('Shift+Tab')
+  await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-slash-command', firstItem)
+  await expect(menu).toBeVisible()
+  await expect(permissions).toHaveAccessibleName('Permissions: Explore')
   await window.keyboard.press('Escape')
+  // Closed again: Shift+Tab cycles as before (Explore → Ask to Edit)
+  await window.keyboard.press('Shift+Tab')
+  await expect(permissions).toHaveAccessibleName('Permissions: Ask')
 
   // Settings: the workspace's default level and the Shift+Tab set are "permissions"
   await openSettingsPage(window, 'Workspace')
