@@ -50,6 +50,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.STOP_APP,
   RPC_CHANNELS.threads.GET_APPS,
   RPC_CHANNELS.threads.OPEN_TRACE,
+  RPC_CHANNELS.threads.RECORDING_PREVIEW,
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
@@ -88,7 +89,7 @@ function deepLinkScheme(): string {
 
 /** What runs a wake link's task, once the handlers are registered. */
 let wakeLinkRunner: {
-  run: (input: { workspaceId: string; taskId: string; trigger: 'wake_link'; text?: string }) => Promise<{ threadId?: string; sessionId?: string }>
+  run: (input: { workspaceId: string; taskId: string; trigger: 'wake_link'; text?: string }) => Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
   log: { info(message: string): void; warn(message: string): void }
 } | null = null
 
@@ -103,7 +104,7 @@ export function isThreadsWakeLink(url: string): boolean {
  * history says a script's wake link started it, and its next scheduled time stays. A missing or
  * wrong token, an unknown task or a task switched Off starts nothing, and the reason goes to the log.
  */
-export async function acceptThreadsWakeLink(url: string): Promise<{ ok: true; threadId?: string; sessionId?: string } | { ok: false; reason: string }> {
+export async function acceptThreadsWakeLink(url: string): Promise<{ ok: true; threadId?: string; sessionId?: string; skipped?: string } | { ok: false; reason: string }> {
   const { parseWakeLink } = await import('@nexgile/shared/threads/scheduled-tasks')
   const runner = wakeLinkRunner
   const refuse = (reason: string) => {
@@ -112,14 +113,25 @@ export async function acceptThreadsWakeLink(url: string): Promise<{ ok: true; th
   }
   if (!runner) return refuse('the app is not ready to run scheduled tasks')
   const link = parseWakeLink(url)
-  if (!link) return refuse('it is not a whole wake link (workspace, project, task and token)')
+  if (!link) return refuse('it is not a whole wake link (workspace, project, one task or one thread, and token)')
   const workspace = getWorkspaceByNameOrId(link.workspace)
   if (!workspace) return refuse('its workspace was not found')
   const refusal = getThreadsService().wakeLinkRefusal({ ...link, workspace: workspace.id })
   if (refusal) return refuse(refusal)
+  // A thread's own wake link: the script's text goes to the thread as data.
+  if (link.thread !== undefined) {
+    try {
+      getThreadsService().wakeThreadFromScript(workspace.id, link.project, link.thread, link.text)
+      runner.log.info(`[threads] wake link woke thread ${link.thread}`)
+      return { ok: true, threadId: link.thread }
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    }
+  }
   try {
     const started = await runner.run({ workspaceId: workspace.id, taskId: link.task, trigger: 'wake_link', ...(link.text ? { text: link.text } : {}) })
-    runner.log.info(`[threads] wake link started a run of scheduled task ${link.task}${started.threadId ? ` (thread ${started.threadId})` : started.sessionId ? ` (session ${started.sessionId})` : ''}`)
+    if (started.skipped) runner.log.info(`[threads] wake link's run of scheduled task ${link.task} was skipped: ${started.skipped}`)
+    else runner.log.info(`[threads] wake link started a run of scheduled task ${link.task}${started.threadId ? ` (thread ${started.threadId})` : started.sessionId ? ` (session ${started.sessionId})` : ''}`)
     return { ok: true, ...started }
   } catch (error) {
     return refuse(error instanceof Error ? error.message : String(error))
@@ -163,6 +175,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
     notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
     focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
+    // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
+    runScheduledTask: async (input) => {
+      if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
+      return deps.sessionManager.runScheduledTask(input)
+    },
     // THR-09: tests shorten "hasn't responded in over 5 minutes".
     ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
@@ -178,6 +195,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
         prompt: input.prompt,
         trigger: input.trigger ?? 'schedule',
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
+        ...(input.event ? { event: input.event } : {}),
+        ...(input.runMode ? { runMode: input.runMode } : {}),
       })
     },
   })
@@ -190,10 +209,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   }
 
   // THR-20 Copy wake link: the link a script opens to start a run of the task.
-  server.handle(RPC_CHANNELS.threads.GET_WAKE_LINK, async (_ctx, workspaceId: string, projectIdOrSlug: string, taskId: string) => {
+  // THR-20: with kind 'thread', a thread's own wake link (its More actions).
+  server.handle(RPC_CHANNELS.threads.GET_WAKE_LINK, async (_ctx, workspaceId: string, projectIdOrSlug: string, id: string, kind?: 'task' | 'thread') => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    return getThreadsService().wakeLink(workspace.id, projectIdOrSlug, taskId, deepLinkScheme())
+    return getThreadsService().wakeLink(workspace.id, projectIdOrSlug, id, deepLinkScheme(), kind === 'thread' ? 'thread' : 'task')
   })
 
   server.handle(RPC_CHANNELS.threads.GET_SETTINGS, async () => {
@@ -205,6 +225,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { setThreadsSettings } = await import('@nexgile/shared/config/storage')
     const next = setThreadsSettings(patch ?? {})
     pushTyped(server, RPC_CHANNELS.threads.SETTINGS_CHANGED, { to: 'all' }, next)
+    // THR-04: Threads at once may have grown: Queued threads of the open projects start if they
+    // now have a place. Nothing starts the threads service just for this.
+    if (patch && typeof patch === 'object' && 'maxAtOnce' in patch && threadsServiceStarted()) getThreadsService().scheduleOpenProjects()
     return next
   })
 
@@ -357,6 +380,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     if (typeof trace !== 'string' || !trace) throw new Error('No trace named')
     threads.openTrace(id, projectIdOrSlug, threadId, trace)
+  })
+  // THR-14: a recording's animation, played as its thumbnail on the report card.
+  server.handle(RPC_CHANNELS.threads.RECORDING_PREVIEW, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, video: unknown) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof video !== 'string' || !video) throw new Error('No video named')
+    return threads.recordingPreview(id, projectIdOrSlug, threadId, video)
   })
   server.handle(RPC_CHANNELS.threads.GET_THREAD_STEP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string) => {
     const { id, threads } = service(workspaceId)

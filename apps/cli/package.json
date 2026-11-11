@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/cli",
-  "version": "0.15.8",
+  "version": "0.15.9",
   "private": true,
   "license": "Apache-2.0",
   "description": "Internal terminal client used only for server validation tests. Not shipped.",

@@ -24,8 +24,13 @@ describe('describeHookRunRecord (Output panel line)', () => {
 
   it('describes agent actions and the matched file or tool', () => {
     const agent = describeHookRunRecord({ ...base, actionType: 'agent', trigger: 'fileSave', source: 'event', filePath: 'src/a.ts', sessionId: 's-1' });
-    expect(agent.message).toBe('fileSave hook on src/a.ts (event): started agent session s-1');
+    expect(agent.message).toBe('PostFileSave hook on src/a.ts (event): started agent session s-1');
     expect(describeHookRunRecord({ ...base, actionType: 'agent', error: 'no model' }).level).toBe('error');
+  });
+
+  it('names the run by its hooks.json event, as the Hooks panel does (NAM-03)', () => {
+    expect(describeHookRunRecord({ ...base, trigger: 'promptSubmit', source: 'event' }).message).toStartWith('UserPromptSubmit hook (event): exited 0');
+    expect(describeHookRunRecord({ ...base, trigger: 'agentStop', source: 'event' }).message).toStartWith('Stop hook (event)');
   });
 
   it('names the spec task of task trigger runs (E7-4)', () => {

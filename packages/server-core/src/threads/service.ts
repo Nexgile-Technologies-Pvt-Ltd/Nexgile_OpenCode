@@ -12,7 +12,10 @@
 
 import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+
+/** THR-14: the largest recording a report card plays as its thumbnail. */
+export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -24,7 +27,7 @@ import { loadProjectMemory } from '@nexgile/shared/projects'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import { buildProjectSnapshot } from '@nexgile/shared/threads'
 import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
-import { projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
+import { projectPrPollMinutes, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
 import { findGitRoot } from '../services/project-folder-check'
 import { ProjectSideQuestions, type SideQuestionAsker } from './side-questions'
 import { attemptModelOf, sideBySideColumn, usageSamplesOf } from './attempts'
@@ -33,12 +36,20 @@ import type { AttemptModel } from './coordinator'
 import {
   buildWakeLink,
   sameToken,
+  scheduledContinueMessage,
   scheduledRunTask,
   scheduledRunTitle,
+  scheduledTaskThreads,
+  SCHEDULED_RUN_OPEN,
+  threadWakeMessage,
   wakeTokenKey,
   type ScheduledRunTrigger,
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
+import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
+import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
+import { GitHubEventWatcher, type GitHubEventReader, type GitHubTriggerTask } from './github-event-watcher'
+import type { ScheduledThreadStart } from '../sessions/session-manager/runtime'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
@@ -81,7 +92,7 @@ import {
 } from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ISessionManager } from '../handlers/session-manager-interface'
-import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
@@ -150,6 +161,13 @@ export interface ThreadsServiceHost {
   focus?: () => { focused: boolean; clientId: string | null }
   /** THR-23: the notifier's timers (tests). */
   notifierTimers?: NotifierTimers
+  /**
+   * THR-20: one run of a scheduled task for a GitHub event its trigger matched (the session
+   * manager's `runScheduledTask`). Absent: no GitHub event starts a run here.
+   */
+  runScheduledTask?: (input: { workspaceId: string; taskId: string; trigger: 'github'; event: GitHubEvent }) => Promise<unknown>
+  /** THR-20: how the GitHub event watcher reads the repository (tests); default `gh api`. */
+  githubEvents?: GitHubEventReader
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -171,6 +189,29 @@ export function projectTaskIds(workspaceRoot: string, projectId: string): string
     return (scheduled as Array<Record<string, unknown>>)
       .filter(m => m && m.projectId === projectId && typeof m.id === 'string')
       .map(m => m.id as string)
+  } catch {
+    return []
+  }
+}
+
+/** THR-20: the project's scheduled tasks, as far as their GitHub event triggers go (a trigger that cannot be read is none). */
+export function githubTriggerTasks(workspaceRoot: string, projectId: string): GitHubTriggerTask[] {
+  try {
+    const config = JSON.parse(readFileSync(resolveAutomationsConfigPath(workspaceRoot), 'utf-8')) as { automations?: Record<string, unknown> }
+    const scheduled = config.automations?.SchedulerTick
+    if (!Array.isArray(scheduled)) return []
+    return (scheduled as Array<Record<string, unknown>>)
+      .filter(m => m && m.projectId === projectId && typeof m.id === 'string')
+      .map(m => {
+        const trigger = githubTriggerSchema.safeParse(m.githubTrigger)
+        return {
+          id: m.id as string,
+          name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : 'Scheduled task',
+          enabled: m.enabled !== false,
+          ...(trigger.success ? { githubTrigger: trigger.data } : {}),
+          ...(typeof m.githubTriggerSince === 'string' ? { githubTriggerSince: m.githubTriggerSince } : {}),
+        }
+      })
   } catch {
     return []
   }
@@ -202,6 +243,7 @@ export class ThreadsService {
   /** THR-23: the project page each window shows (`workspace/project`). */
   private readonly viewing = new Map<string, string>()
   private notifierInstance: ThreadNotifier | null = null
+  private githubEventsInstance: GitHubEventWatcher | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
     this.githubCli = host.github ?? new ThreadGitHub()
@@ -230,6 +272,10 @@ export class ThreadsService {
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          dailyCapRoom: () => {
+            const cap = (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap
+            return { left: cap - this.threadsMadeToday(), cap }
+          },
           // THR-17: what attempts run on, and the past usage their expected costs come from.
           attemptModel: (_workspaceId, root, profile, named) => (this.host.attemptModel ?? attemptModelOf)(root, profile, named),
           usageSamples: (root, sessionIds) => (this.host.usageSamples ?? usageSamplesOf)(root, sessionIds),
@@ -321,11 +367,56 @@ export class ThreadsService {
     return this.prWatcherInstance
   }
 
+  /**
+   * THR-20: runs the open projects' scheduled tasks on the GitHub events their triggers match,
+   * reading each repository with `gh api` at the project's PR interval.
+   */
+  get githubEvents(): GitHubEventWatcher {
+    if (!this.githubEventsInstance) {
+      this.githubEventsInstance = new GitHubEventWatcher(
+        {
+          projects: () => [...this.openProjects.values()],
+          resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+          tasks: (project) => githubTriggerTasks(project.workspaceRootPath, project.config.id),
+          pollMinutes: (project) => projectPrPollMinutes(project.config, (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes),
+          folder: (project) => {
+            const folder = (project.config.workingDirectory ?? '').trim()
+            return folder && folder !== 'none' ? expandPath(folder) : undefined
+          },
+          threads: (project) => readThreadsIndex(project.workspaceRootPath, project.config.slug).threads,
+          active: (project) => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled
+            && !project.config.archivedAt
+            && !readThreadsIndex(project.workspaceRootPath, project.config.slug).paused,
+          run: async (workspaceId, taskId, event) => this.host.runScheduledTask?.({ workspaceId, taskId, trigger: 'github', event }),
+          note: (project, taskId, entry) => appendAutomationHistoryEntry(
+            project.workspaceRootPath,
+            createPromptHistoryEntry({ matcherId: taskId, ok: true, skipped: entry.skipped, trigger: 'github', event: entry.event }),
+          ),
+          log: this.host.log,
+        },
+        this.host.githubEvents,
+        this.host.prWatchTimers,
+      )
+    }
+    return this.githubEventsInstance
+  }
+
+  /**
+   * THR-04: Settings → Threads' Threads at once changed: each open project's Queued threads start
+   * if they now have a place (a project with its own Threads at once keeps it).
+   */
+  scheduleOpenProjects(): void {
+    if (!this.runnerInstance) return
+    for (const { workspaceId, projectId } of this.openProjects.values()) void this.runnerInstance.schedule(workspaceId, projectId)
+  }
+
   /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
   watchProject(workspaceId: string, projectId: string): void {
     const key = `${workspaceId}/${projectId}`
     if (!this.openProjects.has(key)) this.openProjects.set(key, { workspaceId, projectId })
     this.prWatcher.start()
+    // THR-20: and its scheduled tasks' GitHub event triggers, where a run can start.
+    if (this.host.runScheduledTask) this.githubEvents.start()
     // THR-23: what the project's notifications compare with from now on.
     this.notifier?.baseline(workspaceId, projectId)
   }
@@ -451,6 +542,7 @@ export class ThreadsService {
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
+      ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),
     }
   }
@@ -810,6 +902,31 @@ export class ThreadsService {
     })
   }
 
+  /**
+   * THR-14: the animation a report card plays as a recording's thumbnail: a video one of the
+   * thread's reports names (its run's or the Library's copy), as bytes, at most
+   * `RECORDING_PREVIEW_MAX_BYTES`; null when it is no longer kept or too large to play there.
+   */
+  recordingPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, video: string): { mime: string; base64: string } | null {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const recordings = [
+      ...(thread.recordings ?? []),
+      ...(thread.lastReport?.report.recordings ?? []),
+      ...readProjectChat(root, config.slug).flatMap(e => e.kind === 'thread_report' && e.threadId === threadId ? e.report.recordings ?? [] : []),
+    ]
+    if (!recordings.some(r => r.video === video || r.copy === video)) throw new Error("That video is not one of this thread's recordings.")
+    const mime = /\.webm$/i.test(video) ? 'video/webm' : /\.mp4$/i.test(video) ? 'video/mp4' : /\.gif$/i.test(video) ? 'image/gif' : undefined
+    if (!mime) return null
+    try {
+      const size = statSync(video).size
+      if (!statSync(video).isFile() || size > RECORDING_PREVIEW_MAX_BYTES) return null
+      return { mime, base64: readFileSync(video).toString('base64') }
+    } catch {
+      return null
+    }
+  }
+
   // ─── Attempts (THR-17) ────────────────────────────────────────────────────
 
   /**
@@ -978,38 +1095,91 @@ export class ThreadsService {
   // ─── Scheduled tasks (THR-20) ─────────────────────────────────────────────
 
   /**
-   * THR-20: a run of a project's scheduled task (its time came, Run now, a wake link) starts a new
-   * thread titled with the task's name and the run's date. Null while Threads is off or the project
-   * has no folder: the run is a session of the project, as before.
+   * THR-20: a run of a project's scheduled task (its time came, Run now, a wake link, a GitHub
+   * event) starts a new thread titled with the task's name and the run's date, or, for a task whose
+   * runs continue one thread (`inside_thread`), goes to the task's own thread until it is resolved.
+   * A run that cannot start is skipped with its reason, as the Coding Agent's are: the project is
+   * paused, the previous run is still going (its thread works, is queued or waits on the person;
+   * a wake link's or a GitHub event's run is its own and is not held back), or the Daily cap.
+   * Null while Threads is off or the project has no folder: the run is a session, as before.
    */
   startScheduledRun(
     workspaceId: string,
     projectIdOrSlug: string,
-    input: { taskId: string; name: string; prompt: string; trigger: ScheduledRunTrigger; scriptText?: string; at?: Date },
-  ): { threadId: string } | null {
+    input: {
+      taskId: string; name: string; prompt: string; trigger: ScheduledRunTrigger; scriptText?: string; at?: Date
+      event?: GitHubEvent; runMode?: 'inside_thread' | 'new_thread'
+    },
+  ): ScheduledThreadStart | null {
     if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return null
     const project = this.project(workspaceId, projectIdOrSlug)
     if (project.config.archivedAt) throw new Error(`The project this task belongs to (${project.config.name}) is archived`)
     // A project without a folder runs no threads: its runs stay sessions, as before Threads.
     if (this.folderRefusal(project)?.reason === 'no_folder') return null
-    const started = this.coordinator.startScheduledThread(workspaceId, project, {
-      title: scheduledRunTitle(input.name, input.at ?? new Date()),
-      task: scheduledRunTask({ name: input.name, instructions: input.prompt, trigger: input.trigger, scriptText: input.scriptText }),
-      scheduled: { taskId: input.taskId, name: input.name, trigger: input.trigger },
-    })
-    this.host.log?.info(`[threads] ${project.config.slug}: scheduled task ${input.taskId} (${input.trigger}) started thread ${started.threadId}`)
-    return { threadId: started.threadId }
+    const { workspaceRootPath: root, config } = project
+    const skip = (skipped: string): ScheduledThreadStart => {
+      this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) skipped: ${skipped}`)
+      return { skipped }
+    }
+    const index = readThreadsIndex(root, config.slug)
+    if (index.paused) return skip('the project is paused')
+    const at = input.at ?? new Date()
+    // The task's latest run, and whether it is still going.
+    const own = scheduledTaskThreads(index.threads, input.taskId)
+    const latest = own[0]
+    const going = (th: ThreadRecord | undefined) => !!th && !th.resolvedAt && SCHEDULED_RUN_OPEN.has(threadState(th))
+    const ownRun = input.trigger === 'wake_link' || input.trigger === 'github'
+    if (!ownRun && going(latest)) return skip('the previous run is still going')
+
+    if (input.runMode === 'inside_thread' && latest && !latest.resolvedAt) {
+      const text = scheduledContinueMessage({
+        name: input.name, instructions: input.prompt, trigger: input.trigger, at,
+        ...(input.scriptText ? { scriptText: input.scriptText } : {}),
+        ...(input.event ? { event: input.event } : {}),
+      })
+      this.runner.wakeWithNote(workspaceId, config.id, latest.id, text)
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === latest.id)
+        if (th?.scheduled) th.scheduled = { ...th.scheduled, trigger: input.trigger, lastRunAt: at.toISOString() }
+      })
+      this.changed(workspaceId, config.id)
+      this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) continued thread ${latest.id}`)
+      return { threadId: latest.id, continued: true }
+    }
+
+    try {
+      const started = this.coordinator.startScheduledThread(workspaceId, project, {
+        title: input.trigger === 'github' && input.event ? eventRunTitle(input.name, input.event) : scheduledRunTitle(input.name, at),
+        task: scheduledRunTask({
+          name: input.name, instructions: input.prompt, trigger: input.trigger,
+          ...(input.scriptText ? { scriptText: input.scriptText } : {}),
+          ...(input.event ? { event: input.event } : {}),
+        }),
+        scheduled: { taskId: input.taskId, name: input.name, trigger: input.trigger },
+      })
+      this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) started thread ${started.threadId}`)
+      return { threadId: started.threadId }
+    } catch (error) {
+      // The Daily cap is a skip with its reason, not a failed run.
+      if (error instanceof ThreadStartRefusal) return skip(error.message)
+      throw error
+    }
   }
 
   /**
-   * THR-20: **Copy wake link**: the task's link, with a random token kept in the project's own
-   * records, made the first time it is copied; the same link after that.
+   * THR-20: **Copy wake link**: a scheduled task's link (its row on the Scheduled tasks tab) or a
+   * thread's own (its More actions), with a random token kept in the project's own records, made
+   * the first time it is copied; the same link after that.
    */
-  wakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string, scheme: string): string {
+  wakeLink(workspaceId: string, projectIdOrSlug: string, id: string, scheme: string, kind: 'task' | 'thread' = 'task'): string {
     const project = this.project(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    if (!projectTaskIds(root, config.id).includes(taskId)) throw new Error('Scheduled task not found')
-    const key = wakeTokenKey(taskId)
+    if (kind === 'thread') {
+      if (!readThreadsIndex(root, config.slug).threads.some(th => th.id === id)) throw new Error('Thread not found')
+    } else if (!projectTaskIds(root, config.id).includes(id)) {
+      throw new Error('Scheduled task not found')
+    }
+    const key = wakeTokenKey(id, kind)
     let token = readThreadsIndex(root, config.slug).wakeTokens?.[key]
     if (!token) {
       const fresh = randomBytes(24).toString('base64url')
@@ -1017,12 +1187,15 @@ export class ThreadsService {
         index.wakeTokens = { ...(index.wakeTokens ?? {}), [key]: index.wakeTokens?.[key] ?? fresh }
       }).wakeTokens![key]!
     }
-    return buildWakeLink(scheme, { workspace: workspaceId, project: config.id, task: taskId, token })
+    return kind === 'thread'
+      ? buildWakeLink(scheme, { workspace: workspaceId, project: config.id, thread: id, token })
+      : buildWakeLink(scheme, { workspace: workspaceId, project: config.id, task: id, token })
   }
 
   /**
-   * THR-20: a wake link a script opened: null when its token is the task's, else why it does
-   * nothing (a missing or wrong token, an unknown project or task). Never says what the token is.
+   * THR-20: a wake link a script opened: null when its token is its task's or thread's, else why it
+   * does nothing (a missing or wrong token, an unknown project, task or thread). Never says what
+   * the token is.
    */
   wakeLinkRefusal(link: WakeLink): string | null {
     let project: LoadedProject
@@ -1032,10 +1205,29 @@ export class ThreadsService {
       return 'its project was not found'
     }
     const { workspaceRootPath: root, config } = project
-    if (!projectTaskIds(root, config.id).includes(link.task)) return 'its scheduled task was not found in the project'
-    const token = readThreadsIndex(root, config.slug).wakeTokens?.[wakeTokenKey(link.task)]
+    const index = readThreadsIndex(root, config.slug)
+    if (link.thread !== undefined) {
+      if (!index.threads.some(th => th.id === link.thread)) return 'the project has no thread with that id'
+    } else if (!projectTaskIds(root, config.id).includes(link.task)) {
+      return 'its scheduled task was not found in the project'
+    }
+    const token = index.wakeTokens?.[link.thread !== undefined ? wakeTokenKey(link.thread, 'thread') : wakeTokenKey(link.task)]
     if (!token || !sameToken(token, link.token)) return 'its token is missing or wrong'
     return null
+  }
+
+  /**
+   * THR-20: a script opened a thread's own wake link (its token checked): its text goes to the
+   * thread as a script's data, never the person's words. A resolved thread, one the person
+   * stopped, or an archived project's takes none; in a paused project it waits for Resume.
+   */
+  wakeThreadFromScript(workspaceId: string, projectIdOrSlug: string, threadId: string, text?: string): void {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    if (project.config.archivedAt) throw new Error('the project is archived')
+    if (thread.resolvedAt) throw new Error('the thread is resolved')
+    if (thread.stopped?.reason === 'person') throw new Error('the person stopped the thread')
+    this.runner.wakeWithNote(workspaceId, project.config.id, threadId, threadWakeMessage(text))
+    this.host.log?.info(`[threads] ${project.config.slug}: a script's wake link woke thread ${threadId}`)
   }
 
   // ─── Review changes, Apply to my folder, Move to a thread (THR-11) ────────

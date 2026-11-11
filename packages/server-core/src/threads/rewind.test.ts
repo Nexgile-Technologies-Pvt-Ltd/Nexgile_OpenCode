@@ -366,7 +366,8 @@ describe('Rewind to here', () => {
     const { th, place, second } = await twoTurns()
     await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
     await runner.sendFromPerson('ws', project.id, th.id, 'Do it another way')
-    await settle()
+    // Its turn's start (letting go of the rewind, keeping the new checkpoint) runs in the background.
+    await runner.settled()
     expect(sessions.dropped).toContain(th.sessionId!)
     // The checkpoints from the message on are let go of; the new turn's is kept.
     expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)

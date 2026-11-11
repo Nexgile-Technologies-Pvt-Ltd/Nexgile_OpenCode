@@ -30,6 +30,8 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { screenGuardedCall } from './guarded-rules.ts';
+import { threadAutoModeRefusal } from './thread-approval-rules.ts';
+import { getThreadApprovals, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { suggestDenyRule } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
@@ -273,6 +275,11 @@ export async function applyGuardedModeCheck(
 
   const reason = risks.map(risk => RISK_LABELS[risk]).join(', ');
   ctx.onDebug?.(`Guarded mode: ${ctx.toolName} flagged (${reason})`);
+  // THR-22: a thread in auto mode is refused at once instead of asking the person.
+  if (isThreadSession(ctx.sessionId)) {
+    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `it ${reason}: ${call.description}`);
+    if (refused) return refused;
+  }
   if (!isAttended(check)) {
     return {
       type: 'block',

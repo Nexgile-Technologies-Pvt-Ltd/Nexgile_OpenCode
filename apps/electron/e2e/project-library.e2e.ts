@@ -81,7 +81,7 @@ test('Context → Files: add a folder with limits, a session output with its nam
 
   // Context tab: Files and Links.
   await window.getByRole('button', { name: 'Context', exact: true }).click()
-  await expect(window.getByText('No files yet', { exact: false })).toBeVisible()
+  await expect(window.getByText('Nothing here yet. Add files or a folder', { exact: false })).toBeVisible()
   await expect(window.getByText('No links yet', { exact: false })).toBeVisible()
 
   // Add folder…: its files are copied; hidden files and node_modules are never offered,
@@ -94,9 +94,9 @@ test('Context → Files: add a folder with limits, a session output with its nam
   write(join(folder, 'master.mov'), Buffer.alloc(31 * 1024 * 1024))
   await nextDialogPicks(app, [folder])
   await window.getByRole('button', { name: 'Add folder...' }).click()
-  await expect(window.getByText('Copied 2 files of "brand"; 1 were left out.', { exact: false })).toBeVisible()
+  await expect(window.getByText('Copied 2 files of brand; the folder limits left 1 out.', { exact: false })).toBeVisible()
   await expect(row(window, 'brand')).toContainText('2 files')
-  await expect(row(window, 'brand')).toContainText('1 left out')
+  await expect(row(window, 'brand')).toContainText('1 file was left out by the folder limits.')
   expect(readFileSync(join(assets, 'brand', 'logos', 'logo.svg'), 'utf-8')).toBe('<svg/>')
   expect(existsSync(join(assets, 'brand', 'master.mov'))).toBe(false)
   expect(existsSync(join(assets, 'brand', 'node_modules'))).toBe(false)

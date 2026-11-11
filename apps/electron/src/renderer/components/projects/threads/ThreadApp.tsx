@@ -5,7 +5,7 @@
  *   the thread works, on its own port; while it runs the card reads "App running on port N" with
  *   **Stop** and the app's output. A thread starts it too, with `run_app`.
  * - A report's screenshots show as thumbnails (a click opens the picture); its recordings (the
- *   journeys its own reruns passed) have **Watch** (the animation) and **Open trace** (the
+ *   journeys its own reruns passed) play as animated thumbnails, with **Watch** (the animation) and **Open trace** (the
  *   Playwright Trace Viewer), or "Recording no longer kept".
  */
 
@@ -144,7 +144,48 @@ async function openFile(path: string, t: (key: string) => string): Promise<void>
   }
 }
 
-/** A report's screenshots (thumbnails) and recordings (Watch, Open trace). */
+/**
+ * A recording's animation, playing on the report card as its thumbnail (muted, looped); a click
+ * opens it as Watch does. Nothing shows while it loads, or when it is too large to play here.
+ */
+function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { video: string; threadId: string; workspaceId: string; projectSlug: string }) {
+  const { t } = useTranslation()
+  const [preview, setPreview] = useState<{ url: string; image: boolean } | null>(null)
+  useEffect(() => {
+    let url: string | undefined
+    let live = true
+    window.electronAPI.threads.recordingPreview(workspaceId, projectSlug, threadId, video).then(found => {
+      if (!live || !found) return
+      const bytes = Uint8Array.from(atob(found.base64), c => c.charCodeAt(0))
+      url = URL.createObjectURL(new Blob([bytes], { type: found.mime }))
+      setPreview({ url, image: found.mime.startsWith('image/') })
+    }).catch(() => {
+      // No thumbnail: Watch still opens it.
+    })
+    return () => {
+      live = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [video, threadId, workspaceId, projectSlug])
+  if (!preview) return null
+  const name = video.split(/[\\/]/).pop() ?? ''
+  return (
+    <button
+      type="button"
+      className="basis-full overflow-hidden rounded inset-ring inset-ring-border hover:opacity-90 sm:basis-auto"
+      title={name}
+      aria-label={t('threads.report.watch')}
+      onClick={() => void openFile(video, t)}
+      data-testid="thread-recording-preview"
+    >
+      {preview.image
+        ? <img src={preview.url} alt={name} className="h-20 w-auto max-w-40 object-cover" />
+        : <video src={preview.url} className="h-20 w-auto max-w-40 object-cover" autoPlay muted loop playsInline aria-hidden="true" />}
+    </button>
+  )
+}
+
+/** A report's screenshots (thumbnails) and recordings (an animated thumbnail, Watch, Open trace). */
 export function ReportPictures({ report, threadId, workspaceId, projectSlug }: { report: ThreadReport; threadId: string; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const shots = report.screenshots ?? []
@@ -183,6 +224,9 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                 <span className="text-tertiary" data-testid="thread-recording-gone">{t('threads.report.recordingGone')}</span>
               ) : (
                 <>
+                  {(recording.copy ?? recording.video) && (
+                    <RecordingThumbnail video={(recording.copy ?? recording.video)!} threadId={threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
+                  )}
                   {(recording.copy ?? recording.video) && (
                     <Button size="sm" variant="ghost" onClick={() => void openFile((recording.copy ?? recording.video)!, t)} data-testid="thread-recording-watch">
                       {t('threads.report.watch')}

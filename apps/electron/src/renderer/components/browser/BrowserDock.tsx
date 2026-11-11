@@ -509,6 +509,19 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   React.useEffect(() => {
     if (picking && picking !== dock.active) void window.electronAPI.browserPane.cancelPick(picking)
   }, [picking, dock.active])
+  // Escape cancels picking (BRW07-003). The page has its own Escape, but focus stays in the app
+  // after pressing "Select element", so the app listens too.
+  React.useEffect(() => {
+    if (!picking) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      void window.electronAPI.browserPane.cancelPick(picking)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [picking])
 
   // Annotate (BRW-07): mark up a picture of the page, then send it with the notes
   const [annotate, setAnnotate] = React.useState<AnnotateState | null>(null)
@@ -623,8 +636,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         dock.expanded ? 'flex-1' : 'w-1/2 min-w-[360px] shrink-0',
       )}
     >
-      {/* Tab row */}
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
+      {/* Tab row: wraps in a narrow panel, so no tab name or button is cut off */}
+      <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-border-subtle px-2 py-1.5">
         <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active

@@ -19,7 +19,8 @@ import {
   readFileSync,
   rmSync,
 } from 'fs';
-import { basename, join } from 'path';
+import { join } from 'path';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { createHash, randomUUID } from 'crypto';
 import type {
   PageActionDescriptor,
@@ -216,7 +217,7 @@ export function loadPage(
     dataPath: getPageDataPath(workspaceRootPath, pageSlug),
     snapshotPath: getPageSnapshotPath(workspaceRootPath, pageSlug),
     workspaceRootPath,
-    workspaceId: basename(workspaceRootPath),
+    workspaceId: workspaceFolderName(workspaceRootPath),
   };
 }
 

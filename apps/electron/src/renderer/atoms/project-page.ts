@@ -75,6 +75,13 @@ export const projectSettingsOpenAtom = atom<{ projectSlug: string; section: Proj
 /** Rename… asked for from outside the project (the sidebar's project menu): the project's slug; the project view takes it. */
 export const projectRenameRequestAtom = atom<string | null>(null)
 
+/**
+ * THR-17: the threads shown side by side on each project's Chat tab (in place of the chat), by
+ * project slug: from an attempts card, or an Overview row's **Compare attempts side by side** /
+ * **Show side by side**. At most `THREADS_MAX_ATTEMPTS` (4).
+ */
+export const projectSideBySideAtom = atom<Record<string, string[] | undefined>>({})
+
 /** THR-11: **Move This Chat to a Thread** asked for this chat (its dialog is open); null: closed. */
 export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(null)
 

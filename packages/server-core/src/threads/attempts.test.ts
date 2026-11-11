@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import { readProjectChat, readThreadsIndex, type ProjectChatEntry } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import { dailyCapRefusal } from '@nexgile/shared/threads/limits'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -193,6 +194,45 @@ describe('the attempts card (THR-17)', () => {
     await coordinator.idle('ws', project.id)
     expect(threadsOf(project.slug)).toHaveLength(2)
     expect(ofKind(project.slug, 'decision')[0]).toMatchObject({ action: 'start_attempts', text: 'Go ahead' })
+  })
+
+  it('THR-17-14: attempts the daily cap would cut short start none, with the reason; a cap with room starts them all', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    let cap = 2
+    const made = () => threadsOf(project.slug).length
+    coordinator = new ProjectCoordinator(
+      {
+        sessions: sessions.api,
+        settings: () => ({ ...DEFAULT_THREADS_SETTINGS, defaultIsolation: 'folder', dailyCap: cap }),
+        changed: () => {},
+        isFolderTrusted: () => true,
+        attemptModel: (_ws, r, profile, named) => attemptModel(r, profile, named),
+        usageSamples: () => ({ threads: [], chats: [] }),
+        dailyCapRefusal: () => dailyCapRefusal(cap, made()),
+        dailyCapRoom: () => ({ left: cap - made(), cap }),
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+    sessions.tools = (id) => coordinator.toolCallbacksFor(id)!
+    sessions.script = async (tools) => {
+      await tools.startAttempts!({ title: 'Search', task: 'Make search faster.', attempts: [{ profile: 'work' }, { profile: 'local' }, { effort: 'low' }] })
+      return 'Ready.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Try this three ways')
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'attempts_card')
+
+    // Two places left today, three attempts: none starts, and the reason says why.
+    expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'start_attempts' }))
+      .toThrow('These 3 attempts would pass the daily cap: only 2 more threads can start today (a cap of 2')
+    expect(threadsOf(project.slug)).toEqual([])
+    expect(ofKind(project.slug, 'decision')).toEqual([])
+
+    // With the cap raised, the same card starts all three (Queued: Threads at once runs them in turn).
+    cap = 10
+    const begun = coordinator.cardAction('ws', project.slug, card!.id, { action: 'start_attempts' })
+    expect(begun).toHaveLength(3)
+    expect(threadsOf(project.slug).map(t => t.attempt?.index)).toEqual([1, 2, 3])
   })
 
   it('refuses a project whose folder is not in git, and a chat mode', async () => {

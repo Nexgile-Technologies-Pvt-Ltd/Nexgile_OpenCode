@@ -163,6 +163,32 @@ describe('threads channel (THR-01)', () => {
     await expect(async () => call(RPC_CHANNELS.threads.SET_SETTINGS, { maxAtOnce: 0 })).toThrow()
   })
 
+  // THR-04-14: raising Settings → Threads' Threads at once starts the open projects' Queued threads
+  // then, not only once a thread stops.
+  it('schedules the open projects again when Threads at once changes, and only then', async () => {
+    const fake = fakeSessionManager('ok')
+    const { call } = harness(fake.manager)
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { exploreOnFirstOpen: false })
+    const shop = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Shop', workingDirectory: repo }) as { id: string; slug: string }
+    await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Closed', workingDirectory: repo })
+    await call(RPC_CHANNELS.threads.OPEN_PROJECT, WORKSPACE_ID, shop.slug)
+    const runner = getThreadsService().runner
+    const scheduled: string[] = []
+    runner.schedule = async (_workspaceId: string, projectIdOrSlug: string) => { scheduled.push(projectIdOrSlug) }
+
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { maxAtOnce: 5 })
+    // Only the project the app has open; a project nobody opened starts its threads when it opens.
+    expect(scheduled).toEqual([shop.id])
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { dailyCap: 50 })
+    expect(scheduled).toEqual([shop.id])
+  })
+
+  it('does not start the threads service when Threads at once changes before any project opened', async () => {
+    const { call } = harness()
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { maxAtOnce: 4 })
+    expect(threadsServiceStarted()).toBe(false)
+  })
+
   // THR-02 (#143): each project's line on the Projects page.
   it("counts each project's threads for its row, and marks one whose record cannot be read", async () => {
     const at = new Date().toISOString()

@@ -72,6 +72,20 @@ export const threadReportSchema = z.object({
   couldNotReach: z.array(z.string()),
   /** What it waits on, if anything. */
   waitsOn: z.string().optional(),
+  /**
+   * THR-22: a question it put to the person (a blocked report only): shown as a question card with
+   * its suggested answers, a box for the person's own answer and **Send**. The answer reaches it as
+   * the person's next message.
+   */
+  question: z.object({
+    text: nonEmpty,
+    suggestions: z.array(nonEmpty).max(4),
+  }).optional().catch(undefined),
+  /**
+   * THR-20: a run of a scheduled task that found nothing new (a finished report only): its history
+   * reads Nothing new, and no one is told.
+   */
+  nothingNew: z.boolean().optional().catch(undefined),
   /** Each "Done when" line: met or not, and how it was checked. */
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
   /** THR-19: files it made for the person, where it works; copied into the project's Library. */
@@ -270,7 +284,7 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
@@ -505,7 +519,9 @@ export const threadRecordSchema = z.object({
   scheduled: z.object({
     taskId: nonEmpty,
     name: z.string(),
-    trigger: z.enum(['schedule', 'run_now', 'wake_link']),
+    trigger: z.enum(['schedule', 'run_now', 'wake_link', 'github']),
+    /** Each run continues this thread (the task's `inside_thread`): when its latest run started. */
+    lastRunAt: z.string().optional(),
   }).optional().catch(undefined),
   /**
    * THR-10: its budget in USD (`usd`, raised by each **Approve** by `base`, the budget it was given)
@@ -902,6 +918,11 @@ export interface ProjectThreadsState {
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
    */
   coordinatorSilent?: boolean
+  /**
+   * THR-09: the coordinator's request failed and is being retried: its line ("Rate limited.
+   * Retrying in 5s (attempt 2/10)..."), shown in the chat in place of "working".
+   */
+  coordinatorRetrying?: string
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
   /**

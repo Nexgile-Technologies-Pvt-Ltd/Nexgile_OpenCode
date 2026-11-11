@@ -297,6 +297,33 @@ describe('Modified locally, Update and Uninstall', () => {
 });
 
 describe('Add from GitHub URL', () => {
+  it('SKL-03-16: finds the folder behind a branch with a slash, a tag, a commit and a trailing slash', async () => {
+    gh.refs["someone/toolbox"] = ['main', 'feature/new-notes', 'v1.0'];
+    try {
+      const slashed = await resolveGitHubSkillUrl('https://github.com/someone/toolbox/tree/feature/new-notes/skills/notes');
+      expect(slashed.ok && slashed.skill.key).toBe('github-url/someone/toolbox/skills/notes');
+      expect(slashed.ok && slashed.skill.location).toBe('https://github.com/someone/toolbox/tree/feature%2Fnew-notes/skills/notes');
+      if (slashed.ok) {
+        const detail = await resolveSkillDetail(slashed.skill.key, ctx);
+        expect(detail.ok && detail.detail.files.map(f => f.path).sort()).toEqual(['SKILL.md', 'template.md']);
+      }
+      for (const url of [
+        'https://github.com/someone/toolbox/tree/v1.0/skills/notes',
+        `https://github.com/someone/toolbox/tree/${'a'.repeat(40)}/skills/notes`,
+        'https://github.com/someone/toolbox/tree/main/skills/notes/',
+        'https://github.com/someone/toolbox/tree/main/skills/notes?tab=readme-ov-file',
+      ]) {
+        const result = await resolveGitHubSkillUrl(url);
+        expect(result.ok && result.skill.key).toBe('github-url/someone/toolbox/skills/notes');
+      }
+      // A branch that does not exist is "not found", not a network failure
+      const missing = await resolveGitHubSkillUrl('https://github.com/someone/toolbox/tree/no-such-branch/skills/notes');
+      expect(!missing.ok && missing.error.code).toBe('not_found');
+    } finally {
+      delete gh.refs["someone/toolbox"];
+    }
+  });
+
   it('resolves a folder link, previews it and installs only that folder', async () => {
     const resolved = await resolveGitHubSkillUrl('https://github.com/someone/toolbox/tree/main/skills/notes');
     expect(resolved.ok).toBe(true);

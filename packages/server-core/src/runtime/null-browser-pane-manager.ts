@@ -59,6 +59,7 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   async takeBrowserSessionEndAsync(): Promise<null> { return null }
   async browserTakeoverAsync(): Promise<{ exists: boolean; takeover: null; ended: null }> { return { exists: false, takeover: null, ended: null } }
   handBackBrowserForSession(_sessionId: string): void {}
+  endTakeoverRequestsForSession(_sessionId: string): void {}
   async takePageHealthAsync(): Promise<string | null> { return null }
   async browserStepAsync(): Promise<{ id: string } | null> { return null }
   async pageCardsAsync(): Promise<{ exists: boolean; card: null }> { return { exists: false, card: null } }

@@ -9,6 +9,7 @@ import { pathToFileURL } from 'url'
 import {
   compileBrowserSitePolicy,
   evaluateSitePolicy,
+  isLoopbackHost,
   normalizeBrowserSitePolicy,
   parseSitePattern,
   parseSitePatternList,
@@ -118,6 +119,46 @@ describe('evaluateSitePolicy', () => {
 
   it('* blocks every site', () => {
     expect(allowed('https://example.com/', [], ['*'])).toBe(false)
+  })
+
+  // BRW-01 (#127) / epic #99: "localhost always allowed". The allow-list never limits this
+  // machine's own addresses, so a local dev server can be checked; the block-list still wins.
+  it('always opens loopback addresses under an allow-list (BRW01-021)', () => {
+    for (const url of [
+      'http://localhost:5173/',
+      'http://LOCALHOST/',
+      'http://localhost./x',
+      'http://app.localhost:3000/',
+      'http://127.0.0.1:8080/',
+      'http://127.10.20.30/',
+      'http://[::1]:4000/',
+      'http://[::ffff:127.0.0.1]/',
+      'https://localhost/',
+    ]) {
+      expect(allowed(url, ['example.com'])).toBe(true)
+    }
+    // Not loopback: look-alikes and other private addresses stay limited by the allow-list.
+    for (const url of ['http://localhost.example.net/', 'http://mylocalhost/', 'http://127.0.0.1.nip.io/', 'http://10.0.0.1/', 'http://192.168.1.2/', 'http://0.0.0.0/', 'http://[::2]/', 'http://128.0.0.1/']) {
+      expect(allowed(url, ['example.com'])).toBe(false)
+    }
+  })
+
+  it('still refuses a loopback address the block-list names (BRW01-021)', () => {
+    expect(allowed('http://localhost:3000/', ['example.com'], ['localhost'])).toBe(false)
+    expect(allowed('http://127.0.0.1/', [], ['127.0.0.1'])).toBe(false)
+    expect(allowed('http://localhost/', [], ['*'])).toBe(false)
+  })
+
+  it('isLoopbackHost', () => {
+    expect(isLoopbackHost('localhost')).toBe(true)
+    expect(isLoopbackHost('a.b.localhost')).toBe(true)
+    expect(isLoopbackHost('127.0.0.1')).toBe(true)
+    expect(isLoopbackHost('[::1]')).toBe(true)
+    expect(isLoopbackHost('::1')).toBe(true)
+    expect(isLoopbackHost('[::ffff:7f00:1]')).toBe(true)
+    expect(isLoopbackHost('localhostx')).toBe(false)
+    expect(isLoopbackHost('127.0.0.1.example.com')).toBe(false)
+    expect(isLoopbackHost('[::ffff:a00:1]')).toBe(false)
   })
 })
 

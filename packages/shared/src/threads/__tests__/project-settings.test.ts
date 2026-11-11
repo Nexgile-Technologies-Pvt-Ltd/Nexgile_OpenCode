@@ -4,6 +4,7 @@ import {
   commandPatternMatches,
   DEFAULT_PROJECT_NOTIFICATIONS,
   ProjectThreadSettingsError,
+  projectPrPollMinutes,
   projectThreadSettings,
   projectThreadsAtOnce,
   readStoredProjectThreadSettings,
@@ -21,6 +22,7 @@ describe('projectThreadSettings (THR-21)', () => {
     const settings = projectThreadSettings({})
     expect(settings).toEqual({
       threadsAtOnce: null,
+      prPollMinutes: null,
       startPolicy: 'start',
       verify: false,
       secondOpinion: false,
@@ -150,5 +152,19 @@ describe('Thread approvals commands', () => {
     expect(threadCommandProblem('git push *')).toBe('neverCovered')
     expect(threadCommandProblem('x'.repeat(301))).toBe('tooLong')
     expect(threadCommandsProblem(['npm test', 'git *'])).toEqual({ entry: 'git *', problem: 'neverCovered' })
+  })
+})
+
+describe('Check pull requests every (THR-16)', () => {
+  it('is the project\'s own minutes, else the app\'s, and only a whole number in range is saved', () => {
+    expect(projectPrPollMinutes({}, 2)).toBe(2)
+    expect(projectPrPollMinutes({ threadSettings: { prPollMinutes: 15 } }, 2)).toBe(15)
+    expect(projectThreadSettings({ threadSettings: { prPollMinutes: 15 } }).prPollMinutes).toBe(15)
+    expect(applyProjectThreadSettingsPatch({}, { prPollMinutes: 5 })).toEqual({ prPollMinutes: 5 })
+    expect(applyProjectThreadSettingsPatch({ prPollMinutes: 5 }, { prPollMinutes: null })).toEqual({})
+    expect(() => applyProjectThreadSettingsPatch({}, { prPollMinutes: 0 })).toThrow()
+    expect(() => applyProjectThreadSettingsPatch({}, { prPollMinutes: 61 })).toThrow()
+    // A bad stored value reads as the app's.
+    expect(projectPrPollMinutes({ threadSettings: { prPollMinutes: 'x' } }, 3)).toBe(3)
   })
 })

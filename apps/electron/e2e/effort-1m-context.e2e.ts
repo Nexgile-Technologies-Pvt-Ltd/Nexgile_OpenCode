@@ -124,6 +124,10 @@ test('the effort control shows Extra and marks Default; the 1M entry sends 1M re
     const back = anthropic.requests.length
     await modelChip(window).click()
     await visible(window.getByRole('menuitem', { name: /^Opus/ }).filter({ hasNotText: '1M context window' })).click()
+    // Wait for the menu to close and the chip to show the plain entry: the menu hands focus back to
+    // its chip as it closes, so typing before then sends only the first few letters.
+    await expect(window.getByRole('menu')).toHaveCount(0)
+    await expect(window.getByRole('button', { name: /^Opus 4\.8 · 1M/ })).toHaveCount(0)
     await sendPrompt(window, 'plainagain')
     await expect.poll(() => anthropic.results.length, { timeout: 120_000 }).toBeGreaterThan(2)
     for (const { headers } of agentRequests(anthropic, back)) {

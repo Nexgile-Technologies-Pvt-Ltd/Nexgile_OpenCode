@@ -26,6 +26,9 @@
  *   the allow-list.
  * - When the allow-list has at least one entry, only URLs that match an allow-list entry open.
  *   An empty allow-list allows every site that is not blocked.
+ * - Loopback addresses (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`) always open, whatever
+ *   the allow-list says, so a local dev server can be checked (as in the Coding Agent: "localhost
+ *   always allowed"). A block-list entry that names one still refuses it: the block-list wins.
  */
 
 export interface BrowserSitePolicy {
@@ -192,6 +195,21 @@ export function validateBrowserSitePolicy(policy: BrowserSitePolicy): Array<{ li
   ]
 }
 
+/**
+ * Whether `hostname` (as `URL.hostname` gives it) is this machine: `localhost` and its subdomains,
+ * any `127.x.x.x` address, and IPv6 `[::1]` (also written as an IPv4-mapped 127 address).
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (/^127(?:\.\d{1,3}){3}$/.test(host)) return true
+  // `new URL` writes IPv6 hosts in brackets and in their shortest form.
+  const v6 = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  if (v6 === '::1') return true
+  // IPv4-mapped: ::ffff:127.0.0.1 is normalized to ::ffff:7f00:1 … ::ffff:7fff:ffff.
+  return /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(v6)
+}
+
 function defaultPort(protocol: string): string {
   return protocol === 'https:' ? '443' : protocol === 'http:' ? '80' : ''
 }
@@ -292,7 +310,7 @@ export function evaluateSitePolicy(rawUrl: string, policy: CompiledSitePolicy): 
       message: `${host} is blocked by the browser's site block-list (entry "${blockedBy.raw}"). Change the list in Settings > Browser > Sites.`,
     }
   }
-  if (policy.allow.length > 0 && !policy.allow.some((pattern) => siteMatchesPattern(url, pattern))) {
+  if (policy.allow.length > 0 && !isLoopbackHost(host) && !policy.allow.some((pattern) => siteMatchesPattern(url, pattern))) {
     return {
       allowed: false,
       reason: 'not-allowed',

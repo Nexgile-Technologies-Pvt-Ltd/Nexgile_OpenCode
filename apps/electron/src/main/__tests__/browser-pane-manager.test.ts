@@ -2789,6 +2789,23 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       expect(kept.ended).toBeNull()
     })
 
+    it('stopping the turn ends the agent\'s request, but not a session the user took over (BRW03-021)', () => {
+      writeAppConfig()
+      manager.browserTakeover('sess-stop', 'admin', { op: 'request', reason: 'Sign in', expiresAt: Date.now() + 60_000 })
+      const requested = manager.findBrowserSessionInstance('sess-stop', 'admin')!.id
+      const mine = manager.createForSession('sess-stop')
+      manager.takeoverPanelAction(mine, 'take-over')
+
+      manager.endTakeoverRequestsForSession('sess-other')
+      expect(infoOf(requested)?.takeover).toMatchObject({ kind: 'request' })
+
+      manager.endTakeoverRequestsForSession('sess-stop')
+      expect(infoOf(requested)?.takeover ?? null).toBeNull()
+      expect(manager.browserTakeover('sess-stop', 'admin', { op: 'consume' }).ended).toMatchObject({ kind: 'request', end: 'skipped', by: 'stopped' })
+      // The user's own Take over stays theirs
+      expect(infoOf(mine)?.takeover).toMatchObject({ kind: 'user' })
+    })
+
     it('a chat message or closing the Browser panel hands the browser back', () => {
       writeAppConfig()
       const id = manager.createForSession('sess-msg')
@@ -3169,7 +3186,9 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     expect(answered.result).toContain('Accepted')
     expect(event.returnValue).toEqual({ accept: true, text: undefined })
     expect(card(id)).toBeUndefined()
-    await expect(manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true })).rejects.toThrow('No dialog is open')
+    // Answering again says nothing is open and does not read as if this call answered something
+    const again = await manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true }).catch((error: Error) => error.message)
+    expect(again).toStartWith('No dialog is open on this page; nothing was answered now. The last one: ')
   })
 
   it('the user answers a prompt from the panel; a stale answer goes nowhere', async () => {

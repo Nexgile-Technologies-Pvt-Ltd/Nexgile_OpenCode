@@ -14,7 +14,8 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync } from 'fs'
-import { join, basename } from 'path'
+import { join } from 'path'
+import { workspaceFolderName } from '../utils/workspace-slug.ts'
 import { randomUUID } from 'crypto'
 import {
   type BundleFile,
@@ -638,7 +639,7 @@ export async function importResources(
     }
   }
 
-  const workspaceId = basename(workspaceRootPath)
+  const workspaceId = workspaceFolderName(workspaceRootPath)
 
   // Import each resource type
   const sourcesResult = bundle.resources.sources

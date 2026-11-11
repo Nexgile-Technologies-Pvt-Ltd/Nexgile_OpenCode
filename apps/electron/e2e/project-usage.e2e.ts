@@ -132,7 +132,8 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   const sessionsBefore = findSessionDirs(profile.configDir).length
   await window.getByRole('button', { name: `Run ${TASK} now` }).click()
-  await expect(window.getByText(`Couldn't run ${TASK}`)).toBeVisible()
+  // THR-20: a run that cannot start is Skipped with its reason, not Failed.
+  await expect(window.getByText(`${TASK} did not run`)).toBeVisible()
   await expect(window.getByText('has reached its $2.00 cost limit', { exact: false }).first()).toBeVisible()
   expect(findSessionDirs(profile.configDir).length).toBe(sessionsBefore)
   expect(chatRequests()).toBe(before)

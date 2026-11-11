@@ -79,7 +79,11 @@ test('Enable hooks stops every hook, and Create project hooks, Review and Revoke
   const log = join(profile.home, 'prompt-hook.log')
   writeFileSync(join(profile.configDir, 'hooks.json'), JSON.stringify({
     version: 1,
-    hooks: [{ id: 'prompt-log', event: 'UserPromptSubmit', description: 'Logs each prompt', command: NODE, args: ['-e', `require('fs').appendFileSync(${JSON.stringify(log)}, 'ran\\n')`] }],
+    hooks: [
+      { id: 'prompt-log', event: 'UserPromptSubmit', description: 'Logs each prompt', command: NODE, args: ['-e', `require('fs').appendFileSync(${JSON.stringify(log)}, 'ran\\n')`] },
+      // NAM-03-11: an entry with an unknown type is listed as invalid with its reason, and never runs
+      { id: 'bad-type', event: 'UserPromptSubmit', type: 'bash', command: 'echo' },
+    ],
   }, null, 2))
 
   // Settings → Hooks lists the global hook, running
@@ -89,6 +93,10 @@ test('Enable hooks stops every hook, and Create project hooks, Review and Revoke
   const hookRow = globalHooks.locator('[data-hook-setting-row="prompt-log"]')
   await expect(hookRow).toContainText('UserPromptSubmit')
   await expect(hookRow.getByTestId('hook-setting-inactive')).toHaveCount(0)
+  const badRow = globalHooks.locator('[data-hook-setting-issue="bad-type"]')
+  await expect(badRow).toContainText('Invalid')
+  await expect(badRow).toContainText('Unknown type "bash"')
+  await expect(badRow).toContainText('hooks.json')
 
   // Enable hooks off: saved, and the lists give way to the note
   await dialog.getByRole('switch', { name: 'Enable hooks' }).click()

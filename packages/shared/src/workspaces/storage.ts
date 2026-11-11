@@ -16,10 +16,11 @@ import {
   statSync,
   cpSync,
 } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { homedir } from 'os';
 import { randomUUID } from 'crypto';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
+import { WORKSPACE_DATA_DIR } from '../utils/workspace-slug.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
@@ -222,17 +223,8 @@ export function loadWorkspace(rootPath: string): LoadedWorkspace | null {
   const config = loadWorkspaceConfig(rootPath);
   if (!config) return null;
 
-  // Ensure plugin manifest exists (migration for existing workspaces)
-  ensurePluginManifest(rootPath, config.name);
-
   // Guarded became the default permission mode (issue #14)
   migrateGuardedDefault(rootPath, config);
-
-  // Ensure skills directory exists (migration for existing workspaces)
-  const skillsPath = getWorkspaceSkillsPath(rootPath);
-  if (!existsSync(skillsPath)) {
-    mkdirSync(skillsPath, { recursive: true });
-  }
 
   return {
     config,
@@ -374,11 +366,10 @@ export function createWorkspaceAtPath(
     updatedAt: now,
   };
 
-  // Create workspace directory structure
+  // Create workspace directory structure. sources/, skills/ and projects/ are made by the
+  // first source, skill or project saved there; every reader treats a missing one as empty.
   mkdirSync(rootPath, { recursive: true });
-  mkdirSync(getWorkspaceSourcesPath(rootPath), { recursive: true });
   mkdirSync(getWorkspaceSessionsPath(rootPath), { recursive: true });
-  mkdirSync(getWorkspaceSkillsPath(rootPath), { recursive: true });
 
   // Save config
   saveWorkspaceConfig(rootPath, config);
@@ -389,9 +380,6 @@ export function createWorkspaceAtPath(
 
   // Initialize label configuration with defaults (two nested groups + valued labels)
   saveLabelConfig(rootPath, getDefaultLabelConfig());
-
-  // Initialize plugin manifest for SDK integration (enables skills, commands, agents)
-  ensurePluginManifest(rootPath, name);
 
   return config;
 }
@@ -417,6 +405,20 @@ export function deleteWorkspaceFolder(rootPath: string): boolean {
  */
 export function isValidWorkspace(rootPath: string): boolean {
   return existsSync(join(rootPath, 'config.json'));
+}
+
+/**
+ * The data root (rootPath) for a workspace in `folder`.
+ *
+ * A new workspace keeps all its data in `<folder>/.nexgile/`, so the folder itself holds
+ * only `.nexgile` (as in Nexgile Code). A folder that already is a workspace in the older
+ * layout (config.json directly inside) keeps it, and a path that already ends in `.nexgile`
+ * is the data root itself; so opening an existing workspace of either layout finds it.
+ */
+export function resolveWorkspaceRoot(folder: string): string {
+  if (basename(folder) === WORKSPACE_DATA_DIR) return folder;
+  if (isValidWorkspace(folder)) return folder;
+  return join(folder, WORKSPACE_DATA_DIR);
 }
 
 /**
@@ -453,9 +455,11 @@ export function discoverWorkspacesInDefaultLocation(): string[] {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
 
-      const rootPath = join(DEFAULT_WORKSPACES_DIR, entry.name);
-      if (isValidWorkspace(rootPath)) {
-        discovered.push(rootPath);
+      const folder = join(DEFAULT_WORKSPACES_DIR, entry.name);
+      if (isValidWorkspace(folder)) {
+        discovered.push(folder);
+      } else if (isValidWorkspace(join(folder, WORKSPACE_DATA_DIR))) {
+        discovered.push(join(folder, WORKSPACE_DATA_DIR));
       }
     }
   } catch {
@@ -547,36 +551,8 @@ export function isLocalMcpEnabled(rootPath: string): boolean {
 // Exports
 // ============================================================
 
-// ============================================================
-// Plugin Manifest (for SDK plugin integration)
-// ============================================================
-
-/**
- * Ensure workspace has a .claude-plugin/plugin.json manifest.
- * This allows the workspace to be loaded as an SDK plugin,
- * enabling skills, commands, and agents from the workspace.
- *
- * @param rootPath - Absolute path to workspace root folder
- * @param workspaceName - Display name for the workspace (used in plugin name)
- */
-export function ensurePluginManifest(rootPath: string, workspaceName: string): void {
-  const pluginDir = join(rootPath, '.claude-plugin');
-  const manifestPath = join(pluginDir, 'plugin.json');
-
-  if (existsSync(manifestPath)) return;
-
-  // Create .claude-plugin directory
-  if (!existsSync(pluginDir)) {
-    mkdirSync(pluginDir, { recursive: true });
-  }
-
-  // Create minimal plugin manifest
-  const manifest = {
-    name: `craft-workspace-${workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    version: '1.0.0',
-  };
-
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-}
+// No .claude-plugin/plugin.json is written into workspaces: the Claude backend loads no
+// plugins (`plugins: []`) and has the SDK Skill tool disabled, so the manifest only named a
+// skill prefix every consumer strips. extractWorkspaceSlug still reads one an older workspace has.
 
 export { CONFIG_DIR, DEFAULT_WORKSPACES_DIR };

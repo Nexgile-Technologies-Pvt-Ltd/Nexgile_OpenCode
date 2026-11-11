@@ -35,7 +35,7 @@ import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWa
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine } from './ThreadLifecycle'
-import { ThreadAsks } from './ThreadAsks'
+import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
@@ -44,6 +44,7 @@ import { useSetAtom } from 'jotai'
 import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
 import type { LoadedProject } from '@nexgile/shared/projects'
+import { reportCardText } from '@nexgile/shared/threads/pane'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -160,7 +161,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   onOpenThread: (threadId: string, runInsights?: boolean) => void
   onSideQuestion: (question: string) => void
-  onCompare: (threadIds: string[]) => void
+  onCompare: (threadIds: readonly string[]) => void
 }) {
   const { t } = useTranslation()
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
@@ -268,7 +269,12 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           )}
           {state.coordinatorWorking && (
             <div className="px-1" data-testid="project-chat-working" role="status" aria-label={t('threads.chat.working')}>
-              <ProcessingIndicator startTime={workingSince} />
+              {/* THR-09: while its request is retried, what failed and the attempt, in place of the working words. */}
+              <ProcessingIndicator
+                startTime={workingSince}
+                statusMessage={state.coordinatorRetrying ? t('threads.chat.retrying', { detail: state.coordinatorRetrying }) : undefined}
+              />
+              {state.coordinatorRetrying && <span className="sr-only" data-testid="project-chat-retrying">{state.coordinatorRetrying}</span>}
             </div>
           )}
         </div>
@@ -388,7 +394,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
   /** THR-17: Compare side by side. */
-  onCompare: (threadIds: string[]) => void
+  onCompare: (threadIds: readonly string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
   startedFor: ReadonlyMap<string, number>
   /** THR-09: this is the coordinator's latest failed turn, with nothing answered since: it offers Retry. */
@@ -482,6 +488,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
             <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={() => onOpen(thread.id)} />
+            {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+            <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-13: its other repositories and folders, and a folder request waiting on the person. */}
             <ThreadFoldersLine thread={thread} />
             <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
@@ -512,8 +520,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
           <Info_Badge color={OUTCOME_COLORS[entry.report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</Info_Badge>
-          <div className="whitespace-pre-wrap">{entry.report.summary}</div>
-          {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
+          <ReportCardText text={entry.report.summary} testId="thread-report-summary" />
+          {entry.report.did && <ReportCardText text={entry.report.did} className="text-secondary" />}
           {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
           {(entry.report.delivered?.length ?? 0) > 0 && (
             <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
@@ -672,3 +680,24 @@ function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   )
 }
 
+/** THR-04: a report's text on its card, cut when it is long, with Show more / Show less. */
+function ReportCardText({ text, className, testId }: { text: string; className?: string; testId?: string }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const shown = reportCardText(text, expanded)
+  return (
+    <div className={className} data-testid={testId}>
+      <div className="whitespace-pre-wrap break-words">{shown.text}</div>
+      {shown.cut && (
+        <button
+          type="button"
+          className="mt-0.5 text-label-sm font-medium text-accent hover:underline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(v => !v)}
+        >
+          {expanded ? t('threads.pane.showLess') : t('threads.pane.showMore')}
+        </button>
+      )}
+    </div>
+  )
+}

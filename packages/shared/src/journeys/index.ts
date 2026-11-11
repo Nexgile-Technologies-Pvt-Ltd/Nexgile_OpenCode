@@ -5,6 +5,7 @@
 export { checkJourneyFiles, journeyFolder, journeyLanguage, toJourneyPath, JOURNEY_FOLDERS, type JourneyLanguage, type JourneyFilesCheck } from './files.ts'
 export { formatPageHealth, hasPageHealthIssues, pageHealthFromTraceLines, readTracePageHealth, type JourneyPageHealth, type JourneyFailedRequest, type TracePageHealth } from './page-health.ts'
 export { renderJourneyGrid, verdictLine } from './grid.ts'
+export { pruneJourneyRuns, JOURNEY_RUNS_KEPT } from './prune.ts'
 export { attachJourneyPictures, JOURNEY_PICTURE_MODES, type JourneyPicturesAnswer } from './pictures.ts'
 export {
   buildRerunConfig,

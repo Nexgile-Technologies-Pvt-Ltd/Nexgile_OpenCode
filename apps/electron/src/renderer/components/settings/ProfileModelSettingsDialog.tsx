@@ -40,6 +40,8 @@ import type { ModelDefinition } from "@config/models"
 export interface ProfileModelSettingsTarget {
   slug: string
   name: string
+  /** 'anthropic' runs on the Claude Agent SDK, which takes no temperature or verbosity (PRV-04-11). */
+  providerType?: string
   defaultModel?: string
   models?: Array<ModelDefinition | string>
   modelSettings?: ProfileModelSettings
@@ -157,6 +159,8 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
     return typeof entry === 'object' ? entry : undefined
   }, [profile])
 
+  // The Claude Agent SDK takes no temperature or verbosity: say so, and don't offer them (PRV-04-11)
+  const claudeBackend = profile?.providerType === 'anthropic'
   const mistakeLimitZero = form.consecutiveMistakeLimit.trim() !== '' && Number(form.consecutiveMistakeLimit) === 0
 
   const handleSave = async () => {
@@ -238,10 +242,14 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
             )}
           </section>
 
+          {claudeBackend && (
+            <p className="text-label-sm text-tertiary" data-testid="profile-claude-sampling-note">{t("settings.ai.profiles.modelSettings.claudeNoSampling")}</p>
+          )}
+
           {/* Verbosity */}
           <section className="space-y-1.5">
             <Label htmlFor="profile-verbosity" className="text-label-sm font-normal text-secondary">{t("settings.ai.profiles.modelSettings.verbosity")}</Label>
-            <Select value={form.verbosity || 'default'} onValueChange={(v) => set('verbosity', v === 'default' ? '' : v as ProfileModelSettingsForm['verbosity'])}>
+            <Select disabled={claudeBackend} value={form.verbosity || 'default'} onValueChange={(v) => set('verbosity', v === 'default' ? '' : v as ProfileModelSettingsForm['verbosity'])}>
               <SelectTrigger id="profile-verbosity" className="w-full" aria-label={t("settings.ai.profiles.modelSettings.verbosity")} data-testid="profile-verbosity">
                 <SelectValue />
               </SelectTrigger>
@@ -261,12 +269,13 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
               <input
                 type="checkbox"
                 checked={form.useCustomTemperature}
+                disabled={claudeBackend}
                 onChange={(e) => set('useCustomTemperature', e.target.checked)}
                 data-testid="profile-use-temperature"
               />
               {t("settings.ai.profiles.modelSettings.useCustomTemperature")}
             </label>
-            {form.useCustomTemperature && (
+            {form.useCustomTemperature && !claudeBackend && (
               <div className="flex items-center gap-3">
                 <input
                   type="range"

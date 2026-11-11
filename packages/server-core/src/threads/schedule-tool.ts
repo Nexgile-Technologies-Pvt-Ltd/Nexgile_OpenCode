@@ -103,6 +103,7 @@ export async function runScheduleTool(
         cron: 'cron' in timing ? timing.cron : '',
         ...('runAt' in timing ? { runAt: timing.runAt } : {}),
         ...(timezone ? { timezone } : {}),
+        ...(input.run_mode ? { runMode: input.run_mode } : {}),
       }, generateShortId(), now) as unknown as Matcher
       scheduled.push(matcher)
       const task = scheduleTaskRow(matcher, now)
@@ -149,6 +150,7 @@ export async function runScheduleTool(
       ...((timing ? timezone : (typeof existing.timezone === 'string' ? existing.timezone : undefined))
         ? { timezone: timing ? timezone : existing.timezone as string }
         : {}),
+      ...(input.run_mode ? { runMode: input.run_mode } : {}),
     }, timing && 'runAt' in timing ? now : undefined)
     scheduled[index] = next
     const task = scheduleTaskRow(next, now)

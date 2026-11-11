@@ -28,6 +28,25 @@ export interface ThreadApprovalGrant {
   commands: readonly string[];
   /** Its own branch, while **Push the thread's own branch** is on. */
   branch?: string;
+  /**
+   * **Threads run in auto mode**: what would ask the person is refused at once instead, as auto
+   * mode's decision (`threadAutoModeRefusal`), so the thread carries on without it.
+   */
+  autoMode?: boolean;
+}
+
+/**
+ * THR-22: with **Threads run in auto mode** on (and the thread's session still Guarded), a call
+ * that would ask the person is refused at once, labelled as auto mode's decision: the thread
+ * carries on without it and names it under could_not_reach. A thread then waits on the person
+ * only when it asks a question in its report.
+ */
+export function threadAutoModeRefusal(grant: Pick<ThreadApprovalGrant, 'autoMode'> | undefined, permissionMode: string, why: string): { type: 'block'; reason: string } | undefined {
+  if (!grant?.autoMode || permissionMode !== 'guarded') return undefined;
+  return {
+    type: 'block',
+    reason: `Auto mode refused this (auto mode's decision, not the person's): ${why}. Nobody is asked while threads run in auto mode. Carry on without it and name it under could_not_reach in your report; if your whole task needs it, report blocked.`,
+  };
 }
 
 function inside(folder: string, path: string): boolean {

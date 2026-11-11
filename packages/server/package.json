@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/server",
-  "version": "0.15.8",
+  "version": "0.15.9",
   "private": true,
   "description": "Internal headless server used only by the CLI validation tests. Not shipped.",
   "type": "module",

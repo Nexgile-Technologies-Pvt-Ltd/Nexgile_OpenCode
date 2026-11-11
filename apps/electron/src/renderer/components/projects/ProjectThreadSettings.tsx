@@ -327,6 +327,30 @@ function ThreadsAtOnceSetting({ value, onSave }: { value: number | null; onSave:
   )
 }
 
+/** THR-16: **Check pull requests every (minutes)**: empty uses Settings → Threads' interval. */
+function PrPollSetting({ value, onSave }: { value: number | null; onSave: (next: number | null) => Promise<boolean> }) {
+  const { t } = useTranslation()
+  const { settings } = useThreadsSettings()
+  const { min, max } = THREADS_SETTING_LIMITS.prPollMinutes
+  return (
+    <TextSetting
+      label={t('projectSettings.prPoll.label')}
+      hint={t('projectSettings.prPoll.hint', { count: settings.prPollMinutes })}
+      saved={value === null ? '' : String(value)}
+      placeholder={String(settings.prPollMinutes)}
+      inputMode="numeric"
+      problem={(text) => {
+        const trimmed = text.trim()
+        if (!trimmed) return undefined
+        const n = Number(trimmed)
+        return /^\d+$/.test(trimmed) && n >= min && n <= max ? undefined : t('projectSettings.prPoll.bad', { min, max })
+      }}
+      onSave={(text) => onSave(text.trim() ? Number(text.trim()) : null)}
+      testId="project-settings-pr-poll"
+    />
+  )
+}
+
 /** **Start threads** and **Restart coordinator**. */
 function CoordinatorSettings({ workspaceId, projectSlug, startPolicy, onSave }: {
   workspaceId: string
@@ -461,6 +485,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
           testId="project-settings-keep-awake"
         />
         <ThreadsAtOnceSetting value={settings.threadsAtOnce} onSave={(threadsAtOnce) => save({ threadsAtOnce })} />
+        <PrPollSetting value={settings.prPollMinutes} onSave={(prPollMinutes) => save({ prPollMinutes })} />
         <CoordinatorSettings
           workspaceId={workspaceId}
           projectSlug={project.config.slug}

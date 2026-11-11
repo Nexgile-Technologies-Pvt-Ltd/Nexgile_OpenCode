@@ -20,7 +20,7 @@ import { getSessionPlansPath, getSessionPath } from '../sessions/storage.ts';
 import { DOC_REFS } from '../docs/index.ts';
 import { createClaudeContext } from './claude-context.ts';
 import { createToolServer, type ToolServer } from './backend/claude/live-mcp-servers.ts';
-import { basename } from 'node:path';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 
 // Import from session-tools-core: registry + schemas + base descriptions
 import {
@@ -271,7 +271,7 @@ export function getSessionScopedTools(
     const ctx = createClaudeContext({
       sessionId,
       workspacePath: workspaceRootPath,
-      workspaceId: workspaceId || basename(workspaceRootPath) || '',
+      workspaceId: workspaceId || workspaceFolderName(workspaceRootPath) || '',
       onPlanSubmitted: (planPath: string) => {
         setLastPlanFilePath(sessionId, planPath);
         const callbacks = getSessionScopedToolCallbacks(sessionId);

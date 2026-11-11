@@ -85,6 +85,7 @@ import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } 
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import { threadRepositories } from '@nexgile/shared/threads/folders'
+import { attemptsOverDailyCap } from '@nexgile/shared/threads/limits'
 import { repeatedThread, repeatedThreadMessage } from '@nexgile/shared/threads/coordinator-actions'
 import {
   SETUP_RECOMMENDATIONS_MAX,
@@ -121,6 +122,9 @@ import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
 import { runScheduleTool } from './schedule-tool'
 
+/** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
+export class ThreadStartRefusal extends Error {}
+
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
@@ -142,6 +146,8 @@ export interface CoordinatorHost {
   messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
   /** THR-24: why no new thread may start now (the daily cap is reached), or null. */
   dailyCapRefusal?(): string | null
+  /** THR-17/THR-24: how many more threads the daily cap lets start today, and the cap. */
+  dailyCapRoom?(): { left: number; cap: number }
   log?: { info(message: string): void; warn(message: string): void }
   /** No progress for this long fails the turn (default 15 min). */
   idleMs?: number
@@ -195,6 +201,8 @@ interface CurrentTurn {
   stopped?: boolean
   /** THR-09: it has run over `silentMs`. */
   silent?: boolean
+  /** THR-09: its request failed and is retried: the backend's line ("Rate limited. Retrying in 5s (attempt 2/10)..."). */
+  retrying?: string
   /** THR-24: Pause stopped it: what it answered waits for Resume. */
   paused?: boolean
   /** THR-09: the person's messages it carries that they deleted while it ran. */
@@ -244,6 +252,12 @@ export class ProjectCoordinator {
   isSilent(projectId: string): boolean {
     for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.silent) return true
     return false
+  }
+
+  /** THR-09: while the project's coordinator retries a failed request, the backend's line about it. */
+  retryingLine(projectId: string): string | undefined {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.retrying) return turn.retrying
+    return undefined
   }
 
   /** Resolves when the project's coordinator has nothing left to do (tests). */
@@ -667,7 +681,13 @@ export class ProjectCoordinator {
         chat: readProjectChat(root, config.slug),
         events,
       })
-      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake))).trim()
+      // THR-09: while its request is retried, the chat says so ("Retrying: …, attempt N").
+      const onRetry = (line: string | undefined) => {
+        if (turn.retrying === line) return
+        turn.retrying = line
+        this.host.changed(workspaceId, config.id)
+      }
+      const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
@@ -756,7 +776,7 @@ export class ProjectCoordinator {
   }
 
   /** Sends the wake and resolves with the turn's last text. */
-  private waitForReply(sessionId: string, send: () => Promise<void>): Promise<string> {
+  private waitForReply(sessionId: string, send: () => Promise<void>, onRetry?: (line: string | undefined) => void): Promise<string> {
     const { sessions } = this.host
     const idleMs = this.host.idleMs ?? DEFAULT_IDLE_MS
     const maxMs = this.host.maxMs ?? DEFAULT_MAX_MS
@@ -783,10 +803,14 @@ export class ProjectCoordinator {
         }
       }
       let askCheck: ReturnType<typeof setTimeout> | undefined
-      cleanups.push(sessions.onSessionActivity(sessionId, () => {
+      cleanups.push(sessions.onSessionActivity(sessionId, (event) => {
         armIdle()
         clearTimeout(askCheck)
         askCheck = setTimeout(refuseAsks, ASK_CHECK_MS)
+        if (!onRetry || !event) return
+        // A retry's backoff shows its line; anything else the session does next clears it.
+        if (event.type === 'retry') onRetry(event.phase === 'backoff' ? event.message || 'Retrying...' : undefined)
+        else onRetry(undefined)
       }))
       const askSweep = setInterval(refuseAsks, ASK_SWEEP_MS)
       cleanups.push(() => {
@@ -883,7 +907,7 @@ export class ProjectCoordinator {
         appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.settings().dailyCap, detail: capRefusal })
         this.host.changed(workspaceId, config.id)
       }
-      throw new Error(capRefusal)
+      throw new ThreadStartRefusal(capRefusal)
     }
     // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
     // project folder on a thread with a branch of its own.
@@ -1331,6 +1355,9 @@ export class ProjectCoordinator {
       throw new Error('These attempts were started already.')
     }
     const of = card.attempts.length
+    // A set of attempts is compared together: one the daily cap would cut short starts none.
+    const room = this.host.dailyCapRoom?.()
+    if (room && room.left > 0 && room.left < of) throw new ThreadStartRefusal(attemptsOverDailyCap(of, room.left, room.cap))
     const started: StartedThread[] = []
     for (const attempt of card.attempts) {
       const title = attemptTitle(card.title, attempt.index, of)

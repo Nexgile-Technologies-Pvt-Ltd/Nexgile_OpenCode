@@ -292,6 +292,9 @@ export function normalizeOfficialServer(item: unknown): McpCatalogEntry | null {
 }
 
 /** One server from Smithery's `GET /servers` list; null for one that is unlisted or inactive */
+/** A homepage that is a source repository (GitHub, GitLab, Bitbucket) */
+const SOURCE_HOST = /^https?:\/\/(www\.)?(github\.com|gitlab\.com|bitbucket\.org)\/[^/]+\/[^/]+/i;
+
 export function normalizeSmitheryServer(item: unknown): McpCatalogEntry | null {
   const server = record(item);
   if (!server || server.unlisted === true || server.inactive === true) return null;
@@ -299,13 +302,18 @@ export function normalizeSmitheryServer(item: unknown): McpCatalogEntry | null {
   if (!qualifiedName) return null;
   const remote = server.remote !== false;
   const deploymentUrl = httpsUrl(server.deploymentUrl);
+  const homepage = httpsUrl(server.homepage);
+  // Its source repository, so a server the MCP Registry lists too shows once (MCP-01-04)
+  const repository = httpsUrl(server.repository) ?? httpsUrl(record(server.repository)?.url)
+    ?? (homepage && SOURCE_HOST.test(homepage) ? homepage : undefined);
   const entry: McpCatalogEntry = {
     id: liveEntryId(qualifiedName),
     kind: 'mcp',
     name: str(server.displayName) ?? titleFromName(qualifiedName),
     description: str(server.description) ?? '',
     publisher: str(server.owner) ?? str(server.namespace) ?? (qualifiedName.includes('/') ? qualifiedName.split('/')[0] : undefined),
-    homepage: httpsUrl(server.homepage) ?? `https://smithery.ai/server/${qualifiedName}`,
+    homepage: homepage ?? `https://smithery.ai/server/${qualifiedName}`,
+    ...(repository ? { repository } : {}),
     icon: httpsUrl(server.iconUrl),
     sourceName: qualifiedName,
     verified: server.verified === true,
@@ -504,7 +512,7 @@ export interface LiveSearchResult {
 }
 
 function normalized(text: string | undefined): string {
-  return (text ?? '').toLowerCase().replace(/\.git$/, '').replace(/\/+$/, '');
+  return (text ?? '').toLowerCase().replace(/^http:/, 'https:').replace(/\/\/www\./, '//').replace(/\/+$/, '').replace(/\.git$/, '');
 }
 
 /**

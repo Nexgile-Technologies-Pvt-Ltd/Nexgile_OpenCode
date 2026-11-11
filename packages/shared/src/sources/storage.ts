@@ -12,6 +12,7 @@ import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
 import type {
   FolderSourceConfig,
@@ -170,7 +171,7 @@ function deleteApiKeyCredentialBestEffort(
       guide: null,
       folderPath: getSourcePath(workspaceRootPath, config.slug),
       workspaceRootPath,
-      workspaceId: basename(workspaceRootPath),
+      workspaceId: workspaceFolderName(workspaceRootPath),
     };
     cm.deleteSync(source);
   } catch (err) {
@@ -346,7 +347,7 @@ export function loadSource(workspaceRootPath: string, sourceSlug: string): Loade
 
   // Extract workspace folder name for credential lookup
   // Credentials are keyed by folder name (e.g., "046a02d0-..."), not full path
-  const workspaceId = basename(workspaceRootPath);
+  const workspaceId = workspaceFolderName(workspaceRootPath);
 
   // Pre-compute icon path for renderer (avoids fs access in browser)
   const iconPath = findIconFile(folderPath);
@@ -365,8 +366,6 @@ export function loadSource(workspaceRootPath: string, sourceSlug: string): Loade
  * Load all sources for a workspace
  */
 export function loadWorkspaceSources(workspaceRootPath: string): LoadedSource[] {
-  ensureSourcesDir(workspaceRootPath);
-
   const sources: LoadedSource[] = [];
   const sourcesDir = getWorkspaceSourcesPath(workspaceRootPath);
 

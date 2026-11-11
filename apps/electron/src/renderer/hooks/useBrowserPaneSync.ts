@@ -5,7 +5,9 @@
  * pane opens on that browser's tab, so the user sees what the agent does. Closing the pane keeps
  * it closed until the agent takes control again (its next turn that uses the browser).
  * Settings > Browser can send the agent's sessions to their own window instead ("Use the inline
- * Browser panel" off): then the pane opens only when the main process asks (`panelRequest`).
+ * Browser panel" off): then the pane opens only when the main process asks (`panelRequest`), and
+ * a session the agent takes control of the first time shows in its own window, with its row in
+ * the chat's panel ("In a browser window", BRW13-016).
  *
  * Mounted once, in AppShell; `enabled` while the shell isn't compact.
  */
@@ -13,7 +15,7 @@
 import * as React from 'react'
 import { useStore } from 'jotai'
 import { removeBrowserInstanceAtom, setBrowserInstancesAtom, updateBrowserInstanceAtom } from '@/atoms/browser-pane'
-import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, toggleBrowserDockAtom } from '@/atoms/browser-dock'
+import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
 import type { BrowserInstanceInfo, BrowserSettingsState } from '../../shared/types'
 
@@ -49,6 +51,21 @@ export function useBrowserPaneSync(enabled: boolean): void {
       store.set(toggleBrowserDockAtom, { sessionId, open: true })
     }
 
+    // Inline panel off: the session shows in its own window, once; the panel keeps its row.
+    // Later turns leave the window as the user left it (hidden or behind the chat).
+    const showAgentWindow = (info: BrowserInstanceInfo) => {
+      const sessionId = info.boundSessionId
+      if (!sessionId) return
+      const dock = store.get(browserDockTabsAtom)[sessionId] ?? EMPTY_DOCK_TABS
+      if (isTabInWindow(dock, info.id)) return
+      store.set(browserDockTabsAtom, (prev) => {
+        const current = prev[sessionId] ?? EMPTY_DOCK_TABS
+        const tabs = current.tabs.includes(info.id) ? current.tabs : [info.id, ...current.tabs]
+        return { ...prev, [sessionId]: moveTabToWindow({ ...current, tabs }, info.id) }
+      })
+      void api.focus(info.id).catch(() => {})
+    }
+
     // Bring back (BRW-13): into the panel that sent it to its window, else its chat's
     const bringBack = (info: BrowserInstanceInfo) => {
       const docks = store.get(browserDockTabsAtom)
@@ -67,6 +84,7 @@ export function useBrowserPaneSync(enabled: boolean): void {
       const requested = request > (panelRequests.get(info.id) ?? 0)
       panelRequests.set(info.id, request)
       if (requested || (started && !openInWindow)) showAgentBrowser(info)
+      else if (started && openInWindow) showAgentWindow(info)
       const bringBackRequest = info.bringBackRequest ?? 0
       const bringBackAsked = bringBackRequest > (bringBackRequests.get(info.id) ?? 0)
       bringBackRequests.set(info.id, bringBackRequest)

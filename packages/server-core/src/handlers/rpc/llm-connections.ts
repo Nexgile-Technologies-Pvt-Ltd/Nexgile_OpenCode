@@ -838,7 +838,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         return { success: false, error: 'Connection not found' }
       }
 
-      await getModelRefreshService().refreshNow(slug)
+      // Refresh Models in Model Settings (PRV-04-16): a failed fetch is an error, not "refreshed"
+      const fetchError = await getModelRefreshService().refreshNow(slug)
+      if (fetchError) return { success: false, error: fetchError }
       return { success: true }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error'

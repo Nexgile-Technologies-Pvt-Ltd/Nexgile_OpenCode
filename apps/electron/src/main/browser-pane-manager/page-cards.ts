@@ -439,7 +439,7 @@ export async function pageCardsForSession(this: BrowserPaneManager, sessionId: s
   if (action.op === 'dialog') {
     if (!card || (card.type !== 'dialog' && card.type !== 'print')) {
       throw new Error(state.result
-        ? `No dialog is open. ${state.result}`
+        ? `No dialog is open on this page; nothing was answered now. The last one: ${state.result}`
         : 'No dialog is open on this page. A dialog shows in your browser results ("The page asks for confirmation…") when a page opens one.')
     }
     if (card.type === 'print') {

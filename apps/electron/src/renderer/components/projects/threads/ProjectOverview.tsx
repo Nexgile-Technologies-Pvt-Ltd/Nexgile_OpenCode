@@ -30,6 +30,7 @@ import {
   CircleDashed,
   CirclePause,
   CircleX,
+  Columns3,
   Download,
   ExternalLink,
   FileText,
@@ -64,10 +65,12 @@ import {
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useShowSideBySide } from './useShowSideBySide'
+import { compareAttemptsIds } from '@nexgile/shared/threads/attempts'
 import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
-import { ThreadAsks } from './ThreadAsks'
+import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ThreadFolderRequestRow } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
@@ -261,6 +264,8 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       toast.error(t('threads.overview.changeFailed'), { description: cleanError(err) })
     }
   }
+  // THR-17: Compare attempts side by side / Show side by side, beside the chat.
+  const showSideBySide = useShowSideBySide(projectSlug)
   const rows = (list: ThreadRecord[]) => (
     <ul className="space-y-0.5">
       {list.map(thread => (
@@ -270,6 +275,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
           now={now}
           showSnooze={filter === 'snoozed'}
           onOpen={() => onOpenThread(thread.id)}
+          onSideBySide={() => showSideBySide(compareAttemptsIds(thread, threads))}
           onMarks={(patch) => setMarks(thread, patch)}
           onExport={() => void exportThread({ thread, projectName, t })}
           workspaceId={workspaceId}
@@ -510,6 +516,8 @@ interface RowProps {
   now: number
   showSnooze: boolean
   onOpen: () => void
+  /** THR-17: its attempts side by side, or the thread alone (more can be added there). */
+  onSideBySide: () => void
   onMarks: (patch: ThreadMarksPatch) => Promise<boolean>
   onExport: () => void
   /** THR-10: for its waits line and its budget's Approve / Deny. */
@@ -518,7 +526,7 @@ interface RowProps {
   threads: readonly ThreadRecord[]
 }
 
-function OverviewRow({ thread, now, showSnooze, onOpen, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
+function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
   const { t } = useTranslation()
   const ago = useAgo()
   const [renaming, setRenaming] = useState(false)
@@ -583,6 +591,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onMarks, onExport, works
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
           <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={onOpen} />
+          {/* THR-22: the question it put to you, answered right here. */}
+          <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           {/* THR-13: "Folder: …" with Open the folder request (the card is in the thread's pane). */}
           <ThreadFolderRequestRow thread={thread} onOpen={onOpen} />
           {(showSnooze || snoozed) && thread.snoozed && (
@@ -626,6 +636,10 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onMarks, onExport, works
           <StyledDropdownMenuItem onClick={onOpen} data-testid="overview-menu-open">
             <ExternalLink className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.open')}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={onSideBySide} data-testid={thread.attempt ? 'overview-menu-compare-attempts' : 'overview-menu-side-by-side'}>
+            <Columns3 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t(thread.attempt ? 'threads.overview.menu.compareAttempts' : 'threads.overview.menu.sideBySide')}</span>
           </StyledDropdownMenuItem>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">

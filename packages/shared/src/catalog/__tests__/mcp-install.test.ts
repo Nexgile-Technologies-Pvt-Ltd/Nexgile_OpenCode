@@ -45,6 +45,8 @@ import { setManagedSettingsStateForTests } from '../../managed-settings/loader.t
 // ------------------------------------------------------------
 
 let version = '1.0.0';
+/** The registry no longer lists the weather server (404) */
+let weatherGone = false;
 
 function servers() {
   return [
@@ -91,7 +93,7 @@ beforeAll(async () => {
     }
     if (url.pathname.startsWith('/v0/servers/')) {
       const name = decodeURIComponent(url.pathname.slice('/v0/servers/'.length).replace(/\/versions\/latest$/, ''));
-      const found = servers().find(s => s.server.name === name);
+      const found = servers().find(s => s.server.name === name && !(weatherGone && name === 'io.github.acme/weather'));
       return found ? json(200, found) : json(404, { error: 'not found' });
     }
     if (url.pathname === '/servers') return json(200, { servers: [], pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 0 } });
@@ -108,9 +110,14 @@ afterAll(() => {
 
 class FakeStore implements McpSecretStore {
   values = new Map<string, StoredCredential>();
+  /** Like the real store, writing takes a while (a keychain or a file) */
+  slow = false;
   key(id: CredentialId) { return `${id.type}::${id.name ?? ''}`; }
   async get(id: CredentialId) { return this.values.get(this.key(id)) ?? null; }
-  async set(id: CredentialId, credential: StoredCredential) { this.values.set(this.key(id), credential); }
+  async set(id: CredentialId, credential: StoredCredential) {
+    if (this.slow) await new Promise(resolve => setTimeout(resolve, 20));
+    this.values.set(this.key(id), credential);
+  }
   async delete(id: CredentialId) { return this.values.delete(this.key(id)); }
 }
 
@@ -135,6 +142,7 @@ beforeEach(() => {
   process.env[MANAGED_CATALOG_ENV] = join(tempDir, 'no-managed-catalog.json');
   process.env.NEXGILE_CONFIG_DIR = configDir;
   version = '1.0.0';
+  weatherGone = false;
   store = new FakeStore();
   invalidateCatalogCache();
   invalidateLiveRegistryCache();
@@ -337,5 +345,43 @@ describe('uninstall and the Installed list', () => {
     removeServerFromMcpConfig(userPath, global.serverName);
     listed = await listMcpInstalled({ projectRoot, configDir });
     expect(listed.map(i => i.install.id)).toEqual([project.id]);
+  });
+});
+
+describe('MCP-02 test scenario run (2026-11-11)', () => {
+  it('MCP-02-31: two installs at once both end up installed', async () => {
+    store.slow = true;
+    const [weather, tickets] = await Promise.all([
+      installMcpFromCatalog({ ...WEATHER, scope: 'global', values: { WEATHER_API_KEY: 'k1' } }, context()),
+      installMcpFromCatalog({ ...TICKETS, scope: 'global', values: { 'X-Api-Key': 'k2' } }, context()),
+    ]);
+    expect(weather.ok && tickets.ok).toBe(true);
+    expect(readMcpConfig(getUserMcpConfigPath(configDir)).servers.map(s => s.name).sort()).toEqual(['tickets', 'weather']);
+    expect(readMarketplaceInstalls(configDir).map(i => i.serverName).sort()).toEqual(['tickets', 'weather']);
+    expect((await listMcpInstalled({ projectRoot, configDir })).length).toBe(2);
+  });
+
+  it('MCP-02-17: an install the file refuses leaves the file and the credential store as they were', async () => {
+    const path = getUserMcpConfigPath(configDir);
+    writeFileSync(path, '{ "mcpServers": { broken');
+    const outcome = await installMcpFromCatalog({ ...WEATHER, scope: 'global', values: { WEATHER_API_KEY: 'sk-1' } }, context());
+    expect(outcome.ok).toBe(false);
+    expect(readFileSync(path, 'utf-8')).toBe('{ "mcpServers": { broken');
+    expect(store.values.size).toBe(0);
+    expect(readMarketplaceInstalls(configDir)).toEqual([]);
+  });
+
+  it('MCP-02-28: a server the registry no longer lists says so, Update refuses, Uninstall still works', async () => {
+    const { id } = await installWeather();
+    weatherGone = true;
+    invalidateLiveRegistryCache();
+    const [item] = await listMcpInstalled({ projectRoot, configDir });
+    expect(item?.notInCatalog).toBe(true);
+    expect(item?.error).toBeUndefined();
+    expect(item?.install.updateAvailable).toBeFalsy();
+    const update = await updateMcpInstall(id, { store, configDir });
+    expect(update).toEqual({ ok: false, error: 'This server is no longer in the catalog' });
+    expect((await uninstallMcpInstall(id, { store, configDir })).ok).toBe(true);
+    expect(readMcpConfig(getUserMcpConfigPath(configDir)).servers).toEqual([]);
   });
 });

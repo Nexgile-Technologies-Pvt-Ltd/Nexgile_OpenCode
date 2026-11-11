@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { ValidationIssue } from '../config/validators.ts';
 import { APP_EVENTS, AGENT_EVENTS } from './types.ts';
 import { THINKING_LEVEL_IDS, normalizeThinkingLevel } from '../agent/thinking-levels.ts';
+import { githubTriggerSchema } from '../threads/github-events.ts';
 
 // ============================================================================
 // Zod Schemas
@@ -170,6 +171,11 @@ export const AutomationMatcherSchema = z.object({
   labels: z.array(z.string()).optional(),
   // Project the automation belongs to; its sessions are bound to that project.
   projectId: z.string().min(1).optional(),
+  // THR-20: a project's task in a project that runs threads: each run continues one thread, or starts a new one.
+  runMode: z.enum(['inside_thread', 'new_thread']).optional(),
+  // THR-20: a GitHub event that also starts a run, beside the schedule, and when it was saved on.
+  githubTrigger: githubTriggerSchema.optional(),
+  githubTriggerSince: z.string().refine(v => !Number.isNaN(Date.parse(v)), 'githubTriggerSince must be a date and time').optional(),
   enabled: z.boolean().optional(),
   conditions: z.array(AutomationConditionSchema).optional(),
   // Decision-model yes/no condition; inert when the decision model is off.

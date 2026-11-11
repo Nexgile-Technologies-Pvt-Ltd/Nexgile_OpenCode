@@ -6,6 +6,7 @@
 
 import type { PermissionMode } from '../agent/mode-types.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
+import type { GitHubTrigger } from '../threads/github-events.ts';
 
 // ============================================================================
 // Event Types
@@ -219,6 +220,16 @@ export interface AutomationMatcher {
    * page lists it under Scheduled tasks.
    */
   projectId?: string;
+  /**
+   * THR-20: a project's scheduled task while Threads is on: each run starts a new thread
+   * (`new_thread`, the default) or continues the task's own thread (`inside_thread`) until it is
+   * resolved.
+   */
+  runMode?: 'inside_thread' | 'new_thread';
+  /** THR-20: a GitHub event that also starts a run, beside the schedule. */
+  githubTrigger?: GitHubTrigger;
+  /** THR-20: when the GitHub trigger was saved on; events from then count. */
+  githubTriggerSince?: string;
   /** Whether this automation matcher is enabled. Defaults to true. Set to false to disable without removing. */
   enabled?: boolean;
   /** Optional conditions that must all pass (AND) after matcher matches, before actions fire */
@@ -325,6 +336,8 @@ export interface PendingPrompt {
   labels?: string[];
   /** Project to bind the created session to (from matcher config) */
   projectId?: string;
+  /** THR-20: a project's task in a project that runs threads: each run continues one thread (from matcher config) */
+  runMode?: 'inside_thread' | 'new_thread';
   /** Permission mode for the created session (from matcher config) */
   permissionMode?: PermissionMode;
   /** LLM connection slug for the created session (falls back to default if not found) */

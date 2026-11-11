@@ -53,7 +53,7 @@ import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThre
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, sameAsks, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -143,6 +143,7 @@ import {
   threadAppRefusal,
   threadAppRefusalText,
   threadAppSection,
+  accessibilityAsked,
   type ThreadAppStatus,
 } from '@nexgile/shared/threads/apps'
 
@@ -282,7 +283,7 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'>, evt: Pick<Ses
 }
 
 /** A `report_to_project` call as a thread report. */
-export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: ReportToProjectToolInput): ThreadReport {
+export function reportFromTool(thread: Pick<ThreadRecord, 'task' | 'scheduled'>, input: ReportToProjectToolInput): ThreadReport {
   if (!['finished', 'blocked', 'failed'].includes(input.outcome)) throw new Error('outcome must be finished, blocked or failed')
   const summary = input.summary?.trim()
   if (!summary) throw new Error('A report needs a summary')
@@ -295,6 +296,11 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
     assumed: list(input.assumed),
     couldNotReach: list(input.could_not_reach),
     ...(input.waits_on?.trim() ? { waitsOn: input.waits_on.trim() } : {}),
+    ...(input.outcome === 'blocked' && input.question?.text?.trim()
+      ? { question: { text: input.question.text.trim(), suggestions: [...new Set(list(input.question.suggestions))].slice(0, THREAD_QUESTION_SUGGESTIONS_MAX) } }
+      : {}),
+    // THR-20: only a scheduled run's finished report says it found nothing new.
+    ...(input.outcome === 'finished' && input.nothing_new === true && thread.scheduled ? { nothingNew: true } : {}),
     doneWhen: (input.done_when ?? []).filter(d => d && typeof d.line === 'string' && d.line.trim()).map(d => ({ line: d.line.trim(), met: !!d.met, how: String(d.how ?? '') })),
     ...(list(input.delivered).length ? { delivered: [...new Set(list(input.delivered))].slice(0, 50) } : {}),
     ...(list(input.screenshots).length ? { screenshots: [...new Set(list(input.screenshots))].slice(0, THREAD_SCREENSHOTS_MAX) } : {}),
@@ -696,6 +702,7 @@ export class ThreadRunner {
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
+      shownRecordings: () => this.shownRecordings(sessionId),
     })
     try {
       const project = this.resolve(live.workspaceId, live.projectId)
@@ -1121,8 +1128,9 @@ export class ThreadRunner {
       // THR-12: in its own worktree, the same commit is a Rewind to here checkpoint for the message
       // it is about to get; the oldest go past REWIND_MAX_POINTS. Running again ends a rewind.
       const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt
-      if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
+      // What the rewind kept goes first: the new checkpoint can be the very commit it let go of.
       if (thread.rewound) await this.letGoOfRewind(top, thread)
+      if (inWorktree && start.commit) await this.review.keepPoint(top, threadId, start.commit)
       let gone: string[] = []
       this.patch(project, threadId, th => {
         th.turnStart = start
@@ -1433,7 +1441,12 @@ export class ThreadRunner {
     // THR-14: its app's port and how it starts it, when the project has a run command (not for a Chat thread).
     const runCommand = threadAppCommand(config)
     const appSection = runCommand && modeSlug !== 'chat' && place.dir !== 'none' && this.apps.available()
-      ? threadAppSection({ port: threadAppPort(config, thread.id, all), command: runCommand })
+      ? threadAppSection({
+        port: threadAppPort(config, thread.id, all),
+        command: runCommand,
+        // Only the person's own words or the project instructions ask for accessibility.
+        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined, config.details]),
+      })
       : undefined
     const message = [buildThreadFirstMessage({
       projectName: config.name,
@@ -1637,6 +1650,29 @@ export class ThreadRunner {
       })
     } catch (error) {
       this.host.log?.warn(`[threads] recordings of ${live.threadId} not kept: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * THR-14: the recording files an open thread's reports show (its recordings, its latest report's
+   * and those of its reports in the chat), so its journey runs are not pruned; none once resolved.
+   */
+  private shownRecordings(sessionId: string): string[] {
+    const live = this.bySession.get(sessionId)
+    if (!live) return []
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      const { workspaceRootPath: root, config } = project
+      const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === live.threadId)
+      if (!thread || thread.resolvedAt) return []
+      const recordings = [
+        ...(thread.recordings ?? []),
+        ...(thread.lastReport?.report.recordings ?? []),
+        ...readProjectChat(root, config.slug).flatMap(e => e.kind === 'thread_report' && e.threadId === thread.id ? e.report.recordings ?? [] : []),
+      ]
+      return [...new Set(recordings.flatMap(r => [r.video, r.trace].filter((f): f is string => !!f)))]
+    } catch {
+      return []
     }
   }
 
@@ -1935,6 +1971,44 @@ export class ThreadRunner {
     this.wake(workspaceId, project, thread, text)
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} runs again with GitHub's news`)
     return true
+  }
+
+  /**
+   * THR-20: words for a thread that are not the person's: the next run of a scheduled task that
+   * continues it, or a script's text from its own wake link. A Working thread reads them at its
+   * next step, an idle one runs again with them, a Queued one that never started finds them at the
+   * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
+   */
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): 'sent' | 'added' | 'held' | 'woken' {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (thread.resolvedAt) throw new Error('The thread is resolved')
+    if (!thread.sessionId) {
+      this.patch(project, threadId, th => { th.task = `${th.task.trimEnd()}\n\n${text}` })
+      this.host.changed(workspaceId, project.config.id)
+      return 'added'
+    }
+    const sessionId = thread.sessionId
+    if (thread.running && this.bySession.has(sessionId)) {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      return 'sent'
+    }
+    if (this.isPaused(project)) {
+      this.holdNote(project, threadId, text)
+      return 'held'
+    }
+    const live = this.bySession.get(sessionId)
+    if (live) live.report = undefined
+    this.patch(project, threadId, th => {
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
+    })
+    return this.wake(workspaceId, project, thread, text) ? 'woken' : 'held'
   }
 
   /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. */
@@ -2982,6 +3056,7 @@ export function threadApprovalGrant(config: LoadedProject['config'], thread: Pic
     edits: threadEditsApproved(approvals) && !!folder,
     commands: approvals.commands ?? [],
     ...(approvals.pushOwnBranch === true && thread.branch ? { branch: thread.branch } : {}),
+    ...(threadsRunInAutoMode(approvals) ? { autoMode: true } : {}),
   }
-  return grant.edits || grant.commands.length > 0 || grant.branch ? grant : undefined
+  return grant.edits || grant.commands.length > 0 || grant.branch || grant.autoMode ? grant : undefined
 }

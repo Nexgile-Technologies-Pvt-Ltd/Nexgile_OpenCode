@@ -43,6 +43,15 @@ export function dailyCapRefusal(cap: number, made: number): string | null {
     : `The daily cap is reached: ${cap} new ${cap === 1 ? 'thread' : 'threads'} a day (Settings → Threads → Daily cap). No new thread starts until midnight, or until the cap is raised.`
 }
 
+/**
+ * Why a set of `of` attempts may not start when only `left` (more than 0, fewer than `of`) new
+ * threads fit under the daily cap of `cap` today: attempts are compared together, so they start
+ * all at once or not at all.
+ */
+export function attemptsOverDailyCap(of: number, left: number, cap: number): string {
+  return `These ${of} attempts would pass the daily cap: only ${left} more ${left === 1 ? 'thread' : 'threads'} can start today (a cap of ${cap}, Settings → Threads → Daily cap). Attempts start together, so none was started. Try fewer attempts, or raise the cap.`
+}
+
 // ─── Trying again ───────────────────────────────────────────────────────────
 
 /** A failed request is tried again at most this many times. */

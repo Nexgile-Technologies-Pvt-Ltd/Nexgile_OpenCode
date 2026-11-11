@@ -125,16 +125,48 @@ export function threadAppRefusalText(refusal: ThreadAppRefusal): string {
   }
 }
 
-/** What the thread's first message says about its app and screenshots. */
-export function threadAppSection(input: { port: number; command: string }): string {
+/**
+ * Whether the person asked for accessibility: their own message or the project instructions name
+ * WCAG, a WCAG level (level AA), a screen reader or keyboard use. The coordinator's words, project
+ * memory or a file never count, so its task is not read here.
+ */
+export function accessibilityAsked(texts: readonly (string | null | undefined)[]): boolean {
+  return texts.some(text => !!text && /\bWCAG\b|\blevel\s+A{1,3}\b|\bscreen[- ]?readers?\b|\bkeyboard(?:[- ]only)?\s+(?:use|users?|navigation|access|accessible)\b|\bkeyboard[- ]accessible\b/i.test(text))
+}
+
+/**
+ * What the thread's first message says about its app and screenshots, and the checks each changed
+ * page it opens adds to its report: **Page health of** _path_ always, **Accessibility of** _path_
+ * when the person asked for accessibility (`accessibilityAsked`).
+ */
+export function threadAppSection(input: { port: number; command: string; accessibilityAsked?: boolean }): string {
   const address = `http://localhost:${input.port}`
   return [
     '## Your app',
     `Your app's port is ${input.port}; start it with the project's run command (\`${input.command}\`) where you work, with PORT=${input.port}: call \`run_app\`, which does that and says whether the app answers at ${address} within 30 seconds, with the end of its output. Fix an app that stops at once. Never start the run command or another thread's app yourself.`,
     `- When you change what a page shows, take two screenshots of each changed page with the browser at ${address} after your last change: one at a desktop size and one as a phone (\`navigate <url> --device phone\`), each with \`screenshot --name <page>-desktop\` or \`--name <page>-phone\` so it is kept as a file. List the files it saved under \`screenshots\` in your report.`,
     '- Look at all of each one, not only at what you changed: fix text cut off, a control covered, an image that does not show or a page wider than the screen, then take that screenshot again.',
+    `- ${PAGE_HEALTH_CHECK_RULE}`,
+    `- ${input.accessibilityAsked ? ACCESSIBILITY_CHECK_ASKED : ACCESSIBILITY_CHECK_NOT_ASKED}`,
+    '- Never change the app to remove an error or a finding unless your task asks for it: the check tells the person, and the fix is theirs to ask for.',
   ].join('\n')
 }
+
+/** A report row's line for a changed page's health (`Page health of /broken`). */
+export function pageHealthCheckLine(path: string): string {
+  return `Page health of ${path}`
+}
+
+/** A report row's line for a changed page's accessibility (`Accessibility of /a11y`). */
+export function accessibilityCheckLine(path: string): string {
+  return `Accessibility of ${path}`
+}
+
+const PAGE_HEALTH_CHECK_RULE = 'Each changed page you open is also a row of your report\'s `done_when`: "Page health of <path>" (for example "Page health of /broken"), read from the "Page health" line every browser result ends with. It is not met when that line names an uncaught page error or a failed request to the app\'s own address (a status of 400 or more, or no answer), unless your task or the person\'s words expect that error (what the app\'s own code or pages say about their errors does not count, nor do the coordinator\'s words alone); your summary then names what failed. The app\'s own address is the page\'s, any localhost, 127.0.0.1 or [::1] address on any port, and the project\'s environments. A console error that is not an uncaught error, a failed request to another site, a request the site rules blocked, and one your own mock answered or that failed while you were offline are listed, never failed. The line also ends with the page\'s speed when it is not good: a speed never fails the row, and your summary names a poor one.'
+
+const ACCESSIBILITY_CHECK_ASKED = 'The person asked for accessibility: on each changed page, run `check-accessibility` once at the desktop size (not again as a phone), and add a row "Accessibility of <path>" (for example "Accessibility of /a11y") to `done_when`. It is not met while a serious or critical violation is left on the page; your summary names its rule and element.'
+
+const ACCESSIBILITY_CHECK_NOT_ASKED = 'On each changed page, run `check-accessibility` once at the desktop size (not again as a phone). Nobody asked for accessibility, so add no "Accessibility of" row, whatever your task says: name the page\'s serious or critical findings in one sentence of your summary.'
 
 /** The files a page shows among `paths` (markup, styles, components, templates). */
 export function pageFiles(paths: readonly string[]): string[] {

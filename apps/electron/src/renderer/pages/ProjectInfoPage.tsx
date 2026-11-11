@@ -258,7 +258,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
           {workspaceId && !archived && <ProjectRunBar workspaceId={workspaceId} project={project} />}
 
           {/* Tab bar */}
-          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" data-testid="project-tabs">
+          {/* THR-01: the arrow keys, Home and End move between the tabs; Enter or Space opens one. */}
+          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" data-testid="project-tabs" onKeyDown={moveTabFocus}>
             <TabButton active={tab === 'sessions'} onClick={() => setTab('sessions')}>
               {t('projectInfo.tabSessions')}
             </TabButton>
@@ -536,4 +537,17 @@ function TabButton({
       {children}
     </button>
   )
+}
+
+/** Moves the focus along a row of tab buttons with the arrow keys, Home and End. */
+function moveTabFocus(event: React.KeyboardEvent<HTMLElement>): void {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:not([disabled])'))
+  const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  if (at < 0 || buttons.length === 0) return
+  const next = event.key === 'Home' ? 0
+    : event.key === 'End' ? buttons.length - 1
+    : (at + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+  event.preventDefault()
+  buttons[next]!.focus()
 }

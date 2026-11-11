@@ -64,7 +64,9 @@ import {
   projectSettingsOpenAtom,
   type ProjectPanel,
   type ProjectSettingsSection,
+  projectSideBySideAtom,
 } from '@/atoms/project-page'
+import { useShowSideBySide } from '@/components/projects/threads/useShowSideBySide'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { isSnoozed, waitsOnPerson } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
@@ -93,7 +95,10 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const [settings, setSettings] = useAtom(projectSettingsOpenAtom)
   const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
   const [expanded, setExpanded] = useState(false)
-  const [compared, setCompared] = useState<string[] | null>(null)
+  // THR-17: threads side by side, filling the page (also from a thread's menu in the threads list).
+  const compared = useAtomValue(projectSideBySideAtom)[slug] ?? null
+  const showSideBySide = useShowSideBySide(slug)
+  const setCompared = useCallback((ids: readonly string[] | null) => showSideBySide(ids ?? []), [showSideBySide])
   // The right panel's width, dragged on its left edge (kept on this device).
   const panelRef = useRef<HTMLElement>(null)
   const { width: panelWidth, setWidth: setPanelWidth, keep: keepPanelWidth } = useProjectPanelWidth()
@@ -240,7 +245,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     // THR-17: Compare side by side (the panel fills the page); a column's title opens its thread
     panelContent = (
       <div className="relative h-full overflow-y-auto p-4">
-        <ThreadsSideBySide workspaceId={workspaceId} projectSlug={slug} threadIds={compared} threads={threadsById} onClose={() => setCompared(null)} onOpen={(id) => openThread(id)} />
+        <ThreadsSideBySide workspaceId={workspaceId} projectSlug={slug} threadIds={compared} threads={threadsById} onChange={setCompared} onClose={() => setCompared(null)} onOpen={(id) => openThread(id)} />
       </div>
     )
   } else if (state && paneThread) {

@@ -12,7 +12,8 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { setThreadApprovals, setThreadReportCallbacks } from '../../session-scoped-tool-callback-registry.ts';
-import { threadApprovalRules } from '../thread-approval-rules.ts';
+import { threadApprovalRules, threadAutoModeRefusal } from '../thread-approval-rules.ts';
+import { applyGuardedModeCheck } from '../guarded-mode.ts';
 import { evaluatePermissionRules } from '../permission-rules.ts';
 
 const THREAD = 'thread-approvals-session';
@@ -132,5 +133,35 @@ describe('Thread approvals as permission rules', () => {
     const rules = threadApprovalRules({ folder, edits: false, commands: ['npm test'] });
     expect(evaluatePermissionRules('Write', { file_path: join(folder, 'a.ts') }, rules, { workingDirectory: folder })).toBeNull();
     expect(evaluatePermissionRules('Bash', { command: 'npm test' }, rules, { workingDirectory: folder })?.effect).toBe('allow');
+  });
+});
+
+describe('Threads run in auto mode (THR-22)', () => {
+  it("refuses at once what would ask the person, as auto mode's decision, so the thread never waits on an approval", async () => {
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
+    // A write outside its folder is flagged in Guarded mode: refused instead of asking, with what to do next.
+    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
+    const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
+    expect(refused.type).toBe('block');
+    expect(refused.type === 'block' && refused.reason).toContain("auto mode's decision");
+    expect(refused.type === 'block' && refused.reason).toContain('could_not_reach');
+  });
+
+  it('asks as before when auto mode is off, or the session is no longer Guarded', async () => {
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [] });
+    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
+    expect((await applyGuardedModeCheck(runPreToolUseChecks(input), input, null)).type).toBe('prompt');
+    // Ask mode (the person switched the thread's session): auto mode no longer decides.
+    initializeModeState(THREAD, 'ask');
+    setThreadApprovals(THREAD, { folder, edits: false, commands: [], autoMode: true });
+    expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
+  });
+
+  it('decides nothing for a session that is not a thread', () => {
+    expect(threadAutoModeRefusal({ autoMode: true }, 'ask', 'x')).toBeUndefined();
+    expect(threadAutoModeRefusal(undefined, 'guarded', 'x')).toBeUndefined();
+    expect(threadAutoModeRefusal({ autoMode: true }, 'guarded', 'x')?.type).toBe('block');
   });
 });

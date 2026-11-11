@@ -9,6 +9,7 @@ import { AbortReason } from '@nexgile/shared/agent'
 import { updateSessionMetadata } from '@nexgile/shared/sessions'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
+import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -138,7 +139,7 @@ export function onSessionComplete(this: SessionManager, listener: (evt: SessionC
  * tool calls, status). Lets a caller time out only a turn that has stalled, not one that is
  * slow but working. In-process only. Returns an unsubscribe function.
  */
-export function onSessionActivity(this: SessionManager, sessionId: string, listener: () => void): () => void {
+export function onSessionActivity(this: SessionManager, sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
   let listeners = this.sessionActivityListeners.get(sessionId)
   if (!listeners) {
     listeners = new Set()
@@ -152,12 +153,12 @@ export function onSessionActivity(this: SessionManager, sessionId: string, liste
   }
 }
 
-export function notifySessionActivity(this: SessionManager, sessionId: string): void {
+export function notifySessionActivity(this: SessionManager, sessionId: string, event?: SessionActivityEvent): void {
   const listeners = this.sessionActivityListeners.get(sessionId)
   if (!listeners) return
   for (const listener of [...listeners]) {
     try {
-      listener()
+      listener(event)
     } catch (err) {
       sessionLog.error(`onSessionActivity listener threw for session ${sessionId}:`, err)
     }
@@ -261,6 +262,8 @@ export async function onProcessingStopped(
     // Same guard as the queue-empty teardown below: a remote BPM throw on a
     // headless server must not abort processing-stop handling.
     try {
+      // Stopped or failed: the agent no longer waits for its requests to take over (BRW03-021)
+      if (reason !== 'complete') turnBpm.endTakeoverRequestsForSession?.(sessionId)
       await turnBpm.clearVisualsForSession(sessionId)
     } catch (err) {
       sessionLog.warn(`Browser-pane visual clear failed for ${sessionId} (continuing):`, err)

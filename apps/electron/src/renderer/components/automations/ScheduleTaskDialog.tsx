@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog'
 import { CronBuilder } from './CronBuilder'
 import type { ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
+import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -106,6 +107,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
           <Input
             value={name}
             placeholder={t('projectSchedules.namePlaceholder')}
+            maxLength={SCHEDULE_NAME_MAX}
             onChange={(e) => setName(e.target.value)}
           />
         </label>

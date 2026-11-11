@@ -1099,6 +1099,8 @@ export const RPC_CHANNELS = {
     STOP_APP: 'threads:stopApp',
     GET_APPS: 'threads:getApps',
     OPEN_TRACE: 'threads:openTrace',
+    /** THR-14: a recording's animation for its thumbnail on the report card */
+    RECORDING_PREVIEW: 'threads:recordingPreview',
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',

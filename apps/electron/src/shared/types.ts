@@ -1381,6 +1381,8 @@ export interface ElectronAPI {
     getApps(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/apps').ThreadAppStatus[]>
     /** THR-14: **Open trace** on a recording of a thread's report. */
     openTrace(workspaceId: string, projectIdOrSlug: string, threadId: string, trace: string): Promise<void>
+    /** THR-14: a recording's animation (base64), for its thumbnail; null when not kept or too large. */
+    recordingPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, video: string): Promise<{ mime: string; base64: string } | null>
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */
@@ -1396,7 +1398,8 @@ export interface ElectronAPI {
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
-    getWakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string): Promise<string>
+    /** THR-20: a scheduled task's wake link, or with kind 'thread' a thread's own. */
+    getWakeLink(workspaceId: string, projectIdOrSlug: string, id: string, kind?: 'task' | 'thread'): Promise<string>
     /** THR-10: Approve (spend as much again) or Deny (stop it) for a thread at its budget. */
     answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-22: Approve, Allow for this thread or Deny what a thread asks. */
@@ -1649,7 +1652,7 @@ export interface ElectronAPI {
   /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
   updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
   /** THR-20: Run now: one run of a scheduled task at once; its next run stays. A project's starts a thread while Threads is on. */
-  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string }>
+  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void

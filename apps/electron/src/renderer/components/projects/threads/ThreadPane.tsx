@@ -26,7 +26,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, ArrowLeft, ArrowUp, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, ArrowUp, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -43,7 +43,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
-import { ThreadAsks } from './ThreadAsks'
+import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
@@ -182,6 +182,17 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
       .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: errorText(err) }))
       .finally(() => setBusy(false))
   }
+  // THR-20: Copy wake link is in More actions of every thread not yet resolved.
+  const wakeLinkOffered = !thread.resolvedAt
+  const copyWakeLink = useCallback(async () => {
+    try {
+      const link = await window.electronAPI.threads.getWakeLink(workspaceId, projectSlug, thread.id, 'thread')
+      await navigator.clipboard.writeText(link)
+      toast.success(t('threads.wakeLink.copied'), { description: t('threads.wakeLink.copiedHint') })
+    } catch (error) {
+      toast.error(t('threads.wakeLink.failed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [workspaceId, projectSlug, thread.id, t])
 
   return (
     <section
@@ -283,6 +294,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
                 <span className="flex-1">{t('threads.moveBack.action')}</span>
               </StyledDropdownMenuItem>
             )}
+            {wakeLinkOffered && (
+              <StyledDropdownMenuItem onClick={() => void copyWakeLink()} data-testid="thread-pane-copy-wake-link">
+                <Link2 className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.wakeLink.copy')}</span>
+              </StyledDropdownMenuItem>
+            )}
             <StyledDropdownMenuSeparator />
             <StyledDropdownMenuItem
               disabled={!!runningElsewhere}
@@ -315,6 +332,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
         {/* THR-10: its spend, and Approve / Deny at its budget. */}
         {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
         {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
+        {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+        {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
         {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
         {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
         {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}

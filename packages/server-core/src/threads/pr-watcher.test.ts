@@ -14,16 +14,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { getThreadMergeGrant, setThreadMergeGrant } from '@nexgile/shared/agent'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
-import { THREAD_MERGE_GRANT_MS, threadMergeRefusal, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadPrWatcher, type PrWatchGitHub } from './pr-watcher'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
-import { ThreadGitHub, type CommandRunner } from './github'
+import { parseBaseFailures, ThreadGitHub, type CommandRunner } from './github'
 
 const HEAD = 'c'.repeat(40)
 
@@ -49,17 +49,34 @@ class FakeSessions {
 /** GitHub as `gh` answers about pull request #7 of acme/shop. */
 class FakeGitHub implements PrWatchGitHub {
   view: PrView = { number: 7, state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: [], comments: [], reviews: [], headRefOid: HEAD, baseRefOid: 'b'.repeat(40) }
+  /** THR-16: other PRs (another repository's), by number; #7 is `view`. */
+  readonly others = new Map<number, PrView>()
   inline: PrInlineComment[] = []
   merges: Array<{ method: ThreadMergeMethod; head: string }> = []
+  /** THR-16: the PRs merged, in order. */
+  merged: number[] = []
   refuseMerge?: string
-  async prView() { return structuredClone(this.view) }
+  /** THR-16: what fails on the base branch, when set. */
+  base?: BaseFailures
+  reads = 0
+  async prView(_cwd: string, pr: { number: number }) {
+    this.reads++
+    return structuredClone(this.others.get(pr.number) ?? this.view)
+  }
   async prInlineComments() { return structuredClone(this.inline) }
   async viewerLogin() { return 'me' }
   async mergeMethod() { return 'squash' as const }
-  async prMerge(_cwd: string, _pr: unknown, options: { method: ThreadMergeMethod; head: string }) {
+  async prMerge(_cwd: string, pr: { number: number }, options: { method: ThreadMergeMethod; head: string }) {
     if (this.refuseMerge) throw new Error(this.refuseMerge)
     this.merges.push(options)
-    this.view = { ...this.view, state: 'MERGED' }
+    this.merged.push(pr.number)
+    const other = this.others.get(pr.number)
+    if (other) this.others.set(pr.number, { ...other, state: 'MERGED' })
+    else this.view = { ...this.view, state: 'MERGED' }
+  }
+  async baseFailingChecks(_cwd: string, _pr: unknown, branch: string): Promise<BaseFailures> {
+    if (!this.base) throw new Error('no checks on the base')
+    return { ...this.base, branch }
   }
 }
 
@@ -321,5 +338,114 @@ describe('Merge it', () => {
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     expect(getThreadMergeGrant('s1')).toBeUndefined()
+  })
+})
+
+describe('a thread\'s other repositories, the base branch and the interval (THR-16)', () => {
+  /** A thread with its own PR #7 and PR #12 of its other repository, acme/api. */
+  function threadWithTwoPrs(over: Partial<ThreadPr> = {}): { th: ThreadRecord; api: string } {
+    const th = threadWithPr(over)
+    const api = join(dir, 'api')
+    mkdirSync(api)
+    const at = new Date(nowMs).toISOString()
+    updateThreads(root, slug, threads => {
+      const found = threads.find(t => t.id === th.id)!
+      found.repos = [{
+        folder: api, worktree: api, branch: 'nexgile/thread-abc/fix-login', base: 'origin/main',
+        pr: { number: 12, url: 'https://github.com/acme/api/pull/12', repo: 'acme/api', state: 'open', checks: 'none', review: 'none', at },
+      }]
+    })
+    github.others.set(12, { ...structuredClone(github.view), number: 12, headRefOid: 'd'.repeat(40) })
+    return { th: get(th.id), api }
+  }
+  const ready = (view: PrView) => ({ ...view, reviewDecision: 'APPROVED' })
+
+  it('watches the PR of its other repository too: its card follows it, and the thread is told which repository', async () => {
+    const { th, api } = threadWithTwoPrs()
+    github.others.set(12, { ...github.others.get(12)!, statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] })
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(get(th.id).repos?.[0]?.pr).toMatchObject({ number: 12, checks: 'failing' })
+    expect(get(th.id).pr).toMatchObject({ number: 7, checks: 'none' })
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toStartWith('GitHub: a check fails on pull request #12.')
+    expect(told()[0]).toContain(`This pull request is for ${api}; work on it in ${api}.`)
+  })
+
+  it('says a failing check also fails on the base branch at its commit', async () => {
+    const th = threadWithPr()
+    github.view.statusCheckRollup = [
+      { name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE' },
+      { name: 'lint', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE' },
+    ]
+    github.view.baseRefName = 'main'
+    github.base = { branch: 'main', sha: 'abc1234def5678'.padEnd(40, '0'), names: ['test'] }
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()[0]).toContain('- CI / test (also fails on main at abc1234)')
+    expect(told()[0]).toContain('- CI / lint\n')
+    expect(told()[0]).toContain('it is not caused by your change')
+  })
+
+  it('tells the checks as before when the base branch cannot be read', async () => {
+    const th = threadWithPr()
+    github.view.statusCheckRollup = [{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }]
+    github.view.baseRefName = 'main'
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()[0]).not.toContain('also fails')
+  })
+
+  it('Merge when ready merges the other repository\'s PR first, then its own, and resolves the thread once both are merged', async () => {
+    const { th } = threadWithTwoPrs({ mergeWhenReady: true })
+    github.view = ready(github.view)
+    github.others.set(12, ready(github.others.get(12)!))
+    await watcher.tick()
+    await runner.settled()
+    expect(github.merged).toEqual([12])
+    expect(news()).toContain('merge_waits')
+    const waits = readProjectChat(root, slug).find(e => e.kind === 'event' && e.news === 'merge_waits')
+    expect(waits).toMatchObject({ number: 7, detail: '#12 (api)' })
+
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    await runner.settled()
+    expect(get(th.id).repos?.[0]?.pr?.state).toBe('merged')
+    expect(news()).toContain('merged_waiting')
+    expect(get(th.id).resolvedAt).toBeUndefined()
+    expect(github.merged).toEqual([12, 7])
+
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    await runner.settled()
+    expect(get(th.id).pr?.state).toBe('merged')
+    expect(get(th.id).resolvedAt).toBeDefined()
+    expect(news().at(-1)).toBe('merged')
+  })
+
+  it('reads a project\'s PRs at its own interval', async () => {
+    updateProject(root, slug, { threadSettings: { prPollMinutes: 15 } } as never)
+    threadWithPr()
+    await watcher.tick()
+    expect(github.reads).toBe(1)
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    expect(github.reads).toBe(1)
+    nowMs += 13 * 60_000
+    await watcher.tick()
+    expect(github.reads).toBe(2)
+  })
+})
+
+describe('the base branch\'s checks (THR-16)', () => {
+  it('reads failing check runs and statuses, and the commit', () => {
+    const runs = JSON.stringify({ check_runs: [
+      { name: 'test', conclusion: 'failure', head_sha: 'a'.repeat(40) },
+      { name: 'lint', conclusion: 'success', head_sha: 'a'.repeat(40) },
+      { name: 'e2e', conclusion: 'timed_out', head_sha: 'a'.repeat(40) },
+    ] })
+    const statuses = JSON.stringify({ sha: 'a'.repeat(40), statuses: [{ context: 'ci/legacy', state: 'error' }, { context: 'ci/ok', state: 'success' }] })
+    expect(parseBaseFailures('main', runs, statuses)).toEqual({ branch: 'main', sha: 'a'.repeat(40), names: ['test', 'e2e', 'ci/legacy'] })
+    expect(() => parseBaseFailures('main', 'nope', statuses)).toThrow()
   })
 })

@@ -14,6 +14,8 @@ import {
   threadSteps,
   type StepMessage,
   type ThreadStep,
+  REPORT_CARD_MAX_CHARS,
+  reportCardText,
 } from '../pane.ts'
 
 const at = '2026-11-10T10:00:00.000Z'
@@ -108,5 +110,20 @@ describe('What went wrong?', () => {
     expect(applyInstructionsChange('', { find: '', replace: 'Rule.' })).toBe('Rule.')
     expect(applyInstructionsChange('Use npm.', { find: 'npm', replace: 'pnpm' })).toBe('Use pnpm.')
     expect(applyInstructionsChange('Use npm.', { find: 'yarn', replace: 'pnpm' })).toBeUndefined()
+  })
+})
+
+describe('a long report on its card (THR-04-16)', () => {
+  it('shows a short report whole, and cuts a long one at a word end with Show more', () => {
+    expect(reportCardText('Added /health.', false)).toEqual({ text: 'Added /health.', cut: false })
+    const long = `${'word '.repeat(10_000)}END`
+    const cut = reportCardText(long, false)
+    expect(cut.cut).toBe(true)
+    expect(cut.text.length).toBeLessThanOrEqual(REPORT_CARD_MAX_CHARS + 1)
+    expect(cut.text.endsWith('word…')).toBe(true)
+    expect(reportCardText(long, true)).toEqual({ text: long, cut: true })
+    // No space to cut at: cut at the limit.
+    const solid = 'x'.repeat(50_000)
+    expect(reportCardText(solid, false).text).toBe(`${'x'.repeat(REPORT_CARD_MAX_CHARS)}…`)
   })
 })

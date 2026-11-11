@@ -34,6 +34,31 @@ describe('daily cap', () => {
     expect(threadsMadeSince(made, midnight)).toBe(2)
   })
 
+  // THR-24-17: the computer's time zone changes: the count follows midnight in the new zone, and
+  // each thread is counted once (createdAt is an instant, not a local time).
+  it('counts from local midnight in the time zone in force, each thread once', () => {
+    const saved = process.env.TZ
+    try {
+      // 2026-11-10 15:30 UTC is 16:30 in Berlin and 00:30 on the 11th in Tokyo.
+      const made = [
+        { createdAt: '2026-11-10T09:00:00Z' }, // Berlin 10:00 on the 10th; Tokyo 18:00 on the 10th
+        { createdAt: '2026-11-10T15:10:00Z' }, // Berlin 16:10; Tokyo 00:10 on the 11th
+      ]
+      process.env.TZ = 'Europe/Berlin'
+      expect(new Date(startOfLocalDay(NOW)).toISOString()).toBe('2026-11-09T23:00:00.000Z')
+      expect(threadsMadeSince(made, startOfLocalDay(NOW))).toBe(2)
+      process.env.TZ = 'Asia/Tokyo'
+      expect(new Date(startOfLocalDay(NOW)).toISOString()).toBe('2026-11-10T15:00:00.000Z')
+      expect(threadsMadeSince(made, startOfLocalDay(NOW))).toBe(1)
+      process.env.TZ = 'America/Los_Angeles'
+      expect(new Date(startOfLocalDay(NOW)).toISOString()).toBe('2026-11-10T08:00:00.000Z')
+      expect(threadsMadeSince(made, startOfLocalDay(NOW))).toBe(2)
+    } finally {
+      if (saved === undefined) delete process.env.TZ
+      else process.env.TZ = saved
+    }
+  })
+
   it('refuses at the cap with the reason, and names both numbers when the cap was lowered', () => {
     expect(dailyCapRefusal(3, 2)).toBeNull()
     expect(dailyCapRefusal(3, 3)).toContain('The daily cap is reached: 3 new threads a day')

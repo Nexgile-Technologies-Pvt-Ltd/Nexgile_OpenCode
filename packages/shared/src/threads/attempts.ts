@@ -159,6 +159,32 @@ export function attemptThreads(cardId: string, threads: Iterable<ThreadRecord>):
   return [...threads].filter(th => th.attempt?.group === cardId).sort((a, b) => (a.attempt?.index ?? 0) - (b.attempt?.index ?? 0))
 }
 
+/** THR-17: the threads to show side by side: each once, at most `THREADS_MAX_SIDE_BY_SIDE`. */
+export function sideBySideIds(threadIds: readonly string[]): string[] {
+  return [...new Set(threadIds.filter(id => typeof id === 'string' && !!id))].slice(0, THREADS_MAX_SIDE_BY_SIDE)
+}
+
+/**
+ * THR-17: what **Compare attempts side by side** shows from a thread's Overview menu: its attempts
+ * (in their order), or the thread alone when it is not one of several attempts.
+ */
+export function compareAttemptsIds(thread: Pick<ThreadRecord, 'id' | 'attempt'>, threads: Iterable<ThreadRecord>): string[] {
+  if (!thread.attempt) return [thread.id]
+  return sideBySideIds(attemptThreads(thread.attempt.group, threads).map(th => th.id))
+}
+
+/**
+ * THR-17: the threads **Add a thread** offers on the side-by-side view: every other thread of the
+ * project, the most recently active first; none once four are shown.
+ */
+export function sideBySideCandidates(shown: readonly string[], threads: Iterable<ThreadRecord>): ThreadRecord[] {
+  if (shown.length >= THREADS_MAX_SIDE_BY_SIDE) return []
+  const taken = new Set(shown)
+  return [...threads]
+    .filter(th => !taken.has(th.id))
+    .sort((a, b) => (b.lastActivityAt ?? b.createdAt).localeCompare(a.lastActivityAt ?? a.createdAt))
+}
+
 /** "Work (claude-sonnet-5-5)": what an attempt runs on; undefined: the default profile. */
 export function attemptRunsOn(attempt: Pick<PlannedAttempt, 'connection' | 'connectionName' | 'modelId'>): string | undefined {
   const name = attempt.connectionName ?? attempt.connection

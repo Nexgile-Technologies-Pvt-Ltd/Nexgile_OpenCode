@@ -224,6 +224,9 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)
   if (report.couldNotReach.length) lines.push(`Could not reach: ${report.couldNotReach.join('; ')}`)
   if (report.waitsOn) lines.push(`Waits on: ${report.waitsOn}`)
+  // THR-22: the person answers it on its question card; the answer goes to the thread itself.
+  if (report.question) lines.push(`Asks the person (on its question card): ${report.question.text}${report.question.suggestions.length ? ` Suggested answers: ${report.question.suggestions.join('; ')}` : ''}`)
+  if (report.nothingNew) lines.push('Nothing new: a run of a scheduled task that found nothing new. Its history says so and the person is not notified: do not tell the person about it unless they ask.')
   if (report.delivered?.length) lines.push(`Delivered (copied into the project's Library): ${report.delivered.join('; ')}`)
   // THR-14: what the person can look at on the report card.
   if (report.screenshots?.length) lines.push(`Screenshots (on its report card): ${report.screenshots.length}`)

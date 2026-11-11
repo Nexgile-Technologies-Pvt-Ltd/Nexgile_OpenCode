@@ -26,9 +26,11 @@ export function getBrowserToolCommandVerb(toolInput: unknown): string {
   if (!toolInput || typeof toolInput !== 'object') return ''
 
   const command = (toolInput as { command?: unknown }).command
-  if (typeof command !== 'string') return ''
+  // Array mode (`["navigate", url]`): the first element is the verb
+  const first = Array.isArray(command) ? command[0] : command
+  if (typeof first !== 'string') return ''
 
-  return command.trim().toLowerCase().split(/\s+/)[0] || ''
+  return first.trim().toLowerCase().split(/\s+/)[0] || ''
 }
 
 export function shouldActivateBrowserOverlay(toolName: string, toolInput: unknown): boolean {

@@ -9,6 +9,7 @@ import {
   discoverCommandFiles,
   expandCommandFile,
   findCommandFile,
+  MAX_COMMAND_FILE_BYTES,
   type CommandFile,
 } from '../commands.ts';
 import { mapMcpPromptArguments, mcpPromptArgumentHint, mcpPromptCommandName, parseMcpPromptCommand, parseNamedArguments } from '../mcp-prompts.ts';
@@ -100,6 +101,21 @@ describe('discoverCommandFiles (MSH-10)', () => {
     expect(names).toContain('linked');
     expect(names).toContain('level5');
     expect(names).not.toContain('level6');
+  });
+
+  it('lists a huge or binary file as not used, with the reason, and never reads it into a message (MSH-10-17)', () => {
+    const project = tempDir();
+    write(join(project, '.nexgile', 'commands', 'huge.md'), '---\ndescription: Huge\n---\n' + 'x'.repeat(MAX_COMMAND_FILE_BYTES + 1));
+    writeFileSync(join(project, '.nexgile', 'commands', 'blob.md'), Buffer.from([0x50, 0x4b, 0, 1, 2, 0xff, 0, 10]));
+    write(join(project, '.nexgile', 'commands', 'small.md'), 'Small command\n');
+    const files = discoverCommandFiles({ projectRoot: project, projectTrusted: true, globalDir: tempDir() });
+    expect(byName(files, 'huge').unused).toEqual({ code: 'tooLarge', limitKb: MAX_COMMAND_FILE_BYTES / 1024 });
+    expect(byName(files, 'huge').body).toBe('');
+    expect(byName(files, 'blob').unused).toEqual({ code: 'binary' });
+    expect(byName(files, 'blob').body).toBe('');
+    expect(findCommandFile(files, 'huge')).toBeUndefined();
+    expect(findCommandFile(files, 'blob')).toBeUndefined();
+    expect(findCommandFile(files, 'small')!.body).toBe('Small command');
   });
 
   it('reads a file again only when it changed, and never writes it', () => {

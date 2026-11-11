@@ -20,6 +20,7 @@ import {
   readFileSync,
 } from 'fs';
 import { basename, extname, join } from 'path';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
 import { atomicWriteFileSync, readJsonFileSync, getMimeType } from '../utils/files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
@@ -239,7 +240,7 @@ export function loadProject(
 
   const folderPath = getProjectPath(workspaceRootPath, projectSlug);
   const assetsPath = getProjectAssetsPath(workspaceRootPath, projectSlug);
-  const workspaceId = basename(workspaceRootPath);
+  const workspaceId = workspaceFolderName(workspaceRootPath);
 
   return {
     config,
@@ -267,8 +268,6 @@ export function loadProjectById(
  * Load all projects for a workspace.
  */
 export function loadWorkspaceProjects(workspaceRootPath: string): LoadedProject[] {
-  ensureProjectsDir(workspaceRootPath);
-
   const projects: LoadedProject[] = [];
   const projectsDir = getWorkspaceProjectsPath(workspaceRootPath);
 

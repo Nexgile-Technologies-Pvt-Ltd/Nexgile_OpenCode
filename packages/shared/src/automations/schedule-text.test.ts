@@ -93,4 +93,13 @@ describe('buildScheduleDraft', () => {
     })
     expect(buildScheduleDraft('', {}).prompt).toBe('')
   })
+
+  // COW-02-11: the reader is English only. Text in another language reads no schedule: the
+  // whole text is the prompt, on the default schedule (the form then says so).
+  it('reads no schedule from text in another language and keeps it as the prompt', () => {
+    for (const text of ['毎朝9時 レポートを書く', 'jeden Morgen um 9 Bericht schreiben', '每天早上9点 写报告']) {
+      expect(parseScheduleText(text)).toBeNull()
+      expect(buildScheduleDraft(text, {})).toEqual({ name: '', prompt: text, cron: DEFAULT_SCHEDULE_CRON, scheduleFromText: false })
+    }
+  })
 })

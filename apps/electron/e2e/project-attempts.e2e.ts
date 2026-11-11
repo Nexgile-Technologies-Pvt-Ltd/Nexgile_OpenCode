@@ -166,6 +166,25 @@ test('"Try this three ways" shows the attempts card first; side by side shows ea
   }
   await screenshot(window, 'thr17-3-side-by-side')
 
+  // From the Overview: an attempt's menu has Compare attempts side by side; the view takes away a
+  // column, adds a thread back (up to four) and returns to the project.
+  await side.getByTestId('side-by-side-back').click()
+  await expect(side).toHaveCount(0)
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
+  const firstRow = window.locator('li[data-thread-id]').filter({ hasText: 'Write a greeting (attempt 1 of 3)' })
+  await firstRow.getByTestId('overview-row-menu').click()
+  await window.getByTestId('overview-menu-compare-attempts').click()
+  await expect(side).toBeVisible()
+  await expect(columns).toHaveCount(3)
+  await expect(side.getByTestId('side-by-side-back')).toHaveAttribute('aria-label', 'Back to the project')
+  await columns.nth(2).getByTestId('side-by-side-remove').click()
+  await expect(columns).toHaveCount(2)
+  await side.getByTestId('side-by-side-add').click()
+  await window.getByTestId('side-by-side-add-thread').filter({ hasText: 'Write a greeting (attempt 3 of 3)' }).click()
+  await expect(columns).toHaveCount(3)
+  await expect(columns.nth(2)).toContainText('Write a greeting (attempt 3 of 3)')
+  await screenshot(window, 'thr17-3b-side-by-side-from-overview')
+
   // Keep this one: the second stays; the other two are resolved, their work saved.
   await columns.nth(1).getByTestId('side-by-side-keep').click()
   await expect(columns.nth(1).getByTestId('attempt-kept')).toBeVisible()

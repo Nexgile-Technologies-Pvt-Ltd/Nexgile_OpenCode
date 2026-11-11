@@ -21,7 +21,7 @@ import { resolveAutomationsConfigPath, generateShortId } from './resolve-config-
 import { compactAutomationHistorySync } from './history-store.ts';
 import { createLogger } from '../utils/debug.ts';
 import { WorkspaceEventBus, type EventPayloadMap } from './event-bus.ts';
-import { PromptHandler, EventLogHandler, WebhookHandler, ScriptHandler, type AutomationsConfigProvider } from './handlers/index.ts';
+import { PromptHandler, WebhookHandler, ScriptHandler, type AutomationsConfigProvider } from './handlers/index.ts';
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type SdkAutomationCallbackMatcher, type SdkAutomationInput, type AutomationLoadIssue, type AutomationsLenientLoadResult } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
@@ -58,8 +58,6 @@ export interface AutomationSystemOptions {
   onScriptResults?: (results: ScriptActionResult[]) => void;
   /** Called when an error occurs during automation execution */
   onError?: (event: AutomationEvent, error: Error) => void;
-  /** Called when events are lost after retries */
-  onEventLost?: (events: string[], error: Error) => void;
 }
 
 // ============================================================================
@@ -74,7 +72,6 @@ export class AutomationSystem implements AutomationsConfigProvider {
   private promptHandler: PromptHandler | null = null;
   private webhookHandler: WebhookHandler | null = null;
   private scriptHandler: ScriptHandler | null = null;
-  private eventLogHandler: EventLogHandler | null = null;
   private scheduler: SchedulerService | null = null;
   private disposed = false;
   /** Synthetic SchedulerTick matchers derived from page refresh specs */
@@ -322,13 +319,8 @@ export class AutomationSystem implements AutomationsConfigProvider {
     );
     this.scriptHandler.subscribe(this.eventBus);
 
-    // Event log handler
-    this.eventLogHandler = new EventLogHandler({
-      workspaceRootPath: this.options.workspaceRootPath,
-      workspaceId: this.options.workspaceId,
-      onEventLost: this.options.onEventLost,
-    });
-    this.eventLogHandler.subscribe(this.eventBus);
+    // No EventLogHandler: its events.jsonl in the workspace folder had no reader and grew
+    // without limit (a SchedulerTick line every minute, even with no automations).
 
     log.debug(`[AutomationSystem] Handlers created and subscribed`);
   }
@@ -624,7 +616,6 @@ export class AutomationSystem implements AutomationsConfigProvider {
     this.promptHandler?.dispose();
     this.webhookHandler?.dispose();
     this.scriptHandler?.dispose();
-    await this.eventLogHandler?.dispose();
 
     // Dispose event bus
     this.eventBus.dispose();

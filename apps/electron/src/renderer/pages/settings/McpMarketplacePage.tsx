@@ -322,6 +322,7 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
         </p>
         <p className="mt-0.5 truncate font-mono text-caption text-tertiary" title={install.configPath} data-testid="mcp-installed-path">{install.configPath}</p>
         {item.error && <p className="mt-0.5 text-caption text-warning">{t('mcpMarketplace.installed.checkFailed', { error: item.error })}</p>}
+        {item.notInCatalog && <p className="mt-0.5 text-caption text-warning" data-testid="mcp-installed-not-in-catalog">{t('mcpMarketplace.install.notFound')}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {busy && <Spinner className="text-sm" />}
