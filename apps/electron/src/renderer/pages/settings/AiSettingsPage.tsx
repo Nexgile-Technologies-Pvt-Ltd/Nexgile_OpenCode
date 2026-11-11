@@ -1228,7 +1228,10 @@ export default function AiSettingsPage() {
       const { isAuthenticated: _a, authError: _b, isDefault: _c, ...connectionData } = connection
       const result = await window.electronAPI.saveLlmConnection({
         ...connectionData,
-        modelSettings: settings,
+        // All boxes empty clears the settings (#191): `{}` reaches the main process, where
+        // updateLlmConnection removes them, while an undefined key is dropped on the way
+        // and the old values were kept.
+        modelSettings: settings ?? {},
       } as import('../../../shared/types').LlmConnection)
       if (!result.success) return profileErrorMessage(result.code, result.error)
       refreshLlmConnections?.()

@@ -334,6 +334,19 @@ export function ApiKeyInput({
   // "Search providers" in the provider list (as the reference's provider picker)
   const [presetMenuOpen, setPresetMenuOpen] = useState(false)
   const [presetQuery, setPresetQuery] = useState('')
+  const presetSearchRef = useRef<HTMLInputElement>(null)
+  // The search box takes the keyboard when the list opens (#190). autoFocus lost it in
+  // Settings, whose dialog takes focus back before the menu opens, and the menu then
+  // focused itself. Radix reads onOpenAutoFocus on DropdownMenu.Content, though its
+  // types leave it out, hence the spread.
+  const presetMenuFocus = {
+    onOpenAutoFocus: (event: Event) => {
+      const search = presetSearchRef.current
+      if (!search) return // a short list has no search box: the menu focuses itself
+      event.preventDefault()
+      search.focus({ preventScroll: true })
+    },
+  }
   const refreshRequestRef = useRef(0)
 
   const isDisabled = disabled || status === 'validating'
@@ -896,11 +909,12 @@ export function ApiKeyInput({
               {presets.find(p => p.key === activePreset)?.label}
               <ChevronDown className="size-2.5 text-tertiary" />
             </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end" className="z-floating-menu max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto">
+            <StyledDropdownMenuContent {...presetMenuFocus} align="end" className="z-floating-menu max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto">
               {presets.length > PRESET_SEARCH_MIN_COUNT && (
                 <div className="px-1 pb-1.5 mb-1 border-b border-subtle">
                   <div className="field-surface flex h-control items-center rounded-md px-2">
                     <input
+                      ref={presetSearchRef}
                       type="text"
                       value={presetQuery}
                       onChange={(e) => setPresetQuery(e.target.value)}
@@ -926,7 +940,6 @@ export function ApiKeyInput({
                       placeholder={t("apiSetup.provider.searchProviders")}
                       aria-label={t("apiSetup.provider.searchProviders")}
                       className="w-full bg-transparent text-label text-foreground placeholder:text-tertiary outline-none"
-                      autoFocus
                     />
                   </div>
                 </div>
