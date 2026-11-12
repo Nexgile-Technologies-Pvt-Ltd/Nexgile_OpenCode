@@ -22,7 +22,10 @@ import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
-/** An unanswered prompt is denied after this long, so a forgotten prompt never blocks forever. */
+/**
+ * An unanswered prompt is closed after this long, so a forgotten prompt never blocks forever. It is
+ * not taken as a "no": the next use asks again.
+ */
 const PROMPT_TIMEOUT_MS = 10 * 60_000
 
 /**
@@ -73,9 +76,9 @@ export function requestComputerUsePermission(
   return new Promise<ComputerUsePermissionAnswer>((resolve) => {
     const timer = setTimeout(() => {
       if (this.pendingComputerUsePrompts.delete(requestId)) {
-        sessionLog.info(`[computer-use] ${requestId} timed out: denied`)
+        sessionLog.info(`[computer-use] ${requestId} timed out: dismissed`)
         promptClosed.call(this, managed.id, workspaceId, requestId)
-        resolve('deny')
+        resolve('dismissed')
       }
     }, PROMPT_TIMEOUT_MS)
     timer.unref?.()
@@ -137,12 +140,15 @@ export function resolveComputerUsePermission(
   return true
 }
 
-/** Deny the session's open prompts (the user stopped the turn or the session went away). */
+/**
+ * Close the session's open prompts (the user stopped the turn or the session went away). Nobody
+ * answered them, so they are dismissed, not denied: the next use asks again.
+ */
 export function denyPendingComputerUsePrompts(this: SessionManager, sessionId: string): void {
   for (const [requestId, pending] of this.pendingComputerUsePrompts) {
     if (pending.sessionId !== sessionId) continue
     this.pendingComputerUsePrompts.delete(requestId)
-    pending.resolve('deny')
+    pending.resolve('dismissed')
     promptClosed.call(this, sessionId, pending.workspaceId, requestId)
   }
 }
@@ -159,12 +165,14 @@ export function pendingComputerUseAsks(this: SessionManager, sessionId: string):
 
 /**
  * One session uses the computer at a time: claim it for `sessionId`, or throw while another
- * session that is still working has used it in the last two minutes.
+ * session that is still working has used it in the last two minutes, or is waiting for the person
+ * to answer its computer-use prompt (however long that takes: it acts as soon as it is answered).
  */
 export function claimComputer(this: SessionManager, sessionId: string): void {
   const now = Date.now()
   const owner = this.computerUseClaim
-  if (owner && owner.sessionId !== sessionId && now - owner.at < CLAIM_STALE_MS && this.sessions.get(owner.sessionId)?.isProcessing) {
+  const ownerWaiting = !!owner && [...this.pendingComputerUsePrompts.values()].some(p => p.sessionId === owner.sessionId)
+  if (owner && owner.sessionId !== sessionId && this.sessions.get(owner.sessionId)?.isProcessing && (ownerWaiting || now - owner.at < CLAIM_STALE_MS)) {
     throw new Error('Another chat is using the computer right now. Wait for it to finish, then try again; do not work around this.')
   }
   this.computerUseClaim = { sessionId, at: now }

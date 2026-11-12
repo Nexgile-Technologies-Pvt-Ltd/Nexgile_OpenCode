@@ -37,6 +37,29 @@ const recentNotifications: NotificationRecord[] = []
 // Readable from the main process (end-to-end tests read it through `app.evaluate`).
 ;(globalThis as { __nexgileRecentNotifications?: NotificationRecord[] }).__nexgileRecentNotifications = recentNotifications
 
+/** Notifications on screen (or in the notification center) that this app showed. */
+const liveNotifications = new Set<Notification>()
+
+function trackNotification(notification: Notification): void {
+  liveNotifications.add(notification)
+  const forget = () => { liveNotifications.delete(notification) }
+  notification.on('close', forget)
+  notification.on('click', forget)
+}
+
+/**
+ * Close every notification this app is showing; returns how many. Computer use calls it before a
+ * screenshot: the OS draws them outside the app's own windows, so hiding the app does not hide them.
+ */
+export function closeShownNotifications(): number {
+  const count = liveNotifications.size
+  for (const notification of liveNotifications) {
+    try { notification.close() } catch { /* already gone */ }
+  }
+  liveNotifications.clear()
+  return count
+}
+
 function recordNotification(record: NotificationRecord): void {
   recentNotifications.push(record)
   if (recentNotifications.length > MAX_RECENT_NOTIFICATIONS) recentNotifications.shift()
@@ -118,6 +141,7 @@ export function showNotification(
   })
 
   notification.show()
+  trackNotification(notification)
   recordNotification({ title, body, sessionId, kind, shown: true, at: Date.now() })
   mainLog.info('Notification shown:', { title, sessionId, kind })
 }
@@ -138,6 +162,7 @@ export function showProjectNotification(title: string, body: string, workspaceId
     handleNotificationClick(workspaceId, '', projectSlug)
   })
   notification.show()
+  trackNotification(notification)
   recordNotification({ title, body, sessionId: '', projectSlug, shown: true, at: Date.now() })
   mainLog.info('Project notification shown:', { title, projectSlug })
 }

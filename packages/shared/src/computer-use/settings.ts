@@ -75,7 +75,25 @@ export function setComputerUseSettings(patch: Partial<ComputerUseSettings>): Com
   config.computerUse = next;
   saveConfig(config);
   if (next.enabled !== current.enabled) invalidateToolCaches();
+  const removed = current.allowedApps.filter(app => !appListIncludes(next.allowedApps, app));
+  if (removed.length > 0) {
+    for (const listener of allowedAppsRemovedListeners) {
+      try { listener(removed); } catch { /* a listener must not stop the save */ }
+    }
+  }
   return next;
+}
+
+type AllowedAppsRemovedListener = (apps: string[]) => void;
+const allowedAppsRemovedListeners = new Set<AllowedAppsRemovedListener>();
+
+/**
+ * Called with the apps taken off "Always allowed" (Settings), so open sessions stop using what
+ * they were allowed earlier and ask again. Returns the unsubscribe function.
+ */
+export function onComputerUseAllowedAppsRemoved(listener: AllowedAppsRemovedListener): () => void {
+  allowedAppsRemovedListeners.add(listener);
+  return () => { allowedAppsRemovedListeners.delete(listener); };
 }
 
 /** "Always allow" from a permission prompt: remember the app. */

@@ -125,7 +125,8 @@ export function maskWindowsInBitmap(
     return hiddenWindows.map(entry => entry.window);
   }
 
-  // Back to front: a hidden window is blacked out, an allowed window's pixels are put back.
+  // Back to front: a hidden window is blacked out, an allowed window's pixels are put back (not those
+  // of a pop-up that may be transparent: what shows through it could be a hidden window).
   const original = Uint8Array.from(bitmap);
   const copy = (rect: ComputerUseRect) => {
     const rowBytes = rect.width * 4;
@@ -139,7 +140,7 @@ export function maskWindowsInBitmap(
   for (let i = lastHidden; i >= 0; i--) {
     const entry = visible[i]!;
     if (entry.hidden) fill(entry.rect);
-    else copy(entry.rect);
+    else if (!entry.window.seeThrough) copy(entry.rect);
   }
   return hiddenWindows.map(entry => entry.window);
 }

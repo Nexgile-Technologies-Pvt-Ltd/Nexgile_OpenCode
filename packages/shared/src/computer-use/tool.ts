@@ -68,6 +68,15 @@ export interface ComputerUseToolOutput {
   image?: { data: string; mimeType: string };
 }
 
+let screenshotSequence = 0;
+
+/** `computer-use-screenshot-<time>-<n>.png`: unique within a session folder. */
+export function screenshotFileName(now: Date = new Date()): string {
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').replace(/\..*$/, '');
+  screenshotSequence = (screenshotSequence + 1) % 1_000_000;
+  return `computer-use-screenshot-${stamp}-${now.getMilliseconds().toString().padStart(3, '0')}${screenshotSequence.toString().padStart(6, '0')}.png`;
+}
+
 export async function runComputerUseTool(options: {
   input: Record<string, unknown>;
   fns: ComputerUseFns | undefined;
@@ -94,8 +103,11 @@ export async function runComputerUseTool(options: {
     if (!result.image) return { text: result.text, isError: false };
 
     let text = result.text;
-    const saved = saveBinaryResponse(options.sessionPath, 'computer-use-screenshot.png', Buffer.from(result.image.data, 'base64'), result.image.mimeType);
-    if (saved.type === 'file_download') {
+    // A name of its own per screenshot: the saver tries only 100 numbered variants of one name.
+    const saved = saveBinaryResponse(options.sessionPath, screenshotFileName(), Buffer.from(result.image.data, 'base64'), result.image.mimeType);
+    if (saved.type !== 'file_download') {
+      text += `\n\n(This screenshot could not be saved for the transcript: ${saved.error})`;
+    } else {
       text += [
         '',
         '',

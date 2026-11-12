@@ -94,7 +94,7 @@ import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
-import { setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { onComputerUseAllowedAppsRemoved, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -223,6 +223,7 @@ export class SessionManager implements ISessionManager {
   devServerHost: DevServerHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
+  private stopRevokingComputerUseGrants: (() => void) | null = null
   /** Open computer-use prompts, keyed by permission request id. */
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
@@ -378,6 +379,10 @@ export class SessionManager implements ISessionManager {
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
+    // An app taken off "Always allowed" in Settings asks again in open sessions too.
+    this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
+      for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)
+    })
     // Learn early whether it can work here, so the tool is not offered where every call would fail.
     void this.getComputerUseStatus()
   }
