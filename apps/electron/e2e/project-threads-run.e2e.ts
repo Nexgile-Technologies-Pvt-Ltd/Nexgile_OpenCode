@@ -100,6 +100,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()

@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 
 /**
  * Issue #2 (E0-2): source sign-in redirects straight to the app's loopback
@@ -92,7 +93,7 @@ test('MCP source sign-in redirects straight to the loopback callback, with no ho
 
     // First launch creates the default workspace; add an OAuth MCP source to it.
     const first = await launch()
-    await first.window.getByText('Setup later').click()
+    await enterWithoutConnection(first.window)
     await expect(first.window.getByText('No sessions yet')).toBeVisible()
     await first.app.close()
     const config = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }

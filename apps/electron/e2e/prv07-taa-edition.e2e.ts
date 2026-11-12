@@ -48,10 +48,10 @@ async function screenshot(window: Page, name: string): Promise<void> {
   if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, `prv07-${EDITION}-${name}.png`) })
 }
 
+/** "Choose your provider": its API Provider list (subscriptions, every API-key provider, a local model). */
 async function openProviderList(window: Page): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await expect(window.getByText('API Configuration')).toBeVisible()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await expect(window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
+  await window.getByTestId('api-provider').click()
 }
 
 test('the provider list follows the edition the app was built as, not its environment', async ({ launch }) => {
@@ -78,14 +78,13 @@ test('a TAA build refuses a Chinese-origin model at setup and a saved connection
   let window = first.window
 
   // A custom (Ollama-style) endpoint with a Qwen model: refused with the edition's message
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
   await window.locator('#api-key').fill(E2E_API_KEY)
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill('qwen3-coder')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('The "qwen3-coder" model is not available in this edition of Nexgile Code.').first()).toBeVisible()
   await screenshot(window, 'setup-refused')
   // The main process logs which edition it was built as

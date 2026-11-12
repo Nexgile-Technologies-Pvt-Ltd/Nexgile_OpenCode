@@ -292,6 +292,9 @@ function sedInputFiles(args: Array<string | null>): Array<string | null> | null 
 
 /** Absolute form of a path operand; null for relative ones, since the shell's cwd is not known here. */
 function toReadPath(operand: string): string | null {
+  // Bash on Windows is Git Bash, where /c/x is C:\x (resolve() would put it on the current drive)
+  const drive = process.platform === 'win32' ? /^\/([a-zA-Z])(?=\/|$)/.exec(operand) : null;
+  if (drive) operand = `${drive[1]!.toUpperCase()}:${operand.slice(2) || '/'}`;
   return isAbsolute(operand) || HOME_PREFIX.test(operand) ? expandPath(operand) : null;
 }
 

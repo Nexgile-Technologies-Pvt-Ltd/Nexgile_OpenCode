@@ -54,14 +54,13 @@ function createRepository(home: string): { repo: string; remote: string } {
 }
 
 async function setUpCustomEndpoint(window: Page): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
   await window.locator('#api-key').fill('sk-e2e-test-key')
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(MODEL)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
@@ -76,7 +75,7 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
   }, repo)
-  await window.getByText('Work in Folder').click()
+  await window.getByRole('button', { name: 'Work in Folder' }).click()
   await window.getByText('Choose Folder...').click()
   await expect(window.getByText('project', { exact: true }).first()).toBeVisible()
 
@@ -176,7 +175,7 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
   }, folder)
-  await window.getByText('Work in Folder').click()
+  await window.getByRole('button', { name: 'Work in Folder' }).click()
   await window.getByText('Choose Folder...').click()
   await window.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('Say hello please')

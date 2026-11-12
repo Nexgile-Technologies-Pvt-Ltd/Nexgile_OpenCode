@@ -197,7 +197,7 @@ function SkillMcpReviewDialog({ review, onClose }: { review: SkillMcpReview; onC
         <div className="flex min-w-0 flex-col gap-3">
           <ul className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto" aria-label={t('skillMcp.serversLabel')}>
             {review.entries.map(entry => (
-              <li key={entry.key} className="rounded-lg border border-border-subtle px-3 py-2.5" data-testid="skill-mcp-review-server">
+              <li key={entry.key} className="rounded-lg border border-subtle px-3 py-2.5" data-testid="skill-mcp-review-server">
                 <span className="truncate text-label font-medium text-foreground">{entry.server}</span>
                 <ServerTarget entry={entry} />
               </li>

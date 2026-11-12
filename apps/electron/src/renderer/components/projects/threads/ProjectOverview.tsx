@@ -35,6 +35,7 @@ import {
   ExternalLink,
   FileText,
   FolderInput,
+  GitBranch,
   GitMerge,
   ListFilter,
   Loader2,
@@ -74,6 +75,7 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ThreadFolderRequestRow } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
@@ -381,7 +383,16 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       )}
       <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" data-testid="project-overview">
         {nothing ? (
-          <div className="px-2 py-10 text-center text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
+          <div className="flex flex-col items-center gap-3 px-2 py-10 text-center text-label text-tertiary" data-testid="project-overview-empty">
+            {t('threads.overview.empty')}
+            {/* A new project's way to its first chat (the Chats group, with New chat, shows once there is one) */}
+            {onNewChat && (
+              <Button size="sm" variant="secondary" onClick={onNewChat} data-testid="threads-panel-new-chat">
+                <Plus className="size-3.5" aria-hidden="true" />
+                {t('projectWorkspace.newChat')}
+              </Button>
+            )}
+          </div>
         ) : (
           <>
             <DeliveredFiles workspaceId={workspaceId} projectSlug={projectSlug} reloadKey={threads.map(thread => thread.lastReport?.at ?? '').join('|')} folded={!!folded.files} onToggle={() => setFolded(prev => ({ ...prev, files: !prev.files }))} />
@@ -587,6 +598,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           )}
           {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
           {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary">{summary}</div>}
+          {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
+          <ThreadWorktreeLine thread={thread} />
           <ThreadWaitsLine thread={thread} threads={threads} />
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}
@@ -846,4 +859,21 @@ async function exportThread({ thread, projectName, t }: { thread: ThreadRecord; 
   } catch (err) {
     toast.error(t('threads.export.failed'), { description: cleanError(err) })
   }
+}
+
+/** THR-05: where a thread works: its branch (the worktree on hover), or why its worktree was kept or that it was removed. */
+function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
+  const { t } = useTranslation()
+  if (!thread.branch) return null
+  const kept = worktreeKeptText(thread)
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 text-label-sm text-tertiary" data-testid="thread-worktree">
+      <span className="flex min-w-0 items-center gap-1" title={thread.worktree ? t('threads.worktree.where', { worktree: thread.worktree, branch: thread.branch }) : undefined}>
+        <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate font-mono" data-thread-branch={thread.branch}>{thread.branch}</span>
+      </span>
+      {kept && <span className="text-secondary" data-testid="thread-worktree-kept" data-kept-reason={thread.worktreeKept?.reason}>{t(kept.key, kept.values)}</span>}
+      {!kept && thread.worktreeRemovedAt && <span data-testid="thread-worktree-removed">{t('threads.worktree.removed')}</span>}
+    </div>
+  )
 }

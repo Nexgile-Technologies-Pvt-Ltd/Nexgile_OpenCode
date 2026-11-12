@@ -1,10 +1,10 @@
 /**
  * CreateProjectDialog — New project, the Cowork way (PRJ-01).
  *
- * New project opens a chooser with Cowork's three starts: Start from scratch, Use an
- * existing folder, Import from project (the workspace's other projects, with a search
- * field). Each ends on one form: name, folder (required for an existing folder),
- * instructions and files, then Create. A set folder gets "Before you start" (can it be
+ * New project opens a chooser with two starts: Use an existing folder, Import from project
+ * (the workspace's other projects, with a search field). Cowork's third, Start from scratch,
+ * is not offered; a draft saved from it earlier still resumes. Each ends on one form: name,
+ * folder (required for an existing folder), instructions and files, then Create. A set folder gets "Before you start" (can it be
  * read; does Git run when it is a repository) with Check again; Create waits for a
  * passing check. Closing the form after typing keeps it as a Draft (see project-draft.ts),
  * which the chooser and the Projects page offer to resume or delete.
@@ -29,7 +29,6 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -327,12 +326,6 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
               </div>
             )}
             <ul className="flex flex-col gap-2" aria-label={t('newProject.title')}>
-              <ChoiceButton
-                icon={<Sparkles className="size-4" />}
-                title={t('newProject.fromScratch')}
-                description={t('newProject.fromScratchHint')}
-                onClick={() => chooseMode('scratch')}
-              />
               <ChoiceButton
                 icon={<FolderInput className="size-4" />}
                 title={t('newProject.existingFolder')}

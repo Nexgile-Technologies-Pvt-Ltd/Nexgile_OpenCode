@@ -130,7 +130,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
 
         {entry && info && (
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
-            <div className="rounded-lg border border-border-subtle px-3 py-2.5">
+            <div className="rounded-lg border border-subtle px-3 py-2.5">
               <div className="flex items-center gap-2 text-label font-medium text-foreground">
                 {local ? <Terminal className="size-3.5" aria-hidden /> : <Globe className="size-3.5" aria-hidden />}
                 {local ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
@@ -142,7 +142,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
 
             {info.runtime && (
               <div
-                className="flex items-start gap-2 rounded-lg border border-border-subtle px-3 py-2.5 text-label"
+                className="flex items-start gap-2 rounded-lg border border-subtle px-3 py-2.5 text-label"
                 data-testid="mcp-marketplace-runtime"
                 data-installed={info.runtime.installed ? 'true' : 'false'}
               >
@@ -188,7 +188,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                     className={cn(
                       'flex items-start gap-2.5 rounded-md border px-3 py-2',
                       disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-                      scope === option ? 'border-accent bg-accent/5' : 'border-border-subtle',
+                      scope === option ? 'border-accent bg-accent/5' : 'border-subtle',
                     )}
                   >
                     <input

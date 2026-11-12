@@ -89,7 +89,7 @@ test('Record test saves a journey with secret references, and run_journeys rerun
   const workspacesDir = join(profile.configDir, 'workspaces')
   const { readdirSync } = await import('node:fs')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -195,7 +195,7 @@ test('the agent asks the user to record a test: Done saves it in e2e/ and the ag
   const workspacesDir = join(profile.configDir, 'workspaces')
   const { readdirSync } = await import('node:fs')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))

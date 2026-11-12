@@ -95,7 +95,7 @@ test.afterEach(async () => {
 function addIssuesSource(configDir: string): void {
   const workspacesDir = join(configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const dir = join(workspacesDir, workspaceSlug!, 'sources', 'issues')
+  const dir = join(workspacesDir, workspaceSlug!, '.nexgile', 'sources', 'issues')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'config.json'), JSON.stringify({
     id: 'issues_1', slug: 'issues', name: 'Issue tracker', type: 'mcp', provider: 'fake', enabled: true,

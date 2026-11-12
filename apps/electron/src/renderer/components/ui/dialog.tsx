@@ -53,6 +53,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   scrollBody = false,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -71,6 +72,11 @@ function DialogContent({
           className
         )}
         {...props}
+        onInteractOutside={(event) => {
+          // A toast shown over the dialog (its ✕, its action) is not a click outside: the dialog stays open
+          if ((event.target as Element | null)?.closest?.('[data-sonner-toaster]')) event.preventDefault()
+          onInteractOutside?.(event)
+        }}
       >
         {children}
         {showCloseButton && (

@@ -95,24 +95,26 @@ function ProblemsItem() {
   const { errors, warnings } = useEditorStatus()
   const hotkey = useOptionalActionRegistry()?.getHotkeyDisplay('view.showProblems')
   const title = t('statusBar.showProblems')
+  // Read as "Problems: 1 error, 0 warnings"; the bare counts are for the eye (named by its text, not a label it would not show)
+  const label = t('statusBar.problems', {
+    errors: t('statusBar.problemsErrors', { count: errors }),
+    warnings: t('statusBar.problemsWarnings', { count: warnings }),
+  })
   return (
     <button
       type="button"
       className={cn(ITEM, BUTTON)}
-      aria-label={t('statusBar.problems', {
-        errors: t('statusBar.problemsErrors', { count: errors }),
-        warnings: t('statusBar.problemsWarnings', { count: warnings }),
-      })}
       title={hotkey ? `${title} (${hotkey})` : title}
       data-testid="status-bar-problems"
       data-errors={errors}
       data-warnings={warnings}
       onClick={() => showWorkbenchSideView('problems')}
     >
+      <span className="sr-only">{label}</span>
       <XCircle className={cn('h-3.5 w-3.5', errors > 0 && 'text-destructive')} aria-hidden />
-      <span>{errors}</span>
+      <span aria-hidden>{errors}</span>
       <AlertTriangle className={cn('h-3.5 w-3.5 ml-1', warnings > 0 && 'text-info')} aria-hidden />
-      <span>{warnings}</span>
+      <span aria-hidden>{warnings}</span>
     </button>
   )
 }

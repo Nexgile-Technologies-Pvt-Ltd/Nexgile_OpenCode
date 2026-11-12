@@ -11,6 +11,7 @@ import type {
   RecommendSetupToolInput,
   CardToolResult,
   ChangeInstructionsToolInput,
+  DoneWhenProgressToolInput,
   FolderToolInput,
   ListThreadsToolInput,
   MessageProjectToolInput,
@@ -60,6 +61,18 @@ export async function handleReportToProject(ctx: SessionToolContext, args: Repor
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`report_to_project refused: ${toError(error)}`);
+  }
+}
+
+/** `done_when_progress`: a thread says which "Done when" line it works on and which it has met; its checklist shows it live. */
+export async function handleDoneWhenProgress(ctx: SessionToolContext, args: DoneWhenProgressToolInput): Promise<ToolResult> {
+  const progress = ctx.threadReport?.progress;
+  if (!progress) return errorResponse('done_when_progress is only available to a thread of a project.');
+  try {
+    const result = await progress.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`done_when_progress refused: ${toError(error)}`);
   }
 }
 

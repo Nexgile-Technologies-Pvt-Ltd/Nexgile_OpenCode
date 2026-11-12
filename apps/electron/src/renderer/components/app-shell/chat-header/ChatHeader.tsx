@@ -13,6 +13,8 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
+import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
+import { sourceControlDockSessionsAtom } from '@/atoms/source-control-dock'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Info, MoreHorizontal, Pencil } from 'lucide-react'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
@@ -138,6 +140,10 @@ export const ChatHeader = React.memo(function ChatHeader({
   } = useAppShellContext()
   const compact = !!isCompactMode
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
+  const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
+  const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId)
+  // A pane docked beside the transcript (browser, side question, source control) starts under the title row
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
 
   const item = React.useMemo(() => {
     if (!metaItem || !sharedUrl || metaItem.sharedUrl === sharedUrl) return metaItem
@@ -384,8 +390,8 @@ export const ChatHeader = React.memo(function ChatHeader({
         actions={actions}
         leadingAction={leadingAction}
         rightSidebarButton={compact && leadingAction ? undefined : rightSidebarButton}
-        // Desktop, browser pane open: a hairline closes the title row (the pane starts under it)
-        className={!compact && browserDockOpen ? 'border-b border-border-subtle' : undefined}
+        // Desktop, a side pane open: a hairline closes the title row (the pane starts under it)
+        className={!compact && sidePaneOpen ? 'border-b border-subtle' : undefined}
       />
       {item && compact && (
         <>

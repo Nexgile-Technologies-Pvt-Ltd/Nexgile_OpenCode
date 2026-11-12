@@ -8,7 +8,7 @@
  * - CW-22: the first launch after an update shows the update status inside the
  *   task, not only in Settings.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
 import { expect, test } from './support/fixtures'
@@ -125,6 +125,8 @@ test('KR-133: Export logs writes a debug zip and the log folders are listed', as
   // The toast names the zip, saved in the Downloads folder
   const zipPath = (await window.getByText(/nexgile-code-logs-\d{8}-\d{6}\.zip$/).textContent())!.trim()
   expect(basename(dirname(zipPath))).toBe('Downloads')
+  // In the test's home, never the real user's Downloads
+  expect(dirname(dirname(zipPath))).toBe(profile.home)
   expect(existsSync(zipPath)).toBe(true)
   const files = unzipSync(readFileSync(zipPath))
   expect(Object.keys(files)).toContain('system-info.json')
@@ -155,6 +157,7 @@ test('KR-133: Export logs says when the zip cannot be written (QA 2026-11-10 ite
   // Downloads can't be resolved and the fallback <home>/Downloads is a file: nowhere to write the zip
   await breakKnownFolders(app)
   mkdirSync(profile.home, { recursive: true })
+  rmSync(join(profile.home, 'Downloads'), { recursive: true, force: true })
   writeFileSync(join(profile.home, 'Downloads'), 'not a folder')
 
   // Output panel button

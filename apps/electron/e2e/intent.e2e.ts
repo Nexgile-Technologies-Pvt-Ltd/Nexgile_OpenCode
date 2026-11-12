@@ -33,7 +33,7 @@ const QUESTION_CHIP = 'Question · answered without changes'
 /** Settings → AI, and the smart intent detection switch. */
 async function intentSwitch(window: Page) {
   await window.getByRole('button', { name: 'Settings' }).first().click()
-  await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'AI', exact: true }).click()
+  await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'AI Provider', exact: true }).click()
   const row = window.locator('div', { hasText: /^Smart intent detection/ }).filter({ has: window.getByRole('switch') }).last()
   return row.getByRole('switch')
 }

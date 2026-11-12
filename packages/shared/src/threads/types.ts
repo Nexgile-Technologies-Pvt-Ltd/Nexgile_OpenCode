@@ -462,6 +462,11 @@ export const threadRecordSchema = z.object({
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
   doneWhen: z.array(nonEmpty),
+  /**
+   * Where its running turn is in those lines, as it says (`done_when_progress`): the line it works
+   * on and the lines met so far, by their text. Cleared when a turn starts; its report then decides.
+   */
+  doneWhenProgress: z.object({ working: z.string().optional(), met: z.array(z.string()), at: isoTime }).optional().catch(undefined),
   labels: z.array(nonEmpty),
   /** Working: its session has a turn running. Cleared when the turn ends. */
   running: z.boolean().optional(),

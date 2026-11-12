@@ -59,7 +59,7 @@ test('File Create and Save hooks, migrated into hooks.json, run for the agent\'s
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceDir = join(workspacesDir, workspaceSlug!)
+  const workspaceDir = join(workspacesDir, workspaceSlug!, '.nexgile')
   const workspaceConfigPath = join(workspaceDir, 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }

@@ -73,7 +73,7 @@ async function newChat(window: Page): Promise<void> {
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 }
 
-const agentChip = (window: Page) => window.getByRole('button', { name: 'Agent', exact: true })
+const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
 
 test('custom agents: picker groups, instructions, tools, hooks, /agent-name commands and a default', async ({ launch, profile }) => {
   test.setTimeout(300_000)
@@ -106,7 +106,7 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   ].join('\n'))
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -163,7 +163,8 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   await newChat(window)
   await composer(window).click()
   await window.keyboard.type('/writ')
-  await window.getByText('/writer', { exact: true }).click()
+  // NAM-02: an agent file is offered as a mode too; the Agents section's row picks the agent
+  await window.getByRole('listbox', { name: 'Slash commands' }).getByRole('option', { name: 'Writer /writer', exact: true }).click()
   await expect(agentChip(window)).toHaveAttribute('data-agent', 'writer')
   const beforeWriter = llm.requests.length
   await sendPrompt(window, 'Draft the notes WRITER_TURN')

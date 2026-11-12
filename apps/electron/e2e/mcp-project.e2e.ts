@@ -202,7 +202,8 @@ test('asks to review a repository\'s MCP servers and starts none before Approve'
   await window.getByText('team-db', { exact: true }).first().click()
   await expect(window.getByTestId('source-project-mcp-alert')).toContainText('Kept disabled for this folder')
   const approvals = readJson(join(profile.configDir, 'mcp-project-approvals.json'))
-  expect(Object.keys(approvals.disabled)).toEqual([repoPath])
+  // Keyed by folder, in lower case on Windows (its paths ignore case)
+  expect(Object.keys(approvals.disabled).map(key => key.toLowerCase())).toEqual([repoPath.toLowerCase()])
   await screenshot(window, 'kept-disabled')
 
   await first.app.close()

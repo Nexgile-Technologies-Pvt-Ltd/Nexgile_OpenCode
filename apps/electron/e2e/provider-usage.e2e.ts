@@ -110,7 +110,7 @@ test('Codex rate limits for a ChatGPT sign-in, and the OpenRouter and Requesty b
   }, { token, base: usage.baseUrl })
   for (const result of results) expect(result, JSON.stringify(result)).toMatchObject({ success: true })
 
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   const settings = window.getByRole('dialog')
 
   // ChatGPT: each window with its used % and reset time, and the plan

@@ -14,6 +14,8 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { closeProjectSettings, newProjectChat, openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
 
@@ -93,16 +95,16 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
   addSource(root, 'beta-tracker', 'Beta tracker')
   addSkill(root, 'draft-notes', 'Draft Notes')
 
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
 
-  // A project; its Settings tab lists every source and skill, all on.
+  // A project; its Settings → Tools list every source and skill, all on.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, 'Release'))
   await window.getByPlaceholder('Project name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
-  await window.getByRole('button', { name: 'Settings', exact: true, pressed: false }).filter({ hasText: 'Settings' }).click()
+  await openProjectSettings(window, 'tools')
 
   const tools = window.getByTestId('project-tools')
   await expect(tools).toBeVisible()
@@ -128,12 +130,11 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
   await expect(skills.getByRole('switch', { name: 'Draft Notes' })).toBeChecked()
   await tools.scrollIntoViewIfNeeded()
   await shot(window, '01-project-tools')
+  await closeProjectSettings(window)
 
   // In the project's session: Beta tracker and Weekly Report are not offered.
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: 'New session in Release' }).filter({ hasText: 'New session in Release' }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: 'Choose Sources' }).click()
   await shot(window, '02-project-session-sources')

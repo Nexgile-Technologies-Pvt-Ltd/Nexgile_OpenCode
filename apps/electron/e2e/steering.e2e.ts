@@ -83,10 +83,10 @@ async function promptAndWait(window: Page, prompt: string, reply = REPLY, match 
   return submitAndWait(window, match, () => sendPrompt(window, prompt), reply)
 }
 
-/** The folder `.nexgile/` belongs to: the workspace's default working directory, else the workspace folder. */
+/** The folder `.nexgile/` belongs to: the workspace's default working directory, else the workspace's data folder (`<slug>/.nexgile`). */
 function resolveProjectRoot(configDir: string): string {
   const workspacesDir = join(configDir, 'workspaces')
-  const workspace = readdirSync(workspacesDir).map(n => join(workspacesDir, n)).find(p => statSync(p).isDirectory())
+  const workspace = readdirSync(workspacesDir).map(n => join(workspacesDir, n, '.nexgile')).find(p => existsSync(p) && statSync(p).isDirectory())
   if (!workspace) throw new Error(`No workspace under ${workspacesDir}`)
   try {
     const config = JSON.parse(readFileSync(join(workspace, 'config.json'), 'utf-8'))

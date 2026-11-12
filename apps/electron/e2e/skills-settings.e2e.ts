@@ -27,7 +27,8 @@ test.afterEach(async () => {
 
 function workspaceRoot(configDir: string): string {
   const dir = join(configDir, 'workspaces')
-  const workspace = readdirSync(dir).map(n => join(dir, n)).find(p => statSync(p).isDirectory())
+  // A workspace's data folder: <slug>/.nexgile
+  const workspace = readdirSync(dir).map(n => join(dir, n, '.nexgile')).find(p => existsSync(p) && statSync(p).isDirectory())
   if (!workspace) throw new Error(`No workspace under ${dir}`)
   return workspace
 }

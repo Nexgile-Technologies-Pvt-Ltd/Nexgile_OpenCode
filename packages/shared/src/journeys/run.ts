@@ -415,11 +415,20 @@ interface ReportSuite {
   suites?: ReportSuite[]
 }
 
+/**
+ * A report's suite for a whole file: its title is the file (with the system's separators on Windows,
+ * e2e\sign-in.spec.ts, while `file` has /). Its title is not part of a test's title.
+ */
+export function isFileSuite(suite: Pick<ReportSuite, 'title' | 'file'>): boolean {
+  if (!suite.file || !suite.title) return false
+  const slashes = (path: string) => path.replace(/\\/g, '/')
+  return slashes(suite.title) === slashes(suite.file)
+}
+
 function specsOf(suites: ReportSuite[] | undefined, titles: string[] = []): Array<{ spec: ReportSpec; title: string }> {
   const out: Array<{ spec: ReportSpec; title: string }> = []
   for (const suite of suites ?? []) {
-    // The file's own suite has the file as its title: not part of a test's title
-    const inner = suite.file && suite.title === suite.file ? titles : [...titles, suite.title ?? ''].filter(Boolean)
+    const inner = isFileSuite(suite) ? titles : [...titles, suite.title ?? ''].filter(Boolean)
     for (const spec of suite.specs ?? []) out.push({ spec, title: [...inner, spec.title].join(' › ') })
     out.push(...specsOf(suite.suites, inner))
   }

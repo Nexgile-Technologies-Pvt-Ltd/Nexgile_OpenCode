@@ -154,7 +154,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
             <section className="flex flex-col gap-2">
               <h2 className="text-label-sm font-semibold uppercase tracking-wide text-tertiary">{t('workflows.recipes')}</h2>
               {recipes.map((recipe) => (
-                <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-border-subtle p-2">
+                <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-subtle p-2">
                   <div className="min-w-0">
                     <div className="truncate text-label font-medium">{recipe.title}</div>
                     <div className="line-clamp-2 text-label-sm text-tertiary">{recipe.goal}</div>
@@ -176,7 +176,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
         </div>
 
         {/* The selected run's step tree */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-border-subtle">
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle">
           {detail ? (
             <RunDetail
               run={detail}
@@ -410,7 +410,7 @@ function StepRow({
 }) {
   const { t } = useTranslation()
   return (
-    <li className="rounded-md border border-border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
+    <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
       <div className="flex items-center gap-2">
         <KindIcon kind={step.iterations ? 'loop' : step.kind} />
         <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
@@ -439,7 +439,7 @@ function StepRow({
         <div className="mt-1 text-label-sm text-secondary">{step.approval === 'approved' ? t('workflows.approved') : t('workflows.rejected')}</div>
       )}
       {step.items && step.items.length > 0 && (
-        <ul className="mt-1.5 flex flex-col gap-1 border-l border-border-subtle pl-3">
+        <ul className="mt-1.5 flex flex-col gap-1 border-l border-subtle pl-3">
           {step.items.map((item) => (
             <li key={item.index} className="flex items-center gap-2 text-label-sm">
               <span className="text-tertiary">{t('workflows.item', { n: item.index + 1 })}</span>
@@ -455,7 +455,7 @@ function StepRow({
         </ul>
       )}
       {step.iterations && step.iterations.length > 0 && (
-        <ul className="mt-1.5 flex flex-col gap-1 border-l border-border-subtle pl-3">
+        <ul className="mt-1.5 flex flex-col gap-1 border-l border-subtle pl-3">
           {step.iterations.map((it) => (
             <li key={it.iteration} className="flex items-center gap-2 text-label-sm">
               <span className="min-w-0 flex-1 text-tertiary">{t('workflows.iteration', { n: it.iteration })}</span>

@@ -148,12 +148,16 @@ export interface ProjectConfig {
 }
 
 /**
- * A change to a project's settings. `icon` and `color` take null to clear them (an
- * undefined field does not survive the JSON round-trip of an update).
+ * A change to a project's settings. `icon`, `color`, `description`, `goal` and
+ * `workingDirectory` take null to clear them (an undefined field does not survive the JSON
+ * round-trip of an update).
  */
-export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color' | 'sessionDefaults'>> & {
+export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color' | 'description' | 'goal' | 'workingDirectory' | 'sessionDefaults'>> & {
   icon?: string | null;
   color?: string | null;
+  description?: string | null;
+  goal?: string | null;
+  workingDirectory?: string | null;
   /** PRJ-09: replaces the project's defaults for new sessions; null or {} removes them. */
   sessionDefaults?: import('./session-defaults.ts').ProjectSessionDefaults | null;
 };

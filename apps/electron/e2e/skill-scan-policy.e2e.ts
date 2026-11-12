@@ -90,7 +90,7 @@ async function sessionInFolder(window: Page, profile: { home: string; configDir:
   await trustFolder(window, project)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -105,7 +105,7 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
   mkdirSync(tmp, { recursive: true })
   const env = writePolicy({ version: 1, scanBeforeInstall: 'warn', catalogs: { community: false }, forbiddenSkills: ['docx'], allowProjectSkills: false })
   const globalSkills = join(profile.configDir, 'skills')
-  const { window, pageErrors } = await launch({ env: { ...sources.env(), ...env, TMPDIR: tmp } })
+  const { window, pageErrors } = await launch({ env: { ...sources.env(), ...env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
   await setUpFakeModel(window, llm)
   const project = await sessionInFolder(window, profile)
 
@@ -214,7 +214,7 @@ test('block-high refuses a High finding; a broken policy turns installing off', 
   test.setTimeout(180_000)
   const tmp = join(profile.home, 'tmp')
   mkdirSync(tmp, { recursive: true })
-  const first = await launch({ env: { ...sources.env(), ...writePolicy({ scanBeforeInstall: 'block-high' }), TMPDIR: tmp } })
+  const first = await launch({ env: { ...sources.env(), ...writePolicy({ scanBeforeInstall: 'block-high' }), TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
   await setUpFakeModel(first.window, llm)
   await openMarketplace(first.window)
   const detail = first.window.getByTestId('skill-detail')
@@ -230,7 +230,7 @@ test('block-high refuses a High finding; a broken policy turns installing off', 
   await first.app.close()
 
   // AC: a policy that cannot be read says why, and installing is off until it is fixed
-  const { window, pageErrors } = await launch({ env: { ...sources.env(), ...writePolicy({ forbidenSkills: ['x'] }), TMPDIR: tmp } })
+  const { window, pageErrors } = await launch({ env: { ...sources.env(), ...writePolicy({ forbidenSkills: ['x'] }), TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
   await openMarketplace(window)
   const banner = window.getByTestId('skills-policy-banner')
   await expect(banner).toHaveAttribute('data-state', 'failed-closed')

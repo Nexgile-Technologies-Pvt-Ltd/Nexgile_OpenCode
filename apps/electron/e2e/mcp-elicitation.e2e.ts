@@ -41,7 +41,7 @@ test.afterEach(async () => {
 function addElicitSource(configDir: string): void {
   const workspacesDir = join(configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const dir = join(workspacesDir, workspaceSlug!, 'sources', 'elicit')
+  const dir = join(workspacesDir, workspaceSlug!, '.nexgile', 'sources', 'elicit')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'config.json'), JSON.stringify({
     id: 'elicit_1', slug: 'elicit', name: 'Survey server', type: 'mcp', provider: 'fake', enabled: true,

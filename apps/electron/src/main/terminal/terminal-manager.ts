@@ -53,6 +53,12 @@ export interface TerminalManagerOptions {
   appVersion?: string
   /** Output is sent to views in batches at most this often (ms) */
   flushIntervalMs?: number
+  /**
+   * Ends a terminal's process and what it started, before its console closes. On Windows a dev
+   * server a shell started outlives the shell (and keeps its port and folder) unless the whole
+   * tree is ended; elsewhere closing the pty signals the process group.
+   */
+  killTree?: (pid: number) => void
 }
 
 /** How a task's process is started (kept so Restart runs it the same way) */
@@ -242,6 +248,7 @@ export class TerminalManager {
     if (!terminal) return null
     if (terminal.running) {
       const exited = new Promise<void>(resolve => terminal.exitWaiters.push(resolve))
+      this.killTree(terminal)
       try {
         terminal.pty.kill()
       } catch {
@@ -449,6 +456,17 @@ export class TerminalManager {
     }
   }
 
+  /** Ends what the terminal's process started too (see `killTree`), when the host says how. */
+  private killTree(terminal: ManagedTerminal): void {
+    const pid = terminal.pty.pid
+    if (!this.options.killTree || !(pid > 0)) return
+    try {
+      this.options.killTree(pid)
+    } catch {
+      // Already gone
+    }
+  }
+
   private dispose(terminal: ManagedTerminal, options: { notify?: boolean } = {}): void {
     if (this.terminals.get(terminal.id) === terminal) this.terminals.delete(terminal.id)
     if (terminal.flushTimer) clearTimeout(terminal.flushTimer)
@@ -457,6 +475,7 @@ export class TerminalManager {
     for (const d of terminal.disposables) d.dispose()
     if (terminal.running) {
       terminal.running = false
+      this.killTree(terminal)
       try {
         terminal.pty.kill()
       } catch {

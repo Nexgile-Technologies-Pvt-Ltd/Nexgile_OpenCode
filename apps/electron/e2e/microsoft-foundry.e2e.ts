@@ -24,13 +24,12 @@ test.afterEach(async () => {
 })
 
 async function pickFoundry(window: Page): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Microsoft Foundry', exact: true }).click()
 }
 
 async function finishOnboarding(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible({ timeout: 60_000 })
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
@@ -71,13 +70,13 @@ test('a Foundry deployment of Claude chats with the resource key, uses a tool an
   await expect(window.locator('#connection-default-model')).toHaveCount(0)
 
   // What is missing is said in the form
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Enter your Foundry resource name or endpoint.')).toBeVisible()
   await window.locator('#foundry-endpoint').fill(foundry.url)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Enter the name of at least one Claude deployment.')).toBeVisible()
   await window.locator('#foundry-deployments').fill('claude-sonnet-5, claude-haiku-5-5')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Enter your Foundry API key, or choose Microsoft Entra ID.')).toBeVisible()
 
   await window.locator('#api-key').fill('test-foundry-key')
@@ -116,13 +115,14 @@ test('a Foundry deployment of Claude chats with the resource key, uses a tool an
   expect(foundry.results.some(r => r.includes(TOOL_OUTPUT))).toBe(true)
 
   // Usage is reported for the session
-  await expect.poll(() => sessionUsage(profile.configDir)?.inputTokens ?? 0, { timeout: 20_000 }).toBeGreaterThan(0)
+  // (the context size is saved as the reply streams; the turn's output once its result is in)
+  await expect.poll(() => sessionUsage(profile.configDir)?.outputTokens ?? 0, { timeout: 20_000 }).toBeGreaterThan(0)
   expect(sessionUsage(profile.configDir)).toMatchObject({ inputTokens: expect.any(Number), outputTokens: expect.any(Number) })
-  expect(sessionUsage(profile.configDir)!.outputTokens).toBeGreaterThan(0)
+  expect(sessionUsage(profile.configDir)!.inputTokens).toBeGreaterThan(0)
 
   // Validate Connection tests the Foundry route itself (key and deployment), not ANTHROPIC_API_KEY
   const before = foundry.requests.length
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   const settings = window.getByRole('dialog')
   const row = settings.locator('[data-layout="settings-row"]').filter({ hasText: /^Microsoft Foundry/ })
   const more = row.getByRole('button', { name: 'More' })

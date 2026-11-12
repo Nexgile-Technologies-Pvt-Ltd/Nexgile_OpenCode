@@ -55,7 +55,8 @@ async function expectShortcutCreatesSession(window: Page, keys: string): Promise
   }).toPass({ timeout: 30_000 })
 }
 
-const shortcutCell = (window: Page, actionId: string) => window.getByTestId(`shortcut-${actionId}`)
+/** The keys an action's row shows ("Not set" when none) */
+const shortcutCell = (window: Page, actionId: string) => window.getByTestId(`shortcut-${actionId}`).locator('[data-shortcut-keys]')
 
 test('rebinds New Chat, keeps it after a restart, applies hand edits live, and resets to the default', async ({ launch, profile }) => {
   const keybindingsFile = join(profile.configDir, 'keybindings.json')

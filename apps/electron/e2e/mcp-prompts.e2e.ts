@@ -93,7 +93,7 @@ test('MCP prompts: listed in / under their server, arguments asked for, the prom
   await completeOnboardingWithFakeLlm(window, llm)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  write(join(workspacesDir, workspaceSlug!, 'sources', 'promptsrv', 'config.json'), JSON.stringify({
+  write(join(workspacesDir, workspaceSlug!, '.nexgile', 'sources', 'promptsrv', 'config.json'), JSON.stringify({
     id: 'promptsrv_1', slug: 'promptsrv', name: 'Prompt server', type: 'mcp', provider: 'fake', enabled: true,
     mcp: { transport: 'stdio', command: 'node', args: [writePromptServer(profile.home)], authType: 'none' },
     connectionStatus: 'connected',

@@ -12,6 +12,8 @@ import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { newProjectChat } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const REPLY = 'Thanks, I read the context.'
 const PROJECT = 'Widget repo'
@@ -56,7 +58,13 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await llm.close()
   await new Promise(done => web.close(done))
-  rmSync(repo, { recursive: true, force: true })
+  // The app closes after this hook; on Windows it may still hold the folder it worked in (EPERM),
+  // which the system's temp clean-up then takes
+  try {
+    rmSync(repo, { recursive: true, force: true })
+  } catch (error) {
+    if (process.platform !== 'win32') throw error
+  }
 })
 
 test('#git diff, #repository, #url and #folder add their context to the message', async ({ launch }) => {
@@ -67,16 +75,11 @@ test('#git diff, #repository, #url and #folder add their context to the message'
   // A project whose working directory is the repository; its sessions start there.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(running.app, window, repo)
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
-  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
-  await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
 
   // The # menu offers the providers; picking "git diff" inserts the token.
   await composer(window).click()
@@ -140,16 +143,11 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(running.app, window, repo)
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
-  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
-  await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
 
   // The QA repro: #folder secret is refused and says why; the message still goes out.
   await composer(window).click()
@@ -191,16 +189,11 @@ test('#current, #code and Ctrl/Cmd+L never send an open file .nexgileignore excl
   await completeOnboardingWithFakeLlm(window, llm)
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(running.app, window, repo)
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
-  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
-  await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
 
   // Open the ignored file in the editor (the user may look at it; the model may not).
   await window.keyboard.press(`${MOD}+P`)

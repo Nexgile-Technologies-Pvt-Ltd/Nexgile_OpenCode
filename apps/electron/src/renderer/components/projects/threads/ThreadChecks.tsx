@@ -4,16 +4,17 @@
  * told of a change), what the check found ("Verified: its changes meet every line."), and what
  * the second opinion found. A report's "Done when" lines, met or not, show under the report.
  *
- * The lines read as a checklist: a dashed circle until the thread's last report says a line is met
- * (a check) or not (a cross), the loader's mark (still) on those not met while it works, with how
- * many are met beside the title. On a card in the project chat
+ * The lines read as a to-do list: a filled check for a met line, a ring on the one line the thread
+ * works on now, a dashed circle for those it has not reached, and a cross for a line its last report
+ * says is not met (once it stops). While it runs, the thread says where it is (`done_when_progress`);
+ * until it first does, the ring is on the first open line. How many are met shows beside the title. On a card in the project chat
  * the list folds under its title; a thread's pane shows it in a card of its own.
  */
 
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, CircleCheck, CircleDashed, CircleX, ListChecks, Loader2, ShieldCheck, ShieldAlert, ShieldQuestion, MessageSquareWarning } from 'lucide-react'
+import { ChevronDown, CircleCheck, CircleDashed, CircleX, ListChecks, LoaderCircle, ShieldCheck, ShieldAlert, ShieldQuestion, MessageSquareWarning } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -25,6 +26,31 @@ import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, verificationLi
 /** Whether the thread's last report says a line is met (undefined: it has not said). */
 function lineMet(thread: ThreadRecord, line: string): boolean | undefined {
   return thread.lastReport?.report.doneWhen.find(item => item.line.trim() === line.trim())?.met
+}
+
+type LineState = 'met' | 'notMet' | 'working' | 'open'
+
+/**
+ * Each line's state. While the thread runs: what it said (`done_when_progress`), then what its last
+ * report met; one line at most is `working` (before it first says, the first open line). Stopped:
+ * its last report, met or not.
+ */
+function lineStates(thread: ThreadRecord): LineState[] {
+  const same = (a: string, b: string) => a.trim() === b.trim()
+  const progress = thread.running ? thread.doneWhenProgress : undefined
+  const states = thread.doneWhen.map((line): LineState => {
+    if (progress?.met.some(m => same(m, line))) return 'met'
+    if (progress?.working && same(progress.working, line)) return 'working'
+    const reported = lineMet(thread, line)
+    if (reported === true) return 'met'
+    if (reported === false && !thread.running) return 'notMet'
+    return 'open'
+  })
+  if (thread.running && !progress) {
+    const first = states.indexOf('open')
+    if (first >= 0) states[first] = 'working'
+  }
+  return states
 }
 
 /** A thread's "Done when" lines with Edit / Add, then what Verify and Second opinion found. */
@@ -65,7 +91,8 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
     }
   }
 
-  const met = lines.filter(line => lineMet(thread, line) === true).length
+  const states = lineStates(thread)
+  const met = states.filter(state => state === 'met').length
   const shown = open || editing
   return (
     <div className={cn('space-y-1.5 text-label-sm', framed && 'rounded-xl border border-subtle px-3 py-2.5')} data-testid="thread-checks">
@@ -129,18 +156,19 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
       ) : !shown ? null : lines.length ? (
         <ul className="space-y-1" data-testid="done-when-lines">
           {lines.map((line, index) => {
-            const done = lineMet(thread, line)
+            const state = states[index]!
             return (
-              <li key={index} className="flex items-start gap-2 break-words" data-met={done}>
-                {done === true
-                  ? <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
-                  : done === false
+              <li key={index} className="flex items-start gap-2 break-words" data-met={state === 'met' ? true : state === 'notMet' ? false : undefined} data-state={state}>
+                {state === 'met'
+                  // A filled check: the circle in the secondary text color, the tick cut out of it
+                  ? <CircleCheck className="mt-0.5 size-3.5 shrink-0 fill-[var(--text-secondary)] text-background" aria-hidden="true" />
+                  : state === 'notMet'
                     ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />
-                    // While it works, a line not yet met is in progress: the loader's mark, still (not turning).
-                    : thread.running
-                      ? <Loader2 className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" data-testid="done-when-working" />
+                    // The one line it works on now: an open ring, still (not turning), named for screen readers
+                    : state === 'working'
+                      ? <LoaderCircle className="mt-0.5 size-3.5 shrink-0 text-secondary" role="img" aria-label={t('threads.doneWhen.working')} data-testid="done-when-working" />
                       : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
-                <span className={done === true ? 'text-secondary' : 'text-foreground'}>{line}</span>
+                <span className={state === 'met' ? 'text-secondary' : 'text-foreground'}>{line}</span>
               </li>
             )
           })}

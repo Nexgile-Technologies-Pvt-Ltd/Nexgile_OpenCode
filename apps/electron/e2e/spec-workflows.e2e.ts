@@ -71,7 +71,7 @@ async function useExecuteMode(window: Page): Promise<void> {
 
 /** Choose an agent in the composer's agent picker. */
 async function chooseAgent(window: Page, name: RegExp): Promise<void> {
-  await window.getByRole('button', { name: 'Agent', exact: true }).click()
+  await window.getByRole('button', { name: /^Agent: / }).click()
   await window.getByRole('listbox', { name: 'Agent' }).getByRole('option', { name }).click()
   await window.keyboard.press('Escape')
 }
@@ -208,7 +208,7 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
 
   // KR-27 / KR-71: the Bug Fix agent is a built-in agent of the composer's picker
   await chooseAgent(window, /Bug Fix/)
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'bugfix')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'bugfix')
   await useExecuteMode(window)
   await sendPrompt(window, BUG)
 
@@ -242,7 +242,7 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
   const panelBugfix = readFileSync(join(panelDir, 'bugfix.md'), 'utf-8')
   expect(panelBugfix).toContain('Searching cafe does not find café')
   expect(panelBugfix).toContain('## Unchanged Behaviour')
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'bugfix')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'bugfix')
   await openSpec(window, 'search-ignores-accents')
   await expect(window.getByTestId('bugfix-check').getByText('0 of 4 sections written')).toBeVisible()
 
@@ -278,7 +278,7 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   }
 
   await chooseAgent(window, /^Spec/)
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'spec')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 
@@ -557,7 +557,7 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
 
   // The Quick Spec agent is a built-in agent of the composer's picker
   await chooseAgent(window, /Quick Spec/)
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'quick-spec')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'quick-spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 
@@ -582,7 +582,7 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
   // The Specs panel "+" offers Quick Spec too, which starts the Quick Spec agent
   const panelDir = await createSpecFromPanel(window, roots, { name: 'Tags', slug: 'tags', description: 'Tag notes', flow: 'Quick Spec' })
   expect(readWorkflow(panelDir)).toMatchObject({ flow: 'quick' })
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'quick-spec')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'quick-spec')
   await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('Write the Quick Spec') && lastUserText(r.body).includes('Tag notes') && systemPromptText(r.body).includes('<quick_spec_agent>')), { timeout: 90_000 }).toBe(true)
 
   expect(pageErrors).toEqual([])

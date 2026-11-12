@@ -339,7 +339,7 @@ export function getSetupNeeds(state: AuthState, setupDeferred?: boolean): SetupN
   return {
     needsBillingConfig,
     needsCredentials,
-    // Fully configured if setup is complete OR user chose "Setup later"
+    // Fully configured once a connection is set up (a deferred setup only in end-to-end runs: isSetupDeferred)
     isFullyConfigured: (!needsBillingConfig && !needsCredentials) || !!setupDeferred,
     needsMigration: state.billing.migrationRequired,
   };

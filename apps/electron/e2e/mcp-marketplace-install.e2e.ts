@@ -161,7 +161,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(row(window, 'Notes Remote').getByTestId('mcp-marketplace-needs-credentials')).toHaveCount(0)
 
     // AC1: a server needing an API key → the install dialog asks for it.
-    await row(window, 'Weather Tools').getByRole('button', { name: 'Install Weather Tools' }).click()
+    await row(window, 'Weather Tools').getByRole('button', { name: 'Add Weather Tools' }).click()
     const dialog = window.getByTestId('mcp-marketplace-install-dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('heading', { name: 'Install Weather Tools' })).toBeVisible()
@@ -201,7 +201,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     expect(readFileSync(source, 'utf-8')).not.toContain(SECRET)
 
     // A remote server installed to This folder (no credentials to ask for).
-    await row(window, 'Notes Remote').getByRole('button', { name: 'Install Notes Remote' }).click()
+    await row(window, 'Notes Remote').getByRole('button', { name: 'Add Notes Remote' }).click()
     await expect(dialog.getByTestId('mcp-marketplace-runtime')).toContainText('Runs remotely')
     await expect(dialog.getByTestId('mcp-marketplace-credentials')).toHaveCount(0)
     await dialog.getByRole('radio', { name: /This folder/ }).check()

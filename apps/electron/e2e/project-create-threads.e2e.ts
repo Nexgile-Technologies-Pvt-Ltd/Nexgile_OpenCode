@@ -90,6 +90,7 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [repo])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue('shop')
 
   // Ticked to start with.
@@ -149,12 +150,13 @@ test('unticked, no gh check runs; a half-filled form keeps a Draft row with the 
   test.setTimeout(180_000)
   // No gh on PATH: while pull requests are ticked, the check says to install it.
   const withoutGh = (process.env.PATH ?? '').split(':').filter(dir => dir && !existsSync(join(dir, 'gh'))).join(':')
-  const { window } = await launch({ env: { PATH: withoutGh } })
+  const { app, window } = await launch({ env: { PATH: withoutGh } })
   await completeOnboardingWithFakeLlm(window, llm)
 
   await openNewProject(window)
   const dialog = window.getByRole('dialog')
-  await dialog.getByRole('button', { name: /^Start from scratch/ }).click()
+  // No folder picked yet: the gh check runs in the home folder
+  await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   const beforeYouStart = dialog.getByTestId('before-you-start')
   await expect(beforeYouStart.getByText('The GitHub CLI (gh) is not installed.', { exact: false })).toBeVisible()
   await screenshot(window, 'thr02-5-gh-missing')
@@ -173,10 +175,15 @@ test('unticked, no gh check runs; a half-filled form keeps a Draft row with the 
   await expect(draftCard.getByText('Half done')).toBeVisible()
   await screenshot(window, 'thr02-6-draft-row')
 
-  // Resumed, the switch is still off; Create keeps it.
+  // Resumed, the switch is still off; with its folder picked, Create keeps it.
   await draftCard.getByRole('button', { name: 'Resume draft Half done' }).click()
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue('Half done')
   await expect(dialog.getByRole('switch', { name: 'Threads open pull requests on GitHub' })).not.toBeChecked()
+  const folder = join(profile.home, 'half-done')
+  mkdirSync(folder, { recursive: true })
+  await answerOpenDialog(app, [folder])
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Folder', exact: true })).toHaveValue(folder)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   expect(projectConfigs(profile.configDir, profile.home)).toEqual([expect.objectContaining({ name: 'Half done', threadsOpenPullRequests: false })])

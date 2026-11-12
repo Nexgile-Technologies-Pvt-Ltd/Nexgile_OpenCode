@@ -72,14 +72,14 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
   const projectSkills = join(project, '.nexgile', 'skills')
   const olderGlobalSkills = join(profile.home, '.agents', 'skills')
   try {
-    const { window } = await launch({ env: { ...sources.env(), TMPDIR: tmp } })
+    const { window } = await launch({ env: { ...sources.env(), TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
     await setUpFakeModel(window, llm)
 
     // A session in a trusted project folder: the target of a Project install
     await trustFolder(window, project)
     const workspacesDir = join(profile.configDir, 'workspaces')
     const [workspaceSlug] = readdirSync(workspacesDir)
-    const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+    const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
     const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
     workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
     writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))

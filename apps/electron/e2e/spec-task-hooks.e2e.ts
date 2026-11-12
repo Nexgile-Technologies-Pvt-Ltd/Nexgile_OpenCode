@@ -157,7 +157,7 @@ test('KR-87: Pre and Post Task Execution hooks run around each spec task', async
   // The runs are in the hook run history, with the spec task
   const workspacesDir = join(profile.configDir, 'workspaces')
   const historyText = () => readdirSync(workspacesDir)
-    .map(slug => join(workspacesDir, slug, 'hooks-history.jsonl'))
+    .map(slug => join(workspacesDir, slug, '.nexgile', 'hooks-history.jsonl'))
     .filter(existsSync)
     .map(path => readFileSync(path, 'utf-8'))
     .join('\n')

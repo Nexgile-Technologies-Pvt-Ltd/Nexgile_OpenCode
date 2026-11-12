@@ -449,6 +449,52 @@ describe('ClaudeCodeSyncService', () => {
     }
   });
 
+  it('writes an edit inside a workspace plugin back without waiting for the timer', async () => {
+    updateSyncSettings(workspaceRoot, { enabled: true, direction: 'both' });
+    const installPath = seedMarketplacePlugin();
+    const service = new ClaudeCodeSyncService(() => ({ workspaceRoot }), { debounceMs: 50, pollMs: 60_000 });
+    try {
+      service.start();
+      await service.syncNow();
+      const command = join(workspaceRoot, 'plugins', 'release-helper', 'commands', 'notes.md');
+      expect(existsSync(command)).toBe(true);
+      // Let the watchers of the folders the import made settle, then edit a file two levels down
+      await new Promise(r => setTimeout(r, 300));
+      write(command, '---\ndescription: Notes\n---\nDraft short notes for $1.\n');
+      const target = join(installPath, 'commands', 'notes.md');
+      const deadline = Date.now() + 5000;
+      while (!readFileSync(target, 'utf-8').includes('short notes') && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
+      expect(readFileSync(target, 'utf-8')).toContain('short notes');
+    } finally {
+      service.stop();
+    }
+  });
+
+  it('waits for changes to settle, but a steady stream of them does not hold a pass off', async () => {
+    updateSyncSettings(workspaceRoot, { enabled: true });
+    const service = new ClaudeCodeSyncService(() => ({ workspaceRoot }), { debounceMs: 60, maxWaitMs: 250, pollMs: 60_000 });
+    try {
+      service.start();
+      await service.syncNow();
+      const passes: number[] = [];
+      const started = Date.now();
+      (service as unknown as { syncNow: () => Promise<unknown> }).syncNow = async () => { passes.push(Date.now() - started); return {}; };
+      // A change every 20 ms for 600 ms: no quiet window, so only the cap starts passes
+      while (Date.now() - started < 600) {
+        service.trigger();
+        await new Promise(r => setTimeout(r, 20));
+      }
+      expect(passes.length).toBeGreaterThanOrEqual(1);
+      expect(passes[0]!).toBeLessThan(450);
+      // Once they stop, one more pass after the quiet window
+      const before = passes.length;
+      await new Promise(r => setTimeout(r, 200));
+      expect(passes.length).toBe(before + 1);
+    } finally {
+      service.stop();
+    }
+  });
+
   it('stays idle while sync is off', async () => {
     const service = new ClaudeCodeSyncService(() => ({ workspaceRoot }));
     service.start();

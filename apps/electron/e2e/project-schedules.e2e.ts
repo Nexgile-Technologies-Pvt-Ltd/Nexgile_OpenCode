@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel, removeProjectFolder } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const PROJECT = 'Release project'
 const TASK = 'Nightly digest'
@@ -45,18 +47,20 @@ function projectId(configDir: string): string {
 
 test('creates a schedule on a project page, runs it on its cron in that project, then pauses and deletes it (BG-02)', async ({ launch, profile }) => {
   test.setTimeout(240_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project to schedule work in.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, PROJECT))
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
+  // Without a folder each run is a session of the project (with one, a thread: project-scheduled-threads)
+  await removeProjectFolder(window)
 
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await expect(window.getByText('No scheduled tasks in this project yet.')).toBeVisible()
 
   // An impossible schedule is refused with the reason, and nothing is saved.
@@ -93,11 +97,12 @@ test('creates a schedule on a project page, runs it on its cron in that project,
     () => llm.requests.some(r => r.body?.stream === true && lastUserText(r.body).includes(PROMPT)),
     { timeout: 100_000, intervals: [2_000] },
   ).toBe(true)
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  await expect(window.getByText('No sessions yet', { exact: false })).toHaveCount(0, { timeout: 30_000 })
+  // The run's session is one of the project's chats (its Threads panel lists them).
+  await openProjectPanel(window, 'threads')
+  await expect(window.getByTestId('threads-panel-chats')).toBeVisible({ timeout: 30_000 })
 
   // The task's own page names the project and links back to it.
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await list.getByText(TASK).click()
   const projectLink = window.getByRole('button', { name: PROJECT, exact: true }).last()
   await expect(projectLink).toBeVisible()
@@ -105,7 +110,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
   // Pausing it from the project page turns it off in automations.json.
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await window.getByRole('switch', { name: `Run ${TASK} on schedule` }).click()
   await expect(list.getByText('Off', { exact: true })).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)

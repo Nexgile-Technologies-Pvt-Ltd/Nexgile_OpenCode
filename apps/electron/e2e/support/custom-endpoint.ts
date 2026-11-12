@@ -4,17 +4,16 @@
  * and send a message in the open chat.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
+import { chooseApiProvider } from './setup'
 
-/** Onboarding: "I use other provider" -> Custom endpoint, OpenAI protocol. Ends in a new, empty chat. */
+/** Onboarding: "Choose your provider" -> API Provider "Custom", OpenAI protocol. Ends in a new, empty chat. */
 export async function setUpCustomEndpoint(window: Page, baseUrl: string, model = 'fake-model', apiKey = 'sk-e2e-test-key'): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
-  await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
+  await chooseApiProvider(window, 'Custom')
   await window.locator('#api-key').fill(apiKey)
   await window.locator('#base-url').fill(baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(model)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()

@@ -13,6 +13,8 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, systemPromptText, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { closeProjectSettings, newProjectChat, openProjectPanel, openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const REPLY = 'Done.'
 const PROJECT = 'Launch'
@@ -65,22 +67,18 @@ test('Context → Files: add a folder with limits, a session output with its nam
   // A project working in `work`.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, work)
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
-  await window.getByRole('button', { name: 'Settings', exact: true }).filter({ hasText: 'Settings' }).click()
-  await window.getByPlaceholder('/absolute/path/to/folder').fill(work)
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(window.getByText('Project saved')).toBeVisible()
 
   const config = readJson(join(profile.configDir, 'config.json'))
   const root = String(config.workspaces[0].rootPath).replace(/^~(?=$|[\\/])/, profile.home)
   const projectDir = join(root, 'projects', readdirSync(join(root, 'projects'))[0]!)
   const assets = join(projectDir, 'assets')
 
-  // Context tab: Files and Links.
-  await window.getByRole('button', { name: 'Context', exact: true }).click()
+  // The Library panel (the old Context tab): Files and Links.
+  await openProjectPanel(window, 'library')
   await expect(window.getByText('Nothing here yet. Add files or a folder', { exact: false })).toBeVisible()
   await expect(window.getByText('No links yet', { exact: false })).toBeVisible()
 
@@ -122,10 +120,8 @@ test('Context → Files: add a folder with limits, a session output with its nam
   expect(readFileSync(join(assets, 'spec.md'), 'utf-8')).toBe('Launch on Tuesday.')
 
   // A session in the project saves its output: it appears with the session's name.
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).filter({ hasText: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
   await sendPrompt(window, 'Save the report to the project Library please')
@@ -142,8 +138,8 @@ test('Context → Files: add a folder with limits, a session output with its nam
   const sessionName: string = produced.sessionName
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${PROJECT} [A-Z][a-z]{2} \\d`) }).click()
-  await window.getByRole('button', { name: 'Context', exact: true }).click()
+  await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
+  await openProjectPanel(window, 'library')
   await expect(row(window, 'report.csv')).toContainText(`from session '${sessionName}'`)
   await window.screenshot({ path: test.info().outputPath('library-files.png') })
 
@@ -153,8 +149,8 @@ test('Context → Files: add a folder with limits, a session output with its nam
 
   // Remove takes the copy out, not the original.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${PROJECT} [A-Z][a-z]{2} \\d`) }).click()
-  await window.getByRole('button', { name: 'Context', exact: true }).click()
+  await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
+  await openProjectPanel(window, 'library')
   await row(window, 'spec.md').getByRole('button', { name: 'Remove spec.md' }).click()
   await window.getByTestId('confirm-dialog').getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(row(window, 'spec.md')).toHaveCount(0)

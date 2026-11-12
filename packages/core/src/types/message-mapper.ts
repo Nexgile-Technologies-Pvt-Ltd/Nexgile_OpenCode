@@ -21,3 +21,12 @@ export function storedToMessage(stored: StoredMessage): Message {
   const { type, ...rest } = stored;
   return { ...rest, role: type, timestamp: stored.timestamp ?? Date.now() } as Message;
 }
+
+/**
+ * What a message from someone else (`Message.sender`) shows in place of the person's bubble:
+ * its first paragraph, on one line.
+ */
+export function senderNoticeText(content: string): string {
+  const first = content.trim().split(/\r?\n\s*\r?\n/)[0] ?? '';
+  return first.replace(/\s+/g, ' ').trim();
+}

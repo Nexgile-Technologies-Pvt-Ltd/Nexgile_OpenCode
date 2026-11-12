@@ -137,6 +137,8 @@ interface ProjectSchedulesSectionProps {
   projectSlug?: string
   /** THR-20: Threads is on and the project has a folder: each run starts a thread. */
   threadsEnabled?: boolean
+  /** Shown in the project page's Scheduled tasks panel, whose header already says "Scheduled tasks" */
+  inPanel?: boolean
 }
 
 /**
@@ -172,7 +174,7 @@ type FormState =
   | { mode: 'new'; template?: ScheduleTemplate }
   | { mode: 'edit'; task: AutomationListItem }
 
-export function ProjectSchedulesSection({ workspaceId, projectId, projectName, projectSlug, threadsEnabled = false }: ProjectSchedulesSectionProps) {
+export function ProjectSchedulesSection({ workspaceId, projectId, projectName, projectSlug, threadsEnabled = false, inPanel = false }: ProjectSchedulesSectionProps) {
   const { t } = useTranslation()
   const runThreads = useRunThreads(workspaceId, projectSlug, projectId, threadsEnabled)
   const openThreadPane = useOpenThreadPane(workspaceId, projectSlug ?? '')
@@ -262,9 +264,10 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
     <>
       <Info_Section
         title={t('projectSchedules.title')}
+        hideTitle={inPanel}
         description={threadsEnabled ? t('projectSchedules.hintThreads') : t('projectSchedules.hint')}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="md" variant="ghost">
@@ -509,7 +512,9 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
 
   useRegisterModal(open, onClose)
 
-  React.useEffect(() => {
+  // Fill the fields before the dialog is painted: after paint it showed empty for a frame or two,
+  // and text typed or pasted then ended up after the task's own prompt
+  React.useLayoutEffect(() => {
     if (!form) return
     setSaving(false)
     setError(null)

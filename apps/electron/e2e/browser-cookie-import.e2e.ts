@@ -74,7 +74,8 @@ test('imports cookies from Chrome and Firefox into the built-in browser (CW-52)'
     { host: '.mozilla.org', name: 'skipped_by_filter', value: 'x', expires: inAYear },
   ] }] })
 
-  const running = await launch()
+  // Windows finds the browsers' profiles under %LOCALAPPDATA% and %APPDATA%: the test's, not the user's
+  const running = await launch(process.platform === 'win32' ? { env: { LOCALAPPDATA: env.localAppData!, APPDATA: env.appData! } } : {})
   const { window, app } = running
   await completeOnboardingWithFakeLlm(window, llm)
   await openBrowserSettings(window)

@@ -1,3 +1,4 @@
+import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Button, type ButtonProps } from "@/components/ui/button"
 import { Spinner } from "@nexgile/ui"
@@ -147,6 +148,13 @@ interface StepFormLayoutProps {
  * copy lede, full-width content and the actions row. In narrow windows the card flattens onto the
  * canvas (no ring or shadow) so it reads as the page.
  */
+/**
+ * The steps are shown inline, in a page of their own (Settings → AI → Add Connection opens the
+ * provider form under the connections list): no brand mark and no card, a plain title, the actions
+ * at the end of the form.
+ */
+export const StepLayoutInlineContext = React.createContext(false)
+
 export function StepFormLayout({
   icon,
   iconVariant = 'primary',
@@ -159,6 +167,23 @@ export function StepFormLayout({
   fillHeight = false,
   className
 }: StepFormLayoutProps) {
+  const inline = React.useContext(StepLayoutInlineContext)
+  if (inline) {
+    return (
+      <div className={cn("w-full space-y-4", className)}>
+        <div>
+          <h3 className="text-label font-semibold text-foreground">{title}</h3>
+          {description && <p className="mt-0.5 text-label-sm text-secondary">{description}</p>}
+        </div>
+        {children}
+        {actions && (
+          <div className="flex justify-end gap-2 [&>*]:flex-none">
+            {actions}
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className={cn(
       "flex w-full max-w-[440px] flex-col items-center",
@@ -195,8 +220,13 @@ export function StepFormLayout({
           </div>
         )}
 
+        {/* The actions stay in view at the window's bottom while a tall form (a provider with
+            several model pickers) scrolls under them, on the card's own surface. */}
         {actions && (
-          <StepActions variant="flex" className="mt-6 w-full shrink-0">
+          <StepActions
+            variant="flex"
+            className="sticky bottom-0 z-10 -mx-7 mt-2 -mb-6 w-auto shrink-0 rounded-b-xl bg-paper px-7 pt-4 pb-6 max-sm:-mx-1 max-sm:bg-navigator max-sm:px-1"
+          >
             {actions}
           </StepActions>
         )}

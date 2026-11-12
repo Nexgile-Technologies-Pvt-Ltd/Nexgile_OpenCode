@@ -24,16 +24,15 @@ test('sets up a custom OpenAI-compatible endpoint, chats with it, and keeps the 
   const first = await launch()
   const { window } = first
 
-  // Onboarding: "I use other provider" -> Custom endpoint, OpenAI protocol.
-  await window.getByText('I use other provider').click()
-  await expect(window.getByText('API Configuration')).toBeVisible()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  // Onboarding: "Choose your provider" -> API Provider "Custom", OpenAI protocol.
+  await expect(window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
   await window.locator('#api-key').fill(API_KEY)
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(MODEL)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
 
   // The app tests the connection against the endpoint before finishing setup.
   await expect(window.getByText("You're all set!")).toBeVisible()

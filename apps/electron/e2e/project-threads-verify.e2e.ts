@@ -15,6 +15,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectSettings, openProjectSettings } from './support/project-page'
 
 const NOT_MET = 'npm test passes: sum.test.js still expects sum(1, 2) to be 4.'
 let llm: FakeLlmServer
@@ -114,19 +115,20 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
 
   // Verify threads before review, in Project settings > General (THR-21).
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Settings', exact: true }).click()
+  await openProjectSettings(window, 'general')
   const verify = window.getByTestId('project-thread-settings').getByRole('switch', { name: 'Verify threads before review' })
   await verify.click()
   await expect(verify).toBeChecked()
   const configPath = join(workspaceRoot(profile.configDir, profile.home), 'projects', 'shop', 'config.json')
   await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).threadSettings?.verify).toBe(true)
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectSettings(window)
 }
 
 async function send(window: Page, text: string): Promise<void> {
@@ -147,6 +149,8 @@ test('a thread whose "npm test passes" line is not met is sent back; its card sh
 
   await send(window, 'Fix the sum test, please.')
   const thr = card(window, 'Fix the sum test')
+  // A card's Done when starts folded: unfold it
+  await thr.getByTestId('done-when-toggle').click()
   await expect(thr.getByTestId('done-when-lines')).toHaveText('npm test passes')
 
   // The check said no: the thread is sent back with what is missing, and stays Working.

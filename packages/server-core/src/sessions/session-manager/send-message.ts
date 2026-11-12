@@ -179,6 +179,7 @@ export async function sendMessage(
       // Hidden system-generated messages reach the model but never render as a
       // transcript bubble (e.g. background-task-completion nudge).
       ...(options?.hidden ? { hidden: true } : {}),
+      ...(options?.sender ? { sender: options.sender } : {}),
     }
     managed.messages.push(userMessage)
 
@@ -262,6 +263,7 @@ export async function sendMessage(
       // Hidden system-generated messages reach the model but never render as a
       // transcript bubble (e.g. background-task-completion nudge).
       ...(options?.hidden ? { hidden: true } : {}),
+      ...(options?.sender ? { sender: options.sender } : {}),
     }
     managed.messages.push(userMessage)
 

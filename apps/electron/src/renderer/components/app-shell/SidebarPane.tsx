@@ -179,7 +179,7 @@ export function SidebarPane({
         </div>
 
         {/* Footer: workspace (avatar · name ⌄), Send feedback and Settings */}
-        <div className="shrink-0 border-t border-border-subtle px-2 py-2">
+        <div className="shrink-0 border-t border-subtle px-2 py-2">
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">{workspaceSwitcher}</div>
             {onSendFeedback && (

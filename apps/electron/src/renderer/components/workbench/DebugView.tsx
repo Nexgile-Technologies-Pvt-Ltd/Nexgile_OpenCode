@@ -415,7 +415,7 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
           disabled={!canEvaluate}
           aria-label={t('debug.evaluate')}
           placeholder={canEvaluate ? t('debug.evaluatePlaceholder') : t('debug.evaluateUnavailable')}
-          className="h-7 w-full rounded-md border border-border-subtle bg-background px-2 font-mono text-[12px] text-foreground outline-none placeholder:text-tertiary focus-visible:border-accent disabled:opacity-60"
+          className="h-7 w-full rounded-md border border-subtle bg-background px-2 font-mono text-[12px] text-foreground outline-none placeholder:text-tertiary focus-visible:border-accent disabled:opacity-60"
         />
       </form>
     </Section>
@@ -470,7 +470,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           aria-label={t('debug.configuration')}
           value={selected}
           onChange={(e) => store.selectConfig(e.target.value || null)}
-          className="h-7 w-full rounded-md border border-border-subtle bg-background px-1.5 text-label text-foreground"
+          className="h-7 w-full rounded-md border border-subtle bg-background px-1.5 text-label text-foreground"
         >
           <option value={CURRENT_FILE}>
             {activeFile ? t('debug.runCurrentFileNamed', { name: getPathBasename(activeFile) }) : t('debug.runCurrentFile')}

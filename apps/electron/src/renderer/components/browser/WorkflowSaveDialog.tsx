@@ -117,9 +117,9 @@ export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionI
                 {steps.length === 0 ? (
                   <p className="text-label text-secondary">{t('browser.workflow.noSteps')}</p>
                 ) : (
-                  <ol aria-label={t('browser.workflow.steps')} className="max-h-64 overflow-y-auto rounded-md border border-border-subtle">
+                  <ol aria-label={t('browser.workflow.steps')} className="max-h-64 overflow-y-auto rounded-md border border-subtle">
                     {steps.map((step, index) => (
-                      <li key={`${index}-${step.at}`} className="group flex items-start gap-2 border-b border-border-subtle px-2.5 py-1.5 text-label last:border-b-0">
+                      <li key={`${index}-${step.at}`} className="group flex items-start gap-2 border-b border-subtle px-2.5 py-1.5 text-label last:border-b-0">
                         <span className="w-5 shrink-0 text-right tabular-nums text-tertiary">{index + 1}.</span>
                         <span className="min-w-0 flex-1 break-words">{describeStep(step, { hints: false })}</span>
                         <button

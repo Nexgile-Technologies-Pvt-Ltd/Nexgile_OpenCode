@@ -126,7 +126,7 @@ export function BrowserIssuesList({ issues, onSendToChat, onClear, onOpenSource 
   const errors = groups.filter(group => group.level === 'error').length
 
   return (
-    <div data-browser-issues="" className="flex max-h-[40%] shrink-0 flex-col border-t border-border-subtle bg-background text-[13px]">
+    <div data-browser-issues="" className="flex max-h-[40%] shrink-0 flex-col border-t border-subtle bg-background text-[13px]">
       <div className="flex h-9 shrink-0 items-center gap-1 px-2">
         <button
           type="button"

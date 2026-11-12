@@ -1025,6 +1025,13 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.cancelProcessing.call(this, sessionId, silent)
   }
 
+  async releaseSessionAgent(sessionId: string, reason: string): Promise<boolean> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed?.agent || managed.isProcessing) return false
+    await this.disposeManagedAgentRuntime(managed, reason)
+    return true
+  }
+
   attemptAuthRetry(
     sessionId: string,
     managed: ManagedSession,

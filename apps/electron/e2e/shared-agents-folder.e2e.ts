@@ -50,8 +50,8 @@ groups:
 You are an independent security reviewer.
 `
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
-const agentChip = (window: Page) => window.getByRole('button', { name: 'Agent', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
+const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
 
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
@@ -79,7 +79,7 @@ test('NAM-02: agent files and Coding Agent mode files in one folder all load as 
   await setUpFakeModel(window, llm)
   await trustFolder(window, folder)
   const [workspaceSlug] = readdirSync(join(profile.configDir, 'workspaces'))
-  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, '.nexgile', 'config.json')
   const config = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   config.defaults = { ...(config.defaults ?? {}), workingDirectory: folder }
   writeFileSync(workspaceConfigPath, JSON.stringify(config, null, 2))

@@ -1,0 +1,79 @@
+/**
+ * The project page while Threads is on (`ProjectWorkspace`, Claude's project view): the project chat
+ * fills the page; the header's Threads, Library and ··· (Scheduled tasks, Settings) open a panel at
+ * its right, and Settings open as a pop-up with a menu of sections.
+ */
+import { expect, type Page } from '@playwright/test'
+
+export type ProjectPanel = 'threads' | 'library' | 'schedules'
+export type ProjectSettingsSection = 'general' | 'memory' | 'environment' | 'tools' | 'approvals' | 'usage' | 'notifications' | 'advanced'
+
+const PANEL_TEST_ID: Record<ProjectPanel, string> = {
+  threads: 'threads-panel',
+  library: 'library-panel',
+  schedules: 'schedules-panel',
+}
+
+/** The open project's page (its chat, header and panel). */
+export const projectWorkspace = (window: Page) => window.getByTestId('project-workspace')
+
+/** Opens a panel at the right of the project chat; a header button that is pressed again closes it, so an open panel is left as it is. */
+export async function openProjectPanel(window: Page, panel: ProjectPanel): Promise<void> {
+  const shown = window.getByTestId(PANEL_TEST_ID[panel])
+  if (await shown.isVisible()) return
+  if (panel === 'threads') await window.getByTestId('project-threads-button').click()
+  else if (panel === 'library') await window.getByTestId('project-library-button').click()
+  else {
+    await window.getByTestId('project-more-menu').click()
+    await window.getByTestId('project-menu-schedules').click()
+  }
+  await expect(shown).toBeVisible()
+}
+
+/** Closes the panel at the right of the project chat (a thread, the threads list, the Library…). */
+export async function closeProjectPanel(window: Page): Promise<void> {
+  const panel = window.getByTestId('project-panel')
+  if (!(await panel.isVisible())) return
+  const close = panel.getByTestId('project-panel-close').or(panel.getByTestId('threads-panel-close')).or(panel.getByTestId('thread-pane-close'))
+  await close.first().click()
+  await expect(panel).toBeHidden()
+}
+
+/** Opens the project's Settings pop-up on a section. */
+export async function openProjectSettings(window: Page, section: ProjectSettingsSection = 'general'): Promise<void> {
+  const dialog = window.getByTestId('project-settings-dialog')
+  if (!(await dialog.isVisible())) {
+    await window.getByTestId('project-more-menu').click()
+    await window.getByTestId('project-more-settings').click()
+    await expect(dialog).toBeVisible()
+  }
+  await dialog.locator(`[data-settings-section="${section}"]`).click()
+  await expect(dialog.getByTestId(`project-settings-page-${section}`)).toBeVisible()
+}
+
+/** Closes the project's Settings pop-up. */
+export async function closeProjectSettings(window: Page): Promise<void> {
+  const dialog = window.getByTestId('project-settings-dialog')
+  await window.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+}
+
+/**
+ * Settings → General: the project's folder emptied and saved, so it has none. Its sessions then
+ * start in the workspace's default folder, and a scheduled run is a session, not a thread.
+ */
+export async function removeProjectFolder(window: Page): Promise<void> {
+  await openProjectSettings(window, 'general')
+  const general = window.getByTestId('project-settings-page-general')
+  await general.getByPlaceholder('/absolute/path/to/folder').fill('')
+  await general.getByRole('button', { name: 'Save', exact: true }).first().click()
+  await expect(window.getByText('Project saved')).toBeVisible()
+  await closeProjectSettings(window)
+}
+
+/** A new chat in the project (what "New session in {project}" was): New chat in its Threads panel. */
+export async function newProjectChat(window: Page): Promise<void> {
+  await openProjectPanel(window, 'threads')
+  await window.getByTestId('threads-panel-new-chat').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+}

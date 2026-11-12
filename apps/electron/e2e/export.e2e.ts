@@ -93,7 +93,9 @@ function expectPdf(file: string, text?: string): void {
   expect(statSync(file).size).toBeGreaterThan(1000)
   if (text) {
     let extracted: string | null = null
-    try { extracted = execFileSync('pdftotext', [file, '-'], { encoding: 'utf-8' }) } catch { /* pdftotext not installed */ }
+    // -raw keeps the order the text was drawn in: the default reading order, and Xpdf's -layout (the
+    // pdftotext Git for Windows ships), put a larger value above its label on the same line
+    try { extracted = execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf-8' }) } catch { /* pdftotext not installed */ }
     if (extracted !== null) expect(extracted.replace(/\s+/g, ' ')).toContain(text)
   }
 }

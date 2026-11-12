@@ -168,6 +168,8 @@ export function canSteerTextPayload(
     if (value === undefined || key === 'optimisticMessageId') return false
     if ((key === 'skillSlugs' || key === 'badges') && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
+    // Only how the chat shows the message: the model reads the same words
+    if (key === 'sender') return false
     // Unknown future options conservatively use the full-payload path.
     return true
   })

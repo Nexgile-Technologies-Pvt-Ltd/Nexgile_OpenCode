@@ -33,7 +33,7 @@ export function SettingsModal({ page, onPageChange, onClose }: SettingsModalProp
         className="flex h-[min(880px,calc(100vh-5rem))] w-[min(1100px,calc(100vw-5rem))] max-w-none flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-none"
       >
         {/* Header */}
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border-subtle pl-5 pr-3">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-subtle pl-5 pr-3">
           <DialogTitle className="text-[16px] font-medium text-foreground">{t('sidebar.settings')}</DialogTitle>
           <button
             type="button"
@@ -54,6 +54,8 @@ export function SettingsModal({ page, onPageChange, onClose }: SettingsModalProp
 function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPageChange: (page: SettingsSubpage) => void }) {
   const { t } = useTranslation()
   const [query, setQuery] = React.useState('')
+  // Choosing the page that is open starts it again, as from a view inside it (Skills from its Marketplace)
+  const [visit, setVisit] = React.useState(0)
   const PageComponent = getSettingsPageComponent(page)
 
   const items = React.useMemo(() => {
@@ -71,7 +73,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   return (
     <div className="flex min-h-0 flex-1">
       {/* Pages */}
-      <nav aria-label={t('sidebar.settings')} className="flex w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border-subtle px-3 py-3">
+      <nav aria-label={t('sidebar.settings')} className="flex w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-subtle px-3 py-3">
         <div className="mb-2 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 focus-within:ring-1 focus-within:ring-focus/55">
           <Search className="size-4 shrink-0 text-tertiary" aria-hidden="true" />
           <input
@@ -91,7 +93,9 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
             <button
               key={item.id}
               type="button"
-              onClick={() => onPageChange(item.id)}
+              // The open page starts again; a section's row shown for its child page (MCP Servers
+              // for the MCP Marketplace) goes to the section's own page
+              onClick={() => (item.id === page ? setVisit(n => n + 1) : onPageChange(item.id))}
               aria-current={active ? 'page' : undefined}
               title={t(item.descriptionKey)}
               className={cn(
@@ -109,7 +113,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
 
       {/* The page (its own header row and scrolling column) */}
       <div data-settings-modal="" className="@container/panel relative min-w-0 flex-1">
-        <PageComponent key={page} />
+        <PageComponent key={`${page}:${visit}`} />
       </div>
     </div>
   )

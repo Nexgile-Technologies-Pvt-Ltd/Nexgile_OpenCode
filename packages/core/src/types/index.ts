@@ -64,7 +64,7 @@ export type {
 export { generateMessageId, withoutRetractedMessages } from './message.ts';
 
 // Message persistence mappers
-export { messageToStored, storedToMessage } from './message-mapper.ts';
+export { messageToStored, senderNoticeText, storedToMessage } from './message-mapper.ts';
 
 // Server types (headless operations)
 export type {

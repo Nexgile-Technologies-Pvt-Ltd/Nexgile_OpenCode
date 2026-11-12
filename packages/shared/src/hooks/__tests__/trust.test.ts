@@ -305,6 +305,13 @@ describe('what the review shows and the fingerprint covers', () => {
     expect(splitShellWords("npm test && echo 'done; ok'")).toEqual(['npm', 'test', '&', '&', 'echo', 'done; ok']);
   });
 
+  it('keeps the backslashes of a quoted Windows path, and escapes only a quote on Windows', () => {
+    expect(splitShellWords('"C:\\Program Files\\nodejs\\node.exe" scripts\\hook.js --tag "say \\"hi\\""', 'win32'))
+      .toEqual(['C:\\Program Files\\nodejs\\node.exe', 'scripts\\hook.js', '--tag', 'say "hi"']);
+    // POSIX keeps shell escapes inside double quotes
+    expect(splitShellWords('"a\\\\b" c\\ d', 'linux')).toEqual(['a\\b', 'c d']);
+  });
+
   it('finds the scripts a command runs', () => {
     const root = '/repo';
     expect(scriptPathsInCommand('bash scripts/hook.sh --flag', root, root)).toEqual([join(root, 'scripts', 'hook.sh')]);
