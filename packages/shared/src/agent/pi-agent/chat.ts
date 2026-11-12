@@ -18,6 +18,21 @@ import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPlansPath } from '../../sessions/storage.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
+/**
+ * The note a /compact shows when Pi had nothing to summarize ("Nothing to compact (session
+ * too small)", "Already compacted"); null for a real failure, which stays an error.
+ * Neither note starts with "Compacted": that word marks a compaction that happened.
+ */
+export function nothingToCompactNote(errorMessage: string): string | null {
+  if (/already compacted/i.test(errorMessage)) {
+    return 'Already compacted: there are no new messages since the last compaction.'
+  }
+  if (/nothing to compact/i.test(errorMessage)) {
+    return 'Nothing to compact yet: this chat has no messages to summarize.'
+  }
+  return null
+}
+
 // ============================================================
 // Chat (AsyncGenerator backed by the subprocess event queue)
 // ============================================================
@@ -91,6 +106,8 @@ export async function* chatImpl(
 
     if (compactMatch) {
       if (compactEpoch !== this.compactionEpoch) throw new Error('Compaction aborted');
+      // The chat shows this line until the summary is ready ("Compacting" marks it as compaction)
+      yield { type: 'status', message: 'Compacting conversation...' };
       const customInstructions = compactMatch[1]?.trim() || undefined;
       const compactResult = await this.requestCompact(customInstructions);
       if (compactEpoch !== this.compactionEpoch) throw new Error('Compaction aborted');
@@ -292,6 +309,13 @@ export async function* chatImpl(
     }
 
     const errorObj = error instanceof Error ? error : new Error(String(error));
+    // A /compact with nothing (new) to summarize is not a failure: a calm note, not an error box
+    const note = compactMatch ? nothingToCompactNote(errorObj.message) : null;
+    if (note) {
+      yield { type: 'info', message: note };
+      yield { type: 'complete' };
+      return;
+    }
     const typedError = this.parsePiError(errorObj);
 
     if (typedError.code !== 'unknown_error') {

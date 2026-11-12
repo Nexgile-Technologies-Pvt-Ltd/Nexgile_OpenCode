@@ -389,7 +389,7 @@ export const DEBUG_MENU: MenuSection = {
  * Settings item definition
  * Used by both AppMenu (logo dropdown) and SettingsNavigator (sidebar panel)
  */
-import { SETTINGS_PAGES, type SettingsSubpage } from './settings-registry'
+import { SETTINGS_PAGES, type SettingsPageDefinition, type SettingsSubpage } from './settings-registry'
 
 export interface SettingsMenuItem {
   id: SettingsSubpage
@@ -434,11 +434,13 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
 
 /**
  * All settings pages - derived from settings-registry (single source of truth)
- * Order is determined by SETTINGS_PAGES in settings-registry.ts
+ * Order is determined by SETTINGS_PAGES in settings-registry.ts. A page shown inside another
+ * page's section (one with a `parent`, like the MCP Marketplace in MCP Servers) has no row.
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
   // The Skills Marketplace is opened inside Skills, not as a separate menu item.
   .filter(page => page.id !== 'skills-marketplace')
+  .filter(page => !(page as SettingsPageDefinition).parent)
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,

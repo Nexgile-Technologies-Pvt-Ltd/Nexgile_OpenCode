@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { PiAgent } from '../pi-agent.ts';
 import { AbortReason } from '../backend/types.ts';
+import { nothingToCompactNote } from '../pi-agent/chat.ts';
 
 const agents: PiAgent[] = [];
 function makeAgent(): any {
@@ -44,9 +45,11 @@ describe('Pi manual compaction RPC', () => {
     expect(events.some(e => e.type === 'info')).toBe(false);
     finish();
     await done;
-    expect(events.map(e => e.type)).toEqual(['context_usage', 'info', 'complete']);
-    expect(events[0].contextUsage).toMatchObject({ usedTokens: 12_000, limitTokens: 469_000 });
-    expect(events[1].compactionTrigger).toBe('manual');
+    expect(events.map(e => e.type)).toEqual(['status', 'context_usage', 'info', 'complete']);
+    // "Compacting" makes the host treat the line as compaction progress
+    expect(events[0].message).toBe('Compacting conversation...');
+    expect(events[1].contextUsage).toMatchObject({ usedTokens: 12_000, limitTokens: 469_000 });
+    expect(events[2].compactionTrigger).toBe('manual');
   });
 
   it('treats an empty successful response as failure, not successful plan acceptance', async () => {
@@ -55,9 +58,7 @@ describe('Pi manual compaction RPC', () => {
       if (msg.type === 'compact') agent.handleCompactResult({ id: msg.id, success: true });
     };
     const events = await collect(agent.chatImpl('/compact'));
-    expect(events[0].type).toBe('compaction_failed');
-    expect(events.some(e => e.type === 'info')).toBe(false);
-    expect(events.at(-1).type).toBe('complete');
+    expect(events.map(e => e.type)).toEqual(['status', 'compaction_failed', 'error', 'complete']);
   });
 
   it('emits compaction_failed before an RPC error and completion', async () => {
@@ -66,7 +67,24 @@ describe('Pi manual compaction RPC', () => {
       if (msg.type === 'compact') agent.handleCompactResult({ id: msg.id, success: false, errorMessage: 'Summary failed' });
     };
     const events = await collect(agent.chatImpl('/compact'));
-    expect(events.map(e => e.type)).toEqual(['compaction_failed', 'error', 'complete']);
+    expect(events.map(e => e.type)).toEqual(['status', 'compaction_failed', 'error', 'complete']);
+  });
+
+  it.each([
+    ['Nothing to compact (session too small)', 'Nothing to compact yet'],
+    ['Already compacted', 'Already compacted:'],
+  ])('answers "%s" with a calm note instead of an error', async (errorMessage, start) => {
+    const agent = makeAgent();
+    agent.send = (msg: any) => {
+      if (msg.type === 'compact') agent.handleCompactResult({ id: msg.id, success: false, errorMessage });
+    };
+    const events = await collect(agent.chatImpl('/compact'));
+    // compaction_failed still clears a pending Accept & Compact
+    expect(events.map(e => e.type)).toEqual(['status', 'compaction_failed', 'info', 'complete']);
+    expect(events[2].message.startsWith(start)).toBe(true);
+    // Not a success: "Compacted" would mark the compaction done
+    expect(/^compacted/i.test(events[2].message)).toBe(false);
+    expect(events[2].compactionTrigger).toBeUndefined();
   });
 
   it('host timeout cancels the child compaction and reports the failure (#1060)', async () => {
@@ -78,9 +96,9 @@ describe('Pi manual compaction RPC', () => {
     // The deadline both rejects locally and tells the subprocess to abort.
     expect(sent.map((m) => m.type)).toEqual(['compact', 'abort']);
     expect(agent.pendingCompactions.size).toBe(0);
-    expect(events.map((e) => e.type)).toEqual(['compaction_failed', 'error', 'complete']);
-    expect(events[1].message).toContain('timed out');
-    expect(events[1].message).toContain('cancelled');
+    expect(events.map((e) => e.type)).toEqual(['status', 'compaction_failed', 'error', 'complete']);
+    expect(events[2].message).toContain('timed out');
+    expect(events[2].message).toContain('cancelled');
     // A late success from the child no longer has a pending request to land on.
     agent.handleCompactResult({ id: sent[0].id, success: true, result });
     expect(agent.pendingCompactions.size).toBe(0);
@@ -123,7 +141,15 @@ describe('Pi manual compaction RPC', () => {
     expect(agent.pendingCompactions.size).toBe(0);
     agent.handleCompactResult({ id: requestId, success: true, result });
     const events = await done;
-    expect(events[0].type).toBe('compaction_failed');
+    expect(events.map(e => e.type).slice(0, 2)).toEqual(['status', 'compaction_failed']);
     expect(events.some(e => e.type === 'info' || e.type === 'context_usage')).toBe(false);
+  });
+});
+
+describe('nothingToCompactNote', () => {
+  it('leaves real failures as errors', () => {
+    expect(nothingToCompactNote('Summary failed')).toBeNull();
+    expect(nothingToCompactNote('Compaction timed out after 300s and was cancelled')).toBeNull();
+    expect(nothingToCompactNote('402: Insufficient Balance')).toBeNull();
   });
 });

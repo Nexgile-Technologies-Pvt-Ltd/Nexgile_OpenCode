@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { SETTINGS_ITEMS } from '../../../shared/menu-schema'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
-import type { SettingsSubpage } from '../../../shared/settings-registry'
+import { getSettingsChildPages, getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
 
 interface SettingsModalProps {
   /** The page showing; null = closed */
@@ -61,8 +61,14 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   const items = React.useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return SETTINGS_ITEMS
-    return searchItems(SETTINGS_ITEMS, q, item => [t(item.labelKey), t(item.descriptionKey)])
+    // A page shown inside another's section (MCP Marketplace) is found through its parent's row
+    return searchItems(SETTINGS_ITEMS, q, item => [
+      t(item.labelKey),
+      t(item.descriptionKey),
+      ...getSettingsChildPages(item.id).flatMap(child => [t(child.labelKey), t(child.descriptionKey)]),
+    ])
   }, [query, t])
+  const selected = getSettingsNavigatorPage(page)
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -82,7 +88,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
           <p className="px-2.5 py-2 text-label text-tertiary">{t('settingsModal.noMatches')}</p>
         ) : items.map(item => {
           const Icon = SETTINGS_ICONS[item.id]
-          const active = item.id === page
+          const active = item.id === selected
           return (
             <button
               key={item.id}

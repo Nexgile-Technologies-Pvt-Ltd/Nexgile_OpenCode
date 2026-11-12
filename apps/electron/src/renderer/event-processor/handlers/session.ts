@@ -98,6 +98,12 @@ export function handleComplete(
   // the natural place to drop the indicator. Claude's queued path has already
   // cleared via the 'processing' status update before this fires; this is
   // a safe no-op for that case.
+  // A "Compacting…" line still here when the turn ends belongs to a compaction that did not
+  // finish (nothing to compact, an error): drop it, or its spinner would turn until a reload.
+  if (updatedMessages.some(m => m.role === 'status' && m.statusType === 'compacting')) {
+    updatedMessages = updatedMessages.filter(m => !(m.role === 'status' && m.statusType === 'compacting'))
+  }
+
   const hasQueuedUserBubbles = updatedMessages.some(m => m.role === 'user' && m.isQueued)
   if (hasQueuedUserBubbles) {
     updatedMessages = updatedMessages.map(m =>

@@ -48,8 +48,12 @@ export function useAskSideQuestion(sessionId: string) {
     const pending: BtwExchange = { id, question: text, answer: '', status: 'pending', askedAt: Date.now() }
     upsert({ sessionId, exchange: pending })
     try {
+      // The server replies as soon as the question has started; the answer streams in, and ends,
+      // as `btw_update` events (App.tsx). A reply that is still pending is not shown, so it never
+      // replaces text that streamed in first. (A server that waits for the answer replies with
+      // the finished exchange: shown.)
       const result = await window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'btwAsk', question: text, exchangeId: id } })
-      upsert({ sessionId, exchange: result })
+      if (result.status !== 'pending') upsert({ sessionId, exchange: result })
     } catch (error) {
       upsert({ sessionId, exchange: { ...pending, status: 'error', error: errorText(error), answeredAt: Date.now() } })
     }

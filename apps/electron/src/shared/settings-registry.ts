@@ -23,6 +23,11 @@ export interface SettingsPageDefinition {
   labelKey: string
   /** i18n key for short description shown in settings navigator */
   descriptionKey: string
+  /**
+   * A page shown inside another page's section: it keeps its route (links and commands open it),
+   * has no row of its own in the settings navigator, and the parent's row stays selected.
+   */
+  parent?: string
 }
 
 /**
@@ -52,7 +57,8 @@ export const SETTINGS_PAGES = [
   { id: 'hooks' as const, labelKey: 'settings.hooks.title', descriptionKey: 'settings.hooks.description' },
   { id: 'directory' as const, labelKey: 'settings.directory.title', descriptionKey: 'settings.directory.description' },
   { id: 'mcp' as const, labelKey: 'settings.mcp.title', descriptionKey: 'settings.mcp.description' },
-  { id: 'mcp-marketplace' as const, labelKey: 'settings.mcpMarketplace.title', descriptionKey: 'settings.mcpMarketplace.description' },
+  // Opened from MCP Servers (Add MCP): part of that section, not a row of its own
+  { id: 'mcp-marketplace' as const, labelKey: 'settings.mcpMarketplace.title', descriptionKey: 'settings.mcpMarketplace.description', parent: 'mcp' as const },
   { id: 'skills-marketplace' as const, labelKey: 'settings.skillsMarketplace.title', descriptionKey: 'settings.skillsMarketplace.description' },
   { id: 'office' as const, labelKey: 'settings.office.title', descriptionKey: 'settings.office.description' },
   { id: 'account' as const, labelKey: 'settings.account.title', descriptionKey: 'settings.account.description' },
@@ -89,4 +95,18 @@ export function getSettingsPage(id: SettingsSubpage): SettingsPageDefinition {
   const page = SETTINGS_PAGES.find(p => p.id === id)
   if (!page) throw new Error(`Unknown settings page: ${id}`)
   return page
+}
+
+/**
+ * The settings navigator row a page belongs to: its parent's for a page shown inside another
+ * page's section (MCP Marketplace → MCP Servers), else its own.
+ */
+export function getSettingsNavigatorPage(id: SettingsSubpage): SettingsSubpage {
+  const parent = (SETTINGS_PAGES.find(p => p.id === id) as SettingsPageDefinition | undefined)?.parent
+  return parent && isValidSettingsSubpage(parent) ? parent : id
+}
+
+/** Pages shown inside the given page's section (for the navigator's search). */
+export function getSettingsChildPages(id: SettingsSubpage): readonly SettingsPageDefinition[] {
+  return (SETTINGS_PAGES as readonly SettingsPageDefinition[]).filter(p => p.parent === id)
 }

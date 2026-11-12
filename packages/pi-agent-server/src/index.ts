@@ -74,6 +74,7 @@ import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
+  withManualCompactionSettings,
 } from './session-settings.ts';
 import {
   EphemeralQueryCancelledError,
@@ -1858,7 +1859,8 @@ async function handleCompact(msg: Extract<InboundMessage, { type: 'compact' }>):
       `[compact] Starting manual compaction after ${wait.waitedMs}ms wait` +
         (wait.timedOut ? ' (prior compaction still flagged; compact() aborts it)' : ''),
     );
-    const result = await session.compact(msg.customInstructions);
+    // Summarizes all but the latest reply, as Claude Code's /compact does
+    const result = await withManualCompactionSettings(session.settingsManager, () => session.compact(msg.customInstructions));
     if (piSession !== session || epoch !== compactionEpoch) throw new Error('Compaction aborted or session replaced');
     debugLog(`[compact] Done in ${Date.now() - startedAt}ms: ${result.tokensBefore} -> ~${result.estimatedTokensAfter} tokens`);
     send({

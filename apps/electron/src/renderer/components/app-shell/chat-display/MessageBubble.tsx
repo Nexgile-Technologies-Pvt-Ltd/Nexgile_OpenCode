@@ -152,9 +152,9 @@ export function MessageBubble({
     // This persists after reload to show where context was compacted
     if (message.statusType === 'compaction_complete') {
       return (
-        <div className="my-4 flex items-center gap-3">
+        <div className="my-4 flex items-center gap-3" data-compaction-marker>
           <div className="h-px flex-1 bg-separator" />
-          <span className="select-none text-label-sm text-tertiary">
+          <span className="select-none text-label-sm text-tertiary" title={message.content}>
             {t('chat.conversationCompacted')}
           </span>
           <div className="h-px flex-1 bg-separator" />
