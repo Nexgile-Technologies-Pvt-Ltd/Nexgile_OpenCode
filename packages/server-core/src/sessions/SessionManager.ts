@@ -1292,6 +1292,11 @@ export class SessionManager implements ISessionManager {
     return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
+  /** `/goal` set from outside the chat (a goal thread, or /goal typed in a thread's pane) */
+  setSessionGoal(sessionId: string, condition: string): void {
+    editorCommands.setSessionGoalFromOutside.call(this, sessionId, condition)
+  }
+
   runSessionMiniCompletion(sessionId: string, prompt: string, purpose: string): Promise<string | null> {
     return miniCompletion.runSessionMiniCompletion.call(this, sessionId, prompt, purpose)
   }

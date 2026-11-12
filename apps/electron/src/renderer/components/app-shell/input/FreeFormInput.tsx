@@ -55,10 +55,12 @@ import { sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
 import { projectsAtom } from '@/atoms/projects'
 import { buildScheduleDraft, type ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
 import { parseEditorCommand, parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { GOAL_CONDITION_MAX_CHARS } from '@nexgile/shared/slash-commands/goal'
 import { buildMcpPromptCommandText, mcpPromptMissingArguments } from '@nexgile/shared/slash-commands/mcp-prompts'
 import { McpPromptArgumentsDialog, type McpPromptArgumentsRequest } from './McpPromptArgumentsDialog'
 import { ScheduleTaskDialog } from '@/components/automations/ScheduleTaskDialog'
 import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
+import { GoalChip } from '@/components/editor-commands/GoalChip'
 import { specsAtom } from '@/atoms/specs'
 import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
@@ -1562,7 +1564,14 @@ export function FreeFormInput({
     // `/migrate-to-skills`) are caught here, before the session's queue and the agent: they open a
     // pane or a card and are never sent as a message
     const editorCommand = sessionId ? parseEditorCommand(input) : null
-    if (editorCommand && sessionId) {
+    // `/goal <condition>` is sent as a message, as in Claude Code: the agent sets the goal and starts
+    // on it at once, the condition being its task. `/goal` alone and `/goal clear` open the card.
+    const goalToSend = editorCommand?.id === 'goal' && editorCommand.action === 'set' ? editorCommand.condition : null
+    if (goalToSend !== null && goalToSend.length > GOAL_CONDITION_MAX_CHARS) {
+      toast.error(t('editorCommands.goal.tooLong', { length: goalToSend.length.toLocaleString(), limit: GOAL_CONDITION_MAX_CHARS.toLocaleString() }))
+      return false
+    }
+    if (editorCommand && sessionId && goalToSend === null) {
       dispatchEditorCommand({ sessionId, command: editorCommand })
       setInput('')
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
@@ -1625,7 +1634,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, t])
 
   // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
   const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
@@ -2465,6 +2474,9 @@ export function FreeFormInput({
           )}
 
           </div>
+
+          {/* The session's goal while one is in force (Claude Code's "◎ /goal active"); opens its status */}
+          <GoalChip sessionId={sessionId} isProcessing={isProcessing} />
 
           {/* Context usage meter. Percent text is truthful and may exceed 100%; action requires explicit canCompact. */}
           <ContextUsageChip

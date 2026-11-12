@@ -127,6 +127,31 @@ function newProject(over: { workingDirectory?: string; firstOpen?: boolean } = {
 }
 
 describe('ProjectCoordinator', () => {
+  it('/goal <condition> starts a goal thread at once, its card under the message, without waking the coordinator (MSH-09)', async () => {
+    const project = newProject()
+    const entry = coordinator.postMessage('ws', project.slug, '/goal all tests pass')
+    await coordinator.idle('ws', project.id)
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.map(e => e.kind)).toEqual(['user_message', 'thread_card'])
+    expect(chat[1]).toMatchObject({ title: 'Goal: all tests pass', replyTo: entry.id })
+    const [goalThread] = readThreadsIndex(root, project.slug).threads
+    expect(goalThread).toMatchObject({ title: 'Goal: all tests pass', task: '/goal all tests pass', fromEntryId: entry.id })
+    expect(goalThread!.mode).toBeUndefined()
+    expect(started).toEqual(['Goal: all tests pass'])
+    expect(sessions.wakes).toEqual([])
+
+    // A project with no folder runs it in Chat mode (the only mode that runs without one)
+    const noFolder = newProject({ workingDirectory: undefined })
+    coordinator.postMessage('ws', noFolder.slug, '/goal the hostname is shown')
+    expect(readThreadsIndex(root, noFolder.slug).threads[0]).toMatchObject({ mode: 'chat', task: '/goal the hostname is shown' })
+
+    // /goal alone, /goal clear and an over-long condition: not a goal thread
+    coordinator.postMessage('ws', project.slug, '/goal')
+    await coordinator.idle('ws', project.id)
+    expect(readThreadsIndex(root, project.slug).threads).toHaveLength(1)
+    expect(() => coordinator.postMessage('ws', project.slug, `/goal ${'x'.repeat(4_001)}`)).toThrow('The limit is 4,000')
+  })
+
   it('answers a question in the chat without starting a thread', async () => {
     const project = newProject()
     sessions.script = async () => ({ text: 'It is a shop: bun, React and a REST API.' })

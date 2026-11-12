@@ -5,13 +5,13 @@
  */
 
 import type { ImportTool } from '../slash-commands/editor-commands.ts'
-import type { SessionGoal } from '../slash-commands/goal.ts'
+import type { SessionGoalReport } from '../slash-commands/goal.ts'
 import type { BatchPlan } from '../slash-commands/batch.ts'
 import type { ImportApplyResult, ImportPlan } from '../slash-commands/import-plan.ts'
 import type { MigrateApplyResult, MigratePlan } from '../slash-commands/migrate-skills.ts'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw.ts'
 
-export type { SessionGoal } from '../slash-commands/goal.ts'
+export type { SessionGoal, SessionGoalReport, SessionGoalStatus } from '../slash-commands/goal.ts'
 export type { BatchPlan, BatchTask } from '../slash-commands/batch.ts'
 export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '../slash-commands/import-plan.ts'
 export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '../slash-commands/migrate-skills.ts'
@@ -109,8 +109,9 @@ export interface EditorCommandResultMap {
   btwHistory: BtwHistory
   btwClear: null
   sessionUsage: SessionUsageBreakdown
-  goalGet: SessionGoal | null
-  goalSet: SessionGoal
+  /** The goal with how long it has run and its token spend (`/goal` alone) */
+  goalGet: SessionGoalReport | null
+  goalSet: SessionGoalReport
   goalClear: null
   batchPlan: BatchPlan
   batchStart: BatchStartResult

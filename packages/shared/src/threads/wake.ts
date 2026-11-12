@@ -22,6 +22,7 @@ import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import { attemptsCardChatLine } from './attempts.ts'
 import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
+import { goalConditionOf } from '../slash-commands/goal.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -149,7 +150,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
   switch (entry.kind) {
     case 'user_message':
       if (entry.deletedAt) return null
-      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}`
     case 'coordinator_message':
       return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
     case 'thread_card':
@@ -234,6 +235,12 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   for (const d of report.doneWhen) lines.push(`Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`)
   return lines.join('\n')
 }
+
+/**
+ * After a person's `/goal <condition>` in the recent chat: what it did, so the coordinator neither
+ * starts a second thread for it nor takes it for the project's goal line (MSH-09).
+ */
+export const GOAL_MESSAGE_NOTE = " [a /goal completion goal: the app started a thread for it (titled 'Goal: …') that works until an independent model checks the condition is met; it is not the project's goal line, and needs no thread from you]"
 
 /** The wake message of one coordinator turn. */
 export function buildCoordinatorWake(input: CoordinatorWakeInput): string {

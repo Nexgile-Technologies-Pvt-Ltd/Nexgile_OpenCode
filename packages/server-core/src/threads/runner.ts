@@ -46,6 +46,7 @@ import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
+import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
@@ -151,7 +152,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
+> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -1448,10 +1449,13 @@ export class ThreadRunner {
         accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined, config.details]),
       })
       : undefined
+    // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
+    // thread's chat gets the goal and works under it, the judge checking after each turn
+    const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
     const message = [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
-      task: thread.task,
+      task: goal ? buildGoalDirective(goal) : thread.task,
       personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined,
       instructions: config.details,
       folder: place.dir === 'none' ? '' : place.dir,
@@ -1475,6 +1479,23 @@ export class ThreadRunner {
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })
     return true
+  }
+
+  /**
+   * `/goal <condition>` at the start of `text`: sets the goal on the thread's chat (as Claude Code's
+   * /goal) and returns the condition; null when `text` sets none or the goal could not be set.
+   */
+  private applyGoal(sessionId: string, text: string, slug: string, threadId: string): string | null {
+    const condition = goalConditionOf(text)
+    if (condition === null || !this.host.sessions.setSessionGoal) return null
+    try {
+      this.host.sessions.setSessionGoal(sessionId, condition)
+      this.host.log?.info(`[threads] ${slug}: thread ${threadId} works under a /goal`)
+      return condition
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${slug}: the /goal of thread ${threadId} was not set: ${error instanceof Error ? error.message : String(error)}`)
+      return null
+    }
   }
 
   /** Listens to a thread's session: its report, its activity, its end. */
@@ -1508,7 +1529,7 @@ export class ThreadRunner {
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
     if (thread.resolvedAt) throw new Error('Reopen this thread to write to it.')
-    const words = text.trim()
+    let words = text.trim()
     if (!words) throw new Error('A message needs words.')
     const at = new Date().toISOString()
     if (!thread.sessionId) {
@@ -1523,6 +1544,13 @@ export class ThreadRunner {
     // THR-24: the person's words end a wait to try again: they start the next turn themselves.
     const waited = this.clearRetry(config.id, threadId)
     const working = !waited && !!thread.running && this.bySession.has(sessionId)
+    // The person's `/goal <condition>` in the thread's pane. Sent as typed, the thread's chat reads it
+    // as a chat does (sets the goal, shows /goal). A running turn gets the words mid-way, where a typed
+    // /goal is not read: the goal is set here and the thread is told what it is and how it is checked.
+    if (working) {
+      const goal = this.applyGoal(sessionId, words, config.slug, threadId)
+      if (goal) words = buildGoalDirective(goal)
+    }
     // THR-10: at its budget, resuming it asks the person again; the words wait for Approve.
     if (!working && this.holdForBudget(workspaceId, project, thread, words)) return 'budget'
     updateThreads(root, config.slug, threads => {
@@ -2868,7 +2896,10 @@ export class ThreadRunner {
       th.pendingNotes = undefined
       th.inbox = undefined
     })
-    const message = [...notes, text].join('\n\n')
+    // A /goal typed in the pane must open the message to be read: with notes before it, it is set
+    // here and the thread is told what it is instead
+    const goal = notes.length > 0 && !options?.hidden ? this.applyGoal(sessionId, text, slug, threadId) : null
+    const message = [...notes, goal ? buildGoalDirective(goal) : text].join('\n\n')
     return options ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, options) : this.host.sessions.sendMessage(sessionId, message)
   }
 

@@ -10,7 +10,8 @@
  * - `/context`: a card with the context usage by category;
  * - `/memory [<name> | edit <name> | forget <name> | open | help]`: the memory card;
  * - `/goal <condition> | clear`: a completion condition a separate model checks at each
- *   completion; `/goal` alone shows its status;
+ *   completion; setting one is sent as a message, so the agent starts on it at once (Claude Code's
+ *   /goal); `/goal` alone shows its status;
  * - `/batch <description>`: plans independent tasks, each run in its own worktree and published
  *   as a draft PR once the plan is approved;
  * - `/import [<tool>...|all] [--dry-run] [--user]`, `/migrate-to-skills [--dry-run]
@@ -24,6 +25,7 @@
  */
 
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
+import { isGoalClearWord } from './goal.ts';
 
 export const EDITOR_COMMAND_IDS = ['btw', 'context', 'memory', 'goal', 'batch', 'import', 'spec', 'migrate-to-skills'] as const;
 export type EditorCommandId = typeof EDITOR_COMMAND_IDS[number];
@@ -162,7 +164,8 @@ export function parseEditorCommand(text: string): EditorCommand | null {
     }
     case 'goal': {
       if (!args) return { id: 'goal', action: 'status' };
-      if (args.toLowerCase() === 'clear') return { id: 'goal', action: 'clear' };
+      // clear, or one of Claude Code's aliases (stop, off, reset, none, cancel)
+      if (isGoalClearWord(args)) return { id: 'goal', action: 'clear' };
       return { id: 'goal', action: 'set', condition: args };
     }
     case 'batch':

@@ -19,7 +19,7 @@ import type {
   ImportPlan,
   MigrateApplyResult,
   MigratePlan,
-  SessionGoal,
+  SessionGoalReport,
 } from '@nexgile/shared/protocol'
 import type { MemoryEntry, MemoryOverview, MemoryScope } from '@nexgile/shared/memory'
 import { analyzeRequirements, buildAnalyzeRequirementsPrompt } from '@nexgile/shared/specs/analyze'
@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { navigate, routes } from '@/lib/navigate'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { cn } from '@/lib/utils'
+import { goalFigures, notifyGoalChanged } from './GoalChip'
 
 export type EditorCard =
   | { kind: 'context' }
@@ -250,11 +251,15 @@ export function MemoryCard({ ctx, command }: { ctx: EditorCardContext; command: 
 
 export function GoalCard({ ctx, command }: { ctx: EditorCardContext; command: Extract<EditorCommand, { id: 'goal' }> }) {
   const { t } = useTranslation()
-  const { data, error, loading, reload } = useEditorCommand<SessionGoal | null>(async () => {
+  const { data, error, loading, reload } = useEditorCommand<SessionGoalReport | null>(async () => {
     if (command.action === 'set') return window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'goalSet', condition: command.condition } })
     if (command.action === 'clear') return window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'goalClear' } })
     return window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'goalGet' } })
   }, [ctx.sessionId, command])
+  // Setting or clearing it here changes what the composer's goal chip shows
+  React.useEffect(() => {
+    if (!loading && !error && command.action !== 'status') notifyGoalChanged(ctx.sessionId)
+  }, [loading, error, command.action, ctx.sessionId])
   if (loading) return <Loading />
   if (error) return <ErrorLine message={error} />
   if (!data) {
@@ -263,6 +268,7 @@ export function GoalCard({ ctx, command }: { ctx: EditorCardContext; command: Ex
   const clear = async () => {
     try {
       await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'goalClear' } })
+      notifyGoalChanged(ctx.sessionId)
       toast.success(t('editorCommands.goal.cleared'))
       ctx.close()
     } catch (err) {
@@ -278,6 +284,7 @@ export function GoalCard({ ctx, command }: { ctx: EditorCardContext; command: Ex
         <span className="font-medium">{t(`editorCommands.goal.status.${data.status}`)}</span>
         {data.attempts > 0 && <span className="text-tertiary"> · {t('editorCommands.goal.attempts', { count: data.attempts })}</span>}
       </p>
+      <p className="text-label-sm text-tertiary tabular-nums" data-goal-figures>{goalFigures(data, t)}</p>
       {data.lastReason && <p className="text-label-sm text-secondary">{t('editorCommands.goal.lastCheck', { reason: data.lastReason })}</p>}
       <div className="flex justify-end">
         <Button variant="secondary" onClick={() => void clear()}>{t('editorCommands.goal.clear')}</Button>

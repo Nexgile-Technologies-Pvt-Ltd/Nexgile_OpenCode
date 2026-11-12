@@ -90,10 +90,13 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const matched = commandsDismissed ? null : commandMatches(text, invocations)
   // THR-09: `/btw` is offered first while what is typed could be it.
   const btwTyped = !commandsDismissed && !!onSideQuestion && /^\/([\w.-]*)$/.exec(text)?.[1] !== undefined && 'btw'.startsWith(text.slice(1).toLowerCase())
-  const commands = matched || btwTyped
+  // `/goal <condition>` starts a thread that works until the condition is met (MSH-09)
+  const goalTyped = !commandsDismissed && /^\/([\w.-]*)$/.exec(text)?.[1] !== undefined && 'goal'.startsWith(text.slice(1).toLowerCase())
+  const commands = matched || btwTyped || goalTyped
     ? [
         ...(btwTyped ? [{ name: 'btw', kind: 'file', description: t('threads.side.command'), argumentHint: t('threads.side.commandHint') } as unknown as SlashInvocation] : []),
-        ...(matched ?? []).filter(c => c.name !== 'btw'),
+        ...(goalTyped ? [{ name: 'goal', kind: 'file', description: t('threads.chat.goalCommand'), argumentHint: t('threads.chat.goalCommandHint') } as unknown as SlashInvocation] : []),
+        ...(matched ?? []).filter(c => c.name !== 'btw' && c.name !== 'goal'),
       ]
     : null
   const commandsOpen = !!commands && commands.length > 0

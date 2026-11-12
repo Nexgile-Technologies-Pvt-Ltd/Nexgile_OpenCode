@@ -121,7 +121,8 @@ import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
-import { GoalTurnRecorder, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
+import { GoalTurnRecorder, isUnrecoverableTurnError, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
+import { buildGoalDirective, goalConditionOf, goalConditionTooLong } from '../slash-commands/goal.ts';
 import { AgentHooksRuntime, type HooksJsonPreToolUseResult } from './core/hooks-json-runtime.ts';
 import type { HookEventName } from '../hooks/events.ts';
 import type { HookEmitInput } from '../hooks/session.ts';
@@ -1970,6 +1971,24 @@ ${formattedMessages}
     // Servers its mcp.json brings (MCP-11) start before the turn, so this turn is offered their tools
     await this.waitForSkillMcpLoads();
 
+    // `/goal <condition>` (MSH-09, Claude Code's /goal): the goal is set and the agent works on it at
+    // once, the condition being its task. Any other message from the user picks a paused goal back up.
+    let modelMessage = cleanMessage;
+    const goalCondition = this.goalHandler && !this.isMiniAgent() ? goalConditionOf(cleanMessage) : null;
+    if (goalCondition !== null) {
+      const tooLong = goalConditionTooLong(goalCondition);
+      if (tooLong) {
+        yield { type: 'info', message: tooLong, goal: 'warning' };
+        yield { type: 'complete' };
+        return;
+      }
+      this.goalHandler!.setGoal?.(goalCondition);
+      modelMessage = buildGoalDirective(goalCondition);
+      yield { type: 'info', message: 'Goal set: the agent works until it is met, and an independent model checks it each time the agent finishes.', goal: 'info' };
+    } else if (!options?.isRetry && !this.isMiniAgent() && this.goalHandler?.resumeIfPaused?.()) {
+      yield { type: 'info', message: 'Goal resumed: it is checked again when the agent finishes.', goal: 'info' };
+    }
+
     // Prepend branch seed context (for seeded branch sessions) and transferred-session summary.
     const branchSeedContext = this.buildBranchSeedContext(this.config.getBranchSeedMessages?.());
     if (branchSeedContext) {
@@ -2039,7 +2058,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -2053,6 +2072,8 @@ ${formattedMessages}
       // `/goal`: the turn's evidence for the judge, and the goal follow-ups this request had
       const goalRecorder = new GoalTurnRecorder();
       let goalContinuations = 0;
+      // Rounds in a row the judge said "not met" after a turn with no tool call (the no-progress check)
+      let goalIdleRounds = 0;
       let hooksJsonFollowUps = 0;
       let screenCheckFollowUps = 0;
       for (;;) {
@@ -2142,6 +2163,20 @@ ${formattedMessages}
           yield completeEvent;
           return;
         }
+        // `/goal`: the agent's own turn failed. An error only the user can fix (sign-in, credits, an
+        // unknown model, a request too large) clears the goal; any other pauses it until their next
+        // message, as in Claude Code. Either way the failed turn is not judged.
+        if (turnError !== null && !this.isMiniAgent() && this.goalHandler?.getActiveCondition()) {
+          const cleared = isUnrecoverableTurnError(classifyStopFailure(turnError).error);
+          this.goalHandler.turnFailed?.(cleared ? 'cleared' : 'paused', turnError);
+          yield {
+            type: 'info',
+            goal: 'warning',
+            message: cleared
+              ? `Goal cleared after an unrecoverable error: ${turnError}`
+              : `Goal paused after an error: ${turnError}. It is checked again after your next message.`,
+          };
+        }
 
         const agentStop = await this.runAgentHookEvent('agentStop');
         this.queueHookContext(agentStop?.context);
@@ -2183,25 +2218,42 @@ ${formattedMessages}
             continue;
           }
         }
-        // `/goal` (MSH-09): a separate model checks the condition; the agent keeps working until it holds
-        if (!this.isMiniAgent() && !this.turnInterrupted && this.goalHandler?.getActiveCondition()) {
+        // `/goal` (MSH-09, Claude Code's /goal): a separate model checks the condition after each turn;
+        // the agent keeps working until it holds, is ruled impossible, or stops making progress
+        if (turnError === null && !this.isMiniAgent() && !this.turnInterrupted && this.goalHandler?.getActiveCondition()) {
           yield { type: 'status', message: 'Checking the goal...' };
           const goal = await runGoalCheck({
             handler: this.goalHandler,
             evidence: goalRecorder.evidence(),
             continuations: goalContinuations,
+            idleRounds: goalIdleRounds,
             query: request => this.queryLlm(request),
           });
           goalRecorder.reset();
           if (goal.kind === 'met') {
-            yield { type: 'info', message: goal.reason ? `Goal met: ${goal.reason}` : 'Goal met' };
-          } else if (goal.kind === 'exhausted') {
-            yield { type: 'info', message: `Goal not met after ${goalContinuations} follow-ups, stopping: ${goal.reason}` };
-          } else if (goal.kind === 'error') {
-            yield { type: 'info', message: `The goal could not be checked: ${goal.error}` };
+            yield { type: 'info', goal: 'success', message: goal.reason ? `Goal met: ${goal.reason}` : 'Goal met' };
+          } else if (goal.kind === 'impossible') {
+            yield { type: 'info', goal: 'warning', message: `Goal can't be met: ${goal.reason}` };
+          } else if (goal.kind === 'stopped') {
+            yield {
+              type: 'info',
+              goal: 'warning',
+              message: goal.stop === 'stalled'
+                ? `Goal still set, but the agent stopped making progress (${goal.rounds} rounds in a row without using a tool). It is checked again after your next message. Last check: ${goal.reason}`
+                : `Goal still set, but stopped after ${goal.rounds} follow-ups. It is checked again after your next message. Last check: ${goal.reason}`,
+            };
+          } else if (goal.kind === 'judge_error') {
+            yield {
+              type: 'info',
+              goal: 'warning',
+              message: goal.action === 'paused'
+                ? `Goal paused: the check could not run (${goal.error}). It is checked again after your next message.`
+                : `Goal cleared: the check failed (${goal.error}). Set it again with /goal once that is fixed.`,
+            };
           } else if (goal.kind === 'continue' && !this.turnInterrupted) {
             goalContinuations++;
-            yield { type: 'info', message: `Goal not met yet (${goal.attempt}): ${goal.reason}` };
+            goalIdleRounds = goal.idleRounds;
+            yield { type: 'info', goal: 'info', message: `Goal not met yet (${goal.attempt}): ${goal.reason}` };
             turnMessage = [goal.followUp, ...this.pendingHookContext.splice(0)].join('\n\n');
             continue;
           }

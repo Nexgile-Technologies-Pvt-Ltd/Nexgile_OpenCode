@@ -58,7 +58,10 @@ class FakeSessions {
       this.end(sessionId, 'interrupted')
     },
     isWaitingForPerson: (sessionId: string) => this.waiting.has(sessionId),
+    // `/goal` set on a thread's chat (MSH-09)
+    setSessionGoal: (sessionId: string, condition: string) => { this.goals.set(sessionId, condition) },
   } as unknown as ThreadRunnerSessions
+  readonly goals = new Map<string, string>()
 
   end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
@@ -118,6 +121,36 @@ const states = (slug: string) => Object.fromEntries(readThreadsIndex(root, slug)
 const thread = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!
 
 describe('ThreadRunner', () => {
+  it('/goal: a thread whose task starts with /goal works under it; /goal in its pane sets one (MSH-09)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Goal: tests pass'], { task: '/goal all tests pass' })
+    await runner.schedule('ws', project.id)
+    expect(sessions.goals.get('s1')).toBe('all tests pass')
+    // The task it reads is the goal and how it is checked, not the raw command
+    expect(sessions.sent.get('s1')).toContain('<goal_condition>\nall tests pass\n</goal_condition>')
+    expect(sessions.sent.get('s1')).toContain('independent evaluator')
+    expect(sessions.sent.get('s1')).not.toContain('<task>\n/goal')
+
+    // An ordinary thread gets none. The person's /goal in its pane, while it is idle, goes as typed:
+    // its chat reads it as a chat does (sets the goal, shows /goal)
+    addThreads(project.slug, ['Plain'])
+    await runner.schedule('ws', project.id)
+    expect(sessions.goals.has('s2')).toBe(false)
+    sessions.end('s2', 'complete', 'Done.')
+    await runner.schedule('ws', project.id)
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Plain').id, '/goal the README lists every command')).toBe('resumed')
+    await new Promise(r => setTimeout(r, 20))
+    expect(sessions.sent.get('s2')).toBe('/goal the README lists every command')
+    expect(sessions.goals.has('s2')).toBe(false)
+
+    // While it works, the words reach the running turn, where a typed /goal is not read: the runner
+    // sets the goal and tells the thread what it is
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Plain').id, '/goal the CHANGELOG has an entry')).toBe('steered')
+    await new Promise(r => setTimeout(r, 20))
+    expect(sessions.goals.get('s2')).toBe('the CHANGELOG has an entry')
+    expect(sessions.sent.get('s2')).toContain('<goal_condition>\nthe CHANGELOG has an entry\n</goal_condition>')
+  })
+
   it('with limit 3, the 4th thread is Queued and starts when one stops', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['One', 'Two', 'Three', 'Four'])

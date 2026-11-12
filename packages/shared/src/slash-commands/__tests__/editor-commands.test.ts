@@ -15,7 +15,20 @@ import {
   parseEditorCommand,
   resolveBuiltinSlashCommand,
 } from '../index.ts'
-import { GOAL_JUDGE_MARKER, MAX_GOAL_CONTINUATIONS, buildGoalJudgePrompt, normalizeSessionGoal, parseGoalVerdict } from '../goal.ts'
+import {
+  GOAL_CONDITION_MAX_CHARS,
+  GOAL_JUDGE_MARKER,
+  GOAL_STALL_LIMIT,
+  MAX_GOAL_CONTINUATIONS,
+  buildGoalDirective,
+  buildGoalJudgePrompt,
+  goalConditionOf,
+  goalConditionTooLong,
+  goalOnResume,
+  normalizeSessionGoal,
+  parseGoalVerdict,
+  serializeGoalConversation,
+} from '../goal.ts'
 import { BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, btwMaxInputTokens, buildBtwPrompt, buildBtwTranscript } from '../btw.ts'
 import { buildBatchTaskPrompt, parseBatchPlan } from '../batch.ts'
 import { applyImportPlan, planImport } from '../import-plan.ts'
@@ -87,6 +100,8 @@ describe('parseEditorCommand', () => {
     expect(parseEditorCommand('/memory help')).toEqual({ id: 'memory', action: 'help' })
     expect(parseEditorCommand('/goal')).toEqual({ id: 'goal', action: 'status' })
     expect(parseEditorCommand('/goal clear')).toEqual({ id: 'goal', action: 'clear' })
+    // Claude Code's aliases for clear
+    for (const word of ['stop', 'OFF', 'reset', 'none', 'cancel']) expect(parseEditorCommand(`/goal ${word}`)).toEqual({ id: 'goal', action: 'clear' })
     expect(parseEditorCommand('/goal tests pass')).toEqual({ id: 'goal', action: 'set', condition: 'tests pass' })
     expect(parseEditorCommand('/batch rename User to Account')).toEqual({ id: 'batch', description: 'rename User to Account' })
     // Tools in the listed order, whatever order they were typed in; none named = all
@@ -138,20 +153,64 @@ describe('reserved names cannot be shadowed', () => {
 })
 
 describe('/goal judge', () => {
-  it('reads the judge answer as JSON, fenced JSON or a yes/no lead', () => {
-    expect(parseGoalVerdict('{"met": true, "reason": "12 tests passed"}')).toEqual({ met: true, reason: '12 tests passed' })
-    expect(parseGoalVerdict('Here:\n```json\n{"met": false, "reason": "2 failing"}\n```')).toEqual({ met: false, reason: '2 failing' })
-    expect(parseGoalVerdict('No: the tests were not run')).toEqual({ met: false, reason: 'the tests were not run' })
+  it('reads the three verdicts as JSON, fenced JSON, the older {met} shape or a yes/no lead', () => {
+    expect(parseGoalVerdict('{"verdict": "met", "reason": "12 tests passed"}')).toEqual({ verdict: 'met', reason: '12 tests passed' })
+    expect(parseGoalVerdict('Here:\n```json\n{"verdict": "not_met", "reason": "2 failing"}\n```')).toEqual({ verdict: 'not_met', reason: '2 failing' })
+    expect(parseGoalVerdict('{"verdict": "Impossible", "reason": "contradicts itself"}')).toEqual({ verdict: 'impossible', reason: 'contradicts itself' })
+    expect(parseGoalVerdict('{"verdict": "not met", "reason": "x"}')).toEqual({ verdict: 'not_met', reason: 'x' })
+    expect(parseGoalVerdict('{"met": true, "reason": "ok"}')).toEqual({ verdict: 'met', reason: 'ok' })
+    expect(parseGoalVerdict('No: the tests were not run')).toEqual({ verdict: 'not_met', reason: 'the tests were not run' })
+    expect(parseGoalVerdict('{"verdict": "maybe", "reason": "x"}')).toBeNull()
     expect(parseGoalVerdict('maybe')).toBeNull()
     expect(parseGoalVerdict('')).toBeNull()
   })
 
-  it('gives the judge the condition, the reply and the tool results', () => {
-    const prompt = buildGoalJudgePrompt('tests pass', { reply: 'Done.', tools: [{ name: 'Bash', input: '{"command":"bun test"}', result: '3 pass 1 fail', isError: true }] })
-    expect(prompt).toContain('<condition>\ntests pass\n</condition>')
+  it('gives the judge the condition, the conversation, the reply and the tool results', () => {
+    const prompt = buildGoalJudgePrompt('tests pass', { reply: 'Done.', tools: [{ name: 'Bash', input: '{"command":"bun test"}', result: '3 pass 1 fail', isError: true }] }, 'USER: make the tests pass')
+    expect(prompt).toContain('<goal_condition>\ntests pass\n</goal_condition>')
+    expect(prompt).toContain('<conversation>\nUSER: make the tests pass\n</conversation>')
     expect(prompt).toContain('Done.')
     expect(prompt).toContain('3 pass 1 fail')
     expect(prompt).toContain('error="true"')
+    expect(buildGoalJudgePrompt('x', { reply: '', tools: [] })).not.toContain('<conversation>')
+  })
+
+  it('/goal <condition> is the task: the condition, and how it is checked', () => {
+    expect(goalConditionOf('/goal all tests pass')).toBe('all tests pass')
+    expect(goalConditionOf('  /goal  build is green \n')).toBe('build is green')
+    expect(goalConditionOf('/goal')).toBeNull()
+    expect(goalConditionOf('/goal clear')).toBeNull()
+    expect(goalConditionOf('/goal stop')).toBeNull()
+    expect(goalConditionOf('why does /goal not stop?')).toBeNull()
+    expect(goalConditionOf('/goals x')).toBeNull()
+    const directive = buildGoalDirective('all tests pass')
+    expect(directive).toContain('<goal_condition>\nall tests pass\n</goal_condition>')
+    expect(directive).toContain('independent evaluator')
+    expect(goalConditionTooLong('x'.repeat(GOAL_CONDITION_MAX_CHARS))).toBeNull()
+    expect(goalConditionTooLong('x'.repeat(GOAL_CONDITION_MAX_CHARS + 1))).toContain('4,001 characters long')
+  })
+
+  it('shows the judge the conversation, newest kept first, the opening message always', () => {
+    const msg = (role: string, content: string, extra: Record<string, unknown> = {}) => ({ role, content, ...extra })
+    const text = serializeGoalConversation([
+      msg('user', '/goal tests pass'),
+      msg('info', 'Goal set'),
+      msg('assistant', 'Running them.'),
+      msg('tool', '', { toolName: 'Bash', toolInput: { command: 'bun test' }, toolResult: '3 pass', isError: false }),
+      msg('tool', '', { toolName: 'Read', toolInput: {}, toolResult: 'inner', parentToolUseId: 'agent-1' }),
+      msg('user', 'hidden nudge', { hidden: true }),
+      msg('error', 'Rate limited'),
+    ])!
+    expect(text.split('\n\n')).toEqual([
+      'USER: /goal tests pass',
+      'AGENT: Running them.',
+      'AGENT TOOL Bash: {"command":"bun test"}\nRESULT: 3 pass',
+      'ERROR: Rate limited',
+    ])
+    // Over the limit: the first message and the newest that fit, with a note of what was left out
+    const long = serializeGoalConversation([msg('user', 'task'), msg('assistant', 'a'.repeat(50)), msg('assistant', 'b'.repeat(50)), msg('assistant', 'last')], 60)!
+    expect(long.split('\n\n')).toEqual(['USER: task', '[... 2 earlier messages omitted ...]', 'AGENT: last'])
+    expect(serializeGoalConversation([])).toBeNull()
   })
 
   it('records the evidence of the top-level turn only', () => {
@@ -165,49 +224,102 @@ describe('/goal judge', () => {
     expect(recorder.evidence()).toEqual({ reply: '', tools: [] })
   })
 
-  function handler(condition: string | null) {
-    const verdicts: Array<{ met?: boolean; error?: string; exhausted?: boolean }> = []
+  function handler(condition: string | null, conversation: string | null = null) {
+    const verdicts: Array<Record<string, unknown>> = []
     const h: SessionGoalHandler = {
       getActiveCondition: () => condition,
-      recordVerdict: (verdict, info) => { verdicts.push({ ...(verdict ? { met: verdict.met } : {}), ...info }) },
+      conversation: () => conversation,
+      recordVerdict: (verdict, info) => { verdicts.push({ ...(verdict ? { verdict: verdict.verdict } : {}), ...info }) },
     }
     return { h, verdicts }
   }
+  const noSleep = async () => {}
+  const bash = [{ name: 'Bash', input: '{"command":"bun test"}', result: '1 fail' }]
 
-  it('keeps the agent working until the judge says the condition holds', async () => {
-    const { h, verdicts } = handler('tests pass')
-    const requests: Array<{ systemPrompt?: string }> = []
-    const answers = ['{"met": false, "reason": "1 test fails"}', '{"met": true, "reason": "all pass"}']
-    const query = async (request: { systemPrompt?: string }) => { requests.push(request); return { text: answers.shift()! } }
-    const first = await runGoalCheck({ handler: h, evidence: { reply: 'x', tools: [] }, continuations: 0, query })
-    expect(first).toMatchObject({ kind: 'continue', attempt: 1, reason: '1 test fails' })
-    expect(first.kind === 'continue' && first.followUp).toContain('<goal_follow_up attempt="1"')
-    const second = await runGoalCheck({ handler: h, evidence: { reply: 'y', tools: [] }, continuations: 1, query })
+  it('keeps the agent working until the judge says the goal is met, with the conversation as evidence', async () => {
+    const { h, verdicts } = handler('tests pass', 'USER: /goal tests pass')
+    const requests: Array<{ prompt: string; systemPrompt?: string }> = []
+    const answers = ['{"verdict": "not_met", "reason": "1 test fails"}', '{"verdict": "met", "reason": "all pass"}']
+    const query = async (request: { prompt: string; systemPrompt?: string }) => { requests.push(request); return { text: answers.shift()! } }
+    const first = await runGoalCheck({ handler: h, evidence: { reply: 'x', tools: bash }, continuations: 0, query })
+    expect(first).toMatchObject({ kind: 'continue', attempt: 1, reason: '1 test fails', idleRounds: 0 })
+    expect(first.kind === 'continue' && first.followUp).toContain('<goal_follow_up attempt="1">')
+    const second = await runGoalCheck({ handler: h, evidence: { reply: 'y', tools: bash }, continuations: 1, query })
     expect(second).toEqual({ kind: 'met', reason: 'all pass' })
     expect(requests.every(r => r.systemPrompt?.startsWith(GOAL_JUDGE_MARKER))).toBe(true)
-    expect(verdicts).toEqual([{ met: false }, { met: true }])
+    expect(requests[0]!.prompt).toContain('USER: /goal tests pass')
+    expect(verdicts).toEqual([{ verdict: 'not_met' }, { verdict: 'met' }])
   })
 
-  it('stops after the follow-up limit, skips without a goal, and survives a failed call', async () => {
+  it('records an impossible goal as failed and stops', async () => {
+    const { h, verdicts } = handler('x')
+    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: bash }, continuations: 0, query: async () => ({ text: '{"verdict": "impossible", "reason": "no network"}' }) }))
+      .toEqual({ kind: 'impossible', reason: 'no network' })
+    expect(verdicts).toEqual([{ verdict: 'impossible' }])
+  })
+
+  it('has no fixed number of rounds: it stops when the agent makes no progress (no tool use), the goal still set', async () => {
     const { h, verdicts } = handler('tests pass')
-    const notMet = async () => ({ text: '{"met": false, "reason": "still failing"}' })
-    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: [] }, continuations: MAX_GOAL_CONTINUATIONS, query: notMet }))
-      .toEqual({ kind: 'exhausted', reason: 'still failing' })
-    expect(verdicts.at(-1)).toMatchObject({ exhausted: true })
+    const notMet = async () => ({ text: '{"verdict": "not_met", "reason": "still failing"}' })
+    // A round with tool use resets the streak
+    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: bash }, continuations: 9, idleRounds: 2, query: notMet })).toMatchObject({ kind: 'continue', idleRounds: 0 })
+    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: [] }, continuations: 9, idleRounds: GOAL_STALL_LIMIT - 2, query: notMet })).toMatchObject({ kind: 'continue', idleRounds: GOAL_STALL_LIMIT - 1 })
+    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: [] }, continuations: 9, idleRounds: GOAL_STALL_LIMIT - 1, query: notMet }))
+      .toEqual({ kind: 'stopped', stop: 'stalled', reason: 'still failing', rounds: GOAL_STALL_LIMIT })
+    expect(verdicts.at(-1)).toEqual({ verdict: 'not_met', stop: 'stalled' })
+    // The runaway backstop
+    expect(await runGoalCheck({ handler: h, evidence: { reply: '', tools: bash }, continuations: MAX_GOAL_CONTINUATIONS, query: notMet }))
+      .toEqual({ kind: 'stopped', stop: 'exhausted', reason: 'still failing', rounds: MAX_GOAL_CONTINUATIONS })
+    expect(MAX_GOAL_CONTINUATIONS).toBeGreaterThan(5)
+  })
+
+  it('skips without a goal; retries a judge that is unreachable, then pauses; clears on an error no retry fixes', async () => {
     const none = handler(null)
     let called = false
     expect(await runGoalCheck({ handler: none.h, evidence: { reply: '', tools: [] }, continuations: 0, query: async () => { called = true; return { text: '' } } })).toEqual({ kind: 'none' })
     expect(called).toBe(false)
-    const failing = handler('x')
-    expect(await runGoalCheck({ handler: failing.h, evidence: { reply: '', tools: [] }, continuations: 0, query: async () => { throw new Error('offline') } }))
-      .toEqual({ kind: 'error', error: 'offline' })
+
+    let calls = 0
+    const flaky = handler('x')
+    const recovered = await runGoalCheck({ handler: flaky.h, evidence: { reply: '', tools: bash }, continuations: 0, sleep: noSleep, query: async () => {
+      if (++calls < 3) throw new Error('fetch failed: ECONNRESET')
+      return { text: '{"verdict": "met", "reason": "ok"}' }
+    } })
+    expect(recovered).toEqual({ kind: 'met', reason: 'ok' })
+
+    calls = 0
+    const offline = handler('x')
+    expect(await runGoalCheck({ handler: offline.h, evidence: { reply: '', tools: [] }, continuations: 0, sleep: noSleep, query: async () => { calls++; throw new Error('429 rate limit') } }))
+      .toEqual({ kind: 'judge_error', error: '429 rate limit', action: 'paused' })
+    expect(calls).toBe(4)
+    expect(offline.verdicts).toEqual([{ error: '429 rate limit', judge: 'paused' }])
+
+    const billing = handler('x')
+    expect(await runGoalCheck({ handler: billing.h, evidence: { reply: '', tools: [] }, continuations: 0, sleep: noSleep, query: async () => { throw new Error('402 Insufficient Balance') } }))
+      .toEqual({ kind: 'judge_error', error: '402 Insufficient Balance', action: 'cleared' })
   })
 
-  it('reads a saved goal back', () => {
-    expect(normalizeSessionGoal({ condition: ' tests pass ', status: 'met', setAt: 5, attempts: 2, lastReason: 'ok' }))
-      .toEqual({ condition: 'tests pass', status: 'met', setAt: 5, attempts: 2, lastReason: 'ok' })
+  it('asks a judge that answered in prose once more, then pauses', async () => {
+    const answers = ['I think it is fine', '{"verdict": "met", "reason": "ok"}']
+    expect(await runGoalCheck({ handler: handler('x').h, evidence: { reply: '', tools: [] }, continuations: 0, query: async () => ({ text: answers.shift()! }) }))
+      .toEqual({ kind: 'met', reason: 'ok' })
+    const prose = handler('x')
+    expect(await runGoalCheck({ handler: prose.h, evidence: { reply: '', tools: [] }, continuations: 0, query: async () => ({ text: 'hmm' }) }))
+      .toMatchObject({ kind: 'judge_error', action: 'paused' })
+  })
+
+  it('reads a saved goal back, and carries an active one over a reopen with its counters reset', () => {
+    expect(normalizeSessionGoal({ condition: ' tests pass ', status: 'met', setAt: 5, attempts: 2, lastReason: 'ok', lastVerdict: 'met', evaluations: 3 }))
+      .toEqual({ condition: 'tests pass', status: 'met', setAt: 5, attempts: 2, lastReason: 'ok', lastVerdict: 'met', evaluations: 3 })
+    // An earlier version's "stopped" is a goal still set but not checked
+    expect(normalizeSessionGoal({ condition: 'x', status: 'stopped', setAt: 1, attempts: 0 })?.status).toBe('paused')
     expect(normalizeSessionGoal({ condition: '' })).toBeNull()
     expect(normalizeSessionGoal('nope')).toBeNull()
+
+    const active = normalizeSessionGoal({ condition: 'x', status: 'paused', setAt: 1, attempts: 4, evaluations: 6, tokensAtStart: 10 })
+    expect(goalOnResume(active, 500, 900)).toEqual({ condition: 'x', status: 'active', setAt: 500, attempts: 0, evaluations: 0, tokensAtStart: 900 })
+    expect(goalOnResume(normalizeSessionGoal({ condition: 'x', status: 'met', setAt: 1, attempts: 0 }), 500)).toBeNull()
+    expect(goalOnResume(normalizeSessionGoal({ condition: 'x', status: 'impossible', setAt: 1, attempts: 0 }), 500)).toBeNull()
   })
 })
 

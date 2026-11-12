@@ -486,12 +486,25 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         }
       }
 
+      // A /goal line (set, verdict, paused, cleared) is saved with the chat, as Claude Code keeps
+      // each verdict in its transcript, so it is still there after a reload
+      if (event.goal) {
+        managed.messages.push({
+          id: generateMessageId(),
+          role: 'info',
+          content: event.message,
+          timestamp: infoTimestamp,
+          infoLevel: event.goal,
+        })
+      }
+
       this.sendEvent({
         type: 'info',
         sessionId,
         message: event.message,
         statusType: isCompactionComplete ? 'compaction_complete' : undefined,
         timestamp: infoTimestamp,
+        ...(event.goal ? { level: event.goal, goalEvent: true } : {}),
       }, workspaceId)
       break
     }

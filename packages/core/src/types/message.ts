@@ -748,7 +748,8 @@ export type AgentEvent =
   | { type: 'retry'; phase: 'backoff'; message: string }
   | { type: 'retry'; phase: 'active' | 'end' }
   | { type: 'status'; message: string }
-  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto' }
+  /** `goal`: a `/goal` line (set, verdict, paused, cleared), saved with the chat at this level */
+  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; goal?: 'info' | 'success' | 'warning' }
   | { type: 'text_delta'; text: string; turnId?: string; parentToolUseId?: string }
   | { type: 'text_complete'; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; sdkMessageId?: string }
   | { type: 'pi_turn_anchor'; sdkMessageId: string; sdkTurnAnchor: string }

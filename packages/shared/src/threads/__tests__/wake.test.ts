@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'bun:test'
 import { COORDINATOR_WAKE_TAGS as T } from '../../modes/prompts/coordinator-prompt.ts'
-import { buildCoordinatorWake, cutText, escapeWakeTags, firstOpenEventText, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
+import { buildCoordinatorWake, cutText, escapeWakeTags, firstOpenEventText, GOAL_MESSAGE_NOTE, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import type { ProjectChatEntry, ThreadRecord } from '../types.ts'
 
@@ -42,6 +42,16 @@ function input(over: Partial<CoordinatorWakeInput> = {}): CoordinatorWakeInput {
 }
 
 describe('buildCoordinatorWake', () => {
+  it("notes a person's /goal in the recent chat as a goal the app started a thread for (MSH-09)", () => {
+    const chat: ProjectChatEntry[] = [
+      { id: 'msg_g', at: '2026-11-12T07:00:00.000Z', kind: 'user_message', text: '/goal all tests pass', files: [] },
+      { id: 'msg_q', at: '2026-11-12T07:01:00.000Z', kind: 'user_message', text: 'What is the /goal command?', files: [] },
+    ]
+    const wake = buildCoordinatorWake(input({ chat }))
+    expect(wake).toContain(`person (entry="msg_g"): /goal all tests pass${GOAL_MESSAGE_NOTE}`)
+    expect(wake).toContain('person (entry="msg_q"): What is the /goal command?\n')
+  })
+
   it('has every section, in the prompt\'s tags', () => {
     const wake = buildCoordinatorWake(input())
     expect(wake.startsWith(`<${T.wake}>`)).toBe(true)

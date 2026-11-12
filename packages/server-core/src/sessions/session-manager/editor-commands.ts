@@ -22,7 +22,7 @@ import { join } from 'path'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, BatchStartResult } from '@nexgile/shared/protocol'
-import { normalizeSessionGoal, newSessionGoal, type SessionGoal } from '@nexgile/shared/slash-commands/goal'
+import { goalConditionTooLong, goalOnResume, isLiveGoal, normalizeSessionGoal, newSessionGoal, serializeGoalConversation, type SessionGoal, type SessionGoalReport } from '@nexgile/shared/slash-commands/goal'
 import { btwContextStart } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './btw'
 import { listMcpPrompts } from './slash-command-files'
@@ -31,6 +31,7 @@ import { applyImportPlan, planImport, type ImportContext } from '@nexgile/shared
 import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
 import type { SessionGoalHandler } from '@nexgile/shared/agent/goal-check'
 import type { Message } from '@nexgile/core/types'
+import { generateMessageId } from '@nexgile/shared/protocol'
 import { createWorktree } from '../../services/coding-repos/worktree'
 import { findGitRoot } from '../../services/project-folder-check'
 import { acquireSessionMiniAgent } from './mini-completion'
@@ -58,18 +59,34 @@ function goalPath(managed: ManagedSession): string {
   return join(getSessionStoragePath(managed.workspace.rootPath, managed.id), GOAL_FILE)
 }
 
-/** The session's goal (read from goal.json once, then kept on the session). */
+/** The session's tokens so far (in + out): the baseline a goal's spend is measured from. */
+function sessionTokens(managed: ManagedSession): number {
+  return (managed.tokenUsage?.inputTokens ?? 0) + (managed.tokenUsage?.outputTokens ?? 0)
+}
+
+/**
+ * The session's goal (read from goal.json once, then kept on the session). The first read in this
+ * run is a reopened session, so it is treated as Claude Code's resume: a goal still in force carries
+ * over (active) with its counters, timer and token baseline reset; one achieved or failed does not
+ * come back.
+ */
 export function readSessionGoal(managed: ManagedSession): SessionGoal | null {
   if (managed.goal !== undefined) return managed.goal
-  let goal: SessionGoal | null = null
+  let saved: SessionGoal | null = null
   try {
     const path = goalPath(managed)
-    if (existsSync(path)) goal = normalizeSessionGoal(JSON.parse(readFileSync(path, 'utf-8')))
+    if (existsSync(path)) saved = normalizeSessionGoal(JSON.parse(readFileSync(path, 'utf-8')))
   } catch (error) {
     sessionLog.warn(`[goal] Could not read the goal of session ${managed.id}:`, error)
   }
-  managed.goal = goal
-  return goal
+  if (!saved) {
+    managed.goal = null
+    return null
+  }
+  const resumed = goalOnResume(saved, Date.now(), sessionTokens(managed))
+  writeSessionGoal(managed, resumed)
+  sessionLog.info(`[goal] Session ${managed.id}: ${resumed ? 'goal carried over (counters reset)' : `${saved.status} goal not carried over`}`)
+  return resumed
 }
 
 function writeSessionGoal(managed: ManagedSession, goal: SessionGoal | null): void {
@@ -87,6 +104,49 @@ function writeSessionGoal(managed: ManagedSession, goal: SessionGoal | null): vo
   }
 }
 
+/** Set (or replace) the session's goal. */
+function setSessionGoal(managed: ManagedSession, condition: string): SessionGoal {
+  const text = condition.trim()
+  if (!text) throw new Error('Type the condition after /goal')
+  const tooLong = goalConditionTooLong(text)
+  if (tooLong) throw new Error(tooLong)
+  const goal = newSessionGoal(text, Date.now(), sessionTokens(managed))
+  writeSessionGoal(managed, goal)
+  sessionLog.info(`[goal] Session ${managed.id}: goal set`)
+  return goal
+}
+
+/** The chat line a set goal leaves (the agent's own `/goal` path says the same). */
+export const GOAL_SET_NOTICE = 'Goal set: the agent works until it is met, and an independent model checks it each time the agent finishes.'
+
+/**
+ * `/goal` set from outside the chat: a thread started for a goal (its task began with /goal), or the
+ * person's /goal in a thread's pane. Sets the goal and leaves its "Goal set" line in the chat, saved
+ * and shown, as a typed /goal does.
+ */
+export function setSessionGoalFromOutside(this: SessionManager, sessionId: string, condition: string): void {
+  const managed = requireSession(this, sessionId)
+  setSessionGoal(managed, condition)
+  const notice: Message = {
+    id: generateMessageId(),
+    role: 'info',
+    content: GOAL_SET_NOTICE,
+    timestamp: this.monotonic(),
+    infoLevel: 'info',
+  }
+  managed.messages.push(notice)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'info', sessionId, message: notice.content, level: 'info', timestamp: notice.timestamp, goalEvent: true }, managed.workspace.id)
+}
+
+/** What `/goal` alone shows: the goal with how long it has run and the tokens it has spent. */
+export function sessionGoalReport(managed: ManagedSession, now = Date.now()): SessionGoalReport | null {
+  const goal = readSessionGoal(managed)
+  if (!goal) return null
+  const spent = goal.tokensSpent ?? (goal.tokensAtStart !== undefined && isLiveGoal(goal) ? Math.max(0, sessionTokens(managed) - goal.tokensAtStart) : undefined)
+  return { ...goal, elapsedMs: Math.max(0, (goal.endedAt ?? now) - goal.setAt), ...(spent !== undefined ? { tokensSpent: spent } : {}) }
+}
+
 /** What the agent's chat loop asks at each completion. */
 export function createGoalHandler(managed: ManagedSession): SessionGoalHandler {
   return {
@@ -94,19 +154,49 @@ export function createGoalHandler(managed: ManagedSession): SessionGoalHandler {
       const goal = readSessionGoal(managed)
       return goal?.status === 'active' ? goal.condition : null
     },
+    setGoal: condition => { setSessionGoal(managed, condition) },
+    resumeIfPaused: () => {
+      const goal = readSessionGoal(managed)
+      if (goal?.status !== 'paused') return false
+      writeSessionGoal(managed, { ...goal, status: 'active' })
+      sessionLog.info(`[goal] Session ${managed.id}: paused goal resumed by the user's message`)
+      return true
+    },
+    conversation: () => serializeGoalConversation(managed.messages),
     recordVerdict: (verdict, info) => {
       const goal = readSessionGoal(managed)
       if (!goal || goal.status !== 'active') return
-      const next: SessionGoal = { ...goal, checkedAt: Date.now() }
-      if (verdict) {
-        next.lastReason = verdict.reason
-        if (verdict.met) next.status = 'met'
-        else next.attempts = goal.attempts + 1
-      } else if (info.error) {
-        next.lastReason = info.error
+      const now = Date.now()
+      if (!verdict) {
+        if (info.judge === 'cleared') writeSessionGoal(managed, null)
+        else writeSessionGoal(managed, { ...goal, status: 'paused', checkedAt: now, ...(info.error ? { lastReason: info.error } : {}) })
+        sessionLog.info(`[goal] Session ${managed.id}: not checked (${info.error ?? 'no answer'}), goal ${info.judge === 'cleared' ? 'cleared' : 'paused'}`)
+        return
+      }
+      const next: SessionGoal = {
+        ...goal,
+        checkedAt: now,
+        lastReason: verdict.reason,
+        lastVerdict: verdict.verdict,
+        evaluations: (goal.evaluations ?? 0) + 1,
+      }
+      if (verdict.verdict === 'not_met') {
+        next.attempts = goal.attempts + 1
+        if (info.stop) next.status = 'paused'
+      } else {
+        next.status = verdict.verdict
+        next.endedAt = now
+        if (goal.tokensAtStart !== undefined) next.tokensSpent = Math.max(0, sessionTokens(managed) - goal.tokensAtStart)
       }
       writeSessionGoal(managed, next)
-      sessionLog.info(`[goal] Session ${managed.id}: ${verdict ? (verdict.met ? 'met' : 'not met') : 'not checked'}${info.exhausted ? ' (no follow-ups left)' : ''}`)
+      sessionLog.info(`[goal] Session ${managed.id}: ${verdict.verdict}${info.stop ? ` (${info.stop}, paused)` : ''}`)
+    },
+    turnFailed: (action, error) => {
+      const goal = readSessionGoal(managed)
+      if (!isLiveGoal(goal)) return
+      if (action === 'cleared') writeSessionGoal(managed, null)
+      else writeSessionGoal(managed, { ...goal, status: 'paused', lastReason: error })
+      sessionLog.info(`[goal] Session ${managed.id}: the turn failed, goal ${action}`)
     },
   }
 }
@@ -287,15 +377,10 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'sessionUsage':
       return btw.sessionUsage.call(this, managed) as R
     case 'goalGet':
-      return readSessionGoal(managed) as R
-    case 'goalSet': {
-      const condition = req.condition.trim()
-      if (!condition) throw new Error('Type the condition after /goal')
-      const goal = newSessionGoal(condition)
-      writeSessionGoal(managed, goal)
-      sessionLog.info(`[goal] Session ${managed.id}: goal set`)
-      return goal as R
-    }
+      return sessionGoalReport(managed) as R
+    case 'goalSet':
+      setSessionGoal(managed, req.condition)
+      return sessionGoalReport(managed) as R
     case 'goalClear':
       writeSessionGoal(managed, null)
       sessionLog.info(`[goal] Session ${managed.id}: goal cleared`)

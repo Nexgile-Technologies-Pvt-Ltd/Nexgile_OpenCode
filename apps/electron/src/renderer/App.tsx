@@ -69,6 +69,7 @@ import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { specTypeBySessionAtom } from '@/atoms/specs'
 import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
+import { GOAL_CHANGED_EVENT } from '@/components/editor-commands/GoalChip'
 import { addPendingElicitationAtom, pendingElicitationsAtom, removePendingElicitationAtom } from '@/atoms/mcp-elicitation'
 import { getDefaultStore } from 'jotai'
 import {
@@ -1086,6 +1087,10 @@ export default function App() {
           detail: { sessionId }
         }))
       }
+      // A /goal line: the session's goal may have changed (the composer's goal chip reads it again)
+      if (event.type === 'info' && event.goalEvent) {
+        window.dispatchEvent(new CustomEvent(GOAL_CHANGED_EVENT, { detail: { sessionId } }))
+      }
 
       // Check if session is currently streaming (atom is source of truth)
       const atomSession = store.get(sessionAtomFamily(sessionId))
@@ -1491,11 +1496,15 @@ export default function App() {
       // Step 4.1: Detect SDK slash commands (e.g., /compact) and create command badges
       // This makes /compact render as an inline badge rather than raw text
       const commandMatch = message.match(/^\/([a-z]+)(\s|$)/i)
-      if (commandMatch && commandMatch[1].toLowerCase() === 'compact') {
+      const commandLabel = commandMatch?.[1].toLowerCase() === 'compact' ? 'Compact'
+        // `/goal <condition>` (sent as a message, as in Claude Code): the chip, then the condition
+        : commandMatch?.[1].toLowerCase() === 'goal' && message.slice(commandMatch[0].length).trim() ? 'Goal'
+        : null
+      if (commandMatch && commandLabel) {
         const commandText = commandMatch[0].trimEnd() // "/compact" without trailing space
         badges.unshift({
           type: 'command',
-          label: 'Compact',
+          label: commandLabel,
           rawText: commandText,
           start: 0,
           end: commandText.length,

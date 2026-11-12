@@ -24,6 +24,7 @@ import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
 import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
 import { buildCommandFileMessage, discoverCommandFiles, findCommandFile } from '@nexgile/shared/slash-commands/commands'
+import { goalConditionOf, goalConditionTooLong, goalThreadTitle } from '@nexgile/shared/slash-commands/goal'
 import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
@@ -282,6 +283,10 @@ export class ProjectCoordinator {
     // THR-23: nor does an archived one.
     if (config.archivedAt) throw new Error(`"${config.name}" is archived. Unarchive it to send messages.`)
     const command = this.commandOf(project, trimmed)
+    // `/goal <condition>` (MSH-09): refused before it is posted when the condition is too long
+    const goal = command ? null : goalConditionOf(trimmed)
+    const goalTooLong = goal === null ? null : goalConditionTooLong(goal)
+    if (goalTooLong) throw new Error(goalTooLong)
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
@@ -299,8 +304,33 @@ export class ProjectCoordinator {
       })
     }
     this.host.changed(workspaceId, config.id)
+    // `/goal <condition>` (as Claude Code's /goal): a thread starts on it at once, its card under the
+    // message, and works under the goal; the coordinator hears of it from the thread's reports
+    if (goal !== null && entry.kind === 'user_message' && this.startGoalThread(workspaceId, project, goal, entry.id)) return entry
     if (entry.kind === 'user_message') this.enqueue(workspaceId, project, { kind: 'person', entry })
     return entry
+  }
+
+  /**
+   * The thread a person's `/goal` in the project chat starts: its task is the `/goal` line, so the
+   * runner sets the goal on its chat and the judge checks it after each turn. Code mode in the
+   * project's folder; Chat mode for a project with no folder (the only mode that runs without one).
+   * False when it could not start (daily cap, cost limit…): the coordinator answers the message.
+   */
+  private startGoalThread(workspaceId: string, project: LoadedProject, condition: string, fromEntryId: string): boolean {
+    try {
+      const hasFolder = !!project.config.workingDirectory?.trim()
+      this.createThread(workspaceId, project, {
+        title: goalThreadTitle(condition),
+        task: `/goal ${condition}`,
+        ...(hasFolder ? {} : { mode: 'chat' }),
+      }, fromEntryId)
+      this.host.log?.info(`[threads] ${project.config.slug}: /goal started a thread`)
+      return true
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: /goal could not start a thread: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
   }
 
   /**
