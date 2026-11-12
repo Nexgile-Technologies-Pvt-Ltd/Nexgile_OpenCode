@@ -167,7 +167,7 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await shot(window, 's02-command-file-sent')
   // The built-in /memory runs, the file's text never reaches the coordinator
   await run(window, '/memory')
-  await expect(window.getByTestId('project-settings-dialog').getByTestId('project-settings-memory').first()).toBeVisible()
+  await expect(window.getByTestId('project-settings-dialog').getByTestId('project-settings-page-memory')).toBeVisible()
   await window.keyboard.press('Escape')
   expect(coordinatorWakes().some(w => w.includes('This must never be offered.'))).toBe(false)
 
@@ -256,7 +256,7 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Try a mode switch' }).locator('[data-thread-state]').click()
   const pane = window.getByTestId('thread-chat')
   await expect(pane.locator('[contenteditable="true"]').first()).toBeVisible()
-  await expect(pane.getByRole('button', { name: 'Mode', exact: true })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: /^Mode: / })).toHaveCount(0)
   await pane.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')
   const slash = window.getByRole('listbox', { name: 'Slash commands' })
@@ -268,7 +268,7 @@ test('more ways of using the project chat commands, and a thread that tries to s
   // ── 8. A normal chat keeps its Mode picker and /mode commands ──────────────────────────────
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Mode', exact: true })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Mode: / })).toBeVisible()
   await window.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')
   const chatMenu = window.getByRole('listbox', { name: 'Slash commands' })

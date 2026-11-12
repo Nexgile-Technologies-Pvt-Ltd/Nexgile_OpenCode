@@ -201,7 +201,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   for (const [command, section] of sections) {
     await run(window, `/${command}`)
     await expect(settings).toBeVisible()
-    await expect(settings.getByTestId(`project-settings-${section}`).first()).toBeVisible()
+    await expect(settings.getByTestId(`project-settings-page-${section}`)).toBeVisible()
     if (command === 'mcp' || command === 'instructions') await shot(window, `04-settings-${command}`)
     await window.keyboard.press('Escape')
     await expect(settings).toHaveCount(0)
@@ -209,7 +209,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   // Picked with the mouse runs too
   await input.fill('/usa')
   await menu.locator('[data-command="usage"]').click()
-  await expect(settings.getByTestId('project-settings-usage')).toBeVisible()
+  await expect(settings.getByTestId('project-settings-page-usage')).toBeVisible()
   await expect(input).toHaveValue('')
   await window.keyboard.press('Escape')
 
@@ -301,7 +301,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   const threadChat = window.getByTestId('thread-chat')
   await expect(threadChat).toBeVisible()
   await expect(threadChat.locator('[contenteditable="true"]').first()).toBeVisible()
-  await expect(threadChat.getByRole('button', { name: 'Mode', exact: true })).toHaveCount(0)
+  await expect(threadChat.getByRole('button', { name: /^Mode: / })).toHaveCount(0)
   // Its `/` menu has the chat's commands but no modes
   await threadChat.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')
