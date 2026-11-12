@@ -43,7 +43,8 @@ One file per scope:
   600 s for the global one), `matcher` (`tools`, `excludeTools`, `paths`, `modes`,
   `subjects`), `failureMode` (`block`, `warn`, `ignore`), `enforcement`
   (`security` in the global file only: a broken hook then blocks) and `passStdin`.
-  Comments and trailing commas are allowed; at most 64 hooks per file.
+  Comments and trailing commas are allowed (the app's editor reads the file the
+  same way); at most 64 hooks per file.
 - **Events:** the 39 events of the Coding Agent: TaskStart, UserPromptSubmit,
   UserPromptExpansion, InstructionsLoaded, MessageDisplay, PreToolUse,
   PermissionRequest, PostToolUse, PostToolUseFailure, PostToolBatch,
@@ -86,17 +87,26 @@ One file per scope:
     runs `pnpm test` instead of `npm test`. When two hooks rewrite a call, the
     first one wins.
   - **`ask`** shows the approval card for the call in every permission mode,
-    Execute included.
+    Execute included. The card shows the hook's `reason` (or
+    `permissionDecisionReason`) next to its id.
+  - A **PermissionRequest** hook that refuses answers the card with Deny, and
+    the agent is told the hook's id and reason ("Permission denied by the
+    PermissionRequest hook "no-rm": …"), not that you refused. On Pi the agent
+    carries on; on Claude too, while your own Deny still ends the turn.
   - An answer with an unknown top-level key, or that is not valid JSON, counts
     as a broken hook.
 - **Environment:** a hook does not inherit the app's environment. It gets
   `PATH` (without relative entries or entries inside the project), `HOME`,
-  `TMPDIR`, `SHELL`, `USER`, `LANG`, `LC_ALL`, the display variables and, on
+  `TMPDIR`, `SHELL`, `USER`, `LANG`, `LC_ALL` (the app's own UTF-8 locale; when
+  it has none, `C.UTF-8` on Linux and `en_US.UTF-8` elsewhere), the display
+  variables and, on
   Windows, `SystemRoot`, `COMSPEC`, `PATHEXT`, `WINDIR`, `SystemDrive` and
   `USERPROFILE`. On top
   come `NEXGILE_HOOK_EVENT`, `NEXGILE_HOOK_ID`, `NEXGILE_HOOK_SCOPE`,
   `NEXGILE_HOOK_TASK_ID`, `NEXGILE_HOOK_DEPTH`, `NEXGILE_WORKSPACE_ROOT`,
-  `CLAUDE_PROJECT_DIR` and the hook's own `env`. API keys and tokens
+  `CLAUDE_PROJECT_DIR` and the hook's own `env`. This holds for every way a hook
+  runs: its event, the **Run** button on its page, a spec task's hooks and a
+  Stop hook that asks first (`confirm`). API keys and tokens
   (`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, …) reach a hook only when its `env`
   sets them. `env` cannot set `PATH`, `NODE_OPTIONS`, `LD_PRELOAD`,
   `LD_LIBRARY_PATH`, `DYLD_*`, `SHELL`, `IFS` or `NEXGILE_*`. A hook started
@@ -119,9 +129,11 @@ One file per scope:
 - **Limits per turn:** the tool events (PreToolUse, PostToolUse,
   PostToolUseFailure) may run 32 hooks and spend 60 seconds in one turn, and
   the file events (PostFileCreate, PostFileSave, PostFileDelete) the same
-  again. Past that their hooks are skipped until the next turn, with
-  one warning; a PreToolUse guard (`"enforcement": "security"` or
-  `"failureMode": "block"`) still runs on every call.
+  again. A hook takes its place in the count as it starts, so tool calls that
+  run at the same time cannot pass the limit together. Past that their hooks
+  are skipped until the next turn, with one warning; a PreToolUse guard
+  (`"enforcement": "security"` or `"failureMode": "block"`) still runs on every
+  call.
 - **Matchers:** `tools` takes the app's tool names, the Coding Agent's names
   (`execute_command`, `read_file`, `write_to_file`, `apply_diff`, …),
   `mcp:<server>/<tool>` (with `*` wildcards) and `custom:<name>`;
@@ -133,7 +145,23 @@ One file per scope:
   (before any approval card), PermissionRequest, PreCompact, ConfigChange,
   Elicitation and the completion events. A BeforeTaskComplete, Stop or
   SubagentStop block sends the agent back to work; three blocks in a row are
-  honoured, the fourth is bypassed with a warning.
+  honoured, the fourth is bypassed with a warning, and so is every later block
+  until the agent finishes (two hooks that each block cannot keep it working
+  forever). The count starts again after a finish that no hook blocked, or with
+  your next message. A UserPromptSubmit hook that refuses your message, or a
+  PreCompact hook that cancels **/compact**, is shown in the chat as a warning,
+  not as an error.
+- **Once per change:** a ConfigChange hook runs once per change of a
+  configuration file, however many chats are open (in the first chat that has
+  it). One refusal keeps the loaded version for all of them.
+- **TaskAbort** runs when you stop a reply (`abort.reason` `user_stop`), when a
+  reply times out (`timeout`) or fails inside the app (`internal_error`). It
+  does not run when the agent hands control to you on purpose (a plan to
+  review, a sign-in, a new message that redirects it, a source it turned on).
+- **SessionEnd** runs when a chat ends (deleted, or its agent let go of), in
+  Claude and Pi sessions alike. Quitting the app does not run it.
+- **PostCompact** gets the summary the condense produced in `compact.summary`
+  (Claude Code format: `compact_summary`), in Claude and Pi sessions alike.
 - **File events:** PostFileCreate, PostFileSave and PostFileDelete fire only for
   the agent's own file tools (Write, Edit, MultiEdit, NotebookEdit), once per
   file it changed. A file anyone changes on disk, you in your editor included,
@@ -205,7 +233,8 @@ apply to all of them.
 - **mcp_tool:** `server` is the slug of a source enabled in the session.
   `${path}` in `input` reads the event's JSON (`${tool.arguments.command}`); a
   value that is only a placeholder keeps its type. The tool's text is read as
-  the answer; a tool error makes a broken hook.
+  the answer (its `structuredContent` when it has no text); an empty answer is
+  no objection, like a command's empty stdout. A tool error makes a broken hook.
 - **Limits:** prompt and verifier hooks may make 8 model requests per turn. The
   last 2 are kept for hooks whose "no" refuses, so the other hooks stop at 6
   (with one warning). UserPromptSubmit and UserPromptExpansion hooks have their
@@ -482,6 +511,28 @@ a hook without one runs for every spec. Commands get `NEXGILE_SPEC_NAME`,
 Each run of a panel hook (output, exit code, session, the spec task it ran
 for) is recorded in `hooks-history.jsonl` in the workspace folder and shown on
 the hook's page.
+
+A spec task's hooks get the same JSON on stdin as an event hook, with the task
+under `specTask` (`specName`, `taskId`, `taskTitle`, `attempt`, and after the
+task `status` and `reason`); a Stop hook that asks first gets your choice under
+`confirm` (`value`, `label`).
+
+### Run history and the Output panel
+
+Every hook run is one line in **Settings → Output → Hooks**, in one format
+whatever file the hook is in: `PreToolUse hook "lint" (global): exited 2 in 40 ms
+— blocked: Use pnpm`. A run the hook ended on purpose is labelled for what it
+did, never as a failure:
+
+| Outcome | Output level | Run history badge |
+|---------|--------------|-------------------|
+| Ran, nothing to say or let the action through | INFO | Succeeded |
+| Refused the action (exit 2, `deny`, a "no") | WARN | Blocked |
+| Skipped on purpose (an agent hook's instruction already given this message, a model-request limit) | INFO | Skipped |
+| Could not do its job (another exit code, a broken answer, a timeout) | ERROR | Failed |
+
+A broken hook's warning in the chat (for example "… failed: timed out") is
+saved with the chat, so it is still there after a restart.
 
 ## automations.json
 

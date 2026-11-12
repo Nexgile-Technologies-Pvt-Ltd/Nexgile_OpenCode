@@ -19,6 +19,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
 import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
+import { createHookClaim } from '@nexgile/shared/hooks'
 import { sessionLog } from './runtime'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
@@ -122,12 +123,15 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
   }
 
   const callbacks: ConfigWatcherCallbacks = {
-    // hooks.json ConfigChange (MSH-12): every open session of the workspace is asked; one refusal holds the change
+    // hooks.json ConfigChange (MSH-12): every open session of the workspace is asked; one refusal holds the change.
+    // One claim for all of them: each hook (global, or a project's) runs once per change, in the
+    // first session that has it, however many chats are open (hooks finding 9).
     confirmConfigChange: async (source, file) => {
       const asks: Promise<boolean>[] = []
+      const claimHook = createHookClaim()
       for (const [, managed] of this.sessions) {
         if (managed.workspace.rootPath !== workspaceRootPath || !managed.agent?.confirmConfigChange) continue
-        asks.push(managed.agent.confirmConfigChange(source, file).catch(() => true))
+        asks.push(managed.agent.confirmConfigChange(source, file, { claimHook }).catch(() => true))
       }
       const answers = await Promise.all(asks)
       return answers.every(Boolean)

@@ -96,6 +96,13 @@ export interface PoolCallToolOptions extends PoolRequestOptions {
    * and filters it in code; only the script's own output reaches the model).
    */
   raw?: boolean;
+  /**
+   * Give back only what the tool answered: the text of its content blocks, or its
+   * `structuredContent` as JSON when it has no content, and an empty string for an empty
+   * answer, never the JSON of the whole result envelope. Implies `raw`. mcp_tool hooks (MSH-13)
+   * read the text as the hook's answer, where an empty answer means "no objection".
+   */
+  answerOnly?: boolean;
 }
 
 function toRequestOptions(options?: PoolRequestOptions): RequestOptions {

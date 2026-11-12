@@ -100,6 +100,67 @@ describe('hooks.json per-turn budgets (MSH-12 limits)', () => {
     expect(ran.at(-1)).toBe('pre');
   });
 
+  it('tool calls that run at the same time share the 32 runs (40 parallel calls: 32 run, one warning)', async () => {
+    const notices: string[] = [];
+    let ran = 0;
+    let running = 0;
+    let maxRunning = 0;
+    const session = new HookSession({
+      sessionId: 'budget-parallel',
+      projectRoot: ROOT,
+      loadSnapshot: () => ({ hooks: [hook('slow', 'PreToolUse')], issues: [], takenAt: Date.now() }),
+      runCommand: async (): Promise<HookCommandResult> => {
+        ran++;
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        await new Promise(r => setTimeout(r, 50));
+        running--;
+        return { exitCode: 0, stdout: '', stderr: '', timedOut: false, aborted: false, durationMs: 50 };
+      },
+      isProjectTrusted: () => true,
+      isHookApproved: () => true,
+      onRun: () => {},
+      onNotice: notice => notices.push(notice),
+    });
+    const outcomes = await Promise.all(Array.from({ length: 40 }, () => session.emit('PreToolUse', bash)));
+    expect(maxRunning).toBeGreaterThan(1);
+    expect(ran).toBe(HOOK_MAX_PER_TURN);
+    expect(notices).toEqual([HOOK_TOOL_BUDGET_EXHAUSTED_WARNING]);
+    expect(outcomes.filter(o => o.notices.includes(HOOK_TOOL_BUDGET_EXHAUSTED_WARNING)).length).toBe(1);
+    expect(outcomes.filter(o => o.runs.length === 0).length).toBe(40 - HOOK_MAX_PER_TURN);
+    // The next turn runs them again
+    session.resetTurnBudgets();
+    await session.emit('PreToolUse', bash);
+    expect(ran).toBe(HOOK_MAX_PER_TURN + 1);
+  });
+
+  it('parallel calls past the budget still run the guards', async () => {
+    const { session, ran } = sessionWith([hook('guard', 'PreToolUse', { enforcement: 'security' }), hook('advisory', 'PreToolUse')]);
+    await Promise.all(Array.from({ length: 30 }, () => session.emit('PreToolUse', bash)));
+    expect(ran.filter(id => id === 'guard').length).toBe(30);
+    // The guards take their places too: 30 guard runs leave 2 for the advisory hook
+    expect(ran.filter(id => id === 'advisory').length).toBe(2);
+  });
+
+  it('a hook that does not run (not approved) takes no place in the budget', async () => {
+    const project = { ...hook('unapproved', 'PreToolUse'), scope: 'project' as const };
+    const notices: string[] = [];
+    let ran = 0;
+    const session = new HookSession({
+      sessionId: 'budget-unapproved',
+      projectRoot: ROOT,
+      loadSnapshot: () => ({ hooks: [project, hook('global-one', 'PreToolUse')], issues: [], takenAt: Date.now() }),
+      runCommand: async (): Promise<HookCommandResult> => { ran++; return { exitCode: 0, stdout: '', stderr: '', timedOut: false, aborted: false, durationMs: 1 }; },
+      isProjectTrusted: () => true,
+      isHookApproved: () => false,
+      onRun: () => {},
+      onNotice: notice => notices.push(notice),
+    });
+    for (let i = 0; i < HOOK_MAX_PER_TURN; i++) await session.emit('PreToolUse', bash);
+    expect(ran).toBe(HOOK_MAX_PER_TURN);
+    expect(notices).toEqual([]);
+  });
+
   it('other events are never budgeted', async () => {
     const { session, ran } = sessionWith([hook('note', 'Notification')]);
     for (let i = 0; i < 40; i++) await session.emit('Notification', { subject: 'permission', fields: { notification: { reason: 'permission' } } });

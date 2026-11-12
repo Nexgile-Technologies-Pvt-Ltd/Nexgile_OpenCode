@@ -36,7 +36,7 @@ import type { LoadedSource } from '../sources/types.ts';
 import { buildCallLlmRequest, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
 import { getLlmConnections, getDefaultLlmConnection, getHookModel } from '../config/storage.ts';
 import { getHookProfileAsker, hookAsksFastModel, resolveHookProfile } from '../hooks/profile-asker.ts';
-import { proxyToolName } from '../mcp/proxy-tool-name.ts';
+import { createPoolMcpToolCaller } from '../hooks/mcp-tool-caller.ts';
 import { loadAllSources } from '../sources/storage.ts';
 import type { ApiServerConfig } from '../mcp/mcp-pool.ts';
 
@@ -126,6 +126,7 @@ import { buildGoalDirective, goalConditionOf, goalConditionTooLong } from '../sl
 import { AgentHooksRuntime, type HooksJsonPreToolUseResult } from './core/hooks-json-runtime.ts';
 import type { HookEventName } from '../hooks/events.ts';
 import type { HookEmitInput } from '../hooks/session.ts';
+import type { LoadedHooksJsonHook } from '../hooks/hooks-file.ts';
 import type { HookEventOutcomeWithExtras } from '../hooks/engine.ts';
 import { classifyStopFailure } from '../hooks/payload-helpers.ts';
 import { canHookApproveToolCall } from '../hooks/trust.ts';
@@ -230,6 +231,16 @@ const PIN_CREATED_PR_TIMEOUT_MS = 8_000;
 // BaseAgent Abstract Class
 // ============================================================
 
+/** How long a PostCompact hook waits for a summary the backend reports apart from the "Compacted" line. */
+export const COMPACT_SUMMARY_WAIT_MS = 3_000;
+
+/** The refusal the agent reads when a PermissionRequest hook denied the call (hooks finding 7). */
+export function hookPermissionDenyReason(hookId: string | undefined, reason: string | undefined): string {
+  const who = hookId ? `the PermissionRequest hook "${hookId}"` : 'a PermissionRequest hook';
+  const why = reason?.trim();
+  return why ? `Permission denied by ${who}: ${why}` : `Permission denied by ${who}.`;
+}
+
 /**
  * Abstract base class for agent backends.
  *
@@ -299,6 +310,8 @@ export abstract class BaseAgent implements AgentBackend {
   private sessionStartHooksDone = false;
   /** Set by abort/forceAbort: an interrupted turn does not run Agent Stop hooks. */
   private turnInterrupted = false;
+  /** Why the current turn was stopped (the first stop of the turn counts). */
+  private turnAbortReason: AbortReason | null = null;
   /** hooks.json (MSH-12): the session's hooks, read once when it starts. */
   private _hooksJson: AgentHooksRuntime | null = null;
   /** TaskStart ran (and let the session start). */
@@ -746,9 +759,21 @@ export abstract class BaseAgent implements AgentBackend {
   // Agent-event hooks (E7-2)
   // ============================================================
 
-  /** Record that the current turn was stopped (backends call this from abort/forceAbort). */
-  protected markTurnInterrupted(): void {
+  /** Record that the current turn was stopped (backends call this from abort/forceAbort/stopTurn). */
+  protected markTurnInterrupted(reason: AbortReason = AbortReason.UserStop): void {
+    if (!this.turnInterrupted) this.turnAbortReason = reason;
     this.turnInterrupted = true;
+  }
+
+  /**
+   * hooks.json TaskAbort (MSH-12) for a turn that was stopped: the user's Stop, a timeout or an
+   * internal error. A turn handed to the UI (plan, sign-in) or restarted (a redirect, a source
+   * turned on) is not aborted, so it fires none.
+   */
+  private async emitTaskAbortForStoppedTurn(): Promise<void> {
+    const reason = this.turnAbortReason ?? AbortReason.UserStop;
+    if (reason !== AbortReason.UserStop && reason !== AbortReason.Timeout && reason !== AbortReason.InternalError) return;
+    await this.emitHookEvent('TaskAbort', { fields: { abort: { reason } } });
   }
 
   /**
@@ -839,16 +864,7 @@ export abstract class BaseAgent implements AgentBackend {
         // Settings → AI → Model for prompt hooks: the connection's fast model (the default) or the session's
         getHookModel: () => (getHookModel() === 'session' ? this._model : undefined),
         // mcp_tool hooks (MSH-13): a tool of a source connected in this session
-        callMcpTool: async ({ server, tool, arguments: args, signal }) => {
-          const pool = this.config.mcpPool;
-          if (!pool) throw new Error('this session has no MCP servers');
-          if (!pool.isConnected(server)) {
-            const connected = pool.getConnectedSlugs();
-            throw new Error(`the source "${server}" is not enabled in this session${connected.length ? ` (enabled: ${connected.join(', ')})` : ''}`);
-          }
-          const result = await pool.callTool(proxyToolName(server, tool), args, { signal });
-          return { text: result.content, isError: result.isError };
-        },
+        callMcpTool: createPoolMcpToolCaller(() => this.config.mcpPool),
         // OpenCode's agent hooks with `newChat` (MSH-20): the host starts the chat
         startChat: async ({ loaded, event, prompt }) => {
           if (!this.onHookStartChat) throw new Error('this session cannot start chats');
@@ -885,12 +901,65 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   /**
-   * hooks.json ConfigChange (MSH-12): a configuration file changed on disk.
-   * Resolves false when a hook refuses it (the app keeps what it had loaded).
+   * The summary of a condense, when the backend reports it apart from the "Compacted" line
+   * (Claude: the SDK's PostCompact callback). PostCompact hooks read it (hooks finding 14).
    */
-  async confirmConfigChange(source: 'user_settings' | 'project_settings' | 'skills', file: string): Promise<boolean> {
+  private compactSummary: string | null = null;
+  private compactSummaryWaiter: ((summary: string) => void) | null = null;
+
+  noteCompactSummary(summary: string): void {
+    if (this.compactSummaryWaiter) {
+      const resolve = this.compactSummaryWaiter;
+      this.compactSummaryWaiter = null;
+      resolve(summary);
+      return;
+    }
+    this.compactSummary = summary;
+  }
+
+  /**
+   * The condense's summary for the PostCompact hooks: the line's own, else one the backend
+   * reported apart (waiting up to `COMPACT_SUMMARY_WAIT_MS` when the backend reports it so
+   * and it has not arrived yet), else empty.
+   */
+  protected async takeCompactSummary(fromEvent: string | undefined): Promise<string> {
+    const kept = this.compactSummary;
+    this.compactSummary = null;
+    if (fromEvent) return fromEvent;
+    if (kept !== null) return kept;
+    if (!this.reportsCompactSummaryApart()) return '';
+    return new Promise<string>(resolve => {
+      const timer = setTimeout(() => {
+        if (this.compactSummaryWaiter === done) this.compactSummaryWaiter = null;
+        resolve('');
+      }, COMPACT_SUMMARY_WAIT_MS);
+      const done = (summary: string) => {
+        clearTimeout(timer);
+        resolve(summary);
+      };
+      this.compactSummaryWaiter = done;
+    });
+  }
+
+  /** Forget a summary no hook reads (so a later condense never gets an earlier one). */
+  private dropCompactSummary(): string {
+    this.compactSummary = null;
+    return '';
+  }
+
+  /** True when the backend reports a condense's summary apart from its "Compacted" line (Claude). */
+  protected reportsCompactSummaryApart(): boolean {
+    return false;
+  }
+
+  /**
+   * hooks.json ConfigChange (MSH-12): a configuration file changed on disk.
+   * Resolves false when a hook refuses it (the app keeps what it had loaded). The host tells
+   * every open session with one `claimHook` (`createHookClaim`), so each hook runs once.
+   */
+  async confirmConfigChange(source: 'user_settings' | 'project_settings' | 'skills', file: string, options: { claimHook?: (loaded: LoadedHooksJsonHook) => boolean } = {}): Promise<boolean> {
     if (!this.hooksJson.hasHooks('ConfigChange')) return true;
-    const outcome = await this.hooksJson.emit('ConfigChange', { subject: source, fields: { config: { source, file } } });
+    const outcome = await this.hooksJson.emit('ConfigChange', { subject: source, fields: { config: { source, file } }, ...(options.claimHook ? { claimHook: options.claimHook } : {}) });
     if (outcome.blocked) this.debug(`[hooks.json] ConfigChange hook "${outcome.blockedBy}" kept the loaded version of ${file}: ${outcome.reason ?? ''}`);
     return !outcome.blocked;
   }
@@ -907,7 +976,8 @@ export abstract class BaseAgent implements AgentBackend {
 
   /** The waiting notices as chat events (and forget them). */
   protected drainHookNoticeEvents(): AgentEvent[] {
-    return this.pendingHookNotices.splice(0).map(message => ({ type: 'info' as const, message }));
+    // Saved with the chat as warnings, so a broken hook is still visible after a reload (hooks finding 15)
+    return this.pendingHookNotices.splice(0).map(message => ({ type: 'info' as const, message, hookLevel: 'warning' as const }));
   }
 
   /**
@@ -943,6 +1013,8 @@ export abstract class BaseAgent implements AgentBackend {
         if (!isPending()) return;
         if (outcome.blocked) {
           this.debug(`[hooks.json] PermissionRequest hook "${outcome.blockedBy}" refused ${request.toolName}`);
+          // The agent reads the hook's reason, not "denied by user" (hooks finding 7)
+          this.permissionDenyReasons.set(request.requestId, hookPermissionDenyReason(outcome.blockedBy, outcome.reason));
           this.respondToPermission(request.requestId, false);
           return;
         }
@@ -966,6 +1038,19 @@ export abstract class BaseAgent implements AgentBackend {
       }, NOTIFICATION_DELAY_MS);
       timer.unref?.();
     }
+  }
+
+  /** Why a permission request was refused by something other than the person (a PermissionRequest hook), by request id. */
+  private readonly permissionDenyReasons = new Map<string, string>();
+
+  /**
+   * Why a PermissionRequest hook refused this request, for the agent to read, or undefined when
+   * the person refused it. Read once.
+   */
+  takeHookPermissionDenial(requestId: string): string | undefined {
+    const reason = this.permissionDenyReasons.get(requestId);
+    this.permissionDenyReasons.delete(requestId);
+    return reason;
   }
 
   /** True while a permission request waits for an answer (both backends keep a `pendingPermissions` map). */
@@ -1187,7 +1272,7 @@ export abstract class BaseAgent implements AgentBackend {
     request: Omit<Parameters<PermissionCallback>[0], 'requestId'>,
     remember: PermissionRemember | undefined,
     signal: AbortSignal,
-  ): Promise<boolean> {
+  ): Promise<boolean | string> {
     const pending = (this as unknown as { pendingPermissions?: Map<string, unknown> }).pendingPermissions;
     if (!this.onPermissionRequest || !(pending instanceof Map)) return Promise.resolve(false);
     if (signal.aborted) return Promise.resolve(false);
@@ -1208,7 +1293,10 @@ export abstract class BaseAgent implements AgentBackend {
       });
     });
     this.onPermissionRequest({ requestId, ...request });
-    return answer.finally(() => pending.delete(requestId));
+    // A PermissionRequest hook's refusal comes back as its reason (hooks finding 7)
+    return answer
+      .then(allowed => (allowed ? true : (this.takeHookPermissionDenial(requestId) ?? false)))
+      .finally(() => pending.delete(requestId));
   }
 
   /**
@@ -2018,6 +2106,7 @@ ${formattedMessages}
     // every message (can block it), plus output queued by Agent Stop / compaction hooks.
     const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
     this.turnInterrupted = false;
+    this.turnAbortReason = null;
     const hookContextParts: string[] = [];
 
     // hooks.json (MSH-12): TaskStart once per session (can stop it), then UserPromptSubmit and one
@@ -2025,7 +2114,8 @@ ${formattedMessages}
     const hooksJsonGate = await this.runHooksJsonMessageGate(message, cleanMessage, attachments, skillPaths, isCompactCommand);
     yield* this.drainHookNoticeEvents();
     if (hooksJsonGate.refusal) {
-      yield { type: 'error', message: hooksJsonGate.refusal };
+      // A hook refusing the message (or a condense) did its job: a notice, not an error (hooks finding 13)
+      yield { type: 'info', message: hooksJsonGate.refusal, hookLevel: 'warning' };
       yield { type: 'complete' };
       return;
     }
@@ -2044,7 +2134,7 @@ ${formattedMessages}
       }
       const promptSubmit = await this.runAgentHookEvent('promptSubmit', { prompt: cleanMessage });
       if (promptSubmit?.blocked) {
-        yield { type: 'error', message: promptSubmit.blockReason ?? 'Blocked by a Prompt Submit hook' };
+        yield { type: 'info', message: promptSubmit.blockReason ?? 'Blocked by a Prompt Submit hook', hookLevel: 'warning' };
         yield { type: 'complete' };
         return;
       }
@@ -2101,13 +2191,15 @@ ${formattedMessages}
             compacting = false;
             this.queueHookContext((await this.runAgentHookEvent('postCompact'))?.context);
             const trigger = event.compactionTrigger ?? (isCompactCommand ? 'manual' : 'auto');
+            // The summary the condense produced (hooks finding 14); only waited for when a hook reads it
+            const summary = this.hooksJson.hasHooks('PostCompact') ? await this.takeCompactSummary(event.compactSummary) : this.dropCompactSummary();
             const postCompact = await this.emitHookEvent('PostCompact', {
               subject: trigger,
               fields: {
                 compact: {
                   trigger,
                   cause: trigger === 'manual' ? 'button' : 'threshold',
-                  summary: '',
+                  summary,
                   ...(preCompactTokens !== null ? { prevContextTokens: preCompactTokens } : {}),
                   ...(typeof this.lastContextUsage?.usedTokens === 'number' && this.lastContextUsage.usedTokens !== preCompactTokens ? { newContextTokens: this.lastContextUsage.usedTokens } : {}),
                 },
@@ -2147,13 +2239,14 @@ ${formattedMessages}
           yield event;
         }
         yield* this.drainHookNoticeEvents();
-        if (!completeEvent) return;
         if (this.turnInterrupted) {
-          await this.emitHookEvent('TaskAbort', { fields: { abort: { reason: 'user_stop' } } });
+          // A stopped turn may end without a complete event (Pi's hard abort ends the stream): TaskAbort runs either way
+          await this.emitTaskAbortForStoppedTurn();
           yield* this.drainHookNoticeEvents();
-          yield completeEvent;
+          if (completeEvent) yield completeEvent;
           return;
         }
+        if (!completeEvent) return;
         if (turnError !== null) {
           const failure = classifyStopFailure(turnError);
           await this.emitHookEvent('StopFailure', { subject: failure.error, fields: { stopFailure: { ...failure, message: turnError } } });
@@ -2335,7 +2428,8 @@ ${formattedMessages}
    * agent back to work, if any.
    */
   private async runHooksJsonCompletion(result: string, stopHookActive: boolean): Promise<{ blocked: boolean; event?: HookEventName; reason?: string; blockedBy?: string }> {
-    const before = await this.emitHookEvent('BeforeTaskComplete', { fields: { completion: { result, stopHookActive } } });
+    // Stop follows in the same attempt: the blocks in a row are counted across both (MSH-12)
+    const before = await this.emitHookEvent('BeforeTaskComplete', { fields: { completion: { result, stopHookActive } }, completionContinues: true });
     if (before.blocked) return { blocked: true, event: 'BeforeTaskComplete', reason: before.reason, blockedBy: before.blockedBy };
     this.queueHookContext(before.agentContext.join('\n') || null);
     const stop = await this.emitHookEvent('Stop', {

@@ -31,6 +31,8 @@ export type HookDecision = 'allow' | 'ask' | 'deny';
 export interface HookAnswerExtra {
   /** `allow` or `ask`: the event's caller decides what they may do (a deny is a block). */
   decision?: Exclude<HookDecision, 'deny'>;
+  /** The hook's reason for an `allow` or `ask` (the approval card shows an ask's, hooks finding 8). */
+  reason?: string;
   /** PreToolUse: the call's new arguments. */
   updatedInput?: Record<string, unknown>;
   /** MessageDisplay: what the chat shows instead of the batch. */
@@ -217,7 +219,10 @@ export function normalizeHookAnswer(raw: Record<string, unknown>, loaded: Loaded
     decision = undefined;
   }
   if (decision === 'deny') effect.block = { reason: reason?.trim() || '' };
-  else if (decision) extra.decision = decision;
+  else if (decision) {
+    extra.decision = decision;
+    if (reason?.trim()) extra.reason = reason.trim();
+  }
 
   if (context.length) effect.agentContext = context.join('\n');
   if (typeof raw.systemMessage === 'string' && raw.systemMessage.trim()) {
@@ -283,6 +288,19 @@ export function buildHookEnv(
   loaded: LoadedHooksJsonHook,
   options: { projectRoot: string; sourceEnv?: NodeJS.ProcessEnv; platform?: NodeJS.Platform },
 ): Record<string, string> {
+  return buildHookEnvWith(identity, loaded.hook.env, options);
+}
+
+/**
+ * {@link buildHookEnv} for a hook given by its own `env` alone: the hooks the
+ * Hooks panel runs (the Run button, spec task hooks, a Stop hook that asks
+ * first) get the same environment as an event's hooks.
+ */
+export function buildHookEnvWith(
+  identity: Record<string, string>,
+  hookEnv: Readonly<Record<string, string>> | undefined,
+  options: { projectRoot: string; sourceEnv?: NodeJS.ProcessEnv; platform?: NodeJS.Platform },
+): Record<string, string> {
   const source = options.sourceEnv ?? process.env;
   const platform = options.platform ?? process.platform;
   const env: Record<string, string> = {};
@@ -306,10 +324,14 @@ export function buildHookEnv(
     if (source.USER) env.USER = source.USER;
     for (const key of DESKTOP_ESSENTIALS) if (source[key]) env[key] = source[key]!;
   }
-  env.LANG = 'en_US.UTF-8';
-  env.LC_ALL = 'en_US.UTF-8';
+  // A UTF-8 locale: the app's own when it has one, else one the system has (Linux often has no
+  // en_US.UTF-8, and a shell then warns on stderr, which reads as the hook's output)
+  const utf8 = (value: string | undefined) => (value && /utf-?8/i.test(value) ? value : undefined);
+  const locale = utf8(lookup('LC_ALL')) ?? utf8(lookup('LANG')) ?? (platform === 'linux' ? 'C.UTF-8' : 'en_US.UTF-8');
+  env.LANG = locale;
+  env.LC_ALL = locale;
   Object.assign(env, identity);
-  for (const [key, value] of Object.entries(loaded.hook.env)) {
+  for (const [key, value] of Object.entries(hookEnv ?? {})) {
     if (!isReservedHookEnvKey(key)) env[key] = value;
   }
   return env;

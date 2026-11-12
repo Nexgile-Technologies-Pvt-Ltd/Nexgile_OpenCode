@@ -83,6 +83,10 @@ describe('JSON answers', () => {
   it('reads decision, reason and agentContext', () => {
     expect(answer('PreToolUse', JSON.stringify({ decision: 'deny', reason: 'Run pnpm gen instead.' })).block).toEqual({ reason: 'Run pnpm gen instead.' });
     expect((answer('PreToolUse', '{"decision":"ask","reason":"migration"}').extra as HookAnswerExtra).decision).toBe('ask');
+    // The reason of an ask is kept for the approval card (hooks finding 8), in either vocabulary
+    expect(answer('PreToolUse', '{"decision":"ask","reason":" migration "}').extra).toEqual({ decision: 'ask', reason: 'migration' });
+    expect(answer('PreToolUse', JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'Prod database' } })).extra).toEqual({ decision: 'ask', reason: 'Prod database' });
+    expect(answer('PreToolUse', '{"decision":"ask"}').extra).toEqual({ decision: 'ask' });
     expect(answer('PostToolUse', '{"agentContext":"prettier reformatted 2 files"}').agentContext).toBe('prettier reformatted 2 files');
   });
 

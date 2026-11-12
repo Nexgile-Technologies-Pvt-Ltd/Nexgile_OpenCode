@@ -105,6 +105,18 @@ export function specTaskHookEnv(ctx: SpecTaskHookContext): Record<string, string
   }
 }
 
+/** The spec task as the JSON on a hook's stdin reads it (`specTask`). */
+export function specTaskPayload(ctx: SpecTaskHookContext): Record<string, unknown> {
+  return {
+    specName: ctx.specName,
+    taskId: ctx.taskId,
+    ...(ctx.taskTitle ? { taskTitle: ctx.taskTitle } : {}),
+    ...(ctx.attempt ? { attempt: ctx.attempt } : {}),
+    ...(ctx.status ? { status: ctx.status } : {}),
+    ...(ctx.reason ? { reason: ctx.reason } : {}),
+  }
+}
+
 /** The enabled hooks a spec task fires for `trigger` (project hooks, then global). */
 export function findSpecTaskHooks(trigger: SpecTaskHookTrigger, ctx: Pick<SpecTaskHookContext, 'projectRoot' | 'specName'>): LoadedHook[] {
   try {
@@ -137,7 +149,10 @@ async function runShell(
     result = await run(loaded.hook, {
       projectRoot: ctx.projectRoot,
       hookId: loaded.id,
+      scope: loaded.scope,
       trigger,
+      ...(loaded.entry ? { entry: loaded.entry } : {}),
+      fields: { specTask: specTaskPayload(ctx) },
       ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}),
       ...(ctx.workspaceId ? { workspaceId: ctx.workspaceId } : {}),
       workspaceRootPath: ctx.workspaceRootPath,
