@@ -28,6 +28,8 @@ export interface ShellCommand {
   redirects: ShellRedirect[];
   /** The command's output is piped into the next command of a pipeline. */
   pipesTo?: ShellCommand;
+  /** Run in the background (`cmd &`): the line goes on without waiting for it. */
+  background?: boolean;
 }
 
 /** Shells whose `-c` argument is another script. */
@@ -76,7 +78,7 @@ function fromCommandNode(node: Node): ShellCommand | null {
       if (typeof op === 'string' && target) redirects.push({ op, target: unquote(target) });
     }
   }
-  return { argv, redirects };
+  return { argv, redirects, ...(node.async === true ? { background: true } : {}) };
 }
 
 /** Walk the whole AST (any node type), collecting Command nodes in source order. */
@@ -158,7 +160,12 @@ function tokenizeFallback(command: string): ShellCommand[] {
   let match: RegExpExecArray | null;
   while ((match = tokenRe.exec(command)) !== null) {
     if (match[0].trim() === '' && !match[1]) break;
-    if (match[1]) { flush(); continue; }
+    if (match[1]) {
+      const background = match[1] === '&' && current.length > 0;
+      flush();
+      if (background) commands[commands.length - 1]!.background = true;
+      continue;
+    }
     if (match[2]) { pendingRedirect = match[2].replace(/^\d+/, ''); continue; }
     // Bash quote removal: inside "..." a backslash quotes only $ ` " \ ; outside quotes any character
     const word = match[3]
@@ -181,7 +188,60 @@ function tokenizeFallback(command: string): ShellCommand[] {
  */
 export function collectShellCommands(command: string): ShellCommand[] {
   if (!command.trim()) return [];
-  return collectInner(command, 0);
+  const { script, scripts } = separateHeredocs(command);
+  return [...collectInner(script, 0), ...scripts.flatMap(body => collectInner(body, 1))];
+}
+
+/** A here-document's start: `<<EOF`, `<<-EOF`, `<<'EOF'`, `<< "EOF"` (not a `<<<` here-string). */
+const HEREDOC_START = /(?<!<)<<(-?)[ \t]*(['"]?)([A-Za-z_][\w.-]*)\2/g;
+/** Words that make a here-document's body a script that runs: a shell or `eval`/`source` reads it. */
+const RUNS_STDIN = new RegExp(`(?:^|[\\s;&|(])(?:${[...SHELLS].map(s => s.replace(/[.]/g, '\\.')).join('|')}|eval|source|xargs)(?=$|[\\s;&|)])`, 'i');
+
+/**
+ * Here-documents are the command's input, not more commands: `git commit -F - <<'EOF'` with a
+ * message naming `/api/todos`, or `python - <<'PY'` with code, used to be read line by line as
+ * commands (a write to `/api/todos`). The bodies come out of the line; a body that a shell on that
+ * line runs (`bash <<EOF`, `cat <<EOF | sh`, `ssh host bash <<EOF`) is returned to be read as a
+ * script, so nothing it runs is hidden. A here-document whose end line never comes is left alone.
+ * Exported for tests.
+ */
+export function separateHeredocs(command: string): { script: string; scripts: string[] } {
+  if (!command.includes('<<')) return { script: command, scripts: [] };
+  const lines = command.split('\n');
+  const kept: string[] = [];
+  const scripts: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const starts = [...line.matchAll(HEREDOC_START)];
+    if (starts.length === 0) { kept.push(line); continue; }
+    // Each here-document's body follows the line, in order, up to its end word.
+    let next = i + 1;
+    const bodies: string[] = [];
+    let closed = true;
+    const substitutions: string[] = [];
+    for (const start of starts) {
+      const stripTabs = start[1] === '-';
+      const quoted = start[2] !== '';
+      const word = start[3]!;
+      const body: string[] = [];
+      let found = false;
+      for (; next < lines.length; next++) {
+        const text = stripTabs ? lines[next]!.replace(/^\t+/, '') : lines[next]!;
+        if (text === word) { found = true; next++; break; }
+        body.push(lines[next]!);
+      }
+      if (!found) { closed = false; break; }
+      bodies.push(body.join('\n'));
+      // An unquoted end word expands the body: its `$(...)` and backquotes run.
+      if (!quoted) substitutions.push(...commandSubstitutions(body.join('\n')));
+    }
+    if (!closed) { kept.push(line); continue; }
+    kept.push(line.replace(HEREDOC_START, ' '));
+    if (RUNS_STDIN.test(line)) scripts.push(...bodies);
+    else scripts.push(...substitutions);
+    i = next - 1;
+  }
+  return { script: kept.join('\n'), scripts };
 }
 
 /** `rm`, `/bin/rm`, `RM.EXE` → `rm` (lowercase, no directory, no `.exe`). */
@@ -248,4 +308,24 @@ export function shellPathToNative(word: string, platform: NodeJS.Platform = proc
   const tmp = /^\/tmp(\/.*)?$/.exec(word);
   if (tmp) return `${tempDir.replace(/[\\/]+$/, '')}${(tmp[1] ?? '').replace(/\//g, '\\')}`;
   return word;
+}
+
+/** The commands inside `$(...)` and backquotes of an expanded text (balanced, nested ones kept whole). */
+function commandSubstitutions(text: string): string[] {
+  const found: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue; }
+    if (text[i] === '$' && text[i + 1] === '(' && text[i + 2] !== '(') {
+      let depth = 0;
+      for (let j = i + 1; j < text.length; j++) {
+        if (text[j] === '\\') { j++; continue; }
+        if (text[j] === '(') depth++;
+        else if (text[j] === ')' && --depth === 0) { found.push(text.slice(i + 2, j)); i = j; break; }
+      }
+    } else if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end > i) { found.push(text.slice(i + 1, end)); i = end; }
+    }
+  }
+  return found;
 }

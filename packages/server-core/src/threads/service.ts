@@ -309,6 +309,13 @@ export class ThreadsService {
           settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           isFolderTrusted,
+          stopDevServers: async (sessionId) => {
+            const host = this.host.devServers?.()
+            if (!host) return 0
+            const running = (await host.list(sessionId)).filter(server => server.running)
+            await Promise.all(running.map(server => host.stop(sessionId, server.id)))
+            return running.length
+          },
           onReport: (workspaceId, project, thread, report) => {
             // THR-23: a thread the app's closing stopped is told to the coordinator quietly: it
             // reads it at its next turn and starts no request on its own for it.

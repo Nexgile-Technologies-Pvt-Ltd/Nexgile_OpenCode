@@ -185,6 +185,11 @@ export interface ThreadRunnerHost {
   /** A thread reported: the coordinator is told. */
   onReport?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
   /**
+   * A thread reported: the dev servers its session started (`dev_server`) are stopped, so none
+   * keeps running, and its port busy, after the thread's turn ends. Resolves with how many stopped.
+   */
+  stopDevServers?(sessionId: string): Promise<number>
+  /**
    * THR-21: whether a thread of a project with **Keep the computer awake while threads work** on
    * is working. The host keeps the computer from sleeping while it is true.
    */
@@ -3229,6 +3234,12 @@ export class ThreadRunner {
     if (sessionId) {
       this.setAwake(sessionId, false)
       this.host.setSessionTools?.(sessionId, undefined)
+      // Its dev servers end with its turn: none is left running, holding its port, after it reports.
+      void this.host.stopDevServers?.(sessionId).then(count => {
+        if (count > 0) this.host.log?.info(`[threads] ${config.slug}: stopped ${count} dev server(s) of thread ${threadId}`)
+      }).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: could not stop the dev servers of thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
     }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
     // THR-19: the files it delivered go into the project's Library, with the thread.

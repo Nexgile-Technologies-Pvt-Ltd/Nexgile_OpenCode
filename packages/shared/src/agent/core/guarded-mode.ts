@@ -92,6 +92,14 @@ const RISK_LABELS: Record<GuardedModeRisk, string> = {
   unchecked: 'could not be checked',
 };
 
+/** The same risks after "because it": "it is hard to undo, reaches other people or services". */
+const RISK_CLAUSES: Record<GuardedModeRisk, string> = {
+  irreversible: 'is hard to undo',
+  outside_workspace: 'reaches outside the project',
+  external: 'reaches other people or services',
+  unchecked: 'could not be checked',
+};
+
 const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 
 /** Session bookkeeping the agent does constantly; not worth a model call in Guarded mode. */
@@ -274,16 +282,17 @@ export async function applyGuardedModeCheck(
   if (risks.length === 0) return result;
 
   const reason = risks.map(risk => RISK_LABELS[risk]).join(', ');
+  const because = risks.map(risk => RISK_CLAUSES[risk]).join(', ');
   ctx.onDebug?.(`Guarded mode: ${ctx.toolName} flagged (${reason})`);
   // THR-22: a thread in auto mode is refused at once instead of asking the person.
   if (isThreadSession(ctx.sessionId)) {
-    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `it ${reason}: ${call.description}`);
+    const refused = threadAutoModeRefusal(getThreadApprovals(ctx.sessionId), 'guarded', `it ${because}: ${call.description}`);
     if (refused) return refused;
   }
   if (!isAttended(check)) {
     return {
       type: 'block',
-      reason: `The Guarded permission level blocked this action because it ${reason}: ${call.description}. `
+      reason: `The Guarded permission level blocked this action because it ${because}: ${call.description}. `
         + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Execute mode.',
     };
   }

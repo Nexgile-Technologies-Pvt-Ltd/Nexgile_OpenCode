@@ -203,9 +203,48 @@ function screenGit(argv: string[], add: (risk: Risk) => void): void {
       add('external');
       return;
     case 'config':
-      if (hasFlag(argv, '--global', '--system')) add('outside_workspace');
+      if (hasFlag(argv, '--global', '--system') && !gitConfigOnlyReads(argv)) add('outside_workspace');
       return;
   }
+}
+
+/** Hosts that are this machine: `localhost`, `127.x.x.x`, `[::1]`, `0.0.0.0`. */
+const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/i;
+
+/**
+ * Whether every address a request command names is on this machine, and it names at least one
+ * (`http://localhost:8000/api`, `127.0.0.1:5000/x`). An address it cannot read (`$BASE/api`)
+ * counts as elsewhere.
+ */
+function onlyLoopbackUrls(argv: readonly string[]): boolean {
+  const urls = argv.slice(1).filter(word => /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || /^(?:localhost|127\.|\[::1\]|0\.0\.0\.0)[:/]/i.test(word) || /^[$]/.test(word) || /^[\w.-]+\.[a-z]{2,}(?::\d+)?(?:\/|$)/i.test(word));
+  if (urls.length === 0) return false;
+  return urls.every(word => {
+    if (word.startsWith('$')) return false;
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(word) ? word : `http://${word}`);
+      return /^https?:$/.test(url.protocol) && LOOPBACK_HOST.test(url.hostname) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Whether a `git config` command only reads (`git config --global user.name`, `--get`, `--list`,
+ * `git config get …`): it changes nothing outside the project.
+ */
+function gitConfigOnlyReads(argv: readonly string[]): boolean {
+  const at = argv.indexOf('config');
+  const rest = argv.slice(at + 1);
+  if (rest.some(word => /^--(?:get(?:-all|-regexp|-urlmatch|-color|-colorbool)?|list)$/.test(word) || word === '-l')) return true;
+  if (rest.some(word => /^--(?:unset(?:-all)?|add|replace-all|edit|rename-section|remove-section)$/.test(word) || word === '-e')) return false;
+  // Flags that only choose where or how to read.
+  const words = rest.filter(word => !/^--(?:global|system|local|worktree|show-origin|show-scope|null|name-only|includes|no-includes|type=.*|file=.*|blob=.*|default=.*)$/.test(word) && word !== '-z');
+  if (words[0] === 'get' || words[0] === 'list') return true;
+  if (words[0] === 'set' || words[0] === 'unset' || words[0] === 'edit' || words[0] === 'rename-section' || words[0] === 'remove-section') return false;
+  // `git config [--global] <key>` reads; `<key> <value>` sets.
+  return words.length === 1 && !words[0]!.startsWith('-');
 }
 
 function screenCurl(cmd: ShellCommand, argv: string[], add: (risk: Risk) => void): void {
@@ -219,6 +258,11 @@ function screenCurl(cmd: ShellCommand, argv: string[], add: (risk: Risk) => void
     return null;
   })();
   const sendsData = hasFlag(argv, '-d', '--data', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '--form', '-T', '--upload-file', '--post-data', '--post-file', '--body-data', '--body-file');
+  // A request only to this machine (a dev server the agent runs) reaches no one else.
+  if (onlyLoopbackUrls(argv)) {
+    if (cmd.pipesTo && PIPE_RUNNERS.has(commandBaseName(cmd.pipesTo.argv[0] ?? ''))) add('external');
+    return;
+  }
   if ((method && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') || sendsData) {
     add('external');
     if (method === 'DELETE') add('irreversible');

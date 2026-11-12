@@ -376,4 +376,41 @@ describe('the coordinator\'s follow-up tools', () => {
     expect(th.waitFailed).toMatchObject({ threadId: api, kind: 'failed' })
     expect(th.task).toContain('Go on as your task says.')
   })
+
+  it('stops the dev servers a thread started when it reports, and only that thread\'s', async () => {
+    const stopped: Array<{ sessionId: string; id: string }> = []
+    const servers = new Map<string, Array<{ id: string; running: boolean }>>()
+    service = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      sessions: sessions.api as never,
+      settings: () => settings,
+      onChanged: () => {},
+      worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+      idleSweepMs: 0,
+      devServers: () => ({
+        start: async () => { throw new Error('not here') },
+        output: async () => null,
+        list: async (sessionId: string) => (servers.get(sessionId) ?? []) as never,
+        stop: async (sessionId: string, id: string) => { stopped.push({ sessionId, id }); return null },
+      }),
+    })
+    sessions.service = service
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [a, b] = await startThreads(project.id, [{ title: 'Backend', task: 'Build it.' }, { title: 'Frontend', task: 'Build it.' }])
+    await until(() => !!record(project.slug, a!).sessionId && !!record(project.slug, b!).sessionId)
+    const sa = record(project.slug, a!).sessionId!
+    const sb = record(project.slug, b!).sessionId!
+    servers.set(sa, [{ id: 'api', running: true }, { id: 'old', running: false }])
+    servers.set(sb, [{ id: 'ui', running: true }])
+    await finish(sa)
+    await until(() => stopped.length > 0)
+    await new Promise(r => setTimeout(r, 100))
+    // Only its running one; the other thread, still at work, keeps its server.
+    expect(stopped).toEqual([{ sessionId: sa, id: 'api' }])
+    await finish(sb)
+    await until(() => stopped.length > 1)
+    expect(stopped[1]).toEqual({ sessionId: sb, id: 'ui' })
+  })
 })
+

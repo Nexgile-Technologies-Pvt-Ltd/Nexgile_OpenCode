@@ -88,8 +88,8 @@ import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { delegationApprovalPrompt } from './delegation-approval.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
-import { threadApprovalRules, threadAutoModeRefusal } from './thread-approval-rules.ts';
+import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -1022,6 +1022,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (mergeRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${mergeRefusal}`);
       return { type: 'block', reason: mergeRefusal };
+    }
+    // A process a thread leaves in the background outlives it: servers go through dev_server.
+    const backgroundRefusal = /^(?:bash|monitor)$/i.test(toolName)
+      ? threadBackgroundRefusal(input.command, !!getSessionScopedToolCallbacks(sessionId!)?.devServerFns)
+      : undefined;
+    if (backgroundRefusal) {
+      onDebug?.(`Thread: blocking ${toolName} — background process`);
+      return { type: 'block', reason: backgroundRefusal };
     }
   }
 

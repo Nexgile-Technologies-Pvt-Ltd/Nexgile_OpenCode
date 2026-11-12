@@ -13,6 +13,7 @@
  * several commands every one must be covered (`npm test && git push --force` is not).
  */
 
+import { collectShellCommands, commandBaseName } from './shell-commands.ts';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { PermissionRule } from '../mode-types.ts';
 import { ownBranchPushCommands, threadCommandNeverCovered } from '../../threads/approvals.ts';
@@ -93,4 +94,22 @@ export function threadApprovalRules(grant: ThreadApprovalGrant): CompiledPermiss
     }
   }
   return rules;
+}
+
+/**
+ * A thread's shell command that leaves a process running in the background (`server &`,
+ * `(app &) && curl …`) is refused when the thread has `dev_server`: a process started that way
+ * outlives the thread (it kept a dev server and its port busy after the thread finished, and after
+ * the app closed), while the runner stops a thread's dev servers when it reports. Jobs the line
+ * waits for (`a & b & wait`) are fine.
+ */
+export function threadBackgroundRefusal(command: string, hasDevServer: boolean): string | undefined {
+  if (!hasDevServer || !command.includes('&')) return undefined;
+  const commands = collectShellCommands(command);
+  const last = commands.map((cmd, i) => (cmd.background ? i : -1)).filter(i => i >= 0).at(-1);
+  if (last === undefined) return undefined;
+  if (commands.slice(last + 1).some(cmd => commandBaseName(cmd.argv[0] ?? '') === 'wait')) return undefined;
+  return 'A thread does not start background processes from a shell (`&`): one left running outlives the thread and keeps its port busy. '
+    + 'Start a server or watcher with the dev_server tool instead (action "start", then "output" to read it and "stop" when done); '
+    + 'the app also stops your dev servers when you report. For short jobs run in parallel, end the line with `wait`.';
 }
