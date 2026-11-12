@@ -282,7 +282,7 @@ function SearchPaletteBody({
       </div>
 
       {/* Types */}
-      <div role="tablist" className="flex items-center gap-1 border-b border-border-subtle px-4 pb-3">
+      <div role="tablist" className="flex items-center gap-1 border-b border-subtle px-4 pb-3">
         {TABS.map(id => (
           <button
             key={id}
@@ -329,7 +329,7 @@ function SearchPaletteBody({
       </div>
 
       {/* Key hints */}
-      <div className="flex items-center gap-5 border-t border-border-subtle px-5 py-2.5 text-label text-tertiary">
+      <div className="flex items-center gap-5 border-t border-subtle px-5 py-2.5 text-label text-tertiary">
         <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
         <Hint label={t("searchPalette.hintChangeType")} keys={["←", "→"]} />
         <Hint label={t("searchPalette.hintActions")} keys={["Alt", "↵"]} />

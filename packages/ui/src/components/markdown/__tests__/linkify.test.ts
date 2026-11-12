@@ -294,6 +294,11 @@ describe('Windows file links in chat replies (QA run F12)', () => {
     expect(preprocessLinks('Open C:\\NexgileQA\\project\\README.md.')).toBe('Open [C:\\NexgileQA\\project\\README.md](C:\\NexgileQA\\project\\README.md).')
   })
 
+  it('links a drive path with a short (8.3) name in it', () => {
+    expect(preprocessLinks('See C:/Users/ADMINI~1/AppData/Local/Temp/run/server.js now'))
+      .toBe('See [C:/Users/ADMINI~1/AppData/Local/Temp/run/server.js](C:/Users/ADMINI~1/AppData/Local/Temp/run/server.js) now')
+  })
+
   it('treats a bare file name as a file, not a country domain', () => {
     expect(preprocessLinks('Read spec.md first')).toBe('Read [spec.md](spec.md) first')
     expect(preprocessLinks('Run deploy.sh now')).toBe('Run [deploy.sh](deploy.sh) now')

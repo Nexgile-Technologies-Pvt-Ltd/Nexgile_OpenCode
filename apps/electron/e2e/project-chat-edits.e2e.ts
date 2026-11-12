@@ -75,6 +75,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   await window.getByRole('button', { name: 'New project' }).first().click()
   await answerOpenDialog(app, [folder])
   await window.getByRole('dialog').getByRole('button', { name: /^Use an existing folder/ }).click()
+  await window.getByRole('dialog').getByRole('button', { name: 'Choose folder…' }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()

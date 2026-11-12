@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 
 // Scheduled script automations run with this runtime (the test runner's own
 // JavaScript runtime), so the test needs no Bun/Node on the PATH of the app.
@@ -66,7 +67,7 @@ test.describe('background running (CW-67)', () => {
 
     // First launch: set up the default workspace, then quit.
     const first = await launch()
-    await first.window.getByText('Setup later').click()
+    await enterWithoutConnection(first.window)
     await expect(first.window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
     await first.app.close()
 
@@ -133,7 +134,7 @@ test.describe('background running (CW-67)', () => {
 
   test('"New Session" in the tray opens the window on a new session while the app runs in the background', async ({ launch }) => {
     const { app, window } = await launch()
-    await window.getByText('Setup later').click()
+    await enterWithoutConnection(window)
     await expect(window.getByText('No sessions yet')).toBeVisible()
 
     await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.close() })
@@ -150,7 +151,7 @@ test.describe('background running (CW-67)', () => {
 
   test('settings turn on launch at login and background running; keep awake still works', async ({ launch, profile }) => {
     const { app, window, pageErrors } = await launch()
-    await window.getByText('Setup later').click()
+    await enterWithoutConnection(window)
     await expect(window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
 
     await window.getByRole('button', { name: 'Settings' }).first().click()
@@ -203,7 +204,7 @@ test.describe('background running (CW-67)', () => {
   test('with background running off, closing the window quits the app (Windows, Linux)', async ({ launch }) => {
     test.skip(process.platform === 'darwin', 'macOS apps stay open without windows by convention')
     const { app, window } = await launch()
-    await window.getByText('Setup later').click()
+    await enterWithoutConnection(window)
     await expect(window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
     await window.evaluate(() => (window as unknown as { electronAPI: { setBackgroundSettings(patch: object): Promise<unknown> } })
       .electronAPI.setBackgroundSettings({ keepRunningInBackground: false }))

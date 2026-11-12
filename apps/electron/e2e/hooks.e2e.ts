@@ -23,12 +23,12 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-/** The default workspace's folder (`<configDir>/workspaces/<slug>`): the project root without a working directory. */
+/** The default workspace's data folder (`<configDir>/workspaces/<slug>/.nexgile`): the project root without a working directory. */
 function defaultWorkspaceDir(configDir: string): string {
   const root = join(configDir, 'workspaces')
   const [slug] = readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
   if (!slug) throw new Error(`No workspace folder in ${root}`)
-  return join(root, slug)
+  return join(root, slug, '.nexgile')
 }
 
 function readJson(path: string): any {

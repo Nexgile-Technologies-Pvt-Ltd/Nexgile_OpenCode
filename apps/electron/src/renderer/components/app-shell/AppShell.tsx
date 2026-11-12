@@ -312,8 +312,9 @@ function AppShellContent({
   const sidebarOnRight = sidebarPosition === "right"
   // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
   const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
-  // (on Windows that row, with the caption buttons, can need more than the usual 400px)
-  const maxSidebarWidth = Math.max(400, minSidebarWidth)
+  // (on Windows that row, with the caption buttons, can need more than the usual 400px: the sidebar
+  // then still widens by 120px, or its minimum would be its maximum and it could not be resized)
+  const maxSidebarWidth = Math.max(400, minSidebarWidth + 120)
   const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)

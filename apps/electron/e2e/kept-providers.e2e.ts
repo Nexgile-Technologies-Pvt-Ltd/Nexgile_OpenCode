@@ -20,21 +20,20 @@ const PRESETS_WITH_MODEL_PICKERS = ['Groq', 'Minimax Global', 'Cerebras', 'Huggi
 
 test('the API key screen keeps every provider and lists the models of the kept ones (PRV-05)', async ({ launch }) => {
   const { window, pageErrors } = await launch()
-  await window.getByText('I use other provider').click()
-  await expect(window.getByText('API Configuration')).toBeVisible()
+  // "Choose your provider": its API Provider list holds every API-key provider
+  await expect(window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
+  const providerList = window.getByTestId('api-provider')
 
-  let current = 'Anthropic'
-  await window.getByRole('button', { name: current, exact: true }).click()
+  await providerList.click()
   await expect(window.getByRole('menuitem').first()).toBeVisible()
   const offered = await window.getByRole('menuitem').allInnerTexts()
   expect(PRESET_LABELS.filter(label => !offered.map(text => text.trim()).includes(label))).toEqual([])
   await window.keyboard.press('Escape')
 
   for (const label of PRESETS_WITH_MODEL_PICKERS) {
-    await window.getByRole('button', { name: current, exact: true }).click()
+    await providerList.click()
     await window.getByRole('menuitem', { name: label, exact: true }).click()
-    current = label
-    await expect(window.getByRole('button', { name: label, exact: true })).toBeVisible()
+    await expect(providerList).toHaveText(label)
     // Best / Balanced / Fast pickers, each with a model chosen, instead of a model id field
     for (const tier of ['most capable', 'good for everyday use', 'summarization & utility']) {
       const picker = window.getByText(tier, { exact: false }).locator('xpath=ancestor::div[1]').getByRole('button')

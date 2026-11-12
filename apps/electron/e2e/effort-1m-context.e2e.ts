@@ -187,7 +187,7 @@ test('a new chat starts on the model and effort chosen last, unless set to alway
     await window.keyboard.press('Escape')
 
     // Settings > AI: always start new chats on the default
-    await openSettingsPage(window, 'AI')
+    await openSettingsPage(window, 'AI Provider')
     const always = window.getByRole('dialog').getByRole('switch', { name: /^Always start new chats on the default/ })
     await expect(always).not.toBeChecked()
     await always.click()

@@ -1,4 +1,4 @@
-import { normalize, isAbsolute, sep } from 'path'
+import { basename, dirname, isAbsolute, join, normalize, sep } from 'path'
 import { homedir, tmpdir } from 'os'
 import { realpath } from 'fs/promises'
 import { getWorkspaceByNameOrId, type Workspace } from '@nexgile/shared/config'
@@ -87,26 +87,31 @@ export async function validateFilePath(
     throw new Error('Only absolute file paths are allowed')
   }
 
-  // Resolve symlinks to get the real path
-  let realFilePath: string
-  try {
-    realFilePath = await realpath(normalizedPath)
-  } catch {
-    // File doesn't exist or can't be resolved - use normalized path
-    realFilePath = normalizedPath
-  }
+  // Resolve symlinks to get the real path. A file that doesn't exist yet resolves through its
+  // nearest existing folder, so a new file under a link is checked where it would be written.
+  const realFilePath = await realPathOf(normalizedPath)
 
-  // Define allowed base directories
-  const allowedDirs = [
+  // Define allowed base directories. Each counts as written and as its real path: an existing
+  // file resolves to its real path, while home or temp can be a Windows short name
+  // (C:\Users\ADMINI~1\...) or a link (/var -> /private/var).
+  const allowedDirs = (await Promise.all([
     homedir(),
     tmpdir(),
     ...(additionalAllowedDirs ?? []),
-  ].filter(Boolean)
-
-  // Check if the real path is within an allowed directory (cross-platform)
-  const isAllowed = allowedDirs.some(dir => {
+  ].filter(Boolean).map(async dir => {
     const normalizedDir = normalize(dir)
-    const normalizedReal = normalize(realFilePath)
+    try {
+      return [normalizedDir, await realpath(normalizedDir)]
+    } catch {
+      return [normalizedDir]
+    }
+  }))).flat()
+
+  // Check if the real path is within an allowed directory (cross-platform; Windows paths ignore case)
+  const comparable = (path: string) => process.platform === 'win32' ? path.toLowerCase() : path
+  const normalizedReal = comparable(normalize(realFilePath))
+  const isAllowed = allowedDirs.some(dir => {
+    const normalizedDir = comparable(dir)
     return normalizedReal.startsWith(normalizedDir + sep) || normalizedReal === normalizedDir
   })
 
@@ -114,12 +119,25 @@ export async function validateFilePath(
     throw new Error('Access denied: file path is outside allowed directories')
   }
 
-  // Block sensitive files even within allowed directories.
-  if (isSensitivePath(realFilePath)) {
+  // Block sensitive files even within allowed directories (by the name used and by the real file).
+  if (isSensitivePath(realFilePath) || isSensitivePath(normalizedPath)) {
     throw new Error('Access denied: cannot read sensitive files')
   }
 
-  return realFilePath
+  // The path as the caller named it: the checks above are on the real file, while callers keep the
+  // name they opened it by (a tab, a project's folder), not a Windows short name or link resolved away.
+  return normalizedPath
+}
+
+/** The real path of `path`; for one that doesn't exist, its nearest existing folder's real path plus the rest. */
+async function realPathOf(path: string): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch {
+    const parent = dirname(path)
+    if (parent === path) return path
+    return join(await realPathOf(parent), basename(path))
+  }
 }
 
 // Use [\\/] to match both Unix / and Windows \ separators.

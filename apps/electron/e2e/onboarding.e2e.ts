@@ -1,17 +1,27 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection, PROVIDER_FORM_TITLE } from './support/setup'
 
 test.describe('first launch', () => {
-  test('shows the welcome screen and keeps all app state in the configured folder', async ({ launch, profile }) => {
+  test('shows "Choose your provider" and keeps all app state in the configured folder', async ({ launch, profile }) => {
     const { window, pageErrors } = await launch()
 
     await expect(window).toHaveTitle('Nexgile Code')
-    await expect(window.getByText('Welcome to Nexgile Code')).toBeVisible()
-    for (const choice of ['Claude Pro / Max', 'Codex · ChatGPT Plus', 'GitHub Copilot', 'I use other provider', 'Local model']) {
-      await expect(window.getByText(choice, { exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()
+    await expect(window.getByText('Nexgile Code needs an AI provider to work. Choose one to get started; you can add more later.')).toBeVisible()
+    // One form: the API Provider list, and Continue stays off until a provider is chosen
+    await expect(window.getByTestId('api-provider')).toBeVisible()
+    await expect(window.getByTestId('provider-continue')).toBeDisabled()
+
+    // The list offers each way to connect: the subscriptions, the API-key providers, a local model
+    await window.getByTestId('api-provider').click()
+    await expect(window.getByPlaceholder('Search providers')).toBeVisible()
+    for (const choice of ['Claude Pro / Max', 'Codex · ChatGPT Plus', 'GitHub Copilot', 'Anthropic', 'OpenAI', 'Custom', 'Local model']) {
+      await expect(window.getByRole('menuitem', { name: choice, exact: true })).toBeVisible()
     }
-    await expect(window.getByText('Setup later')).toBeVisible()
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('menu')).toHaveCount(0)
 
     // State goes to NEXGILE_CONFIG_DIR, never to a default or upstream folder in the home directory.
     await expect.poll(() => existsSync(join(profile.configDir, 'config.json'))).toBe(true)
@@ -21,9 +31,33 @@ test.describe('first launch', () => {
     expect(pageErrors).toEqual([])
   })
 
-  test('"Setup later" opens the default workspace, and it stays open after a restart', async ({ launch }) => {
+  test('there is no "Setup later": the app needs a connection, even after an earlier version put setup off', async ({ launch, profile }) => {
     const first = await launch()
-    await first.window.getByText('Setup later').click()
+    await expect(first.window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()
+    await expect(first.window.getByTestId('api-provider')).toBeVisible()
+    await expect(first.window.getByText('Setup later')).toHaveCount(0)
+    await expect(first.window.getByText('I use other provider')).toHaveCount(0)
+    expect(first.pageErrors).toEqual([])
+    await first.app.close()
+
+    // A "Setup later" an earlier version saved (setupDeferred in config.json) no longer opens the app
+    // without a connection. Only end-to-end runs (NEXGILE_E2E=1) still honour it (isSetupDeferred in
+    // packages/shared/src/config/storage/app-state.ts), so this launch runs as a user's app would.
+    const configPath = join(profile.configDir, 'config.json')
+    writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf-8')), setupDeferred: true }, null, 2))
+    const second = await launch({ env: { NEXGILE_E2E: '0' } })
+    await expect(second.window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()
+    await expect(second.window.getByTestId('api-provider')).toBeVisible()
+    await expect(second.window.getByRole('button', { name: 'Select Workspace' })).toHaveCount(0)
+    expect(second.pageErrors).toEqual([])
+  })
+
+  // The persistence check stays for the end-to-end-only deferral: many suites (background, browser
+  // settings, OAuth, …) open the app with no connection through enterWithoutConnection, and some
+  // relaunch on the same profile expecting the app, not onboarding.
+  test('end-to-end runs can still open the default workspace without a connection, and it stays open after a restart', async ({ launch }) => {
+    const first = await launch()
+    await enterWithoutConnection(first.window)
 
     await expect(first.window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
     await expect(first.window.getByText('No sessions yet')).toBeVisible()
@@ -33,7 +67,7 @@ test.describe('first launch', () => {
 
     const second = await launch()
     await expect(second.window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
-    await expect(second.window.getByText('Welcome to Nexgile Code')).toBeHidden()
+    await expect(second.window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeHidden()
     expect(second.pageErrors).toEqual([])
   })
 })

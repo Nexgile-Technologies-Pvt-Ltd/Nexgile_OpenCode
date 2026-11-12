@@ -49,6 +49,7 @@ import { expandPath } from '@nexgile/shared/utils'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
+import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -125,7 +126,7 @@ import {
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
-import type { MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
+import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
@@ -151,7 +152,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
+> & Partial<Pick<ISessionManager, 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -506,6 +507,7 @@ export class ThreadRunner {
   private async releaseRepos(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord | undefined> {
     const { config } = project
     const removed = new Map<string, string | undefined>()
+    await this.letGoOfAgent(thread)
     for (const repo of thread.repos ?? []) {
       if (repo.removedAt) continue
       const result = await this.worktrees.remove({
@@ -544,6 +546,7 @@ export class ThreadRunner {
   /** Removes a thread's worktree, or records why it stayed. */
   private async releaseWorktree(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord | undefined> {
     const { config } = project
+    await this.letGoOfAgent(thread)
     const repoRoot = (await this.worktrees.repoRootOf(expandPath(thread.folder || config.workingDirectory || ''))) ?? undefined
     const result = await this.worktrees.remove({ projectId: config.id, thread: { ...thread, pinned: isPinned(thread) }, why: 'resolved', repoRoot })
     const at = new Date().toISOString()
@@ -699,6 +702,7 @@ export class ThreadRunner {
         return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
       },
       message: async (input) => this.messageProject(sessionId, input),
+      progress: async (input) => this.doneWhenProgress(sessionId, input),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
@@ -720,7 +724,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -743,7 +747,7 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     const fail = (error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     this.trackTurnStart(thread.id, this.beforeTurn(workspaceId, project, thread.id).then(({ ready }) => {
-      void ready.then(() => this.sendToThread(root, config.slug, thread.id, sessionId, message)).catch(fail)
+      void ready.then(() => this.sendToThread(root, config.slug, thread.id, sessionId, message, options)).catch(fail)
     }, fail))
     return true
   }
@@ -958,6 +962,34 @@ export class ThreadRunner {
    * waits for it. A working recipient reads it at its next step; a finished one runs again with it
    * (3 times an hour) or else finds it at its next turn, as one that has not started does.
    */
+  /**
+   * `done_when_progress`: where a running thread is in its "Done when" lines, by number (1 for the
+   * first), kept by their text so an edit of the lines leaves the others in place. Its checklist
+   * shows a check for each met line and a ring on the one it works on; its report then decides.
+   */
+  doneWhenProgress(sessionId: string, input: DoneWhenProgressToolInput): { message: string } {
+    const live = this.bySession.get(sessionId)
+    if (!live) throw new Error('This thread is not running in this app.')
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    const lines = thread.doneWhen
+    if (lines.length === 0) throw new Error('Your thread has no "Done when" lines.')
+    const lineAt = (n: unknown): string => {
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > lines.length) {
+        throw new Error(`There is no line ${String(n)}: your "Done when" has ${lines.length} line${lines.length === 1 ? '' : 's'}.`)
+      }
+      return lines[n - 1]!
+    }
+    const met = [...new Set((input.met ?? []).map(lineAt))]
+    const working = input.working_on === undefined ? undefined : lineAt(input.working_on)
+    const at = new Date(this.host.now?.() ?? Date.now()).toISOString()
+    this.patch(project, thread.id, th => {
+      th.doneWhenProgress = { ...(working && !met.includes(working) ? { working } : {}), met, at }
+    })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: `Noted: ${met.length} of ${lines.length} met${working && !met.includes(working) ? `, working on line ${input.working_on}` : ''}. Carry on; this does not end your turn.` }
+  }
+
   async messageProject(sessionId: string, input: MessageProjectToolInput): Promise<{ message: string }> {
     const live = this.bySession.get(sessionId)
     if (!live) throw new Error('This thread is not running in this app.')
@@ -1118,6 +1150,8 @@ export class ThreadRunner {
   async markTurnStart(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
     try {
       const thread = this.threadOf(project, threadId)
+      // A new turn starts its "Done when" checklist over: it says again where it is; its report decides
+      if (thread.doneWhenProgress) this.patch(project, threadId, th => { th.doneWhenProgress = undefined })
       const dir = thread.worktree && !thread.worktreeRemovedAt
         ? thread.worktree
         : expandPath((thread.folder || project.config.workingDirectory || '').trim())
@@ -1169,6 +1203,16 @@ export class ThreadRunner {
     setThreadCommandEnv(sessionId, undefined)
     setThreadApprovals(sessionId, undefined)
     setThreadFolderAccess(sessionId, undefined)
+  }
+
+  /**
+   * Before its worktrees are removed: its chat's agent processes work in them, and on Windows a
+   * folder a process works in cannot be deleted ("Permission denied"). An idle chat's agent is
+   * stopped (its next message starts it again); a working one is left, and so is its worktree.
+   */
+  private async letGoOfAgent(thread: Pick<ThreadRecord, 'sessionId' | 'running'>): Promise<void> {
+    if (!thread.sessionId || thread.running) return
+    await this.host.sessions.releaseSessionAgent?.(thread.sessionId, 'thread worktree removed').catch(() => false)
   }
 
   // ─── Starting ─────────────────────────────────────────────────────────────
@@ -1468,8 +1512,9 @@ export class ThreadRunner {
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
     }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     await this.markTurnStart(workspaceId, project, thread.id)
+    // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true }))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -1942,14 +1987,17 @@ export class ThreadRunner {
    * Merge when ready), from the PR watcher. The words start "GitHub:" and say they are GitHub's
    * data, not the person's. A Working thread reads them at its next step; an idle one runs again
    * with them. A resolved thread, or one with no chat, is told nothing. True when it was told.
+   * They go as `sender: 'github'`: the thread's chat shows their first line as a notice, not as
+   * the person's message.
    */
   notifyFromGitHub(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): boolean {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt || !thread.sessionId) return false
     const sessionId = thread.sessionId
+    const fromGitHub: SendMessageOptions = { sender: 'github' }
     if (thread.running && this.bySession.has(sessionId)) {
-      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text, undefined, undefined, fromGitHub)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not tell thread ${threadId} GitHub's news: ${error instanceof Error ? error.message : String(error)}`)
       })
       return true
@@ -1968,7 +2016,7 @@ export class ThreadRunner {
       th.asks = undefined
       th.allowAll = undefined
     })
-    this.wake(workspaceId, project, thread, text)
+    this.wake(workspaceId, project, thread, text, fromGitHub)
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} runs again with GitHub's news`)
     return true
   }
@@ -2710,6 +2758,7 @@ export class ThreadRunner {
       const working = !!thread.running && this.bySession.has(thread.sessionId)
       this.letGoOfChat(thread.sessionId)
       if (working) await this.host.sessions.cancelProcessing(thread.sessionId).catch(() => {})
+      await this.letGoOfAgent(thread)
     }
     const kept: string[] = []
     for (const thread of readThreadsIndex(root, config.slug).threads) {
@@ -2856,8 +2905,11 @@ export class ThreadRunner {
     return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, purpose: 'thread-check' })
   }
 
-  /** A message from the app to a thread: its waiting notes first (THR-06), then `text`. */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: { hidden?: boolean }): Promise<void> {
+  /**
+   * A message from the app to a thread: its waiting notes first (THR-06), then `text`. A message
+   * from someone else (`sender`) comes first, so the notice the chat shows is its own first line.
+   */
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender'>): Promise<void> {
     let notes: string[] = []
     updateThreads(root, slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -2868,8 +2920,8 @@ export class ThreadRunner {
       th.pendingNotes = undefined
       th.inbox = undefined
     })
-    const message = [...notes, text].join('\n\n')
-    return options ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, options) : this.host.sessions.sendMessage(sessionId, message)
+    const message = (options?.sender ? [text, ...notes] : [...notes, text]).join('\n\n')
+    return options ?this.host.sessions.sendMessage(sessionId, message, undefined, undefined, options) : this.host.sessions.sendMessage(sessionId, message)
   }
 
   /**

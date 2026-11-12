@@ -39,7 +39,7 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 async function pickMode(window: Page, slug: string): Promise<void> {
   await modeChip(window).click()
@@ -122,7 +122,7 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))

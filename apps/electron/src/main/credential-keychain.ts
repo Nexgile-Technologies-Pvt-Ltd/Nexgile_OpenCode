@@ -12,6 +12,8 @@
  * NEXGILE_CREDENTIAL_STORE=file forces that fallback.
  */
 
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import type { safeStorage as ElectronSafeStorage } from 'electron'
 import { setOsSecretProtector, type OsSecretProtector } from '@nexgile/shared/credentials'
 
@@ -79,9 +81,48 @@ export function createKeychainProtector(
   return { protector, linuxBackend }
 }
 
-/** Register the protector with the credential store. Returns what was registered, for logging. */
-export function registerOsCredentialProtection(safeStorage?: SafeStorage): KeychainRegistration {
+/**
+ * Whether safeStorage's key is on disk. On Windows Chromium keeps it (DPAPI-wrapped) in
+ * `<userData>/Local State`, written some seconds after the key is made and at a clean quit. Before
+ * that, an app that crashes or is ended makes a new key on its next start, and a credentials file
+ * encrypted with the lost one can never be read again. Elsewhere the OS store keeps the key itself.
+ */
+export function osKeySaved(userDataDir: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'win32') return true
+  try {
+    const state = JSON.parse(readFileSync(join(userDataDir, 'Local State'), 'utf-8')) as { os_crypt?: { encrypted_key?: unknown } }
+    return typeof state.os_crypt?.encrypted_key === 'string' && state.os_crypt.encrypted_key.length > 0
+  } catch {
+    return false
+  }
+}
+
+/** How often, and how long, to look for the key on disk on a first start */
+const KEY_SAVED_POLL_MS = 2_000
+const KEY_SAVED_GIVE_UP_MS = 5 * 60_000
+
+/**
+ * Register the protector with the credential store. Returns what was registered, for logging.
+ * While the OS store's key is not on disk yet (a first start on Windows) the credentials keep the
+ * machine-key encryption and the protector is registered once it is: the store then moves them over.
+ */
+export function registerOsCredentialProtection(
+  safeStorage?: SafeStorage,
+  keySaved: () => boolean = () => true,
+  timing: { pollMs?: number; giveUpAfterMs?: number } = {},
+): KeychainRegistration & { waitingForKey?: boolean } {
   const registration = createKeychainProtector(safeStorage ?? electronSafeStorage())
-  setOsSecretProtector(registration.protector, registration.reason ?? 'no-secret-store')
+  const { protector } = registration
+  if (protector && !keySaved()) {
+    const startedAt = Date.now()
+    const timer = setInterval(() => {
+      if (keySaved()) setOsSecretProtector(protector)
+      else if (Date.now() - startedAt < (timing.giveUpAfterMs ?? KEY_SAVED_GIVE_UP_MS)) return
+      clearInterval(timer)
+    }, timing.pollMs ?? KEY_SAVED_POLL_MS)
+    timer.unref?.()
+    return { ...registration, waitingForKey: true }
+  }
+  setOsSecretProtector(protector, registration.reason ?? 'no-secret-store')
   return registration
 }

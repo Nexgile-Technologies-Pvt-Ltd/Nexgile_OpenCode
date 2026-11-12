@@ -1,7 +1,7 @@
 import type { ConsoleMessage, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { completeOnboardingWithFakeLlm, enterWithoutConnection, sendPrompt, transcriptMessage } from './support/setup'
 
 // Issue #9: sandboxed renderer, production CSP without 'unsafe-eval' or the
 // DevTools origin. (Remote JavaScript evaluation went away with remote agents in #7.)
@@ -92,7 +92,7 @@ test('the main window is sandboxed and runs under the production CSP, and the ap
 
 test('opening a link goes through the main-process bridge and its URL check', async ({ launch }) => {
   const { app, window } = await launch()
-  await window.getByText('Setup later').click()
+  await enterWithoutConnection(window)
   await expect(window.getByRole('button', { name: /^New/ }).first()).toBeVisible()
 
   // Record instead of opening a real browser.

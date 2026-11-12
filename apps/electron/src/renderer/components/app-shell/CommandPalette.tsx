@@ -356,7 +356,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
   return (
     <div className="flex max-h-[min(640px,72vh)] flex-col">
       {/* Query */}
-      <div className="flex items-center gap-2 border-b border-border-subtle px-5 pt-4 pb-3">
+      <div className="flex items-center gap-2 border-b border-subtle px-5 pt-4 pb-3">
         <Search className="size-4 shrink-0 text-tertiary" aria-hidden="true" />
         <input
           ref={inputRef}
@@ -408,7 +408,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
       )}
 
       {/* Key hints */}
-      <div className="flex items-center gap-5 border-t border-border-subtle px-5 py-2.5 text-label text-tertiary">
+      <div className="flex items-center gap-5 border-t border-subtle px-5 py-2.5 text-label text-tertiary">
         <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
         <Hint label={mode === "commands" ? t("commandPalette.hintRun") : mode === "line" ? t("commandPalette.hintGo") : t("commandPalette.hintOpen")} keys={["↵"]} />
         <span className="flex-1" />

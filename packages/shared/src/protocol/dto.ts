@@ -663,6 +663,12 @@ export interface SendMessageOptions {
    */
   hidden?: boolean
   /**
+   * Who the message is from when it is not the person (stored as `Message.sender`): it still
+   * drives a turn and reaches a running one as any text message does, but the chat shows it as a
+   * notice. `github`: GitHub's news about a thread's pull request (THR-16).
+   */
+  sender?: 'github'
+  /**
    * Thinking level for this turn only (and its automatic retries); the session's own level is
    * unchanged and no adaptive-thinking check runs. Used by app-driven turns with a known shape,
    * e.g. the tasks:generate authoring turn.

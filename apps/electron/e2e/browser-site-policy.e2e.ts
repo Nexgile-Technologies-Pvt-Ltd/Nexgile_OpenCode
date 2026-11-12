@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 import type { LaunchOptions } from './support/app'
 import { startSiteServer, type SiteServer } from './support/site-server'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
@@ -82,7 +83,7 @@ async function clickInPage(app: ElectronApplication, prefix: string, selector: s
 
 test('the block-list refuses a site typed in the address bar, linked, redirected to, framed or opened as a pop-up (CW-54)', async ({ launch, profile }) => {
   const { app, window, pageErrors } = await launch()
-  await window.getByText('Setup later').click()
+  await enterWithoutConnection(window)
 
   await saveSiteLists(window, { allow: '', block: '# test site\nlocalhost' })
   const stored = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf8'))
@@ -148,7 +149,7 @@ test('an allow-list limits the browser to the listed sites and survives a restar
   const allowedOrigin = `http://shop.test:${site.port}`
   const refusedOrigin = `http://other.test:${site.port}`
   const first = await launch(TEST_HOSTS)
-  await first.window.getByText('Setup later').click()
+  await enterWithoutConnection(first.window)
   await saveSiteLists(first.window, { allow: 'shop.test', block: '' })
 
   const { toolbar, instanceId } = await openDockedBrowser(first.app, first.window)
@@ -209,15 +210,14 @@ test('the agent cannot navigate to a blocked site and is told why (CW-54)', asyn
     const { app, window, pageErrors } = await launch()
 
     // Onboarding with a custom OpenAI-compatible endpoint (the scripted model).
-    await window.getByText('I use other provider').click()
-    await expect(window.getByText('API Configuration')).toBeVisible()
-    await window.getByRole('button', { name: 'Anthropic' }).click()
+    await expect(window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
+    await window.getByTestId('api-provider').click()
     await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
     await window.locator('#api-key').fill('sk-e2e-test-key')
     await window.locator('#base-url').fill(llm.baseUrl)
     await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
     await window.locator('#connection-default-model').fill(MODEL)
-    await window.getByRole('button', { name: 'Continue' }).click()
+    await window.getByTestId('provider-finish').click()
     await expect(window.getByText("You're all set!")).toBeVisible()
     await window.getByRole('button', { name: 'Get Started' }).click()
 

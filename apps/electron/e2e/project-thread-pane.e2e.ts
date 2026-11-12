@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel, closeProjectSettings, openProjectSettings } from './support/project-page'
 
 const LOG = `The build log, in full: ${'npm ERR! missing script: test. '.repeat(160)}The end of the log.`
 const RULE = 'Run the tests with pnpm test, never npm test.'
@@ -95,19 +96,20 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
 
   // Offer insights when a thread had trouble, in Project settings > General (THR-21).
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Settings', exact: true }).click()
+  await openProjectSettings(window, 'general')
   const offer = window.getByTestId('project-thread-settings').getByRole('switch', { name: 'Offer insights when a thread had trouble' })
   await offer.click()
   await expect(offer).toBeChecked()
   const configPath = join(workspaceRoot(profile.configDir, profile.home), 'projects', 'shop', 'config.json')
   await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).threadSettings?.offerInsights).toBe(true)
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectSettings(window)
   return configPath
 }
 
@@ -133,11 +135,12 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await expect(offer).toHaveText(/"Fix the build" reported Failed\./)
   expect(llm.requests.some(r => systemPromptText(r.body).includes('You look back over one thread'))).toBe(false)
 
-  // Clicking the card (not one of its buttons) opens the pane with its steps.
+  // Clicking the card (not one of its buttons) opens the pane beside the project chat; More actions > Steps lists its steps.
   await card(window, 'Fix the build').locator('[data-thread-state]').click()
   const pane = window.getByTestId('thread-pane')
   await expect(pane.getByRole('heading', { name: 'Fix the build' })).toBeVisible()
-  await expect(window.getByTestId('project-chat')).toHaveCount(0)
+  await pane.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-steps').click()
   const steps = pane.getByTestId('thread-steps').locator('li[data-step-kind]')
   await expect(steps.first()).toHaveAttribute('data-step-kind', 'task')
   await expect(steps.first().getByTestId('thread-step-text')).toHaveText('Make the build pass.…')
@@ -152,7 +155,7 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await expect(long.getByTestId('thread-step-text')).not.toContainText('The end of the log.')
 
   // Back to the chat, then What went wrong? from the offer: the pane opens and looks back.
-  await pane.getByRole('button', { name: 'Back to the project chat' }).click()
+  await closeProjectPanel(window)
   await offer.getByRole('button', { name: 'What went wrong?' }).click()
   const insights = window.getByTestId('thread-insights')
   await expect(insights.getByTestId('thread-insights-points')).toContainText('It ran npm test, but the project runs its tests with pnpm.')
@@ -168,18 +171,19 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await expect(insights.getByTestId('thread-insights-used')).toHaveText("Saved to the project's instructions.")
   await expect.poll(() => JSON.parse(readFileSync(configPath, 'utf-8')).details).toContain(RULE)
 
-  // The pane's message box: the failed thread carries on with the person's words.
-  await window.getByTestId('thread-pane-input').fill('Try with pnpm.')
-  await window.getByTestId('thread-pane-send').click()
-  await expect(window.getByTestId('thread-pane-sent')).toHaveText('Sent. The thread carries on with it.')
-  await expect(window.getByTestId('thread-pane').locator('[data-thread-state]')).toHaveText('Working')
-  await expect(window.getByTestId('thread-pane').locator('[data-thread-state]')).toHaveText('Finished', { timeout: 30_000 })
-  await expect(window.getByTestId('thread-pane').locator('li[data-step-kind="user"]')).toContainText('Try with pnpm.')
+  // The pane's chat and its message box: the failed thread carries on with the person's words.
+  await pane.getByTestId('thread-pane-back-to-chat').click()
+  await pane.locator('[contenteditable="true"]').first().click()
+  await window.keyboard.type('Try with pnpm.')
+  await pane.getByRole('button', { name: 'Send message' }).click()
+  await expect(pane.locator('[data-thread-state]').first()).toHaveText('Working')
+  await expect(pane.locator('[data-thread-state]').first()).toHaveText('Finished', { timeout: 30_000 })
+  await expect(pane.getByText('Try with pnpm.').first()).toBeVisible()
   await screenshot(window, 'thr07-3-carried-on')
 
   // The offer's Dismiss runs nothing and the offer goes from the chat.
   const looks = llm.requests.filter(r => systemPromptText(r.body).includes('You look back over one thread')).length
-  await window.getByTestId('thread-pane').getByRole('button', { name: 'Back to the project chat' }).click()
+  await closeProjectPanel(window)
   await offer.getByRole('button', { name: 'Dismiss' }).click()
   await expect(offer).toHaveCount(0)
   expect(llm.requests.filter(r => systemPromptText(r.body).includes('You look back over one thread'))).toHaveLength(looks)

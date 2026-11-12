@@ -249,10 +249,10 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
             size="sm"
             variant="secondary"
             disabled={busy}
-            aria-label={t('mcpMarketplace.install.installNamed', { name: entry.name })}
             onClick={() => onInstall({ registryId: item.registryId, entryId: entry.id, ...(entry.sourceName ? { sourceName: entry.sourceName } : {}) })}
           >
-            {t('mcpMarketplace.install.action')}
+            {/* Named by what it shows, "Add Neon Postgres", so a voice command for "Add" reaches it */}
+            {t('mcpMarketplace.install.action')}<span className="sr-only"> {entry.name}</span>
           </Button>
         ) : installs.length === 0 ? (
           <>

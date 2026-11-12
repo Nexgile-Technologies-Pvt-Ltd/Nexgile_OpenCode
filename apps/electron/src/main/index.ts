@@ -8,7 +8,7 @@ import { legacyConfigMigrationResult, legacyUserDataMigrationResult } from './le
 import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
 import { createHash, randomUUID } from 'crypto'
 import { hostname, homedir } from 'os'
 import * as Sentry from '@sentry/electron/main'
@@ -460,10 +460,10 @@ app.whenReady().then(async () => {
   // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
   // and migrate a machine-key credentials file on first launch (issue #10).
   try {
-    const { registerOsCredentialProtection } = await import('./credential-keychain')
-    const registration = registerOsCredentialProtection()
+    const { osKeySaved, registerOsCredentialProtection } = await import('./credential-keychain')
+    const registration = registerOsCredentialProtection(undefined, () => osKeySaved(app.getPath('userData')))
     const status = await getCredentialManager().getProtectionStatus()
-    mainLog.info('[credentials] protection', { ...status, linuxBackend: registration.linuxBackend })
+    mainLog.info('[credentials] protection', { ...status, linuxBackend: registration.linuxBackend, waitingForKey: registration.waitingForKey })
   } catch (error) {
     mainLog.error('[credentials] could not set up OS keychain protection', error)
   }
@@ -1155,6 +1155,14 @@ app.on('before-quit', async (event) => {
 
   // Ensure Cmd+Q/app quit bypasses layered window close interception (Cmd+W behavior).
   windowManager?.setAppQuitting(true)
+
+  // The windows keep layout choices in localStorage, which Chromium writes to disk seconds after a
+  // change; app.exit() below does not wait for that, so a change made just before quitting was lost.
+  try {
+    session.defaultSession.flushStorageData()
+  } catch (error) {
+    mainLog.warn('[quit] Could not write localStorage to disk:', error)
+  }
 
   if (windowManager) {
     const windows = windowManager.getWindowStates()

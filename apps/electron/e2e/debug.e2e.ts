@@ -4,7 +4,7 @@
  * variables, stepping, and the program's output in the debug console.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -82,8 +82,8 @@ async function openScriptAndDebug(window: Page, profile: { configDir: string }, 
   await sendPrompt(window, 'Hello there')
   await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
 
-  // The script, in the session's folder.
-  const [sessionDir] = findSessionDirs(profile.configDir)
+  // The script, in this chat's folder (the one whose transcript has its prompt; an empty chat may still be on disk).
+  const sessionDir = findSessionDirs(profile.configDir).find(dir => readFileSync(join(dir, 'session.jsonl'), 'utf-8').includes('Hello there'))
   expect(sessionDir).toBeTruthy()
   const scriptPath = join(sessionDir!, name)
   writeFileSync(scriptPath, content)

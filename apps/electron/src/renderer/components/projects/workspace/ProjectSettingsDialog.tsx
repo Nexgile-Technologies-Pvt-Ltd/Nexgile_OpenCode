@@ -118,7 +118,7 @@ export function ProjectSettingsDialog({
               </button>
             ))}
           </nav>
-          <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-5" data-testid={`project-settings-${current}`}>
+          <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-5" data-testid={`project-settings-page-${current}`}>
             {current === 'general' && (
               <Info_Section title={t('projectSettings.general.tab')}>
                 <ProjectGeneralSettings workspaceId={workspaceId} project={project} />

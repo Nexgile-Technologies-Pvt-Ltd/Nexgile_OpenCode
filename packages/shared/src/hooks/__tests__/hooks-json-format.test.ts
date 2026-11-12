@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HOOK_PAYLOAD_MAX_BYTES, runHookCommand, serializeHookPayload } from '../engine.ts';
+import { cmdExeVerbatimArgs, HOOK_PAYLOAD_MAX_BYTES, runHookCommand, serializeHookPayload } from '../engine.ts';
 import {
   getProjectHooksJsonPath,
   HOOK_TIMEOUT_DEFAULT_MS,
@@ -144,6 +144,31 @@ describe('hooks.json command runner', () => {
   it('kills a hook that runs past its timeout', async () => {
     const result = await runHookCommand({ command: process.execPath, args: ['-e', 'setTimeout(()=>{},60000)'], cwd: tmpdir(), env: { ...process.env } as Record<string, string>, timeoutMs: 300 });
     expect(result.timedOut).toBe(true);
+  });
+
+  it('hands cmd.exe its command line verbatim, in quotes (Windows)', () => {
+    const line = '"C:\\Program Files\\nodejs\\node.exe" "a b.js"';
+    expect(cmdExeVerbatimArgs('cmd.exe', ['/d', '/s', '/c', line], 'win32')).toEqual(['/d', '/s', '/c', `"${line}"`]);
+    expect(cmdExeVerbatimArgs('C:\\Windows\\System32\\CMD.EXE', ['/D', '/S', '/C', 'echo hi'], 'win32')).toEqual(['/D', '/S', '/C', '"echo hi"']);
+    // Any other program, other cmd.exe arguments, or another platform keep Node's own quoting
+    expect(cmdExeVerbatimArgs('node.exe', ['/d', '/s', '/c', line], 'win32')).toBeUndefined();
+    expect(cmdExeVerbatimArgs('cmd.exe', ['/c', line], 'win32')).toBeUndefined();
+    expect(cmdExeVerbatimArgs('cmd.exe', ['/d', '/s', '/c', line], 'linux')).toBeUndefined();
+  });
+
+  it.skipIf(process.platform !== 'win32')('runs a shell action whose program and script paths have spaces and quotes (Windows)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hook cmd '));
+    try {
+      const script = join(dir, 'hook script.js');
+      writeFileSync(script, "process.stdout.write('ran ' + process.argv.slice(2).join('|'))");
+      const line = `"${process.execPath}" "${script}" "a b" plain`;
+      const result = await runHookCommand({ command: 'cmd.exe', args: ['/d', '/s', '/c', line], cwd: dir, env: { ...process.env } as Record<string, string>, timeoutMs: 20_000 });
+      expect(result.stderr).toBe('');
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toBe('ran a b|plain');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -43,6 +43,18 @@ describe('steps', () => {
     expect(steps[3]?.tool).toBe('Bash')
   })
 
+  it('labels GitHub\'s news as GitHub\'s, by its mark or (kept from before the mark) its first words', () => {
+    const { steps } = threadSteps([
+      msg('user', 'You are a thread of the project…'),
+      msg('user', 'GitHub: a check fails on pull request #1.\n\n- CI / test', { sender: 'github' }),
+      msg('user', 'GitHub: a new review comment on pull request #1.'),
+      msg('user', 'Please also update the README.'),
+    ])
+    expect(steps.map(s => s.kind)).toEqual(['task', 'github', 'github', 'user'])
+    // The Steps view keeps the whole message
+    expect(steps[1]?.text).toBe('GitHub: a check fails on pull request #1.\n\n- CI / test')
+  })
+
   it('cuts a step at 4,000 characters, gives its whole text for Show more, and keeps the latest steps', () => {
     const long = msg('assistant', 'x'.repeat(THREAD_STEP_MAX_CHARS + 500))
     const { steps } = threadSteps([msg('user', 'task'), long])

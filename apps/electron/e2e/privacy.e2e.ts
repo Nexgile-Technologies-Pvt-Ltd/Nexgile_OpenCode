@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 import { startFakeSentryServer, type FakeSentryServer } from './support/fake-sentry-server'
 
 // Issue #8: crash reports go to Nexgile's Sentry DSN and only after the user opts in.
@@ -39,7 +40,7 @@ function savedConsent(configDir: string): unknown {
 test('asks before sending crash reports, sends nothing until the user opts in, and remembers the choice', async ({ launch, profile }) => {
   const env = { NEXGILE_SENTRY_DSN: sentry.dsn }
   const first = await launch({ env })
-  await first.window.getByText('Setup later').click()
+  await enterWithoutConnection(first.window)
 
   const prompt = first.window.getByTestId('crash-reporting-consent')
   await expect(prompt).toBeVisible()
@@ -84,7 +85,7 @@ test('asks before sending crash reports, sends nothing until the user opts in, a
 
 test('the Privacy section in Settings shows and changes the crash report choice', async ({ launch, profile }) => {
   const { window } = await launch({ env: { NEXGILE_SENTRY_DSN: sentry.dsn } })
-  await window.getByText('Setup later').click()
+  await enterWithoutConnection(window)
   await window.getByTestId('crash-reporting-consent').getByRole('button', { name: "Don't send" }).click()
 
   const toggle = await openPrivacySettings(window)
@@ -98,7 +99,7 @@ test('the Privacy section in Settings shows and changes the crash report choice'
 
 test('a build without a DSN never asks and cannot send', async ({ launch }) => {
   const { window, pageErrors } = await launch()
-  await window.getByText('Setup later').click()
+  await enterWithoutConnection(window)
   await expect(window.getByRole('button', { name: /^New/ }).first()).toBeVisible()
   await window.waitForTimeout(2_000)
   await expect(window.getByTestId('crash-reporting-consent')).toBeHidden()

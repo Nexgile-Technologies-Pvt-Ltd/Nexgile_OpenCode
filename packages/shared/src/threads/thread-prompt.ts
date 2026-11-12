@@ -103,6 +103,7 @@ export function threadReportRules(doneWhen: readonly string[] = [], verify = fal
           '## Done when',
           'Your work is done when each of these holds. Check each one yourself and say how in your report.',
           ...doneWhen.map(line => `- ${line}`),
+          'As you work, call `done_when_progress` when you start on one of these lines (`working_on`, its number) and when you meet one (`met`, all met so far): the person follows your checklist live. It does not end your turn.',
           ...(verify ? ['Before your work shows as finished, a separate check reads your changes against these lines; when one is not met, you are sent back with what is missing.'] : []),
           '',
         ]

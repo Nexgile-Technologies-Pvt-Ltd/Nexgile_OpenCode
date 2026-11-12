@@ -53,7 +53,7 @@ test('Skill locations: .nexgile/skills and .agents/skills both load, .nexgile wi
   await trustFolder(window, project)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -77,7 +77,7 @@ test('Skill locations: .nexgile/skills and .agents/skills both load, .nexgile wi
   }
   await window.getByText('release-notes', { exact: true }).first().click()
   await expect(window.getByText('Folder (this folder only)', { exact: true })).toBeVisible()
-  await expect(window.getByRole('button', { name: /skills\/release-notes$/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /skills[\\/]release-notes$/ })).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('nam06-folder-skill.png') })
   await window.getByText('global-new', { exact: true }).first().click()
   await expect(window.getByText('Global (available in all workspaces)', { exact: true })).toBeVisible()

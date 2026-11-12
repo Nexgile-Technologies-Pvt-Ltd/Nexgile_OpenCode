@@ -92,7 +92,7 @@ export function BrowserPageCard(props: BrowserPageCardProps) {
       role="region"
       aria-label={label}
       data-browser-page-card={card.type}
-      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-border-subtle bg-background-elevated px-3 py-2.5 text-[13px] shadow-sm"
+      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-subtle bg-background-elevated px-3 py-2.5 text-[13px] shadow-sm"
     >
       {card.type === 'dialog' && <DialogCard key={card.id} {...props} card={card} />}
       {card.type === 'print' && <PrintCard key={card.id} {...props} card={card} />}
@@ -163,7 +163,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
           disabled={disabled}
           aria-label={t('browser.pageCard.answerLabel')}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 rounded-md border border-border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-8 rounded-md border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
         />
       )}
       {!canAnswer && (
@@ -333,7 +333,7 @@ function WorkspaceFileList({ card, projectFolder, onChoose }: { card: BrowserFil
   }
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle p-1.5" data-workspace-files="">
+    <div className="flex flex-col gap-1.5 rounded-md border border-subtle p-1.5" data-workspace-files="">
       <input
         type="search"
         autoFocus
@@ -341,7 +341,7 @@ function WorkspaceFileList({ card, projectFolder, onChoose }: { card: BrowserFil
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('browser.pageCard.searchFiles')}
         aria-label={t('browser.pageCard.searchFiles')}
-        className="h-7 rounded border border-border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+        className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
       />
       <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-48 overflow-y-auto">
         {files === null && <li className="px-2 py-1 text-secondary">{t('common.loading')}</li>}
@@ -445,10 +445,10 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('browser.pageCard.searchOptions')}
           aria-label={t('browser.pageCard.searchOptions')}
-          className="h-7 rounded border border-border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
         />
       )}
-      <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-56 overflow-y-auto rounded-md border border-border-subtle p-1">
+      <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
         {options.length === 0 && <li className="px-2 py-1 text-secondary">{t('browser.pageCard.noOptions')}</li>}
         {options.length > 0 && visible.length === 0 && <li className="px-2 py-1 text-secondary">{t('browser.pageCard.noMatch', { query })}</li>}
         {visible.map((option, index) => {
@@ -659,7 +659,7 @@ function TimeColumns({ step, value, onChange }: { step?: string; value: CivilTim
       aria-label={label}
       value={current}
       onChange={(e) => onChange(apply(Number(e.target.value)))}
-      className="h-7 rounded border border-border-subtle bg-background px-1 text-foreground"
+      className="h-7 rounded border border-subtle bg-background px-1 text-foreground"
     >
       {Array.from({ length: Math.ceil(count / every) }, (_, i) => i * every).map(n => <option key={n} value={n}>{String(n).padStart(2, '0')}</option>)}
     </select>
@@ -712,20 +712,20 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
             aria-label={color}
             title={color}
             onClick={() => onSet(color)}
-            className={cn('h-6 rounded border border-border-subtle', valid === color && 'ring-2 ring-accent-solid')}
+            className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent-solid')}
             style={{ backgroundColor: color }}
           />
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <span className="size-6 shrink-0 rounded border border-border-subtle" style={{ backgroundColor: valid ?? 'transparent' }} aria-hidden="true" />
+        <span className="size-6 shrink-0 rounded border border-subtle" style={{ backgroundColor: valid ?? 'transparent' }} aria-hidden="true" />
         <input
           type="text"
           value={hex}
           onChange={(e) => setHex(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); onSet(valid) } }}
           aria-label={t('browser.pageCard.hex')}
-          className="h-7 w-28 rounded border border-border-subtle bg-background px-2 font-mono text-foreground"
+          className="h-7 w-28 rounded border border-subtle bg-background px-2 font-mono text-foreground"
         />
       </div>
       <PickerActions card={card} onSet={onSet} onConfirm={() => { if (valid) onSet(valid) }} confirmDisabled={!valid} />

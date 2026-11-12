@@ -52,8 +52,8 @@ tools: [read, shell]
 You are a meticulous code reviewer.
 `
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
-const agentChip = (window: Page) => window.getByRole('button', { name: 'Agent', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
+const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
 
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
@@ -81,7 +81,7 @@ test('MSH-06: agent files, .roomodes and rules folders load as modes, live', asy
   await setUpFakeModel(window, llm)
   await trustFolder(window, folder)
   const [workspaceSlug] = readdirSync(join(profile.configDir, 'workspaces'))
-  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, '.nexgile', 'config.json')
   const useFolder = (dir: string) => {
     const config = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
     config.defaults = { ...(config.defaults ?? {}), workingDirectory: dir }

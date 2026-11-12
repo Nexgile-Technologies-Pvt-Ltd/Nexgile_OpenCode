@@ -1,4 +1,4 @@
-import { getModelDisplayName, getModelShortName, getModelProvider } from '@config/models'
+import { getModelById } from '@config/models'
 import { getProviderIcon } from '@/lib/provider-icons'
 import { cn } from '@/lib/utils'
 
@@ -16,9 +16,13 @@ interface ModelChipProps {
  * from the real model metadata.
  */
 export function ModelChip({ model, short = false, className }: ModelChipProps) {
-  const provider = getModelProvider(model) ?? 'anthropic'
-  const iconUrl = getProviderIcon(provider)
-  const label = short ? getModelShortName(model) : getModelDisplayName(model)
+  // A Pi backend's ids carry `pi/` ("pi/deepseek-v4-pro"): the name and the registry use the model's own id
+  const id = model.startsWith('pi/') ? model.slice(3) : model
+  // A model the registry knows: its name and brand icon. Any other: its id as written (as the chat's
+  // own model line shows it) and the neutral dot, never another brand's icon
+  const known = getModelById(id)
+  const iconUrl = known ? getProviderIcon(known.provider) : null
+  const label = known ? (short ? known.shortName : known.name) : id
 
   return (
     <span

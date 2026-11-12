@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { resolve, join, normalize } from 'node:path';
 import { PrerequisiteManager } from '../prerequisite-manager.ts';
 
 // Mock existsSync to control guide.md existence
@@ -37,9 +37,16 @@ function browserDocPath(): string {
   return resolve(join(process.env.NEXGILE_CONFIG_DIR || join(homedir(), '.nexgile'), 'docs', 'browser-tools.md'));
 }
 
+/** `path` as Bash takes it: on Windows (Git Bash) with forward slashes, since a bare `\` escapes what follows. */
+function bashPath(path: string): string {
+  return process.platform === 'win32' ? path.replace(/\\/g, '/') : path;
+}
+
 /** `path` with the home directory spelled `prefix` (`~`, `$HOME`, `${HOME}`), as an agent would type it. */
 function homeSpelled(path: string, prefix: string): string {
-  return path.startsWith(`${homedir()}/`) ? prefix + path.slice(homedir().length) : path;
+  const shellPath = bashPath(path);
+  const home = bashPath(homedir());
+  return shellPath.startsWith(`${home}/`) ? prefix + shellPath.slice(home.length) : shellPath;
 }
 
 describe('PrerequisiteManager', () => {
@@ -361,17 +368,28 @@ describe('PrerequisiteManager', () => {
         const docsPath = browserDocPath();
         mockExistsPaths.add(docsPath);
 
-        manager.checkBashPrerequisites(`sed -n '1,200p' ${docsPath}`);
+        manager.checkBashPrerequisites(`sed -n '1,200p' ${bashPath(docsPath)}`);
         expect(manager.checkPrerequisites('browser_tool').allowed).toBe(true);
       });
 
       it('counts head -n of a source guide for its MCP and API tools', () => {
         mockExistsPaths.add(guidePath('linear'));
 
-        manager.checkBashPrerequisites(`head -n 300 ${guidePath('linear')}`);
+        manager.checkBashPrerequisites(`head -n 300 ${bashPath(guidePath('linear'))}`);
         // Allowed on the first call, before any block could let it through gracefully
         expect(manager.checkPrerequisites('mcp__linear__createIssue').allowed).toBe(true);
         expect(manager.checkPrerequisites('api_linear').allowed).toBe(true);
+      });
+
+      it.skipIf(process.platform !== 'win32')('counts a Git Bash drive path (/c/x for C:\\x) on Windows', () => {
+        const docsPath = browserDocPath();
+        const forward = bashPath(docsPath);
+        manager.checkBashPrerequisites(`cat /${forward[0]!.toLowerCase()}${forward.slice(2)}`);
+        expect(manager.hasRead(docsPath)).toBe(true);
+        // A one-letter folder is a drive only at the start
+        manager.resetReadState();
+        manager.checkBashPrerequisites(`cat /test/c${forward.slice(2)}`);
+        expect(manager.hasRead(docsPath)).toBe(false);
       });
     });
 
@@ -482,13 +500,13 @@ describe('PrerequisiteManager', () => {
         const docsPath = browserDocPath();
         manager.registerSkillPrerequisites([skillPath]);
 
-        const held = manager.checkBashPrerequisites(`cat ${docsPath}`);
+        const held = manager.checkBashPrerequisites(`cat ${bashPath(docsPath)}`);
         expect(held.allowed).toBe(false);
-        expect(held.blockReason).toContain(skillPath);
+        expect(held.blockReason).toContain(normalize(skillPath));
         expect(manager.hasRead(docsPath)).toBe(false);
 
         // The gate gives way on the next call, which runs and counts
-        expect(manager.checkBashPrerequisites(`cat ${docsPath}`).allowed).toBe(true);
+        expect(manager.checkBashPrerequisites(`cat ${bashPath(docsPath)}`).allowed).toBe(true);
         expect(manager.hasRead(docsPath)).toBe(true);
       });
 

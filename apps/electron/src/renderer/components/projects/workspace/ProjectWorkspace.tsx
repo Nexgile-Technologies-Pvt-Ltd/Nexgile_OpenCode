@@ -158,6 +158,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setTabRequest(null)
   }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
 
+  // Leaving the project (a session opened from Settings > Usage, say) closes its Settings pop-up,
+  // so it does not open again by itself when the person comes back.
+  useEffect(() => () => {
+    setSettings(prev => (prev?.projectSlug === slug ? null : prev))
+  }, [setSettings, slug])
+
   // Rename… from the sidebar's project menu
   const [renameRequest, setRenameRequest] = useAtom(projectRenameRequestAtom)
   useEffect(() => {
@@ -296,6 +302,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         projectName={name}
         projectSlug={slug}
         threadsEnabled={!!project.config.workingDirectory?.trim()}
+        inPanel
       />
     ))
   } else if (panel === 'side') {
@@ -315,17 +322,20 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
       </button>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-label font-medium text-foreground transition-colors duration-micro hover:bg-fill-hover data-[state=open]:bg-fill-hover"
-            aria-label={t('projectWorkspace.projectMenu', { name })}
-            data-testid="project-name-menu"
-          >
-            <span className="min-w-0 truncate">{name}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
+        {/* The page's heading is the project's name, as every panel's title is (its name opens the menu) */}
+        <h1 className="flex min-w-0" aria-label={name}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-label font-medium text-foreground transition-colors duration-micro hover:bg-fill-hover data-[state=open]:bg-fill-hover"
+              aria-label={t('projectWorkspace.projectMenu', { name })}
+              data-testid="project-name-menu"
+            >
+              <span className="min-w-0 truncate">{name}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+        </h1>
         <StyledDropdownMenuContent align="start" minWidth="min-w-48">
           {!archived && (
             <StyledDropdownMenuItem onClick={() => void setPinned(!pinned)} data-testid="project-menu-pin">

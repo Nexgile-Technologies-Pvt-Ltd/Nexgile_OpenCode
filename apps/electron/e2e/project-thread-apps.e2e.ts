@@ -19,6 +19,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel, openProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 const BASE_PORT = 43000 + Math.floor(Math.random() * 2000)
@@ -158,6 +159,7 @@ test("two threads' apps run at once on different ports, and a thread that change
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -203,15 +205,15 @@ test("two threads' apps run at once on different ports, and a thread that change
   await card(window, 'Home page').scrollIntoViewIfNeeded()
   await screenshot(window, 'thr14-1-two-apps-and-screenshots')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  await window.locator('[data-overview-view="library"]').click()
+  // The Library panel lists what threads delivered
+  await openProjectPanel(window, 'library')
   const library = window.getByTestId('project-library')
   await expect(library.locator('[data-library-name="home-desktop.png"]').getByTestId('library-from-thread')).toHaveText('From thread Home page')
   await expect(library.locator('[data-library-name="home-phone.png"]').getByTestId('library-from-thread')).toHaveText('From thread Home page')
   await screenshot(window, 'thr14-2-library')
 
   // ── Stop stops that app only ──
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectPanel(window)
   await card(window, 'Home page').getByTestId('thread-app-stop').click()
   await expect(card(window, 'Home page').getByTestId('thread-app-run')).toBeVisible({ timeout: 15_000 })
   await expect.poll(() => answer(BASE_PORT).then(() => 'answers', () => 'stopped'), { timeout: 15_000 }).toBe('stopped')

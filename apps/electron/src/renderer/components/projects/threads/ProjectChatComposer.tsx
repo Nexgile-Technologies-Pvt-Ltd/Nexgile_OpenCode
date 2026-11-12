@@ -8,7 +8,7 @@
  */
 
 import * as React from 'react'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -104,11 +104,20 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     if (!value.startsWith('/')) setCommandsDismissed(false)
     mention.handleInputChange(value, cursor)
   }
+  // Where the caret goes once the text a pick wrote is in the box. Placed as the box updates, not on a
+  // timer: Chromium reads keys before timers, so a key typed at once would land before a late caret.
+  const caretRequest = useRef<number | null>(null)
+  const [caretRequests, setCaretRequests] = useState(0)
+  useLayoutEffect(() => {
+    const position = caretRequest.current
+    if (position === null) return
+    caretRequest.current = null
+    inputRef.current?.focus()
+    inputRef.current?.setSelectionRange(position, position)
+  }, [text, caretRequests])
   const placeCaret = (position: number) => {
-    setTimeout(() => {
-      inputRef.current?.focus()
-      inputRef.current?.setSelectionRange(position, position)
-    }, 0)
+    caretRequest.current = position
+    setCaretRequests(n => n + 1)
   }
   const pickCommand = (command: SlashInvocation) => {
     const value = `/${command.name} `

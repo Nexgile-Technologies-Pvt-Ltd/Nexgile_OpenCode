@@ -162,7 +162,8 @@ export function ComposerSessionModeChip({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={t('modes.picker.label')}
+          // Named with the mode it shows ("Mode: Code"), so its visible text is part of its name
+          aria-label={`${t('modes.picker.label')}: ${currentName}`}
           aria-haspopup="dialog"
           data-mode={optimistic}
           disabled={disabled}

@@ -143,7 +143,7 @@ test('prompt and http hooks refuse commands, a verifier keeps the agent working,
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -215,7 +215,7 @@ test('the hook review shows what a project http hook posts to (MSH-13)', async (
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -267,7 +267,7 @@ test('a Claude Code mcp_tool hook calls a real MCP server and its block refuses 
   const log = join(profile.home, 'policy-calls.jsonl')
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const sourceDir = join(workspacesDir, workspaceSlug!, 'sources', 'policy')
+  const sourceDir = join(workspacesDir, workspaceSlug!, '.nexgile', 'sources', 'policy')
   mkdirSync(sourceDir, { recursive: true })
   writeFileSync(join(sourceDir, 'config.json'), JSON.stringify({
     id: 'policy_1', slug: 'policy', name: 'Policy server', type: 'mcp', provider: 'fake', enabled: true,

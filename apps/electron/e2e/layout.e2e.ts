@@ -105,9 +105,11 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
   await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
   await window.getByRole('menuitem', { name: 'View' }).click()
   await expect(window.getByRole('menuitem', { name: 'Move Sidebar Left' })).toBeVisible()
-  await window.keyboard.press('Escape')
-  await window.keyboard.press('Escape')
-  await expect(window.getByRole('menuitem', { name: 'Move Sidebar Left' })).toBeHidden()
+  // Escape closes the menu and its submenu (pressed again if a press went unanswered, seen once in a full run)
+  await expect(async () => {
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('menu')).toHaveCount(0, { timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
 
   // Dragged to its narrowest, the sidebar's title row still fits its buttons beside the window
   // actions (and, on Windows, the caption buttons).

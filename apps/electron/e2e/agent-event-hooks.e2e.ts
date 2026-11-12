@@ -178,7 +178,7 @@ test('agent-event hooks run their actions, add output to the context and block p
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceDir = join(workspacesDir, workspaceSlug!)
+  const workspaceDir = join(workspacesDir, workspaceSlug!, '.nexgile')
   const workspaceConfigPath = join(workspaceDir, 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }

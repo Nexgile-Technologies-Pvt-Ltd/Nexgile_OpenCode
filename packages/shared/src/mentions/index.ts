@@ -17,7 +17,14 @@
 // Cannot use node:path here — this module is imported by the Vite renderer.
 function joinPath(base: string, relative: string): string {
   const sep = base.includes('\\') ? '\\' : '/'
-  return base.endsWith(sep) ? base + relative : base + sep + relative
+  // Mentions are written with `/`: a Windows folder gets its own separator all through
+  const rest = sep === '\\' ? relative.replace(/\//g, '\\') : relative
+  return base.endsWith(sep) ? base + rest : base + sep + rest
+}
+
+/** A mention path that is not under the working folder: `/x`, `~/x`, and on Windows `C:\x`, `C:/x`, `\\server\x`. */
+function isOwnPath(path: string): boolean {
+  return path.startsWith('/') || path.startsWith('~') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
 }
 
 // ============================================================================
@@ -268,17 +275,13 @@ export function resolveFileMentions(
   }
   return text
     .replace(/\[file:([^\]]+)\]/g, (_match, filePath: string) => {
-      const resolved = filePath.startsWith('/') || filePath.startsWith('~')
-        ? filePath
-        : joinPath(workingDirectory, filePath)
-      const name = filePath.split('/').pop() || filePath
+      const resolved = isOwnPath(filePath) ? filePath : joinPath(workingDirectory, filePath)
+      const name = filePath.split(/[\\/]/).pop() || filePath
       return mark('file', name, resolved)
     })
     .replace(/\[folder:([^\]]+)\]/g, (_match, folderPath: string) => {
-      const resolved = folderPath.startsWith('/') || folderPath.startsWith('~')
-        ? folderPath
-        : joinPath(workingDirectory, folderPath)
-      const name = folderPath.split('/').pop() || folderPath
+      const resolved = isOwnPath(folderPath) ? folderPath : joinPath(workingDirectory, folderPath)
+      const name = folderPath.split(/[\\/]/).pop() || folderPath
       return mark('folder', name, resolved)
     })
 }

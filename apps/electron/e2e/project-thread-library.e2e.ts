@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -88,6 +89,7 @@ test('a file a thread delivers appears in the Library with its thread, and the l
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -99,8 +101,8 @@ test('a file a thread delivers appears in the Library with its thread, and the l
   await expect(reportUnder(window, 'Quarterly report')).toHaveAttribute('data-outcome', 'finished', { timeout: 60_000 })
   await expect(reportUnder(window, 'Quarterly report').getByTestId('thread-report-delivered')).toHaveText('Delivered to the Library: out/report.md')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  await window.locator('[data-overview-view="library"]').click()
+  // The Library panel lists what threads delivered
+  await openProjectPanel(window, 'library')
   const library = window.getByTestId('project-library')
   const row = library.locator('[data-library-name="report.md"]')
   await expect(row).toHaveAttribute('data-library-origin', 'produced')
@@ -116,7 +118,7 @@ test('a file a thread delivers appears in the Library with its thread, and the l
     return file
   })
   await answerOpenDialog(app, files)
-  await library.getByRole('button', { name: 'Add files...' }).click()
+  await window.getByTestId('library-panel').getByRole('button', { name: 'Add files...' }).click()
   await expect(window.getByText('Pick at most 100 files at a time.', { exact: false })).toBeVisible()
   await expect(library.locator('[data-library-name="f0.txt"]')).toHaveCount(0)
 
@@ -127,7 +129,7 @@ test('a file a thread delivers appears in the Library with its thread, and the l
   mkdirSync(join(pics, 'node_modules'), { recursive: true })
   writeFileSync(join(pics, 'node_modules', 'dep.js'), 'd')
   await answerOpenDialog(app, [pics])
-  await library.getByRole('button', { name: 'Add folder...' }).click()
+  await window.getByTestId('library-panel').getByRole('button', { name: 'Add folder...' }).click()
   await expect(window.getByText('Copied 100 files of pics; the folder limits left 3 out.', { exact: false })).toBeVisible()
   await expect(library.locator('[data-library-name="pics"]').getByTestId('library-left-out')).toHaveText('3 files were left out by the folder limits.')
   await screenshot(window, 'thr19-2-limits')

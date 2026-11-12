@@ -33,9 +33,9 @@ test.afterEach(async () => {
   llm = undefined
 })
 
+/** "Choose your provider": opens its API Provider list. */
 async function openProviderList(window: Page): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
 }
 
 async function pickProvider(window: Page, label: string): Promise<void> {
@@ -48,7 +48,7 @@ function serverRoot(server: FakeLlmServer): string {
 }
 
 async function finishOnboarding(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible({ timeout: 60_000 })
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
@@ -72,7 +72,8 @@ test('Search providers narrows the provider list, says when nothing matches, and
   await expect(window.getByText('SambaNova API Key', { exact: true })).toBeVisible()
 
   // Reopened, the list is whole again
-  await window.getByRole('button', { name: 'SambaNova', exact: true }).click()
+  await expect(window.getByTestId('api-provider')).toHaveText('SambaNova')
+  await openProviderList(window)
   await expect(window.getByRole('textbox', { name: 'Search providers' })).toHaveValue('')
   for (const label of ['Anthropic', 'LM Studio', 'Groq', 'Custom']) {
     await expect(window.getByRole('menuitem', { name: label, exact: true })).toBeVisible()
@@ -98,7 +99,7 @@ test('the provider list has every new provider, and existing ones keep their lab
   await expect(window.getByRole('button', { name: 'MiniMax-M3' }).first()).toBeVisible()
 
   // Qwen Code: no key, the OAuth credentials file instead
-  await window.getByRole('button', { name: 'SambaNova', exact: true }).click()
+  await openProviderList(window)
   await pickProvider(window, 'Qwen Code')
   await expect(window.locator('#api-key')).toHaveCount(0)
   await expect(window.locator('#qwen-oauth-path')).toHaveValue('~/.qwen/oauth_creds.json')
@@ -106,7 +107,7 @@ test('the provider list has every new provider, and existing ones keep their lab
   await expect(window.getByRole('button', { name: 'Setup Instructions' })).toBeVisible()
 
   // Fireworks AI: models from the Pi SDK catalog
-  await window.getByRole('button', { name: 'Qwen Code', exact: true }).click()
+  await openProviderList(window)
   await pickProvider(window, 'Fireworks AI')
   await expect(window.getByText('Fireworks API Key', { exact: true })).toBeVisible()
   await expect(window.locator('#api-key')).toHaveAttribute('placeholder', 'fw_...')
@@ -210,13 +211,13 @@ test('GCP Vertex AI asks for a project and region, with Claude or Gemini models'
   await expect(window.getByRole('button', { name: 'claude-opus-5', exact: true }).first()).toBeVisible()
 
   // No project id: the form says what is missing
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Enter your Google Cloud project ID.')).toBeVisible()
 
   // A malformed credentials JSON is refused by the server
   await window.locator('#vertex-project-id').fill('my-gcp-project')
   await window.locator('#vertex-credentials-json').fill('{"not": "a key"}')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText(/no "type" field/)).toBeVisible()
 
   // Application default credentials: saved without a key
@@ -231,7 +232,7 @@ test('GCP Vertex AI asks for a project and region, with Claude or Gemini models'
   await expect(oneM).toHaveCount(0)
   await window.getByRole('button', { name: 'Claude', exact: true }).click()
   await oneM.check()
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible({ timeout: 60_000 })
   const config = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { llmConnections?: Array<{ providerPreset?: string; vertex?: Record<string, unknown> }> }
   const vertex = config.llmConnections?.find(c => c.providerPreset === 'vertex')?.vertex

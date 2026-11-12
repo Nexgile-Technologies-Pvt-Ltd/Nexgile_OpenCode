@@ -28,14 +28,13 @@ test('KR-127: Auto routes a simple question to the fast model and coding work to
   const { window, pageErrors } = await launch()
 
   // Onboarding: a custom OpenAI-compatible endpoint with two models (the first is the default).
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
   await window.locator('#api-key').fill(API_KEY)
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(`${STRONG}, ${FAST}`)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
 

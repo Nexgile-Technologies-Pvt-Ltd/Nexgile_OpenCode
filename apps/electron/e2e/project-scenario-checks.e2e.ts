@@ -23,6 +23,8 @@ import { expect, test } from './support/fixtures'
 import { lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { openProjectPanel } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 let llm: FakeLlmServer
@@ -59,6 +61,7 @@ const answerOpenDialog = (app: ElectronApplication, paths: string[]) =>
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog
   }, paths)
 
+/** A tab of the project page while Threads is off (with Threads on the project opens as its chat, with no tabs). */
 const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
 
 async function createProjectWithFolder(app: ElectronApplication, window: Page, folder: string, name: string): Promise<void> {
@@ -67,16 +70,18 @@ async function createProjectWithFolder(app: ElectronApplication, window: Page, f
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
   await expect(window.getByTestId('project-chat')).toBeVisible()
 }
 
-async function createProject(window: Page, name: string): Promise<void> {
+/** Create a project working in `home`/name from the Projects page. */
+async function createProject(app: ElectronApplication, window: Page, home: string, name: string): Promise<void> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(home, name))
   await window.getByPlaceholder('Project name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
@@ -128,21 +133,25 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   await expect(input).toHaveValue('still typing')
   await input.fill('')
 
-  // THR-01-03: Threads off, then on again with no restart: tabs, commands and chat come back.
+  // THR-01-03: Threads off, then on again with no restart: the project chat, its panels and commands come back.
   await openSettingsPage(window, 'Threads')
   const dialog = window.getByRole('dialog')
   const toggle = dialog.getByRole('switch', { name: /^Threads in projects/ })
   await toggle.click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(false)
   await closeSettings(window)
+  // Off: the project page with its tabs, and no Chat, Threads or Overview
+  await expect(window.getByTestId('project-workspace')).toHaveCount(0)
+  await expect(tab(window, 'Sessions')).toBeVisible()
   for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toHaveCount(0)
 
   await openSettingsPage(window, 'Threads')
   await dialog.getByRole('switch', { name: /^Threads in projects/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(true)
   await closeSettings(window)
-  for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toBeVisible()
-  await tab(window, 'Chat').click()
+  // On: the project opens as its chat again, with the Threads panel's button
+  await expect(window.getByTestId('project-workspace')).toBeVisible()
+  await expect(window.getByTestId('project-threads-button')).toBeVisible()
   await expect(users).toHaveCount(1)
   await expect(users).toContainText('END-OF-LONG')
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Read it.')
@@ -161,22 +170,23 @@ test('a New project draft and an archived project both survive a restart (PRJ-01
   await completeOnboardingWithFakeLlm(window, llm)
 
   // A project with a scheduled task, archived.
-  await createProject(window, 'Old shop')
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await createProject(first.app, window, profile.home, 'Old shop')
+  await openProjectPanel(window, 'schedules')
   await window.getByRole('button', { name: 'New scheduled task' }).click()
   const taskDialog = window.getByRole('dialog')
   await taskDialog.getByPlaceholder('Weekly status report').fill('Nightly check')
   await taskDialog.getByPlaceholder('Summarize what changed', { exact: false }).fill('Check the shop')
   await taskDialog.getByRole('button', { name: 'Create task' }).click()
   await expect(taskDialog).toBeHidden()
-  await window.getByRole('button', { name: 'Archive', exact: true }).click()
+  await window.getByTestId('project-name-menu').click()
+  await window.getByTestId('project-menu-archive').click()
   await expect(window.getByText('This project is archived')).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
 
   // A half-filled New project form, closed: a Draft.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await window.getByRole('button', { name: /^Use an existing folder/ }).click()
   await window.getByPlaceholder('Project name').fill('Half done')
   await window.keyboard.press('Escape')
   await expect(window.getByTestId('project-draft-card').getByText('Half done')).toBeVisible()
@@ -240,10 +250,10 @@ test('/schedule: Cancel makes no task and sends nothing; View in the toast opens
 
 test('a scheduled task takes at most 120 characters of name, and an empty or over-long prompt is refused (PRJ-06-16)', async ({ launch, profile }) => {
   test.setTimeout(180_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  await createProject(window, 'Limits')
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await createProject(app, window, profile.home, 'Limits')
+  await openProjectPanel(window, 'schedules')
   await window.getByRole('button', { name: 'New scheduled task' }).click()
   const dialog = window.getByRole('dialog')
   const name = dialog.getByPlaceholder('Weekly status report')
@@ -275,7 +285,7 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   test.setTimeout(180_000)
   const first = await launch()
   await completeOnboardingWithFakeLlm(first.window, llm)
-  await createProject(first.window, 'Reports')
+  await createProject(first.app, first.window, profile.home, 'Reports')
   await first.app.close()
 
   const root = workspaceRoot(profile.configDir).replace(/^~(?=$|[\\/])/, profile.home)
@@ -297,8 +307,7 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   const second = await launch()
   const window = second.window
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: /^Reports [A-Z][a-z]{2} \d/ }).click()
-  await tab(window, 'Chat').click()
+  await window.getByTestId('project-card').filter({ hasText: 'Reports' }).click()
   const text = window.getByTestId('thread-report-summary')
   await expect(text).toBeVisible()
   await expect(text).not.toContainText('LAST-WORDS')
@@ -310,19 +319,24 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   expect(second.pageErrors).toEqual([])
 })
 
-test('the project tabs move with the arrow keys, Home and End (THR-01-19)', async ({ launch }) => {
+test('the project tabs move with the arrow keys, Home and End (THR-01-19)', async ({ launch, profile }) => {
   test.setTimeout(120_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  await createProject(window, 'Keys')
+  await createProject(app, window, profile.home, 'Keys')
+  // With Threads on, the project opens as its chat and has no tabs; with it off, its page has them.
+  await expect(window.getByTestId('project-tabs')).toHaveCount(0)
+  await openSettingsPage(window, 'Threads')
+  await window.getByRole('dialog').getByRole('switch', { name: /^Threads in projects/ }).click()
+  await closeSettings(window)
   const tabs = window.getByTestId('project-tabs')
   const focused = () => window.evaluate(() => document.activeElement?.textContent ?? '')
 
-  await tab(window, 'Chat').focus()
+  await tab(window, 'Sessions').focus()
   await window.keyboard.press('ArrowRight')
-  expect(await focused()).toBe('Threads')
+  expect(await focused()).toBe('Instructions')
   await window.keyboard.press('Enter')
-  await expect(tab(window, 'Threads')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tab(window, 'Instructions')).toHaveAttribute('aria-pressed', 'true')
   await window.keyboard.press('End')
   expect(await focused()).toBe('Settings')
   await window.keyboard.press('ArrowRight')
@@ -333,6 +347,6 @@ test('the project tabs move with the arrow keys, Home and End (THR-01-19)', asyn
   expect(await focused()).toBe('Sessions')
   await window.keyboard.press('Space')
   await expect(tab(window, 'Sessions')).toHaveAttribute('aria-pressed', 'true')
-  await expect(tabs.getByRole('button')).toHaveCount(9)
+  await expect(tabs.getByRole('button')).toHaveText(['Sessions', 'Instructions', 'Context', 'Scheduled tasks', 'Memory', 'Settings'])
   expect(pageErrors).toEqual([])
 })

@@ -225,7 +225,7 @@ export function shellCommandToArgv(commandLine: string, platform: NodeJS.Platfor
   const unsetEnv = STDIN_ONLY_ENV.filter(name => new RegExp(`\\$\\{?${name}(?![A-Za-z0-9_])|%${name}%`).test(line));
   const usesFile = /\$\{?NEXGILE_FILE_PATH(?![A-Za-z0-9_])|%NEXGILE_FILE_PATH%/.test(line);
   if (!SHELL_SYNTAX.test(line)) {
-    const words = splitShellWords(line);
+    const words = splitShellWords(line, platform);
     return { command: words[0] ?? '', args: words.slice(1), viaShell: false, unsetEnv };
   }
   if (platform === 'win32') {

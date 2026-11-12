@@ -115,7 +115,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
   return (
     <div
       ref={dockRef}
-      className={cn('relative flex shrink-0 flex-col border-t border-border-subtle', className)}
+      className={cn('relative flex shrink-0 flex-col border-t border-subtle', className)}
       style={{ height: clamp(height) }}
     >
       <div
@@ -135,7 +135,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
         <div
           role="tablist"
           aria-label={t('terminal.tabs')}
-          className="flex h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border-subtle px-1.5"
+          className="flex h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-subtle px-1.5"
         >
           {tabs.map((tab, index) => {
             const active = tab.terminalId === selectedId

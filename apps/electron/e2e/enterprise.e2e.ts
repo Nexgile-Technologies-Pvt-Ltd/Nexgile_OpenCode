@@ -34,14 +34,13 @@ test.afterEach(async () => {
 
 /** Onboarding against the fake OpenAI-compatible model server. */
 export async function setUpFakeModel(window: Page, baseUrl: string): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
   await window.locator('#api-key').fill(API_KEY)
   await window.locator('#base-url').fill(baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(MODEL)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
 }

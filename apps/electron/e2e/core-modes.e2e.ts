@@ -42,7 +42,7 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 async function pickMode(window: Page, name: string): Promise<void> {
   await modeChip(window).click()
@@ -113,7 +113,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   // A trusted project folder in Execute, so only the mode decides what runs
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))

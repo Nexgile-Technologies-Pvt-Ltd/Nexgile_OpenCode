@@ -119,7 +119,8 @@ export function ComposerAgentChip({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={t('agents.picker.label')}
+          // Named with the agent it shows ("Agent: Default"), so its visible text is part of its name
+          aria-label={`${t('agents.picker.label')}: ${currentName}`}
           aria-haspopup="dialog"
           data-agent={optimistic}
           disabled={disabled}

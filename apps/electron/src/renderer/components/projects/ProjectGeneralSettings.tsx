@@ -69,9 +69,10 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
     try {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, {
         name: edit.name.trim() || project.config.name,
-        description: edit.description.trim() || undefined,
-        goal: edit.goal.trim() || undefined,
-        workingDirectory: edit.workingDirectory.trim() || undefined,
+        // null clears what was saved before (an undefined field never reaches the app's main side)
+        description: edit.description.trim() || null,
+        goal: edit.goal.trim() || null,
+        workingDirectory: edit.workingDirectory.trim() || null,
         // null clears a choice that was saved before (PRJ-11)
         color: edit.color.trim() || null,
         icon: edit.icon || null,

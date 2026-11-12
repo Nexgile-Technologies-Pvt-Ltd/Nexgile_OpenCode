@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -604,6 +604,12 @@ export const RunAppSchema = z.object({
 export const MessageProjectSchema = z.object({
   to: z.string().min(1).describe('"coordinator", or the id of a thread you wait for or that waits for you'),
   message: z.string().min(1).max(4000).describe('Your message: short, and what the other side needs now'),
+});
+
+// A thread's place in its "Done when" lines, shown live on its checklist.
+export const DoneWhenProgressSchema = z.object({
+  working_on: z.number().int().min(1).optional().describe('The number of the "Done when" line you work on now (1 is the first). Leave it out between lines'),
+  met: z.array(z.number().int().min(1)).max(50).optional().describe('The numbers of the lines you have met so far'),
 });
 
 // THR-13: a thread asks the person for another folder its task needs.
@@ -1167,6 +1173,8 @@ Call it when what you were asked for is done ("finished"), when you cannot go on
 Lead with the result. Keep each field short and concrete; state only what you checked, and say how.`,
   message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends.`,
 
+  done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked.`,
+
   request_folder: `Ask the person for another folder on this computer that your task needs and you were not given: a shared library, the API your client calls, another repository. The person answers on a card; you wait until they do: end your turn after asking, and you are told their answer.
 
 Ask only when your task cannot be done without that folder. Prefer access "read": reads there then need no approval, while writing there and running commands there still ask. Ask for "change" only when you must edit that folder: for a git repository the person may then give you a worktree and branch of your own in it, with its own pull request; you are told its path, and you edit there, never in the folder you named.
@@ -1381,6 +1389,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'start_thread', description: TOOL_DESCRIPTIONS.start_thread, inputSchema: StartThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartThread },
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
+  { name: 'done_when_progress', description: TOOL_DESCRIPTIONS.done_when_progress, inputSchema: DoneWhenProgressSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDoneWhenProgress },
   { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
   { name: 'run_app', description: TOOL_DESCRIPTIONS.run_app, inputSchema: RunAppSchema, executionMode: 'registry', safeMode: 'block', handler: handleRunApp },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
@@ -1486,6 +1495,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   schedule_task: 'project',
   report_to_project: 'project',
   message_project: 'project',
+  done_when_progress: 'project',
   request_folder: 'project',
   run_app: 'project',
   project_library_save: 'project',
@@ -1516,7 +1526,7 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'request_folder', 'run_app']);
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'request_folder', 'run_app']);
 
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */

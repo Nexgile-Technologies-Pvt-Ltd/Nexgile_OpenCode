@@ -58,7 +58,11 @@ test('shows no remote-server, server-mode or messaging surface', async ({ launch
   await window.locator('[data-session-id]').first().click({ button: 'right' })
   await expect(window.getByRole('menuitem', { name: 'Export as HTML…' })).toBeVisible()
   await expect(window.getByRole('menuitem', { name: /Messaging|Telegram|WhatsApp|Lark/i })).toHaveCount(0)
-  await window.keyboard.press('Escape')
+  // Escape closes the menu (pressed again if the first one went unanswered, seen once in a full run)
+  await expect(async () => {
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('menu')).toHaveCount(0, { timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
 
   // Add Workspace: only "Create new" and "Open folder"
   await window.getByRole('button', { name: 'Select Workspace' }).first().click()

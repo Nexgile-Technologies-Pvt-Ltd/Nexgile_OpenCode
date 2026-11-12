@@ -51,7 +51,7 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 async function pickMode(window: Page, name: string): Promise<void> {
   await modeChip(window).click()
@@ -82,7 +82,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   mkdirSync(join(project, 'src'), { recursive: true })
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -161,7 +161,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   expect(pageErrors).toEqual([])
 
   // A session saved with the legacy slug `ask` opens as Chat after a restart
-  const sessionsDir = join(workspacesDir, workspaceSlug!, 'sessions')
+  const sessionsDir = join(workspacesDir, workspaceSlug!, '.nexgile', 'sessions')
   const sessionWithPlan = readdirSync(sessionsDir).find(id => {
     const file = join(sessionsDir, id, 'session.jsonl')
     return existsSync(file) && readFileSync(file, 'utf-8').split('\n')[0]!.includes('"modeSlug":"plan"')

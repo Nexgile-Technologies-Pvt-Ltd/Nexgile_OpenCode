@@ -6,6 +6,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { ErrorNote } from "@/components/ui/error-note"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Check, ExternalLink } from "lucide-react"
@@ -127,9 +128,7 @@ export function CredentialsStep({
             <p>{t("onboarding.credentials.chatGPTInstructions")}</p>
           </div>
           {status === 'error' && errorMessage && (
-            <div className="rounded-md bg-destructive-tint text-destructive text-label p-3">
-              {errorMessage}
-            </div>
+            <ErrorNote error={errorMessage} data-testid="setup-error" />
           )}
           {status === 'success' && (
             <div className="rounded-md bg-success-tint text-success text-label p-3">
@@ -191,9 +190,7 @@ export function CredentialsStep({
             </div>
           )}
           {status === 'error' && errorMessage && (
-            <div className="rounded-md bg-destructive-tint text-destructive text-label p-3 text-center">
-              {errorMessage}
-            </div>
+            <ErrorNote error={errorMessage} className="text-left" data-testid="setup-error" />
           )}
           {status === 'success' && (
             <div className="rounded-md bg-success-tint text-success text-label p-3 text-center">

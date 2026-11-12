@@ -446,8 +446,9 @@ export default function ModesSettingsPage() {
           ) : (
             <>
               <Popover open={selectorOpen} onOpenChange={(open) => { setSelectorOpen(open); if (!open) setSearch('') }}>
+                {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
-                  <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} className="min-w-0 grow justify-between" data-testid="mode-select-trigger">
+                  <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 grow justify-between" data-testid="mode-select-trigger">
                     <span className="truncate">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>

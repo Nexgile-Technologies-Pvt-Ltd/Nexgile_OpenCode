@@ -1,8 +1,19 @@
+import { useContext, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Key, Monitor } from "lucide-react"
+import { Check, ChevronDown, ExternalLink, Key, Monitor } from "lucide-react"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
-import { StepFormLayout } from "./primitives"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from "@/components/ui/styled-dropdown"
+import { presetsForProviderType } from "@config/provider-presets"
+import { ApiKeyInput, type ApiKeyStatus, type ApiKeySubmitData } from "../apisetup"
+import { filterPresets } from "../apisetup/ApiKeyInput"
+import type { CredentialStatus } from "./CredentialsStep"
+import { ContinueButton, StepFormLayout, StepLayoutInlineContext } from "./primitives"
 import { ProviderMark } from "./ProviderMark"
 
 import claudeIcon from "@/assets/provider-icons/claude.svg"
@@ -15,114 +26,227 @@ import copilotIcon from "@/assets/provider-icons/copilot.svg"
  */
 export type ProviderChoice = 'claude' | 'chatgpt' | 'copilot' | 'api_key' | 'local'
 
-interface ProviderOption {
-  id: ProviderChoice
-  name: string
-  description: string
-  icon: React.ReactNode
+type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt' | 'copilot'>
+
+/** What the API Provider list has chosen: a subscription, a local model, or an API-key provider (by preset). */
+type Selection =
+  | { kind: 'subscription'; choice: Subscription }
+  | { kind: 'local' }
+  | { kind: 'key'; preset: string }
+
+/** One entry of the API Provider list. */
+interface ProviderEntry {
+  id: string
+  label: string
+  group: 'subscription' | 'key' | 'local'
+  icon?: React.ReactNode
+  selection: Selection
 }
 
 // Marks follow the text color (OpenAI and Copilot are monochrome); Claude keeps its brand color.
-const PROVIDER_ICONS: Record<ProviderChoice, React.ReactNode> = {
+const SUBSCRIPTION_ICONS: Record<Subscription, React.ReactNode> = {
   claude: <ProviderMark src={claudeIcon} />,
   chatgpt: <ProviderMark src={openaiIcon} mono />,
   copilot: <ProviderMark src={copilotIcon} mono />,
-  api_key: <Key className="size-6 p-0.5" strokeWidth={1.75} />,
-  local: <Monitor className="size-6 p-0.5" strokeWidth={1.75} />,
 }
 
 interface ProviderSelectStepProps {
-  /** Called when the user selects a provider */
+  /** A subscription's sign-in, or the local model's own step */
   onSelect: (choice: ProviderChoice) => void
-  /** Called when the user chooses to skip setup */
-  onSkip?: () => void
+  /** An API-key provider was chosen: the wizard takes the API-key method, which Finish submits through */
+  onChooseApiKey: () => void
+  /** Finish on an API-key provider: tests the key and saves the connection */
+  onSubmitCredential: (data: ApiKeySubmitData) => void
+  status: CredentialStatus
+  errorMessage?: string
 }
 
 /**
- * ProviderSelectStep — First screen after install.
+ * ProviderSelectStep — "Choose your provider": the first screen after install, and Settings → AI →
+ * Add Connection. As the RC Coding Agent's providers page, one card: a searchable **API Provider**
+ * list, then what the chosen provider needs, then Finish.
  *
- * Welcomes the user and asks them to pick their subscription / auth method.
- * Selecting a card immediately advances to the next step.
+ * - A subscription (Claude Pro / Max, ChatGPT, GitHub Copilot) signs in with its own flow; the next
+ *   step shows its code or device prompt.
+ * - An API-key provider shows the key form right here (`ApiKeyInput` with that preset): its key,
+ *   its endpoint when it has one, and its models. Finish tests the key and saves the connection.
+ * - A local model (Ollama) goes on to its own step.
+ *
+ * There is no "Set up later": the app needs a connection to work.
  */
-export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps) {
+export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredential, status, errorMessage }: ProviderSelectStepProps) {
   const { t } = useTranslation()
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const validating = status === 'validating'
+  // Inside Settings (Add Connection under the list) the first-run lede says nothing new
+  const inline = useContext(StepLayoutInlineContext)
 
-  const PROVIDER_OPTIONS: ProviderOption[] = [
-    {
-      id: 'claude',
-      name: t("onboarding.providerSelect.claudeProMax"),
-      description: t("onboarding.providerSelect.claudeProMaxDesc"),
-      icon: PROVIDER_ICONS.claude,
-    },
-    {
-      id: 'chatgpt',
-      name: t("onboarding.providerSelect.codexChatGPT"),
-      description: t("onboarding.providerSelect.codexChatGPTDesc"),
-      icon: PROVIDER_ICONS.chatgpt,
-    },
-    {
-      id: 'copilot',
-      name: t("onboarding.providerSelect.githubCopilot"),
-      description: t("onboarding.providerSelect.githubCopilotDesc"),
-      icon: PROVIDER_ICONS.copilot,
-    },
-    {
-      id: 'api_key',
-      name: t("onboarding.providerSelect.otherProvider"),
-      description: t("onboarding.providerSelect.otherProviderDesc"),
-      icon: PROVIDER_ICONS.api_key,
-    },
-    {
-      id: 'local',
-      name: t("onboarding.providerSelect.localModel"),
-      description: t("onboarding.providerSelect.localModelDesc"),
-      icon: PROVIDER_ICONS.local,
-    },
+  const entries = useMemo<ProviderEntry[]>(() => [
+    { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' } },
+    { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' } },
+    { id: 'copilot', label: t("onboarding.providerSelect.githubCopilot"), group: 'subscription', icon: SUBSCRIPTION_ICONS.copilot, selection: { kind: 'subscription', choice: 'copilot' } },
+    // The same providers, in the same order, as the key form's own list (the edition's filter applied)
+    ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
+      id: `key:${preset.key}`,
+      label: preset.label,
+      group: 'key',
+      selection: { kind: 'key', preset: preset.key },
+    })),
+    { id: 'local', label: t("onboarding.providerSelect.localModel"), group: 'local', icon: <Monitor className="size-4" strokeWidth={1.75} />, selection: { kind: 'local' } },
+  ], [t])
+
+  const chosen = selection ? entries.find(entry => sameSelection(entry.selection, selection)) : undefined
+  const shown = filterPresets(entries, query)
+  const groups: Array<{ group: ProviderEntry['group']; title: string }> = [
+    { group: 'subscription', title: t("onboarding.providerForm.groupSubscriptions") },
+    { group: 'key', title: t("onboarding.providerForm.groupApiKey") },
+    { group: 'local', title: t("onboarding.providerForm.groupLocal") },
   ]
+
+  const choose = (entry: ProviderEntry) => {
+    setSelection(entry.selection)
+    setOpen(false)
+    setQuery('')
+    if (entry.selection.kind === 'key') onChooseApiKey()
+  }
+
+  const signInLabel = selection?.kind === 'subscription'
+    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : selection.choice === 'chatgpt' ? "onboarding.credentials.signInChatGPT" : "onboarding.credentials.signInGitHub")
+    : ''
 
   return (
     <StepFormLayout
       iconElement={<CraftAgentsSymbol className="h-7 text-accent" />}
-      title={t("onboarding.providerSelect.title")}
-      description={t("onboarding.providerSelect.description")}
+      title={t("onboarding.providerForm.title")}
+      description={inline ? undefined : t("onboarding.providerForm.description")}
+      actions={
+        selection?.kind === 'key' ? (
+          <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} data-testid="provider-finish">
+            {t("onboarding.providerForm.finish")}
+          </ContinueButton>
+        ) : selection?.kind === 'subscription' ? (
+          <ContinueButton onClick={() => onSelect(selection.choice)} className="gap-2" data-testid="provider-sign-in">
+            <ExternalLink className="size-4" />
+            {signInLabel}
+          </ContinueButton>
+        ) : selection?.kind === 'local' ? (
+          <ContinueButton onClick={() => onSelect('local')} data-testid="provider-continue" />
+        ) : (
+          <ContinueButton disabled data-testid="provider-continue" />
+        )
+      }
     >
-      {/* Provider tiles (mockup .prov-opt): hairline ring, mark in the text color, name + one-line
-          description. Choosing one still advances immediately. */}
-      <div className="flex flex-col gap-1.5">
-        {PROVIDER_OPTIONS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => onSelect(option.id)}
-            className={cn(
-              "motion-press flex w-full min-h-[52px] items-center gap-3 rounded-md px-3 py-2 text-left",
-              "ring-1 ring-inset ring-border hover:bg-fill-hover active:bg-fill-pressed",
-            )}
-          >
-            <span className="flex size-6 shrink-0 items-center justify-center text-foreground">
-              {option.icon}
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-label font-medium text-foreground">{option.name}</span>
-              <span className="block text-label-sm text-secondary">
-                {option.description}
+      <div className="space-y-6">
+        {/* API Provider: one searchable list of every way to connect, grouped */}
+        <div className="space-y-2">
+          <div className="text-label font-medium text-foreground" id="api-provider-label">{t("onboarding.providerForm.provider")}</div>
+          <DropdownMenu open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
+            <DropdownMenuTrigger
+              disabled={validating}
+              // Named by its label and what it shows ("API Provider DeepSeek"), so the visible text is in its name
+              aria-labelledby="api-provider-label api-provider-value"
+              className="field-surface motion-press flex h-control w-full items-center gap-2 rounded-md px-3 text-left text-label text-foreground disabled:opacity-60 data-[state=open]:ring-1 data-[state=open]:ring-focus/55"
+              data-testid="api-provider"
+            >
+              {chosen?.icon && <span className="flex size-4 shrink-0 items-center justify-center">{chosen.icon}</span>}
+              {!chosen?.icon && chosen && <Key className="size-4 shrink-0 text-secondary" strokeWidth={1.75} />}
+              <span id="api-provider-value" className={cn("min-w-0 flex-1 truncate", !chosen && "text-tertiary")}>
+                {chosen?.label ?? t("onboarding.providerForm.choose")}
               </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {onSkip && (
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            onClick={onSkip}
-            className="min-h-6 text-label text-accent underline underline-offset-2 decoration-accent/40 hover:decoration-accent"
-          >
-            {t("onboarding.providerSelect.setupLater")}
-          </button>
+              <ChevronDown className="size-3.5 shrink-0 text-tertiary" />
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent
+              align="start"
+              className="z-floating-menu w-[var(--radix-dropdown-menu-trigger-width)] max-h-[min(440px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
+            >
+              <div className="mb-1 border-b border-subtle px-1 pb-1.5">
+                <div className="field-surface flex h-control items-center rounded-md px-2">
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown') {
+                        // Hand the keyboard to the menu's own navigation
+                        e.preventDefault()
+                        const menu = (e.target as HTMLElement).closest('[role="menu"]')
+                        ;(menu?.querySelector('[role="menuitem"]') as HTMLElement | null)?.focus()
+                        return
+                      }
+                      if (e.key === 'Enter' && shown.length > 0) {
+                        e.preventDefault()
+                        choose(shown[0]!)
+                        return
+                      }
+                      // Typing goes to the field, not to the menu's typeahead
+                      if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation()
+                    }}
+                    placeholder={t("apiSetup.provider.searchProviders")}
+                    aria-label={t("apiSetup.provider.searchProviders")}
+                    className="w-full bg-transparent text-label text-foreground placeholder:text-tertiary outline-none"
+                    autoFocus
+                  />
+                </div>
+              </div>
+              {groups.map(({ group, title }) => {
+                const items = shown.filter(entry => entry.group === group)
+                if (items.length === 0) return null
+                return (
+                  <div key={group} role="group" aria-label={title}>
+                    <div className="px-2 pt-1.5 pb-0.5 text-label-sm text-tertiary">{title}</div>
+                    {items.map(entry => (
+                      <StyledDropdownMenuItem key={entry.id} onClick={() => choose(entry)} className="justify-between" data-provider={entry.id}>
+                        <span className="flex min-w-0 items-center gap-2">
+                          {entry.icon && <span className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>}
+                          <span className="truncate">{entry.label}</span>
+                        </span>
+                        <Check className={cn("size-3 shrink-0", chosen?.id === entry.id ? "opacity-100" : "opacity-0")} />
+                      </StyledDropdownMenuItem>
+                    ))}
+                  </div>
+                )
+              })}
+              {shown.length === 0 && (
+                <div className="px-3 py-2 text-label-sm text-tertiary" role="status">
+                  {t("apiSetup.provider.noProviderMatchFound")}
+                </div>
+              )}
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
         </div>
-      )}
+
+        {/* What the chosen provider needs */}
+        {selection?.kind === 'key' && (
+          <ApiKeyInput
+            status={status as ApiKeyStatus}
+            errorMessage={errorMessage}
+            onSubmit={onSubmitCredential}
+            providerType="pi_api_key"
+            preset={selection.preset}
+          />
+        )}
+        {selection?.kind === 'subscription' && (
+          <p className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="provider-subscription-note">
+            {t(selection.choice === 'claude'
+              ? "onboarding.providerSelect.claudeProMaxDesc"
+              : selection.choice === 'chatgpt'
+                ? "onboarding.providerSelect.codexChatGPTDesc"
+                : "onboarding.providerSelect.githubCopilotDesc")}
+          </p>
+        )}
+        {selection?.kind === 'local' && (
+          <p className="rounded-lg bg-sunken p-3 text-label text-secondary">{t("onboarding.providerSelect.localModelDesc")}</p>
+        )}
+      </div>
     </StepFormLayout>
   )
+}
+
+function sameSelection(a: Selection, b: Selection): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'subscription' && b.kind === 'subscription') return a.choice === b.choice
+  if (a.kind === 'key' && b.kind === 'key') return a.preset === b.preset
+  return true
 }

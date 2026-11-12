@@ -94,7 +94,7 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   write(join(profile.configDir, 'agents', 'writer.md'), '---\nname: Writer\ndescription: Drafts release notes\n---\nWRITER-INSTRUCTIONS-9e0\n')
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -173,7 +173,7 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await clearComposer(window)
   await window.keyboard.type('/writ')
   await slashMenu(window).getByRole('option', { name: 'Writer /writer' }).click()
-  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'writer')
+  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'writer')
 
   // The existing entries keep working: a permission mode
   await clearComposer(window)

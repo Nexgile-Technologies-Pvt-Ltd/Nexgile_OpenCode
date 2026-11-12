@@ -110,24 +110,28 @@ function folderDecisions(data: HookApprovalsFile, projectRoot: string): FolderHo
 // Command parsing and fingerprint
 // ============================================================================
 
-/** Split a shell command into words (quotes and backslash escapes honoured; no expansion). */
-export function splitShellWords(command: string): string[] {
+/**
+ * Split a shell command into words (quotes and backslash escapes honoured; no expansion).
+ * On Windows a backslash is a path separator: it escapes only a `"` inside double quotes.
+ */
+export function splitShellWords(command: string, platform: NodeJS.Platform = process.platform): string[] {
   const words: string[] = [];
   let current = '';
   let inWord = false;
   let quote: '"' | "'" | null = null;
+  const windows = platform === 'win32';
   for (let i = 0; i < command.length; i++) {
     const ch = command[i]!;
     if (quote) {
       if (ch === quote) quote = null;
-      else if (ch === '\\' && quote === '"' && i + 1 < command.length) current += command[++i];
+      else if (ch === '\\' && quote === '"' && i + 1 < command.length && (!windows || command[i + 1] === '"')) current += command[++i];
       else current += ch;
       continue;
     }
     if (ch === '"' || ch === "'") {
       quote = ch;
       inWord = true;
-    } else if (ch === '\\' && i + 1 < command.length && process.platform !== 'win32') {
+    } else if (ch === '\\' && i + 1 < command.length && !windows) {
       current += command[++i];
       inWord = true;
     } else if (/\s/.test(ch)) {

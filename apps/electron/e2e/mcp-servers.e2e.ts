@@ -34,6 +34,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
@@ -63,7 +64,7 @@ const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf-8'))
 
 function workspaceRoot(configDir: string): string {
   const dir = join(configDir, 'workspaces')
-  return join(dir, readdirSync(dir)[0]!)
+  return join(dir, readdirSync(dir)[0]!, '.nexgile')
 }
 
 /** A stdio MCP server with one tool and one prompt that logs each start and call to argv[2]. */
@@ -277,7 +278,7 @@ test('Enable MCP Servers off removes MCP tools from the Claude backend', async (
 test('MCP-04: Too many tools enabled over 60 tools, gone when a tool is left out or tools are called as code', async ({ launch, profile }) => {
   test.setTimeout(180_000)
   const { window, pageErrors } = await launch()
-  await window.getByText('Setup later').click()
+  await enterWithoutConnection(window)
   await expect(window.getByText('No sessions yet')).toBeVisible()
   const root = workspaceRoot(profile.configDir)
   const marker = join(profile.home, 'team-db.log')
@@ -494,7 +495,7 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
   chmodSync(join(bin, 'xdg-open'), 0o755)
   try {
     const { window, pageErrors } = await launch({ env: { PATH: `${bin}:${process.env.PATH}` } })
-    await window.getByText('Setup later').click()
+    await enterWithoutConnection(window)
     await expect(window.getByText('No sessions yet')).toBeVisible()
     const root = workspaceRoot(profile.configDir)
     writeWorkspaceMcp(root, { broken: { command: 'nexgile-no-such-mcp-command' } })
@@ -584,7 +585,7 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
   }
 })
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 async function pickMode(window: Page, slug: string): Promise<void> {
   await modeChip(window).click()

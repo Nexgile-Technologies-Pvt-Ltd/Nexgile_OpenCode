@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { showAiAdvanced } from './support/settings-dialog'
 import { setUpFakeModel, sendPrompt, transcriptMessage } from './support/chat'
 import { startFakeLlmServer, messageText, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 
@@ -28,11 +29,12 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-/** Opens the Settings dialog on its AI page and returns the dialog. */
+/** Opens the Settings dialog on its AI page, with its Advanced sections (Terminal commands) shown, and returns the dialog. */
 async function openAiSettings(window: Page): Promise<Locator> {
   await window.getByRole('button', { name: 'Settings' }).first().click()
   const dialog = window.getByRole('dialog')
   await dialog.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /^AI\b/ }).click()
+  await showAiAdvanced(window)
   await expect(dialog.getByText('Command timeout', { exact: true })).toBeVisible()
   return dialog
 }

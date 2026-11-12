@@ -4,6 +4,10 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ChildProcess } from 'node:child_process'
 import type { CdpLike } from '../cdp-connection'
 import type { DapEvent, DapMessage, DapResponse } from '../dap-protocol'
@@ -270,6 +274,22 @@ describe('Node adapter paths', () => {
     expect(regex.test('/a b/c.js')).toBe(true)
     expect(regex.test('/a b/c.jsx')).toBe(false)
     expect(regex.test('/a b/xc.js')).toBe(false)
+  })
+
+  it('matches a file opened through a link by the real path Node gives its program', () => {
+    const root = mkdtempSync(join(tmpdir(), 'debug-link-'))
+    try {
+      mkdirSync(join(root, 'real'))
+      writeFileSync(join(root, 'real', 'app.js'), '')
+      // 'junction' makes a folder link on Windows without admin rights; other systems ignore it
+      symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction')
+      const regex = new RegExp(urlRegexForPath(join(root, 'alias', 'app.js')))
+      const real = realpathSync.native(join(root, 'real', 'app.js'))
+      expect(regex.test(pathToFileURL(real).href)).toBe(true)
+      expect(regex.test(join(root, 'alias', 'app.js'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('matches without regard to case on case-insensitive systems', () => {

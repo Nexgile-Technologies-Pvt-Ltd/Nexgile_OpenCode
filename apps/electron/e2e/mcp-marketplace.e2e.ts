@@ -170,7 +170,7 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     // The name links to the server's page; the metadata line gives the transport
     await expect(row(window, 'Neon Postgres').getByTestId('mcp-marketplace-page-link')).toHaveAttribute('title', 'Open Neon Postgres page')
     await expect(row(window, 'Neon Postgres').getByTestId('mcp-marketplace-meta')).toContainText('http')
-    await expect(row(window, 'Neon Postgres').getByRole('button', { name: 'Install Neon Postgres' })).toHaveText('Add')
+    await expect(row(window, 'Neon Postgres').getByRole('button', { name: 'Add Neon Postgres' })).toHaveText(/^Add /)
     // AC4: the organization's blocked entry never shows.
     await expect(row(window, 'Blocked Postgres')).toHaveCount(0)
     if (shots) await window.screenshot({ path: join(shots, 'mcp01-postgres.png') })
@@ -224,7 +224,7 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await expect(row(window, 'Neon Postgres')).toBeVisible()
 
     // Install (MCP-02) writes it to the user mcp.json, which makes it a source; Back to MCP servers shows it.
-    await row(window, 'Neon Postgres').getByRole('button', { name: 'Install Neon Postgres' }).click()
+    await row(window, 'Neon Postgres').getByRole('button', { name: 'Add Neon Postgres' }).click()
     const dialog = window.getByTestId('mcp-marketplace-install-dialog')
     await expect(dialog.getByTestId('mcp-marketplace-install-target')).toHaveText('https://server.smithery.ai/neon/postgres/mcp')
     await dialog.getByRole('button', { name: 'Add', exact: true }).click()

@@ -13,6 +13,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
 import { attachJourneyPictures, buildRerunConfig, checkJourneyFiles, JOURNEY_PICTURE_MODES, RUN_JOURNEYS_PICTURES_MAX, findPlaywrightTest, journeyLanguage, journeyProjectName, journeyVariableName, pageHealthFromTraceLines, picturesOfRun, RERUN_SECRET_VARIABLES, runJourneys } from '../index.ts'
+import { isFileSuite } from '../run.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 
@@ -231,6 +232,15 @@ describe('run_journeys (BRW-09)', () => {
     expect(out.text).toContain('typed [E2E_ADMIN_PASSWORD] into the wrong field')
     expect(out.text).not.toContain('s3cret-Value-77')
     expect(readFileSync(join(folder, 'e2e', 'sign-in.spec.ts'), 'utf8')).toBe('')
+  })
+})
+
+describe('journey titles from the Playwright report', () => {
+  it('leaves out the file suite, whose title has the system separators on Windows', () => {
+    expect(isFileSuite({ title: 'e2e/sign-in.spec.ts', file: 'e2e/sign-in.spec.ts' })).toBe(true)
+    expect(isFileSuite({ title: 'e2e\\sign-in.spec.ts', file: 'e2e/sign-in.spec.ts' })).toBe(true)
+    expect(isFileSuite({ title: 'Sign in', file: 'e2e/sign-in.spec.ts' })).toBe(false)
+    expect(isFileSuite({ title: 'Sign in' })).toBe(false)
   })
 })
 

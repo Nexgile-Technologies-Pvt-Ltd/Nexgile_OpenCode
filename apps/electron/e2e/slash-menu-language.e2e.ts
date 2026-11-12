@@ -37,8 +37,9 @@ async function openSlashMenu(window: Page, label: string) {
 }
 
 // Section headers are the list's direct children that are neither options nor folder rows
+// (a folder row shows its home-relative path: ~/shop, or ~\shop on Windows)
 const headersOf = async (menu: ReturnType<Page['getByRole']>) =>
-  (await menu.locator(':scope > div:not([role="option"])').allTextContents()).filter(text => !text.includes('~/'))
+  (await menu.locator(':scope > div:not([role="option"])').allTextContents()).filter(text => !/~[\\/]/.test(text))
 
 test('Slash menu headers change with the app language', async ({ launch, profile }) => {
   // A command file and one that is not used, so those sections show too

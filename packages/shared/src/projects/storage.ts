@@ -38,7 +38,7 @@ import type {
   UploadProjectAssetInput,
   ProjectConfigPatch,
 } from './types.ts';
-import { isProjectIconId } from './icons.ts';
+import { isProjectIconId, newProjectIcon } from './icons.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
@@ -313,6 +313,9 @@ export function createProject(
   const now = Date.now();
   const goal = normalizeProjectGoal(input.goal);
 
+  // An icon of its own, so the sidebar and the Projects page tell projects apart (PRJ-11)
+  const icon = newProjectIcon(input.name, loadWorkspaceProjects(workspaceRootPath).map(p => p.config.icon));
+
   const config: ProjectConfig = {
     id: `proj_${randomUUID().slice(0, 8)}`,
     slug,
@@ -321,6 +324,7 @@ export function createProject(
     workingDirectory: input.workingDirectory,
     details: input.details,
     ...(goal ? { goal } : {}),
+    icon,
     colorTheme: input.colorTheme,
     ...(input.color ? { color: input.color } : {}),
     ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
@@ -450,10 +454,14 @@ export function updateProject(
     slug: existing.slug,
     createdAt: existing.createdAt,
     updatedAt: Date.now(),
-  } as ProjectConfig & { icon?: string | null; color?: string | null };
-  // null clears (PRJ-11: the icon picker's and the colour picker's "None")
+  } as ProjectConfig & { icon?: string | null; color?: string | null; description?: string | null; workingDirectory?: string | null };
+  // null clears (PRJ-11: the icon picker's and the colour picker's "None"; Settings → General's
+  // emptied Description and Folder; an emptied Goal is normalized to nothing above)
   if (updated.icon === null) delete updated.icon;
   if (updated.color === null) delete updated.color;
+  if (updated.description === null) delete updated.description;
+  if (updated.workingDirectory === null) delete updated.workingDirectory;
+  if (updated.goal === undefined) delete updated.goal;
 
   // A removed cost limit leaves no key behind.
   if (updated.costLimitUsd === null || updated.costLimitUsd === undefined) delete updated.costLimitUsd;

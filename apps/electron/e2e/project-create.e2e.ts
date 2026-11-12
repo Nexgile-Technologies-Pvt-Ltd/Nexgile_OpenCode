@@ -12,6 +12,8 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { findSessionDirs } from './support/session-dirs'
+import { newProjectChat, openProjectPanel } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
 
@@ -65,15 +67,17 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
 
   await openNewProject(window)
   const dialog = window.getByRole('dialog')
-  // The chooser has Cowork's three starts.
-  await expect(dialog.getByRole('button', { name: /^Start from scratch/ })).toBeVisible()
+  // The chooser has two starts: a project starts in a folder or from another project, never from scratch.
   await expect(dialog.getByRole('button', { name: /^Use an existing folder/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /^Import from project/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Start from scratch/ })).toHaveCount(0)
+  await expect(dialog.getByRole('list', { name: 'New project' }).getByRole('button')).toHaveCount(2)
   await screenshot(window, 'prj01-1-chooser')
 
   // The folder picked does not exist yet: Before you start says so and Create waits.
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByRole('heading', { name: 'Use an existing folder' })).toBeVisible()
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue('shop-app')
   const beforeYouStart = dialog.getByTestId('before-you-start')
@@ -113,22 +117,22 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
 
   const [project] = projectConfigs(profile.configDir)
   expect(project).toMatchObject({ name: 'Shop', details: 'Use bun for every script.' })
-  // config.json keeps the folder portable (~ for the home folder).
-  expect(project!.workingDirectory).toBe('~/code/shop-app')
+  // config.json keeps the folder portable (~ for the home folder; Windows keeps its own separators after it).
+  expect(String(project!.workingDirectory).replace(/\\/g, '/')).toBe('~/code/shop-app')
   const assets = join(workspaceRoot(profile.configDir), 'projects', project!.slug, 'assets')
   expect(readFileSync(join(assets, 'notes.md'), 'utf-8')).toBe('# Notes\nShip on Friday.')
 
   // A session started in the project starts in that folder.
   const before = new Set(findSessionDirs(profile.configDir))
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: 'New session in Shop' }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await expect.poll(() => findSessionDirs(profile.configDir).filter(d => !before.has(d)).length, { timeout: 20_000 }).toBe(1)
   const sessionDir = findSessionDirs(profile.configDir).find(d => !before.has(d))!
   const header = JSON.parse(readFileSync(join(sessionDir, 'session.jsonl'), 'utf-8').split('\n')[0]!)
   expect(header.projectId).toBe(project!.id)
   // Stored portable, like the project's folder: ~ is the home folder.
-  expect(String(header.workingDirectory).replace(/^~(?=\/|$)/, profile.home)).toBe(folder)
+  const stored = String(header.workingDirectory)
+  expect(stored.startsWith('~/') ? join(profile.home, stored.slice(2)) : stored).toBe(folder)
 
   // The draft is gone once the project is made.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
@@ -136,7 +140,7 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
 
   // A draft can also be deleted.
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await dialog.getByRole('button', { name: /^Start from scratch/ }).click()
+  await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
   await dialog.getByPlaceholder('Project name').fill('Half done')
   await window.keyboard.press('Escape')
   await expect(window.getByTestId('project-draft-card').getByText('Half done')).toBeVisible()
@@ -159,14 +163,14 @@ test('Import from project copies instructions, files and links and leaves the so
   // A source project with instructions, a file and a link.
   await openNewProject(window)
   const dialog = window.getByRole('dialog')
-  await dialog.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, 'website'))
   await dialog.getByPlaceholder('Project name').fill('Website')
   await dialog.getByRole('textbox', { name: 'Instructions' }).fill('Write in British English.')
   await answerOpenDialog(app, [brief])
   await dialog.getByRole('button', { name: 'Add files…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Website' })).toBeVisible()
-  await window.getByRole('button', { name: 'Context', exact: true }).click()
+  await openProjectPanel(window, 'library')
   await window.getByLabel('Link URL').fill('https://example.com/style-guide')
   await window.getByRole('button', { name: 'Add link' }).click()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()
@@ -199,7 +203,7 @@ test('Import from project copies instructions, files and links and leaves the so
   await expect(window.getByRole('heading', { name: 'Website v2' })).toBeVisible()
 
   // The copy has the instructions, file and link, and no memory.
-  await window.getByRole('button', { name: 'Context', exact: true }).click()
+  await openProjectPanel(window, 'library')
   await expect(window.getByText('brief.md')).toBeVisible()
   await expect(window.getByText('brand', { exact: true }).first()).toBeVisible()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()

@@ -278,7 +278,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       data-terminal-state={status.state}
       className={cn('flex h-full min-h-0 min-w-0 flex-col bg-background', className)}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle pl-3 pr-1.5">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1.5">
         <SquareTerminal className="size-4 shrink-0 text-secondary" strokeWidth={1.75} aria-hidden="true" />
         <span className={cn('text-[13px] font-medium text-foreground', isTask && 'min-w-0 shrink truncate')} title={isTask ? name : undefined}>
           {isTask ? (name ?? t('terminal.title')) : t('terminal.title')}

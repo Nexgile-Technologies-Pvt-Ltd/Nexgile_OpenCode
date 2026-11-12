@@ -160,7 +160,7 @@ export function ProjectSidePane({ side, onClose }: {
           </div>
         ))}
       </div>
-      <div className="shrink-0 space-y-1 border-t border-border-subtle px-3 py-2">
+      <div className="shrink-0 space-y-1 border-t border-subtle px-3 py-2">
         <div className="flex items-end gap-2">
           <Textarea
             ref={inputRef}

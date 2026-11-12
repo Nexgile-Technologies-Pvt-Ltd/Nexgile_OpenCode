@@ -11,6 +11,7 @@
  */
 
 import { searchItems } from '@nexgile/shared/search'
+import { ErrorNote } from "@/components/ui/error-note"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from "cmdk"
@@ -140,6 +141,11 @@ export interface ApiKeyInputProps {
   disabled?: boolean
   /** Provider type determines which presets and placeholders to show */
   providerType?: 'anthropic' | 'openai' | 'pi' | 'google' | 'pi_api_key'
+  /**
+   * The provider chosen outside the form (the provider step's API Provider list), by preset key:
+   * the form takes it as if picked from its own Endpoint menu, which is then not shown.
+   */
+  preset?: string
   /** Pre-fill values when editing an existing connection */
   initialValues?: {
     apiKey?: string
@@ -216,6 +222,7 @@ export function ApiKeyInput({
   disabled,
   providerType = 'anthropic',
   initialValues,
+  preset: chosenPreset,
 }: ApiKeyInputProps) {
   const connectionSlug = initialValues?.connectionSlug
   // Get presets based on provider type
@@ -494,6 +501,14 @@ export function ApiKeyInput({
       setConnectionDefaultModel('')
     }
   }
+
+  // The provider step chooses the provider: the form follows, as if it was picked from its own menu.
+  useEffect(() => {
+    if (!chosenPreset || chosenPreset === activePreset) return
+    const next = presets.find(p => p.key === chosenPreset)
+    if (next) handlePresetSelect(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new choice from outside switches it
+  }, [chosenPreset])
 
   const handleBaseUrlChange = (value: string) => {
     setBaseUrl(value)
@@ -841,7 +856,12 @@ export function ApiKeyInput({
       {/* API Key — hidden for Bedrock (uses IAM/Environment auth) and keyless catalog providers */}
       {showsApiKey && (<div className="space-y-2">
         <Label htmlFor="api-key">
-          {catalog?.keyName ? t('apiSetup.provider.apiKeyLabel', { name: catalog.keyName }) : 'API Key'}
+          {catalog?.keyName
+            ? t('apiSetup.provider.apiKeyLabel', { name: catalog.keyName })
+            // Chosen in the provider step's list: the key is named after the provider ("DeepSeek API Key")
+            : chosenPreset && activePreset !== 'custom' && presets.find(p => p.key === activePreset)
+              ? t('apiSetup.provider.apiKeyLabel', { name: presets.find(p => p.key === activePreset)!.label })
+              : 'API Key'}
           {catalog?.apiKey === 'optional' && <span className="font-normal text-tertiary"> · {t('apiSetup.provider.optional')}</span>}
         </Label>
         <div className={cn(
@@ -879,7 +899,9 @@ export function ApiKeyInput({
 
       {/* Endpoint/Provider Preset Selector - hidden when only one preset (e.g. Codex/OpenAI direct) */}
       {presets.length > 1 && (
-      <div className="space-y-2">
+      <div className="space-y-2 empty:hidden">
+        {/* Chosen outside the form (the provider step's list): no menu of its own here. */}
+        {!chosenPreset && (
         <div className="flex items-center justify-between">
           <Label htmlFor="base-url">Endpoint</Label>
           <DropdownMenu
@@ -949,6 +971,7 @@ export function ApiKeyInput({
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
+        )}
         {catalog?.baseUrlMode === 'custom-toggle' && (
           <label className="flex items-center gap-2 text-label-sm text-secondary">
             <input
@@ -966,6 +989,10 @@ export function ApiKeyInput({
         )}
         {catalog?.baseUrlLabelKey && showsBaseUrlField && (
           <Label htmlFor="base-url" className="font-normal text-secondary">{t(catalog.baseUrlLabelKey)}</Label>
+        )}
+        {/* Chosen in the provider step's list, the menu row (and its "Endpoint" label) is not shown: the field keeps a name */}
+        {chosenPreset && !catalog?.baseUrlLabelKey && showsBaseUrlField && !isDefaultProviderPreset && !isBedrock && activePreset !== 'zai' && (
+          <Label htmlFor="base-url">{t('apiSetup.provider.baseUrl')}</Label>
         )}
         {/* Base URL input - hidden for default provider presets (Anthropic/OpenAI), Bedrock and fixed catalog endpoints */}
         {!isDefaultProviderPreset && !isBedrock && activePreset !== 'zai' && showsBaseUrlField && (
@@ -1473,8 +1500,9 @@ export function ApiKeyInput({
       )}
 
       {/* Error message */}
+      {/* The provider's sentence; its status, JSON and the agent's log under technical details */}
       {status === 'error' && errorMessage && (
-        <p className="text-sm text-destructive">{errorMessage}</p>
+        <ErrorNote error={errorMessage} data-testid="setup-error" />
       )}
     </form>
   )

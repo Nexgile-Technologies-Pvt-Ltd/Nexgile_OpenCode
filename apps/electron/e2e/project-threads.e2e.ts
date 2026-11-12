@@ -10,11 +10,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { openProjectPanel } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -38,15 +40,17 @@ function workspaceRoot(configDir: string, home: string): string {
   return config.workspaces[0]!.rootPath.replace(/^~(?=$|[\\/])/, home)
 }
 
-async function createProject(window: Page, name: string): Promise<void> {
+/** Create a project working in `home`/name from the Projects page. */
+async function createProject(app: ElectronApplication, window: Page, home: string, name: string): Promise<void> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(home, name))
   await window.getByPlaceholder('Project name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
 
+/** A tab of the project page while Threads is off (with it on, the project opens as its chat, with no tabs). */
 const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
 
 /** A thread record and its chat lines, as the threads service writes them. */
@@ -73,14 +77,16 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   const first = await launch()
   let window = first.window
   await completeOnboardingWithFakeLlm(window, llm)
-  await createProject(window, 'Shop')
+  await createProject(first.app, window, profile.home, 'Shop')
 
-  // On by default: the three tabs, beside the project's own.
-  for (const name of ['Chat', 'Threads', 'Overview', 'Sessions', 'Instructions', 'Settings']) await expect(tab(window, name)).toBeVisible()
-  await expect(window.getByTestId('project-tabs').getByRole('button')).toHaveText(['Sessions', 'Chat', 'Threads', 'Overview', 'Instructions', 'Context', 'Scheduled tasks', 'Memory', 'Settings'])
-  await tab(window, 'Chat').click()
+  // On by default: the project opens as its chat, with Threads, Library and ··· in its header (no tabs).
+  await expect(window.getByTestId('project-workspace')).toBeVisible()
+  await expect(window.getByTestId('project-tabs')).toHaveCount(0)
+  for (const id of ['project-threads-button', 'project-library-button', 'project-more-menu']) await expect(window.getByTestId(id)).toBeVisible()
   await expect(window.getByTestId('project-chat')).toContainText('Write to the coordinator here.')
-  await expect(window.getByTestId('threads-no-folder')).toContainText('This project has no folder yet')
+  // It starts in its folder, which threads may work in once it is trusted
+  await expect(window.getByTestId('threads-untrusted-folder')).toContainText('Threads run only in a trusted folder')
+  await expect(window.getByTestId('threads-no-folder')).toHaveCount(0)
   await screenshot(window, 'thr01-1-chat-tab')
 
   // Its records, written in the project's folder, show in the tabs.
@@ -92,16 +98,15 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   const second = await launch()
   window = second.window
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: /^Shop [A-Z][a-z]{2} \d/ }).click()
+  await window.getByTestId('project-card').filter({ hasText: 'Shop' }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
-  await tab(window, 'Chat').click()
   await expect(window.locator('[data-chat-kind="thread-card"]')).toContainText('Health endpoint')
   await expect(window.locator('[data-chat-kind="thread-card"] [data-thread-state]')).toHaveText('Finished')
-  await tab(window, 'Threads').click()
-  await expect(window.getByTestId('project-threads')).toContainText('Health endpoint')
+  await openProjectPanel(window, 'threads')
+  await expect(window.getByTestId('threads-panel')).toContainText('Health endpoint')
   await screenshot(window, 'thr01-2-threads-tab')
-  await tab(window, 'Overview').click()
-  await expect(window.locator('[data-overview-group="finished"]')).toContainText('Health endpoint')
+  // A finished thread waits on no one: it is under Idle.
+  await expect(window.locator('[data-overview-group="idle"]')).toContainText('Health endpoint')
 
   // The command palette has the Threads commands, and one opens the project's tab.
   await window.keyboard.press(`${MOD}+Shift+P`)
@@ -122,7 +127,8 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).threads?.enabled).toBe(false)
   await closeSettings(window)
 
-  // The tabs and their commands are gone; the rest of the project works as before.
+  // The project chat, its panels and their commands are gone; the project's page with its tabs works as before.
+  await expect(window.getByTestId('project-workspace')).toHaveCount(0)
   for (const name of ['Chat', 'Threads', 'Overview']) await expect(tab(window, name)).toHaveCount(0)
   await expect(window.getByTestId('project-chat')).toHaveCount(0)
   await expect(tab(window, 'Sessions')).toBeVisible()

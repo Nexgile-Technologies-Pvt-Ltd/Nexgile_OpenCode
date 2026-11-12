@@ -40,7 +40,7 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
           ? t('browser.signIn.offerTitleSession', { environment: signIn.environment, session: signIn.session })
           : t('browser.signIn.offerTitle', { environment: signIn.environment }))
     return (
-      <div role="region" aria-label={t('browser.signIn.region')} data-browser-sign-in="offer" className="flex shrink-0 items-start gap-2.5 border-b border-border-subtle bg-info-tint px-3 py-2.5 text-[13px]">
+      <div role="region" aria-label={t('browser.signIn.region')} data-browser-sign-in="offer" className="flex shrink-0 items-start gap-2.5 border-b border-subtle bg-info-tint px-3 py-2.5 text-[13px]">
         <KeyRound className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="font-medium text-foreground">{title}</div>
@@ -59,7 +59,7 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
     ? t('browser.signIn.restored', { environment: signIn.environment, date: date(signIn.restored.savedAt) })
     : t('browser.signIn.saved', { environment: signIn.environment, date: date(signIn.saved.savedAt) })
   return (
-    <div role="region" aria-label={t('browser.signIn.region')} data-browser-sign-in="saved" className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1.5 text-[12px]">
+    <div role="region" aria-label={t('browser.signIn.region')} data-browser-sign-in="saved" className="flex shrink-0 items-center gap-2 border-b border-subtle px-3 py-1.5 text-[12px]">
       <KeyRound className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate text-foreground">
         {label}

@@ -21,6 +21,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel } from './support/project-page'
 
 const TASK = 'Dependency audit'
 const INSTRUCTIONS = 'Check the dependency audit and list what needs updating.'
@@ -130,6 +131,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await window.getByRole('button', { name: 'New project' }).first().click()
   await answerOpenDialog(app, [folder])
   await window.getByRole('dialog').getByRole('button', { name: /^Use an existing folder/ }).click()
+  await window.getByRole('dialog').getByRole('button', { name: 'Choose folder…' }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -143,7 +145,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   expect(saved.name).toBe(TASK)
   await screenshot(window, 'thr20-1-chat')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await expect(window.getByText("Each run starts a new thread in this project, titled with the task's name and the run's date.")).toBeVisible()
   const row = window.getByRole('list', { name: 'Scheduled tasks' }).getByRole('listitem').filter({ hasText: TASK }).first()
   await expect(row.getByText(/Every weekday at 09:00/)).toBeVisible()
@@ -191,13 +193,13 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await expect(pane).toBeVisible()
   await expect(pane).toContainText(TASK)
   await screenshot(window, 'thr20-5-thread')
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Threads', exact: true }).click()
+  await openProjectPanel(window, 'threads')
   await expect(window.getByText(new RegExp(`${TASK} · \\d{4}-\\d{2}-\\d{2}`)).first()).toBeVisible()
   expect(readSchedules(profile.configDir)).toHaveLength(1)
 
   // 4. A thread's own wake link, from its More actions, wakes it with the script's text. The
   // Threads tab took the pane's place: open the run's thread again from its row.
-  await window.getByTestId('project-threads').getByRole('button', { name: new RegExp(`^${TASK} · \\d{4}-\\d{2}-\\d{2}$`) }).first().click()
+  await window.getByTestId('threads-panel').getByRole('button', { name: new RegExp(`^${TASK} · \\d{4}-\\d{2}-\\d{2}$`) }).first().click()
   await expect(pane).toBeVisible()
   await window.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-copy-wake-link').click()
@@ -209,7 +211,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await window.keyboard.press('Escape')
 
   // 5. Edit: each run continues one thread, and a GitHub event trigger whose filter needs a value.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await window.getByRole('button', { name: `Edit ${TASK}` }).click()
   const dialog = window.getByRole('dialog')
   await dialog.getByTestId('schedule-run-mode-inside_thread').click()

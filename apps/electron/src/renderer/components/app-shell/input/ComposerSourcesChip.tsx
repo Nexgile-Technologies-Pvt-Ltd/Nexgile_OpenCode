@@ -105,7 +105,7 @@ export function ComposerSourcesChip({
   }
 
   return (
-    <div className="relative min-w-0 shrink overflow-hidden">
+    <div className="relative flex min-w-0 shrink overflow-hidden">
       <FreeFormInputContextBadge
         buttonRef={buttonRef}
         icon={icon}

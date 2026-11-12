@@ -71,7 +71,7 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
 
           <ul className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto" aria-label={t('mcpProject.serversLabel')}>
             {review.servers.map((server) => (
-              <li key={`${server.file}:${server.name}`} className="rounded-lg border border-border-subtle px-3 py-2.5" data-testid="project-mcp-server">
+              <li key={`${server.file}:${server.name}`} className="rounded-lg border border-subtle px-3 py-2.5" data-testid="project-mcp-server">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-label font-medium text-foreground">{server.name}</span>
                   <span className="shrink-0 text-label-sm text-muted-foreground">

@@ -14,6 +14,8 @@ import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { findSessionDirs } from './support/session-dirs'
+import { openProjectPanel, removeProjectFolder } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const PROJECT = 'Shop'
 const TEMPLATE = 'Nightly test run'
@@ -66,16 +68,18 @@ function localInputValue(ms: number): string {
 
 test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates, numbered names, Once (PRJ-06)', async ({ launch, profile }) => {
   test.setTimeout(300_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, PROJECT))
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  // Without a folder each run is a session of the project (with one, a thread: project-scheduled-threads)
+  await removeProjectFolder(window)
+  await openProjectPanel(window, 'schedules')
   const id = projectId(profile.configDir)
 
   // Starting from a template fills the form; the task is listed with its schedule in words.
@@ -125,8 +129,8 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
 
   // Edit changes the prompt and schedule in place: same id, same project, still on.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${PROJECT} `) }).last().click()
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
+  await openProjectPanel(window, 'schedules')
   const [firstSaved] = readSchedules(profile.configDir)
   await window.getByRole('button', { name: `Edit ${TEMPLATE}`, exact: true }).click()
   await expect(dialog.getByRole('heading', { name: 'Edit scheduled task' })).toBeVisible()

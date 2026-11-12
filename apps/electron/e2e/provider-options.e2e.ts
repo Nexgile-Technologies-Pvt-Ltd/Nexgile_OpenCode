@@ -32,13 +32,13 @@ async function shot(window: Page, name: string): Promise<void> {
   if (SHOTS) await window.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true })
 }
 
+/** "Choose your provider": opens its API Provider list. */
 async function openProviderList(window: Page): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  await window.getByTestId('api-provider').click()
 }
 
 async function finishOnboarding(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible({ timeout: 90_000 })
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
@@ -70,7 +70,7 @@ test('OpenAI Compatible sends custom headers, the Host header and the reasoning 
   await window.getByRole('button', { name: 'Add header' }).click()
   await window.getByTestId('custom-header-name-1').fill('Bad Name')
   await window.getByTestId('custom-header-value-1').fill('x')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText(/not a valid header name/i)).toBeVisible()
   await window.getByRole('button', { name: 'Remove header' }).nth(1).click()
 
@@ -97,7 +97,9 @@ test('OpenAI Compatible sends custom headers, the Host header and the reasoning 
 test('Ollama takes an optional API key and a context window sent as num_ctx', async ({ launch }) => {
   llm = await startFakeLlmServer({ reply: 'Hello from Ollama', model: 'qwen3-coder' })
   const { window, pageErrors } = await launch()
-  await window.getByText('Local model').click()
+  await openProviderList(window)
+  await window.getByRole('menuitem', { name: 'Local model', exact: true }).click()
+  await window.getByTestId('provider-continue').click()
   await window.locator('#local-base-url').fill(llm.baseUrl)
   await window.locator('#local-model').fill('qwen3-coder')
   await window.getByTestId('local-api-key').fill('ollama-secret')
@@ -135,7 +137,7 @@ test('Amazon Bedrock options are checked and saved on the connection', async ({ 
   await expect(window.getByTestId('aws-bedrock-api-key')).toBeVisible()
   await window.getByTestId('bedrock-auth-profile').click()
   await expect(window.getByTestId('aws-bedrock-api-key')).toHaveCount(0)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Enter the AWS profile name.')).toBeVisible()
   await window.getByTestId('aws-profile').fill('team-dev')
   await window.locator('#aws-region').fill('us-east-1')
@@ -143,10 +145,10 @@ test('Amazon Bedrock options are checked and saved on the connection', async ({ 
   // Custom ARN: format and region are checked
   await window.getByLabel('Use custom ARN').check()
   await window.getByTestId('bedrock-custom-arn').fill('arn:aws:bedrock:wrong')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText('Invalid ARN format. Please check the format requirements.')).toBeVisible()
   await window.getByTestId('bedrock-custom-arn').fill('arn:aws:bedrock:eu-west-1:123456789012:application-inference-profile/team')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText(/The region in your ARN \(eu-west-1\)/)).toBeVisible()
   const arn = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/team'
   await window.getByTestId('bedrock-custom-arn').fill(arn)
@@ -200,22 +202,24 @@ test('OpenRouter routing, the Codestral base URL and the Z.ai entrypoint are off
   await shot(window, 'zai-entrypoint')
 
   // Mistral: optional Codestral base URL
-  await window.getByRole('button', { name: 'z.ai (GLM)', exact: true }).click()
+  await expect(window.getByTestId('api-provider')).toHaveText('z.ai (GLM)')
+  await openProviderList(window)
   await window.getByRole('menuitem', { name: 'Mistral', exact: true }).click()
   await expect(window.locator('#codestral-base-url')).toBeVisible()
   await shot(window, 'mistral-codestral')
 
   // OpenRouter: provider order and fallbacks, saved with the connection
-  await window.getByRole('button', { name: 'Mistral', exact: true }).click()
+  await expect(window.getByTestId('api-provider')).toHaveText('Mistral')
+  await openProviderList(window)
   await window.getByRole('menuitem', { name: 'OpenRouter', exact: true }).click()
   await expect(window.getByTestId('openrouter-routing')).toBeVisible()
   await window.locator('#openrouter-provider-order').fill('anthropic, amazon-bedrock')
   await window.getByLabel('Allow other providers when these are unavailable').uncheck()
   await window.locator('#api-key').fill('sk-or-e2e')
   await shot(window, 'openrouter-routing')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   // The key cannot be checked offline; the connection may still be saved or the test chat fail.
-  await expect(window.getByText("You're all set!").or(window.getByText(/failed|error|invalid/i).first())).toBeVisible({ timeout: 90_000 })
+  await expect(window.getByText("You're all set!").or(window.getByTestId('setup-error'))).toBeVisible({ timeout: 90_000 })
   const openRouter = connections(profile.configDir).find(c => c.piAuthProvider === 'openrouter')
   if (openRouter) expect(openRouter.providerOptions).toEqual({ openRouter: { order: ['anthropic', 'amazon-bedrock'], allowFallbacks: false } })
   expect(pageErrors).toEqual([])
@@ -228,15 +232,16 @@ test('Anthropic: a custom base URL and the key as the Authorization header, on t
   // The API key screen's Anthropic preset (the Pi backend), set up in the form
   const first = await launch()
   const form = first.window
-  await form.getByText('I use other provider').click()
-  await expect(form.getByRole('button', { name: 'Anthropic' })).toBeVisible()
+  await openProviderList(form)
+  await form.getByRole('menuitem', { name: 'Anthropic', exact: true }).click()
+  await expect(form.getByTestId('api-provider')).toHaveText('Anthropic')
   await expect(form.getByTestId('anthropic-options')).toBeVisible()
   await expect(form.getByTestId('anthropic-base-url')).toHaveCount(0)
   await form.locator('#api-key').fill('sk-ant-e2e')
   await form.getByLabel('Use custom base URL').check()
   // A base URL that is no http(s) URL is refused before saving
   await form.getByTestId('anthropic-base-url').fill('gateway.example.com')
-  await form.getByRole('button', { name: 'Continue' }).click()
+  await form.getByTestId('provider-finish').click()
   await expect(form.getByTestId('provider-options-error')).toHaveText('Enter a base URL that starts with http:// or https://.')
   await form.getByTestId('anthropic-base-url').fill(anthropic.url)
   await form.getByLabel('Pass Anthropic API Key as Authorization header instead of X-Api-Key').check()
@@ -303,7 +308,7 @@ test('Anthropic: a custom base URL and the key as the Authorization header, on t
 
 /** Settings → AI → the first profile's menu → Edit. */
 async function openEditFirstConnection(window: Page): Promise<void> {
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   const more = window.getByRole('dialog').locator('[data-layout="settings-row"]').getByRole('button', { name: 'More' }).first()
   await expect(async () => {
     if (await more.getAttribute('data-state') !== 'open') await more.click()

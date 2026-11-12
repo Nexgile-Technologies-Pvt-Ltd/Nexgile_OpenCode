@@ -19,6 +19,10 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { newChat, sendMessage } from './support/custom-endpoint'
+import { closeProjectPanel } from './support/project-page'
+
+/** A file's text with Windows line ends as \n: git checks files out with CRLF where core.autocrlf is on (Git for Windows' default). */
+const textOf = (path: string) => readFileSync(path, 'utf8').split('\r\n').join('\n')
 
 let llm: FakeLlmServer
 
@@ -122,6 +126,7 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -175,8 +180,8 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   git(folder, ['checkout', '-q', '--', 'app.txt'])
   await applyFromMenu(window)
   await expect(window.getByTestId('thread-folder-refusal')).toHaveCount(0)
-  await expect.poll(() => readFileSync(join(folder, 'app.txt'), 'utf8')).toBe('A\nkeep\n')
-  expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('first note\n')
+  await expect.poll(() => textOf(join(folder, 'app.txt'))).toBe('A\nkeep\n')
+  expect(textOf(join(folder, 'notes.txt'))).toBe('first note\n')
   // Uncommitted, on the folder's own branch.
   expect(git(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('main')
   expect(git(folder, ['log', '-1', '--format=%s'])).toBe('init')
@@ -217,7 +222,7 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   // The project opens on the new thread's pane, its chat carrying on there.
   await expect(window.getByTestId('thread-pane')).toContainText('You work in a worktree of your own from now on', { timeout: 30_000 })
   await screenshot(window, 'thr11-6-moved-pane')
-  await window.getByTestId('thread-pane-back').click()
+  await closeProjectPanel(window)
   await expect(window.locator('[data-chat-kind="moved-to-thread"]')).toBeVisible({ timeout: 30_000 })
   await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(2)
 
@@ -227,7 +232,7 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   const worktrees = git(folder, ['worktree', 'list', '--porcelain']).split('\n\n').map(e => e.split('\n')[0]!.slice('worktree '.length))
   const moved = worktrees.find(w => existsSync(join(w, 'todo.txt')))
   expect(moved).toBeTruthy()
-  expect(readFileSync(join(moved!, 'todo.txt'), 'utf8')).toBe('from the chat\n')
+  expect(textOf(join(moved!, 'todo.txt'))).toBe('from the chat\n')
   // The moved chat was told where it works now.
   await expect.poll(() => llm.requests.some(r => JSON.stringify(r.body).includes('You work in a worktree of your own from now on')), { timeout: 30_000 }).toBe(true)
   await screenshot(window, 'thr11-7-moved-chat')

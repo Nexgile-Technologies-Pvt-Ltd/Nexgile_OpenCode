@@ -15,6 +15,7 @@
  */
 
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { DapEvent, DapMessage, DapRequest, DapResponse, DapTransport } from './dap-protocol'
@@ -68,8 +69,20 @@ function escapeRegex(text: string): string {
 
 /** Inspector `urlRegex` matching a file however Node names its script (file URL or plain path). */
 export function urlRegexForPath(path: string, platform: NodeJS.Platform = process.platform): string {
-  const variants = new Set<string>([path, pathToFileURL(path).href])
-  if (platform === 'win32') variants.add(path.replace(/\\/g, '/'))
+  // Node names a program by its real path (links and Windows short names such as ADMINI~1
+  // resolved), so a file opened by another name matches by that too.
+  let real: string | undefined
+  try {
+    real = realpathSync.native(path)
+  } catch {
+    // Not on disk: its name as given
+  }
+  const variants = new Set<string>()
+  for (const name of real && real !== path ? [path, real] : [path]) {
+    variants.add(name)
+    variants.add(pathToFileURL(name).href)
+    if (platform === 'win32') variants.add(name.replace(/\\/g, '/'))
+  }
   let source = `^(?:${[...variants].map(escapeRegex).join('|')})$`
   if (platform === 'win32' || platform === 'darwin') {
     // Case-insensitive file systems: match each letter in either case.

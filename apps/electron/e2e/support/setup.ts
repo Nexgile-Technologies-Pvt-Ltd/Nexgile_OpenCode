@@ -8,23 +8,62 @@ import type { FakeLlmServer } from './fake-llm-server'
 export const E2E_API_KEY = 'sk-e2e-test-key'
 export const E2E_MODEL = 'fake-model'
 
+/** The first-run / Add Connection form's title. */
+export const PROVIDER_FORM_TITLE = 'Choose your provider'
+
 /**
- * Onboarding: "I use other provider" -> Custom endpoint, OpenAI protocol, pointed at `llm`.
+ * "Choose your provider" (first run, and Settings → AI → Add Connection): pick one entry of its
+ * API Provider list, by its label ('Custom', 'Anthropic', 'LM Studio', 'Claude Pro / Max', 'Local model', …).
+ * An API-key provider shows its key form right there, submitted with Finish (`provider-finish`).
+ */
+export async function chooseApiProvider(window: Page, label: string): Promise<void> {
+  await window.getByTestId('api-provider').click()
+  await window.getByRole('menuitem', { name: label, exact: true }).click()
+}
+
+/**
+ * Onboarding: "Choose your provider" -> API Provider "Custom", OpenAI protocol, pointed at `llm`.
  * Ends on the app's new-chat view (the composer is ready).
  */
 export async function completeOnboardingWithFakeLlm(window: Page, llm: FakeLlmServer, model = E2E_MODEL): Promise<void> {
-  await window.getByText('I use other provider').click()
-  await expect(window.getByText('API Configuration')).toBeVisible()
-  await window.getByRole('button', { name: 'Anthropic' }).click()
-  await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
+  await expect(window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()
+  await chooseApiProvider(window, 'Custom')
   await window.locator('#api-key').fill(E2E_API_KEY)
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(model)
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+}
+
+/**
+ * Opens the app with no connection, for tests about the app itself (what "Setup later" did).
+ *
+ * The app has no "Setup later" any more: it needs a connection to work. Only end-to-end runs
+ * (NEXGILE_E2E=1, which support/app.ts sets) still count a deferred setup (`isSetupDeferred` in
+ * packages/shared/src/config/storage/app-state.ts). So this defers it through the renderer API the
+ * old link used and reloads the window: on mount the app asks the main process for its setup needs
+ * again (App.tsx `initialize` → `getSetupNeeds`), which now count as configured, and it opens the
+ * window's workspace ("My Workspace" on a fresh profile). The choice is saved in config.json, so later
+ * launches on the same profile skip onboarding too.
+ */
+export async function enterWithoutConnection(window: Page): Promise<void> {
+  await expect(window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible()
+  // Saved only once config.json exists (setSetupDeferred): retry until the main process counts it.
+  await expect.poll(() => window.evaluate(async () => {
+    const api = (globalThis as unknown as {
+      electronAPI: { deferSetup(): Promise<unknown>; getSetupNeeds(): Promise<{ isFullyConfigured: boolean }> }
+    }).electronAPI
+    await api.deferSetup()
+    return (await api.getSetupNeeds()).isFullyConfigured
+  })).toBe(true)
+  await window.reload()
+  await expect(window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeHidden()
+  // includeHidden: a modal the app opens at start (e.g. the crash report question) hides the rest from
+  // the accessibility tree, though the workspace button is on screen.
+  await expect(window.getByRole('button', { name: 'Select Workspace', includeHidden: true })).toBeVisible()
 }
 
 /** The composer's editable area. */

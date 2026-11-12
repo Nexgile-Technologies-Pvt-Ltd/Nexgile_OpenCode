@@ -123,6 +123,7 @@ async function openShop(app: ElectronApplication, window: Page, folder: string, 
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'shop' })).toBeVisible()
   await expect(window.getByTestId('project-chat')).toBeVisible()

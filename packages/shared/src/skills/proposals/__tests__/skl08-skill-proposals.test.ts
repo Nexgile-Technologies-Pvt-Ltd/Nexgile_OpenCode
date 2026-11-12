@@ -149,11 +149,12 @@ describe('evidence', () => {
     expect(loadedSkillNames([...messages, msg('user', '/weekly-report now')], new Set(['release', 'draft-notes', 'weekly-report']))).toEqual(['release', 'draft-notes', 'weekly-report'])
     const steps = taskSteps(messages, { workspace: folder })
     expect(steps).toContain('ran: npm test -> 1 passing')
-    expect(steps).toContain('Write: test/slugify.test.js')
+    // Paths in the folder are shown relative to it, with the system's separator
+    expect(steps).toContain(`Write: ${join('test', 'slugify.test.js')}`)
     const evidence = buildSkillProposalEvidence({ messages, loaded: [], available: [{ name: 'other', description: 'Other things.' }], scrub: { workspace: folder } })
     expect(evidence.startsWith('```nexgile-skill-evidence-v1\n## latest_user\nAdd a test for slugify.')).toBe(true)
     expect(evidence).toContain('## available_skills\n- other: Other things.')
-    expect(evidence).toContain('changed test/slugify.test.js')
+    expect(evidence).toContain(`changed ${join('test', 'slugify.test.js')}`)
     expect(evidence).not.toContain(folder)
   })
 
@@ -176,7 +177,8 @@ describe('the judgement', () => {
   })
 
   it('a new skill: a card offering this folder and me, written nowhere', async () => {
-    const run = input([NEW_ANSWER.replace('FOLDER', folder)])
+    // Inside the answer's JSON string, as the model writes it (a Windows path's backslashes escaped)
+    const run = input([NEW_ANSWER.replace('FOLDER', JSON.stringify(folder).slice(1, -1))])
     const outcome = await judgeSkillProposal(run)
     expect(run.asked).toHaveLength(1)
     expect(run.asked[0]!.systemPrompt).toBe(SKILL_PROPOSAL_PROMPT)

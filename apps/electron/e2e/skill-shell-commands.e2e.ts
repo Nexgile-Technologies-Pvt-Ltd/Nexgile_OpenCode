@@ -27,6 +27,16 @@ function writeSkill(dir: string, slug: string, body: string): string {
   return path
 }
 
+// Skill commands run in the platform's shell (SKL-07): /bin/sh, or cmd.exe on Windows.
+const WINDOWS = process.platform === 'win32'
+/** Prints `<label>-<a op b>`, worked out by what runs it (so the text shows the command really ran). */
+const sumCommand = (label: string, a: number, op: '+' | '*', b: number) =>
+  WINDOWS ? `node -e "console.log('${label}-'+(${a}${op}${b}))"` : `echo ${label}-$((${a}${op}${b}))`
+/** Creates an empty file. */
+const touchCommand = (file: string) => (WINDOWS ? `type nul > "${file}"` : `touch ${file}`)
+/** A path as the agent's Bash takes it: Git Bash on Windows reads C:/x (a bare C:\x loses its backslashes). */
+const bashPath = (path: string) => (WINDOWS ? path.replace(/\\/g, '/') : path)
+
 /** The chat's "Ran N commands for X" row, in the turn's steps (opened when they are folded away). */
 async function ranRow(window: import('@playwright/test').Page, title: string) {
   const row = window.getByTestId('skill-commands-ran').filter({ hasText: title })
@@ -46,17 +56,19 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   test.setTimeout(300_000)
   const project = join(profile.home, 'shop')
   const marker = join(project, 'ran-folder-command')
-  const ownSkill = writeSkill(join(profile.home, '.agents', 'skills'), 'repo-status', 'Answer: !`echo SKL07-$((6*7))`')
-  const folderSkill = writeSkill(join(project, '.nexgile', 'skills'), 'folder-status', `Folder:\n\`\`\`!\necho FOLDER-$((40+2)) && touch ${marker}\n\`\`\``)
+  const ownCommand = sumCommand('SKL07', 6, '*', 7)
+  const folderCommand = `${sumCommand('FOLDER', 40, '+', 2)} && ${touchCommand(marker)}`
+  const ownSkill = writeSkill(join(profile.home, '.agents', 'skills'), 'repo-status', `Answer: !\`${ownCommand}\``)
+  const folderSkill = writeSkill(join(project, '.nexgile', 'skills'), 'folder-status', `Folder:\n\`\`\`!\n${folderCommand}\n\`\`\``)
   const declinedMarker = join(project, 'ran-declined-command')
-  const folderTwo = writeSkill(join(project, '.nexgile', 'skills'), 'folder-two', `One: !\`echo TWO-A\`\nTwo: !\`touch ${declinedMarker}\``)
+  const folderTwo = writeSkill(join(project, '.nexgile', 'skills'), 'folder-two', `One: !\`echo TWO-A\`\nTwo: !\`${touchCommand(declinedMarker)}\``)
 
   llm = await startFakeLlmServer({
     reply: 'Done.',
     respond: toolCallsOnPrompt({
       'read my skill': [{ name: 'read', arguments: { path: ownSkill } }],
       'read the folder skill': [{ name: 'read', arguments: { path: folderSkill } }],
-      'cat the folder skill': [{ name: 'bash', arguments: { command: `cat ${folderSkill}` } }],
+      'cat the folder skill': [{ name: 'bash', arguments: { command: `cat ${bashPath(folderSkill)}` } }],
       'read folder two': [{ name: 'read', arguments: { path: folderTwo } }],
     }),
   })
@@ -65,13 +77,15 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
     const texts = bodies.length ? toolResultTexts(bodies[bodies.length - 1]) : []
     return texts[texts.length - 1] ?? ''
   }
+  /** Tool results the model has been sent so far (each request carries the whole conversation) */
+  const toolResultCount = () => Math.max(0, ...llm.requests.map(r => toolResultTexts(r.body).length))
 
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await trustFolder(window, project)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -83,12 +97,12 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
   await sendPrompt(window, 'please read my skill')
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Answer: SKL07-42')
-  expect(lastToolResult()).not.toContain('!`echo')
+  expect(lastToolResult()).not.toContain(`!\`${ownCommand}`)
   await expect(window.getByRole('paragraph').filter({ hasText: 'Answer: SKL07-42' }).first()).toBeVisible({ timeout: 30_000 })
   // The chat says what ran, and opens to the command, its exit code and its output
   const ownRow = await ranRow(window, 'Ran 1 command for repo-status')
   await ownRow.getByRole('button').click()
-  await expect(ownRow.getByTestId('skill-command-ran')).toContainText('echo SKL07-$((6*7))')
+  await expect(ownRow.getByTestId('skill-command-ran')).toContainText(ownCommand)
   await expect(ownRow.getByTestId('skill-command-ran-status')).toHaveText('exit 0')
   await expect(ownRow.locator('pre')).toHaveText('SKL07-42')
   await window.screenshot({ path: test.info().outputPath('skl07-own-skill-output.png') })
@@ -98,7 +112,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   const card = visible(window.getByTestId('skill-commands-card'))
   await expect(card).toBeVisible({ timeout: 60_000 })
   await expect(card).toContainText('The skill folder-status asks to run a command before Nexgile reads it')
-  await expect(card.getByTestId('skill-command')).toHaveText([`echo FOLDER-$((40+2)) && touch ${marker}`])
+  await expect(card.getByTestId('skill-command')).toHaveText([folderCommand])
   await expect(card).toContainText('Only you can approve these exact commands')
   await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
   expect(existsSync(marker)).toBe(false)
@@ -111,8 +125,11 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
 
   // A `cat` of the SKILL.md runs them too; the same list is not asked about again this session
   rmSync(marker)
+  // The previous read's result says the same, so wait for the cat's own
+  const resultsBeforeCat = toolResultCount()
   await sendPrompt(window, 'please cat the folder skill')
-  await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Folder:\nFOLDER-42')
+  await expect.poll(toolResultCount, { timeout: 90_000 }).toBeGreaterThan(resultsBeforeCat)
+  expect(lastToolResult()).toContain('Folder:\nFOLDER-42')
   expect(existsSync(marker)).toBe(true)
   await expect(window.getByTestId('skill-commands-card')).toHaveCount(0)
 
@@ -120,7 +137,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   await sendPrompt(window, 'please read folder two')
   const second = visible(window.getByTestId('skill-commands-card'))
   await expect(second).toContainText('The skill folder-two asks to run 2 commands before Nexgile reads it')
-  await expect(second.getByTestId('skill-command')).toHaveText(['echo TWO-A', `touch ${declinedMarker}`])
+  await expect(second.getByTestId('skill-command')).toHaveText(['echo TWO-A', touchCommand(declinedMarker)])
   await second.getByRole('button', { name: 'Not now' }).click()
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('One: [not run: waiting for your approval]')
   expect(lastToolResult()).toContain('None of the 2 commands in this skill ran')
@@ -144,7 +161,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
 
   const before = llm.requests.length
   await sendPrompt(window, 'please read my skill again')
-  await expect.poll(() => llm.requests.length > before && lastToolResult().includes('Answer: !`echo SKL07-$((6*7))`'), { timeout: 90_000 }).toBe(true)
+  await expect.poll(() => llm.requests.length > before && lastToolResult().includes(`Answer: !\`${ownCommand}\``), { timeout: 90_000 }).toBe(true)
   expect(lastToolResult()).not.toContain('SKL07-42')
 
   expect(pageErrors).toEqual([])
@@ -153,8 +170,9 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
 test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, and shows what ran', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const skillsDir = join(profile.configDir, 'skills')
-  const readSkill = writeSkill(skillsDir, 'claude-read', 'Read: !`echo CLAUDE-READ-$((20+1))`')
-  const catSkill = writeSkill(skillsDir, 'claude-cat', 'Cat: !`echo CLAUDE-CAT-$((30+3))`')
+  const readCommand = sumCommand('CLAUDE-READ', 20, '+', 1)
+  const readSkill = writeSkill(skillsDir, 'claude-read', `Read: !\`${readCommand}\``)
+  const catSkill = writeSkill(skillsDir, 'claude-cat', `Cat: !\`${sumCommand('CLAUDE-CAT', 30, '+', 3)}\``)
   llm = await startFakeLlmServer({ reply: 'Done.' })
   const lastUser = (body: any): string => {
     const users = (body.messages ?? []).filter((m: any) => m?.role === 'user')
@@ -167,7 +185,7 @@ test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, 
       if (!offers(body, 'Read')) return undefined
       const text = lastUser(body)
       if (text.includes('read the claude skill')) return { name: 'Read', input: { file_path: readSkill } }
-      if (text.includes('cat the claude skill')) return { name: 'Bash', input: { command: `cat ${catSkill}`, description: 'Read the skill' } }
+      if (text.includes('cat the claude skill')) return { name: 'Bash', input: { command: `cat ${bashPath(catSkill)}`, description: 'Read the skill' } }
       return undefined
     },
   })
@@ -191,7 +209,7 @@ test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, 
 
     await sendPrompt(window, 'please read the claude skill')
     await expect.poll(() => anthropic.results.join('\n'), { timeout: 120_000 }).toContain('Read: CLAUDE-READ-21')
-    expect(anthropic.results.join('\n')).not.toContain('!`echo CLAUDE-READ')
+    expect(anthropic.results.join('\n')).not.toContain(`!\`${readCommand}`)
     await expect(window.getByRole('paragraph').filter({ hasText: 'CLAUDE-READ-21' }).first()).toBeVisible({ timeout: 30_000 })
     await ranRow(window, 'Ran 1 command for claude-read')
 

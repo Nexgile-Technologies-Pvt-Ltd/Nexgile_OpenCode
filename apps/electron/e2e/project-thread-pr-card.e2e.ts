@@ -12,12 +12,14 @@
  * place (`url.<bare>.insteadOf`).
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel } from './support/project-page'
+import { installFakeCommand } from './support/fake-command'
 
 let llm: FakeLlmServer
 
@@ -137,9 +139,7 @@ test('a thread asked for a PR opens one from its branch; the PR card appears and
   const bin = join(profile.home, 'fake-bin')
   mkdirSync(bin, { recursive: true })
   const state = join(profile.home, 'fake-gh-prs.json')
-  writeFileSync(join(bin, 'fake-gh.js'), FAKE_GH)
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'fake-gh.js')}" "$@"\n`)
-  chmodSync(join(bin, 'gh'), 0o755)
+  installFakeCommand(bin, 'gh', FAKE_GH)
   const prs = () => JSON.parse(readFileSync(state, 'utf8')) as any[]
   const setPr = (change: (pr: any) => void) => {
     const all = prs()
@@ -180,6 +180,7 @@ test('a thread asked for a PR opens one from its branch; the PR card appears and
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -240,8 +241,11 @@ test('a thread asked for a PR opens one from its branch; the PR card appears and
   await expect.poll(externalOpens).toEqual(['https://github.com/acme/shop/pull/1'])
   await screenshot(window, 'thr15-3-pr-card-merged')
 
-  // The Threads tab names the PR on the thread's row.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Threads', exact: true }).click()
-  await expect(window.locator('[data-thread-pr="1"]')).toHaveText('#1 · Merged · Checks pass')
+  // The Threads panel: the PR's badge on the thread's row, and the PR in the Pull requests group.
+  await openProjectPanel(window, 'threads')
+  await expect(window.getByTestId('overview-row-pr')).toHaveText('#1 Merged')
+  const row = window.getByTestId('pull-requests').locator('li[data-pr-number="1"]')
+  await expect(row.getByTestId('pull-request-status')).toHaveText('Merged · Checks pass')
+  await expect(row.getByTestId('pull-request-thread')).toHaveText('Thread: Fix greeting')
   expect(pageErrors).toEqual([])
 })

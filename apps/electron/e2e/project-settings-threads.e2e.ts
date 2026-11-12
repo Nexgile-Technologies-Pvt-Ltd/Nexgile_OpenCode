@@ -14,6 +14,8 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
 
@@ -43,21 +45,22 @@ function projectConfig(root: string, name: string): { threadSettings?: Record<st
 
 test('Project settings has the reference pages and saves thread settings (THR-21)', async ({ launch, profile }) => {
   test.setTimeout(240_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   const root = workspaceRoot(profile.configDir, profile.home)
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, 'Shop'))
   await window.getByPlaceholder('Project name').fill('Shop')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Shop' })).toBeVisible()
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Settings', exact: true }).click()
+  await openProjectSettings(window, 'general')
 
-  // Every page of the reference is a section, linked from the top.
+  // The Settings pop-up's menu: the reference's pages as its sections (Instructions are under Memory,
+  // Folders under Environment), then Advanced.
   const nav = window.getByRole('navigation', { name: 'Settings pages' })
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Instructions', 'Folders', 'Memory', 'Environment', 'Tools', 'Thread approvals', 'Usage', 'Notifications'])
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Memory', 'Environment', 'Tools', 'Thread approvals', 'Usage', 'Notifications', 'Advanced'])
 
   // General: the reference's controls, with its defaults.
   const general = window.getByTestId('project-thread-settings')
@@ -84,33 +87,35 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await general.getByRole('button', { name: 'Restart coordinator' }).click()
   await expect(window.getByTestId('project-settings-restart').getByRole('status')).toHaveText('Restarted. Threads are not affected.')
 
-  // Folders: Check disk use with no worktrees yet.
-  await nav.getByRole('button', { name: 'Folders' }).click()
+  // Environment → Folders: Check disk use with no worktrees yet.
+  await nav.getByRole('button', { name: 'Environment' }).click()
   const diskUse = window.getByTestId('project-settings-disk-use')
   await diskUse.getByRole('button', { name: 'Check disk use' }).click()
   await expect(diskUse).toContainText('No thread of this project has a worktree on disk.')
   const issueThreads = window.getByTestId('project-settings-issue-threads')
   await expect(issueThreads.getByRole('switch', { name: 'New issues start threads' })).not.toBeChecked()
   await expect(issueThreads).toContainText('This project has no git folder yet.')
-  await screenshot(window.locator('#project-settings-folders'), 'thr21-folders')
+  await screenshot(window.getByTestId('project-settings-folders'), 'thr21-folders')
 
   // Thread approvals: auto mode on to start; switching it off is saved.
+  await nav.getByRole('button', { name: 'Thread approvals' }).click()
   const approvals = window.getByTestId('project-settings-approvals')
   await approvals.scrollIntoViewIfNeeded()
   await expect(approvals.getByRole('switch', { name: 'Threads run in auto mode' })).toBeChecked()
   await expect(window.getByTestId('thread-approvals-never')).toContainText('Never covered')
   await approvals.getByRole('switch', { name: 'Threads run in auto mode' }).click()
   await expect.poll(() => (projectConfig(root, 'Shop').threadSettings?.approvals as { autoMode?: boolean } | undefined)?.autoMode).toBe(false)
-  await screenshot(window.locator('#project-settings-approvals'), 'thr21-approvals')
+  await screenshot(window.getByTestId('project-settings-approvals'), 'thr21-approvals')
 
   // Notifications: the reference's switches; Turn all off saves them off.
+  await nav.getByRole('button', { name: 'Notifications' }).click()
   const notifications = window.getByTestId('project-settings-notifications')
   await notifications.scrollIntoViewIfNeeded()
   await expect(notifications.getByRole('switch', { name: 'A thread needs my input or hits an error' })).toBeChecked()
   await notifications.getByRole('button', { name: 'Turn all off' }).click()
   await expect(notifications.getByRole('switch', { name: 'A thread needs my input or hits an error' })).not.toBeChecked()
   await expect.poll(() => (projectConfig(root, 'Shop').threadSettings?.notifications as { needsYou?: boolean } | undefined)?.needsYou).toBe(false)
-  await screenshot(window.locator('#project-settings-notifications'), 'thr21-notifications')
+  await screenshot(window.getByTestId('project-settings-notifications'), 'thr21-notifications')
 
   expect(pageErrors).toEqual([])
 })

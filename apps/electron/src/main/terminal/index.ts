@@ -2,6 +2,7 @@
  * The desktop app's session terminals (one shared TerminalManager in the main process).
  */
 
+import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -66,6 +67,11 @@ export function setTerminalSessionLookup(lookup: TerminalSessionLookup | null): 
   sessions = lookup
 }
 
+/** Ends a Windows process and every process it started. */
+function killWindowsProcessTree(pid: number): void {
+  spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 })
+}
+
 export function getTerminalManager(): TerminalManager {
   if (!manager) {
     manager = new TerminalManager({
@@ -74,6 +80,8 @@ export function getTerminalManager(): TerminalManager {
       // Read on every new terminal, so a Settings change applies to the next one (#32)
       resolveShell: () => resolveTerminalShell(safeDefaultProfile()),
       appVersion: process.env.NEXGILE_AGENT_VERSION,
+      // Windows: what a shell started (a dev server) outlives its console, so Stop and quit end the whole tree
+      ...(process.platform === 'win32' ? { killTree: killWindowsProcessTree } : {}),
     })
   }
   return manager

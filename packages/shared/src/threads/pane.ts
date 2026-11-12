@@ -80,6 +80,8 @@ export interface StepMessage {
   isError?: boolean
   /** Nested tool calls (a subagent's) are not steps of their own. */
   parentToolUseId?: string
+  /** A user-role message from someone else: `github` is GitHub's news (THR-16). */
+  sender?: string
 }
 
 /** How the app's own messages to a thread begin (THR-06), so the pane does not call them the person's. */
@@ -104,8 +106,9 @@ function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefi
   switch (message.role) {
     case 'user':
       if (first) return 'task'
-      // THR-16: what the PR watcher tells a thread is GitHub's data, never the person's words.
-      if (message.content.startsWith(GITHUB_MESSAGE_PREFIX)) return 'github'
+      // THR-16: what the PR watcher tells a thread is GitHub's data, never the person's words
+      // (marked `sender: 'github'`; messages kept from before the mark start with the prefix).
+      if (message.sender === 'github' || message.content.startsWith(GITHUB_MESSAGE_PREFIX)) return 'github'
       return APP_MESSAGE_STARTS.some(start => message.content.startsWith(start)) ? 'project' : 'user'
     case 'assistant':
       return message.content.trim() ? 'assistant' : undefined

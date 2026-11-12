@@ -324,11 +324,11 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         description={t('hooks.emptyDescription')}
       >
         {offBanner}
-        <Button variant="secondary" size="sm" onClick={() => setGalleryOpen(true)}>
+        <Button variant="secondary" onClick={() => setGalleryOpen(true)}>
           {t('hooks.gallery.browse')}
         </Button>
         {!offBanner && (
-          <Button variant="ghost" size="sm" onClick={openHookSettings}>
+          <Button variant="ghost" onClick={openHookSettings}>
             {t('hooks.openSettings')}
           </Button>
         )}

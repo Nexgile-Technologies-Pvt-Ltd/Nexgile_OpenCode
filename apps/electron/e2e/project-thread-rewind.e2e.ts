@@ -17,6 +17,10 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel } from './support/project-page'
+
+/** A file's text with Windows line ends as \n: git checks files out with CRLF where core.autocrlf is on (Git for Windows' default). */
+const textOf = (path: string) => readFileSync(path, 'utf8').split('\r\n').join('\n')
 
 let llm: FakeLlmServer
 
@@ -113,6 +117,7 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -136,8 +141,13 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await card(window, 'Edit app').getByText('Edit app', { exact: true }).first().click()
   const pane = window.getByTestId('thread-pane')
   await expect(pane).toBeVisible()
-  await pane.getByTestId('thread-pane-input').fill('Make it B, please.')
-  await pane.getByTestId('thread-pane-input').press('Enter')
+  // A started thread's pane is its chat: the person writes in its message box
+  await pane.locator('[contenteditable="true"]').first().click()
+  await window.keyboard.type('Make it B, please.')
+  await pane.getByRole('button', { name: 'Send message' }).click()
+  // Its steps (More actions > Steps) list the message
+  await pane.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-steps').click()
   const message = pane.locator('[data-step-kind]').filter({ hasText: 'Make it B, please.' })
   await expect(message).toBeVisible({ timeout: 30_000 })
   // While it works, no message offers Rewind to here.
@@ -164,8 +174,8 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
 
   // Files and branch as when the message arrived: A committed, notes.txt uncommitted, no extra.txt.
   expect(git(worktree, ['rev-parse', 'HEAD'])).toBe(afterA)
-  expect(readFileSync(join(worktree, 'app.txt'), 'utf8')).toBe('A\nkeep\n')
-  expect(readFileSync(join(worktree, 'notes.txt'), 'utf8')).toBe('first note\n')
+  expect(textOf(join(worktree, 'app.txt'))).toBe('A\nkeep\n')
+  expect(textOf(join(worktree, 'notes.txt'))).toBe('first note\n')
   expect(existsSync(join(worktree, 'extra.txt'))).toBe(false)
 
   // The conversation ends before it; the thread is idle, "Rewound".
@@ -178,7 +188,7 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await screenshot(window, 'thr12-2-rewound-pane')
 
   // The project chat says so under its card.
-  await pane.getByTestId('thread-pane-back').click()
+  await closeProjectPanel(window)
   await expect(window.locator('[data-chat-kind="rewound"]')).toBeVisible({ timeout: 30_000 })
   await expect(card(window, 'Edit app').getByTestId('thread-rewound')).toBeVisible()
   // Its report from after the message left the card; the one before it stays.
@@ -194,10 +204,12 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await expect(pane.getByTestId('thread-rewound')).toHaveCount(0, { timeout: 30_000 })
   expect(git(worktree, ['rev-parse', 'HEAD'])).toBe(afterB)
   expect(existsSync(join(worktree, 'extra.txt'))).toBe(true)
+  await pane.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-steps').click()
   await expect(pane.locator('[data-step-kind]').filter({ hasText: 'Make it B, please.' })).toHaveCount(1, { timeout: 30_000 })
   expect((await threadOf(window, projectSlug)).rewound).toBeUndefined()
   await screenshot(window, 'thr12-4-undone-pane')
-  await pane.getByTestId('thread-pane-back').click()
+  await closeProjectPanel(window)
   await expect(window.locator('[data-chat-kind="rewind-undone"]')).toContainText('Undid the rewind of "Edit app": it is back as it was before.', { timeout: 30_000 })
   await expect(window.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Wrote B.' })).toHaveCount(1)
   expect(pageErrors).toEqual([])

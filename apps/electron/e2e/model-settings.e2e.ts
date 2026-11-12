@@ -75,7 +75,7 @@ test('PRV-04: model settings are saved on the profile and change the requests, t
   await setUpFakeModel(window, llm)
   const name = readConfig(profile.configDir).llmConnections[0].name as string
 
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   const dialog = await openModelSettings(window, name)
   // Model info of the profile's model, with a Refresh Models button
   await expect(dialog.getByTestId('profile-model-info')).toBeVisible()

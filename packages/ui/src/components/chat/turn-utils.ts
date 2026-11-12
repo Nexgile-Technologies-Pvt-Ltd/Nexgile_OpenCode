@@ -7,7 +7,7 @@
 
 import type { Message, StoredMessage, MessageRole } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
-import { storedToMessage } from '@nexgile/core'
+import { senderNoticeText, storedToMessage } from '@nexgile/core'
 
 export { storedToMessage }
 import type { ActivityItem, ActivityStatus, ActivityType, ResponseContent, TodoItem } from './TurnCard'
@@ -445,6 +445,16 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       // If there's a current turn, it's complete (something follows it)
       if (currentTurn) currentTurn.isComplete = true
       flushCurrentTurn()
+      // Words the app sent for someone else (GitHub's news to a thread): a notice of their first
+      // paragraph, never the person's bubble. The model read all of them.
+      if (message.sender) {
+        turns.push({
+          type: 'system',
+          message: { ...message, role: 'info', infoLevel: 'info', content: senderNoticeText(message.content) },
+          timestamp: message.timestamp,
+        })
+        continue
+      }
       turns.push({
         type: 'user',
         message,

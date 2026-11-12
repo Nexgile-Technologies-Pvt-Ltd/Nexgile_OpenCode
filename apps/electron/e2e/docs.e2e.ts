@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 
 /** Record URLs the app hands to the OS browser instead of opening them. */
 async function recordExternalOpens(app: ElectronApplication): Promise<() => Promise<string[]>> {
@@ -18,7 +19,7 @@ test.describe('Nexgile docs', () => {
   test('Help menus and doc links open the bundled Nexgile docs in-app, not the upstream site', async ({ launch, profile }) => {
     const { app, window, pageErrors } = await launch()
     const externalOpens = await recordExternalOpens(app)
-    await window.getByText('Setup later').click()
+    await enterWithoutConnection(window)
     await expect(window.getByText('No sessions yet')).toBeVisible()
 
     // The docs the agent is told to read are synced into the config folder on launch.

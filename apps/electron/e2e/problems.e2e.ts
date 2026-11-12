@@ -17,6 +17,8 @@ import { findSessionDirs } from './support/session-dirs'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+/** A path inside a CSS attribute value (a backslash there escapes the next character: Windows paths need theirs doubled). */
+const cssPath = (path: string) => path.replace(/\\/g, '\\\\')
 const REPLY = 'Noted.'
 
 const SOURCE = [
@@ -218,7 +220,7 @@ test('Python with Pyright: errors in files that are not open are listed too', as
   await window.keyboard.press(`${MOD}+Shift+M`)
   const view = window.getByTestId('problems-view')
   // helpers.py is not open, but Pyright checks the whole folder
-  const fileRow = view.locator(`[data-testid="problems-file"][data-path="${join(sessionDir, 'helpers.py')}"]`)
+  const fileRow = view.locator(`[data-testid="problems-file"][data-path="${cssPath(join(sessionDir, 'helpers.py'))}"]`)
   await expect(fileRow).toBeVisible({ timeout: 90_000 })
   const item = view.getByTestId('problems-item').filter({ hasText: '"Literal[\'ten\']" is not assignable to "int"' })
   await expect(item).toBeVisible()

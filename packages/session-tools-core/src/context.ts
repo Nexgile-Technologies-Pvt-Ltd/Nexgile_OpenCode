@@ -1110,6 +1110,8 @@ export interface ThreadReportToolCallbacks {
   report(input: ReportToProjectToolInput): Promise<{ message: string }>;
   /** THR-10: `message_project`: a message to the coordinator or a thread it waits for (or that waits for it). */
   message?(input: MessageProjectToolInput): Promise<{ message: string }>;
+  /** `done_when_progress`: where the thread is in its "Done when" lines, shown live as its checklist. */
+  progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1126,6 +1128,14 @@ export interface RequestFolderToolInput {
   path: string;
   reason: string;
   access: 'read' | 'change';
+}
+
+/** What `done_when_progress` is given: line numbers, 1 for the first "Done when" line. */
+export interface DoneWhenProgressToolInput {
+  /** The line it works on now; left out between lines. */
+  working_on?: number;
+  /** The lines it has met so far. */
+  met?: number[];
 }
 
 /** THR-10: what `message_project` is given. */

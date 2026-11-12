@@ -201,10 +201,10 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     <div
       role="region"
       aria-label={t('sourceControl.title')}
-      className="flex h-full w-[340px] min-w-[300px] shrink-0 flex-col border-l border-border-subtle bg-background"
+      className="flex h-full w-[340px] min-w-[300px] shrink-0 flex-col border-l border-subtle bg-background"
     >
       {/* Header */}
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-subtle pl-3 pr-2">
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-2">
         <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
           {t('sourceControl.title')}
@@ -260,7 +260,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
 
       {/* Multi-root: which folder's repository */}
       {choices.length > 1 && dir && (
-        <div className="flex h-9 shrink-0 items-center border-b border-border-subtle px-2">
+        <div className="flex h-9 shrink-0 items-center border-b border-subtle px-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -312,7 +312,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
           <BranchRow dir={dir} status={result.status} busy={busy} run={run} />
 
           {/* Commit box */}
-          <div className="shrink-0 space-y-2 border-b border-border-subtle px-3 pb-3">
+          <div className="shrink-0 space-y-2 border-b border-subtle px-3 pb-3">
             <div className="relative">
               <Textarea
                 aria-label={t('sourceControl.commitMessage')}

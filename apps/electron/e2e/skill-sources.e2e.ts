@@ -122,7 +122,8 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   const form = window.getByTestId('org-skills-add')
   await form.getByRole('textbox', { name: 'Repository URL' }).fill(org.url)
   await form.getByRole('button', { name: 'Add and sync' }).click()
-  const repo = window.getByTestId('org-skills-repositories').locator(`[data-org-repository="${org.url}"]`)
+  // (a backslash in a CSS attribute value escapes the next character: Windows paths need theirs doubled)
+  const repo = window.getByTestId('org-skills-repositories').locator(`[data-org-repository="${org.url.replace(/\\/g, '\\\\')}"]`)
   await expect(repo).toHaveAttribute('data-org-status', 'ok', { timeout: 60_000 })
   await expect(repo.locator('[data-org-status-line]')).toContainText(`${org.sha.slice(0, 7)}, synced `)
   await expect(repo.locator('[data-org-skills]')).toHaveText('Skills: org-style')
@@ -166,7 +167,8 @@ test('SKL-06: subfolder skills wait for their files, organisation skills sync, b
   await expect.poll(() => requestTexts().slice(before).some(text => text.includes('slug: apps-web:release-notes')), { timeout: 60_000 }).toBe(true)
   const sent = requestTexts().slice(before).find(text => text.includes('slug: apps-web:release-notes'))!
   expect(sent).toContain('since v1.2')
-  expect(sent).toContain(join(project, 'apps', 'web', '.nexgile', 'skills', 'release-notes', 'SKILL.md'))
+  // (in JSON text, as the path is written there: Windows backslashes doubled)
+  expect(sent).toContain(JSON.stringify(join(project, 'apps', 'web', '.nexgile', 'skills', 'release-notes', 'SKILL.md')).slice(1, -1))
 
   expect(pageErrors).toEqual([])
 })

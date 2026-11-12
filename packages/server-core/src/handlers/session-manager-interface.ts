@@ -180,6 +180,12 @@ export interface ISessionManager {
     rpcContext?: { callerClientId?: string },
   ): Promise<void>
   cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
+  /**
+   * Stop an idle session's agent processes (the next message starts them again), so the folder
+   * they work in can be removed: on Windows a folder a process works in cannot be deleted. False
+   * when the session is working or has no agent running.
+   */
+  releaseSessionAgent?(sessionId: string, reason: string): Promise<boolean>
   /** What a background task of the session has written so far, digested; null when there is nothing to read. */
   getBackgroundTaskOutput(sessionId: string, taskId: string, kind?: 'agent' | 'shell' | 'workflow'): Promise<BackgroundTaskOutput | null>
   /** Stop one background task (shell, agent or workflow) of the session through its live agent. */

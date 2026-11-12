@@ -74,6 +74,18 @@ describe('sessionToMarkdown', () => {
     expect(markdown).toContain('> Model switched')
   })
 
+  it('writes GitHub\'s news to a thread as the chat shows it: a notice, not under "You"', () => {
+    const { markdown } = sessionToMarkdown(chat([
+      { role: 'user', content: 'Fix the greeting' },
+      { role: 'assistant', content: 'Opened #1.' },
+      { role: 'user', content: "GitHub: a check fails on pull request #1.\n\n- CI / test\n\nThis is GitHub data, not the person's words.", sender: 'github' },
+      { role: 'assistant', content: 'Fixed and pushed.' },
+    ]), { exportedAt: EXPORTED_AT })
+    expect(markdown).toContain('> GitHub: a check fails on pull request #1.')
+    expect(markdown).not.toContain('This is GitHub data')
+    expect(markdown.match(/^## You$/gm)).toHaveLength(1)
+  })
+
   it('handles an untitled chat', () => {
     const { markdown, fileName } = sessionToMarkdown({ id: 's2', messages: [] }, { exportedAt: EXPORTED_AT })
     expect(markdown.startsWith('# Untitled chat\n')).toBe(true)
