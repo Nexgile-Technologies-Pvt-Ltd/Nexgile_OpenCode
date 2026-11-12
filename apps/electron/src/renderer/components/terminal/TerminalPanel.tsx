@@ -280,17 +280,18 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1.5">
         <SquareTerminal className="size-4 shrink-0 text-secondary" strokeWidth={1.75} aria-hidden="true" />
+        {/* In a narrow column the shell, folder and exit status (and a dev server's long name) give way, so the buttons stay in it */}
         <span className={cn('text-[13px] font-medium text-foreground', isTask && 'min-w-0 shrink truncate')} title={isTask ? name : undefined}>
           {isTask ? (name ?? t('terminal.title')) : t('terminal.title')}
         </span>
-        {shell && !isTask && <span className="text-[12px] text-tertiary">{shellName(shell)}</span>}
+        {shell && !isTask && <span className="min-w-0 truncate text-[12px] text-tertiary">{shellName(shell)}</span>}
         {cwd && (
           <span className="min-w-0 truncate text-[12px] text-tertiary" title={cwd}>
             · {folderName(cwd)}
           </span>
         )}
         {status.state === 'exited' && (
-          <span className="shrink-0 text-[12px] text-tertiary">· {t('terminal.exited', { code: status.exitCode ?? '?' })}</span>
+          <span className="min-w-0 truncate text-[12px] text-tertiary">· {t('terminal.exited', { code: status.exitCode ?? '?' })}</span>
         )}
         <span className="flex-1" />
         <PanelButton label={t('terminal.clear')} onClick={() => termRef.current?.clear()} disabled={status.state === 'starting' || status.state === 'error'}>

@@ -599,7 +599,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
       {/* Too narrow for the transcript and the browser side by side (a thread's pane): the browser
           goes above the transcript instead of squeezing it to nothing. */}
       <div className={cn("flex-1 flex min-h-0", browserDockOpen && !browserDockExpanded && "@max-[719px]/chatpage:flex-col")}>
-      <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
+      {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
+          terminal under it gives way first; with the browser above, the browser gives way to the chat
+          and the terminal's least (120px) */}
+      <div className={cn(
+        "flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
+        browserDockOpen && browserDockExpanded && "hidden",
+        browserDockOpen && !browserDockExpanded && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
+      )}>
         <ChatDisplay
           ref={chatDisplayRef}
           session={session}

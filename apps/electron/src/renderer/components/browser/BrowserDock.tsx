@@ -635,8 +635,9 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         'flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded
           ? 'flex-1'
-          // Beside the transcript; in a narrow place (see ChatPage) above it, most of the height
-          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
+          // Beside the transcript; in a narrow place (see ChatPage) above it, most of the height,
+          // down to its bars when the chat under it needs the room
+          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
       )}
     >
       {/* Tab row: wraps in a narrow panel, so no tab name or button is cut off */}

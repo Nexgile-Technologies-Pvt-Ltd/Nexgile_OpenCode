@@ -11,8 +11,18 @@ import type { TerminalSummary } from '../../shared/types'
 /** Sessions whose terminal panel is open */
 export const terminalDockSessionsAtom = atom<ReadonlySet<string>>(new Set<string>())
 
-/** Open / close one session's terminal panel */
-export const toggleTerminalDockAtom = atom(null, (get, set, update: { sessionId: string; open?: boolean }) => {
+/** Sessions whose terminal panel the agent brought up (a dev server it started): it shows without taking the keyboard */
+export const quietTerminalDockAtom = atom<ReadonlySet<string>>(new Set<string>())
+
+/** Open / close one session's terminal panel; `quiet` when the agent, not the person, opens it */
+export const toggleTerminalDockAtom = atom(null, (get, set, update: { sessionId: string; open?: boolean; quiet?: boolean }) => {
+  const quiet = get(quietTerminalDockAtom)
+  if (!!update.quiet !== quiet.has(update.sessionId)) {
+    const nextQuiet = new Set(quiet)
+    if (update.quiet) nextQuiet.add(update.sessionId)
+    else nextQuiet.delete(update.sessionId)
+    set(quietTerminalDockAtom, nextQuiet)
+  }
   const current = get(terminalDockSessionsAtom)
   const open = update.open ?? !current.has(update.sessionId)
   if (open === current.has(update.sessionId)) return
