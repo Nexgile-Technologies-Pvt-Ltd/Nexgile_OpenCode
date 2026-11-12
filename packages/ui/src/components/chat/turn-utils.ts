@@ -508,7 +508,10 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       continue
     }
 
-    // Info messages with compaction_complete update the matching status activity
+    // A finished compaction. Its "Compacting…" line is turned into this message (status
+    // lines are never saved), so it is shown on its own: inside a turn that is still going
+    // (an automatic compaction mid-turn) as a finished step, between turns (/compact) as the
+    // "Conversation compacted" divider, as Claude Code marks it. Never interrupts the turn.
     if (message.role === 'info' && message.statusType === 'compaction_complete') {
       if (currentTurn) {
         const statusIdx = currentTurn.activities.findIndex(
@@ -521,9 +524,21 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
             status: 'completed',
             content: message.content,
           }
+        } else {
+          currentTurn.activities.push({
+            id: message.id,
+            type: 'status',
+            status: 'completed',
+            content: message.content,
+            timestamp: message.timestamp,
+            statusType: 'compaction_complete',
+            depth: 0,
+          })
         }
+        continue
       }
-      continue  // Don't create a separate system turn
+      turns.push({ type: 'system', message, timestamp: message.timestamp })
+      continue
     }
 
     // Error/info/warning messages are standalone

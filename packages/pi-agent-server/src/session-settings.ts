@@ -165,3 +165,29 @@ export function createCraftSettingsManager(
   };
   return manager;
 }
+
+/**
+ * A manual /compact summarizes the whole conversation except the latest reply, as Claude
+ * Code's /compact does. Pi's own setting keeps the newest ~20k tokens word for word, so a
+ * chat under that size could not be compacted at all ("Nothing to compact (session too
+ * small)") and a larger one barely shrank. Automatic compaction keeps Pi's setting.
+ */
+export const MANUAL_COMPACT_KEEP_RECENT_TOKENS = 0;
+
+/**
+ * Runs a manual compaction with {@link MANUAL_COMPACT_KEEP_RECENT_TOKENS}. Pi reads the
+ * compaction settings once, when `compact()` starts; the manager's own reading is put back
+ * afterwards, whatever happens.
+ */
+export async function withManualCompactionSettings<T>(manager: SettingsManager, run: () => Promise<T>): Promise<T> {
+  const getCompactionSettings = manager.getCompactionSettings;
+  manager.getCompactionSettings = (model) => ({
+    ...getCompactionSettings.call(manager, model),
+    keepRecentTokens: MANUAL_COMPACT_KEEP_RECENT_TOKENS,
+  });
+  try {
+    return await run();
+  } finally {
+    manager.getCompactionSettings = getCompactionSettings;
+  }
+}

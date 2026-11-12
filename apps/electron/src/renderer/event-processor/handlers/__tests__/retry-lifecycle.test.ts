@@ -391,7 +391,10 @@ describe('Pi retry lifecycle event processing', () => {
       const next = applyEvent(state, event)
 
       expect(retryRows(next)).toHaveLength(0)
-      expect(messageIds(next)).toContain('compacting')
+      // Other status rows are not retry UI. A finished turn drops a "Compacting…" row that
+      // never finished, though (see compaction-lifecycle.test.ts).
+      if (label === 'complete') expect(messageIds(next)).not.toContain('compacting')
+      else expect(messageIds(next)).toContain('compacting')
       expect(next.session.currentStatus).toBeUndefined()
     })
   }

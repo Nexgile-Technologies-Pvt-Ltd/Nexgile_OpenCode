@@ -8,8 +8,10 @@ import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS,
   NEXGILE_PI_RETRY_SETTINGS,
+  MANUAL_COMPACT_KEEP_RECENT_TOKENS,
   compactionReserveFor,
   createCraftSettingsManager,
+  withManualCompactionSettings,
 } from './session-settings.ts';
 
 describe('createCraftSettingsManager', () => {
@@ -155,5 +157,26 @@ describe('autoCompactWindow ("Compact context at")', () => {
       expect(compactionReserveFor(1_000_000, 16_384, bad)).toBe(16_384);
       expect(compactionReserveFor(bad, 16_384, 400_000)).toBe(16_384);
     }
+  });
+});
+
+describe('manual /compact (withManualCompactionSettings)', () => {
+  const opus = { provider: 'anthropic', id: 'claude-opus', contextWindow: 1_000_000 };
+  const sdkKeep = SettingsManager.inMemory().getCompactionSettings().keepRecentTokens;
+
+  it("summarizes all but the latest reply while it runs, then restores Pi's setting", async () => {
+    const manager = createCraftSettingsManager('main', { autoCompactWindow: 400_000 });
+    const during = await withManualCompactionSettings(manager, async () => manager.getCompactionSettings(opus));
+    expect(during.keepRecentTokens).toBe(MANUAL_COMPACT_KEEP_RECENT_TOKENS);
+    // The trigger for automatic compaction is left alone
+    expect(during.reserveTokens).toBe(600_000);
+    expect(manager.getCompactionSettings(opus).keepRecentTokens).toBe(sdkKeep);
+    expect(manager.getCompactionSettings(opus).reserveTokens).toBe(600_000);
+  });
+
+  it('restores the setting when the compaction fails', async () => {
+    const manager = createCraftSettingsManager('main');
+    await expect(withManualCompactionSettings(manager, async () => { throw new Error('Summary failed'); })).rejects.toThrow('Summary failed');
+    expect(manager.getCompactionSettings(opus).keepRecentTokens).toBe(sdkKeep);
   });
 });
