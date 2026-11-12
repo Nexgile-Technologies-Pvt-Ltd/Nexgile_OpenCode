@@ -413,12 +413,36 @@ export class ThreadsService {
   /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
   watchProject(workspaceId: string, projectId: string): void {
     const key = `${workspaceId}/${projectId}`
-    if (!this.openProjects.has(key)) this.openProjects.set(key, { workspaceId, projectId })
+    if (!this.openProjects.has(key)) {
+      this.openProjects.set(key, { workspaceId, projectId })
+      this.lockThreadModes(workspaceId, projectId)
+    }
     this.prWatcher.start()
     // THR-20: and its scheduled tasks' GitHub event triggers, where a run can start.
     if (this.host.runScheduledTask) this.githubEvents.start()
     // THR-23: what the project's notifications compare with from now on.
     this.notifier?.baseline(workspaceId, projectId)
+  }
+
+  /**
+   * Threads keep the mode their project chose: a thread started before that rule (its session
+   * not locked yet) is locked when its project is first opened, so its pane shows no mode picker;
+   * so is the project's coordinator.
+   */
+  private lockThreadModes(workspaceId: string, projectId: string): void {
+    const lock = this.host.sessions?.lockSessionMode
+    if (!lock) return
+    try {
+      const { workspaceRootPath: root, config } = this.project(workspaceId, projectId)
+      const index = readThreadsIndex(root, config.slug)
+      // The coordinator stays the coordinator too
+      if (index.coordinatorSessionId) lock.call(this.host.sessions, index.coordinatorSessionId)
+      for (const thread of index.threads) {
+        if (thread.sessionId) lock.call(this.host.sessions, thread.sessionId)
+      }
+    } catch (error) {
+      this.host.log?.warn(`[threads] could not lock the modes of a project's threads: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   // ─── Windows and notifications (THR-23) ───────────────────────────────────
@@ -541,6 +565,7 @@ export class ThreadsService {
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
+      ...(index.coordinatorSessionId ? { coordinatorSessionId: index.coordinatorSessionId } : {}),
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
       ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),

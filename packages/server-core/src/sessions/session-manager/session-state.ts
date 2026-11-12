@@ -595,10 +595,15 @@ export function setSessionMemoryEnabled(this: SessionManager, sessionId: string,
  * new mode's role and instructions (see send-message.ts, `pendingModeSwitch`). Independent of
  * the permission level. Hidden modes can be set by code (delegation, Threads), not by the picker.
  */
-export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
+export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean; allowLocked?: boolean }): Promise<ModeProfileOutcome | undefined> {
   const managed = this.sessions.get(sessionId)
   if (!managed) return Promise.resolve(undefined)
   const next = normalizeSessionModeSlug(modeSlug)
+  // A project's thread or coordinator keeps the mode its project chose (the picker, a command
+  // file's `mode:`); only the app's own steps (a Plan thread's approved plan) move it on.
+  if (managed.modeLocked && !options?.allowLocked && managed.modeSlug !== next) {
+    throw new Error(MODE_LOCKED_REFUSAL)
+  }
   // Custom modes of the session's folder and Global (MSH-05) count too
   const mode = getModeBySlug(next, loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }))
   if (!mode) throw new Error(`Unknown mode: ${modeSlug}`)
@@ -622,6 +627,27 @@ export function setSessionMode(this: SessionManager, sessionId: string, modeSlug
   })
 }
 
+/** Why a project's thread or coordinator keeps its mode (shown on the picker's refusal). */
+export const MODE_LOCKED_REFUSAL = "This is a project's thread: its project chose its mode, so it cannot be switched. Ask the project's chat for a thread in another mode instead."
+
+/** What `switch_mode` tells a thread's agent: stay in the mode and say what it could not do. */
+export function MODE_LOCKED_AGENT_REFUSAL(modeSlug: string | undefined): string {
+  return `This session is a project's thread and its mode (${normalizeSessionModeSlug(modeSlug)}) is fixed: switch_mode is refused here. Keep working in this mode. If the task needs what this mode cannot do (for example, changing files in Chat), finish with report_to_project and say so under could_not_reach, so the project's coordinator can start a thread that can.`
+}
+
+/**
+ * THR: keep a project's thread (or coordinator) in the mode its project chose, from now on:
+ * stored on the session and told to every window, whose composer then shows no mode picker.
+ */
+export function lockSessionMode(this: SessionManager, sessionId: string): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.modeLocked) return
+  managed.modeLocked = true
+  sessionLog.info(`Session ${sessionId}: mode locked (${normalizeSessionModeSlug(managed.modeSlug)})`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { modeLocked: true } }, managed.workspace.id)
+}
+
 /**
  * The agent's `switch_mode` (MSH-02): refuses hidden and unknown modes, switches, and has
  * the task continue in the new mode once the current turn completes.
@@ -633,6 +659,7 @@ export function switchSessionModeFromAgent(
 ): { ok: true; slug: string; name: string; unchanged?: boolean } | { ok: false; error: string } {
   const managed = this.sessions.get(sessionId)
   if (!managed) return { ok: false, error: 'Session not found.' }
+  if (managed.modeLocked) return { ok: false, error: MODE_LOCKED_AGENT_REFUSAL(managed.modeSlug) }
   const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
   const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
   const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)

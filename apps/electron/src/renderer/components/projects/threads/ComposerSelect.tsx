@@ -22,6 +22,8 @@ import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { useAtom } from 'jotai'
+import { projectChatPickerRequestAtom } from '@/atoms/project-page'
 import { useProjectThreadSettings } from '../ProjectThreadSettings'
 
 export interface ComposerSelectOption {
@@ -29,7 +31,7 @@ export interface ComposerSelectOption {
   label: string
 }
 
-export function ComposerSelect({ value, options, onValueChange, triggerLabel, disabled, label, testId }: {
+export function ComposerSelect({ value, options, onValueChange, triggerLabel, disabled, label, testId, open, onOpenChange }: {
   value: string
   options: ComposerSelectOption[]
   onValueChange: (value: string) => void
@@ -39,10 +41,13 @@ export function ComposerSelect({ value, options, onValueChange, triggerLabel, di
   /** Its accessible name and tooltip. */
   label: string
   testId?: string
+  /** Opened from outside (the project chat's `/model` and `/effort`); absent: it opens on its own. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const current = options.find(option => option.value === value) ?? options[0]
   return (
-    <DropdownMenu>
+    <DropdownMenu {...(open !== undefined ? { open, onOpenChange } : {})}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -118,6 +123,14 @@ function useModelChoices(value: ProjectModelChoice, defaultLabel: string, inheri
 export function CoordinatorModelPicker({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
   const { settings, save } = useProjectThreadSettings(workspaceId, project)
+  // `/model` and `/effort` in the project chat open these choices
+  const [request, setRequest] = useAtom(projectChatPickerRequestAtom)
+  const [opened, setOpened] = React.useState<'profile' | 'effort' | null>(null)
+  React.useEffect(() => {
+    if (!request || request.projectSlug !== project.config.slug) return
+    setOpened(request.picker)
+    setRequest(null)
+  }, [request, project.config.slug, setRequest])
   const value = settings.coordinator
   // Unset, it runs on the threads' profile, else the project's New sessions one (PRJ-09), else the workspace's.
   const inherited = settings.threads.connection ?? project.config.sessionDefaults?.llmConnection
@@ -140,6 +153,8 @@ export function CoordinatorModelPicker({ workspaceId, project }: { workspaceId: 
         triggerLabel={profileLabel}
         onValueChange={(connection) => choose({ connection: connection || undefined })}
         testId="project-chat-coordinator-profile"
+        open={opened === 'profile'}
+        onOpenChange={(next) => setOpened(next ? 'profile' : null)}
       />
       <ComposerSelect
         label={t('projectSettings.models.coordinator.effort')}
@@ -147,6 +162,8 @@ export function CoordinatorModelPicker({ workspaceId, project }: { workspaceId: 
         options={efforts}
         onValueChange={(effort) => choose({ effort: (effort || undefined) as ProjectModelChoice['effort'] })}
         testId="project-chat-coordinator-effort"
+        open={opened === 'effort'}
+        onOpenChange={(next) => setOpened(next ? 'effort' : null)}
       />
     </>
   )

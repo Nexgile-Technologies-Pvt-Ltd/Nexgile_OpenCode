@@ -144,7 +144,9 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
             ? `You work in the project's folder itself: ${input.folder}. Other threads may work there too, so change only what your task needs.${input.plainFolder ? ' It is not a git repository, so you have no worktree or branch of your own.' : ''}`
             : 'The project has no folder: answer from what you can read and reach.',
         ]),
-    ...(chat ? ['You run in Chat mode: answer or explore, and change no file.'] : []),
+    ...(chat
+      ? ['You run in Chat mode: answer or explore, and change no file. Your mode is fixed: do not call switch_mode (it is refused in a thread). When the task needs a change, say so in your report under could_not_reach.']
+      : ['Your mode is fixed for this thread: do not call switch_mode (it is refused in a thread).']),
   )
   // THR-15: a thread with a branch of its own lands its work as the project says.
   const landing = !chat && input.worktree && input.landing

@@ -211,11 +211,14 @@ test('the message box attaches files, mentions a file with @ and runs a / comman
   await window.getByTestId('project-chat-attach').click()
   await expect(chips).toHaveCount(1)
 
-  // / lists the folder's command files; Enter picks one.
+  // / lists the folder's command files (after the chat's own commands whose names start with
+  // what is typed: /au has none, so /audit is first and /pause, which only contains it, after);
+  // Enter picks the first.
   await input.click()
   await input.pressSequentially('/au')
   const menu = window.getByTestId('project-chat-commands')
-  await expect(menu.locator('[data-command]')).toHaveCount(1)
+  await expect(menu.locator('[data-command]').first()).toHaveAttribute('data-command', 'audit')
+  await expect(menu.locator('[data-command-kind="file"]')).toHaveCount(1)
   await expect(menu).toContainText('/audit')
   await expect(menu).toContainText('Audit a part of the app')
   await screenshot(window, 'thr03-6-commands')

@@ -4,7 +4,8 @@
  * - Header: the project's icon (its Settings), its name with a menu (Pin / Unpin, Rename…,
  *   Settings, Archive / Unarchive, Delete), then **Threads** (with how many wait on the person),
  *   **Library** and ··· (Scheduled tasks, Pause / Resume, Settings).
- * - The project chat fills the page (`ProjectChatColumn`).
+ * - The project chat fills the page (`ProjectChatColumn`). Its own `/` commands run here
+ *   (`runCommand`, `project-chat-commands.ts`): each opens a part of the project or the app.
  * - A panel at its right shows the threads list (`ProjectThreadsPanel`, with the project's plain
  *   chats), a thread (`ThreadPane`: "Threads › title"), the Library (files and links), the
  *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
@@ -17,7 +18,7 @@
 
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -57,6 +58,8 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
+  feedbackDialogRequestAtom,
+  projectChatPickerRequestAtom,
   projectOpenThreadAtom,
   projectPageTabRequestAtom,
   projectPanelAtom,
@@ -83,6 +86,9 @@ import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts
 import { ProjectSidePane, useProjectSideQuestions } from '@/components/projects/threads/ProjectSidePane'
 import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
 import { ProjectSettingsDialog } from './ProjectSettingsDialog'
+import { projectCommandAction } from './project-chat-commands'
+import { parseGoalCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
+import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { PROJECT_CHAT_MIN_WIDTH, ProjectPanelSash, useProjectPanelWidth } from './ProjectPanelSash'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
@@ -189,6 +195,61 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
     return rows
   }, [sessionMetaMap, project.config.id, state?.threads, t])
+
+  const requestPicker = useSetAtom(projectChatPickerRequestAtom)
+  const requestFeedback = useSetAtom(feedbackDialogRequestAtom)
+  const goal = project.config.goal
+  const saveGoal = useCallback(async (next: string) => {
+    try {
+      // '' clears it (an undefined key would not reach the server)
+      await window.electronAPI.updateProject(workspaceId, slug, { goal: next })
+      if (next) toast.success(t('threads.commands.goalSet'), { description: next })
+      else toast.success(t('threads.commands.goalCleared'))
+    } catch (err) {
+      console.error('[ProjectWorkspace] Goal save failed:', err)
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [workspaceId, slug, t])
+  const showContext = useCallback(async () => {
+    const sessionId = state?.coordinatorSessionId
+    const session = sessionId ? await window.electronAPI.getSessionMessages(sessionId).catch(() => null) : null
+    const usage = session?.tokenUsage
+    const display = getContextDisplay(usage ? { inputTokens: usage.inputTokens, contextWindow: usage.contextWindow, contextUsage: usage.contextUsage } : undefined)
+    if (!usage || !display.visible) {
+      toast.info(t('threads.commands.contextTitle'), { description: t('threads.commands.contextNone') })
+      return
+    }
+    const labels = getContextDisplayLabels(display, t)
+    toast.info(t('threads.commands.contextTitle'), {
+      description: [labels.usage, labels.percent, labels.qualifier].filter(Boolean).join(' · '),
+    })
+  }, [state?.coordinatorSessionId, t])
+  /** The project chat's own `/` commands (`/btw` and `/batch` never come here). */
+  const runCommand = useCallback(({ command, args }: ParsedProjectCommand) => {
+    const action = projectCommandAction(command.name)
+    if (!action) return
+    switch (action.kind) {
+      case 'settings': openSettings(action.section); return
+      case 'panel': showPanel(action.panel, false); return
+      case 'picker': requestPicker({ projectSlug: slug, picker: action.picker }); return
+      case 'rename': setRenaming(name); return
+      case 'plugins': navigate(routes.view.settings('plugins')); return
+      case 'feedback': requestFeedback(n => n + 1); return
+      case 'context': void showContext(); return
+      case 'pause':
+        if (state?.pausedAt) toast.info(t('threads.commands.alreadyPaused'))
+        else void setProjectPaused(workspaceId, slug, true, t)
+        return
+      case 'goal': {
+        const goalCommand = parseGoalCommand(args)
+        if (goalCommand.kind === 'set') void saveGoal(goalCommand.goal)
+        else if (!goal) toast.info(t('threads.commands.goalNone'), { description: t('threads.commands.goalNoneHint') })
+        else if (goalCommand.kind === 'clear') void saveGoal('')
+        else toast.info(t('threads.commands.goalShow'), { description: goal })
+        return
+      }
+    }
+  }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, saveGoal, goal])
 
   const waiting = state ? state.threads.filter(th => !th.resolvedAt && waitsOnPerson(th) && !isSnoozed(th)).length : 0
 
@@ -476,6 +537,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
                 showPanel('side', false)
                 if (question) void side.ask(question)
               }}
+              onCommand={runCommand}
               onCompare={(ids) => { setPane(undefined); setCompared(ids) }}
             />
           )}

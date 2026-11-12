@@ -205,6 +205,8 @@ export interface ManagedSession {
   pendingAgentSwitch?: boolean
   // Mode the session works in (MSH-01, modes/builtin.ts). Always set once loaded ('code' by default).
   modeSlug?: string
+  // A project's thread or coordinator: the project chose its mode; setSessionMode and switch_mode refuse another
+  modeLocked?: boolean
   // Runtime: the mode changed after the conversation started; the next turn carries a one-time
   // notice with the new mode's role and instructions
   pendingModeSwitch?: boolean

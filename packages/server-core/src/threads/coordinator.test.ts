@@ -127,6 +127,22 @@ function newProject(over: { workingDirectory?: string; firstOpen?: boolean } = {
 }
 
 describe('ProjectCoordinator', () => {
+  it("never gets the project chat's own commands, but does get /batch", async () => {
+    const project = newProject()
+    sessions.script = async () => ({ text: 'Posted a plan.' })
+    for (const text of ['/goal Ship the beta', '/memory', '/USAGE', '/context']) {
+      expect(() => coordinator.postMessage('ws', project.slug, text)).toThrow('runs in the app')
+    }
+    expect(readProjectChat(root, project.slug)).toEqual([])
+    coordinator.postMessage('ws', project.slug, '/batch Split the API into three services')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes[0]).toContain('/batch Split the API into three services')
+    // It reads what /batch asks, as it reads a command file
+    expect(sessions.wakes[0]).toContain('The person ran the /batch command')
+    expect(sessions.wakes[0]).toContain('plan_threads (operation "post")')
+    expect(readProjectChat(root, project.slug)[0]).toMatchObject({ kind: 'user_message', command: { name: 'batch' } })
+  })
+
   it('answers a question in the chat without starting a thread', async () => {
     const project = newProject()
     sessions.script = async () => ({ text: 'It is a shop: bun, React and a REST API.' })
@@ -144,7 +160,7 @@ describe('ProjectCoordinator', () => {
 
     // One hidden Coordinator-mode session, recorded in threads.json, gets the wake.
     expect(sessions.created).toHaveLength(1)
-    expect(sessions.created[0]).toMatchObject({ hidden: true, modeSlug: COORDINATOR_MODE_SLUG, projectId: project.id, workingDirectory: folder })
+    expect(sessions.created[0]).toMatchObject({ hidden: true, modeSlug: COORDINATOR_MODE_SLUG, modeLocked: true, projectId: project.id, workingDirectory: folder })
     expect(readThreadsIndex(root, project.slug).coordinatorSessionId).toBe('coord-1')
     expect(sessions.wakes[0]).toContain('What does this project do?')
     expect(sessions.wakes[0]).toContain('Name: Shop')
