@@ -234,7 +234,7 @@ describe('the check of a nested call', () => {
     rmSync(workspaceRootPath, { recursive: true, force: true })
   })
 
-  function deps(mode: PermissionMode, overrides: Partial<ScriptCallCheckDeps> & { asked?: string[]; answer?: boolean } = {}): ScriptCallCheckDeps {
+  function deps(mode: PermissionMode, overrides: Partial<ScriptCallCheckDeps> & { asked?: string[]; answer?: boolean | string } = {}): ScriptCallCheckDeps {
     cleanupModeState(SESSION)
     initializeModeState(SESSION, mode)
     return {
@@ -277,6 +277,10 @@ describe('the check of a nested call', () => {
     expect(await checkScriptedToolCall(deps('ask', { asked, answer: true }), 'mcp__issues__create_issue', { title: 'x' }, signal)).toEqual({ allowed: true, input: { title: 'x' } })
     expect(await checkScriptedToolCall(deps('ask', { asked, answer: false }), 'mcp__issues__create_issue', { title: 'x' }, signal)).toEqual({ allowed: false, reason: 'permission denied by user' })
     expect(asked).toEqual(['mcp__issues__create_issue', 'mcp__issues__create_issue'])
+    // A PermissionRequest hook's refusal comes back as its reason (hooks finding 7)
+    const hookRefusal = 'Permission denied by the PermissionRequest hook "tickets": no ticket'
+    expect(await checkScriptedToolCall(deps('ask', { asked, answer: hookRefusal }), 'mcp__issues__create_issue', { title: 'x' }, signal)).toEqual({ allowed: false, reason: hookRefusal })
+    asked.pop()
     // A read does not ask
     expect((await checkScriptedToolCall(deps('ask', { asked }), 'mcp__issues__get_issue', { id: 7 }, signal)).allowed).toBe(true)
     expect(asked).toHaveLength(2)

@@ -343,12 +343,15 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const run = (async (): Promise<HookRunRecord> => {
       let record: HookRunRecord
       if (hook.hook.action.type === 'shell') {
+        // The Run button runs the hook like an event does: its own command, a clean environment and the JSON on stdin
         const result = await runShellHookAction(hook.hook, {
           projectRoot,
           hookId: hook.id,
+          scope: hook.scope,
           trigger: 'manual',
           workspaceId,
           workspaceRootPath: workspace.rootPath,
+          ...(hook.entry ? { entry: hook.entry } : {}),
         })
         record = { ...createShellHookRunRecord(hook, result, { source: 'manual', startedAt, trigger: 'manual' }), runId }
       } else {

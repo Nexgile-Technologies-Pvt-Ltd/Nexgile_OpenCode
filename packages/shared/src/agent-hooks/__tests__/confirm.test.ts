@@ -127,6 +127,21 @@ describe('runConfirmedAgentStopHook', () => {
     expect(await runConfirmedAgentStopHook({ scope: 'project', id: 'missing' }, { label: 'Run', value: 'run' }, { projectRoot: root, sessionId: 's9', workspaceRootPath: root })).toBeNull();
   });
 
+  it.skipIf(process.platform === 'win32')('runs like an event hook: a clean environment, Stop and the choice as JSON on stdin', async () => {
+    process.env.NEXGILE_TEST_FAKE_SECRET = 'sk-should-not-leak';
+    try {
+      const root = project({
+        dump: { name: 'Dump', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "secret=[$NEXGILE_TEST_FAKE_SECRET] event=$NEXGILE_HOOK_EVENT"; cat' } },
+      });
+      const outcome = await runConfirmedAgentStopHook({ scope: 'project', id: 'dump' }, { label: 'Unit', value: 'unit' }, { projectRoot: root, sessionId: 's9', workspaceRootPath: root });
+      const [first, payload] = outcome!.runs[0]!.output.split('\n');
+      expect(first).toBe('secret=[] event=Stop');
+      expect(JSON.parse(payload!)).toMatchObject({ event: 'Stop', session: { taskId: 's9' }, stop: { reason: 'completion' }, confirm: { value: 'unit', label: 'Unit' } });
+    } finally {
+      delete process.env.NEXGILE_TEST_FAKE_SECRET;
+    }
+  });
+
   it('turns a failing command into a follow-up for the agent', async () => {
     const root = project({
       tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "2 failed" >&2; exit 1' } },

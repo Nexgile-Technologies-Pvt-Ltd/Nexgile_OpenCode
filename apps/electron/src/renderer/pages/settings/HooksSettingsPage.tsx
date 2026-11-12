@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { markJsoncFile } from '@/components/workbench/jsonc-files'
 import {
   SettingsPage,
   SettingsSection,
@@ -59,7 +60,8 @@ const TRUST_PRESENTATION: Record<TrustState, { icon: typeof ShieldCheck; classNa
   // Approved once, changed since (the reference's "stale"): waits for a new review
   stale: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.stale', canReview: true, canRevoke: true, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
   folder: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.folderNotTrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
-  blocked: { icon: ShieldX, className: 'text-destructive', labelKey: 'settings.hooks.trust.blocked', canReview: false, canRevoke: true, box: 'rounded-md border border-destructive/40 bg-destructive/5 p-3' },
+  // Set to Never: Review is offered here too (as in the hooks panel), so the choice can be changed in one step
+  blocked: { icon: ShieldX, className: 'text-destructive', labelKey: 'settings.hooks.trust.blocked', canReview: true, canRevoke: true, box: 'rounded-md border border-destructive/40 bg-destructive/5 p-3' },
   none: { icon: CircleSlash, className: 'text-tertiary', labelKey: 'settings.hooks.trust.none', canReview: false, canRevoke: false },
 }
 
@@ -123,6 +125,8 @@ export default function HooksSettingsPage() {
     if (!workspaceId) return
     try {
       const { path, created } = await window.electronAPI.openHooksJsonFile(workspaceId, scope, workingDirectory)
+      // The global file may live outside a .nexgile folder (a custom config folder): JSONC all the same
+      markJsoncFile(path)
       openFileInWorkbench(path)
       if (created) toast.success(t(scope === 'global' ? 'settings.hooks.createdGlobal' : 'settings.hooks.createdProject'))
       await reload()
@@ -149,7 +153,8 @@ export default function HooksSettingsPage() {
       key: `json/${entry.key}`,
       id: entry.id,
       event: entry.event,
-      ...(entry.description ? { description: entry.description } : {}),
+      // Its name when it has one (as hook files show theirs), else its description
+      ...(entry.name || entry.description ? { description: entry.name || entry.description } : {}),
       action: entry.type ?? 'command',
       ...(entry.commandText ? { commandText: entry.commandText } : {}),
       ...(entry.format === 'claude' ? { claudeEvent: entry.claudeEvent ?? entry.event } : {}),

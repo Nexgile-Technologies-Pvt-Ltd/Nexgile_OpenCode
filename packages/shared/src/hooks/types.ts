@@ -310,6 +310,17 @@ export interface HookRunContext extends HookMatchContext {
   extraEnv?: Record<string, string>;
   /** Cooperative cancellation (kills the process). */
   signal?: AbortSignal;
+  /**
+   * The hooks.json entry the hook is (MSH-20). Its command runs as hooks.json
+   * says (`command` + `args`, no shell), with its own `env` and `passStdin`.
+   */
+  entry?: import('./hooks-file.ts').HooksJsonHook;
+  /** Where the hook comes from (`NEXGILE_HOOK_SCOPE`). */
+  scope?: HookFileScope;
+  /** The hooks.json event of the run (default: the trigger's, `agentStop` → `Stop`). */
+  event?: string;
+  /** The event's own payload keys (`specTask`, `confirm`, …), added to the JSON on stdin. */
+  fields?: Record<string, unknown>;
 }
 
 /** Outcome of a shell action. A non-zero exit (or a timeout) blocks blocking triggers. */
@@ -340,16 +351,38 @@ export interface HookRunRecord {
   stdout?: string;
   stderr?: string;
   timedOut?: boolean;
+  /** The hook refused what was about to happen, on purpose (not a failure). */
   blocked?: boolean;
+  /** The hook was skipped on purpose (e.g. an agent hook's instruction already given), not a failure. */
+  skipped?: boolean;
   /** Session the agent action started (or ran in). */
   sessionId?: string;
+  /** Why the hook failed (a real failure only: never set for a block or a skip). */
   error?: string;
+  /** What became of the run, in words: a block's reason, why it was skipped, what it handed over. */
+  note?: string;
   /** Matched file or tool, when an event fired it. */
   filePath?: string;
   toolName?: string;
   /** Spec task the run was for (task triggers). */
   specName?: string;
   taskId?: string;
+}
+
+/** What a run came to, as the Output panel and the run history label it (hooks finding 13). */
+export type HookRunOutcome = 'ok' | 'blocked' | 'skipped' | 'failed' | 'timed_out';
+
+/**
+ * A run's outcome: a block or a skip the hook made on purpose is its own outcome, never
+ * "failed"; only a run that could not do its job (error, non-zero exit where nothing can be
+ * blocked, timeout) is.
+ */
+export function hookRunRecordOutcome(record: Pick<HookRunRecord, 'ok' | 'timedOut' | 'blocked' | 'skipped' | 'error'>): HookRunOutcome {
+  if (record.timedOut) return 'timed_out';
+  if (record.skipped) return 'skipped';
+  if (record.ok) return 'ok';
+  if (record.blocked && !record.error) return 'blocked';
+  return 'failed';
 }
 
 // ============================================================================
@@ -392,6 +425,8 @@ export interface HooksJsonListEntry {
   id: string;
   scope: 'global' | 'project';
   event: string;
+  /** The hook's `name`, when it has one: the list shows it in place of the id. */
+  name?: string;
   description?: string;
   filePath: string;
   enabled: boolean;

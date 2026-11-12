@@ -799,6 +799,8 @@ export class PiEventAdapter extends BaseEventAdapter {
           yield {
             type: 'info', message: 'Compacted context to fit within limits',
             compactionTrigger: compactionEvent.reason === 'manual' ? 'manual' : 'auto',
+            // PostCompact hooks read the summary (hooks finding 14)
+            ...(typeof compactionEvent.result.summary === 'string' && compactionEvent.result.summary ? { compactSummary: compactionEvent.result.summary } : {}),
           };
         } else {
           yield { type: 'compaction_failed' };

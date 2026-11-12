@@ -621,6 +621,11 @@ export class ClaudeAgent extends BaseAgent {
   readonly hooksJsonAsks = new Map<string, string>()
 
   /** The SDK asks before an automatic condense; its PreCompact callback runs the hooks.json hooks. */
+  /** The SDK's PostCompact callback hands over a condense's summary (hooks-json-sdk.ts). */
+  protected override reportsCompactSummaryApart(): boolean {
+    return true;
+  }
+
   protected override firesAutoPreCompactItself(): boolean {
     return true
   }
@@ -670,7 +675,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   stopTurn(reason: AbortReason = AbortReason.UserStop): boolean {
-    this.markTurnInterrupted()
+    this.markTurnInterrupted(reason)
     return turnControl.stopTurn.call(this, reason)
   }
 
@@ -693,7 +698,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   forceAbort(reason: AbortReason = AbortReason.UserStop): void {
-    this.markTurnInterrupted()
+    this.markTurnInterrupted(reason)
     return turnControl.forceAbort.call(this, reason)
   }
 

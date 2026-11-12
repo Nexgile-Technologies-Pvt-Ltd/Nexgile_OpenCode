@@ -30,6 +30,13 @@ import { escapeHookAgentText, type HookAnswerExtra } from '../../hooks/contract.
 import type { HookModelAsk } from '../../hooks/model-actions.ts';
 import type { HookMcpToolCaller } from '../../hooks/network-actions.ts';
 
+/** The approval card's line for a PreToolUse hook that answered "ask": who asks, and its own reason when it gave one. */
+export function hookAskReason(hookId: string, reason: string | undefined): string {
+  const asks = `A PreToolUse hook ("${hookId}") asks you to confirm this call`;
+  const why = reason?.trim();
+  return why ? `${asks}: ${why}` : `${asks}.`;
+}
+
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
   /** The workspace folder (its plugins' hooks, COW-01). */
@@ -208,7 +215,7 @@ export class AgentHooksRuntime {
             this.deps.debug?.(`[hooks.json] updatedInput of "${hook.hook.id}" was ignored: an earlier hook's rewrite applies`);
           }
         }
-        if (answer.decision === 'ask' && !ask) ask = { reason: `A PreToolUse hook ("${hook.hook.id}") asks you to confirm this call.` };
+        if (answer.decision === 'ask' && !ask) ask = { reason: hookAskReason(hook.hook.id, answer.reason) };
       }
       return {
         blockReason: null,

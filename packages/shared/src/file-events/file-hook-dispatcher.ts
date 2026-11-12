@@ -150,7 +150,9 @@ export class FileHookDispatcher {
         const result = await runShellHookAction(loaded.hook, {
           projectRoot,
           hookId: loaded.id,
+          scope: loaded.scope,
           trigger,
+          ...(loaded.entry ? { entry: loaded.entry } : {}),
           filePath: event.path,
           ...(this.options.workspaceId ? { workspaceId: this.options.workspaceId } : {}),
           workspaceRootPath: this.options.workspaceRootPath,

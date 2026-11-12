@@ -755,7 +755,12 @@ export type AgentEvent =
   | { type: 'retry'; phase: 'active' | 'end' }
   | { type: 'status'; message: string }
   /** `goal`: a `/goal` line (set, verdict, paused, cleared), saved with the chat at this level */
-  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; goal?: 'info' | 'success' | 'warning' }
+  /**
+   * `hookLevel`: a message from hooks.json hooks (a broken hook's warning, a hook's refusal of
+   * the message or of a condense): shown at that level and saved with the chat (hooks findings 13, 15).
+   * `compactSummary`: on a "Compacted" line, the summary the condense produced (PostCompact hooks read it).
+   */
+  | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; goal?: 'info' | 'success' | 'warning'; hookLevel?: 'info' | 'warning'; compactSummary?: string }
   | { type: 'text_delta'; text: string; turnId?: string; parentToolUseId?: string }
   | { type: 'text_complete'; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; sdkMessageId?: string }
   | { type: 'pi_turn_anchor'; sdkMessageId: string; sdkTurnAnchor: string }

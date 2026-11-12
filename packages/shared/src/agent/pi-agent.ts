@@ -579,7 +579,7 @@ export class PiAgent extends BaseAgent {
   }
 
   forceAbort(reason: AbortReason): void {
-    this.markTurnInterrupted()
+    this.markTurnInterrupted(reason)
     return control.forceAbort.call(this, reason)
   }
 
@@ -644,8 +644,11 @@ export class PiAgent extends BaseAgent {
     this.debug('History cleared - next chat will start new subprocess');
   }
 
-  destroy(): void {
-    return control.destroy.call(this)
+  override destroy(): void {
+    control.destroy.call(this)
+    // The common cleanup too, as ClaudeAgent does: hooks.json SessionEnd, the session's mode and
+    // tool policy, the MCP pool (a deleted chat's pool is not closed anywhere else)
+    super.destroy()
   }
 
   disposeForRestart(): Promise<void> {

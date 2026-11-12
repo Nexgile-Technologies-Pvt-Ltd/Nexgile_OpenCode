@@ -24,7 +24,7 @@ import { hookActionTypeName, hookEventLabel, hookMatcherText } from '@/component
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { canHookTriggerBlock, canHookTriggerConfirm, type HookRunRecord } from '@nexgile/shared/hooks/types'
+import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
 interface HookInfoPageProps {
@@ -54,19 +54,35 @@ function Pre({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
+/** A run's badge: a block or a skip the hook made on purpose is not shown as a failure (hooks finding 13). */
+const RUN_OUTCOME_BADGE: Record<HookRunOutcome, { color: 'success' | 'warning' | 'default' | 'destructive'; labelKey: string }> = {
+  ok: { color: 'success', labelKey: 'hooks.detail.runOk' },
+  blocked: { color: 'warning', labelKey: 'hooks.detail.runBlocked' },
+  skipped: { color: 'default', labelKey: 'hooks.detail.runSkipped' },
+  failed: { color: 'destructive', labelKey: 'hooks.detail.runFailed' },
+  timed_out: { color: 'destructive', labelKey: 'hooks.detail.runFailed' },
+}
+
+function RunOutcomeBadge({ run }: { run: HookRunRecord }) {
+  const { t } = useTranslation()
+  const badge = RUN_OUTCOME_BADGE[hookRunRecordOutcome(run)]
+  return <Info_Badge color={badge.color} data-testid="hook-run-outcome">{t(badge.labelKey)}</Info_Badge>
+}
+
 /** One run's outcome: status line plus output. */
 function RunOutput({ run }: { run: HookRunRecord }) {
   const { t } = useTranslation()
+  const outcome = hookRunRecordOutcome(run)
   const status = run.actionType === 'agent'
-    ? (run.ok ? t('hooks.detail.sessionStarted') : t('hooks.detail.runFailed'))
+    ? (outcome === 'ok' ? (run.sessionId ? t('hooks.detail.sessionStarted') : run.note ?? t('hooks.detail.runOk')) : outcome === 'skipped' ? run.note ?? t('hooks.detail.runSkipped') : t('hooks.detail.runFailed'))
     : run.timedOut
       ? t('hooks.detail.timedOut')
       : t('hooks.detail.exitCode', { code: run.exitCode ?? '—' })
-  const output = [run.stdout, run.stderr, run.error].filter(Boolean).join('\n')
+  const output = [run.stdout, run.stderr, run.error ?? (outcome === 'blocked' ? run.note : undefined)].filter(Boolean).join('\n')
   return (
     <div>
       <div className="flex items-center gap-2 border-b border-separator px-3.5 py-2.5 text-label">
-        <Info_Badge color={run.ok ? 'success' : 'destructive'}>{run.ok ? t('hooks.detail.runOk') : t('hooks.detail.runFailed')}</Info_Badge>
+        <RunOutcomeBadge run={run} />
         <span className="text-secondary" data-testid="hook-run-status">{status}</span>
         <span className="ml-auto text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)} · {run.durationMs} ms</span>
         {run.sessionId && (
@@ -360,12 +376,12 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 <ul className="divide-y divide-separator">
                   {detail.runs.map(run => (
                     <li key={run.runId} className="flex items-center gap-2 px-3.5 py-2 text-label">
-                      <Info_Badge color={run.ok ? 'success' : 'destructive'}>{run.ok ? t('hooks.detail.runOk') : t('hooks.detail.runFailed')}</Info_Badge>
+                      <RunOutcomeBadge run={run} />
                       <span className="text-secondary">
                         {run.actionType === 'agent'
                           ? (run.sessionId
                               ? t('hooks.detail.sessionStarted')
-                              : run.error ?? (run.trigger === 'preTaskExecution' ? t('hooks.detail.addedToTaskPrompt') : null))
+                              : run.error ?? (run.trigger === 'preTaskExecution' ? t('hooks.detail.addedToTaskPrompt') : run.note ?? null))
                           : run.timedOut ? t('hooks.detail.timedOut') : t('hooks.detail.exitCode', { code: run.exitCode ?? '—' })}
                       </span>
                       {/* What fired an event run: the file (file triggers), the tool (tool triggers) or the spec task (task triggers) */}

@@ -52,7 +52,8 @@ export function createSkillShellHost(deps: SkillShellHostDeps): SkillShellHost {
     async askApproval(source, commands) {
       const what = source.kind === 'skill' ? `The skill ${source.name}` : `The command /${source.name}`;
       try {
-        return await deps.check.askPermission({
+        // Only the person's Approve runs them (a hook's refusal reads as a string: not approved)
+        return (await deps.check.askPermission({
           toolName: 'Bash',
           command: commands.join('\n'),
           description: `${what} asks to run ${commands.length === 1 ? 'a command' : `${commands.length} commands`} before the agent reads it`,
@@ -62,7 +63,7 @@ export function createSkillShellHost(deps: SkillShellHostDeps): SkillShellHost {
           skillCommandsOf: source.kind,
           skillName: source.name,
           canRemember: false,
-        }, undefined, signal);
+        }, undefined, signal)) === true;
       } catch {
         return false;
       }

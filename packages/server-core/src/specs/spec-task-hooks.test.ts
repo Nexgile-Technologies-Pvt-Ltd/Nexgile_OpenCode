@@ -168,6 +168,29 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
     expect(history.every(r => r.trigger === 'preTaskExecution' && r.specName === 'checkout' && r.taskId === '1' && r.ok)).toBe(true)
   })
 
+  it.skipIf(IS_WINDOWS)('a spec task hook gets the clean environment, the event name and the task as JSON on stdin', async () => {
+    process.env.NEXGILE_TEST_FAKE_SECRET = 'sk-should-not-leak'
+    try {
+      writeHook('payload', {
+        name: 'Payload',
+        trigger: 'preTaskExecution',
+        action: { type: 'shell', command: 'cat; echo; echo "secret=[$NEXGILE_TEST_FAKE_SECRET] event=$NEXGILE_HOOK_EVENT spec=$NEXGILE_SPEC_NAME"' },
+      })
+      await controller.run({ specName: 'checkout', specDir, projectRoot: root })
+      await until(() => !!host.promptOf('1'))
+      const prompt = host.promptOf('1')!
+      expect(prompt).toContain('secret=[] event=preTaskExecution spec=checkout')
+      const json = prompt.split('\n').find(line => line.startsWith('{"version":1'))!
+      expect(JSON.parse(json)).toMatchObject({
+        event: 'preTaskExecution',
+        hook_event_name: 'preTaskExecution',
+        specTask: { specName: 'checkout', taskId: '1', taskTitle: 'Add the data model', attempt: 1 },
+      })
+    } finally {
+      delete process.env.NEXGILE_TEST_FAKE_SECRET
+    }
+  })
+
   it('a failing Pre Task command stops the task before its session starts', async () => {
     writeHook('gate', { name: 'Clean tree', trigger: 'preTaskExecution', action: { type: 'shell', command: 'echo uncommitted changes 1>&2 && exit 4' } })
     writeHook('after', { name: 'After', trigger: 'postTaskExecution', action: { type: 'agent', prompt: 'Should not run.' } })

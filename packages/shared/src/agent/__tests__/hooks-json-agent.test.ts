@@ -14,6 +14,7 @@ import { approveListedProjectHooks } from '../../agent-hooks/sources.ts';
 import { AgentHooksRuntime } from '../core/hooks-json-runtime.ts';
 import { buildHooksJsonSdkHooks } from '../claude-agent/hooks-json-sdk.ts';
 import { emptyHookOutcome } from '../../hooks/engine.ts';
+import { createHookClaim } from '../../hooks/session.ts';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
 
 const dirs: string[] = [];
@@ -131,6 +132,37 @@ describe('Quick start: typecheck before done', () => {
     agent.destroy();
   });
 
+  it('gives up on a Stop hook that always blocks after three blocks in a row (no BeforeTaskComplete hook)', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [{ id: 'always-stop', event: 'Stop', command: 'sh', args: ['-c', 'echo keep going 1>&2; exit 2'] }] }));
+    const agent = agentIn(root);
+    scriptTurns(agent, () => undefined);
+    const events = await collect(agent.chat('implement the feature'));
+    expect(agent.chatCalls.length).toBe(4);
+    expect(agent.chatCalls[1]!.message).toContain('<hook_follow_up event="Stop">');
+    expect(events.filter(e => e.type === 'info' && e.message.includes('Final-validation hooks blocked completion 4 times and were bypassed')).length).toBe(1);
+    expect(events.at(-1)!.type).toBe('complete');
+    agent.destroy();
+  });
+
+  it('gives up when BeforeTaskComplete and Stop hooks both always block', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [
+      { id: 'always-btc', event: 'BeforeTaskComplete', command: 'sh', args: ['-c', 'echo not yet 1>&2; exit 2'] },
+      { id: 'always-stop', event: 'Stop', command: 'sh', args: ['-c', 'echo keep going 1>&2; exit 2'] },
+    ] }));
+    const agent = agentIn(root);
+    scriptTurns(agent, () => undefined);
+    const events = await collect(agent.chat('implement the feature'));
+    expect(agent.chatCalls.length).toBe(4);
+    expect(events.at(-1)!.type).toBe('complete');
+    // The next message starts a new run of blocks
+    agent.chatCalls.length = 0;
+    await collect(agent.chat('one more thing'));
+    expect(agent.chatCalls.length).toBe(4);
+    agent.destroy();
+  });
+
   it('runs nothing from a folder the user has not trusted', async () => {
     const root = project([]);
     writeHooksJson(root, JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
@@ -170,13 +202,60 @@ describe('events BaseAgent fires', () => {
     agent.destroy();
   });
 
+  it('a PreCompact hook cancelling /compact and a broken hook\'s warning are warning notices, not errors (hooks findings 13, 15)', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [
+      { id: 'keep-history', event: 'PreCompact', command: 'sh', args: ['-c', 'echo "not during the release" 1>&2; exit 2'] },
+      { id: 'crashy', event: 'UserPromptSubmit', command: 'sh', args: ['-c', 'echo boom 1>&2; exit 1'] },
+    ] }, null, 2));
+    const agent = agentIn(root);
+    scriptTurns(agent, () => undefined);
+    const compact = await collect(agent.chat('/compact'));
+    expect(agent.chatCalls.length).toBe(0);
+    const cancelled = compact.find(e => e.type === 'info' && JSON.stringify(e).includes('not during the release'));
+    expect(cancelled).toMatchObject({ type: 'info', hookLevel: 'warning' });
+    expect((cancelled as { message: string }).message).toBe('A PreCompact hook ("keep-history") cancelled the condense: not during the release');
+    expect(compact.some(e => e.type === 'error' || e.type === 'typed_error')).toBe(false);
+    // A hook that fails without blocking: its warning reaches the chat as a saved warning
+    const turn = await collect(agent.chat('hello'));
+    expect(agent.chatCalls.length).toBe(1);
+    const warning = turn.find(e => e.type === 'info' && JSON.stringify(e).includes('crashy'));
+    expect(warning).toMatchObject({ type: 'info', hookLevel: 'warning' });
+    agent.destroy();
+  });
+
+  it('PostCompact hooks read the summary the condense produced (hooks finding 14)', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [recorder(root, 'save-summary', 'PostCompact')] }, null, 2));
+    const agent = agentIn(root);
+    // Pi: the summary rides on the "Compacted" line
+    scriptTurns(agent, () => [{ type: 'info', message: 'Compacted context to fit within limits', compactionTrigger: 'auto', compactSummary: 'We fixed the login bug.' } as AgentEvent, { type: 'text_complete', text: 'done' } as AgentEvent]);
+    await collect(agent.chat('go on'));
+    expect(logged(root).map(p => p.compact)).toEqual([expect.objectContaining({ trigger: 'auto', summary: 'We fixed the login bug.' })]);
+
+    // Claude: the SDK's PostCompact callback hands it over apart, before or after the line
+    agent['reportsCompactSummaryApart'] = () => true;
+    scriptTurns(agent, () => {
+      agent.noteCompactSummary('Summary handed over first');
+      return [{ type: 'info', message: 'Compacted Conversation', compactionTrigger: 'auto' } as AgentEvent, { type: 'text_complete', text: 'done' } as AgentEvent];
+    });
+    await collect(agent.chat('more'));
+    setTimeout(() => agent.noteCompactSummary('Summary handed over after the line'), 200);
+    scriptTurns(agent, () => [{ type: 'info', message: 'Compacted Conversation', compactionTrigger: 'manual' } as AgentEvent, { type: 'text_complete', text: 'done' } as AgentEvent]);
+    await collect(agent.chat('/compact'));
+    expect(logged(root).map(p => p.compact.summary)).toEqual(['We fixed the login bug.', 'Summary handed over first', 'Summary handed over after the line']);
+    agent.destroy();
+  });
+
   it('lets TaskStart and UserPromptSubmit refuse a message before it is sent', async () => {
     const root = project([{ id: 'no-secrets', event: 'UserPromptSubmit', command: 'sh', args: ['-c', 'grep -q password && { echo "contains a password" 1>&2; exit 2; }; exit 0'] }]);
     const agent = agentIn(root);
     scriptTurns(agent, () => undefined);
     const refused = await collect(agent.chat('my password is hunter2'));
     expect(agent.chatCalls.length).toBe(0);
-    expect(refused.some(e => (e.type === 'error' || e.type === 'typed_error') && JSON.stringify(e).includes('contains a password'))).toBe(true);
+    // A deliberate refusal is a warning notice saved with the chat, not an error (hooks finding 13)
+    expect(refused.some(e => e.type === 'info' && (e as { hookLevel?: string }).hookLevel === 'warning' && JSON.stringify(e).includes('contains a password'))).toBe(true);
+    expect(refused.some(e => e.type === 'error' || e.type === 'typed_error')).toBe(false);
     await collect(agent.chat('hello'));
     expect(agent.chatCalls.length).toBe(1);
     agent.destroy();
@@ -247,7 +326,62 @@ describe('events BaseAgent fires', () => {
     agent.notePermissionRequest({ requestId: 'req-1', toolName: 'Bash', command: 'rm -rf build', type: 'bash' });
     await waitFor(() => agent.respondToPermissionCalls.length > 0);
     expect(agent.respondToPermissionCalls[0]).toMatchObject({ requestId: 'req-1', allowed: false });
+    // The agent reads the hook's own reason, not "denied by user" (hooks finding 7); read once
+    expect(agent.takeHookPermissionDenial('req-1')).toBe('Permission denied by the PermissionRequest hook "no-rm": never');
+    expect(agent.takeHookPermissionDenial('req-1')).toBeUndefined();
     agent.destroy();
+  });
+
+  it('a person\'s Deny leaves no hook reason, and a hook that allows records none either', async () => {
+    const root = project([{ id: 'fine', event: 'PermissionRequest', command: 'sh', args: ['-c', 'exit 0'] }]);
+    const agent = agentIn(root);
+    (agent as any).pendingPermissions = new Map([['req-2', {}]]);
+    agent['isPermissionRequestPending'] = (id: string) => id === 'req-2';
+    agent.notePermissionRequest({ requestId: 'req-2', toolName: 'Bash', command: 'ls', type: 'bash' });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(agent.respondToPermissionCalls).toEqual([]);
+    expect(agent.takeHookPermissionDenial('req-2')).toBeUndefined();
+    agent.destroy();
+  });
+
+  it('a hook\'s refusal of a script call reaches the script as its reason', async () => {
+    const root = project([{ id: 'no-curl', event: 'PermissionRequest', command: 'sh', args: ['-c', 'echo "network calls need a ticket" 1>&2; exit 2'] }]);
+    const agent = agentIn(root);
+    const pending = new Map<string, { resolve: (allowed: boolean) => void }>();
+    (agent as any).pendingPermissions = pending;
+    agent['isPermissionRequestPending'] = (id: string) => pending.has(id);
+    (agent as any).respondToPermission = (id: string, allowed: boolean) => { pending.get(id)?.resolve(allowed); };
+    agent.onPermissionRequest = (request: { requestId: string; toolName: string; command?: string; type?: string }) => agent.notePermissionRequest(request);
+    const answer = await (agent as any).askScriptCallPermission({ toolName: 'Bash', command: 'curl x', description: 'run curl', type: 'bash' }, undefined, new AbortController().signal);
+    expect(answer).toBe('Permission denied by the PermissionRequest hook "no-curl": network calls need a ticket');
+    agent.destroy();
+  });
+
+  it('one change runs each ConfigChange hook once, however many chats are open (hooks finding 9)', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [recorder(root, 'sync', 'ConfigChange')] }, null, 2));
+    const agents = [agentIn(root), agentIn(root), agentIn(root), agentIn(root), agentIn(root)];
+    const claimHook = createHookClaim();
+    const answers = await Promise.all(agents.map(agent => agent.confirmConfigChange('skills', join(root, 'skills/a/SKILL.md'), { claimHook })));
+    expect(answers).toEqual([true, true, true, true, true]);
+    expect(logged(root)).toHaveLength(1);
+    // The next change is told again, once
+    const next = createHookClaim();
+    await Promise.all(agents.map(agent => agent.confirmConfigChange('skills', join(root, 'skills/a/SKILL.md'), { claimHook: next })));
+    expect(logged(root)).toHaveLength(2);
+    for (const agent of agents) agent.destroy();
+  });
+
+  it('a refusal from the one session that ran the hook still holds the change for all', async () => {
+    const root = project([]);
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [{ id: 'freeze', event: 'ConfigChange', command: 'sh', args: ['-c', `echo frozen >> ${join(root, 'runs.txt')}; exit 2`] }] }, null, 2));
+    const agents = [agentIn(root), agentIn(root), agentIn(root)];
+    const claimHook = createHookClaim();
+    const answers = await Promise.all(agents.map(agent => agent.confirmConfigChange('project_settings', join(root, 'permissions.json'), { claimHook })));
+    expect(answers.filter(answer => answer === false)).toHaveLength(1);
+    expect(answers.every(Boolean)).toBe(false);
+    expect(readFileSync(join(root, 'runs.txt'), 'utf8').trim().split('\n')).toEqual(['frozen']);
+    for (const agent of agents) agent.destroy();
   });
 
   it('asks ConfigChange hooks before a configuration file applies', async () => {
@@ -345,6 +479,24 @@ describe('Claude SDK callbacks', () => {
     expect(await call('WorktreeCreate', { name: 'feature', cwd: '/repo' })).toEqual({ continue: true, hookSpecificOutput: { hookEventName: 'WorktreeCreate', worktreePath: '/tmp/wt-feature' } });
     expect(await call('TaskCreated', { task_id: '1', task_subject: 'Write tests', team_name: 'team' })).toMatchObject({ decision: 'block' });
     expect(seen.find(s => s.event === 'TeamTaskCreated')!.input.fields.teamTask).toEqual({ teamId: 'team', id: '1', title: 'Write tests', status: 'pending', createdBy: 'lead' });
+  });
+
+  it('hands the SDK\'s PostCompact summary to the agent, only when PostCompact hooks exist (hooks finding 14)', async () => {
+    const summaries: string[] = [];
+    const emitted: string[] = [];
+    const host = {
+      sessionId: 's',
+      hasHookEvent: (event: string) => event === 'PostCompact',
+      emitHookEvent: async (event: string) => { emitted.push(event); return { ...emptyHookOutcome(event as never), extras: [] }; },
+      noteCompactSummary: (summary: string) => summaries.push(summary),
+    };
+    const hooks = buildHooksJsonSdkHooks(host as never);
+    expect(Object.keys(hooks)).toEqual(['PostCompact']);
+    expect(await (hooks.PostCompact![0]!.hooks[0] as any)({ hook_event_name: 'PostCompact', trigger: 'auto', compact_summary: 'The summary' }, undefined, {})).toEqual({ continue: true });
+    expect(summaries).toEqual(['The summary']);
+    // BaseAgent runs the hooks themselves when the "Compacted" line arrives: never twice
+    expect(emitted).toEqual([]);
+    expect(Object.keys(buildHooksJsonSdkHooks({ ...host, hasHookEvent: () => false } as never))).toEqual([]);
   });
 
   it('never fails the SDK when a hook throws', async () => {

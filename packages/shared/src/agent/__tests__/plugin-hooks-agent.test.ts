@@ -101,7 +101,8 @@ describe('a plugin UserPromptSubmit hook', () => {
     try {
       const refused = await collect(agent.chat('my password is hunter2'))
       expect(agent.chatCalls.length).toBe(0)
-      expect(refused.some(e => (e.type === 'error' || e.type === 'typed_error') && JSON.stringify(e).includes('careful-shell: no passwords in prompts'))).toBe(true)
+      expect(refused.some(e => e.type === 'info' && JSON.stringify(e).includes('careful-shell: no passwords in prompts'))).toBe(true)
+      expect(refused.some(e => e.type === 'error' || e.type === 'typed_error')).toBe(false)
       await collect(agent.chat('hello'))
       expect(agent.chatCalls.length).toBe(1)
     } finally {

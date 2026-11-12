@@ -119,6 +119,8 @@ export async function* chatImpl(
         type: 'info',
         message: `Compacted context to fit within limits (from ~${compactResult.tokensBefore.toLocaleString()} tokens)`,
         compactionTrigger: 'manual',
+        // PostCompact hooks read the summary (hooks finding 14)
+        ...(compactResult.summary ? { compactSummary: compactResult.summary } : {}),
       };
       yield { type: 'complete' };
       return;

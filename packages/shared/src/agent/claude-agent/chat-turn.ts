@@ -759,6 +759,10 @@ export async function* chatTurn(
 
                 const allowed = await permissionPromise;
                 if (!allowed) {
+                  // A PermissionRequest hook's refusal: the agent reads its reason and carries on,
+                  // as on Pi (hooks finding 7). The person's own No still ends the turn.
+                  const hookDenial = this.takeHookPermissionDenial(requestId);
+                  if (hookDenial) return blockWithReason(hookDenial);
                   return {
                     continue: false,
                     decision: 'block' as const,
@@ -857,6 +861,7 @@ export async function* chatTurn(
           emitHookEvent: (event, hookInput) => this.emitHookEvent(event, hookInput),
           hasHookEvent: event => this.hasHooksJsonEvent(event),
           sessionId: this.config.session?.id ?? '',
+          noteCompactSummary: summary => this.noteCompactSummary(summary),
         });
 
         // Merge internal hooks with user hooks from automations.json

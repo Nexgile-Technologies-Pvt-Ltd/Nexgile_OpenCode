@@ -16,6 +16,8 @@ export interface HooksJsonSdkHost {
   /** True when the session has a hook of this event (no SDK callback is registered otherwise). */
   hasHookEvent(event: HookEventName): boolean
   sessionId: string
+  /** The summary a condense produced (the SDK's PostCompact `compact_summary`), for BaseAgent's PostCompact hooks. */
+  noteCompactSummary?(summary: string): void
 }
 
 type Input = Record<string, unknown>
@@ -188,6 +190,14 @@ export function buildHooksJsonSdkHooks(host: HooksJsonSdkHost): Record<string, S
     if (input.trigger !== 'auto') return { continue: true }
     const outcome = await host.emitHookEvent('PreCompact', { subject: 'auto', fields: { compact: { trigger: 'auto', cause: 'threshold' } }, ...(signal ? { signal } : {}) })
     return outcome.blocked ? { continue: true, decision: 'block', reason: outcome.reason ?? '' } : { continue: true }
+  })
+
+  // After a condense the SDK hands over its summary; BaseAgent runs the PostCompact hooks with it
+  // when the "Compacted" line arrives (hooks finding 14), so they run once, as on Pi
+  add('PostCompact', 'PostCompact', async (input) => {
+    const summary = str(input.compact_summary)
+    if (summary) host.noteCompactSummary?.(summary)
+    return { continue: true }
   })
 
   add('WorktreeCreate', 'WorktreeCreate', async (input, signal) => {

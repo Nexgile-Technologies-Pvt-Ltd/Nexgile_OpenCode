@@ -35,8 +35,10 @@ import { appendHooksJsonEntries, readHooksJsonEntries, removeHooksJsonEntry, rep
 import { hookDefinitionToEntry, hooksJsonToHookDefinition } from './legacy-convert.ts';
 import { ensureHooksMigrated, writeFileAtomic } from './migration.ts';
 import { hooksJsonPathFor } from './starter.ts';
+import { hookRunLineHead, hookRunStatusLevel } from './engine.ts';
 import {
   HOOK_TRIGGER_EVENT_NAMES,
+  hookRunRecordOutcome,
   type HookDefinitionInput,
   type HookFileScope,
   type HookLoadIssue,
@@ -318,26 +320,30 @@ export function describeHookRunRecord(record: HookRunRecord, options: { verbose?
       : record.taskId
         ? ` for task ${record.taskId}${record.specName ? ` of spec ${record.specName}` : ''}`
         : '';
-  // The hooks.json event name (NAM-03): "UserPromptSubmit hook", not the form's old "promptSubmit"
-  const head = `${HOOK_TRIGGER_EVENT_NAMES[record.trigger] ?? record.trigger} hook${where} (${record.source === 'manual' ? 'run manually' : 'event'})`;
+  // One line format with the other hooks (hooks finding 13), named by the hooks.json event (NAM-03)
+  const event = HOOK_TRIGGER_EVENT_NAMES[record.trigger] ?? record.trigger;
+  const head = `${hookRunLineHead(event, record.hookId, record.source === 'manual' ? `${record.scope}, run manually` : record.scope)}${where}`;
+  const outcome = hookRunRecordOutcome(record);
+  const level = hookRunStatusLevel(outcome);
+  const note = record.note && record.note !== record.error ? ` — ${record.note}` : '';
   if (record.actionType === 'agent') {
-    if (record.error) return { level: 'error', message: `${head}: agent action failed: ${record.error}` };
-    if (!record.sessionId && record.trigger === 'preTaskExecution') return { level: 'info', message: `${head}: added to the task's prompt` };
-    return { level: 'info', message: `${head}: started agent session${record.sessionId ? ` ${record.sessionId}` : ''}` };
+    if (outcome === 'failed' || outcome === 'timed_out') return { level, message: `${head}: agent action failed: ${record.error ?? 'no details'}` };
+    if (outcome === 'skipped') return { level, message: `${head}: ${record.note ?? 'skipped'}` };
+    if (!record.sessionId && record.trigger === 'preTaskExecution') return { level, message: `${head}: added to the task's prompt` };
+    if (!record.sessionId && record.source === 'event') return { level, message: `${head}: ${record.note ?? 'handed the agent its instruction'}` };
+    return { level, message: `${head}: started agent session${record.sessionId ? ` ${record.sessionId}` : ''}` };
   }
-  const outcome = record.timedOut
-    ? 'timed out'
-    : record.error && record.exitCode == null
-      ? `failed: ${record.error}`
-      : `exited ${record.exitCode ?? 'without a code'}`;
+  const what = record.timedOut
+    ? `timed out after ${record.durationMs} ms`
+    : outcome === 'skipped'
+      ? (record.note ?? 'skipped')
+      : record.error && record.exitCode == null
+        ? `failed in ${record.durationMs} ms: ${record.error}`
+        : `exited ${record.exitCode ?? 'without a code'} in ${record.durationMs} ms`;
   const output = [record.stdout?.trim(), record.stderr?.trim()].filter(Boolean).join('\n');
-  const level = record.ok ? 'info' : record.timedOut || record.error ? 'error' : 'warn';
   // Without "Log full hook output" (MSH-17) the line says there was output, not what it was
   const shown = !output ? '' : options.verbose === false ? ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}` : `\n${output}`;
-  return {
-    level,
-    message: `${head}: ${outcome} in ${record.durationMs} ms${shown}`,
-  };
+  return { level, message: `${head}: ${what}${outcome === 'skipped' ? '' : note}${shown}` };
 }
 
 /** Mirror a hook run into the Output panel's Hooks channel (never throws). */
