@@ -688,8 +688,24 @@ export class ThreadRunner {
       return 'held'
     }
     if (!thread.sessionId) {
-      this.patch(project, threadId, th => { th.task = `${th.task}\n\n${text}` })
+      // One stopped before it ever started goes back in the queue with the words (it waits for its
+      // threads as before), unless the person stopped it and these are not their own words.
+      const unstop = !!thread.stopped && (thread.stopped.reason !== 'person' || options.runStopped !== false)
+      this.patch(project, threadId, th => {
+        th.task = `${th.task}\n\n${text}`
+        if (unstop) {
+          th.stopped = undefined
+          th.lastReport = undefined
+          th.waitFailed = undefined
+          th.lastActivityAt = new Date().toISOString()
+        }
+      })
       this.host.changed(workspaceId, project.config.id)
+      if (unstop) {
+        this.host.log?.info(`[threads] ${project.config.slug}: stopped thread ${threadId} is Queued again with a message`)
+        this.refreshWaiters(workspaceId, project)
+        void this.schedule(workspaceId, project.config.id)
+      }
       return 'added'
     }
     const sessionId = thread.sessionId
@@ -1077,11 +1093,13 @@ export class ThreadRunner {
 
   /**
    * THR-10: a new thread waits for threads that already started: each one at work or finished
-   * hears who now waits for it.
+   * hears who now waits for it. One it waits for that failed or was stopped already holds it on the
+   * person at once (Did not start), as it would had that one failed after it was made.
    */
   waitStarted(workspaceId: string, projectIdOrSlug: string, waiter: Pick<ThreadRecord, 'id' | 'title' | 'waitsFor'>): void {
     if (waiter.waitsFor.length === 0) return
     const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.refreshWaiters(workspaceId, project)
     const threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
     for (const id of waiter.waitsFor) {
       const target = threads.find(t => t.id === id)

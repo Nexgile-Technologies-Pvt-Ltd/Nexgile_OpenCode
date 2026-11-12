@@ -237,7 +237,7 @@ End every turn with attempt_completion. Its result is your message in the projec
  * OpenCode's changes to the Coding Agent's text, each [its words, OpenCode's], so threads work as
  * Claude's do: an app's parts that can be built on their own are a thread each, with the step that
  * needs them waiting for them; three threads or fewer start at once even when one waits for another
- * (only a bigger ask is a plan card); a follow-up carries the person's own message; a failed thread
+ * (only a bigger ask is a plan card); a thread that waits for a Blocked or Failed one is left waiting, never stopped or started again; a follow-up carries the person's own message; a failed thread
  * is not replaced unasked; and threads resolve by themselves (RESOLVING A THREAD). Each of its words
  * appears once in the reference text (checked by the core modes' tests).
  */
@@ -252,6 +252,8 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
    "When one message holds work for more than three threads (\"the API, then the UI that uses it, then the docs, then a release\"), do not start them: post a plan card"],
   ["A small ask, three threads or fewer with none waiting, still starts at once.",
    "A smaller ask, three threads or fewer, starts at once, even when one waits for another (\"the API, then the UI that uses it\"): start the ones it waits for first, then it with their ids in waits_for. When the person asks for a plan, or to see the threads before they start, post the plan card whatever its size."],
+  ["If one of them fails or is stopped, it does not start, and you hear why.",
+   "If one of them fails or is stopped, it does not start, and you hear why. While one it waits for is Blocked, Failed or stopped, leave the waiting thread as it is: never stop it, and never start another thread for its step. Get the one it waits for going again (answer it, or tell the person what it needs); the waiting thread then starts by itself. To change what a waiting thread will do, send it the words with message_thread (it finds them in its task), and a waiting thread you stopped goes back in the queue the same way."],
   ["When a thread is blocked on something only the person can give, say exactly what it needs.",
    "When a thread is blocked on something only the person can give, say exactly what it needs. When a thread failed, never start another thread for the same work on your own: say what failed and what the person can do (Retry on the thread, or tell you to try another way); start a new one only when they ask."],
   ["\nSTOPPING A THREAD\n",

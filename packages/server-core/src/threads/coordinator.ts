@@ -992,7 +992,7 @@ export class ProjectCoordinator {
     return {
       threadId: thread.id,
       state: threadState(after),
-      message: `${reopened ? `"${thread.title}" was resolved: it is reopened. ` : ''}${followUpDeliveredMessage(thread, delivery)}`,
+      message: `${reopened ? `"${thread.title}" was resolved: it is reopened. ` : ''}${thread.stopped && !after.stopped && !after.sessionId ? `"${thread.title}" was stopped before it started: it is Queued again and waits for its threads as before. ` : ''}${followUpDeliveredMessage(thread, delivery)}`,
     }
   }
 
@@ -1121,12 +1121,17 @@ export class ProjectCoordinator {
     this.host.onThreadStarted?.(workspaceId, project, record)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === record.id) ?? record
     const state = threadState(now)
+    // THR-10: one it waits for failed or was stopped already: it does not start until that one works again.
+    const held = now.waitFailed
+    const heldBy = held ? readThreadsIndex(root, config.slug).threads.find(th => th.id === held.threadId) : undefined
     return {
       threadId: record.id,
       state,
-      message: state === 'queued'
-        ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
-        : `Thread "${title}" started.`,
+      message: held
+        ? `Thread "${title}" did not start: it waits for "${heldBy?.title ?? held.threadId}" (id ${held.threadId}), which ${held.kind === 'failed' ? `failed: ${held.why}` : held.why}. It starts by itself once that thread works again and finishes.`
+        : state === 'queued'
+          ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
+          : `Thread "${title}" started.`,
     }
   }
 

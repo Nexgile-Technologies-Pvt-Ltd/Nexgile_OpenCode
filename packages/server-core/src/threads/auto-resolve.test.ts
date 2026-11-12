@@ -343,4 +343,37 @@ describe('the coordinator\'s follow-up tools', () => {
     expect(th.lastReport?.report.summary).toContain('Stopped by the coordinator: Another thread already builds search.')
     expect(th.resolvedBy).toBe('coordinator')
   })
+
+  it('a thread made to wait for a failed one is told it did not start; a stopped waiter goes back in the queue with message_thread', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [api] = await startThreads(project.id, [{ title: 'Backend', task: 'Build the API.' }])
+    await until(() => !!record(project.slug, api!).sessionId)
+    const apiSession = record(project.slug, api!).sessionId!
+    await until(() => sessions.sentTo(apiSession).length > 0)
+    await getThreadReportCallbacks(apiSession)!.report({ outcome: 'failed', summary: 'The build fails.', did: '' })
+    sessions.end(apiSession, 'complete', 'Reported.')
+    await until(() => threadState(record(project.slug, api!)) === 'failed')
+
+    const results: string[] = []
+    let waiter = ''
+    sessions.script = async (tools) => {
+      const started = await tools.startThread({ title: 'Integrate and test', task: 'Integrate it.', waits_for: [api!] })
+      waiter = started.threadId
+      results.push(started.message)
+      results.push((await tools.stopThread!({ thread_id: waiter, reason: 'I will start it again later.' })).message)
+      results.push((await tools.messageThread!({ thread_id: waiter, message: 'Go on as your task says.' })).message)
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Integrate and test after the backend')
+    await service.coordinator.idle('ws', project.id)
+    expect(results[0]).toContain('did not start: it waits for "Backend"')
+    expect(results[0]).toContain('failed: The build fails')
+    expect(results[2]).toContain('was stopped before it started: it is Queued again')
+    const th = record(project.slug, waiter)
+    expect(th.stopped).toBeUndefined()
+    expect(th.sessionId).toBeUndefined()
+    // Still held on the backend that failed, as before it was stopped.
+    expect(th.waitFailed).toMatchObject({ threadId: api, kind: 'failed' })
+    expect(th.task).toContain('Go on as your task says.')
+  })
 })
