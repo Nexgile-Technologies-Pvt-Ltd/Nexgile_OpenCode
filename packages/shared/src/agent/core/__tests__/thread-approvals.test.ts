@@ -190,13 +190,13 @@ describe('A thread does not leave processes running in the background', () => {
     devServers();
     initializeModeState(THREAD, 'guarded');
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
-    for (const command of ['cd backend && (./.venv/bin/python app.py > /tmp/log 2>&1 &) && sleep 2 && cat /tmp/log', 'npm run dev &', 'nohup python -m http.server 8000 &']) {
+    for (const command of ['cd backend && (./.venv/bin/python app.py > /tmp/log 2>&1 &) && sleep 2 && cat /tmp/log', 'npm run dev &', 'nohup python -m http.server 8000 &', 'npm run dev 2>&1 | tee dev.log &', '(cd web && npm start) &', 'cd backend && nohup ./.venv/bin/python app.py > /tmp/backend.log 2>&1 & echo started && sleep 2 && curl -s http://localhost:8000/api/todos']) {
       const result = runPreToolUseChecks({ ...bash(THREAD, command), permissionMode: 'guarded' });
       expect({ command, type: result.type }).toEqual({ command, type: 'block' });
       expect(result.type === 'block' && result.reason).toContain('dev_server');
     }
     // Jobs the line waits for, and plain commands, run.
-    for (const command of ['npm run lint & npm run typecheck & wait', 'make 2>&1 | tee build.log', 'npm test && echo ok']) {
+    for (const command of ['npm run lint & npm run typecheck & wait', 'make 2>&1 | tee build.log', 'npm test && echo ok', 'npm run build &>/dev/null', 'npm test &>>test.log']) {
       expect({ command, type: runPreToolUseChecks({ ...bash(THREAD, command), permissionMode: 'guarded' }).type }).toEqual({ command, type: 'allow' });
     }
   });

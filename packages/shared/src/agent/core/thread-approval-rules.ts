@@ -110,6 +110,6 @@ export function threadBackgroundRefusal(command: string, hasDevServer: boolean):
   if (last === undefined) return undefined;
   if (commands.slice(last + 1).some(cmd => commandBaseName(cmd.argv[0] ?? '') === 'wait')) return undefined;
   return 'A thread does not start background processes from a shell (`&`): one left running outlives the thread and keeps its port busy. '
-    + 'Start a server or watcher with the dev_server tool instead (action "start", then "output" to read it and "stop" when done); '
+    + 'Start a server or watcher with the dev_server tool instead (`mcp__session__dev_server`: action "start", then "output" to read it and "stop" when done); '
     + 'the app also stops your dev servers when you report. For short jobs run in parallel, end the line with `wait`.';
 }

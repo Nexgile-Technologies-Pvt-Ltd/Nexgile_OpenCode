@@ -55,6 +55,35 @@ describe('collectShellCommands', () => {
     expect(background('(./app.py > log 2>&1 &) && sleep 2')).toEqual([true, false]);
     expect(background('a && b')).toEqual([false, false]);
     expect(background('make 2>&1 | tee log')).toEqual([false, false]);
+    // A whole pipeline, subshell or loop sent to the background
+    expect(background('npm run dev 2>&1 | tee log &')).toEqual([true, true]);
+    expect(background('(cd web && npm start) &')).toEqual([true, true]);
+    expect(background('cd api && nohup python app.py > log 2>&1 & echo started')).toEqual([true, true, false]);
+    expect(background('while true; do sleep 1; done & echo hi')).toEqual([true, true, false]);
+  });
+
+  it('reads bash `&>` and `&>>` as redirects, not as `&` (background)', () => {
+    const shape = (command: string) => collectShellCommands(command).map(c => [c.argv.join(' '), c.redirects.map(r => r.op + r.target).join(','), !!c.background]);
+    expect(shape('npm run build &>/dev/null')).toEqual([['npm run build', '>/dev/null', false]]);
+    expect(shape('npm test &>>test.log && echo ok')).toEqual([['npm test', '>>test.log', false], ['echo ok', '', false]]);
+    expect(shape('a&>f')).toEqual([['a', '>f', false]]);
+    expect(shape('a |& b')).toEqual([['a', '', false], ['b', '', false]]);
+    // Quoted or escaped, it is text
+    expect(shape("echo '&>' \"x &> y\"")).toEqual([['echo &> x &> y', '', false]]);
+    expect(shape('echo a\\&>f')).toEqual([['echo a&', '>f', false]]);
+    // `2>&1` and `>&2` are untouched
+    expect(shape('a 2>&1 >&2')).toEqual([['a', '>&1,>&2', false]]);
+    // A write through `&>` is still seen
+    expect(risks('echo x &>~/.bashrc')).toContain('outside_workspace');
+  });
+
+  it('the fallback tokenizer (line the parser rejects) reads `2>&1`, `>&2` and `&>` as redirects', () => {
+    const shape = (command: string) => collectShellCommands(command).map(c => [c.argv[0], c.redirects.map(r => r.op + r.target).join(','), !!c.background]);
+    // bash-parser cannot parse $'...', so these take the fallback
+    expect(shape("echo $'a' 2>&1 | tee log")).toEqual([['echo', '>&1', false], ['tee', '', false]]);
+    expect(shape("echo $'a' >&2")).toEqual([['echo', '>&2', false]]);
+    expect(shape("echo $'a' &>/dev/null")).toEqual([['echo', '>/dev/null', false]]);
+    expect(shape("echo $'a' & sleep 1")).toEqual([['echo', '', true], ['sleep', '', false]]);
   });
 
   it('unwraps sudo, env, timeout and friends', () => {

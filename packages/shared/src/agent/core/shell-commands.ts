@@ -89,6 +89,13 @@ function walk(node: unknown, out: ShellCommand[], depth: number): void {
     return;
   }
   const n = node as Node;
+  // `a | b &`, `(cd x && npm start) &`, `while …; done &`: every command inside runs in the background
+  if (n.async === true && n.type !== 'Command') {
+    const before = out.length;
+    walk({ ...n, async: false }, out, depth);
+    for (const cmd of out.slice(before)) cmd.background = true;
+    return;
+  }
   if (n.type === 'Pipeline' && Array.isArray(n.commands)) {
     let previous: ShellCommand | undefined;
     for (const child of n.commands as Node[]) {
@@ -134,12 +141,41 @@ function expandNestedScript(cmd: ShellCommand, out: ShellCommand[], depth: numbe
   }
 }
 
-function collectInner(script: string, depth: number): ShellCommand[] {
+function collectInner(raw: string, depth: number): ShellCommand[] {
   const out: ShellCommand[] = [];
+  const script = normalizeAmpersandRedirects(raw);
   try {
     walk(parseBash(script), out, depth);
   } catch {
     out.push(...tokenizeFallback(script));
+  }
+  return out;
+}
+
+/**
+ * Bash's `&>file`, `&>>file` (stdout and stderr to a file) and `|&` (pipe both), outside quotes,
+ * as the parser reads them: `>file`, `>>file`, `|`. The parser has no `&>` and would otherwise
+ * read `cmd &>log` as `cmd &` (background) followed by a lost `>log`.
+ */
+export function normalizeAmpersandRedirects(script: string): string {
+  if (!script.includes('&')) return script;
+  let out = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < script.length; i++) {
+    const ch = script[i]!;
+    if (quote) {
+      if (ch === '\\' && quote === '"') { out += ch + (script[i + 1] ?? ''); i++; continue; }
+      if (ch === quote) quote = null;
+      out += ch;
+      continue;
+    }
+    if (ch === '\\') { out += ch + (script[i + 1] ?? ''); i++; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; out += ch; continue; }
+    const prev = script[i - 1];
+    // `&>` (not the `>&` of `2>&1`, not `&&>`)
+    if (ch === '&' && script[i + 1] === '>' && prev !== '>' && prev !== '<' && prev !== '&') { out += ' '; continue; }
+    if (ch === '&' && prev === '|' && script[i - 2] !== '|') { out += ' '; continue; }
+    out += ch;
   }
   return out;
 }
@@ -156,17 +192,18 @@ function tokenizeFallback(command: string): ShellCommand[] {
     redirects = [];
     pendingRedirect = null;
   };
-  const tokenRe = /\s*(?:(&&|\|\||[;&|\n])|(\d*>>?|<|&>)|'([^']*)'|"((?:\\.|[^"\\])*)"|((?:\\.|[^\s;&|<>'"])+))/g;
+  // A redirect is read before a separator, so the `&` of `2>&1` / `>&2` is not taken for `cmd &`
+  const tokenRe = /\s*(?:(\d*[<>]&(?=[\d-])|\d*>>?|<)|(&&|\|\||[;&|\n])|'([^']*)'|"((?:\\.|[^"\\])*)"|((?:\\.|[^\s;&|<>'"])+))/g;
   let match: RegExpExecArray | null;
   while ((match = tokenRe.exec(command)) !== null) {
-    if (match[0].trim() === '' && !match[1]) break;
-    if (match[1]) {
-      const background = match[1] === '&' && current.length > 0;
+    if (match[0].trim() === '' && !match[2]) break;
+    if (match[2]) {
+      const background = match[2] === '&' && current.length > 0;
       flush();
       if (background) commands[commands.length - 1]!.background = true;
       continue;
     }
-    if (match[2]) { pendingRedirect = match[2].replace(/^\d+/, ''); continue; }
+    if (match[1]) { pendingRedirect = match[1].replace(/^\d+/, ''); continue; }
     // Bash quote removal: inside "..." a backslash quotes only $ ` " \ ; outside quotes any character
     const word = match[3]
       ?? (match[4] !== undefined ? match[4].replace(/\\([$`"\\])/g, '$1') : undefined)
