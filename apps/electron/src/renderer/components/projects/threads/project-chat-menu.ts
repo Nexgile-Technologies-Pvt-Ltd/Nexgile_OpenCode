@@ -52,17 +52,22 @@ export type ProjectChatMenuItem =
   | { kind: 'file'; name: string; invocation: SlashInvocation }
 
 /**
- * What the `/` menu lists for what is typed: the project chat's own commands first (only those
- * the chat can run: `/btw` needs its side pane, the rest a handler), then the command files, but
- * not one named like a built-in (the built-in wins).
+ * What the `/` menu lists for what is typed: the project chat's own commands (only those the
+ * chat can run: `/btw` needs its side pane, the rest a handler) and the command files, but not
+ * one named like a built-in (the built-in wins).
  */
 export function projectChatMenu(text: string, invocations: readonly SlashInvocation[], runs: { sideQuestions: boolean; commands: boolean }): ProjectChatMenuItem[] | null {
   const own = projectCommandMatches(text)
   if (!own) return null
-  const offered = own.filter(command => (command.name === 'btw' ? runs.sideQuestions : runs.commands))
-  const files = (commandMatches(text, invocations) ?? []).filter(file => !projectCommandNamed(file.name))
-  return [
-    ...offered.map((command): ProjectChatMenuItem => ({ kind: 'project', name: command.name, command })),
-    ...files.map((invocation): ProjectChatMenuItem => ({ kind: 'file', name: invocation.name, invocation })),
-  ]
+  const query = text.slice(1).toLowerCase()
+  const offered = own
+    .filter(command => (command.name === 'btw' ? runs.sideQuestions : runs.commands))
+    .map((command): ProjectChatMenuItem => ({ kind: 'project', name: command.name, command }))
+  const files = (commandMatches(text, invocations) ?? [])
+    .filter(file => !projectCommandNamed(file.name))
+    .map((invocation): ProjectChatMenuItem => ({ kind: 'file', name: invocation.name, invocation }))
+  // Names starting with what is typed come first, built-ins then files; then those only
+  // containing it (so `/au` offers the folder's `/audit` before `/pause`)
+  const starts = (item: ProjectChatMenuItem) => item.name.toLowerCase().startsWith(query)
+  return [...offered.filter(starts), ...files.filter(starts), ...offered.filter(i => !starts(i)), ...files.filter(i => !starts(i))]
 }

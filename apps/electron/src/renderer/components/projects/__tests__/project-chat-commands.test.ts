@@ -20,7 +20,10 @@ describe('project chat / menu', () => {
 
   it('narrows to what is typed and closes after a space', () => {
     expect(projectChatMenu('/go', FILES, ALL)!.map(i => i.name)).toEqual(['goal'])
-    expect(projectChatMenu('/de', FILES, ALL)!.map(i => i.name)).toEqual(['model', 'deploy'])
+    // A file whose name starts with it comes before a built-in that only contains it
+    expect(projectChatMenu('/de', FILES, ALL)!.map(i => i.name)).toEqual(['deploy', 'model'])
+    expect(projectChatMenu('/au', [file('audit')], ALL)!.map(i => i.name)).toEqual(['audit', 'pause'])
+    expect(projectChatMenu('/s', [file('ship')], ALL)!.map(i => i.name).slice(0, 3)).toEqual(['skills', 'schedule', 'ship'])
     expect(projectChatMenu('/dep', FILES, ALL)!.map(i => i.name)).toEqual(['deploy'])
     expect(projectChatMenu('/goal ship', FILES, ALL)).toBeNull()
     expect(projectChatMenu('hi', FILES, ALL)).toBeNull()
