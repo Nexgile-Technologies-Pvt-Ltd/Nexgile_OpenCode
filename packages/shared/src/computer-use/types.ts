@@ -100,6 +100,28 @@ export interface ComputerUseWindow {
   focused?: boolean;
   /** A window of this app (Nexgile Code). Only {@link ComputerUseHost.activeWindow} returns these. */
   own?: boolean;
+  /**
+   * The app's product name when the platform knows one that differs from `app` (Windows: the
+   * program's version info, e.g. "MetaTrader 5" for terminal64). The blocklist matches it too.
+   */
+  product?: string;
+  /** Minimized: listed so it can be named, but it has no usable bounds and takes no input. */
+  minimized?: boolean;
+  /** Takes no input right now (Windows: a modal dialog of the app is open, see `ownerId`). */
+  disabled?: boolean;
+  /** The window this one belongs to (a dialog's main window). */
+  ownerId?: string;
+  /**
+   * A menu, pop-up, taskbar or other surface that is not an app window. Only
+   * {@link ComputerUseHost.stackedWindows} returns these: they are never targets, but what they
+   * cover is checked and they are blacked out with their app.
+   */
+  popup?: boolean;
+  /**
+   * A pop-up that may be partly or fully transparent (Windows: a layered window). Blacking out never
+   * treats it as covering what is behind it, so a blocked window under it stays black.
+   */
+  seeThrough?: boolean;
 }
 
 export interface ComputerUseCapture {
@@ -126,6 +148,12 @@ export interface ComputerUseCaptureOptions {
   hide?: (window: ComputerUseWindow) => boolean;
   /** Size of the returned image (the screenshot is scaled to it); default: the logical size. */
   size?: { width: number; height: number };
+}
+
+/** How much of a `typeText` call arrived; `interruptedBy` names the window that took the focus. */
+export interface ComputerUseTypeResult {
+  typed: number;
+  interruptedBy?: string;
 }
 
 export type ComputerUseMouseButton = 'left' | 'right' | 'middle';
@@ -157,9 +185,15 @@ export interface ComputerUseHost {
   click(x: number, y: number, options?: { button?: ComputerUseMouseButton; count?: number }): Promise<void>;
   drag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>;
   scroll(x: number, y: number, direction: ComputerUseScrollDirection, amount: number): Promise<void>;
-  typeText(text: string): Promise<void>;
+  /**
+   * Type `text`. With `windowId`, the platform may stop as soon as another window takes the
+   * keyboard focus and say how much was typed (see {@link ComputerUseTypeResult}).
+   */
+  typeText(text: string, options?: { windowId?: string }): Promise<ComputerUseTypeResult | void>;
   /** Key combination such as `Return`, `ctrl+a`, `cmd+shift+t`. */
   pressKey(combo: string): Promise<void>;
+  /** Bounds of every display, logical pixels (default: {@link screenBounds} only). */
+  displayBounds?(): Promise<ComputerUseRect[]>;
   /** Seconds since the user last used the keyboard or mouse. */
   userIdleSeconds(): number;
 }
@@ -213,8 +247,11 @@ export interface ComputerUseResult {
   image?: { data: string; mimeType: 'image/png'; width: number; height: number };
 }
 
-/** The user's answer to a per-app prompt. */
-export type ComputerUsePermissionAnswer = 'once' | 'always' | 'deny';
+/**
+ * The answer to a per-app prompt. `dismissed`: nobody answered (the turn was stopped, the session
+ * went away or the prompt timed out), which is not the user saying no, so it is not remembered.
+ */
+export type ComputerUsePermissionAnswer = 'once' | 'always' | 'deny' | 'dismissed';
 
 /** Session-bound entry point the `computer_use` tool calls (registered per session). */
 export interface ComputerUseFns {

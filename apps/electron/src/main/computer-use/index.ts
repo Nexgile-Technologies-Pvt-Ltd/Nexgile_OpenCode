@@ -20,7 +20,10 @@ function createDriver(platform: NodeJS.Platform): ComputerUseDriver | null {
 }
 
 /** The host for this platform, or null where computer use is not supported. */
-export function createComputerUseHost(platform: NodeJS.Platform = process.platform): ComputerUseHost | null {
+export function createComputerUseHost(
+  platform: NodeJS.Platform = process.platform,
+  options: { beforeCapture?: () => Promise<void> } = {},
+): ComputerUseHost | null {
   const driver = createDriver(platform)
-  return driver ? new ElectronComputerUseHost({ driver, platform }) : null
+  return driver ? new ElectronComputerUseHost({ driver, platform, beforeCapture: options.beforeCapture }) : null
 }

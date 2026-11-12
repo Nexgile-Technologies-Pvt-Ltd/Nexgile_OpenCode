@@ -115,7 +115,7 @@ import { browserCheckFor } from '../modes/prompts/browser-check.ts';
 import { ScreenCheckRecorder } from './screen-recheck.ts';
 import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { getLlmConnection } from '../config/storage.ts';
-import { modelSupportsImages } from '../config/llm-connections.ts';
+import { catalogModelSupportsImages, modelSupportsImages } from '../config/llm-connections.ts';
 import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
@@ -613,13 +613,18 @@ export abstract class BaseAgent implements AgentBackend {
     const id = this._model;
     const model = id.startsWith('pi/') ? id.slice(3) : id;
     let info: { supportsImages?: boolean; supportsComputerUse?: boolean } | undefined;
+    let catalog: boolean | undefined;
     try {
-      info = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings?.customModelInfo : undefined;
+      const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+      info = connection?.modelSettings?.customModelInfo;
+      // A built-in provider's catalog knows text-only models (DeepSeek V4 Pro); modelSeesImages assumes images there.
+      catalog = connection ? catalogModelSupportsImages(connection, id) : undefined;
     } catch {
       info = undefined;
+      catalog = undefined;
     }
     if (info?.supportsComputerUse === false) return { supported: false, model, reason: 'profile-off' };
-    const seesImages = typeof info?.supportsImages === 'boolean' ? info.supportsImages : this.modelSeesImages();
+    const seesImages = typeof info?.supportsImages === 'boolean' ? info.supportsImages : catalog === false ? false : this.modelSeesImages();
     return seesImages ? { supported: true, model } : { supported: false, model, reason: 'no-images' };
   }
 
