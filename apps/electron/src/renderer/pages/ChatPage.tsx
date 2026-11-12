@@ -567,7 +567,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col @container/chatpage">
       {!hideHeader && (
         <ChatHeader
           sessionId={sessionId}
@@ -596,7 +596,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
         workingDirectory={workingDirectory}
         onSendMessage={sendEditorCommandMessage}
       />
-      <div className="flex-1 flex min-h-0">
+      {/* Too narrow for the transcript and the browser side by side (a thread's pane): the browser
+          goes above the transcript instead of squeezing it to nothing. */}
+      <div className={cn("flex-1 flex min-h-0", browserDockOpen && !browserDockExpanded && "@max-[719px]/chatpage:flex-col")}>
       <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
         <ChatDisplay
           ref={chatDisplayRef}
