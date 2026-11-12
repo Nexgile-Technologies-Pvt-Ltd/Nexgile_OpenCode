@@ -1466,6 +1466,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       threads: {
         startThread: async (input) => (await coordinatorToolsFor(managed.id)).startThread(input),
         listThreads: async (input) => (await coordinatorToolsFor(managed.id)).listThreads(input),
+        // The coordinator's follow-up to a thread, and stopping or resolving one.
+        messageThread: async (input) => (await coordinatorToolsFor(managed.id)).messageThread!(input),
+        stopThread: async (input) => (await coordinatorToolsFor(managed.id)).stopThread!(input),
+        resolveThread: async (input) => (await coordinatorToolsFor(managed.id)).resolveThread!(input),
         // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
         proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
         planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),

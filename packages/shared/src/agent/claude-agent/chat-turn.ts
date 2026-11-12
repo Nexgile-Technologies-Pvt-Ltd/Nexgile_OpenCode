@@ -26,6 +26,7 @@ import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
+import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 import type { ToolServer } from '../backend/claude/live-mcp-servers.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
@@ -151,7 +152,7 @@ export async function* chatTurn(
     // query (the PreToolUse mode check refuses a call the model makes anyway).
     const sessionMode = this.getMode();
     if (!miniConfig.enabled) {
-      for (const name of claudeDisallowedToolsForMode(sessionMode)) {
+      for (const name of claudeDisallowedToolsForMode(sessionMode, SESSION_TOOL_NAMES)) {
         if (!disallowedTools.includes(name)) disallowedTools.push(name);
       }
     }

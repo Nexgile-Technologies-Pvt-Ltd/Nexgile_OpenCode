@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks } from '@nexgile/shared/agent'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { newBudget, threadStateLabelKey } from '@nexgile/shared/threads/waits'
@@ -343,7 +343,8 @@ describe('messages between threads', () => {
 
 describe('what threads that wait hear', () => {
   it('a waiter at work hears its thread\'s new report; one not at work finds it later and the coordinator is told', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    // Its threads change no file here, so they would resolve by themselves when they finish: kept open, as threads that change code are.
+    const project = updateProject(root, createProject(root, { name: 'Shop', workingDirectory: repo }).slug, { threadSettings: { autoResolve: false } })
     const a = add(project.slug, 'Items API')
     const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
     await runner.schedule('ws', project.id)

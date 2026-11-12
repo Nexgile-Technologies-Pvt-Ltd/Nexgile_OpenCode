@@ -15,15 +15,19 @@ import type {
   FolderToolInput,
   ListThreadsToolInput,
   MessageProjectToolInput,
+  MessageThreadToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
   RequestFolderToolInput,
+  ResolveThreadToolInput,
   RunAppToolInput,
   ScheduleTaskToolInput,
   SessionToolContext,
   StartAttemptsToolInput,
   StartThreadToolInput,
+  StopThreadToolInput,
+  ThreadActionToolResult,
 } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
@@ -52,6 +56,33 @@ export async function handleListThreads(ctx: SessionToolContext, args: ListThrea
   } catch (error) {
     return errorResponse(`Failed to list threads: ${toError(error)}`);
   }
+}
+
+async function threadAction(name: string, run: (() => Promise<ThreadActionToolResult>) | undefined): Promise<ToolResult> {
+  if (!run) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    return successResponse(JSON.stringify(await run(), null, 2));
+  } catch (error) {
+    return errorResponse(`${name} refused: ${toError(error)}`);
+  }
+}
+
+/** `message_thread`: the coordinator's follow-up to one of its threads. */
+export async function handleMessageThread(ctx: SessionToolContext, args: MessageThreadToolInput): Promise<ToolResult> {
+  const send = ctx.threads?.messageThread;
+  return threadAction('message_thread', send ? () => send.call(ctx.threads, args) : undefined);
+}
+
+/** `stop_thread`: the coordinator stops a thread whose work is wrong, duplicated or no longer needed. */
+export async function handleStopThread(ctx: SessionToolContext, args: StopThreadToolInput): Promise<ToolResult> {
+  const stop = ctx.threads?.stopThread;
+  return threadAction('stop_thread', stop ? () => stop.call(ctx.threads, args) : undefined);
+}
+
+/** `resolve_thread`: the coordinator resolves a thread with nothing left for it or the person. */
+export async function handleResolveThread(ctx: SessionToolContext, args: ResolveThreadToolInput): Promise<ToolResult> {
+  const resolve = ctx.threads?.resolveThread;
+  return threadAction('resolve_thread', resolve ? () => resolve.call(ctx.threads, args) : undefined);
 }
 
 export async function handleReportToProject(ctx: SessionToolContext, args: ReportToProjectToolInput): Promise<ToolResult> {

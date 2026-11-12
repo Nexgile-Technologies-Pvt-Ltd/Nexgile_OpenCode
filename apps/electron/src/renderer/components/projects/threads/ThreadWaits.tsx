@@ -18,11 +18,13 @@ export function ThreadWaitsLine({ thread, threads }: { thread: ThreadRecord; thr
   const { t } = useTranslation()
   const line = threadWaitLine(thread, threads)
   if (!line) return null
-  const failed = line.key !== 'threads.waits.waitsFor'
+  const failed = line.key !== 'threads.waits.waitsFor' && line.key !== 'threads.waits.waitsForBlocked'
+  // One it waits for is Blocked: it waits on the person's answer there.
+  const blocked = line.key === 'threads.waits.waitsForBlocked'
   return (
-    <span className={`flex min-w-0 items-center gap-1 text-label-sm ${failed ? 'text-destructive' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined}>
+    <span className={`flex min-w-0 items-center gap-1 text-label-sm ${failed ? 'text-destructive' : blocked ? 'text-warning' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined} data-wait-blocked={blocked ? 'true' : undefined}>
       <Hourglass className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{line.key === 'threads.waits.waitsFor' ? t(line.key, { titles: line.titles }) : t(line.key, { title: line.title, why: line.why })}</span>
+      <span className="truncate">{line.key === 'threads.waits.waitsFor' || line.key === 'threads.waits.waitsForBlocked' ? t(line.key, { titles: line.titles }) : t(line.key, { title: line.title, why: line.why })}</span>
     </span>
   )
 }

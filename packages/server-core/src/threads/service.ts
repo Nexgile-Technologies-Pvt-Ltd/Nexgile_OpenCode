@@ -139,6 +139,11 @@ export interface ThreadsServiceHost {
   github?: ThreadGitHub
   /** THR-16: the PR watcher's ticks (tests). */
   prWatchTimers?: PrWatcherTimers
+  /**
+   * How often the open projects' idle threads are looked at, to resolve those idle for 7 days
+   * (default hourly; 0: only when a project is opened). Tests turn it off.
+   */
+  idleSweepMs?: number
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
   /** A project's own settings changed here (its instructions or folder): the app reloads the project. */
@@ -244,6 +249,8 @@ export class ThreadsService {
   private readonly viewing = new Map<string, string>()
   private notifierInstance: ThreadNotifier | null = null
   private githubEventsInstance: GitHubEventWatcher | null = null
+  /** The hourly look at the open projects' idle threads (resolved after 7 days). */
+  private idleSweep: ReturnType<typeof setInterval> | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
     this.githubCli = host.github ?? new ThreadGitHub()
@@ -268,7 +275,11 @@ export class ThreadsService {
             void this.runner.schedule(workspaceId, project.config.id)
           },
           // THR-08: the person's choice on a Decision card a thread asked for.
-          messageThread: (workspaceId, project, threadId, text) => this.runner.messageThread(workspaceId, project.config.id, threadId, text),
+          messageThread: (workspaceId, project, threadId, text, options) => this.runner.messageThread(workspaceId, project.config.id, threadId, text, options),
+          // The coordinator's stop_thread, resolve_thread, and message_thread to a thread it or the app resolved.
+          stopThread: (workspaceId, project, threadId, why) => this.runner.stopForCoordinator(workspaceId, project.config.id, threadId, why),
+          resolveThread: (workspaceId, project, threadId) => this.runner.resolveThread(workspaceId, project.config.id, threadId, 'coordinator'),
+          reopenThread: (workspaceId, project, threadId) => this.runner.reopenThread(workspaceId, project.config.id, threadId),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
@@ -422,6 +433,27 @@ export class ThreadsService {
     if (this.host.runScheduledTask) this.githubEvents.start()
     // THR-23: what the project's notifications compare with from now on.
     this.notifier?.baseline(workspaceId, projectId)
+    // Threads idle for 7 days are resolved by themselves: now, and every hour while the app runs.
+    this.resolveIdleThreads(workspaceId, projectId)
+    this.startIdleSweep()
+  }
+
+  /** Resolves a project's threads idle for 7 days (its Resolve threads by themselves setting decides). */
+  private resolveIdleThreads(workspaceId: string, projectId: string): void {
+    if (!this.host.sessions) return
+    void this.runner.resolveIdleThreads(workspaceId, projectId).catch((error: unknown) => {
+      this.host.log?.warn(`[threads] could not resolve idle threads: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
+  private startIdleSweep(): void {
+    const every = this.host.idleSweepMs ?? 60 * 60_000
+    if (this.idleSweep || every <= 0 || !this.host.sessions) return
+    this.idleSweep = setInterval(() => {
+      for (const { workspaceId, projectId } of this.openProjects.values()) this.resolveIdleThreads(workspaceId, projectId)
+    }, every)
+    // Never keeps the app (or a test) running by itself.
+    ;(this.idleSweep as { unref?: () => void }).unref?.()
   }
 
   /**

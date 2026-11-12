@@ -88,7 +88,6 @@ import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import { threadRepositories } from '@nexgile/shared/threads/folders'
 import { attemptsOverDailyCap } from '@nexgile/shared/threads/limits'
-import { repeatedThread, repeatedThreadMessage } from '@nexgile/shared/threads/coordinator-actions'
 import {
   SETUP_RECOMMENDATIONS_MAX,
   SETUP_UPDATED_EVENT,
@@ -111,14 +110,20 @@ import type {
   ChangeInstructionsToolInput,
   FolderToolInput,
   ListThreadsToolInput,
+  MessageThreadToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   StartAttemptsToolInput,
   StartThreadToolInput,
   StartThreadToolResult,
+  StopThreadToolInput,
+  ResolveThreadToolInput,
+  ThreadActionToolResult,
   ThreadListToolRow,
   ThreadsToolCallbacks,
 } from '@nexgile/session-tools-core'
+import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, repeatedFollowUp, repeatedThread, repeatedThreadMessage, type FollowUpDelivery, type SentFollowUp } from '@nexgile/shared/threads/coordinator-actions'
+import { personMessageText } from '@nexgile/shared/threads/wake'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
@@ -144,8 +149,17 @@ export interface CoordinatorHost {
   isFolderTrusted(folder: string): boolean
   /** A thread was started (THR-04 runs it). */
   onThreadStarted?(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void
-  /** THR-08: the person's choice on a Decision card a thread asked for goes to that thread. */
-  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
+  /**
+   * THR-08: the person's choice on a Decision card a thread asked for goes to that thread; and the
+   * coordinator's `message_thread` (`runStopped` false: a thread the person stopped only keeps it).
+   */
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean }): FollowUpDelivery | void
+  /** `stop_thread`: the coordinator stops a thread, saying why. */
+  stopThread?(workspaceId: string, project: LoadedProject, threadId: string, why: string): Promise<void>
+  /** `resolve_thread`: the coordinator resolves a thread. */
+  resolveThread?(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord>
+  /** `message_thread` to a thread the coordinator or the app resolved: it is reopened first. */
+  reopenThread?(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord>
   /** THR-24: why no new thread may start now (the daily cap is reached), or null. */
   dailyCapRefusal?(): string | null
   /** THR-17/THR-24: how many more threads the daily cap lets start today, and the cap. */
@@ -233,6 +247,8 @@ export class ProjectCoordinator {
   private readonly quietEvents = new WeakSet<CoordinatorWakeEvent>()
   private readonly running = new Map<string, Promise<void>>()
   private readonly bindings = new Map<string, Binding>()
+  /** `message_thread`: what the coordinator sent each project's threads lately (the same words go once). */
+  private readonly followUps = new Map<string, SentFollowUp[]>()
   /** THR-21: the turn running now, per project: its session and what it answers. */
   private readonly current = new Map<string, CurrentTurn>()
   /** THR-09: what a failed turn carried, per project, for **Retry**. */
@@ -604,6 +620,9 @@ export class ProjectCoordinator {
     return {
       startThread: async (input) => this.startThread(binding, input),
       listThreads: async (input) => this.listThreads(binding, input),
+      messageThread: async (input) => this.messageThreadTool(binding, input),
+      stopThread: async (input) => this.stopThreadTool(binding, input),
+      resolveThread: async (input) => this.resolveThreadTool(binding, input),
       changeInstructions: async (input) => this.changeInstructions(binding, input),
       addFolder: async (input) => this.addFolder(binding, input),
       removeFolder: async (input) => this.removeFolder(binding, input),
@@ -905,6 +924,110 @@ export class ProjectCoordinator {
       budgetUsd: input.budget,
       repositories: input.repositories,
     }, fromEntryId)
+  }
+
+  /** One of the project's threads, by the id a tool was given; refused like an unknown id otherwise. */
+  private threadOfTool(project: LoadedProject, threadId: unknown): ThreadRecord {
+    const id = typeof threadId === 'string' ? threadId.trim() : ''
+    const thread = id ? readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === id) : undefined
+    if (!thread) throw new Error(`Not a thread of this project: ${id || '(none)'}. Use list_threads for the ids.`)
+    return thread
+  }
+
+  /**
+   * `message_thread`: a follow-up to one of the project's threads, with the person's own message
+   * when it passes one on. A working thread reads it at its next step, one whose turn ended runs
+   * again with it, one not started finds it in its task. A thread the coordinator or the app resolved
+   * is reopened for it; one the person resolved is theirs. The same words to the same thread within
+   * 15 minutes go once. Its line in the chat sits under the thread's card.
+   */
+  private async messageThreadTool(binding: Binding, input: MessageThreadToolInput): Promise<ThreadActionToolResult> {
+    let project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const message = String(input?.message ?? '').trim()
+    if (!message) throw new Error('A message needs words.')
+    let thread = this.threadOfTool(project, input?.thread_id)
+    if (!this.host.messageThread) throw new Error('Threads cannot be messaged here.')
+    const relayedId = typeof input?.relayed_from === 'string' && !/^(?:null|undefined|none)?$/i.test(input.relayed_from.trim()) ? input.relayed_from.trim() : undefined
+    const relayedFrom = relayedId ? this.threadOfTool(project, relayedId) : undefined
+    if (relayedFrom?.id === thread.id) throw new Error('A thread\'s own words are not passed back to it.')
+    if (thread.movedToFolderAt) throw new Error(`"${thread.title}" moved back to the person's folder: start a new thread for this work.`)
+    if (thread.resolvedAt && thread.resolvedBy === 'person') {
+      throw new Error(`The person resolved "${thread.title}": start a new thread for this work (name the old one in its task), or ask them to reopen it.`)
+    }
+    const key = `${binding.workspaceId}:${config.id}`
+    const now = Date.now()
+    const sent = (this.followUps.get(key) ?? []).filter(s => now - s.at < REPEAT_WINDOW_MS)
+    const repeat = repeatedFollowUp(sent, { threadId: thread.id, message }, now)
+    if (repeat) throw new Error(`You already sent "${thread.title}" these same words at ${new Date(repeat.at).toISOString()}: it has them. Send it only what changed.`)
+    // The person's own words go with the coordinator's, word for word.
+    const person = typeof input?.message_id === 'string'
+      ? readProjectChat(root, config.slug).find(e => e.id === input.message_id && e.kind === 'user_message' && !e.deletedAt)
+      : undefined
+    const reopened = !!thread.resolvedAt
+    if (reopened) {
+      if (!this.host.reopenThread) throw new Error(`"${thread.title}" is resolved.`)
+      thread = await this.host.reopenThread(binding.workspaceId, project, thread.id)
+      project = this.resolve(binding.workspaceId, config.id)
+    }
+    const text = coordinatorFollowUpText({
+      message,
+      ...(person?.kind === 'user_message' && !relayedFrom ? { personMessage: personMessageText(person) } : {}),
+      ...(relayedFrom ? { relayedFrom } : {}),
+    })
+    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom }) ?? 'ran'
+    this.followUps.set(key, [...sent, { threadId: thread.id, message, at: now }].slice(-100))
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'thread_message',
+      from: 'coordinator',
+      to: thread.id,
+      text: message,
+      delivery: delivery === 'added' ? 'held' : delivery,
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    this.host.log?.info(`[threads] ${config.slug}: the coordinator sent thread ${thread.id} a message (${delivery}${reopened ? ', reopened' : ''})`)
+    const after = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id) ?? thread
+    return {
+      threadId: thread.id,
+      state: threadState(after),
+      message: `${reopened ? `"${thread.title}" was resolved: it is reopened. ` : ''}${followUpDeliveredMessage(thread, delivery)}`,
+    }
+  }
+
+  /** `stop_thread`: stops a thread whose work is wrong, duplicated or no longer needed, saying why. */
+  private async stopThreadTool(binding: Binding, input: StopThreadToolInput): Promise<ThreadActionToolResult> {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const thread = this.threadOfTool(project, input?.thread_id)
+    const reason = String(input?.reason ?? '').replace(/\s+/g, ' ').trim()
+    if (!reason) throw new Error('Say why it stops, in one sentence: the person reads it on its row and card.')
+    if (!this.host.stopThread) throw new Error('Threads cannot be stopped here.')
+    await this.host.stopThread(binding.workspaceId, project, thread.id, reason)
+    const after = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === thread.id) ?? thread
+    return {
+      threadId: thread.id,
+      state: threadState(after),
+      message: `"${thread.title}" is stopped${after.running ? ' at its current step' : ''}. Its row and card say: Stopped by the coordinator: ${reason}. message_thread runs it again.`,
+    }
+  }
+
+  /** `resolve_thread`: resolves a thread with nothing left for it or the person (refused while it works or is Queued). */
+  private async resolveThreadTool(binding: Binding, input: ResolveThreadToolInput): Promise<ThreadActionToolResult> {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const thread = this.threadOfTool(project, input?.thread_id)
+    if (thread.resolvedAt) return { threadId: thread.id, state: 'resolved', message: `"${thread.title}" is resolved already.` }
+    const state = threadState(thread)
+    if (state === 'working' || state === 'queued') {
+      throw new Error(`"${thread.title}" is ${state === 'working' ? 'working' : 'Queued'}: let it finish, or stop it with stop_thread first.`)
+    }
+    if (!this.host.resolveThread) throw new Error('Threads cannot be resolved here.')
+    const after = await this.host.resolveThread(binding.workspaceId, project, thread.id)
+    return {
+      threadId: thread.id,
+      state: threadState(after),
+      message: `"${thread.title}" is resolved: hidden from the default view, its worktree cleaned up${after.worktreeKept ? ` (kept: ${after.worktreeKept.reason})` : ''}. The person can reopen it.`,
+    }
   }
 
   /**

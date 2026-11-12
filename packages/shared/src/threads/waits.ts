@@ -145,6 +145,8 @@ export interface WaitBlock {
 /** The line a card and a row show for a thread that waits: "Waits for “A”", or why it did not start. */
 export type ThreadWaitLine =
   | { key: 'threads.waits.waitsFor'; titles: string }
+  /** One it waits for is Blocked: it waits on the person, so this one does too, until they answer it. */
+  | { key: 'threads.waits.waitsForBlocked'; titles: string }
   | { key: 'threads.waits.didNotStart.failed' | 'threads.waits.didNotStart.stopped' | 'threads.waits.didNotStart.budget'; title: string; why: string }
 
 /** What a thread that has not started says about its waits; undefined when it waits for nothing now. */
@@ -161,11 +163,14 @@ export function threadWaitLine(
   }
   const waiting = waitingOn(thread, threads)
   if (waiting.length === 0) return undefined
+  // A Blocked one waits on the person (it does not fail the wait): say so, or the wait looks stuck.
+  const blocked = waiting.filter(th => !th.running && th.lastReport?.report.outcome === 'blocked')
+  if (blocked.length > 0) return { key: 'threads.waits.waitsForBlocked', titles: blocked.map(th => quote(th.title)).join(', ') }
   return { key: 'threads.waits.waitsFor', titles: waiting.map(th => quote(th.title)).join(', ') }
 }
 
 /** The i18n key of a thread's state label: a thread stopped at its budget says so (THR-10). */
-export function threadStateLabelKey(thread: Parameters<typeof threadState>[0]): string {
+export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy'>>): string {
   const state = threadState(thread)
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
   // THR-12: rewound by the person, idle until their next message.
@@ -174,6 +179,10 @@ export function threadStateLabelKey(thread: Parameters<typeof threadState>[0]): 
   if (state === 'stopped' && thread.stopped?.reason === 'app_closed') return 'threads.state.stoppedAppClosed'
   if (state === 'stopped' && thread.stopped?.reason === 'paused') return 'threads.state.stoppedPaused'
   if (state === 'stopped' && thread.stopped?.reason === 'archived') return 'threads.state.stoppedArchived'
+  // stop_thread: stopped by the coordinator (its row and the Overview say why).
+  if (state === 'stopped' && thread.stopped?.reason === 'coordinator') return 'threads.state.stoppedByCoordinator'
+  // Resolved by itself: it finished with nothing left to do, or sat idle for 7 days.
+  if (state === 'resolved' && thread.resolvedBy === 'auto') return 'threads.state.resolvedAuto'
   return THREAD_STATE_LABEL_KEYS[state]
 }
 

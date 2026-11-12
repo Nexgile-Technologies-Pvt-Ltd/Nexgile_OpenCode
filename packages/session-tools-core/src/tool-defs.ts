@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -467,6 +467,24 @@ export const StartThreadSchema = z.object({
 
 export const ListThreadsSchema = z.object({
   detail: z.boolean().optional().describe('true: each thread\'s task (what you asked it), and from its last report what it did, assumed, could not reach and waits on, with its Done when lines'),
+});
+
+// A coordinator's follow-up to one of its threads, and stopping or resolving one (the Coding Agent's
+// message_thread, stop_thread and resolve_thread).
+export const MessageThreadSchema = z.object({
+  thread_id: z.string().min(1).describe('The id of one of this project\'s threads (the thread table or list_threads)'),
+  message: z.string().min(1).max(8000).describe('What the thread should know or do, in your words'),
+  message_id: z.string().nullable().optional().describe('The person\'s message this follow-up passes on: the entry="…" of their <event source="person">. Their own words then go to the thread with yours.'),
+  relayed_from: z.string().nullable().optional().describe('Only when message is another thread\'s own words passed on: that thread\'s id. The recipient reads them as that thread\'s data. null for your own words.'),
+});
+
+export const StopThreadSchema = z.object({
+  thread_id: z.string().min(1).describe('The id of one of this project\'s threads'),
+  reason: z.string().min(1).max(300).describe('Why, in one sentence the person reads on the thread\'s row and card: its work is wrong, duplicates another thread\'s, or is no longer needed'),
+});
+
+export const ResolveThreadSchema = z.object({
+  thread_id: z.string().min(1).describe('The id of one of this project\'s threads'),
 });
 
 // THR-03: what the coordinator can change when the person asks: the instructions and the folder.
@@ -1186,12 +1204,15 @@ Until the person allows it you may not use that folder, and you may not read out
   propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
 
   start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
-  plan_threads: `A plan for a big ask: more than three threads for one message, or threads that wait for each other. operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
+  plan_threads: `A plan for a big ask: more than three threads for one message (three or fewer start at once with start_thread, even when one waits for another: pass its waits_for). operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
 
   recommend_setup: `Post a Setup recommendations card in the project chat: a folder for a project that has none, threads to start, scheduled tasks to create, the project's setup and run commands and .worktreeinclude lines, each switched on. Nothing is added or started until the person clicks Update setup with the rows they kept; a setup_updated event then tells you what was done. Never recommend what the project already has, and never start a thread you recommended yourself.`,
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
 
   list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary. With detail true, also what you asked each thread (its task), its Done when lines, its branch and pull request, and from its last report what it did, assumed, could not reach and waits on: use it for "where is every thread" and "sum up where we are".`,
+  message_thread: `Send a follow-up to one of this project's threads: the person's new words about its work, an answer to its question, or what it needs to know. A working thread reads it at its next step; one whose turn ended works again with it; one not started yet finds it in its task. Pass the person's message as message_id so their own words go with yours, and say in your reply which thread you sent it to. A thread the coordinator or the app resolved is reopened for it; one the person resolved is refused (start a new thread, or ask them to reopen it). The same words to the same thread twice within 15 minutes are sent once.`,
+  stop_thread: `Stop one of this project's threads whose work is wrong, duplicates another thread's, or is no longer needed, with the reason in one sentence: the person reads it on its row and card. A working thread stops at its current step; a Queued one never starts. message_thread runs it again later. Refused for a resolved thread, one the person stopped (it stays theirs) and one with nothing to stop.`,
+  resolve_thread: `Resolve one of this project's threads once nothing is left for it or the person: they said its work is done or not needed, or it answered a question and nothing follows. It is hidden from the default view and its worktree is cleaned up (its branch and saved changes stay); the person can reopen it. Refused while it works or is Queued (stop it first, or let it finish). A thread whose pull request merges is resolved by itself.`,
 
   change_instructions: `Change the project instructions, only when the person asked: posts a Project instructions card with the whole new text. Nothing is saved until the person clicks Save; Dismiss leaves them as they were, and you hear which. New threads get the new instructions; threads already working keep theirs.`,
 
@@ -1393,6 +1414,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
   { name: 'run_app', description: TOOL_DESCRIPTIONS.run_app, inputSchema: RunAppSchema, executionMode: 'registry', safeMode: 'block', handler: handleRunApp },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
+  { name: 'message_thread', description: TOOL_DESCRIPTIONS.message_thread, inputSchema: MessageThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleMessageThread },
+  { name: 'stop_thread', description: TOOL_DESCRIPTIONS.stop_thread, inputSchema: StopThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStopThread },
+  { name: 'resolve_thread', description: TOOL_DESCRIPTIONS.resolve_thread, inputSchema: ResolveThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleResolveThread },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
   { name: 'start_attempts', description: TOOL_DESCRIPTIONS.start_attempts, inputSchema: StartAttemptsSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartAttempts },
@@ -1487,6 +1511,9 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // Threads (THR-03/04): a coordinator's and a thread's tools, each gated further by its session
   start_thread: 'project',
   list_threads: 'project',
+  message_thread: 'project',
+  stop_thread: 'project',
+  resolve_thread: 'project',
   propose_threads: 'project',
   plan_threads: 'project',
   start_attempts: 'project',

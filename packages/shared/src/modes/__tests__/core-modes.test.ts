@@ -22,6 +22,7 @@ import { evaluateModeToolUse } from '../policy.ts';
 import { currentGitBranch, protectedPushReason } from '../git-push-guard.ts';
 import { getSessionModePromptSection, PLAN_MODE_APP_NOTE } from '../session-prompt.ts';
 import { SPEC_WORKFLOW_PROMPT } from '../prompts/spec-workflow-prompt.ts';
+import { CODING_AGENT_COORDINATOR_PROMPT, COORDINATOR_PROMPT, COORDINATOR_PROMPT_CHANGES } from '../prompts/coordinator-prompt.ts';
 import { getSystemPrompt } from '../../prompts/system.ts';
 import { ensureConfigDir } from '../../config/storage/config-file.ts';
 
@@ -84,9 +85,28 @@ describe('core built-in modes (MSH-02)', () => {
         roleDefinition: sha(codingAgentText(actual.roleDefinition)),
         whenToUse: sha(codingAgentText(actual.whenToUse)),
         description: sha(codingAgentText(actual.description)),
-        customInstructions: sha(codingAgentText(actual.customInstructions)),
+        // The coordinator's own changes (COORDINATOR_PROMPT_CHANGES) are checked below.
+        customInstructions: sha(codingAgentText(actual.slug === 'coordinator' ? CODING_AGENT_COORDINATOR_PROMPT : actual.customInstructions)),
       }).toEqual({ slug: expected.slug, ...expected.sha256 });
     }
+  });
+
+  it('the coordinator runs the Coding Agent\'s prompt with only OpenCode\'s listed changes', () => {
+    expect(mode('coordinator').customInstructions).toBe(COORDINATOR_PROMPT);
+    let text = CODING_AGENT_COORDINATOR_PROMPT;
+    for (const [from, to] of COORDINATOR_PROMPT_CHANGES) {
+      // Each change replaces words the reference has exactly once, and its own words are in the prompt.
+      expect(text.split(from).length - 1).toBe(1);
+      text = text.replace(from, () => to);
+      expect(COORDINATOR_PROMPT).toContain(to);
+    }
+    expect(text).toBe(COORDINATOR_PROMPT);
+    // What OpenCode's coordinator is told, as Claude's coordinator works.
+    expect(COORDINATOR_PROMPT).toContain('is three threads: the Angular frontend, the Python and SQLite backend, and integrate and test, which waits for both');
+    expect(COORDINATOR_PROMPT).toContain('A smaller ask, three threads or fewer, starts at once, even when one waits for another');
+    expect(COORDINATOR_PROMPT).not.toContain('Parts of one message that wait for each other are no threads to start');
+    expect(COORDINATOR_PROMPT).toContain('RESOLVING A THREAD');
+    expect(COORDINATOR_PROMPT).toContain('never start another thread for the same work on your own');
   });
 
   it('validates every built-in mode against the schema', () => {
