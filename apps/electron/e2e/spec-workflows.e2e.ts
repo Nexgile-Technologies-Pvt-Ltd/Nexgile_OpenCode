@@ -300,6 +300,13 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   await expect(bar).toHaveAttribute('data-current-phase', 'requirements')
   await expect(bar.locator('[data-workflow-phase="design"]')).toHaveAttribute('data-state', 'locked')
   await expect(bar.getByText('Waiting for your approval of requirements.md')).toBeVisible()
+  // The page uses the panel's full width, not the 680px detail column
+  const widths = await bar.evaluate(el => ({
+    bar: el.getBoundingClientRect().width,
+    panel: el.closest('[data-slot="scroll-area"]')!.getBoundingClientRect().width,
+  }))
+  expect(widths.panel).toBeGreaterThan(760)
+  expect(widths.bar).toBeGreaterThan(widths.panel - 60)
 
   // Approving in the chat unlocks design.md, and the agent is told to write it
   await window.getByRole('button', { name: REPLY, exact: true }).first().click()
