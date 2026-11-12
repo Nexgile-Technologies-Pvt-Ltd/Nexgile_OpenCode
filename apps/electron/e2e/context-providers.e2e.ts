@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { completeOnboardingWithFakeLlm, composer, transcriptMessage } from './support/setup'
 import { newProjectChat } from './support/project-page'
 import { useExistingFolder } from './support/new-project'
 
@@ -91,7 +91,7 @@ test('#git diff, #repository, #url and #folder add their context to the message'
   await window.keyboard.type(`against #repository, the guide #url ${webOrigin}/guide and #folder src/widgets`)
   await window.getByRole('button', { name: 'Send message' }).click()
 
-  await expect(window.getByText(REPLY).first()).toBeVisible({ timeout: 90_000 })
+  await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 90_000 })
 
   // What the model received: the prompt plus one <context> block per token.
   const request = chatRequests().find(r => lastUserText(r.body).includes('Review #git diff against'))
@@ -154,7 +154,7 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
   await window.keyboard.type('Summarize #folder secret please')
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(window.getByText('excluded by the agent ignore files', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
-  await expect(window.getByText(REPLY).first()).toBeVisible({ timeout: 90_000 })
+  await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 90_000 })
 
   // #repository and #git diff leave the ignored files out.
   await composer(window).click()

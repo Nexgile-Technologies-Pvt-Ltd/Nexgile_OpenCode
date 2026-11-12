@@ -1,10 +1,12 @@
 /**
  * Editor commands (MSH-09): `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`
- * and `/migrate-to-skills` are caught in the composer before send, so they never reach the agent.
+ * and `/migrate-to-skills` are caught in the composer before send, so they never reach the agent
+ * (`/goal <condition>` alone is sent, as in Claude Code: it starts the agent on the goal).
  *
  * - Each command is in the `/` menu with its description and argument hint.
  * - `/btw what changed?` opens the side pane; the main transcript is unchanged.
- * - `/goal tests pass` keeps the agent working until the judge says it holds; `/goal clear` removes it.
+ * - `/goal tests pass` sets the goal and starts the agent, which keeps working until the judge says
+ *   it holds; `/goal` shows it met; `/goal clear` removes it.
  * - `/spec view checkout` opens the spec; `/spec run checkout` runs its tasks after approval.
  * - `/import --dry-run` writes nothing.
  */
@@ -174,17 +176,14 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   await expect(card.getByText('/memory forget <name>')).toBeVisible()
   await window.keyboard.press('Escape')
 
-  // `/goal tests pass` keeps the agent working until the judge says it holds
+  // `/goal tests pass` is sent as a message, as in Claude Code: the goal is set and the agent starts on
+  // it at once, the condition being its task; it keeps working until the judge says it holds
   await runCommand(window, '/goal tests pass')
-  card = window.locator('[data-editor-card="goal"]')
-  await expect(card.getByText('tests pass', { exact: true })).toBeVisible()
-  await expect(card.getByText('Active', { exact: true })).toBeVisible()
-  await window.keyboard.press('Escape')
-  expect(agentTurns().length).toBe(turnsBefore)
-  await clearComposer(window)
-  await window.keyboard.type('run the tests GOAL_TURN')
-  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(window.getByText(/^Goal set: the agent works until it is met/)).toBeVisible({ timeout: 30_000 })
   await expect(window.getByText(/Goal met: JUDGE-MET/)).toBeVisible({ timeout: 90_000 })
+  const goalTurn = agentTurns().slice(turnsBefore).find(r => lastUserText(r.body).includes('[The user set a completion goal for this session with /goal.]'))
+  expect(goalTurn).toBeTruthy()
+  expect(lastUserText(goalTurn!.body)).toContain('<goal_condition>\ntests pass\n</goal_condition>')
   expect(judgeCalls).toBe(2)
   const followUp = agentTurns().find(r => lastUserText(r.body).includes('<goal_follow_up'))
   expect(followUp).toBeTruthy()
