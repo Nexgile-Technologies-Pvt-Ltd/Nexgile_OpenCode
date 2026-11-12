@@ -194,9 +194,9 @@ test("an agent session in its own window says who drives it; touching the window
       { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
       { toolPattern: /browser_tool$/, arguments: { command: ['navigate', items] } },
       {
-        // A call that takes a while: the agent works in the window meanwhile
+        // A call in the window: the agent works there (it waits for text that never comes)
         toolPattern: /browser_tool$/,
-        arguments: { command: 'wait text NeverOnThisPage 20000' },
+        arguments: { command: 'wait text NeverOnThisPage 3000' },
         // Between the agent's calls: move its session to a window of its own
         before: async () => {
           const { window } = running!
@@ -208,7 +208,21 @@ test("an agent session in its own window says who drives it; touching the window
           await expect(row()).toHaveAttribute('data-driver', 'agent')
         },
       },
-      { toolPattern: /browser_tool$/, arguments: { command: 'click-at 120 115' } },
+      {
+        toolPattern: /browser_tool$/,
+        arguments: { command: 'click-at 120 115' },
+        // Before this call the agent still works in its window; touching the window takes the session
+        // over. (Touched here, between its calls: the row says "agent" during a call and between calls
+        // alike, so the test could not tell when a call runs, and one started after the touch waits.)
+        before: async () => {
+          const { app } = running!
+          await expect(row()).toHaveAttribute('data-driver', 'agent')
+          await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. The agent is working…')
+          expect(await touchBrowserWindow(app, site!.allowedOrigin, 'overlay')).toBe(true)
+          await expect(row()).toHaveAttribute('data-driver', 'user')
+          await expect(row().locator('[data-browser-in-window-status]')).toHaveText(/^ · In a browser window\. You have control; the agent waits /)
+        },
+      },
     ],
     finalReply: 'Clicked.',
   })
@@ -219,15 +233,8 @@ test("an agent session in its own window says who drives it; touching the window
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
   await sendMessage(window, 'Press the first button on the items page')
 
-  // The agent works in its window; touching the window takes the session over
-  await expect(row()).toHaveAttribute('data-driver', 'agent', { timeout: 90_000 })
-  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. The agent is working…')
-  expect(await touchBrowserWindow(app, site.allowedOrigin, 'overlay')).toBe(true)
-  await expect(row()).toHaveAttribute('data-driver', 'user')
-  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(/^ · In a browser window\. You have control; the agent waits /)
-
   // The agent's next call waits for the session back, and the panel names it
-  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. You have control; the agent waits to click a point in the browser (120 115). Give it back, or send it a message.', { timeout: 60_000 })
+  await expect(row().locator('[data-browser-in-window-status]')).toHaveText(' · In a browser window. You have control; the agent waits to click a point in the browser (120 115). Give it back, or send it a message.', { timeout: 90_000 })
   expect(llm.toolResult(3)).toBeUndefined()
 
   // Back in the panel, the session bar says the same and Give back lets the call run
