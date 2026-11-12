@@ -158,8 +158,14 @@ One file per scope:
   reply times out (`timeout`) or fails inside the app (`internal_error`). It
   does not run when the agent hands control to you on purpose (a plan to
   review, a sign-in, a new message that redirects it, a source it turned on).
-- **SessionEnd** runs when a chat ends (deleted, or its agent let go of), in
-  Claude and Pi sessions alike. Quitting the app does not run it.
+- **SessionEnd** runs when a chat ends, in Claude and Pi sessions alike:
+  deleted, or its agent let go of (`sessionEnd.reason` `other`), and when you
+  quit the app with the chat open (`app_quit`; Claude Code format:
+  `prompt_input_exit`). It runs for the chats that ran in this run of the app
+  (for example one you sent a message to), not for every chat in the list. On
+  quit, every chat's SessionEnd hooks run side by side and the app waits for
+  them at most 5 seconds in all; a hook still running then is stopped, so keep
+  quit-time cleanup short.
 - **PostCompact** gets the summary the condense produced in `compact.summary`
   (Claude Code format: `compact_summary`), in Claude and Pi sessions alike.
 - **File events:** PostFileCreate, PostFileSave and PostFileDelete fire only for

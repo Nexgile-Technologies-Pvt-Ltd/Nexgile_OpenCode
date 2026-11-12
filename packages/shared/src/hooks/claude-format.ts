@@ -583,7 +583,8 @@ export function buildClaudeHookDocument(
       break;
     }
     case 'SessionEnd':
-      doc.reason = 'other';
+      // Claude Code's reasons: quitting the app is the user leaving (`prompt_input_exit`)
+      doc.reason = str(obj(fields.sessionEnd).reason) === 'app_quit' ? 'prompt_input_exit' : 'other';
       break;
     case 'StopFailure': {
       const failure = obj(fields.stopFailure);

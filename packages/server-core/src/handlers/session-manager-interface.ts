@@ -60,6 +60,8 @@ export interface ISessionManager {
   cleanup(): void
   setEventSink(sink: EventSink): void
   flushAllSessions(): Promise<void>
+  /** The app is quitting: run open chats' SessionEnd hooks (`app_quit`), time-capped. */
+  endSessionsForQuit?(): Promise<void>
 
   // ---------------------------------------------------------------------------
   // Session CRUD

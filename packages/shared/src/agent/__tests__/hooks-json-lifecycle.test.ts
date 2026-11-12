@@ -137,6 +137,50 @@ describe('SessionEnd when a chat ends (issue 3)', () => {
   });
 });
 
+describe('SessionEnd when the app quits with the chat open', () => {
+  it('runs SessionEnd once with reason app_quit, waits for it, and a later destroy runs none', async () => {
+    const root = project(r => [recorder(r, 'end', 'SessionEnd')]);
+    const { agent } = piAgentIn(root, 'pi-quit');
+    expect(agent.hasHooksJsonEvent('SessionEnd')).toBe(true);
+    await agent.endSessionHooks('app_quit', 5_000);
+    // Awaited: the hook has finished by the time the call resolves
+    expect(logged(root)).toHaveLength(1);
+    expect(logged(root)[0]).toMatchObject({ event: 'SessionEnd', payload: { event: 'SessionEnd', sessionEnd: { reason: 'app_quit' } } });
+    await agent.endSessionHooks('app_quit', 5_000);
+    agent.destroy();
+    await sleep(500);
+    expect(logged(root)).toHaveLength(1);
+  }, 15_000);
+
+  it('a slow SessionEnd hook is stopped at the budget, so quitting never waits longer', async () => {
+    const root = project(r => [{
+      id: 'slow',
+      event: 'SessionEnd',
+      command: process.execPath,
+      args: ['-e', 'setTimeout(()=>require("fs").writeFileSync(process.argv[1], "late"), 4000)', join(r, 'late.txt')],
+    }]);
+    const { agent } = piAgentIn(root, 'pi-quit-slow');
+    expect(agent.hasHooksJsonEvent('SessionEnd')).toBe(true);
+    const start = Date.now();
+    await agent.endSessionHooks('app_quit', 400);
+    expect(Date.now() - start).toBeLessThan(2_500);
+    // The hook's process was stopped: it never got to write
+    await sleep(4_500);
+    expect(existsSync(join(root, 'late.txt'))).toBe(false);
+    agent.destroy();
+  }, 15_000);
+
+  it('a chat without SessionEnd hooks resolves at once', async () => {
+    const root = project(() => []);
+    const { agent } = piAgentIn(root, 'pi-quit-none');
+    expect(agent.hasHooksJsonEvent('SessionEnd')).toBe(false);
+    const start = Date.now();
+    await agent.endSessionHooks('app_quit', 5_000);
+    expect(Date.now() - start).toBeLessThan(500);
+    agent.destroy();
+  });
+});
+
 describe('TaskAbort when the user presses Stop (issue 4)', () => {
   it('a Pi turn stopped by the user runs TaskAbort with user_stop, with no complete event', async () => {
     const root = project(r => [recorder(r, 'abort', 'TaskAbort'), recorder(r, 'done', 'TaskComplete')]);

@@ -293,6 +293,9 @@ describe('the stdin document', () => {
       .toMatchObject({ hook_event_name: 'Stop', stop_hook_active: true, last_assistant_message: 'Done.' });
     expect(buildClaudeHookDocument('SessionStart', nexgile({ start: { reason: 'resume' } }), ctx)).toMatchObject({ source: 'resume' });
     expect(buildClaudeHookDocument('UserPromptSubmit', nexgile({ prompt: { text: 'hi' } }), ctx)).toMatchObject({ prompt: 'hi' });
+    // SessionEnd: quitting the app is the user leaving; a deleted chat is `other`
+    expect(buildClaudeHookDocument('SessionEnd', nexgile({ sessionEnd: { reason: 'app_quit' } }), ctx)).toMatchObject({ reason: 'prompt_input_exit' });
+    expect(buildClaudeHookDocument('SessionEnd', nexgile({ sessionEnd: { reason: 'other' } }), ctx)).toMatchObject({ reason: 'other' });
     expect(buildClaudeHookDocument('Notification', nexgile({ notification: { reason: 'permission', message: 'Waiting' } }), ctx)).toMatchObject({ notification_type: 'permission_prompt', title: 'Nexgile Code', message: 'Waiting' });
     expect(buildClaudeHookDocument('PostToolUseFailure', nexgile({ tool: { name: 'Bash', arguments: { command: 'false' } }, result: { error: 'exit 1' } }), ctx)).toMatchObject({ tool_name: 'Bash', error: 'exit 1', is_interrupt: false });
     expect(buildClaudeHookDocument('PostToolUse', nexgile({ tool: { name: 'Write', arguments: { path: 'src/a.ts', content: 'x' } } }), ctx)).toMatchObject({ tool_input: { file_path: '/w/src/a.ts' }, tool_response: {} });

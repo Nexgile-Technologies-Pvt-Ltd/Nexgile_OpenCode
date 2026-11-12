@@ -54,6 +54,7 @@ import { AutomationSystem, type PendingPrompt, type ScheduleSummary } from '@nex
 import type { BranchParent } from './turn-usage'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog } from './session-manager/runtime'
+import { endSessionsForQuit, SESSION_END_QUIT_BUDGET_MS } from './session-manager/session-end'
 import type { ModeProfileOutcome } from '@nexgile/shared/modes'
 import { HANDOFF_SUMMARY_WAIT_MS } from './session-manager/constants'
 import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './session-manager/managed-session'
@@ -682,6 +683,19 @@ export class SessionManager implements ISessionManager {
 
   flushAllSessions(): Promise<void> {
     return persistence.flushAllSessions.call(this)
+  }
+
+  /**
+   * The app is quitting: run the SessionEnd hooks of every chat with a live agent
+   * (`sessionEnd.reason` `app_quit`), at most `budgetMs` in all. Call before `cleanup()`.
+   */
+  async endSessionsForQuit(budgetMs: number = SESSION_END_QUIT_BUDGET_MS): Promise<void> {
+    try {
+      const count = await endSessionsForQuit(Array.from(this.sessions.values(), managed => managed.agent), budgetMs)
+      if (count > 0) sessionLog.info(`Ran SessionEnd hooks for ${count} open chat(s) before quitting`)
+    } catch (error) {
+      sessionLog.error('SessionEnd hooks at quit failed:', error)
+    }
   }
 
   getAuthRequestDescription(request: AuthRequest): string {
