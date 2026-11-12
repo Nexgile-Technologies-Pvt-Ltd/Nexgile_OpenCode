@@ -262,8 +262,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
                   key={`${command.kind}:${command.name}`}
                   role="option"
                   aria-selected={index === commandIndex}
-                  className={cn(INLINE_MENU_ITEM, index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
-                  onMouseEnter={() => setCommandIndex(index)}
+                  className={cn(INLINE_MENU_ITEM, 'h-auto py-1.5', index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
+                  // A move, not an enter: a menu opening under a resting pointer keeps the first row
+                  onMouseMove={() => { if (commandIndex !== index) setCommandIndex(index) }}
                   onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
                   data-command={command.name}
                   data-command-kind={command.kind}

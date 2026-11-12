@@ -151,9 +151,10 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(menu.locator('[data-command="goal"]')).toContainText("Show, set or clear the project's goal")
   await expect(menu.locator('[data-command="batch"]')).toContainText('<change>')
   await shot(window, '01-menu')
-  // The keys: up from the first row goes to the last, kept in view
+  // The keys: up from the first row goes to the last (a command file, when the folder or the
+  // person has any; else /feedback), kept in view
   await input.press('ArrowUp')
-  const last = menu.locator('[data-command="feedback"]')
+  const last = menu.locator('[role="option"]').last()
   await expect(last).toHaveAttribute('aria-selected', 'true')
   await expect(last).toBeInViewport()
   await shot(window, '01b-menu-last-row')
