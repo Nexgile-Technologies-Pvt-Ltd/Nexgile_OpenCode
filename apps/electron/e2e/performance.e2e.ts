@@ -74,7 +74,7 @@ test('stays within the runtime performance budgets', async ({ launch }, testInfo
   let first!: Awaited<ReturnType<typeof launch>>
   metrics.coldStartToOnboardingMs = await timed(async () => {
     first = await launch()
-    await expect(first.window.getByText('I use other provider')).toBeVisible()
+    await expect(first.window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
   })
   const { window } = first
   await setUpFakeModel(window, llm)

@@ -37,7 +37,6 @@ function SeverityToggle({ severity, count, pressed, onToggle }: { severity: Prob
     <button
       type="button"
       aria-pressed={pressed}
-      aria-label={`${label} (${count})`}
       title={label}
       data-testid={`problems-filter-${severity}`}
       onClick={onToggle}
@@ -47,6 +46,8 @@ function SeverityToggle({ severity, count, pressed, onToggle }: { severity: Prob
       )}
     >
       <SeverityIcon severity={severity} />
+      {/* Named "Show errors 1": the visible count is part of the name (WCAG 2.5.3) */}
+      <span className="sr-only">{label} </span>
       {count}
     </button>
   )
@@ -230,8 +231,8 @@ export default function ProblemsView({ root }: SideViewProps) {
                     <ul>
                       {group.problems.map((problem, i) => {
                         const index = ++rowIndex
-                        const location = t('problems.location', { line: problem.line, column: problem.column })
                         const origin = [problem.source, problem.code].filter(Boolean).join(' ')
+                        const location = t('problems.location', { line: problem.line, column: problem.column })
                         return (
                           <li key={`${problem.line}:${problem.column}:${i}`}>
                             <button
@@ -242,7 +243,6 @@ export default function ProblemsView({ root }: SideViewProps) {
                               data-line={problem.line}
                               data-column={problem.column}
                               tabIndex={index === activeIndex ? 0 : -1}
-                              aria-label={`${t(`problems.severity.${problem.severity}`)}: ${problem.message} (${[origin, location].filter(Boolean).join(', ')})`}
                               title={problem.message}
                               onFocus={() => setFocusIndex(index)}
                               onKeyDown={(e) => onRowKeyDown(e, index)}
@@ -250,9 +250,13 @@ export default function ProblemsView({ root }: SideViewProps) {
                               className="flex w-full min-w-0 items-start gap-1.5 py-[3px] pl-6 pr-2 text-left text-[12px] leading-[18px] hover:bg-fill-hover -outline-offset-2"
                             >
                               <SeverityIcon severity={problem.severity} className="mt-[2px]" />
+                              {/* Named by its text: "Error: <message> (typescript 2322, line 5, column 7)"; the
+                                  short "[5, 7]" line is for the eye, its words for screen readers */}
                               <span className="min-w-0 flex-1">
+                                <span className="sr-only">{t(`problems.severity.${problem.severity}`)}: </span>
                                 <span className="line-clamp-3 break-words text-foreground">{problem.message}</span>
-                                <span className="block truncate text-[11px] text-secondary">
+                                <span className="sr-only">{` (${[origin, location].filter(Boolean).join(', ')})`}</span>
+                                <span className="block truncate text-[11px] text-secondary" aria-hidden="true">
                                   {origin ? `${origin} · ` : ''}[{problem.line}, {problem.column}]
                                 </span>
                               </span>

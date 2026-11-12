@@ -69,7 +69,8 @@ test('Skills Marketplace preview: SKILL.md, files, license, commit, scripts and 
   const tmp = join(profile.home, 'tmp')
   mkdirSync(tmp, { recursive: true })
   try {
-    const { window } = await launch({ env: { ...sources.env(), TMPDIR: tmp } })
+    // The app's temp folder: TMPDIR on macOS and Linux, TEMP / TMP on Windows
+    const { window } = await launch({ env: { ...sources.env(), TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
     await setUpFakeModel(window, llm)
     const skillsBefore = listDir(join(workspaceRoot(profile.configDir), 'skills'))
     await openMarketplace(window)

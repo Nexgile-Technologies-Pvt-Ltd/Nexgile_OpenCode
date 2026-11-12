@@ -17,6 +17,10 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel, openProjectSettings } from './support/project-page'
+
+/** A file's text with Windows line ends as \n: git checks files out with CRLF where core.autocrlf is on (Git for Windows' default). */
+const textOf = (path: string) => readFileSync(path, 'utf8').split('\r\n').join('\n')
 
 let llm: FakeLlmServer
 
@@ -83,10 +87,15 @@ async function screenshot(window: Page, name: string): Promise<void> {
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
-const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
 const card = (window: Page, title: string) => window.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })
 const reportUnder = (window: Page, title: string) => card(window, title).locator('xpath=following-sibling::li[1]')
-const row = (window: Page, title: string) => window.getByTestId('project-threads').locator('li').filter({ hasText: title })
+const row = (window: Page, title: string) => window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: title })
+
+/** An item of a thread's row menu in the Threads panel (Resolve, Reopen…). */
+async function rowMenu(window: Page, title: string, item: string): Promise<void> {
+  await row(window, title).getByTestId('overview-row-menu').click()
+  await window.getByRole('menuitem').and(window.getByTestId(item)).click()
+}
 
 test('two threads edit the same file in worktrees of their own; resolve keeps unpushed work and Reopen brings the rest back (THR-05)', async ({ launch, profile }) => {
   test.setTimeout(240_000)
@@ -114,6 +123,7 @@ test('two threads edit the same file in worktrees of their own; resolve keeps un
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -131,7 +141,7 @@ test('two threads edit the same file in worktrees of their own; resolve keeps un
   const made = readdirSync(worktreesDir).filter(name => name.startsWith('thread-'))
   expect(made).toHaveLength(2)
   for (const name of made) expect(name).toMatch(/^thread-shop-[0-9a-f]{8}$/)
-  expect(readFileSync(join(folder, 'app.txt'), 'utf8')).toBe('original\n')
+  expect(textOf(join(folder, 'app.txt'))).toBe('original\n')
   expect(git(folder, ['status', '--porcelain'])).toBe('')
   expect(git(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('main')
   const branches = git(folder, ['branch', '--format=%(refname:short)']).split('\n').filter(b => b.startsWith('nexgile/thread-'))
@@ -147,34 +157,36 @@ test('two threads edit the same file in worktrees of their own; resolve keeps un
   }
   const branchB = branches.find(b => b.endsWith('/edit-b'))!
   const worktreeB = worktreeOf(branchB)
-  expect(readFileSync(join(worktreeB, 'app.txt'), 'utf8')).toBe('B\n')
+  expect(textOf(join(worktreeB, 'app.txt'))).toBe('B\n')
 
-  // The Threads tab names each thread's branch.
-  await tab(window, 'Threads').click()
+  // The Threads panel names each thread's branch.
+  await openProjectPanel(window, 'threads')
   await expect(row(window, 'Edit A').locator(`[data-thread-branch="${branchA}"]`)).toBeVisible()
   await expect(row(window, 'Edit B').locator(`[data-thread-branch="${branchB}"]`)).toBeVisible()
   await screenshot(window, 'thr05-2-threads-tab-branches')
 
-  // Resolve both: A's unpushed commit keeps its worktree; B's worktree goes, its change saved.
-  await row(window, 'Edit A').getByTestId('thread-resolve').click()
+  // Resolve both (a row's menu): A's unpushed commit keeps its worktree; B's worktree goes, its change saved.
+  await rowMenu(window, 'Edit A', 'thread-resolve')
+  // Resolved threads are folded under Resolved
+  await window.locator('[data-overview-group="resolved"]').getByRole('button', { expanded: false }).click()
   await expect(row(window, 'Edit A').getByTestId('thread-worktree-kept')).toHaveText(`Worktree kept: ${branchA} has 1 commit no remote has. Push it, or open a pull request, and it can go`)
-  await row(window, 'Edit B').getByTestId('thread-resolve').click()
+  await rowMenu(window, 'Edit B', 'thread-resolve')
   await expect(row(window, 'Edit B').getByTestId('thread-worktree-removed')).toBeVisible()
   expect(existsSync(worktreeOf(branchA))).toBe(true)
   expect(existsSync(worktreeB)).toBe(false)
   await screenshot(window, 'thr05-3-resolved-kept-and-removed')
 
   // Reopen brings B's worktree back with its uncommitted change.
-  await row(window, 'Edit B').getByTestId('thread-reopen').click()
+  await rowMenu(window, 'Edit B', 'thread-reopen')
   await expect(row(window, 'Edit B').getByTestId('thread-worktree-removed')).toHaveCount(0)
-  await expect.poll(() => existsSync(join(worktreeB, 'app.txt')) && readFileSync(join(worktreeB, 'app.txt'), 'utf8')).toBe('B\n')
-  await expect(row(window, 'Edit B').locator('[data-thread-state]')).toHaveText('Finished')
+  await expect.poll(() => existsSync(join(worktreeB, 'app.txt')) && textOf(join(worktreeB, 'app.txt'))).toBe('B\n')
+  // (a row carries its state itself)
+  await expect(row(window, 'Edit B')).toHaveAttribute('data-thread-state', 'finished')
   await screenshot(window, 'thr05-4-reopened')
 
-  // Base branch (Project settings > Folders): new worktrees start from the branch chosen there.
+  // Base branch (Project settings > Environment, its folders): new worktrees start from the branch chosen there.
   git(folder, ['branch', 'develop'])
-  await tab(window, 'Settings').click()
-  await window.getByRole('navigation', { name: 'Settings pages' }).getByRole('button', { name: 'Folders' }).click()
+  await openProjectSettings(window, 'environment')
   const baseBranch = window.getByTestId('project-settings-base-branch')
   await expect(baseBranch.getByRole('button', { name: 'Base branch' })).toContainText('Default branch (main)')
   await baseBranch.getByRole('button', { name: 'Base branch' }).click()

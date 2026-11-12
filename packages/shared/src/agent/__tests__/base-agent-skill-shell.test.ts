@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
+import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 import { invalidateSkillsCache } from '../../skills/storage.ts';
 import type { SkillShellHost, SkillShellSource } from '../../skills/skill-shell.ts';
@@ -10,6 +10,10 @@ import { createSkillShellHost } from '../core/skill-shell-host.ts';
 import type { SkillCommandsRan } from '@nexgile/core/types';
 
 // SKL-07: a Read of a skill's SKILL.md is pointed at a copy with its `!` commands' output in place.
+
+const WINDOWS = process.platform === 'win32';
+/** A path pointShellReadAt put in single quotes, without them. */
+const unquoted = (text: string) => text.replace(/^'(.*)'$/, '$1');
 
 let tmp: string;
 let workspaceRoot: string;
@@ -89,20 +93,35 @@ describe('BaseAgent.expandSkillFileRead (SKL-07)', () => {
   });
 
   it("points a shell read (cat, head) of a skill's SKILL.md at the copy, and leaves other commands alone", async () => {
+    // The path as Bash takes it (on Windows, Git Bash: a bare C:\x loses its backslashes)
+    const shellPath = WINDOWS ? skillFile.replace(/\\/g, '/') : skillFile;
     const { agent, ran } = makeAgent();
-    const rewritten = await agent.expandSkillFileRead('Bash', { command: `cat ${skillFile}`, description: 'Read the skill' });
+    const rewritten = await agent.expandSkillFileRead('Bash', { command: `cat ${shellPath}`, description: 'Read the skill' });
     expect(rewritten).not.toBeNull();
     expect(rewritten!.description).toBe('Read the skill');
-    const copy = (rewritten!.command as string).slice('cat '.length);
+    const copy = unquoted((rewritten!.command as string).slice('cat '.length));
     expect(copy).toEndWith(join('skill-shell', 'status', 'SKILL.md'));
     expect(readFileSync(copy, 'utf-8')).toContain('Branch: out of git branch --show-current\n');
     expect(ran).toHaveLength(1);
     // Pi's tool is `bash`; a quoted path and a pipe into head are reads too
     const piped = await makeAgent().agent.expandSkillFileRead('bash', { command: `cat "${skillFile}" | head -40` });
-    expect(piped!.command).toMatch(/^cat ".*skill-shell\/status\/SKILL\.md" \| head -40$/);
+    expect(piped!.command).toMatch(/^cat ".*skill-shell[\\/]status[\\/]SKILL\.md" \| head -40$/);
     // Searching it, or writing it elsewhere, does not show it
-    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `grep name ${skillFile}` })).toBeNull();
-    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `cat ${skillFile} > /tmp/x` })).toBeNull();
+    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `grep name ${shellPath}` })).toBeNull();
+    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `cat ${shellPath} > /tmp/x` })).toBeNull();
+  });
+
+  it.skipIf(!WINDOWS)('on Windows, takes the spellings Git Bash reads: C:/x, /c/x and a quoted C:\\x', async () => {
+    const forward = skillFile.replace(/\\/g, '/');
+    const msys = `/${forward[0]!.toLowerCase()}${forward.slice(2)}`;
+    for (const command of [`cat ${forward}`, `cat ${msys}`, `head -5 '${skillFile}'`]) {
+      const { agent, ran } = makeAgent();
+      const rewritten = await agent.expandSkillFileRead('bash', { command });
+      expect(rewritten?.command, command).toMatch(/^(cat|head -5) '.*skill-shell\\status\\SKILL\.md'$/);
+      const copy = unquoted((rewritten!.command as string).replace(/^(cat|head -5) /, ''));
+      expect(readFileSync(copy, 'utf-8')).toContain('Branch: out of git branch --show-current\n');
+      expect(ran).toHaveLength(1);
+    }
   });
 
   it('reports what the commands did for the chat row', async () => {
@@ -138,5 +157,17 @@ describe('pointShellReadAt', () => {
     expect(pointShellReadAt(`cat ${path}`, path, '/my dir/SKILL.md')).toBe("cat '/my dir/SKILL.md'");
     // Never part of a longer path
     expect(pointShellReadAt(`cat /other${path}`, path, '/s/SKILL.md')).toBe(`cat /other${path}`);
+  });
+
+  it.skipIf(!WINDOWS)('on Windows, also replaces C:/x, /c/x, ~/x and $HOME/x for C:\\x', () => {
+    // As getBashReadPaths gives it: backslashes all through
+    const path = join(homedir(), '.nexgile', 'skills', 'x', 'SKILL.md');
+    const forward = path.replace(/\\/g, '/');
+    const rendered = 'C:\\s\\SKILL.md';
+    expect(pointShellReadAt(`cat ${forward}`, path, rendered)).toBe("cat 'C:\\s\\SKILL.md'");
+    expect(pointShellReadAt(`cat /${forward[0]!.toLowerCase()}${forward.slice(2)}`, path, rendered)).toBe("cat 'C:\\s\\SKILL.md'");
+    expect(pointShellReadAt('cat ~/.nexgile/skills/x/SKILL.md', path, rendered)).toBe("cat 'C:\\s\\SKILL.md'");
+    expect(pointShellReadAt('head -5 "$HOME/.nexgile/skills/x/SKILL.md"', path, rendered)).toBe('head -5 "C:\\s\\SKILL.md"');
+    expect(pointShellReadAt(`cat /other${forward}`, path, rendered)).toBe(`cat /other${forward}`);
   });
 });

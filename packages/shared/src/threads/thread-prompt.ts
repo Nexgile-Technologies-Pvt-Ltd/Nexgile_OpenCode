@@ -103,6 +103,7 @@ export function threadReportRules(doneWhen: readonly string[] = [], verify = fal
           '## Done when',
           'Your work is done when each of these holds. Check each one yourself and say how in your report.',
           ...doneWhen.map(line => `- ${line}`),
+          'As you work, call `done_when_progress` when you start on one of these lines (`working_on`, its number) and when you meet one (`met`, all met so far): the person follows your checklist live. It does not end your turn.',
           ...(verify ? ['Before your work shows as finished, a separate check reads your changes against these lines; when one is not met, you are sent back with what is missing.'] : []),
           '',
         ]
@@ -143,7 +144,9 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
             ? `You work in the project's folder itself: ${input.folder}. Other threads may work there too, so change only what your task needs.${input.plainFolder ? ' It is not a git repository, so you have no worktree or branch of your own.' : ''}`
             : 'The project has no folder: answer from what you can read and reach.',
         ]),
-    ...(chat ? ['You run in Chat mode: answer or explore, and change no file.'] : []),
+    ...(chat
+      ? ['You run in Chat mode: answer or explore, and change no file. Your mode is fixed: do not call switch_mode (it is refused in a thread). When the task needs a change, say so in your report under could_not_reach.']
+      : ['Your mode is fixed for this thread: do not call switch_mode (it is refused in a thread).']),
   )
   // THR-15: a thread with a branch of its own lands its work as the project says.
   const landing = !chat && input.worktree && input.landing

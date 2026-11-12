@@ -8,7 +8,7 @@
  * - Settings → Skills shows a "Debug only" badge, and Mode availability opens the Coding Agent's
  *   "Configure Skill Modes" dialog (Any mode, or chosen modes), which writes the SKILL.md.
  */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -27,7 +27,8 @@ test.afterEach(async () => {
 
 function workspaceRoot(configDir: string): string {
   const dir = join(configDir, 'workspaces')
-  const workspace = readdirSync(dir).map(n => join(dir, n)).find(p => statSync(p).isDirectory())
+  // A workspace's data folder: <slug>/.nexgile
+  const workspace = readdirSync(dir).map(n => join(dir, n, '.nexgile')).find(p => existsSync(p) && statSync(p).isDirectory())
   if (!workspace) throw new Error(`No workspace under ${dir}`)
   return workspace
 }
@@ -39,7 +40,7 @@ function writeSkill(skillsDir: string, slug: string, description: string, extra 
   return file
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 const slashMenu = (window: Page) => window.getByRole('listbox', { name: 'Slash commands' })
 const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 

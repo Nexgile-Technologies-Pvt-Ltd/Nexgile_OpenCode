@@ -99,7 +99,8 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
         {showLabel && (
           isExpanded ? (
             // Expanded: simple truncate; a placeholder label (no selection) reads tertiary
-            <span data-badge-label className={cn('min-w-0 max-w-[120px] shrink truncate', !hasSelection && 'text-tertiary')}>
+            // A placeholder (nothing chosen yet) is the first to go in a tight toolbar: data-badge-placeholder
+            <span data-badge-label data-badge-placeholder={hasSelection ? undefined : ''} className={cn('min-w-0 max-w-[120px] shrink truncate', !hasSelection && 'text-tertiary')}>
               {label}
             </span>
           ) : (
@@ -112,7 +113,7 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
 
         {/* Optional chevron - only in expanded state */}
         {isExpanded && showChevron && (
-          <ChevronDown data-badge-label className="size-3.5 shrink-0" />
+          <ChevronDown data-badge-label data-badge-placeholder={hasSelection ? undefined : ''} className="size-3.5 shrink-0" />
         )}
       </button>
     )

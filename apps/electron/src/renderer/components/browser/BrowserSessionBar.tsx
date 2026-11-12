@@ -171,7 +171,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       data-paused={paused ? 'true' : undefined}
       className={cn(
         // In a narrow panel the buttons wrap under the status rather than squeezing it out
-        'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border-subtle px-3 py-1 text-[13px]',
+        'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle px-3 py-1 text-[13px]',
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-warning-tint',
         driver === 'user' && 'bg-success-tint',
@@ -186,7 +186,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
             const next = sessions.find(s => s.key === e.target.value)
             if (next) onSelect(next)
           }}
-          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-border-subtle bg-background px-1.5 text-[13px] text-foreground"
+          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-subtle bg-background px-1.5 text-[13px] text-foreground"
         >
           {sessions.map(session => (
             <option key={session.key} value={session.key}>{label(session)}</option>

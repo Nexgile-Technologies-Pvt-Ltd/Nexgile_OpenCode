@@ -10,7 +10,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { MessageCircleQuestion, Send, Square, Trash2, X } from 'lucide-react'
+import { ArrowUp, MessageCircleQuestion, Square, Trash2, X } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import { Markdown } from '@/components/markdown'
 import {
@@ -23,7 +23,8 @@ import {
   upsertBtwExchangeAtom,
   type BtwExchange,
 } from '@/atoms/editor-commands'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/ui/button'
+import { ErrorNote } from '@/components/ui/error-note'
 
 export interface BtwPaneProps {
   sessionId: string
@@ -164,7 +165,7 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
       aria-label={t('btw.title')}
       data-btw-width={width}
       style={{ width }}
-      className="relative flex h-full shrink-0 flex-col border-l border-border-subtle bg-background"
+      className="relative flex h-full shrink-0 flex-col border-l border-subtle bg-background"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -184,9 +185,9 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
         onKeyDown={resizeByKey}
         className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-accent/30 focus-visible:bg-accent/40 focus-visible:outline-none"
       />
-      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border-subtle pl-3 pr-2">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-subtle pl-3.5 pr-2">
         <MessageCircleQuestion className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('btw.title')}</span>
+        <span className="min-w-0 flex-1 truncate text-label font-semibold text-foreground">{t('btw.title')}</span>
         <button
           type="button"
           aria-label={t('btw.clear')}
@@ -207,27 +208,31 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
           <X className="size-4" />
         </button>
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-live="polite">
-        {loadError && <p role="alert" className="mb-2 text-label-sm text-destructive">{loadError}</p>}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-4" aria-live="polite">
+        {loadError && <p role="alert" className="mb-3 text-label-sm text-destructive">{loadError}</p>}
         {exchanges.length === 0 ? (
-          <p className="px-1 py-6 text-center text-label-sm text-tertiary">{t('btw.empty')}</p>
+          <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+            <MessageCircleQuestion className="size-6 text-tertiary" strokeWidth={1.5} aria-hidden="true" />
+            <p className="text-label-sm text-tertiary">{t('btw.empty')}</p>
+          </div>
         ) : (
-          <ol className="flex flex-col gap-4" aria-label={t('btw.history')}>
+          <ol className="flex flex-col gap-5" aria-label={t('btw.history')}>
             {exchanges.map(exchange => (
-              <li key={exchange.id} className="flex flex-col gap-2" data-btw-exchange={exchange.status}>
-                <div>
-                  <div className="text-[11px] font-medium uppercase tracking-wide text-tertiary">{t('btw.youSaid')}</div>
-                  <div className="whitespace-pre-wrap break-words text-label">{exchange.question}</div>
+              <li key={exchange.id} className="flex flex-col gap-2.5" data-btw-exchange={exchange.status}>
+                {/* As the chat: the question in the person's bubble, the answer as plain text under it */}
+                <div className="ml-auto w-fit max-w-[88%] rounded-xl bg-user-message-bubble px-3 py-1.5 text-label text-foreground">
+                  <span className="sr-only">{t('btw.youSaid')}</span>
+                  <div className="whitespace-pre-wrap break-words">{exchange.question}</div>
                 </div>
-                <div>
-                  <div className="text-[11px] font-medium uppercase tracking-wide text-tertiary">{t('btw.nexgileSaid')}</div>
+                <div className="min-w-0">
+                  <span className="sr-only">{t('btw.nexgileSaid')}</span>
                   {exchange.answer && (
-                    <div className="text-label" data-testid="btw-answer">
+                    <div className="text-label text-foreground [&_p:first-child]:mt-0 [&_p:last-child]:mb-0" data-testid="btw-answer">
                       <Markdown>{exchange.answer}</Markdown>
                     </div>
                   )}
                   {exchange.status === 'pending' && (
-                    <div className="flex items-center gap-2 text-label-sm text-tertiary">
+                    <div className="mt-1 flex items-center gap-2 text-label-sm text-tertiary">
                       <Spinner className="text-label-sm" />
                       <span className="flex-1">{t('btw.answering')}</span>
                       <button
@@ -241,13 +246,13 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
                     </div>
                   )}
                   {exchange.status === 'stopped' && (
-                    <div className="text-label-sm text-tertiary" role="status">{t('btw.stopped')}</div>
+                    <div className="mt-1 text-label-sm text-tertiary" role="status">{t('btw.stopped')}</div>
                   )}
                   {exchange.truncated && (
-                    <div className="text-label-sm text-tertiary">{t('btw.truncated')}</div>
+                    <div className="mt-1 text-label-sm text-tertiary">{t('btw.truncated')}</div>
                   )}
                   {exchange.status === 'error' && (
-                    <div role="alert" className="text-label-sm text-destructive">{exchange.error}</div>
+                    <ErrorNote error={exchange.error ?? ''} title={t('btw.failed')} className="mt-1" />
                   )}
                 </div>
               </li>
@@ -255,32 +260,39 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
           </ol>
         )}
       </div>
-      <div className="flex shrink-0 items-end gap-1.5 border-t border-border-subtle p-2">
-        <Textarea
-          ref={inputRef}
-          value={draft}
-          rows={2}
-          aria-label={t('btw.placeholder')}
-          placeholder={t('btw.placeholder')}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            }
-          }}
-          className="min-h-0 flex-1 resize-none"
-        />
-        <button
-          type="button"
-          aria-label={t('btw.send')}
-          title={t('btw.send')}
-          disabled={!draft.trim()}
-          onClick={send}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground disabled:text-disabled"
-        >
-          <Send className="size-4" />
-        </button>
+      {/* The chat's message box: the text, and a round Send at its lower right */}
+      <div className="shrink-0 px-3 pt-1 pb-3">
+        <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
+          <textarea
+            ref={inputRef}
+            value={draft}
+            rows={1}
+            aria-label={t('btw.placeholder')}
+            placeholder={t('btw.placeholder')}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                send()
+              }
+            }}
+            className="field-sizing-content block max-h-40 min-h-10 w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-label text-foreground outline-none placeholder:text-tertiary"
+          />
+          <div className="flex justify-end px-1.5 pb-1.5">
+            <Button
+              type="button"
+              variant="primary"
+              size="icon"
+              className="shrink-0 rounded-full"
+              aria-label={t('btw.send')}
+              title={t('btw.send')}
+              disabled={!draft.trim()}
+              onClick={send}
+            >
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   )

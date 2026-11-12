@@ -44,8 +44,9 @@ export const PATH_SEP = isWindows ? '\\' : '/'
 
 /**
  * Get the last segment of a path (folder/file name).
- * Handles both Unix (/) and Windows (\) separators based on current OS.
+ * On Windows either separator ends a segment (git and many tools print C:/Users/me/x.ts);
+ * elsewhere only / does, since \ can be part of a name.
  */
 export function getPathBasename(path: string): string {
-  return path.split(PATH_SEP).pop() || ''
+  return (isWindows ? path.split(/[\\/]/) : path.split('/')).pop() || ''
 }

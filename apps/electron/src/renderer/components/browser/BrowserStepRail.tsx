@@ -64,9 +64,9 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
     <aside
       data-browser-steps=""
       aria-label={t('browser.steps.title')}
-      className="flex w-[260px] shrink-0 flex-col border-l border-border-subtle bg-background text-[13px]"
+      className="flex w-[260px] shrink-0 flex-col border-l border-subtle bg-background text-[13px]"
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle pl-3 pr-1">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1">
         <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-foreground">
           {t('browser.steps.title')}
           {steps.length > 0 && <span className="rounded bg-fill-subtle px-1.5 text-[11px] text-secondary">{steps.length}</span>}
@@ -126,7 +126,7 @@ function StepItem({ step, onOpenArtifact }: { step: BrowserStep; onOpenArtifact:
         )}
         {step.thumbnail && (
           <img
-            className="mt-1 max-w-full rounded border border-border-subtle"
+            className="mt-1 max-w-full rounded border border-subtle"
             src={`data:image/jpeg;base64,${step.thumbnail.data}`}
             width={step.thumbnail.width}
             height={step.thumbnail.height}

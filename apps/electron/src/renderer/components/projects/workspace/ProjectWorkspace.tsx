@@ -4,7 +4,8 @@
  * - Header: the project's icon (its Settings), its name with a menu (Pin / Unpin, Rename…,
  *   Settings, Archive / Unarchive, Delete), then **Threads** (with how many wait on the person),
  *   **Library** and ··· (Scheduled tasks, Pause / Resume, Settings).
- * - The project chat fills the page (`ProjectChatColumn`).
+ * - The project chat fills the page (`ProjectChatColumn`). Its own `/` commands run here
+ *   (`runCommand`, `project-chat-commands.ts`): each opens a part of the project or the app.
  * - A panel at its right shows the threads list (`ProjectThreadsPanel`, with the project's plain
  *   chats), a thread (`ThreadPane`: "Threads › title"), the Library (files and links), the
  *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
@@ -17,7 +18,7 @@
 
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -57,6 +58,8 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
+  feedbackDialogRequestAtom,
+  projectChatPickerRequestAtom,
   projectOpenThreadAtom,
   projectPageTabRequestAtom,
   projectPanelAtom,
@@ -83,6 +86,11 @@ import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts
 import { ProjectSidePane, useProjectSideQuestions } from '@/components/projects/threads/ProjectSidePane'
 import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
 import { ProjectSettingsDialog } from './ProjectSettingsDialog'
+import { projectCommandAction } from './project-chat-commands'
+import { parseGoalCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
+import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
+import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
+import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { PROJECT_CHAT_MIN_WIDTH, ProjectPanelSash, useProjectPanelWidth } from './ProjectPanelSash'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
@@ -158,6 +166,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setTabRequest(null)
   }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
 
+  // Leaving the project (a session opened from Settings > Usage, say) closes its Settings pop-up,
+  // so it does not open again by itself when the person comes back.
+  useEffect(() => () => {
+    setSettings(prev => (prev?.projectSlug === slug ? null : prev))
+  }, [setSettings, slug])
+
   // Rename… from the sidebar's project menu
   const [renameRequest, setRenameRequest] = useAtom(projectRenameRequestAtom)
   useEffect(() => {
@@ -183,6 +197,71 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
     return rows
   }, [sessionMetaMap, project.config.id, state?.threads, t])
+
+  const requestPicker = useSetAtom(projectChatPickerRequestAtom)
+  const requestFeedback = useSetAtom(feedbackDialogRequestAtom)
+  const goal = project.config.goal
+  // `/goal` (MSH-09): `/goal <condition>` is sent and starts a goal thread; its open ones are those
+  // whose task is a /goal. `/goal clear` clears their goal, as Claude Code's /goal clear does.
+  const goalThreads = useMemo(() => (state?.threads ?? []).filter(th => !th.resolvedAt && goalConditionOf(th.task) !== null), [state?.threads])
+  const clearGoals = useCallback(async () => {
+    const live = goalThreads.filter(th => th.sessionId)
+    if (live.length === 0) {
+      toast.info(t('threads.commands.goalNothingToClear'))
+      return
+    }
+    try {
+      await Promise.all(live.map(th => window.electronAPI.sessionCommand(th.sessionId!, { type: 'editorCommand', request: { kind: 'goalClear' } })))
+      for (const th of live) notifyGoalChanged(th.sessionId!)
+      toast.success(t('threads.commands.goalCleared'), { description: live.map(th => th.title).join('\n') })
+    } catch (err) {
+      console.error('[ProjectWorkspace] Clearing the goals failed:', err)
+      toast.error(t('editorCommands.failed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [goalThreads, t])
+  const showContext = useCallback(async () => {
+    const sessionId = state?.coordinatorSessionId
+    const session = sessionId ? await window.electronAPI.getSessionMessages(sessionId).catch(() => null) : null
+    const usage = session?.tokenUsage
+    const display = getContextDisplay(usage ? { inputTokens: usage.inputTokens, contextWindow: usage.contextWindow, contextUsage: usage.contextUsage } : undefined)
+    if (!usage || !display.visible) {
+      toast.info(t('threads.commands.contextTitle'), { description: t('threads.commands.contextNone') })
+      return
+    }
+    const labels = getContextDisplayLabels(display, t)
+    toast.info(t('threads.commands.contextTitle'), {
+      description: [labels.usage, labels.percent, labels.qualifier].filter(Boolean).join(' · '),
+    })
+  }, [state?.coordinatorSessionId, t])
+  /** The project chat's own `/` commands (`/btw` and `/batch` never come here). */
+  const runCommand = useCallback(({ command, args }: ParsedProjectCommand) => {
+    const action = projectCommandAction(command.name)
+    if (!action) return
+    switch (action.kind) {
+      case 'settings': openSettings(action.section); return
+      case 'panel': showPanel(action.panel, false); return
+      case 'picker': requestPicker({ projectSlug: slug, picker: action.picker }); return
+      case 'rename': setRenaming(name); return
+      case 'plugins': navigate(routes.view.settings('plugins')); return
+      case 'feedback': requestFeedback(n => n + 1); return
+      case 'context': void showContext(); return
+      case 'pause':
+        if (state?.pausedAt) toast.info(t('threads.commands.alreadyPaused'))
+        else void setProjectPaused(workspaceId, slug, true, t)
+        return
+      case 'goal': {
+        // `/goal <condition>` never gets here: the box sends it, and a goal thread starts
+        if (parseGoalCommand(args).kind === 'clear') {
+          void clearGoals()
+          return
+        }
+        const lines = [...(goal ? [t('threads.commands.goalLine', { goal })] : []), ...goalThreads.map(th => th.title)]
+        if (lines.length === 0) toast.info(t('threads.commands.goalNone'), { description: t('threads.commands.goalNoneHint') })
+        else toast.info(t('threads.commands.goalShow'), { description: lines.join('\n') })
+        return
+      }
+    }
+  }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, clearGoals, goalThreads, goal])
 
   const waiting = state ? state.threads.filter(th => !th.resolvedAt && waitsOnPerson(th) && !isSnoozed(th)).length : 0
 
@@ -296,6 +375,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         projectName={name}
         projectSlug={slug}
         threadsEnabled={!!project.config.workingDirectory?.trim()}
+        inPanel
       />
     ))
   } else if (panel === 'side') {
@@ -315,17 +395,20 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
       </button>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-label font-medium text-foreground transition-colors duration-micro hover:bg-fill-hover data-[state=open]:bg-fill-hover"
-            aria-label={t('projectWorkspace.projectMenu', { name })}
-            data-testid="project-name-menu"
-          >
-            <span className="min-w-0 truncate">{name}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
+        {/* The page's heading is the project's name, as every panel's title is (its name opens the menu) */}
+        <h1 className="flex min-w-0" aria-label={name}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-label font-medium text-foreground transition-colors duration-micro hover:bg-fill-hover data-[state=open]:bg-fill-hover"
+              aria-label={t('projectWorkspace.projectMenu', { name })}
+              data-testid="project-name-menu"
+            >
+              <span className="min-w-0 truncate">{name}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+        </h1>
         <StyledDropdownMenuContent align="start" minWidth="min-w-48">
           {!archived && (
             <StyledDropdownMenuItem onClick={() => void setPinned(!pinned)} data-testid="project-menu-pin">
@@ -466,6 +549,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
                 showPanel('side', false)
                 if (question) void side.ask(question)
               }}
+              onCommand={runCommand}
               onCompare={(ids) => { setPane(undefined); setCompared(ids) }}
             />
           )}

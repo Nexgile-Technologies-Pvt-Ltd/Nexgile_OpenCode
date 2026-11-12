@@ -1,7 +1,10 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Session data folders under a profile's config dir (each has a session.jsonl). */
+/**
+ * Session data folders under a profile's config dir (each has a session.jsonl), the most recently
+ * written first: `[0]` is the chat a test just used, not an empty one the app has yet to remove.
+ */
 export function findSessionDirs(root: string): string[] {
   const found: string[] = []
   const walk = (dir: string, depth: number) => {
@@ -15,5 +18,6 @@ export function findSessionDirs(root: string): string[] {
     }
   }
   walk(root, 0)
-  return found
+  const written = (dir: string) => { try { return statSync(join(dir, 'session.jsonl')).mtimeMs } catch { return 0 } }
+  return found.sort((a, b) => written(b) - written(a))
 }

@@ -61,7 +61,7 @@ test('KR-10: the explorer shows the folder with git status, follows changes live
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
   }, repo)
-  await window.getByText('Work in Folder').click()
+  await window.getByRole('button', { name: 'Work in Folder' }).click()
   await window.getByText('Choose Folder...').click()
   await expect(window.getByText('widgets', { exact: true }).first()).toBeVisible()
   await sendPrompt(window, 'Hello there')

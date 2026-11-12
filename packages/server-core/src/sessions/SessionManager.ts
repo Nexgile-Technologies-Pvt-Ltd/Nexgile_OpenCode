@@ -1025,6 +1025,13 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.cancelProcessing.call(this, sessionId, silent)
   }
 
+  async releaseSessionAgent(sessionId: string, reason: string): Promise<boolean> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed?.agent || managed.isProcessing) return false
+    await this.disposeManagedAgentRuntime(managed, reason)
+    return true
+  }
+
   attemptAuthRetry(
     sessionId: string,
     managed: ManagedSession,
@@ -1205,8 +1212,13 @@ export class SessionManager implements ISessionManager {
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
-  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean; allowLocked?: boolean }): Promise<ModeProfileOutcome | undefined> {
     return sessionState.setSessionMode.call(this, sessionId, modeSlug, options)
+  }
+
+  /** Keep a project's thread (or coordinator) in the mode its project chose, from now on. */
+  lockSessionMode(sessionId: string): void {
+    sessionState.lockSessionMode.call(this, sessionId)
   }
 
   switchSessionModeFromAgent(sessionId: string, modeSlug: string): ReturnType<typeof sessionState.switchSessionModeFromAgent> {

@@ -29,7 +29,7 @@ test('NAM-01: Mode is the role picker, Permissions is the permission control, Sh
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 
   // Two controls, two words
-  const modeChip = window.getByRole('button', { name: 'Mode', exact: true })
+  const modeChip = window.getByRole('button', { name: /^Mode: / })
   const permissions = window.getByRole('button', { name: /^Permissions: / })
   await expect(modeChip).toBeVisible()
   await expect(permissions).toHaveAccessibleName('Permissions: Guarded')

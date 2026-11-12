@@ -161,7 +161,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
       role="region"
       aria-label={t('browser.annotate.title')}
       data-browser-annotate-bar=""
-      className="shrink-0 border-b border-border-subtle bg-background px-3 py-2 text-[13px]"
+      className="shrink-0 border-b border-subtle bg-background px-3 py-2 text-[13px]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') { event.preventDefault(); onCancel() }
       }}
@@ -216,7 +216,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !sending) { event.preventDefault(); onSend() }
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-border-subtle bg-background px-2 text-foreground placeholder:text-tertiary"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-subtle bg-background px-2 text-foreground placeholder:text-tertiary"
                 />
                 <button
                   type="button"

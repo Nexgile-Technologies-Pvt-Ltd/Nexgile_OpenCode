@@ -891,7 +891,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
         <div className="flex flex-col gap-3">
           <div role="radiogroup" aria-label={t('settings.skills.createDialog.choiceLabel')} className="flex flex-col gap-2">
             {(['stub', 'agent'] as const).map((value) => (
-              <label key={value} className="flex cursor-pointer items-start gap-2 rounded-md border border-border-subtle px-3 py-2">
+              <label key={value} className="flex cursor-pointer items-start gap-2 rounded-md border border-subtle px-3 py-2">
                 <input type="radio" name="create-skill-choice" className="mt-1" checked={choice === value} onChange={() => setChoice(value)} />
                 <span>
                   <span className="block text-label font-medium">{t(value === 'stub' ? 'settings.skills.createDialog.choiceStub' : 'settings.skills.createDialog.choiceAgent')}</span>

@@ -128,7 +128,7 @@ export function ContextCard({ ctx }: { ctx: EditorCardContext }) {
       <table className="w-full text-label" aria-label={t('editorCommands.context.byCategory')}>
         <tbody>
           {data.categories.map(category => (
-            <tr key={category.id} className="border-b border-border-subtle last:border-0">
+            <tr key={category.id} className="border-b border-subtle last:border-0">
               <td className="py-1.5">
                 <span className={cn('mr-2 inline-block size-2.5 rounded-sm align-middle', CONTEXT_COLORS[category.id])} aria-hidden="true" />
                 {t(`editorCommands.context.category.${category.id}`)}
@@ -223,7 +223,7 @@ export function MemoryCard({ ctx, command }: { ctx: EditorCardContext; command: 
       {rows.length === 0 ? (
         <p className="py-3 text-label-sm text-tertiary">{t('editorCommands.memory.none')}</p>
       ) : (
-        <ul className="flex max-h-80 flex-col divide-y divide-border-subtle overflow-y-auto" aria-label={t('editorCommands.memory.listLabel')}>
+        <ul className="flex max-h-80 flex-col divide-y divide-separator overflow-y-auto" aria-label={t('editorCommands.memory.listLabel')}>
           {rows.map(row => (
             <li key={`${row.entry.scope}:${row.projectId ?? ''}:${row.entry.id}`} className="flex items-start gap-2 py-2">
               <div className="min-w-0 flex-1">
@@ -301,7 +301,7 @@ interface PlanRow { id: string; title: string; detail: string; badge: string; se
 
 function PlanList({ rows, selected, onToggle, label }: { rows: PlanRow[]; selected: Set<string>; onToggle: (id: string) => void; label: string }) {
   return (
-    <ul className="flex max-h-80 flex-col divide-y divide-border-subtle overflow-y-auto" aria-label={label}>
+    <ul className="flex max-h-80 flex-col divide-y divide-separator overflow-y-auto" aria-label={label}>
       {rows.map(row => (
         <li key={row.id} className="flex items-start gap-2 py-2">
           <input

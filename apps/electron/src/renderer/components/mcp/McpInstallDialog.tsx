@@ -91,7 +91,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
 
         {preview?.ok && (
           <div className="flex flex-col gap-3">
-            <div className="rounded-lg border border-border-subtle px-3 py-2.5">
+            <div className="rounded-lg border border-subtle px-3 py-2.5">
               <div className="flex items-center gap-2 text-label font-medium text-foreground">
                 {preview.kind === 'local' ? <Terminal className="size-3.5" aria-hidden /> : <Globe className="size-3.5" aria-hidden />}
                 {preview.kind === 'local' ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
@@ -125,7 +125,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
                   key={option}
                   className={cn(
                     'flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2',
-                    scope === option ? 'border-accent bg-accent/5' : 'border-border-subtle',
+                    scope === option ? 'border-accent bg-accent/5' : 'border-subtle',
                   )}
                 >
                   <input

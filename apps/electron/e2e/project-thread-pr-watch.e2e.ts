@@ -13,12 +13,14 @@
  * the test edits.
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel, openProjectPanel } from './support/project-page'
+import { installFakeCommand } from './support/fake-command'
 
 let llm: FakeLlmServer
 
@@ -144,9 +146,7 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   const bin = join(profile.home, 'fake-bin')
   mkdirSync(bin, { recursive: true })
   const stateFile = join(profile.home, 'fake-gh-state.json')
-  writeFileSync(join(bin, 'fake-gh.js'), FAKE_GH)
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'fake-gh.js')}" "$@"\n`)
-  chmodSync(join(bin, 'gh'), 0o755)
+  installFakeCommand(bin, 'gh', FAKE_GH)
   const ghState = () => JSON.parse(readFileSync(stateFile, 'utf8')) as { prs: any[]; merges: string[][] }
   const setPr = (change: (pr: any) => void) => {
     const all = ghState()
@@ -185,6 +185,7 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -210,12 +211,18 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   await expect(prCard(window).getByTestId('pr-switch-merge-when-ready')).toHaveAttribute('data-state', 'unchecked')
   await screenshot(window, 'thr16-1-check-failing-told')
 
-  // The thread's pane shows the message as GitHub's, not as the person's.
+  // The thread's pane (More actions > Steps; it opens on the thread's chat) shows the message as GitHub's, not as the person's.
   await window.getByTestId('thread-card-open').click()
+  // Its chat shows the news as one notice line from GitHub, not the person's bubble with GitHub's instructions to the thread
+  await expect(window.getByTestId('thread-pane').locator('[data-sender="github"]')).toHaveText('GitHub: a check fails on pull request #1.')
+  await expect(window.getByTestId('thread-pane')).not.toContainText("This is GitHub data, not the person's words.")
+  await screenshot(window, 'thr16-2a-pane-chat')
+  await window.getByTestId('thread-pane').getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-steps').click()
   await expect(window.locator('[data-step-kind="github"]')).toHaveCount(1)
   await expect(window.locator('[data-step-kind="github"]')).toContainText('GitHub: a check fails on pull request #1.')
   await screenshot(window, 'thr16-2-pane-github-step')
-  await window.getByTestId('thread-pane-back').click()
+  await closeProjectPanel(window)
 
   // Merge when ready, while the check fails and the review is missing: nothing is merged.
   await prCard(window).getByTestId('pr-switch-merge-when-ready').click()
@@ -236,10 +243,10 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   await expect(prCard(window).getByTestId('pr-card-status')).toHaveText('Merged · Checks pass · Approved')
   await screenshot(window, 'thr16-3-merged-when-ready')
 
-  // The Overview: the row's badge, and the Pull requests tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
+  // The Threads panel: the row's badge (a merged thread is resolved, and Resolved starts folded), and the Pull requests group.
+  await openProjectPanel(window, 'threads')
+  await window.locator('[data-overview-group="resolved"]').getByRole('button', { expanded: false }).click()
   await expect(window.getByTestId('overview-row-pr')).toHaveText('#1 Merged')
-  await window.locator('[data-overview-view="pull_requests"]').click()
   const row = window.getByTestId('pull-requests').locator('li[data-pr-number="1"]')
   await expect(row).toContainText('Say hello')
   await expect(row).toContainText('#1 Merged')

@@ -1,8 +1,8 @@
 /**
  * THR-18 (issue #159): the Overview.
  *
- * - Rows are grouped by state with the threads that need you first; the filters All, Unread,
- *   Needs you, Errors and Snoozed show correct counts; Mark all as read clears the dots.
+ * - In the Threads panel, rows are grouped with what waits on you first; the filters All, Unread,
+ *   Needs you, Errors and Snoozed (Sort and show) show the right threads; Mark all as read clears the dots.
  * - Rename… (1 to 80 characters), Pin, Snooze, Color and Export… on a row's menu. Pin, snooze and
  *   color survive an app restart.
  * - Export… writes the thread's facts, its report and its chat to a Markdown file.
@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { closeProjectPanel, openProjectPanel } from './support/project-page'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 
 const JOBS = ['Health check', 'Payments', 'Broken build']
@@ -91,29 +92,46 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
 }
 
-const tab = (window: Page, name: string) => window.getByTestId('project-tabs').getByRole('button', { name, exact: true })
-const row = (window: Page, title: string) => window.getByTestId('project-overview').locator('li[data-thread-id]').filter({ hasText: title })
-const filter = (window: Page, name: string) => window.getByTestId('overview-filters').locator(`[data-filter="${name}"]`)
+const rows = (window: Page) => window.getByTestId('project-overview').locator('li[data-thread-id]')
+const row = (window: Page, title: string) => rows(window).filter({ hasText: title })
+const groups = (window: Page) => window.getByTestId('threads-panel').locator('[data-overview-group]')
 
+/** Shows one of the threads panel's filters (All, Unread, Needs you, Errors, Snoozed) from its Sort and show menu. */
+async function showFilter(window: Page, name: string): Promise<void> {
+  await window.getByTestId('threads-panel-menu').click()
+  await window.getByRole('menuitem').and(window.locator(`[data-filter="${name}"]`)).click()
+  // Closed again before the next choice (a click on the button while it closes does not reopen it)
+  await expect(window.getByRole('menu')).toBeHidden()
+}
+
+/** How many threads each filter shows; leaves the panel on All. */
 async function expectCounts(window: Page, counts: Record<string, number>): Promise<void> {
-  for (const [name, count] of Object.entries(counts)) await expect(filter(window, name)).toHaveAttribute('data-count', String(count))
+  for (const [name, count] of Object.entries(counts)) {
+    await showFilter(window, name)
+    await expect(rows(window), `threads under ${name}`).toHaveCount(count)
+  }
+  await showFilter(window, 'all')
 }
 
 async function menu(window: Page, title: string, item: string): Promise<void> {
   await row(window, title).getByTestId('overview-row-menu').click()
   await window.getByTestId(item).click()
+  // Closed before the next click (one while it closes does not reach the page)
+  await expect(window.getByRole('menu')).toHaveCount(0)
 }
 
 async function subMenu(window: Page, title: string, trigger: string, item: string): Promise<void> {
   await row(window, title).getByTestId('overview-row-menu').click()
   await window.getByTestId(trigger).hover()
   await window.getByTestId(item).click()
+  await expect(window.getByRole('menu')).toHaveCount(0)
 }
 
 test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and the marks survive a restart (THR-18)', async ({ launch, profile }) => {
@@ -128,25 +146,27 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   await input.press('Enter')
   await expect(window.locator('[data-chat-kind="thread-report"]')).toHaveCount(3, { timeout: 60_000 })
 
-  // Grouped by state, what needs you first; every thread that reported is unread.
-  await tab(window, 'Overview').click()
-  await expect(window.locator('[data-overview-group]')).toHaveCount(3)
-  await expect(window.locator('[data-overview-group]').evaluateAll(els => els.map(e => e.getAttribute('data-overview-group'))))
-    .resolves.toEqual(['blocked', 'failed', 'finished'])
+  // The Threads panel: what waits on you first (the blocked and the failed thread), then Idle and the
+  // project's Chats; every thread that reported is unread.
+  await openProjectPanel(window, 'threads')
+  await expect.poll(() => groups(window).evaluateAll(els => els.map(e => e.getAttribute('data-overview-group'))))
+    .toEqual(['waiting', 'idle', 'chats'])
+  await expect(window.locator('[data-overview-group="waiting"]').locator('li[data-thread-id]')).toHaveCount(2)
   await expectCounts(window, { all: 3, unread: 3, needs_you: 2, errors: 1, snoozed: 0 })
   await expect(row(window, 'Payments').getByTestId('overview-row-reason')).toHaveText('The STRIPE_KEY secret')
   await expect(row(window, 'Health check').getByTestId('overview-unread-dot')).toBeVisible()
   await screenshot(window, 'thr18-1-overview')
 
   // Filters show their rows.
-  await filter(window, 'errors').click()
-  await expect(window.getByTestId('project-overview').locator('li[data-thread-id]')).toHaveCount(1)
+  await showFilter(window, 'errors')
+  await expect(rows(window)).toHaveCount(1)
   await expect(row(window, 'Broken build')).toBeVisible()
-  await filter(window, 'all').click()
+  await showFilter(window, 'all')
 
-  // Pin: on top, under Pinned.
+  // Pin: under Pinned, right after what waits on you.
   await menu(window, 'Health check', 'overview-menu-pin')
-  await expect(window.locator('[data-overview-group]').first()).toHaveAttribute('data-overview-group', 'pinned')
+  await expect.poll(() => groups(window).evaluateAll(els => els.map(e => e.getAttribute('data-overview-group'))))
+    .toEqual(['waiting', 'pinned', 'chats'])
   await expect(window.locator('[data-overview-group="pinned"]')).toContainText('Health check')
   await expect(row(window, 'Health check').getByTestId('overview-pin-mark')).toBeVisible()
 
@@ -168,13 +188,15 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   // Snooze until it needs me: it leaves All and Needs you, and shows under Snoozed.
   await subMenu(window, 'Payments', 'overview-menu-snooze', 'overview-snooze-needed')
   await expectCounts(window, { all: 2, needs_you: 1, snoozed: 1 })
-  await filter(window, 'snoozed').click()
+  await showFilter(window, 'snoozed')
   await expect(row(window, 'Payments').getByTestId('overview-row-snoozed')).toHaveText('Snoozed until it needs you')
   await screenshot(window, 'thr18-3-snoozed')
-  await filter(window, 'all').click()
+  await showFilter(window, 'all')
 
-  // Mark all as read clears the dots the list shows.
+  // Mark all as read (Sort and show) clears the dots the list shows.
+  await window.getByTestId('threads-panel-menu').click()
   await window.getByTestId('overview-mark-all-read').click()
+  await expect(window.getByRole('menu')).toBeHidden()
   await expectCounts(window, { unread: 0 })
   await expect(window.getByTestId('overview-unread-dot')).toHaveCount(0)
 
@@ -188,10 +210,13 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   expect(exported).toContain('- **State:** Finished')
   expect(exported).toContain('## Task\n\nWork on "Health check".')
   expect(exported).toContain('**Summary:** Added GET /health; bun test passes.')
-  expect(exported).toMatch(/## Chat\n[\s\S]*### You[\s\S]*Work on "Health check"[\s\S]*Added GET \/health; bun test passes\./)
+  // The chat as its pane shows it: the brief the thread starts with is for its model only (the Task above says what it was asked)
+  const chat = exported.slice(exported.indexOf('## Chat\n'))
+  expect(chat).toMatch(/^## Chat\n[\s\S]*### Nexgile Code\n\nAdded GET \/health; bun test passes\./)
+  expect(chat).not.toContain('You are a thread of the project')
 
   // The card in the project chat has the color and the new title.
-  await tab(window, 'Chat').click()
+  await closeProjectPanel(window)
   await expect(window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Payments' }).getByRole('img', { name: 'Color: Blue' })).toBeVisible()
   await expect(window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Fix the build' })).toBeVisible()
 
@@ -200,12 +225,13 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   const second = await launch()
   window = second.window
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: /^shop [A-Z][a-z]{2} \d/ }).click()
-  await tab(window, 'Overview').click()
-  await expect(window.locator('[data-overview-group]').first()).toHaveAttribute('data-overview-group', 'pinned')
+  await window.getByTestId('project-card').filter({ hasText: 'shop' }).click()
+  await openProjectPanel(window, 'threads')
+  await expect.poll(() => groups(window).evaluateAll(els => els.map(e => e.getAttribute('data-overview-group'))))
+    .toEqual(['waiting', 'pinned', 'chats'])
   await expect(window.locator('[data-overview-group="pinned"]')).toContainText('Health check')
   await expectCounts(window, { all: 2, unread: 0, needs_you: 1, errors: 1, snoozed: 1 })
-  await filter(window, 'snoozed').click()
+  await showFilter(window, 'snoozed')
   await expect(row(window, 'Payments').getByRole('img', { name: 'Color: Blue' })).toBeVisible()
   await screenshot(window, 'thr18-4-after-restart')
 

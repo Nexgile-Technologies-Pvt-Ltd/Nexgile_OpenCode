@@ -12,6 +12,8 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { closeProjectSettings, newProjectChat, openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
 
@@ -35,12 +37,13 @@ const sessions = (window: Page) => window.evaluate(async () => {
   return (await api.getSessions()).map(s => ({ id: s.id, llmConnection: s.llmConnection, model: s.model, thinkingLevel: s.thinkingLevel, permissionMode: s.permissionMode, projectId: s.projectId }))
 })
 
-/** Picks an option of one of the New sessions menus. */
+/** Picks an option of one of the New sessions menus (a pop-over above the project's Settings pop-up). */
 async function choose(window: Page, menu: string, option: string): Promise<void> {
   const block = window.getByTestId('project-session-defaults')
+  const picker = window.getByRole('dialog').and(window.locator(':not([data-testid="project-settings-dialog"])'))
   await block.getByRole('button', { name: menu, exact: true }).click()
-  await window.getByRole('dialog').getByRole('button', { name: option, exact: true }).click()
-  await expect(window.getByRole('dialog')).toHaveCount(0)
+  await picker.getByRole('button', { name: option, exact: true }).click()
+  await expect(picker).toHaveCount(0)
 }
 
 test('"New session in {project}" starts with the project\'s defaults; changing them leaves existing sessions alone (PRJ-09)', async ({ launch, profile }) => {
@@ -56,14 +59,14 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   config.llmConnections.push({ ...base, slug: 'deep-thinker', name: 'Deep thinker', models: ['deep-large', 'deep-small'], defaultModel: 'deep-large' })
   writeFileSync(configPath, JSON.stringify(config, null, 2))
 
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, 'Research'))
   await window.getByPlaceholder('Project name').fill('Research')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Research' })).toBeVisible()
-  await window.getByRole('button', { name: 'Settings', exact: true, pressed: false }).filter({ hasText: 'Settings' }).click()
+  await openProjectSettings(window, 'general')
 
   // New sessions: all four start on the workspace's defaults.
   const block = window.getByTestId('project-session-defaults')
@@ -84,8 +87,9 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await screenshot(window, 'prj09-1-settings')
 
   // New session in Research: it starts with the project's defaults.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: 'New session in Research' }).filter({ hasText: 'New session in Research' }).click()
+  await closeProjectSettings(window)
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   let all = await sessions(window)
   const inProject = all.filter(s => s.projectId)
@@ -110,19 +114,18 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
 
   // Change the project's defaults: back to the workspace's connection, Low, Execute.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: /^Research .+·/ }).click()
+  await window.getByTestId('project-card').filter({ hasText: 'Research' }).click()
   await expect(window.getByRole('heading', { name: 'Research' })).toBeVisible()
-  await window.getByRole('button', { name: 'Settings', exact: true, pressed: false }).filter({ hasText: 'Settings' }).click()
+  await openProjectSettings(window, 'general')
   await choose(window, 'AI connection', 'The workspace default')
   await choose(window, 'Thinking level', 'Low')
   await choose(window, 'Permissions', 'Execute')
   await expect(block.getByRole('button', { name: 'Model', exact: true })).toBeDisabled()
   await screenshot(window, 'prj09-4-settings-changed')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
+  await closeProjectSettings(window)
   all = await sessions(window)
-  await window.getByRole('button', { name: 'New session in Research' }).filter({ hasText: 'New session in Research' }).click()
-  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await newProjectChat(window)
   await expect.poll(async () => (await sessions(window)).length).toBe(all.length + 1)
   const after = await sessions(window)
   const second = after.find(s => !all.some(a => a.id === s.id))!

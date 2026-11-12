@@ -145,7 +145,7 @@ test('hooks.json hooks keep the agent working until types pass and refuse a tool
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -207,7 +207,7 @@ test('a PreToolUse hook rewrites the command and the approval card shows the new
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -256,7 +256,7 @@ test('a Claude Code hook in .claude/settings.json refuses rm and is listed with 
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -297,7 +297,7 @@ test('a Claude Code SessionStart hook writing CLAUDE_ENV_FILE sets a variable fo
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -323,7 +323,7 @@ test('a plugin\'s Claude Code hooks refuse rm -rf and a prompt, and stop when th
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceRoot = join(workspacesDir, workspaceSlug!)
+  const workspaceRoot = join(workspacesDir, workspaceSlug!, '.nexgile')
   const plugin = join(workspaceRoot, 'plugins', 'careful-shell')
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true })
   mkdirSync(join(plugin, 'hooks'), { recursive: true })

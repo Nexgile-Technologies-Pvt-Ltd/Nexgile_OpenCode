@@ -14,6 +14,8 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 import { findSessionDirs } from './support/session-dirs'
+import { newProjectChat, openProjectPanel, openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const REPLY = 'Draft ready.'
 const PROJECT = 'Budget'
@@ -45,12 +47,12 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   // A project with a scheduled task, and a session that has done one turn.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(first.app, window, join(profile.home, PROJECT))
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await window.getByRole('button', { name: 'New scheduled task' }).click()
   const dialog = window.getByRole('dialog')
   await dialog.getByPlaceholder('Weekly status report').fill(TASK)
@@ -58,10 +60,8 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   await dialog.getByRole('button', { name: 'Create task' }).click()
   await expect(dialog).toBeHidden()
 
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).filter({ hasText: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await sendPrompt(window, 'Write the first draft')
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
 
@@ -90,11 +90,10 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   const second = await launch()
   window = second.window
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${PROJECT} [A-Z][a-z]{2} \\d`) }).click()
-  const settingsTab = window.getByRole('button', { name: 'Settings', exact: true }).filter({ hasText: 'Settings' })
-  await settingsTab.click()
+  await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
+  await openProjectSettings(window, 'usage')
 
-  // Usage: the spend is the session's $2.50, listed by session, and the ledger's day and model.
+  // Settings → Usage: the spend is the session's $2.50, listed by session, and the ledger's day and model.
   const usage = window.getByTestId('project-usage')
   await expect(window.getByTestId('project-usage-spent')).toHaveText('$2.50')
   const bySession = usage.getByRole('table', { name: 'By session' })
@@ -128,8 +127,8 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
 
   // The next scheduled run is refused too, with the same reason.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${PROJECT} [A-Z][a-z]{2} \\d`) }).click()
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
+  await openProjectPanel(window, 'schedules')
   const sessionsBefore = findSessionDirs(profile.configDir).length
   await window.getByRole('button', { name: `Run ${TASK} now` }).click()
   // THR-20: a run that cannot start is Skipped with its reason, not Failed.
@@ -139,7 +138,7 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   expect(chatRequests()).toBe(before)
 
   // Raising the limit lets work go on.
-  await settingsTab.click()
+  await openProjectSettings(window, 'usage')
   await limit.fill('5')
   await usage.getByRole('button', { name: 'Save limit' }).click()
   await expect(window.getByTestId('project-usage-spent')).toHaveText('$2.50 of the $5.00 limit')

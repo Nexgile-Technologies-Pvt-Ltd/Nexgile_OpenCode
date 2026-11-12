@@ -143,7 +143,8 @@ export function choosePlanExit(this: SessionManager, sessionId: string, messageI
 
   message.planDecision = choice
   if (choice === 'implement') {
-    void this.setSessionMode(sessionId, 'code')
+    // A Plan thread of a project moves on to Code with its approved plan, as any chat does
+    void this.setSessionMode(sessionId, 'code', { allowLocked: true })
   }
   sessionLog.info(`Session ${sessionId}: plan ${messageId} answered ${choice}`)
   this.persistSession(managed)

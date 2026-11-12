@@ -17,6 +17,8 @@ export interface Info_SectionProps {
   description?: string
   /** Optional right-aligned header actions */
   actions?: React.ReactNode
+  /** Keep the title for screen readers only, where a panel's own header already says it */
+  hideTitle?: boolean
   /** Section content */
   children: React.ReactNode
   className?: string
@@ -27,16 +29,19 @@ export function Info_Section({
   count,
   description,
   actions,
+  hideTitle,
   children,
   className,
 }: Info_SectionProps) {
   return (
     <section className={cn('space-y-2', className)}>
       {/* Same header as SettingsSection: a quiet label (metadata, a step below the rows it heads);
-          actions centre on a one-line header and bottom-align with a description. */}
-      <div className={cn('flex justify-between gap-4', description ? 'items-end' : 'items-center')}>
-        <div className="min-w-0 space-y-1">
-          <h3 className="text-label-sm font-semibold text-secondary">
+          actions centre on a one-line header and bottom-align with a description. Where the text
+          and the actions do not fit side by side (a narrow panel), the actions go under the text
+          instead of squeezing it into a thin column. */}
+      <div className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', description ? 'items-end' : 'items-center')}>
+        <div className="min-w-0 grow basis-64 space-y-1">
+          <h3 className={cn('text-label-sm font-semibold text-secondary', hideTitle && 'sr-only')}>
             {title}
             {count !== undefined && (
               <span className="ml-1.5 text-label-sm font-normal text-tertiary tabular-nums">{count}</span>

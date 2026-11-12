@@ -2163,7 +2163,7 @@ export function FreeFormInput({
         <div
           className={detachedToolbar
             ? cn(
-              'flex min-h-0 items-stretch gap-1 rounded-2xl border border-border-subtle bg-raised px-1.5',
+              'flex min-h-0 items-stretch gap-1 rounded-2xl border border-subtle bg-raised px-1.5',
               isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0',
               'focus-within:ring-1 focus-within:ring-focus/55',
             )
@@ -2262,7 +2262,7 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
-          <div className={cn("flex items-center gap-1", detachedToolbar ? "px-0.5 pt-1.5" : "pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
+          <div className={cn("@container/composer-toolbar flex items-center gap-1", detachedToolbar ? "px-0.5 pt-1.5" : "pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -2276,12 +2276,14 @@ export function FreeFormInput({
               the chips icon-only (their names stay in tooltips/aria-labels) so the model keeps its
               name. Desktop keeps the three icons (96px) while the row still leaves 11rem for mode ·
               model · context · Send; in a narrower row that floor gives way so Send is never pushed
-              out. overflow-hidden is safe — popovers/drawers portal. */}
+              out. A toolbar under 46rem drops the placeholders first ("Choose Sources", "Work in
+              Folder": nothing chosen yet), so the chips that carry a choice keep their names.
+              overflow-hidden is safe — popovers/drawers portal. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? "shrink-0 [&_[data-badge-label]]:hidden"
-              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
+              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[46rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 

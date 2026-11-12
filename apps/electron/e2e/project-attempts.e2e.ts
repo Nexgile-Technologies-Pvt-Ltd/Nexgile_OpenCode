@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -112,6 +113,7 @@ test('"Try this three ways" shows the attempts card first; side by side shows ea
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -170,8 +172,8 @@ test('"Try this three ways" shows the attempts card first; side by side shows ea
   // column, adds a thread back (up to four) and returns to the project.
   await side.getByTestId('side-by-side-back').click()
   await expect(side).toHaveCount(0)
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  const firstRow = window.locator('li[data-thread-id]').filter({ hasText: 'Write a greeting (attempt 1 of 3)' })
+  await openProjectPanel(window, 'threads')
+  const firstRow = window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: 'Write a greeting (attempt 1 of 3)' })
   await firstRow.getByTestId('overview-row-menu').click()
   await window.getByTestId('overview-menu-compare-attempts').click()
   await expect(side).toBeVisible()

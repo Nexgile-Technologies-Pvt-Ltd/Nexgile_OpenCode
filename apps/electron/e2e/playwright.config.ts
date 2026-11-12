@@ -10,11 +10,26 @@
  * See apps/electron/e2e/README.md.
  */
 import { defineConfig } from '@playwright/test'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const isCI = !!process.env.CI
+
+// Windows: with a user name over eight letters the temp folder is a short name (C:\Users\ADMINI~1\…),
+// while git and Node name folders by their real path. The tests' folders (and the app's temp folder)
+// use the real one, as a user's own folders are. This file loads in the runner and in each worker.
+if (process.platform === 'win32') {
+  try {
+    const real = realpathSync.native(tmpdir())
+    process.env.TEMP = real
+    process.env.TMP = real
+  } catch {
+    // Keep the temp folder as it is
+  }
+}
 
 export default defineConfig({
   testDir: here,

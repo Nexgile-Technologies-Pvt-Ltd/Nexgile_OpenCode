@@ -13,12 +13,13 @@
  * GitHub; git reaches a bare repository in its place (`url.<bare>.insteadOf`).
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { installFakeCommand } from './support/fake-command'
 
 let llm: FakeLlmServer
 
@@ -146,6 +147,10 @@ function moneyThread(body: any, report: string, requestFolder: string | undefine
 }
 
 let libFolder = ''
+/** A folder as threads keep and show it: with `/` separators on every system (`normalFolder`). */
+const asShown = (path: string) => path.split(String.fromCharCode(92)).join('/')
+/** A repository folder as threads keep it: git's own (real) path, as above (on Windows a short name such as ADMINI~1 is spelt out). */
+const repoShown = (path: string) => asShown(realpathSync.native(path))
 
 test.beforeEach(async () => {
   firstBrief = ''
@@ -205,9 +210,7 @@ async function setUp(launch: any, profile: { home: string }) {
   const bin = join(profile.home, 'fake-bin')
   mkdirSync(bin, { recursive: true })
   const state = join(profile.home, 'fake-gh-prs.json')
-  writeFileSync(join(bin, 'fake-gh.js'), FAKE_GH)
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'fake-gh.js')}" "$@"\n`)
-  chmodSync(join(bin, 'gh'), 0o755)
+  installFakeCommand(bin, 'gh', FAKE_GH)
   const { app, window, pageErrors } = await launch({ env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, FAKE_GH_STATE: state } })
   await completeOnboardingWithFakeLlm(window, llm)
   await window.evaluate(async () => {
@@ -225,6 +228,7 @@ async function newProject(app: ElectronApplication, window: Page, folder: string
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -254,13 +258,13 @@ test('a thread over two repositories works in a worktree in each and opens two l
 
   // It was told about its worktree in the other repository; its card names it.
   expect(firstBrief).toContain('## Your other repositories')
-  expect(firstBrief).toContain(`- ${join(store, 'web')}: work in `)
-  await expect(window.getByTestId('thread-repo')).toHaveAttribute('data-folder', join(store, 'web'))
+  expect(firstBrief).toContain(`- ${repoShown(join(store, 'web'))}: work in `)
+  await expect(window.getByTestId('thread-repo')).toHaveAttribute('data-folder', repoShown(join(store, 'web')))
 
   // Two pull requests, one in each repository, each from the thread's branch there.
   const cards = window.locator('[data-chat-kind="pr-card"]')
   await expect(cards).toHaveCount(2, { timeout: 30_000 })
-  await expect(cards.nth(1)).toHaveAttribute('data-pr-repo', join(store, 'web'))
+  await expect(cards.nth(1)).toHaveAttribute('data-pr-repo', repoShown(join(store, 'web')))
   await expect(cards.nth(0)).toContainText('In acme/api')
   await expect(cards.nth(1)).toContainText('In acme/web')
   const opened = prs()
@@ -293,8 +297,8 @@ test('a folder request waits for the person, and the thread cannot read the fold
   // It asks for the folder and waits on the person: Needs you, with the request on its card.
   const request = window.getByTestId('thread-folder-request')
   await expect(request).toBeVisible({ timeout: 60_000 })
-  await expect(request).toHaveAttribute('data-path', libFolder)
-  await expect(request).toContainText(`Asks to read ${libFolder}`)
+  await expect(request).toHaveAttribute('data-path', asShown(libFolder))
+  await expect(request).toContainText(`Asks to read ${asShown(libFolder)}`)
   await expect(request).toContainText('The shared money helpers live there')
   await expect(window.locator('[data-chat-kind="thread-card"] [data-thread-state]').first()).toHaveAttribute('data-thread-state', 'needs_you', { timeout: 30_000 })
   await expect(request.getByTestId('thread-folder-allow-change')).toHaveCount(0)
@@ -310,8 +314,8 @@ test('a folder request waits for the person, and the thread cannot read the fold
   expect(readAfterAllow).toContain('formatMoney')
   await expect(window.getByTestId('thread-folder-request')).toHaveCount(0)
   await expect(window.locator('[data-chat-kind="folder-answer"]')).toHaveAttribute('data-access', 'read')
-  await expect(window.locator('[data-chat-kind="folder-answer"]')).toContainText(`You allowed reading ${libFolder}`)
-  await expect(window.getByTestId('thread-read-folder')).toHaveAttribute('data-folder', libFolder)
+  await expect(window.locator('[data-chat-kind="folder-answer"]')).toContainText(`You allowed reading ${asShown(libFolder)}`)
+  await expect(window.getByTestId('thread-read-folder')).toHaveAttribute('data-folder', asShown(libFolder))
   await screenshot(window, 'thr13-3-folder-allowed')
   expect(pageErrors).toEqual([])
 })

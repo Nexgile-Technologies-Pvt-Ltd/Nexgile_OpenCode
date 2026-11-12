@@ -71,7 +71,7 @@ test('KR-16 / KR-132: shows branch, problems, agent state, file and cursor, and 
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
   }, repo)
-  await window.getByText('Work in Folder').click()
+  await window.getByRole('button', { name: 'Work in Folder' }).click()
   await window.getByText('Choose Folder...').click()
   await expect(window.getByText('project', { exact: true }).first()).toBeVisible()
   await sendPrompt(window, 'Say hello please')

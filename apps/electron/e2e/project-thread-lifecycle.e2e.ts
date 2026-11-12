@@ -20,6 +20,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 /** The coordinator's requests, as the last user text of each. */
@@ -95,6 +96,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -106,7 +108,7 @@ async function openShop(window: Page): Promise<void> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'shop' }).click()
   // A fresh window opens a project on its Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectPanel(window)
   await expect(window.getByTestId('project-chat')).toBeVisible()
 }
 
@@ -158,12 +160,17 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await card(window).getByTestId('thread-card-open').click()
   const pane = window.getByTestId('thread-pane')
   await expect(pane).toBeVisible()
-  await pane.getByTestId('thread-pane-pause-project').click()
+  // The project's Pause and Resume are in the pane's More actions
+  await pane.getByTestId('thread-pane-more').click()
+  await window.getByTestId('thread-pane-pause-project').click()
   await expect(pane.locator('[data-thread-state]')).toHaveText('Stopped: the project is paused', { timeout: 30_000 })
-  await expect(pane.getByTestId('thread-pane-resume-project')).toBeVisible()
+  await pane.getByTestId('thread-pane-more').click()
+  await expect(window.getByTestId('thread-pane-resume-project')).toBeVisible()
   await screenshot(window, 'thr23-3-paused-from-the-pane')
-  await pane.getByTestId('thread-pane-resume-project').click()
-  await expect(pane.getByTestId('thread-pane-pause-project')).toBeVisible()
+  await window.getByTestId('thread-pane-resume-project').click()
+  await pane.getByTestId('thread-pane-more').click()
+  await expect(window.getByTestId('thread-pane-pause-project')).toBeVisible()
+  await window.keyboard.press('Escape')
   // The coordinator read, at its next turn, that the thread stopped when the app closed.
   await expect.poll(() => coordinatorWakes.slice(wakesBefore).join('\n'), { timeout: 60_000 }).toContain('Stopped when the app closed, before reporting: "Long job"')
 
@@ -171,7 +178,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await pane.getByTestId('thread-resume').click()
   await expect(pane.locator('[data-thread-state]')).toHaveText('Working', { timeout: 30_000 })
   await expect.poll(() => threadMessages.at(-1) ?? '', { timeout: 60_000 }).toContain('The project was paused while you were working')
-  await pane.getByTestId('thread-pane-back').click()
+  await closeProjectPanel(window)
 
   // ── Away from the project's page, the coordinator's post is a notification ──
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()

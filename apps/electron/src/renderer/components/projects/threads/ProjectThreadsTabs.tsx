@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronRight, CircleDashed, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronRight, CircleDashed, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -20,13 +20,14 @@ import { Markdown } from '@/components/markdown'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
-import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
+import { setupBlocksStart } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
+import type { ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
@@ -150,7 +151,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -161,6 +162,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   onOpenThread: (threadId: string, runInsights?: boolean) => void
   onSideQuestion: (question: string) => void
+  /** The project chat's own `/` commands (`/goal`, `/context`, `/model`, …), run by the page. */
+  onCommand?: (command: ParsedProjectCommand) => void
   onCompare: (threadIds: readonly string[]) => void
 }) {
   const { t } = useTranslation()
@@ -295,6 +298,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           folder={state.folder}
           folderTrusted={state.folderTrusted}
           onSideQuestion={onSideQuestion}
+          onCommand={onCommand}
           paused={!!state.pausedAt}
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
@@ -351,23 +355,6 @@ function ThreadSetupLine({ thread, onAction }: { thread: ThreadRecord; onAction:
         <Button size="sm" variant="secondary" onClick={() => onAction('retrySetup')} data-testid="thread-retry-setup">{t('threads.card.retrySetup')}</Button>
         <Button size="sm" variant="ghost" onClick={() => onAction('startAnyway')} data-testid="thread-start-anyway">{t('threads.card.startAnyway')}</Button>
       </div>
-    </div>
-  )
-}
-
-/** THR-05: where a thread works: its branch (the worktree on hover), or why its worktree was kept or that it was removed. */
-export function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
-  const { t } = useTranslation()
-  if (!thread.branch) return null
-  const kept = worktreeKeptText(thread)
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 text-label-sm text-tertiary" data-testid="thread-worktree">
-      <span className="flex min-w-0 items-center gap-1" title={thread.worktree ? t('threads.worktree.where', { worktree: thread.worktree, branch: thread.branch }) : undefined}>
-        <GitBranch className="size-3 shrink-0" aria-hidden="true" />
-        <span className="truncate font-mono" data-thread-branch={thread.branch}>{thread.branch}</span>
-      </span>
-      {kept && <span className="text-secondary" data-testid="thread-worktree-kept" data-kept-reason={thread.worktreeKept?.reason}>{t(kept.key, kept.values)}</span>}
-      {!kept && thread.worktreeRemovedAt && <span data-testid="thread-worktree-removed">{t('threads.worktree.removed')}</span>}
     </div>
   )
 }

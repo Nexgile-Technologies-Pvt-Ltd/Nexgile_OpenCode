@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { newProjectChat } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const REPLY = 'Got the docs.'
 const PROJECT = 'Docs app'
@@ -49,7 +51,13 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await llm.close()
   await new Promise(done => registry.close(done))
-  rmSync(project, { recursive: true, force: true })
+  // The app closes after this hook; on Windows it may still hold the folder it worked in (EPERM),
+  // which the system's temp clean-up then takes
+  try {
+    rmSync(project, { recursive: true, force: true })
+  } catch (error) {
+    if (process.platform !== 'win32') throw error
+  }
 })
 
 test('#docs adds the installed library docs and registry docs to the message (KR-62)', async ({ launch }) => {
@@ -60,16 +68,11 @@ test('#docs adds the installed library docs and registry docs to the message (KR
   // A project session working in the folder where widget-kit is installed.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(running.app, window, project)
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
-  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
-  await window.getByPlaceholder('/absolute/path/to/folder').fill(project)
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
 
   // #docs is offered in the # menu.
   await composer(window).click()

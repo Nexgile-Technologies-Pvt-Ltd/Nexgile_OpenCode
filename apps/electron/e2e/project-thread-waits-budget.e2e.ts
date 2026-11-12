@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, messageText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { openProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -147,6 +148,7 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -178,7 +180,8 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   expect(uiThread.waitsFor).toEqual([api.id])
   expect(uiThread.startedFrom).toEqual([api.branch])
   expect(uiThread.branch).not.toBe(api.branch)
-  expect(readFileSync(join(uiThread.worktree, 'api.txt'), 'utf8')).toBe('GET /items\n')
+  // (git checks it out with CRLF where core.autocrlf is on, as Git for Windows sets it)
+  expect(readFileSync(join(uiThread.worktree, 'api.txt'), 'utf8').split('\r\n').join('\n')).toBe('GET /items\n')
   expect(git(uiThread.worktree, ['log', '--format=%s'])).toContain('Add the items API')
   expect(window.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'The items UI calls GET /items' })).toBeTruthy()
   await screenshot(window, 'thr10-2-started-from-branch')
@@ -217,8 +220,8 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   await screenshot(window, 'thr10-4-stopped-at-budget')
 
   // The Overview row shows its spend too.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  const row = window.locator('li[data-thread-id]').filter({ hasText: 'Budgeted refactor' })
+  await openProjectPanel(window, 'threads')
+  const row = window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: 'Budgeted refactor' })
   await expect(row.getByTestId('thread-budget')).toHaveText('$0.03 of $0.02')
   expect(existsSync(join(api.worktree, 'api.txt'))).toBe(true)
   expect(pageErrors).toEqual([])

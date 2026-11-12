@@ -20,6 +20,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { trustFolder } from './support/trust'
+import { closeProjectPanel, openProjectPanel } from './support/project-page'
 
 const ANSWER = 'It is a small shop: a bun server and a React front end.'
 let llm: FakeLlmServer
@@ -72,6 +73,7 @@ async function createProjectWithFolder(app: ElectronApplication, window: Page, f
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
@@ -133,12 +135,14 @@ test('the coordinator answers a question in the chat and starts a thread for a p
   await expect(window.locator('[data-chat-kind="coordinator"]')).toHaveCount(1)
   await screenshot(window, 'thr03-3-thread-card')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Threads', exact: true }).click()
-  await expect(window.getByTestId('project-threads').locator('li')).toHaveCount(1)
+  await openProjectPanel(window, 'threads')
+  await expect(window.getByTestId('threads-panel').locator('li[data-thread-id]')).toHaveCount(1)
 
-  // The coordinator ran in its own Coordinator-mode chat, which does not show among the sessions.
+  // The coordinator ran in its own Coordinator-mode chat, which does not show among the sessions
+  // (the panel's Chats lists none; its New chat button is the only "New chat").
   await expect(window.getByText('shop · Coordinator')).toHaveCount(0)
-  await expect(window.getByText('New chat', { exact: true })).toHaveCount(0)
+  await expect(window.getByTestId('threads-panel-chats')).toHaveCount(0)
+  await expect(window.getByText('New chat', { exact: true })).toHaveCount(1)
   const coordinatorRequests = llm.requests.filter(r => offeredToolName(r.body, /start_thread$/))
   expect(coordinatorRequests.length).toBeGreaterThanOrEqual(3)
   expect(lastUserText(coordinatorRequests[0]!.body)).toContain('<project>')
@@ -151,9 +155,12 @@ test('a new project takes a first look when Explore on first open is on, and not
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // On (the default): the line, then the coordinator's answer.
+  // On (the default): the line, then the coordinator's answer. The coordinator reads only a trusted
+  // folder, so the look waits for Trust folder (which opens the project again).
   const shop = repo(profile.home, 'shop')
   await createProjectWithFolder(app, window, shop, 'shop')
+  await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
+  await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   const look = window.locator('[data-chat-kind="first-look"]')
   await expect(look).toHaveText(`Taking a first look at ${shop} to suggest how to set up this project. It uses your model provider, like any chat.`)
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Looking around the folder now.')
@@ -161,8 +168,8 @@ test('a new project takes a first look when Explore on first open is on, and not
   await screenshot(window, 'thr03-4-first-look')
 
   // Opened again: no second look.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await openProjectPanel(window, 'threads')
+  await closeProjectPanel(window)
   await expect(look).toHaveCount(1)
 
   // Off: no line, no coordinator turn.
@@ -204,11 +211,14 @@ test('the message box attaches files, mentions a file with @ and runs a / comman
   await window.getByTestId('project-chat-attach').click()
   await expect(chips).toHaveCount(1)
 
-  // / lists the folder's command files; Enter picks one.
+  // / lists the folder's command files (after the chat's own commands whose names start with
+  // what is typed: /au has none, so /audit is first and /pause, which only contains it, after);
+  // Enter picks the first.
   await input.click()
   await input.pressSequentially('/au')
   const menu = window.getByTestId('project-chat-commands')
-  await expect(menu.locator('[data-command]')).toHaveCount(1)
+  await expect(menu.locator('[data-command]').first()).toHaveAttribute('data-command', 'audit')
+  await expect(menu.locator('[data-command-kind="file"]')).toHaveCount(1)
   await expect(menu).toContainText('/audit')
   await expect(menu).toContainText('Audit a part of the app')
   await screenshot(window, 'thr03-6-commands')

@@ -10,6 +10,7 @@ import { GitBashWarning, type GitBashStatus } from "./GitBashWarning"
 import type { ApiKeySubmitData } from "../apisetup"
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
+import { StepLayoutInlineContext } from "./primitives"
 
 export type OnboardingStep =
   | 'welcome'
@@ -60,10 +61,8 @@ interface OnboardingWizardProps {
   onRecheckGitBash?: () => void
   onClearError?: () => void
 
-  // Provider select (new flow)
+  // Provider select: one form (API Provider list, then what the provider needs). No "Set up later".
   onSelectProvider?: (choice: ProviderChoice) => void
-  /** Called when user chooses "Setup later" on provider select */
-  onSkipSetup?: () => void
 
   // Local model
   onSubmitLocalModel?: (data: LocalModelSubmitData) => void
@@ -87,6 +86,12 @@ interface OnboardingWizardProps {
     connectionSlug?: string
   }
 
+  /**
+   * Shown inside a page (Settings → AI → Add Connection, under the connections list) rather than
+   * full screen: no canvas, no title-bar region, and each step without its card.
+   */
+  inline?: boolean
+
   className?: string
 }
 
@@ -95,8 +100,9 @@ interface OnboardingWizardProps {
  *
  * Manages the step-by-step flow for setting up Craft Agent:
  * 1. Welcome
- * 2. Provider Select (Claude / ChatGPT / Copilot / API Key / Local)
- * 3. Credentials (API Key or OAuth) or Local Model
+ * 2. Choose your provider: one form, its API Provider list (subscriptions, API-key providers, a
+ *    local model) then what the chosen one needs; an API-key provider finishes right there
+ * 3. A subscription's sign-in (code / device prompt) or the local model's step
  * 4. Completion
  */
 export function OnboardingWizard({
@@ -118,13 +124,13 @@ export function OnboardingWizard({
   onUseGitBashPath,
   onRecheckGitBash,
   onClearError,
-  // Provider select (new flow)
+  // Provider select
   onSelectProvider,
-  onSkipSetup,
   // Local model
   onSubmitLocalModel,
   // Edit mode
   editInitialValues,
+  inline = false,
   className
 }: OnboardingWizardProps) {
   const renderStep = () => {
@@ -156,7 +162,10 @@ export function OnboardingWizard({
         return (
           <ProviderSelectStep
             onSelect={onSelectProvider!}
-            onSkip={onSkipSetup}
+            onChooseApiKey={() => onSelectApiSetupMethod('pi_api_key')}
+            onSubmitCredential={onSubmitCredential}
+            status={state.credentialStatus}
+            errorMessage={state.errorMessage}
           />
         )
 
@@ -198,6 +207,14 @@ export function OnboardingWizard({
       default:
         return null
     }
+  }
+
+  if (inline) {
+    return (
+      <StepLayoutInlineContext.Provider value={true}>
+        <div className={cn("w-full", className)} data-testid="onboarding-inline">{renderStep()}</div>
+      </StepLayoutInlineContext.Provider>
+    )
   }
 
   return (

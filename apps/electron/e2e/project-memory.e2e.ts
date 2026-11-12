@@ -10,10 +10,12 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, startFakeLlmServer, systemPromptText, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { closeProjectSettings, newProjectChat, openProjectSettings } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 const REPLY = 'Noted.'
 const ACCOUNT_NOTE = 'ACCOUNT-NOTE prefers short answers'
@@ -38,11 +40,11 @@ function workspaceRoot(configDir: string, home: string): string {
   return String(workspace.rootPath).replace(/^~(?=$|[\\/])/, home)
 }
 
-/** Create a project from the Projects page and return its folder. */
-async function createProject(window: Page, root: string, name: string): Promise<string> {
+/** Create a project (working in `home`/name) from the Projects page and return its folder. */
+async function createProject(app: ElectronApplication, window: Page, root: string, home: string, name: string): Promise<string> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(home, name))
   await window.getByPlaceholder('Project name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
@@ -58,18 +60,15 @@ async function createProject(window: Page, root: string, name: string): Promise<
 
 async function openProject(window: Page, name: string): Promise<void> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
-  await window.getByRole('button', { name: new RegExp(`^${name} \\S`) }).click()
+  await window.getByTestId('project-card').filter({ hasText: name }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()
 }
 
 /** Start a session from the project page, send a prompt, and return the agent's chat request. */
 async function sessionInProject(window: Page, project: string, prompt: string): Promise<RecordedRequest> {
   await openProject(window, project)
-  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
-  // The page's button (the sidebar row has an icon-only button with the same name).
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: `New session in ${project}` }).filter({ hasText: `New session in ${project}` }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await sendPrompt(window, prompt)
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
   const request = llm.requests.find(r => r.body?.stream === true && JSON.stringify(r.body).includes(prompt) && systemPromptText(r.body).includes('<project_context'))
@@ -84,22 +83,22 @@ test('the project page shows, edits, deletes and clears project memory and turns
   test.setTimeout(300_000)
   mkdirSync(profile.configDir, { recursive: true })
   writeFileSync(join(profile.configDir, 'preferences.json'), JSON.stringify({ name: 'Ada', notes: `- ${ACCOUNT_NOTE}` }))
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   const root = workspaceRoot(profile.configDir, profile.home)
   // Two projects whose sessions have saved notes (MEMORY.md as project_memory_append writes it).
-  const betaDir = await createProject(window, root, 'Beta')
+  const betaDir = await createProject(app, window, root, profile.home, 'Beta')
   writeFileSync(join(betaDir, 'MEMORY.md'), ['## 2026-11-09T10:00:00.000Z — Beta work [fact]', '', 'BETA-ONLY note.', ''].join('\n'))
-  const alphaDir = await createProject(window, root, 'Alpha')
+  const alphaDir = await createProject(app, window, root, profile.home, 'Alpha')
   writeFileSync(join(alphaDir, 'MEMORY.md'), [
     '## 2026-11-09T10:00:00.000Z — Explore login [decision]', '', 'Use the staging account for login tests.', '',
     '## 2026-11-09T11:00:00.000Z — Fix CI [gotcha]', '', 'The consent page needs a JS click.', '',
     '## 2026-11-09T12:00:00.000Z — Notes', '', 'Release on Fridays.', '',
   ].join('\n'))
 
-  // The Memory tab lists Alpha's entries only, with type and writer.
-  await window.getByRole('button', { name: 'Memory', exact: true }).click()
+  // Settings → Memory lists Alpha's entries only, with type and writer.
+  await openProjectSettings(window, 'memory')
   await expect(entry(window, 'Use the staging account')).toContainText('Decision')
   await expect(entry(window, 'Use the staging account')).toContainText("from session 'Explore login'")
   await expect(entry(window, 'The consent page')).toContainText('Gotcha')
@@ -112,7 +111,8 @@ test('the project page shows, edits, deletes and clears project memory and turns
   await entry(window, 'Use the staging account').getByRole('button', { name: /^Edit memory:/ }).click()
   const editor = window.getByRole('textbox', { name: 'Memory text' })
   await editor.fill('Use the EDITED staging account for login tests.')
-  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  // The entry's own Save (the Instructions above have one too)
+  await editor.locator('xpath=ancestor::li[1]').getByRole('button', { name: 'Save', exact: true }).click()
   await expect(entry(window, 'EDITED staging account')).toContainText('saved by you')
   await expect(entry(window, 'EDITED staging account')).toContainText('Decision')
   expect(readFileSync(join(alphaDir, 'MEMORY.md'), 'utf-8')).toContain('Use the EDITED staging account for login tests.')
@@ -127,6 +127,7 @@ test('the project page shows, edits, deletes and clears project memory and turns
   await expect(useAccount).not.toBeChecked()
   await expect.poll(() => readJson(join(alphaDir, 'config.json')).useAccountMemory).toBe(false)
   await window.screenshot({ path: test.info().outputPath('project-memory-edited.png') })
+  await closeProjectSettings(window)
 
   // A new session in Alpha: the edited memory, no account memory, no Beta memory.
   const alphaBody = (await sessionInProject(window, 'Alpha', 'First Alpha message')).body
@@ -147,7 +148,7 @@ test('the project page shows, edits, deletes and clears project memory and turns
 
   // Clear project memory: cancelling the confirmation keeps it, accepting empties it.
   await openProject(window, 'Alpha')
-  await window.getByRole('button', { name: 'Memory', exact: true }).click()
+  await openProjectSettings(window, 'memory')
   await expect(entry(window, 'The consent page')).toBeVisible()
   const confirm = window.getByTestId('confirm-dialog')
   await window.getByRole('button', { name: 'Clear project memory' }).click()
@@ -161,6 +162,7 @@ test('the project page shows, edits, deletes and clears project memory and turns
   expect(readFileSync(join(alphaDir, 'MEMORY.md'), 'utf-8')).toBe('')
   // Beta's memory is untouched.
   expect(readFileSync(join(betaDir, 'MEMORY.md'), 'utf-8')).toContain('BETA-ONLY note.')
+  await closeProjectSettings(window)
 
   const cleared = allMessagesText((await sessionInProject(window, 'Alpha', 'Second Alpha message')).body)
   expect(cleared).not.toContain('EDITED staging account')

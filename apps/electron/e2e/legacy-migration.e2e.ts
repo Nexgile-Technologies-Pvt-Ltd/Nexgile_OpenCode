@@ -40,7 +40,7 @@ test('upgrading from ~/.craft-agent keeps setup, chats and the saved key, once (
 
   // The new app on its default folder: the old data is copied over
   const upgraded = await launch({ env: { NEXGILE_CONFIG_DIR: newDir } })
-  await expect(upgraded.window.getByText('Welcome to Nexgile Code')).toBeHidden()
+  await expect(upgraded.window.getByRole('heading', { name: 'Choose your provider' })).toBeHidden()
   await expect(upgraded.window.getByRole('button', { name: 'Select Workspace' })).toBeVisible()
   await upgraded.window.locator('[data-session-id] > button').first().click()
   await expect(transcriptMessage(upgraded.window, PROMPT)).toHaveText(PROMPT)

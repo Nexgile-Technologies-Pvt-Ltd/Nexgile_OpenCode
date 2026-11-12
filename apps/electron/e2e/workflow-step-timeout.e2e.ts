@@ -37,7 +37,7 @@ test('a step past its timeout is stopped and fails with the reason', async ({ la
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspace] = readdirSync(workspacesDir)
-  const taskDir = join(workspacesDir, workspace!, 'tasks', 'timeout-check')
+  const taskDir = join(workspacesDir, workspace!, '.nexgile', 'tasks', 'timeout-check')
   mkdirSync(taskDir, { recursive: true })
   writeFileSync(join(taskDir, 'task.yaml'), [
     'id: timeout-check',

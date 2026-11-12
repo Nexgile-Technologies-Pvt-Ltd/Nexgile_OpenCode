@@ -166,7 +166,8 @@ export function MessageBubble({
     const Icon = config.icon
 
     return (
-      <div className={cn('flex min-h-7 min-w-0 select-none items-center gap-2 text-label', config.className)}>
+      // data-sender: a notice standing for someone else's message (GitHub's news to a thread)
+      <div className={cn('flex min-h-7 min-w-0 select-none items-center gap-2 text-label', config.className)} data-sender={message.sender}>
         <span className="flex size-4 shrink-0 items-center justify-center">
           <Icon aria-hidden className={cn('size-3.5', config.iconClassName)} />
         </span>

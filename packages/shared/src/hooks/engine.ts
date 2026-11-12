@@ -296,6 +296,20 @@ export function resolveHookExecutable(command: string, cwd: string): string {
   return command;
 }
 
+/**
+ * `cmd.exe /d /s /c <line>` (a shell action on Windows) as Node must hand it over: cmd.exe reads its
+ * own command line, not the C runtime's, so Node's default quoting (each `"` inside an argument as
+ * `\"`) reaches it as text and breaks a quoted path such as `"C:\Program Files\nodejs\node.exe"`.
+ * As Node does for `shell: true`: the line goes verbatim, in quotes, which `/s` takes off again.
+ * Undefined for any other command.
+ */
+export function cmdExeVerbatimArgs(executable: string, args: readonly string[], platform: NodeJS.Platform = process.platform): string[] | undefined {
+  if (platform !== 'win32' || !/(^|[\\/])cmd(\.exe)?$/i.test(executable) || args.length !== 4) return undefined;
+  const [d, sw, c, line] = args;
+  if (d?.toLowerCase() !== '/d' || sw?.toLowerCase() !== '/s' || c?.toLowerCase() !== '/c' || line === undefined) return undefined;
+  return [d, sw, c, `"${line}"`];
+}
+
 /** Run argv with a timeout, stdin and capped output. Never throws. */
 export const runHookCommand: HookCommandRunner = (spec) => {
   const started = Date.now();
@@ -304,11 +318,13 @@ export const runHookCommand: HookCommandRunner = (spec) => {
     const executable = resolveHookExecutable(spec.command, spec.cwd);
     // Windows runs .cmd / .bat files only through cmd.exe
     const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
+    const verbatim = viaShell ? undefined : cmdExeVerbatimArgs(executable, spec.args);
     try {
-      child = spawn(executable, spec.args, {
+      child = spawn(executable, verbatim ?? spec.args, {
         cwd: spec.cwd,
         env: spec.env,
         shell: viaShell,
+        ...(verbatim ? { windowsVerbatimArguments: true } : {}),
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
         windowsHide: true,

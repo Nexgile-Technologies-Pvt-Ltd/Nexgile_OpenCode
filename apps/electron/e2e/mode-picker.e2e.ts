@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
-import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { closeSettings, openSettingsPage, showAiAdvanced } from './support/settings-dialog'
 
 let llm: FakeLlmServer
 
@@ -27,7 +27,7 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 /** The composer's model menu button, which names the model of the session's profile. */
 const modelButton = (window: Page, model: string) => window.getByRole('button', { name: modelName(model) })
 /** A model id as the app shows it ("planner-model" or "Planner model"). */
@@ -66,7 +66,7 @@ test('MSH-04: mode picker, /slug switching and profile per mode', async ({ launc
   config.llmConnections.push(planner)
   writeFileSync(configPath, JSON.stringify(config, null, 2))
   const [workspaceSlug] = readdirSync(join(profile.configDir, 'workspaces'))
-  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, '.nexgile', 'config.json')
   const modeProfiles = () => JSON.parse(readFileSync(workspaceConfigPath, 'utf-8')).modeProfiles
 
   const { window, pageErrors } = await launch()
@@ -141,8 +141,9 @@ test('MSH-04: mode picker, /slug switching and profile per mode', async ({ launc
   expect(JSON.stringify(codeTurn.body.messages)).toContain('PLAN_TURN')
   await expect(window.getByText('Mode reply.').nth(1)).toBeVisible({ timeout: 60_000 })
 
-  // Settings → AI → Profile per mode: the table, then the lock
-  await openSettingsPage(window, 'AI')
+  // Settings → AI → Advanced → Profile per mode: the table, then the lock
+  await openSettingsPage(window, 'AI Provider')
+  await showAiAdvanced(window)
   const settings = window.getByRole('dialog')
   await expect(settings.locator('[data-mode-profile="plan"]')).toContainText('Planner')
   await expect(settings.locator('[data-mode-profile="tester"]')).toContainText('Not set yet')
@@ -160,7 +161,7 @@ test('MSH-04: mode picker, /slug switching and profile per mode', async ({ launc
   expect((await agentRequest('LOCKED_TURN')).body.model).toBe('fake-model')
 
   // The agent picker (custom agents) still works next to the mode picker
-  const agentChip = window.getByRole('button', { name: 'Agent', exact: true })
+  const agentChip = window.getByRole('button', { name: /^Agent: / })
   await agentChip.click()
   await window.locator('[data-agent-option="spec"]').click()
   await expect(agentChip).toHaveAttribute('data-agent', 'spec')

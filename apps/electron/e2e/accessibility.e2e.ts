@@ -11,6 +11,7 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { E2E_API_KEY, E2E_MODEL, setUpFakeModel, transcriptMessage } from './support/chat'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
 import { findSessionDirs } from './support/session-dirs'
+import { showAiAdvanced } from './support/settings-dialog'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -52,20 +53,19 @@ test('main screens have no serious or critical accessibility violations', async 
   const { window, pageErrors } = await launch()
   const report = new AccessibilityReport(window)
 
-  // Onboarding.
-  await expect(window.getByText('I use other provider')).toBeVisible()
-  await report.scan('Onboarding: welcome')
-  await window.getByText('I use other provider').click()
-  await expect(window.getByText('API Configuration')).toBeVisible()
-  await report.scan('Onboarding: API configuration')
-  await window.getByRole('button', { name: 'Anthropic' }).click()
+  // Onboarding: "Choose your provider", then the chosen provider's key form on the same screen.
+  await expect(window.getByRole('heading', { name: 'Choose your provider' })).toBeVisible()
+  await report.scan('Onboarding: choose your provider')
+  await window.getByTestId('api-provider').click()
   await window.getByRole('menuitem', { name: 'Custom', exact: true }).click()
+  await expect(window.locator('#api-key')).toBeVisible()
+  await report.scan('Onboarding: API configuration')
   await window.locator('#api-key').fill(E2E_API_KEY)
   await window.locator('#base-url').fill(llm.baseUrl)
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(E2E_MODEL)
   await report.scan('Onboarding: API configuration filled in')
-  await window.getByRole('button', { name: 'Continue' }).click()
+  await window.getByTestId('provider-finish').click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await report.scan('Onboarding: done')
   await window.getByRole('button', { name: 'Get Started' }).click()
@@ -136,6 +136,8 @@ test('main screens have no serious or critical accessibility violations', async 
   expect(pages.length).toBeGreaterThan(5)
   for (const name of pages.map(p => p.trim()).filter(Boolean)) {
     await nav.getByRole('button', { name, exact: true }).click()
+    // The AI page folds most of its sections under Advanced: scan them too.
+    if (name === 'AI Provider') await showAiAdvanced(window)
     await report.scan(`Settings: ${name}`)
   }
 

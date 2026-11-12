@@ -1,7 +1,7 @@
 import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
 import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn, isHttpUrl } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
-import { setSetupDeferred } from '@nexgile/shared/config/storage'
+import { rememberLastSessionChoice, setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
   resolveSetupTestConnectionHint,
   testBackendConnection,
@@ -782,6 +782,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       const success = setDefaultLlmConnection(slug)
       if (success) {
         deps.platform.logger?.info(`Global default LLM connection set to: ${slug}`)
+        // Choosing a default is a choice too (COW-04): the next new chat starts on it, with its own
+        // model and effort, rather than on the connection a chat used last
+        rememberLastSessionChoice({ llmConnection: slug })
         // Reinitialize auth so env vars and summarization model override match the new default
         await sessionManager.reinitializeAuth()
       }

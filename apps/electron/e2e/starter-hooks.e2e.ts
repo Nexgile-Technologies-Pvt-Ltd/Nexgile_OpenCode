@@ -48,7 +48,7 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   writeFileSync(join(project, 'locales', 'de.json'), JSON.stringify({ hello: 'Hallo' }, null, 2))
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -132,7 +132,7 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   const request = llm.requests.find(r => lastUserText(r.body).includes('The primary language (English) strings were saved'))!
   expect(lastUserText(request.body)).toContain('<file_hook event="PostFileSave" path="locales/en.json">')
   // The run is in the hook's run history
-  const historyPath = join(workspacesDir, workspaceSlug!, 'hooks-history.jsonl')
+  const historyPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'hooks-history.jsonl')
   await expect.poll(() => existsSync(historyPath) && readFileSync(historyPath, 'utf-8'), { timeout: 30_000 }).toContain('"hookId":"i18n-sync"')
   expect(pageErrors).toEqual([])
 })

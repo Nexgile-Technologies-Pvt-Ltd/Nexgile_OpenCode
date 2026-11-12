@@ -632,12 +632,12 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   return (
     <div
       className={cn(
-        'flex h-full min-w-0 flex-col border-l border-border-subtle bg-background',
+        'flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded ? 'flex-1' : 'w-1/2 min-w-[360px] shrink-0',
       )}
     >
       {/* Tab row: wraps in a narrow panel, so no tab name or button is cut off */}
-      <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-border-subtle px-2 py-1.5">
+      <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
         <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
@@ -803,7 +803,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
       {inWindow.map(({ id, isTask, label }) => {
         const status = inWindowStatus({ isTask, info: infos[id], waitingForUser })
         return (
-        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-background px-3 text-[13px]">
+        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-background px-3 text-[13px]">
           <AppWindow className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate" title={status.text}>
             <span className="text-foreground">{label}</span>
@@ -842,7 +842,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
       )}
 
       {picking && (
-        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-accent-tint px-3 text-[13px] text-foreground">
+        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-accent-tint px-3 text-[13px] text-foreground">
           <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
           <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">

@@ -75,7 +75,7 @@ test('KR-90: Agent Stop hooks ask with options before they run', async ({ launch
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
@@ -118,7 +118,7 @@ test('KR-90: Agent Stop hooks ask with options before they run', async ({ launch
   expect(readFileSync(ranFile, 'utf-8')).toBe('unit Unit tests')
 
   // The hook's run history has the confirmed run
-  const history = readFileSync(join(workspacesDir, workspaceSlug!, 'hooks-history.jsonl'), 'utf-8')
+  const history = readFileSync(join(workspacesDir, workspaceSlug!, '.nexgile', 'hooks-history.jsonl'), 'utf-8')
   expect(history).toContain('"hookId":"run-tests"')
 
   // The answered cards survive a restart

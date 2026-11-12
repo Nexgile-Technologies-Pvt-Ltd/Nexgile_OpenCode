@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
@@ -41,23 +41,76 @@ export function useToastAnchor(left: number | null, paneWidth: number | null = n
   }, [left, paneWidth])
 }
 
+/** Room a toast needs under an open dialog (its height and the gaps around it), in px. */
+const ROOM_UNDER_DIALOG = 88
+
+/**
+ * With a dialog open (Settings, a confirmation, New project…) the content card's corner is under
+ * the dialog's overlay, and a toast there sat across the dialog's edge. Toasts then center on the
+ * dialog (dialogs are centered in the window): under it when there is room, else just inside its
+ * lower edge. Returns the toasts' distance from the window's bottom, or null with no dialog open.
+ */
+function useDialogToastBottom(): number | null {
+  const [bottom, setBottom] = useState<number | null>(null)
+  useEffect(() => {
+    let frame = 0
+    let watched: Element | null = null
+    const sizes = new ResizeObserver(() => schedule())
+    const measure = () => {
+      frame = 0
+      const open = document.querySelectorAll('[data-slot="dialog-content"][data-state="open"]')
+      const dialog = open[open.length - 1] ?? null
+      if (dialog !== watched) {
+        if (watched) sizes.unobserve(watched)
+        if (dialog) sizes.observe(dialog)
+        watched = dialog
+      }
+      if (!dialog) {
+        setBottom(null)
+        return
+      }
+      const below = window.innerHeight - dialog.getBoundingClientRect().bottom
+      setBottom(below >= ROOM_UNDER_DIALOG ? 16 : Math.max(16, Math.round(below) + 12))
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    // A dialog opening or closing (Radix sets data-state), resizing, or ending its entry animation
+    const changes = new MutationObserver(schedule)
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
+    window.addEventListener("resize", schedule)
+    document.addEventListener("animationend", schedule, true)
+    measure()
+    return () => {
+      cancelAnimationFrame(frame)
+      changes.disconnect()
+      sizes.disconnect()
+      window.removeEventListener("resize", schedule)
+      document.removeEventListener("animationend", schedule, true)
+    }
+  }, [])
+  return bottom
+}
+
 /**
  * Toasts (design spec D10, §7.10): bottom-left of the content card on desktop, inside its first
- * pane — clear of the sidebar and of the composer — and top-center in compact; at most 3
- * visible; 5s by default. Status reads from the leading icon on the floating material. Materials
+ * pane — clear of the sidebar and of the composer — and top-center in compact; with a dialog open,
+ * centered on the dialog (`useDialogToastBottom`); at most 3 visible; 5s by default. Status reads from the leading icon on the floating material. Materials
  * and motion live in index.css ([data-sonner-toast]).
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedMode } = useTheme()
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
+  const dialogBottom = useDialogToastBottom()
+  const overDialog = !compact && dialogBottom !== null
 
   return (
     <Sonner
       theme={resolvedMode as ToasterProps["theme"]}
-      position={compact ? "top-center" : "bottom-left"}
-      // 10px inside the card's bottom-left corner (the card ends 6px above the window edge)
-      offset={compact ? undefined : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + 10px)`, bottom: 16 }}
-      swipeDirections={compact ? ["top"] : ["left"]}
+      position={compact ? "top-center" : overDialog ? "bottom-center" : "bottom-left"}
+      // 10px inside the card's bottom-left corner (the card ends 6px above the window edge); over a dialog, centered on it
+      offset={compact ? undefined : overDialog ? { bottom: dialogBottom } : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + 10px)`, bottom: 16 }}
+      swipeDirections={compact ? ["top"] : overDialog ? ["bottom"] : ["left"]}
       visibleToasts={3}
       duration={5000}
       closeButton
@@ -76,7 +129,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--text)",
           "--normal-border": "transparent",
           "--border-radius": "var(--radius-lg)",
-          "--width": compact ? "356px" : TOAST_WIDTH,
+          "--width": compact || overDialog ? "356px" : TOAST_WIDTH,
         } as React.CSSProperties
       }
       {...props}

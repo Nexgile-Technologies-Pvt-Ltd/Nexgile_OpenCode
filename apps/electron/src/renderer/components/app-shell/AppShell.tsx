@@ -182,7 +182,7 @@ import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
-import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -312,8 +312,9 @@ function AppShellContent({
   const sidebarOnRight = sidebarPosition === "right"
   // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
   const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
-  // (on Windows that row, with the caption buttons, can need more than the usual 400px)
-  const maxSidebarWidth = Math.max(400, minSidebarWidth)
+  // (on Windows that row, with the caption buttons, can need more than the usual 400px: the sidebar
+  // then still widens by 120px, or its minimum would be its maximum and it could not be resized)
+  const maxSidebarWidth = Math.max(400, minSidebarWidth + 120)
   const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
@@ -329,6 +330,11 @@ function AppShellContent({
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
   const [resumeProjectDraft, setResumeProjectDraft] = useState(false)
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
+  // `/feedback` in a project's chat asks for Send feedback (each ask counts up)
+  const feedbackRequest = useAtomValue(feedbackDialogRequestAtom)
+  useEffect(() => {
+    if (feedbackRequest > 0) setFeedbackDialogOpen(true)
+  }, [feedbackRequest])
   // Search palette (sidebar "Search", ⌘K / Ctrl+K)
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
   // Rename dialog for a sidebar history row

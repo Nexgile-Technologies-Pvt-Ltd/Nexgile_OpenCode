@@ -92,8 +92,13 @@ export function clearUpdateHoldVersion(): void {
 // Setup Deferred (user skipped onboarding)
 // ============================================
 
+/**
+ * Whether onboarding was put off ("Setup later"). The app has no "Setup later" any more (it needs a
+ * connection to work, so an older choice no longer opens it without one); only end-to-end runs
+ * (`NEXGILE_E2E=1`) still put it off, to open the app with no connection.
+ */
 export function isSetupDeferred(): boolean {
-  return loadStoredConfig()?.setupDeferred === true;
+  return process.env.NEXGILE_E2E === '1' && loadStoredConfig()?.setupDeferred === true;
 }
 
 export function setSetupDeferred(deferred: boolean): void {

@@ -17,6 +17,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, messageText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeProjectPanel, openProjectPanel } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -116,6 +117,7 @@ async function openProject(app: ElectronApplication, window: Page, home: string)
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
@@ -154,13 +156,13 @@ test('a thread asking to run a non-allowed command waits under Needs you and goe
   await expect(pane.locator('[data-thread-state]').first()).toHaveText('Needs you')
   await expect(pane.getByTestId('thread-ask').getByTestId('thread-ask-line')).toHaveText("Approve: run printf 'approved\\n' > approved.txt")
   await screenshot(window, 'thr22-0-pane')
-  await pane.getByRole('button', { name: 'Back to the project chat' }).click()
+  await closeProjectPanel(window)
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  const filters = window.getByTestId('overview-filters')
-  await expect(filters.locator('[data-filter="needs_you"]')).toHaveAttribute('data-count', '1')
-  await filters.locator('[data-filter="needs_you"]').click()
-  const row = window.locator('li[data-thread-id]').filter({ hasText: 'Run checks' })
+  // The Threads panel: the thread waits on you, with its ask and the buttons to answer it.
+  await openProjectPanel(window, 'threads')
+  const waiting = window.locator('[data-overview-group="waiting"]').locator('li[data-thread-id]')
+  await expect(waiting).toHaveCount(1)
+  const row = waiting.filter({ hasText: 'Run checks' })
   await expect(row).toHaveAttribute('data-thread-state', 'needs_you')
   const rowAsk = row.getByTestId('thread-ask')
   await expect(rowAsk.getByTestId('thread-ask-line')).toHaveText("Approve: run printf 'approved\\n' > approved.txt")
@@ -168,14 +170,13 @@ test('a thread asking to run a non-allowed command waits under Needs you and goe
 
   // ── Approve: the command runs and the thread goes on to report ──
   await rowAsk.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(filters.locator('[data-filter="needs_you"]')).toHaveAttribute('data-count', '0', { timeout: 60_000 })
-  await filters.locator('[data-filter="all"]').click()
-  await expect(window.locator('li[data-thread-id]').filter({ hasText: 'Run checks' })).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 })
+  await expect(waiting).toHaveCount(0, { timeout: 60_000 })
+  await expect(window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: 'Run checks' })).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 })
   await expect.poll(() => existsSync(join(folder, 'approved.txt'))).toBe(true)
   expect(readFileSync(join(folder, 'approved.txt'), 'utf8')).toBe('approved\n')
   await screenshot(window, 'thr22-2-approved-finished')
 
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectPanel(window)
   await expect(reportUnder(window, 'Run checks')).toHaveAttribute('data-outcome', 'finished')
   await expect(card(window, 'Run checks').getByTestId('thread-ask')).toHaveCount(0)
 
@@ -212,17 +213,17 @@ test('a thread that asks the person a question shows Suggested answers, Your ans
   await expect(cardQuestion.getByText('Your answer')).toBeVisible()
   await expect(cardQuestion.getByRole('button', { name: 'Send' })).toBeDisabled()
 
-  // Under Needs you on the Overview, with the same card.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Overview', exact: true }).click()
-  const filters = window.getByTestId('overview-filters')
-  await expect(filters.locator('[data-filter="needs_you"]')).toHaveAttribute('data-count', '1')
-  const row = window.locator('li[data-thread-id]').filter({ hasText: 'Pick provider' })
+  // Under Waiting on you in the Threads panel, with the same card.
+  await openProjectPanel(window, 'threads')
+  const waiting = window.locator('[data-overview-group="waiting"]').locator('li[data-thread-id]')
+  await expect(waiting).toHaveCount(1)
+  const row = waiting.filter({ hasText: 'Pick provider' })
   await expect(row).toHaveAttribute('data-thread-state', 'needs_you')
   await expect(row.getByTestId('thread-question-text')).toHaveText('Which payment provider should checkout use?')
   await screenshot(window, 'thr22-4-question-row')
 
   // In its pane: pick a suggested answer and Send; the thread goes on with it.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Chat', exact: true }).click()
+  await closeProjectPanel(window)
   await card(window, 'Pick provider').getByTestId('thread-card-open').click()
   const pane = window.getByTestId('thread-pane')
   const paneQuestion = pane.getByTestId('thread-question')

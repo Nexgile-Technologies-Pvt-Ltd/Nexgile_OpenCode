@@ -76,7 +76,7 @@ async function send(window: Page, text: string): Promise<void> {
 const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 const turnWith = (marker: string) => agentTurns().filter(r => lastUserText(r.body).includes(marker)).pop()
 const allToolResults = () => agentTurns().flatMap(r => toolResultTexts(r.body)).join('\n')
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 const idle = (window: Page) => expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 60_000 })
 
 test('custom commands: command files, other tools\' folders, MCP prompts and run_slash_command', async ({ launch, profile }) => {
@@ -105,7 +105,7 @@ test('custom commands: command files, other tools\' folders, MCP prompts and run
   await completeOnboardingWithFakeLlm(window, llm)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
-  const workspaceRoot = join(workspacesDir, workspaceSlug!)
+  const workspaceRoot = join(workspacesDir, workspaceSlug!, '.nexgile')
   const workspaceConfigPath = join(workspaceRoot, 'config.json')
   const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }

@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { enterWithoutConnection } from './support/setup'
 import { newChat, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
@@ -32,7 +33,7 @@ test.afterEach(async () => {
 
 test('every Settings > Browser control is shown, persists across a restart and gates its dependants (BRW-01)', async ({ launch, profile }) => {
   const first = await launch()
-  await first.window.getByText('Setup later').click()
+  await enterWithoutConnection(first.window)
   await openSettingsPage(first.window, 'Browser')
   const dialog = first.window.getByRole('dialog')
 
@@ -110,7 +111,7 @@ test('a project .nexgile/browser.json applies only once approved, and a change l
   writeFileSync(file, JSON.stringify(content, null, 2))
 
   const first = await launch()
-  await first.window.getByText('Setup later').click()
+  await enterWithoutConnection(first.window)
   await first.app.close()
   const appConfig = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
   const wsConfigPath = join(appConfig.workspaces[0]!.rootPath, 'config.json')

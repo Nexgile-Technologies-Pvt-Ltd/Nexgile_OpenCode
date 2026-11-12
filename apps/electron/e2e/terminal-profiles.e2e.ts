@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { showAiAdvanced } from './support/settings-dialog'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
 import { startFakeLlmServer, messageText, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 
@@ -42,10 +43,12 @@ test.afterEach(async () => {
   await llm.close()
 })
 
+/** Settings → AI, with its Advanced sections (Terminal commands) shown. */
 async function openAiSettings(window: Page): Promise<Locator> {
   await window.getByRole('button', { name: 'Settings' }).first().click()
   const dialog = window.getByRole('dialog')
   await dialog.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /^AI\b/ }).click()
+  await showAiAdvanced(window)
   await expect(dialog.getByText('Default terminal profile', { exact: true })).toBeVisible()
   return dialog
 }

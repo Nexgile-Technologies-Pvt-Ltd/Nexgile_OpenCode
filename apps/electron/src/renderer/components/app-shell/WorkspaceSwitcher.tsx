@@ -118,15 +118,18 @@ export function WorkspaceSwitcher({
               type="button"
               data-workspace-switcher="topbar"
               className="titlebar-no-drag ml-1 min-w-0 max-w-full flex items-center justify-start gap-2 h-control pl-1 pr-1.5 rounded-md text-label font-medium text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover transition-[background-color] duration-micro ease-out-subtle hover:duration-instant cursor-pointer"
-              aria-label={t('workspace.selectWorkspace')}
             >
-              <WorkspaceAvatar
-                workspaceId={selectedWorkspace?.id}
-                workspaceName={selectedWorkspace?.name}
-                src={selectedWorkspace ? workspaceIconMap.get(selectedWorkspace.id) : undefined}
-                className="size-5 rounded-sm shadow-elev-0"
-                fallbackClassName="rounded-sm"
-              />
+              {/* Named "Select Workspace: My Workspace", so the name it shows is part of its name (WCAG 2.5.3) */}
+              <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
+              <span aria-hidden className="contents">
+                <WorkspaceAvatar
+                  workspaceId={selectedWorkspace?.id}
+                  workspaceName={selectedWorkspace?.name}
+                  src={selectedWorkspace ? workspaceIconMap.get(selectedWorkspace.id) : undefined}
+                  className="size-5 rounded-sm shadow-elev-0"
+                  fallbackClassName="rounded-sm"
+                />
+              </span>
               <span className="truncate min-w-0 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
               <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
               {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
@@ -139,17 +142,21 @@ export function WorkspaceSwitcher({
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 isCollapsed && "h-9 w-9 shrink-0 justify-center p-0"
               )}
-              aria-label={t('workspace.selectWorkspace')}
+              // Collapsed it shows only the avatar and is named by its label; open, by its text (as above)
+              aria-label={isCollapsed ? t('workspace.selectWorkspace') : undefined}
             >
-              <WorkspaceAvatar
-                workspaceId={selectedWorkspace?.id}
-                workspaceName={selectedWorkspace?.name}
-                src={selectedWorkspace ? workspaceIconMap.get(selectedWorkspace.id) : undefined}
-                className="h-4 w-4 rounded-full ring-1 ring-border/50"
-                fallbackClassName="rounded-full"
-              />
+              <span aria-hidden className="contents">
+                <WorkspaceAvatar
+                  workspaceId={selectedWorkspace?.id}
+                  workspaceName={selectedWorkspace?.name}
+                  src={selectedWorkspace ? workspaceIconMap.get(selectedWorkspace.id) : undefined}
+                  className="h-4 w-4 rounded-full ring-1 ring-border/50"
+                  fallbackClassName="rounded-full"
+                />
+              </span>
               {!isCollapsed && (
                 <>
+                  <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
                   <FadingText className="ml-1 font-sans min-w-0 text-sm" fadeWidth={36}>
                     {selectedWorkspace?.name || 'Select workspace'}
                   </FadingText>

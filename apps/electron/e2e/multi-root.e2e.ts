@@ -19,6 +19,8 @@ import { visible } from './support/custom-endpoint'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+/** A path inside a CSS attribute value (a backslash there escapes the next character: Windows paths need theirs doubled). */
+const cssPath = (path: string) => path.replace(/\\/g, '\\\\')
 const REPLY = 'Noted.'
 const READ_PROMPT = 'Read the api config'
 const WRITE_PROMPT = 'Write the api note'
@@ -76,15 +78,16 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
     }),
   })
 
-  // The app's temp folder is a connected folder: keep it apart from the (test) home folder
+  // The app's temp folder is a connected folder: keep it apart from the (test) home folder (TMPDIR on
+  // macOS and Linux, TEMP / TMP on Windows)
   const appTmp = join(profile.home, '..', 'app-tmp')
   mkdirSync(appTmp, { recursive: true })
-  const { app: electronApp, window, pageErrors } = await launch({ env: { TMPDIR: appTmp } })
+  const { app: electronApp, window, pageErrors } = await launch({ env: { TMPDIR: appTmp, TEMP: appTmp, TMP: appTmp } })
   await setUpFakeModel(window, llm)
 
   // A chat working in the app folder
   await pickFolder(electronApp, app)
-  await window.getByText('Work in Folder').click()
+  await window.getByRole('button', { name: 'Work in Folder' }).click()
   await window.getByText('Choose Folder...').click()
   await expect(window.getByText('app', { exact: true }).first()).toBeVisible()
 
@@ -124,7 +127,9 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   await expect.poll(() => {
     const [sessionDir] = findSessionDirs(profile.configDir)
     if (!sessionDir) return null
-    return JSON.parse(readFileSync(join(sessionDir, 'session.jsonl'), 'utf8').split('\n')[0]!).additionalDirectories ?? null
+    const dirs: string[] | null = JSON.parse(readFileSync(join(sessionDir, 'session.jsonl'), 'utf8').split('\n')[0]!).additionalDirectories ?? null
+    // (Windows keeps its own separators after ~/)
+    return dirs?.map(dir => dir.replace(/\\/g, '/')) ?? null
   }).toEqual(['~/services/api'])
 
   // The agent now reads in the api folder without asking, and its prompt names the folder
@@ -133,7 +138,8 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   await expect(toolResults(window).nth(1)).toContainText('port=9090 needle')
   const turn = [...llm.requests].reverse().find(r => Array.isArray(r.body?.tools) && lastUserText(r.body).includes(READ_PROMPT))
   expect(JSON.stringify(turn?.body?.messages)).toContain('<additional_working_directories>')
-  expect(JSON.stringify(turn?.body?.messages)).toContain(api)
+  // (in JSON text, as the path is written there: Windows backslashes doubled)
+  expect(JSON.stringify(turn?.body?.messages)).toContain(JSON.stringify(api).slice(1, -1))
 
   // ... and writes there
   await sendPrompt(window, WRITE_PROMPT)
@@ -152,13 +158,13 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   await expect(roots.nth(0)).toHaveAccessibleName('app (session folder)')
   await expect(roots.nth(1)).toHaveAccessibleName('api (session folder)')
   await expect(roots.nth(1)).toHaveAttribute('aria-expanded', 'true')
-  await expect(tree.locator(`[role="treeitem"][data-path="${apiConfig}"]`)).toHaveAttribute('data-git-status', 'modified')
-  await expect(tree.locator(`[role="treeitem"][data-path="${join(app, 'README.md')}"]`)).toHaveAttribute('data-git-status', 'modified')
+  await expect(tree.locator(`[role="treeitem"][data-path="${cssPath(apiConfig)}"]`)).toHaveAttribute('data-git-status', 'modified')
+  await expect(tree.locator(`[role="treeitem"][data-path="${cssPath(join(app, 'README.md'))}"]`)).toHaveAttribute('data-git-status', 'modified')
   const treeViolations = (await scanAccessibility(window, '[data-testid="workbench"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
   expect(treeViolations, formatViolations(treeViolations)).toEqual([])
   await screenshot(window, 'multi-root-explorer')
   // A file in the second folder opens in the editor
-  await tree.locator(`[role="treeitem"][data-path="${apiConfig}"]`).click()
+  await tree.locator(`[role="treeitem"][data-path="${cssPath(apiConfig)}"]`).click()
   const workbench = window.getByTestId('workbench')
   await expect(workbench.getByRole('tab', { name: /config\.txt/ })).toHaveAttribute('aria-selected', 'true')
   await expect(workbench.getByTestId('workbench-code-editor').locator('.view-lines')).toContainText('port=9090')

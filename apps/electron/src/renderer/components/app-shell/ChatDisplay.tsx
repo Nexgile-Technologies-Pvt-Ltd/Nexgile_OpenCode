@@ -1369,7 +1369,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // `restore_input` effect (App.tsx) and would otherwise double up here.
     if (!silent) {
       const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user' && !m.isQueued)
-      const restoredText = coerceInputText(lastUserMsg?.content)
+      // Only the person's own words go back: not a hidden message (a thread's brief) or one from
+      // someone else (GitHub's news to a thread)
+      const restoredText = lastUserMsg && !lastUserMsg.hidden && !lastUserMsg.sender ? coerceInputText(lastUserMsg.content) : undefined
       if (restoredText) {
         onInputChange?.(appendRestoredInput(inputValue, restoredText))
       }
@@ -1584,8 +1586,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // At render time, prevSessionIdForScrollRef still has the OLD session ID, so we can detect the switch
   const isSessionSwitchForScroll = prevSessionIdForScrollRef.current !== null && prevSessionIdForScrollRef.current !== session?.id
   const skipScrollToBottom = isSessionSwitchForScroll && isSearchActive
+  // Only hidden messages so far (a project thread's brief, before its first reply): the chat is at
+  // work, neither empty (no new-chat suggestions) nor unreadable
+  const onlyHiddenMessages = (session?.messages?.length ?? 0) > 0 && !!session?.messages.every(m => m.hidden)
   const hasUnrenderedLoadedMessages = !messagesLoading
     && turns.length === 0
+    && !onlyHiddenMessages
     && ((session?.messages?.length ?? 0) > 0 || (session?.messageCount ?? 0) > 0)
   // Transcript placeholder only after 200ms of loading. Loaded messages replace it at once (no
   // minimum display time): holding them back left the turns unmounted while the search
@@ -1663,7 +1669,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {/* The "what to change" hint is EditPopover's (the only caller passing emptyStateLabel);
                       compact/mobile chats share compactMode but are not edits */}
                   {compactMode && emptyStateLabel !== undefined && turns.length === 0 && <CompactEmptyState />}
-                  {emptyStateLabel === undefined && !messagesLoading && !messagesLoadError && turns.length === 0 && !hasUnrenderedLoadedMessages && (
+                  {emptyStateLabel === undefined && !messagesLoading && !messagesLoadError && turns.length === 0 && !hasUnrenderedLoadedMessages && !onlyHiddenMessages && (
                     briefTaskSlug ? (
                       <TaskBriefState
                         workspaceId={session.workspaceId}
@@ -2067,10 +2073,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               thinkingLevel,
               onThinkingLevelChange,
               codingMode,
-              onCodingModeChange,
-              onContinueWithCodingMode: handleContinueWithCodingMode,
+              // A project's thread keeps the modes its project chose: no Coding chip (whose "continue
+              // in a new session" would take the work out of the thread), no Mode picker, no `/mode`
+              // and no Next Mode / Previous Mode
+              onCodingModeChange: session.modeLocked ? undefined : onCodingModeChange,
+              onContinueWithCodingMode: session.modeLocked ? undefined : handleContinueWithCodingMode,
               modeSlug: session.modeSlug,
-              onModeChange: handleModeChange,
+              onModeChange: session.modeLocked ? undefined : handleModeChange,
               agentId: session.agentId,
               onAgentChange: handleAgentChange,
               specType: sessionSpecType,

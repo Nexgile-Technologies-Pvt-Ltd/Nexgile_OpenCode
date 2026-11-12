@@ -2981,10 +2981,16 @@ function resolveShellProfileSafely(): TerminalProfile | null {
  * `rendered` (SKL-07: a `cat` of a skill's SKILL.md shows its commands' output, as Read does).
  */
 export function pointShellReadAt(command: string, path: string, rendered: string): string {
-  const home = homedir();
-  const spellings = new Set([path]);
-  if (home && (path === home || path.startsWith(`${home}/`))) {
-    const rest = path.slice(home.length);
+  // Bash on Windows is Git Bash: C:\x is also written C:/x, /c/x and, under the home folder, ~/x
+  const windows = process.platform === 'win32';
+  const slashed = (text: string) => (windows ? text.replace(/\\/g, '/') : text);
+  const at = slashed(path);
+  const home = slashed(homedir());
+  const spellings = new Set([path, at]);
+  const drive = windows ? /^([a-zA-Z]):\//.exec(at) : null;
+  if (drive) for (const letter of [drive[1]!.toLowerCase(), drive[1]!.toUpperCase()]) spellings.add(`/${letter}/${at.slice(3)}`);
+  if (home && (at === home || at.startsWith(`${home}/`))) {
+    const rest = at.slice(home.length);
     for (const prefix of ['~', '$HOME', '${HOME}']) spellings.add(`${prefix}${rest}`);
   }
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -13,6 +13,7 @@ import { sendPrompt, transcriptMessage } from './support/chat'
 import { startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { findSessionDirs } from './support/session-dirs'
+import { closeProjectSettings, newProjectChat, openProjectSettings } from './support/project-page'
 
 const SECRET = `s3cret-${Math.random().toString(36).slice(2)}-value`
 const TRIGGER = 'Show the project variables'
@@ -91,12 +92,13 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   const dialog = window.getByRole('dialog')
   await answerOpenDialog(app, [folder])
   await dialog.getByRole('button', { name: /^Use an existing folder/ }).click()
+  await dialog.getByRole('button', { name: 'Choose folder…' }).click()
   await expect(dialog.getByTestId('before-you-start').getByText('The folder can be read')).toBeVisible()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'shop' })).toBeVisible()
 
   // Settings → Environment: a variable, the commands and the port, then a secret.
-  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
+  await openProjectSettings(window, 'environment')
   const env = window.getByTestId('project-environment')
   await env.getByRole('button', { name: 'Add variable' }).click()
   await env.getByRole('textbox', { name: 'Name of variable 1' }).fill('SHOP_MODE')
@@ -130,7 +132,8 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   })
   expect(JSON.stringify(saved)).not.toContain(SECRET)
 
-  // Run starts the app in the project's folder and shows the address it printed.
+  // Run (above the project chat) starts the app in the project's folder and shows the address it printed.
+  await closeProjectSettings(window)
   const run = window.getByTestId('project-run')
   await run.getByRole('button', { name: 'Run', exact: true }).click()
   const address = run.getByTestId('project-run-address')
@@ -146,10 +149,8 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
 
   // A session in the project: the agent's shell command sees the variable and the secret.
   const before = new Set(findSessionDirs(profile.configDir))
-  await window.getByRole('button', { name: 'Sessions', exact: true }).last().click()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: 'New session in shop' }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()

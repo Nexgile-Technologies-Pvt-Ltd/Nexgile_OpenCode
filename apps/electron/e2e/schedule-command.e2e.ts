@@ -16,6 +16,8 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, openCustomizeEntry } from './support/setup'
+import { newProjectChat, openProjectPanel } from './support/project-page'
+import { useExistingFolder } from './support/new-project'
 
 let llm: FakeLlmServer
 
@@ -94,18 +96,17 @@ test('/schedule fills the schedule and the prompt, and the task runs on time (CO
 
 test('/schedule in a project takes the prompt from the conversation and belongs to the project (COW-02)', async ({ launch, profile }) => {
   test.setTimeout(180_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
-  await window.getByRole('button', { name: /^Start from scratch/ }).click()
+  await useExistingFolder(app, window, join(profile.home, 'Release'))
   await window.getByPlaceholder('Project name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
-  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
-  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
-  await window.getByRole('button', { name: 'New session in Release' }).click()
+  // A new session in the project: New chat in its Threads panel
+  await newProjectChat(window)
 
   await composer(window).click()
   await window.keyboard.type('Draft the release notes for v2')
@@ -153,7 +154,7 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   // On the project's Scheduled tab.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.locator('[data-panel-route="projects"]').getByRole('button', { name: 'Release' }).first().click()
-  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await openProjectPanel(window, 'schedules')
   await expect(window.getByRole('list', { name: 'Scheduled tasks' }).getByText(/^Next run:/)).toBeVisible()
   await shot(window, '05-project-scheduled-tab')
 

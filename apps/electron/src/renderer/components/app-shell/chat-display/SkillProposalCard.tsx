@@ -156,12 +156,12 @@ function SkillProposalReviewDialog({ name, kind, review, onClose }: { name: stri
           </DialogDescription>
         </DialogHeader>
         {asDiff ? (
-          <div className="max-h-[60vh] min-w-0 overflow-auto rounded-md border border-border-subtle" data-testid="skill-proposal-review-diff">
+          <div className="max-h-[60vh] min-w-0 overflow-auto rounded-md border border-subtle" data-testid="skill-proposal-review-diff">
             <ShikiDiffViewer original={review.current!} modified={review.draft} filePath={`${name}/SKILL.md`} diffStyle="unified" />
           </div>
         ) : (
           <pre
-            className="max-h-[60vh] min-w-0 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-subtle bg-background p-3 font-mono text-label-sm text-foreground"
+            className="max-h-[60vh] min-w-0 overflow-auto whitespace-pre-wrap break-words rounded-md border border-subtle bg-background p-3 font-mono text-label-sm text-foreground"
             data-testid="skill-proposal-review-draft"
           >
             {review.draft}

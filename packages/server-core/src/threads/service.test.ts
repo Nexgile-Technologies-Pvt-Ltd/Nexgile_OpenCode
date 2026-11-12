@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject } from '@nexgile/shared/projects'
-import { newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { newThreadsId, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { isSnoozed } from '@nexgile/shared/threads/overview'
 import { ThreadsService, threadChecksOf } from './service'
 
@@ -231,5 +231,30 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     expect(thinking).toEqual([['s1', 'low']])
     expect(() => withModel().setThreadProfile('ws', project.id, started.id, { connection: 'cheap' })).toThrow('fixed once it has started')
     expect(() => withModel().setThreadProfile('ws', project.id, started.id, { effort: 'huge' as never })).toThrow('Unknown effort')
+  })
+})
+
+describe("threads keep their project's modes", () => {
+  it("locks every thread's session and the coordinator's when the project is first opened", () => {
+    const project = createProject(root, { name: 'Shop' })
+    addThread(project.slug, { sessionId: 's1' })
+    addThread(project.slug, { sessionId: 's2' })
+    addThread(project.slug, { sessionId: undefined })
+    updateThreadsIndex(root, project.slug, index => { index.coordinatorSessionId = 'coord-1' })
+    const locked: string[] = []
+    const threads = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      onChanged: () => {},
+      sessions: { lockSessionMode: (id: string) => { locked.push(id) } } as never,
+    })
+    ;(threads as unknown as { lockThreadModes: (ws: string, id: string) => void }).lockThreadModes('ws', project.id)
+    expect(locked).toEqual(['coord-1', 's1', 's2'])
+  })
+
+  it("tells the page the coordinator's session (for /context)", () => {
+    const project = createProject(root, { name: 'Shop' })
+    expect(service().getProjectState('ws', project.slug).coordinatorSessionId).toBeUndefined()
+    updateThreadsIndex(root, project.slug, index => { index.coordinatorSessionId = 'coord-1' })
+    expect(service().getProjectState('ws', project.slug).coordinatorSessionId).toBe('coord-1')
   })
 })

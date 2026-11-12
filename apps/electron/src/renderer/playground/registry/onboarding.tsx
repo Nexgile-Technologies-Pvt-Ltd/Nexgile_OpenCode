@@ -39,13 +39,15 @@ export const onboardingComponents: ComponentEntry[] = [
     id: 'provider-select-step',
     name: 'ProviderSelectStep',
     category: 'Onboarding',
-    description: 'First-launch screen — pick your subscription or API key',
+    description: 'First-launch screen — Choose your provider: the API Provider list, then what it needs',
     component: ProviderSelectStep,
     props: [],
     variants: [],
     mockData: () => ({
       onSelect: (choice: string) => console.log('[Playground] Provider selected:', choice),
-      onSkip: () => console.log('[Playground] Setup deferred'),
+      onChooseApiKey: () => console.log('[Playground] API-key provider chosen'),
+      onSubmitCredential: (data: { apiKey: string }) => console.log('[Playground] Submitted:', data),
+      status: 'idle',
     }),
   },
   {
@@ -436,7 +438,6 @@ export const onboardingComponents: ComponentEntry[] = [
       onUseGitBashPath: (path: string) => console.log('[Playground] Use Git Bash path:', path),
       onRecheckGitBash: noopHandler,
       onClearError: noopHandler,
-      onSkipSetup: () => console.log('[Playground] Setup deferred'),
     }),
   },
 ]

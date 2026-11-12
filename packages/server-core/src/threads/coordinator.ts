@@ -28,6 +28,7 @@ import { goalConditionOf, goalConditionTooLong, goalThreadTitle } from '@nexgile
 import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
+import { BATCH_COMMAND_RULE, isLocalProjectCommand, parseProjectCommand } from '@nexgile/shared/threads/project-commands'
 import {
   appendProjectChatEntry,
   buildCoordinatorWake,
@@ -278,6 +279,8 @@ export class ProjectCoordinator {
     if (!trimmed) throw new Error('The message is empty')
     // THR-09: a side question is asked in the side pane and never reaches the coordinator.
     if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
+    // The project chat's own commands (/memory, /usage, …) run in the app and never reach it either.
+    if (isLocalProjectCommand(trimmed)) throw new Error(`${trimmed.split(/\s/)[0]} runs in the app, not in the coordinator's chat.`)
     // THR-24: a paused project takes no message in its chat until Resume.
     if (readThreadsIndex(root, config.slug).paused) throw new Error(`"${config.name}" is paused. Resume it to send messages.`)
     // THR-23: nor does an archived one.
@@ -341,6 +344,9 @@ export class ProjectCoordinator {
   editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[]): ProjectChatEntry | null {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
+    // An edit cannot turn a message into one of the chat's own commands (they run in the app)
+    // (an edit into /btw has its own refusal below)
+    if (isLocalProjectCommand(text.trim()) && parseBtwQuestion(text.trim()) === undefined) throw new Error(`${text.trim().split(/\s/)[0]} runs in the app, not in the coordinator's chat.`)
     const command = this.commandOf(project, text.trim())
     const result = editChatMessage(readProjectChat(root, config.slug), entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
     if (!result) return null
@@ -523,6 +529,9 @@ export class ProjectCoordinator {
   private commandOf(project: LoadedProject, text: string): { name: string; prompt: string } | undefined {
     const match = /^\/([\w.-]+)(?:\s+([\s\S]*))?$/.exec(text)
     if (!match) return undefined
+    // The project chat's /batch: the coordinator reads what it asks, as a command file's text
+    const builtIn = parseProjectCommand(text)
+    if (builtIn?.command.name === 'batch') return { name: 'batch', prompt: BATCH_COMMAND_RULE }
     const raw = project.config.workingDirectory?.trim()
     const folder = raw ? expandPath(raw) : null
     const projectRoot = folder && existsSync(folder) && this.host.isFolderTrusted(folder) ? folder : null
@@ -790,6 +799,8 @@ export class ProjectCoordinator {
       name: `${config.name} · Coordinator`,
       hidden: true,
       modeSlug: COORDINATOR_MODE_SLUG,
+      // It stays the coordinator: no mode picker or switch_mode moves it to another mode
+      modeLocked: true,
       projectId: config.id,
       ...(connection ? { llmConnection: connection } : {}),
       ...(effort ? { thinkingLevel: effort } : {}),

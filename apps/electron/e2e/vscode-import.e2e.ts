@@ -128,7 +128,7 @@ test('imports VS Code settings and keybindings, and they apply in the editor, te
 
   // The app shortcut shows on Settings > Shortcuts (KR-17) ...
   await dialog.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Shortcuts', exact: true }).click()
-  const sidebarShortcut = window.getByTestId('shortcut-view.toggleSidebar')
+  const sidebarShortcut = window.getByTestId('shortcut-view.toggleSidebar').locator('[data-shortcut-keys]')
   await expect(sidebarShortcut).toContainText(isMac ? '⌥' : 'Alt')
   await expect(sidebarShortcut).toContainText('J')
   // ... and the editor keybindings are not reported as unknown commands
@@ -199,6 +199,6 @@ test('imports VS Code settings and keybindings, and they apply in the editor, te
   const second = await launch({ env: launchEnv(profile) })
   await expect.poll(() => editorFontSize(second.window), { timeout: 60_000 }).toBe(12)
   await openSettingsPage(second.window, 'Shortcuts')
-  await expect(second.window.getByTestId('shortcut-view.toggleSidebar')).toContainText('J')
+  await expect(second.window.getByTestId('shortcut-view.toggleSidebar').locator('[data-shortcut-keys]')).toContainText('J')
   expect(second.pageErrors).toEqual([])
 })

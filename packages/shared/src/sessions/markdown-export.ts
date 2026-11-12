@@ -5,6 +5,8 @@
  * file name. The server reads the session; the desktop app asks where to save.
  */
 
+import { senderNoticeText } from '@nexgile/core/types';
+
 /** The message fields the export reads (a subset of the app's Message). */
 export interface MarkdownExportMessage {
   role: string;
@@ -18,6 +20,8 @@ export interface MarkdownExportMessage {
   toolStatus?: string;
   isError?: boolean;
   hidden?: boolean;
+  /** A user-role message from someone else (GitHub's news to a thread): a notice, not "You". */
+  sender?: string;
   isQueued?: boolean;
   errorTitle?: string;
   authSourceName?: string;
@@ -140,7 +144,13 @@ export function sessionToMarkdown(session: MarkdownExportSession, options: Markd
     const content = message.content?.trim() ?? '';
     switch (message.role) {
       case 'user': {
-        const files = (message.attachments ?? []).map(a => a.name || a.path).filter(Boolean);
+        // As the chat shows it: a notice of its first paragraph
+        if (message.sender) {
+          const notice = senderNoticeText(content);
+          if (notice) speak('assistant', quote(notice));
+          break;
+        }
+        const files =(message.attachments ?? []).map(a => a.name || a.path).filter(Boolean);
         const body = [content, files.length ? `_Attached: ${files.join(', ')}_` : ''].filter(Boolean).join('\n\n');
         if (body) speak('user', body);
         break;

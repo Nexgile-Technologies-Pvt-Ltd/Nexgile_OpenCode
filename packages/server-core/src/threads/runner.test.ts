@@ -241,6 +241,8 @@ describe('ThreadRunner', () => {
     addThreads(project.slug, ['Odd'], { mode: 'nonsense' })
     await runner.schedule('ws', project.id)
     expect(sessions.created.map(s => [s.name, s.modeSlug])).toEqual([['Answer', 'chat'], ['Odd', 'code']])
+    // Its project chose the mode: the thread's session keeps it
+    expect(sessions.created.every(s => s.modeLocked === true)).toBe(true)
     expect(sessions.sent.get('s1')).toContain('You run in Chat mode')
     expect(threadModeSlug('coordinator')).toBe('code')
   })

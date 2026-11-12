@@ -332,9 +332,10 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
             const Chevron = row.expanded ? ChevronDown : ChevronRight
             const rootStatus = row.isRoot ? statuses.get(entry.path) : undefined
             const rootBranch = rootStatus?.repo ? rootStatus.branch ?? t('workbench.explorer.detached') : null
-            const label = row.isRoot
-              ? t('workbench.explorer.rootLabel', { name: entry.name })
-              : decoration ? `${entry.name}, ${statusLabel(decoration)}` : entry.name
+            // Every row is named by its text: a root "app (session folder)", a changed file "index.ts, Modified"
+            // (the words are for screen readers, the capitals and the letter beside the name are not)
+            const rootLabel = row.isRoot ? t('workbench.explorer.rootLabel', { name: entry.name }) : undefined
+            const spokenName = rootLabel ?? (decoration ? `${entry.name}, ${statusLabel(decoration)}` : undefined)
             return (
               <React.Fragment key={entry.path}>
                 <div
@@ -343,7 +344,6 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                   aria-level={row.level}
                   aria-expanded={isDir ? !!row.expanded : undefined}
                   aria-selected={entry.path === focusedPath}
-                  aria-label={label}
                   aria-busy={row.loading || undefined}
                   tabIndex={entry.path === tabStopPath ? 0 : -1}
                   title={entry.path}
@@ -354,7 +354,6 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                   className={cn(
                     'flex h-[22px] cursor-pointer select-none items-center gap-1 pr-2 -outline-offset-2 hover:bg-fill-hover',
                     entry.path === focusedPath && 'bg-fill-hover',
-                    entry.ignored && 'opacity-50',
                   )}
                   style={{ paddingLeft: 6 + (row.level - 1) * 12 }}
                   onFocus={() => setFocusedPath(entry.path)}
@@ -363,9 +362,16 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                   {isDir
                     ? <Chevron className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                     : <span className="w-3.5 shrink-0" aria-hidden />}
-                  <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground')} aria-hidden />
-                  <span className={cn('min-w-0 flex-1 truncate', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[11px] font-semibold uppercase tracking-wide')}>
-                    {entry.name}
+                  <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground', entry.ignored && 'opacity-60')} aria-hidden />
+                  {/* An ignored file reads dimmer, in a colour that still meets text contrast */}
+                  <span className={cn('min-w-0 flex-1 truncate', entry.ignored && 'text-tertiary', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[11px] font-semibold uppercase tracking-wide')}>
+                    {spokenName ? (
+                      // One text for screen readers (a separate span would be read with a space before its comma)
+                      <>
+                        <span aria-hidden="true">{entry.name}</span>
+                        <span className="sr-only">{spokenName}</span>
+                      </>
+                    ) : entry.name}
                   </span>
                   {rootBranch && (
                     <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[11px] text-muted-foreground">

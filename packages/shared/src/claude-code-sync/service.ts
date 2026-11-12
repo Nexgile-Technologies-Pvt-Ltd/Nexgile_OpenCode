@@ -11,7 +11,7 @@
  */
 
 import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'fs';
-import { basename, dirname, join } from 'path';
+import { basename, dirname, isAbsolute, join } from 'path';
 import {
   buildClaudeCodeSyncStatus,
   getClaudeCodeSyncWatchRoots,
@@ -29,6 +29,8 @@ import type { ClaudeCodeSyncSettingsPatch, ClaudeCodeSyncSide, ClaudeCodeSyncSta
 export interface ClaudeCodeSyncServiceOptions {
   /** Wait after the last change before a pass */
   debounceMs?: number;
+  /** Longest wait after the first change while changes keep coming */
+  maxWaitMs?: number;
   /** Re-check interval while sync is on */
   pollMs?: number;
   /** Most folders watched (the timer still covers the rest) */
@@ -98,11 +100,14 @@ export function expandWatchRoots(roots: SyncWatchRoot[], maxWatchers = 1500): Wa
 export class ClaudeCodeSyncService {
   private watchers = new Map<string, { watcher: FSWatcher; names?: Set<string> }>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first change of the batch waiting for a pass was seen */
+  private firstChangeAt: number | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private current: Promise<ClaudeCodeSyncRunResult> | null = null;
   private again = false;
   private stopped = true;
   private readonly debounceMs: number;
+  private readonly maxWaitMs: number;
   private readonly pollMs: number;
   private readonly maxWatchers: number;
 
@@ -112,6 +117,7 @@ export class ClaudeCodeSyncService {
     private readonly options: ClaudeCodeSyncServiceOptions = {},
   ) {
     this.debounceMs = options.debounceMs ?? 600;
+    this.maxWaitMs = options.maxWaitMs ?? 5_000;
     this.pollMs = options.pollMs ?? 60_000;
     this.maxWatchers = options.maxWatchers ?? 1500;
   }
@@ -151,6 +157,7 @@ export class ClaudeCodeSyncService {
     this.stopped = true;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = null;
+    this.firstChangeAt = null;
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
     for (const { watcher } of this.watchers.values()) watcher.close();
@@ -171,14 +178,21 @@ export class ClaudeCodeSyncService {
     return status;
   }
 
-  /** A change was seen: run a pass after the debounce window */
+  /**
+   * A change was seen: run a pass once changes have stopped for the debounce window, but no later
+   * than `maxWaitMs` after the first, so a stream of events cannot hold every pass off.
+   */
   trigger(): void {
     if (this.stopped) return;
+    const now = Date.now();
+    this.firstChangeAt ??= now;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    const wait = Math.max(0, Math.min(this.debounceMs, this.firstChangeAt + this.maxWaitMs - now));
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
+      this.firstChangeAt = null;
       void this.syncNow().catch(() => {});
-    }, this.debounceMs);
+    }, wait);
     this.debounceTimer.unref?.();
   }
 
@@ -252,7 +266,17 @@ export class ClaudeCodeSyncService {
     for (const spec of specs) {
       if (this.watchers.has(spec.dir)) continue;
       try {
+        const identity = folderIdentity(spec.dir);
         const watcher = watch(spec.dir, { persistent: false }, (_event, filename) => {
+          // The folder was replaced (a pass copies a folder by deleting and re-creating it): on Windows
+          // the old watcher then reports the folder's own path without end and misses later edits.
+          // Let it go; the pass this starts watches the new folder.
+          if ((!filename || isAbsolute(String(filename))) && folderIdentity(spec.dir) !== identity) {
+            if (this.watchers.get(spec.dir)?.watcher === watcher) this.watchers.delete(spec.dir);
+            watcher.close();
+            this.trigger();
+            return;
+          }
           if (spec.names && filename && !spec.names.has(String(filename).split(/[\\/]/)[0]!)) return;
           this.trigger();
         });
@@ -266,6 +290,16 @@ export class ClaudeCodeSyncService {
         // Folder vanished or cannot be watched: the timer covers it
       }
     }
+  }
+}
+
+/** Which folder is at `dir` now (a folder deleted and made again is another one); undefined when none is. */
+function folderIdentity(dir: string): string | undefined {
+  try {
+    const stat = statSync(dir);
+    return `${stat.ino}:${stat.birthtimeMs}`;
+  } catch {
+    return undefined;
   }
 }
 

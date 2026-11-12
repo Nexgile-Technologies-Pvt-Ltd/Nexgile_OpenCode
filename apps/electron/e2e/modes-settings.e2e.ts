@@ -32,7 +32,7 @@ test.afterEach(async () => {
 })
 
 const shots = process.env.MSH05_SCREENSHOTS
-const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
@@ -62,7 +62,7 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await trustFolder(window, folder)
   await trustFolder(window, otherFolder)
   const [workspaceSlug] = readdirSync(join(profile.configDir, 'workspaces'))
-  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, 'config.json')
+  const workspaceConfigPath = join(profile.configDir, 'workspaces', workspaceSlug!, '.nexgile', 'config.json')
   const useFolder = (dir: string) => {
     const config = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
     config.defaults = { ...(config.defaults ?? {}), workingDirectory: dir }

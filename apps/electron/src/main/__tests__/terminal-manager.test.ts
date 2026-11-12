@@ -234,6 +234,30 @@ describe('TerminalManager', () => {
     expect(forced).toMatchObject({ running: false, exitCode: 137 })
   })
 
+  it('ends a task\'s whole process tree on stop and close, when the host says how (Windows)', async () => {
+    const ended: number[] = []
+    const spawned: FakePty[] = []
+    const manager = new TerminalManager({
+      spawn: (file, args, options) => {
+        const pty = new FakePty(file, args, options)
+        spawned.push(pty)
+        return pty
+      },
+      resolveCwd: (sessionId) => `/work/${sessionId}`,
+      killTree: (pid) => ended.push(pid),
+      flushIntervalMs: 1,
+    })
+    manager.setEvents({ onData: () => {}, onExit: () => {} })
+    const spawn = { file: 'cmd.exe', args: ['/d', '/s', '/c', 'serve'], env: {}, sandboxed: false }
+    const task = manager.startTask('s1', 'serve', '/work/s1', spawn)
+    await manager.stop(task.terminalId)
+    expect(ended).toEqual([spawned[0]!.pid])
+    expect(spawned[0]!.killed).toBe(true)
+    manager.startTask('s1', 'other', '/work/s1', { ...spawn, args: ['/d', '/s', '/c', 'other'] })
+    manager.closeSession('s1')
+    expect(ended).toEqual([spawned[0]!.pid, spawned[1]!.pid])
+  })
+
   it('waits for a started process to settle', async () => {
     const { manager, spawned } = setup()
     const task = manager.startTask('s1', 'dev', '/work/s1', { file: 'sh', args: [], env: {}, sandboxed: false })

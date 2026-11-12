@@ -398,6 +398,12 @@ export interface Message {
   // it never appears as a user/assistant bubble (desktop + viewer).
   hidden?: boolean;
   /**
+   * A user-role message the app sent on someone else's behalf, never the person's words. `github`:
+   * GitHub's news about a thread's pull request (THR-16). The model reads all of it; the chat shows
+   * its first paragraph as a notice instead of the person's bubble.
+   */
+  sender?: 'github';
+  /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
    */

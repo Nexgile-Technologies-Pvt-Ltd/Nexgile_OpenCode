@@ -69,7 +69,7 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   await first.app.close()
 
   const { window, pageErrors } = await launch({ env: { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } })
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   const settings = window.getByRole('dialog')
   await expect(profileRow(settings, original.name)).toBeVisible()
 
@@ -104,7 +104,7 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   await expect.poll(() => effortsFor('First on the low profile').length, { timeout: 90_000 }).toBeGreaterThan(0)
   expect(effortsFor('First on the low profile')).toEqual(effortsFor('First on the low profile').map(() => 'low'))
 
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   await openRowMenu(window, settings, 'Deep thinker')
   await window.getByRole('menuitem', { name: 'Set as default' }).click()
   await closeSettings(window)
@@ -114,7 +114,7 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   expect(effortsFor('Second on the deep profile')).toEqual(effortsFor('Second on the deep profile').map(() => 'high'))
 
   // Delete: the copy can go (the original keeps its sign-in); the only profile cannot
-  await openSettingsPage(window, 'AI')
+  await openSettingsPage(window, 'AI Provider')
   await openRowMenu(window, settings, 'Deep thinker')
   await window.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(profileRow(settings, 'Deep thinker')).toHaveCount(0)

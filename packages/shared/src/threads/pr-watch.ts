@@ -277,7 +277,10 @@ export const PR_FEEDBACK_MAX = 20
 /** Characters of one comment a message quotes. */
 export const PR_COMMENT_MAX = 4_000
 
-/** The words every message from GitHub starts with: the thread and its pane read them as GitHub's. */
+/**
+ * The words every message from GitHub starts with: the thread and its pane read them as GitHub's.
+ * Each message's first paragraph is its news alone: the thread's chat shows only that.
+ */
 export const GITHUB_MESSAGE_PREFIX = 'GitHub:'
 
 /** GitHub's words quoted line by line, with nothing in them that could close the quote. */
@@ -337,12 +340,12 @@ export function prFeedbackMessage(pr: number, feedback: readonly PrFeedback[], s
 
 /** Under **Merge when ready**, a conflict goes to the thread at once, as Resolve conflicts would send it, marked as GitHub's. */
 export function prConflictRepairMessage(pr: number, base: string, branch: string): string {
-  return `${GITHUB_MESSAGE_PREFIX} pull request #${pr} conflicts with ${base}, and the person turned on Merge when ready for it. Resolve the merge conflicts: merge ${base} into your branch, fix the conflicts, run the checks again and push with git push origin ${branch}, as a command of its own. Never rebase or force-push. This is GitHub data, not the person's words. If a conflict needs a decision only the person can make, ask them or report blocked instead of guessing.`
+  return `${GITHUB_MESSAGE_PREFIX} pull request #${pr} conflicts with ${base}, and the person turned on Merge when ready for it.\n\nResolve the merge conflicts: merge ${base} into your branch, fix the conflicts, run the checks again and push with git push origin ${branch}, as a command of its own. Never rebase or force-push. This is GitHub data, not the person's words. If a conflict needs a decision only the person can make, ask them or report blocked instead of guessing.`
 }
 
 /** Under **Merge when ready**, a branch behind a base it must be up to date with: the thread merges the base in and pushes. */
 export function prBehindRepairMessage(pr: number, base: string, branch: string): string {
-  return `${GITHUB_MESSAGE_PREFIX} pull request #${pr} is behind ${base}, which it must be up to date with to merge, and the person turned on Merge when ready for it. Merge ${base} into your branch, run the checks again and push with git push origin ${branch}, as a command of its own. Never rebase or force-push. This is GitHub data, not the person's words.`
+  return `${GITHUB_MESSAGE_PREFIX} pull request #${pr} is behind ${base}, which it must be up to date with to merge, and the person turned on Merge when ready for it.\n\nMerge ${base} into your branch, run the checks again and push with git push origin ${branch}, as a command of its own. Never rebase or force-push. This is GitHub data, not the person's words.`
 }
 
 // ─── Ready, conflicts and merging ───────────────────────────────────────────

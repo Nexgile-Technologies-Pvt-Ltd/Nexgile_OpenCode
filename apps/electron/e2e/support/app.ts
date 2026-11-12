@@ -55,7 +55,9 @@ export function createProfile(): AppProfile {
     home,
     configDir: join(base, 'config'),
     userDataDir: join(base, 'user-data'),
-    dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+    // On Windows, Chromium's GPU and network processes can hold their caches in user-data for some
+    // seconds after the app has quit
+    dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }),
   }
 }
 
@@ -107,6 +109,18 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
     },
     timeout: 90_000,
   })
+
+  // Windows: Electron reads Home, Desktop, Documents and Downloads from the OS profile, not from
+  // USERPROFILE, so exports and downloads would land in the real user's folders. Point them at the
+  // test home, as HOME already does on macOS and Linux.
+  if (process.platform === 'win32') {
+    const folders = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' } as const
+    for (const folder of Object.values(folders)) mkdirSync(join(profile.home, folder), { recursive: true })
+    await app.evaluate(({ app: electronApp }, { home, folders }) => {
+      electronApp.setPath('home', home)
+      for (const [name, folder] of Object.entries(folders)) electronApp.setPath(name as 'desktop', `${home}\\${folder}`)
+    }, { home: profile.home, folders })
+  }
 
   const mainLog: string[] = []
   app.process().stdout?.on('data', chunk => mainLog.push(String(chunk)))

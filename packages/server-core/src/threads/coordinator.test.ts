@@ -145,11 +145,28 @@ describe('ProjectCoordinator', () => {
     coordinator.postMessage('ws', noFolder.slug, '/goal the hostname is shown')
     expect(readThreadsIndex(root, noFolder.slug).threads[0]).toMatchObject({ mode: 'chat', task: '/goal the hostname is shown' })
 
-    // /goal alone, /goal clear and an over-long condition: not a goal thread
-    coordinator.postMessage('ws', project.slug, '/goal')
-    await coordinator.idle('ws', project.id)
+    // /goal alone and /goal clear run in the app (never posted); an over-long condition is refused
+    expect(() => coordinator.postMessage('ws', project.slug, '/goal')).toThrow('runs in the app')
+    expect(() => coordinator.postMessage('ws', project.slug, '/goal stop')).toThrow('runs in the app')
     expect(readThreadsIndex(root, project.slug).threads).toHaveLength(1)
     expect(() => coordinator.postMessage('ws', project.slug, `/goal ${'x'.repeat(4_001)}`)).toThrow('The limit is 4,000')
+  })
+
+  it("never gets the project chat's own commands, but does get /batch", async () => {
+    const project = newProject()
+    sessions.script = async () => ({ text: 'Posted a plan.' })
+    // (`/goal <condition>` is sent: it starts a goal thread, see the /goal test)
+    for (const text of ['/goal', '/goal clear', '/memory', '/USAGE', '/context']) {
+      expect(() => coordinator.postMessage('ws', project.slug, text)).toThrow('runs in the app')
+    }
+    expect(readProjectChat(root, project.slug)).toEqual([])
+    coordinator.postMessage('ws', project.slug, '/batch Split the API into three services')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes[0]).toContain('/batch Split the API into three services')
+    // It reads what /batch asks, as it reads a command file
+    expect(sessions.wakes[0]).toContain('The person ran the /batch command')
+    expect(sessions.wakes[0]).toContain('plan_threads (operation "post")')
+    expect(readProjectChat(root, project.slug)[0]).toMatchObject({ kind: 'user_message', command: { name: 'batch' } })
   })
 
   it('answers a question in the chat without starting a thread', async () => {
@@ -169,7 +186,7 @@ describe('ProjectCoordinator', () => {
 
     // One hidden Coordinator-mode session, recorded in threads.json, gets the wake.
     expect(sessions.created).toHaveLength(1)
-    expect(sessions.created[0]).toMatchObject({ hidden: true, modeSlug: COORDINATOR_MODE_SLUG, projectId: project.id, workingDirectory: folder })
+    expect(sessions.created[0]).toMatchObject({ hidden: true, modeSlug: COORDINATOR_MODE_SLUG, modeLocked: true, projectId: project.id, workingDirectory: folder })
     expect(readThreadsIndex(root, project.slug).coordinatorSessionId).toBe('coord-1')
     expect(sessions.wakes[0]).toContain('What does this project do?')
     expect(sessions.wakes[0]).toContain('Name: Shop')

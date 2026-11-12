@@ -204,6 +204,7 @@ function ActionShortcutRow({
   const { t } = useTranslation()
   const { getHotkey, isOverridden, setKeybinding, keybindings } = useActionRegistry()
   const label = actionLabel(t, actionId)
+  const keysId = React.useId()
 
   if (recording) return <ShortcutRecorder actionId={actionId} onDone={onDone} />
 
@@ -235,12 +236,14 @@ function ActionShortcutRow({
           <button
             type="button"
             onClick={onRecord}
-            aria-label={t('settings.shortcuts.changeShortcut', { action: label })}
+            // Named "Change shortcut for New Chat" by its text, with the keys it has as its description
+            aria-describedby={keysId}
             className="-my-1 rounded-md px-1.5 py-1 transition-colors duration-micro ease-out-subtle hover:bg-fill-hover active:bg-fill-pressed"
           >
-            {keys}
+            <span className="sr-only">{t('settings.shortcuts.changeShortcut', { action: label })}</span>
+            <span id={keysId} aria-hidden data-shortcut-keys="">{keys}</span>
           </button>
-        ) : keys}
+        ) : <span data-shortcut-keys="">{keys}</span>}
         {keybindings.editable && overridden && (
           <IconButton
             size="sm"

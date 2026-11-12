@@ -45,6 +45,26 @@ describe('resolveFileMentions', () => {
     })
   })
 
+  describe('a Windows working folder', () => {
+    const WIN_DIR = 'C:\\Users\\me\\project'
+
+    it('joins a mention written with / using backslashes all through', () => {
+      expect(resolveFileMentions('[file:src/login-form.tsx] audit', WIN_DIR))
+        .toBe('[Mentioned file: login-form.tsx (at C:\\Users\\me\\project\\src\\login-form.tsx)] audit')
+      expect(resolveFileMentions('[folder:src/components]', WIN_DIR))
+        .toBe('[Mentioned folder: components (at C:\\Users\\me\\project\\src\\components)]')
+    })
+
+    it('keeps a drive or network path as written, named by its last part', () => {
+      expect(resolveFileMentions('[file:D:\\notes\\todo.md]', WIN_DIR))
+        .toBe('[Mentioned file: todo.md (at D:\\notes\\todo.md)]')
+      expect(resolveFileMentions('[file:D:/notes/todo.md]', WIN_DIR))
+        .toBe('[Mentioned file: todo.md (at D:/notes/todo.md)]')
+      expect(resolveFileMentions('[folder:\\\\server\\share\\docs]', WIN_DIR))
+        .toBe('[Mentioned folder: docs (at \\\\server\\share\\docs)]')
+    })
+  })
+
   describe('folder mentions', () => {
     it('wraps relative folder path in semantic marker', () => {
       expect(resolveFileMentions('[folder:src/components] explore', WORK_DIR))

@@ -17,9 +17,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain, SlidersHorizontal } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
-import { Spinner, FullscreenOverlayBase, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
-import { useSetAtom } from 'jotai'
-import { fullscreenOverlayOpenAtom } from '@/atoms/overlay'
+import { Spinner, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
 import type { DecisionLayerFeature, DecisionLayerStatus, DecisionLayerSettingsPatch, DecisionProviderId, DecisionServerProbe, DecisionTestResult, DecisionToggleUsage } from '../../../shared/types'
@@ -963,7 +961,8 @@ export default function AiSettingsPage() {
     authType?: string
     connectionSlug?: string
   } | undefined>(undefined)
-  const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
+  // The inline provider form, brought into view as it opens
+  const apiSetupRef = useRef<HTMLDivElement>(null)
 
   // Workspaces for override cards
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
@@ -993,6 +992,8 @@ export default function AiSettingsPage() {
   // The card is always shown; everything behind it stays off until the user enables it.
   const [decisionStatus, setDecisionStatus] = useState<DecisionLayerStatus | null>(null)
   const [decisionAdvancedOpen, setDecisionAdvancedOpen] = useState(false)
+  // The page's Advanced fold (chat starters, profile per mode, performance, terminal commands, decision model)
+  const [aiAdvancedOpen, setAiAdvancedOpen] = useState(false)
   const [decisionUsage, setDecisionUsage] = useState<Partial<Record<DecisionLayerFeature, DecisionToggleUsage>>>({})
   const [decisionKeyDraft, setDecisionKeyDraft] = useState('')
   const [decisionModelDraft, setDecisionModelDraft] = useState('')
@@ -1054,18 +1055,19 @@ export default function AiSettingsPage() {
     return () => { cancelled = true }
   }, [activeWorkspaceId, refreshLlmConnections])
 
-  // Helpers to open/close the fullscreen API setup overlay
+  // Helpers to open/close the provider form (inline, under the connections list)
+  // Add Connection (no slug): the connections there before it, to tell the new one once it is saved
+  const slugsBeforeAddRef = useRef<Set<string> | null>(null)
   const openApiSetup = useCallback((connectionSlug?: string) => {
     setEditingConnectionSlug(connectionSlug || null)
+    slugsBeforeAddRef.current = connectionSlug ? null : new Set(llmConnections.map(c => c.slug))
     setShowApiSetup(true)
-    setFullscreenOverlayOpen(true)
-  }, [setFullscreenOverlayOpen])
+  }, [llmConnections])
 
   const closeApiSetup = useCallback(() => {
     setShowApiSetup(false)
-    setFullscreenOverlayOpen(false)
     setEditingConnectionSlug(null)
-  }, [setFullscreenOverlayOpen])
+  }, [])
 
   // Derive existing slugs for unique slug generation
   const existingSlugs = useMemo(
@@ -1091,14 +1093,38 @@ export default function AiSettingsPage() {
   })
 
   const handleApiSetupFinish = useCallback(() => {
+    const before = slugsBeforeAddRef.current
+    slugsBeforeAddRef.current = null
     closeApiSetup()
     refreshLlmConnections?.()
+    // A connection just added is the one to use (a new key replaces the old one in use): it becomes
+    // the default, and new chats start on it. The others stay in the list (··· → Delete removes one).
+    if (before) {
+      void window.electronAPI.listLlmConnectionsWithStatus().then(async (connections) => {
+        const added = connections.find(c => !before.has(c.slug))
+        if (!added || added.isDefault) return
+        const result = await window.electronAPI.setDefaultLlmConnection(added.slug)
+        if (result.success) refreshLlmConnections?.()
+      }).catch((error) => console.error('Failed to make the new connection the default:', error))
+    }
     apiSetupOnboarding.reset()
     // Clear any credential health issues after successful re-authentication
     setCredentialHealthIssues([])
     setIsDirectEdit(false)
     setEditInitialValues(undefined)
   }, [closeApiSetup, refreshLlmConnections, apiSetupOnboarding])
+
+  // In place, the form comes into view when it opens (Edit and Re-authenticate open it from further up)
+  useEffect(() => {
+    if (showApiSetup) apiSetupRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [showApiSetup])
+
+  // Saved: the form closes and the list shows the connection (no "You're all set" inside Settings)
+  useEffect(() => {
+    if (showApiSetup && apiSetupOnboarding.state.step === 'complete' && apiSetupOnboarding.state.completionStatus === 'complete') {
+      handleApiSetupFinish()
+    }
+  }, [showApiSetup, apiSetupOnboarding.state.step, apiSetupOnboarding.state.completionStatus, handleApiSetupFinish])
 
   // Handler for closing the modal via X button or Escape - resets state and cancels OAuth
   const handleCloseApiSetup = useCallback(() => {
@@ -1850,36 +1876,6 @@ export default function AiSettingsPage() {
       </SettingsSection>
       )}
 
-      {/* Workspace Overrides - only show if connections exist */}
-      {workspaces.length > 0 && llmConnections.length > 0 && (
-        <SettingsSection title={t("settings.ai.workspaceOverrides")} description={t("settings.ai.workspaceOverridesDesc")}>
-          {/* One card for all workspaces, like the Default group: a card per row read as clutter */}
-          <SettingsCard>
-            {workspaces.map((workspace) => (
-              <WorkspaceOverrideCard
-                key={workspace.id}
-                workspace={workspace}
-                llmConnections={llmConnections}
-                onSettingsChange={handleWorkspaceSettingsChange}
-              />
-            ))}
-          </SettingsCard>
-        </SettingsSection>
-      )}
-
-      {/* Chat Starters — per-workspace custom starter prompts */}
-      {workspaces.length > 0 && activeWorkspaceId && (
-        <ChatStartersSection
-          workspaceId={activeWorkspaceId}
-          onSettingsChange={handleWorkspaceSettingsChange}
-        />
-      )}
-
-      {/* Profile per mode (MSH-04) — per workspace */}
-      {workspaces.length > 0 && activeWorkspaceId && (
-        <ModeProfilesSection workspaceId={activeWorkspaceId} connections={llmConnections} />
-      )}
-
       {/* Connections Management */}
       <SettingsSection title={t("settings.ai.connections")} description={t("settings.ai.connectionsDesc")}>
         <SettingsCard>
@@ -1917,12 +1913,99 @@ export default function AiSettingsPage() {
             ))
           )}
         </SettingsCard>
-        <div className="pt-0">
-          <Button variant="secondary" size="md" onClick={() => openApiSetup()}>
-            {t("settings.ai.addConnection")}
-          </Button>
-        </div>
+        {/* Add Connection (and Edit / Re-authenticate) open the provider form right here, under the
+            list: the same steps as first run, inline, with ✕ to leave them. */}
+        {showApiSetup ? (
+          <SettingsCard>
+            <div ref={apiSetupRef} className="relative px-4 py-4" data-testid="connection-setup">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleCloseApiSetup}
+                title={t("common.cancel")}
+                aria-label={t("common.cancel")}
+                className="absolute top-2.5 right-2.5 text-secondary hover:text-foreground"
+                data-testid="connection-setup-close"
+              >
+                <X className="size-4" />
+              </Button>
+            <OnboardingWizard
+              state={apiSetupOnboarding.state}
+              onContinue={apiSetupOnboarding.handleContinue}
+              onBack={isDirectEdit ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
+              onSelectProvider={apiSetupOnboarding.handleSelectProvider}
+              onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
+              onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
+              onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
+              onStartOAuth={apiSetupOnboarding.handleStartOAuth}
+              onFinish={handleApiSetupFinish}
+              isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
+              onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
+              onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
+              copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
+              editInitialValues={editInitialValues}
+              inline
+            />
+            </div>
+          </SettingsCard>
+        ) : (
+          <div className="pt-0">
+            <Button variant="secondary" size="md" onClick={() => openApiSetup()} data-testid="add-connection">
+              {t("settings.ai.addConnection")}
+            </Button>
+          </div>
+        )}
       </SettingsSection>
+
+      {/* Workspace Overrides - only show if connections exist */}
+      {workspaces.length > 0 && llmConnections.length > 0 && (
+        <SettingsSection title={t("settings.ai.workspaceOverrides")} description={t("settings.ai.workspaceOverridesDesc")}>
+          {/* One card for all workspaces, like the Default group: a card per row read as clutter */}
+          <SettingsCard>
+            {workspaces.map((workspace) => (
+              <WorkspaceOverrideCard
+                key={workspace.id}
+                workspace={workspace}
+                llmConnections={llmConnections}
+                onSettingsChange={handleWorkspaceSettingsChange}
+              />
+            ))}
+          </SettingsCard>
+        </SettingsSection>
+      )}
+
+      {/* Advanced: what most people never change, folded away so the page shows the essentials
+          (the default, the connections and the workspace overrides) first. */}
+      <button
+        type="button"
+        aria-expanded={aiAdvancedOpen}
+        onClick={() => setAiAdvancedOpen(open => !open)}
+        className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-fill-hover"
+        data-testid="ai-settings-advanced"
+      >
+        {aiAdvancedOpen
+          ? <ChevronDown className="size-4 shrink-0 text-tertiary" aria-hidden />
+          : <ChevronRight className="size-4 shrink-0 text-tertiary" aria-hidden />}
+        <div className="min-w-0">
+          <div className={settingsUI.label}>{t("settings.ai.advanced")}</div>
+          <div className={settingsUI.description}>{t("settings.ai.advancedDesc")}</div>
+        </div>
+      </button>
+
+      {aiAdvancedOpen && (
+      <>
+      {/* Chat Starters — per-workspace custom starter prompts */}
+      {workspaces.length > 0 && activeWorkspaceId && (
+        <ChatStartersSection
+          workspaceId={activeWorkspaceId}
+          onSettingsChange={handleWorkspaceSettingsChange}
+        />
+      )}
+
+      {/* Profile per mode (MSH-04) — per workspace */}
+      {workspaces.length > 0 && activeWorkspaceId && (
+        <ModeProfilesSection workspaceId={activeWorkspaceId} connections={llmConnections} />
+      )}
 
       {/* Performance */}
       <SettingsSection title={t("settings.ai.performance")} description={t("settings.ai.performanceDesc")}>
@@ -2247,46 +2330,9 @@ export default function AiSettingsPage() {
         </SettingsSection>
       )}
 
-      {/* API Setup Fullscreen Overlay */}
-      <FullscreenOverlayBase
-        isOpen={showApiSetup}
-        onClose={handleCloseApiSetup}
-        className="z-splash flex flex-col bg-navigator"
-      >
-        <OnboardingWizard
-          state={apiSetupOnboarding.state}
-          onContinue={apiSetupOnboarding.handleContinue}
-          onBack={isDirectEdit ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
-          onSelectProvider={apiSetupOnboarding.handleSelectProvider}
-          onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
-          onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
-          onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
-          onStartOAuth={apiSetupOnboarding.handleStartOAuth}
-          onFinish={handleApiSetupFinish}
-          isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
-          onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
-          onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
-          copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
-          editInitialValues={editInitialValues}
-          className="h-full"
-        />
-        <div
-          className="fixed top-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
-          // Left of the window's caption buttons (Windows)
-          style={{ right: 'var(--titlebar-caption-inset, 0px)', zIndex: 'var(--z-fullscreen, 350)' }}
-        >
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={handleCloseApiSetup}
-            title={t("common.closeEsc")}
-            aria-label={t("common.closeEsc")}
-            className="text-secondary hover:text-foreground"
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      </FullscreenOverlayBase>
+      </>
+      )}
+
 
       {/* Rename Connection Dialog */}
       <RenameDialog

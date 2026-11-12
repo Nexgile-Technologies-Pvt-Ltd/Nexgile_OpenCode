@@ -120,7 +120,7 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
           </Button>
         </div>
       ) : (
-        <div className="space-y-1.5 border-t border-border-subtle pt-2">
+        <div className="space-y-1.5 border-t border-subtle pt-2">
           <p className="text-label-sm text-secondary">{t(started.length > 0 ? 'threads.attempts.started' : 'threads.attempts.starting')}</p>
           {started.length > 0 && (
             <ul className="space-y-1" data-testid="attempts-threads">

@@ -94,6 +94,8 @@ export interface Session {
   agentId?: string
   /** Mode (MSH-01): the role the session works in ('code' when unset) */
   modeSlug?: string
+  /** A project's thread or coordinator: its mode is the project's choice, so the composer offers no mode picker. */
+  modeLocked?: boolean
   /** Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind) */
   boundPrs?: BoundPr[]
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id */
@@ -182,6 +184,8 @@ export interface CreateSessionOptions {
   agentId?: string
   /** Mode the session starts in (MSH-01, modes/builtin.ts). Omitted = Code. */
   modeSlug?: string
+  /** Keep that mode for good: a project's thread or coordinator (the person and the agent cannot switch it). */
+  modeLocked?: boolean
   sessionStatus?: SessionStatus
   labels?: string[]
   isFlagged?: boolean
@@ -636,7 +640,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -663,6 +667,12 @@ export interface SendMessageOptions {
    * surfacing) that should wake the agent without looking user-authored.
    */
   hidden?: boolean
+  /**
+   * Who the message is from when it is not the person (stored as `Message.sender`): it still
+   * drives a turn and reaches a running one as any text message does, but the chat shows it as a
+   * notice. `github`: GitHub's news about a thread's pull request (THR-16).
+   */
+  sender?: 'github'
   /**
    * Thinking level for this turn only (and its automatic retries); the session's own level is
    * unchanged and no adaptive-thinking check runs. Used by app-driven turns with a known shape,

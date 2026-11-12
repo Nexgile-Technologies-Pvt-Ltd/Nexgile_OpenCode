@@ -29,10 +29,15 @@ const HEAD = 'c'.repeat(40)
 
 class FakeSessions {
   readonly sent = new Map<string, string[]>()
+  /** Who each sent message is from (`SendMessageOptions.sender`), in order. */
+  readonly senders = new Map<string, Array<string | undefined>>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   readonly api = {
     createSession: async () => ({ id: 'new' }) as never,
-    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    sendMessage: async (sessionId: string, message: string, _a?: unknown, _s?: unknown, options?: { sender?: string }) => {
+      this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message])
+      this.senders.set(sessionId, [...(this.senders.get(sessionId) ?? []), options?.sender])
+    },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
@@ -176,6 +181,22 @@ describe('watching a thread\'s pull request', () => {
     await watcher.tick()
     await runner.settled()
     expect(told()).toHaveLength(1) // told once, across reads
+  })
+
+  it('marks GitHub\'s news as from GitHub, for an idle thread it runs and for a working one', async () => {
+    const th = threadWithPr()
+    github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(get(th.id).running).toBe(true)
+    // Still working: the next news reaches it mid-turn, marked the same
+    github.view.statusCheckRollup.push({ name: 'lint', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/10' })
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(2)
+    expect(told()[1]).toStartWith('GitHub: a check fails on pull request #7.')
+    expect(sessions.senders.get('s1')).toEqual(['github', 'github'])
   })
 
   it('passes on a review comment from someone who can write, not a stranger\'s or the person\'s own', async () => {
