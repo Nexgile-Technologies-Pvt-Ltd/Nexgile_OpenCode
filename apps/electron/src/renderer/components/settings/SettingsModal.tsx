@@ -93,7 +93,9 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
             <button
               key={item.id}
               type="button"
-              onClick={() => (active ? setVisit(n => n + 1) : onPageChange(item.id))}
+              // The open page starts again; a section's row shown for its child page (MCP Servers
+              // for the MCP Marketplace) goes to the section's own page
+              onClick={() => (item.id === page ? setVisit(n => n + 1) : onPageChange(item.id))}
               aria-current={active ? 'page' : undefined}
               title={t(item.descriptionKey)}
               className={cn(
