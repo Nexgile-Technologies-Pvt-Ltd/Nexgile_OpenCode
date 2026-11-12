@@ -4,8 +4,10 @@
  *
  * - `/` lists the project chat's commands (`/btw`, `/goal`, `/batch`, `/context`, `/model`, …)
  *   before the folder's command files.
- * - `/goal` shows, sets and clears the project's goal; `/batch` with nothing after it asks for
- *   words, and with a change goes to the coordinator, which posts a plan of threads.
+ * - `/goal` alone shows the project's Goal line and its open goal threads; `/goal <condition>`
+ *   starts a thread that works until the condition is met (its card under the message), and
+ *   `/goal clear` with no goal thread open says so; `/batch` with nothing after it asks for words,
+ *   and with a change goes to the coordinator, which posts a plan of threads.
  * - Every other command opens its part of the project or the app: a section of the project's
  *   Settings, the Threads / Library / Scheduled tasks panel, the coordinator's profile or effort,
  *   Rename, the coordinator's context, Pause, Send feedback, the app's Plugins.
@@ -62,6 +64,8 @@ test.beforeEach(async () => {
       }
       const report = offeredToolName(body, /report_to_project$/)
       if (report) {
+        // A /goal thread keeps working (its turn held open), so it stays open while the test looks at it
+        if (JSON.stringify(body.messages ?? []).includes('<goal_condition>')) return { content: 'Working on the goal.', holdUntil: new Promise(() => {}) }
         // A thread: it reports once, then ends its turn
         const calls = (body.messages ?? []).flatMap((m: any) => (m?.role === 'assistant' ? m.tool_calls ?? [] : []))
         if (calls.some((c: any) => String(c?.function?.name ?? '').endsWith('report_to_project'))) return { content: 'Reported.' }
@@ -103,6 +107,14 @@ async function projectGoal(window: Page): Promise<string | undefined> {
     const project = await api.getProject(workspaces[0].id, 'shop')
     return project?.config?.goal
   })
+}
+
+async function setProjectGoal(window: Page, goal: string): Promise<void> {
+  await window.evaluate(async (text) => {
+    const api = (window as any).electronAPI
+    const workspaces = await api.getWorkspaces()
+    await api.updateProject(workspaces[0].id, 'shop', { goal: text })
+  }, goal)
 }
 
 /** What the coordinator was sent: the person's messages it was woken for. */
@@ -148,7 +160,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
     'btw', 'goal', 'batch', 'context', 'model', 'effort', 'instructions', 'memory', 'usage', 'config', 'environment',
     'mcp', 'skills', 'approvals', 'notifications', 'threads', 'library', 'schedule', 'rename', 'pause', 'plugin', 'feedback',
   ])
-  await expect(menu.locator('[data-command="goal"]')).toContainText("Show, set or clear the project's goal")
+  await expect(menu.locator('[data-command="goal"]')).toContainText('Start a thread that works until a condition is met')
   await expect(menu.locator('[data-command="batch"]')).toContainText('<change>')
   await shot(window, '01-menu')
   // The keys: up from the first row goes to the last (a command file, when the folder or the
@@ -170,19 +182,18 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(menu).toHaveCount(0)
 
   // ── /goal ──────────────────────────────────────────────────────────────────────────────────
+  // Alone, with no Goal line and no goal thread: says how to start one
   await run(window, '/goal')
-  await expect(toast(window, 'The project has no goal yet')).toBeVisible()
-  await run(window, '/goal Ship the items feature by Friday')
-  await expect(toast(window, 'Goal set')).toContainText('Ship the items feature by Friday')
-  await expect.poll(() => projectGoal(window)).toBe('Ship the items feature by Friday')
-  await run(window, '/goal')
-  await expect(toast(window, "The project's goal")).toContainText('Ship the items feature by Friday')
-  await shot(window, '03-goal-shown')
+  await expect(toast(window, 'No goal yet')).toContainText('Type /goal and a condition')
   await run(window, '/goal clear')
-  await expect(toast(window, 'Goal cleared')).toBeVisible()
-  await expect.poll(() => projectGoal(window)).toBeUndefined()
-  await run(window, '/goal Ship the items feature')
+  await expect(toast(window, 'No goal thread is open')).toBeVisible()
+  // The Goal line (Project settings) is what /goal shows, and what the coordinator reads
+  await setProjectGoal(window, 'Ship the items feature')
   await expect.poll(() => projectGoal(window)).toBe('Ship the items feature')
+  await run(window, '/goal')
+  await expect(toast(window, 'Goals')).toContainText('Project goal: Ship the items feature')
+  await shot(window, '03-goal-shown')
+  // (`/goal <condition>` starts a goal thread: at the end, so its card leaves the steps below alone)
 
   // ── /batch with nothing after it: asks for words, sends nothing ────────────────────────────
   await input.fill('/batch')
@@ -276,7 +287,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   const batchWake = coordinatorWakes().find(text => text.includes('/batch Build the items feature'))!
   expect(batchWake).toContain('The person ran the /batch command')
   expect(batchWake).toContain('plan_threads (operation "post")')
-  // It reads the goal set with /goal
+  // It reads the project's Goal line
   expect(batchWake).toContain('Ship the items feature')
   await shot(window, '12-batch-plan')
 
@@ -326,6 +337,14 @@ test('the project chat runs its own / commands, and threads keep their mode', as
     }
   })
   expect(refusal).toContain("This is a project's thread")
+
+  // ── /goal <condition> starts a thread on it, its card under the message ───────────────────
+  await run(window, '/goal README.md says what the shop sells')
+  const goalCard = window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Goal: README.md says what the shop sells' })
+  await expect(goalCard).toBeVisible({ timeout: 60_000 })
+  await run(window, '/goal')
+  await expect(toast(window, 'Goal: README.md says what the shop sells')).toContainText('Project goal: Ship the items feature')
+  await shot(window, '13b-goal-thread')
 
   // ── /plugin opens the app's Plugins ────────────────────────────────────────────────────────
   // (it leaves the project for the app's Settings, so the box goes with it)

@@ -9,7 +9,7 @@
  * - The server refuses a local command sent or edited in through the app's API.
  * - `/effort` changes the coordinator's effort from the box.
  * - A thread's agent that calls switch_mode is refused and stays in its mode.
- * - After a restart the goal is still there, the coordinator reads it, and the thread's pane
+ * - After a restart the goal threads are still there, the coordinator reads them, and the thread's pane
  *   still has no Mode picker; a normal chat still has its Mode picker and `/mode` commands.
  *
  * Set E2E_SCREENSHOT_DIR to a folder to save screenshots of each step.
@@ -54,6 +54,8 @@ test.beforeEach(async () => {
       }
       const report = offeredToolName(body, /report_to_project$/)
       if (report) {
+        // A /goal thread keeps working (its turn held open), so it stays open while the test looks at it
+        if (JSON.stringify(body.messages ?? []).includes('<goal_condition>')) return { content: 'Working on the goal.', holdUntil: new Promise(() => {}) }
         const calls = toolCalls(body)
         if (calls.some(c => c.endsWith('report_to_project'))) return { content: 'Reported.' }
         const switchMode = offeredToolName(body, /switch_mode$/)
@@ -180,16 +182,20 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await shot(window, 's03-plain-words-sent')
 
   // ── 3. Capitals, and Tab to complete ───────────────────────────────────────────────────────
+  // `/GOAL <condition>` starts a goal thread, as `/goal` does
   await run(window, '/GOAL Ship version two')
-  await expect(toast(window, 'Goal set')).toContainText('Ship version two')
+  const goalCard = (title: string) => window.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })
+  await expect(goalCard('Goal: Ship version two')).toBeVisible({ timeout: 60_000 })
   await input.fill('/go')
   await input.press('Tab')
   await expect(input).toHaveValue('/goal ')
   await input.pressSequentially('Ship version two by Friday')
   await input.press('Enter')
-  await expect(toast(window, 'Goal set').filter({ hasText: 'by Friday' })).toBeVisible()
+  await expect(goalCard('Goal: Ship version two by Friday')).toBeVisible({ timeout: 60_000 })
+  // Neither reached the coordinator: the threads are their answer
+  expect(coordinatorWakes().some(w => w.includes('/GOAL Ship version two') || w.includes('/goal Ship version two by Friday'))).toBe(false)
   await run(window, '/Goal')
-  await expect(toast(window, "The project's goal")).toContainText('Ship version two by Friday')
+  await expect(toast(window, 'Goals')).toContainText('Goal: Ship version two by Friday')
   await shot(window, 's04-goal-capitals-and-tab')
   // Escape closes the menu and keeps what was typed
   await input.fill('/con')
@@ -246,7 +252,7 @@ test('more ways of using the project chat commands, and a thread that tries to s
   const input2 = window.getByTestId('project-chat-input')
   await input2.fill('/goal')
   await input2.press('Enter')
-  await expect(toast(window, "The project's goal")).toContainText('Ship version two by Friday')
+  await expect(toast(window, 'Goals')).toContainText('Goal: Ship version two by Friday')
   await shot(window, 's08-goal-after-restart')
   // The coordinator reads it with the next message
   await input2.fill('Where are we?')

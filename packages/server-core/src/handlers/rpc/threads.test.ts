@@ -234,6 +234,10 @@ describe('threads channel (THR-01)', () => {
   it('posts the first-look line on first open when exploreOnFirstOpen is on, and not when it is off', async () => {
     const fake = fakeSessionManager('Taking a look.')
     const { call } = harness(fake.manager)
+    // The coordinator reads only a trusted folder (an untrusted one waits for Trust folder).
+    writeFileSync(trustFile, JSON.stringify({ folders: [{ path: repo, addedAt: new Date().toISOString() }] }))
+    const later = new Date(Date.now() + 5_000)
+    utimesSync(trustFile, later, later)
     const looked = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Looked', workingDirectory: repo }) as { id: string; slug: string }
     expect(await call(RPC_CHANNELS.threads.OPEN_PROJECT, WORKSPACE_ID, looked.slug)).toEqual({ firstLook: true })
     await getThreadsService().coordinator.idle(WORKSPACE_ID, looked.id)
