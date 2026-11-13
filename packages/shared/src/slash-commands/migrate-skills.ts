@@ -67,6 +67,10 @@ export interface MigratePlan {
   includeGlob: boolean;
   removeOriginals: boolean;
   items: MigratePlanItem[];
+  /** The folder is not trusted: skills made in it are not used until it is (the card says so) */
+  untrusted?: boolean;
+  /** The chat has no project folder, so the app's workspace folder was read (the card says to choose one) */
+  noProjectFolder?: boolean;
 }
 
 export interface MigrateApplyResult {

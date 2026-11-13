@@ -44,3 +44,25 @@ describe('importPlanFor: an untrusted folder is named on the plan', () => {
     expect(importPlanFor({ projectRoot: root }, ['claude'], { trusted: () => true, workspaceRoot: join(root, 'elsewhere') }).noProjectFolder).toBeUndefined()
   }))
 })
+
+// /migrate-to-skills said only "Nothing to migrate" in a chat with no folder, and nothing about an untrusted one
+describe('migratePlanFor: the folder notes /import has', () => {
+  it('says when the chat has no folder, and when the folder is not trusted', async () => {
+    const { migratePlanFor } = await import('./editor-commands')
+    const root = mkdtempSync(join(tmpdir(), 'migrate-trust-'))
+    try {
+      mkdirSync(join(root, '.nexgile', 'steering'), { recursive: true })
+      writeFileSync(join(root, '.nexgile', 'steering', 'release.md'), '---\ninclusion: manual\n---\nTag the release.\n')
+      const request = { includeGlob: false, removeOriginals: false }
+      const untrusted = migratePlanFor(root, request, { trusted: () => false })
+      expect(untrusted.untrusted).toBe(true)
+      expect(untrusted.items.map(i => i.name)).toEqual(['release'])
+      expect(migratePlanFor(root, request, { trusted: () => true }).untrusted).toBe(false)
+      const noFolder = migratePlanFor(root, request, { trusted: () => false, workspaceRoot: root })
+      expect(noFolder.noProjectFolder).toBe(true)
+      expect(noFolder.untrusted).toBeUndefined()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

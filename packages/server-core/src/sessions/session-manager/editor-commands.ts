@@ -32,7 +32,7 @@ import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPro
 import { checkGitHubCli } from '../../threads/github-cli-check'
 import { applyImportPlan, planImport, type ImportContext, type ImportPlan } from '@nexgile/shared/slash-commands/import-plan'
 import type { ImportTool } from '@nexgile/shared/slash-commands'
-import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
+import { applySkillMigration, planSkillMigration, type MigratePlan } from '@nexgile/shared/slash-commands/migrate-skills'
 import type { SessionGoalHandler } from '@nexgile/shared/agent/goal-check'
 import type { Message } from '@nexgile/core/types'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -458,13 +458,31 @@ async function startBatch(this: SessionManager, managed: ManagedSession, plan: B
 export function importPlanFor(
   ctx: ImportContext,
   tools: ImportTool[],
-  { trusted = isFolderTrusted, workspaceRoot }: { trusted?: (folder: string) => boolean; workspaceRoot?: string } = {},
+  options: FolderNoteOptions = {},
 ): ImportPlan {
   const plan = planImport(ctx, tools)
-  if (ctx.user) return plan
-  // Without a folder of its own (or a workspace default) the chat reads the app's workspace folder
-  if (workspaceRoot && resolve(ctx.projectRoot) === resolve(workspaceRoot)) return { ...plan, noProjectFolder: true }
-  return { ...plan, untrusted: !trusted(ctx.projectRoot) }
+  return ctx.user ? plan : { ...plan, ...folderPlanNotes(ctx.projectRoot, options) }
+}
+
+interface FolderNoteOptions {
+  trusted?: (folder: string) => boolean
+  /** The workspace's folder: a chat without a folder of its own (or a workspace default) reads it */
+  workspaceRoot?: string
+}
+
+/**
+ * What a plan for the chat's project folder says about that folder (`/import`, `/migrate-to-skills`):
+ * that the chat has none (the app's workspace folder was read), or whether it is trusted (a
+ * folder's steering, skills and commands apply only once it is).
+ */
+export function folderPlanNotes(projectRoot: string, { trusted = isFolderTrusted, workspaceRoot }: FolderNoteOptions = {}): { noProjectFolder: true } | { untrusted: boolean } {
+  if (workspaceRoot && resolve(projectRoot) === resolve(workspaceRoot)) return { noProjectFolder: true }
+  return { untrusted: !trusted(projectRoot) }
+}
+
+/** The /migrate-to-skills plan, saying when the chat has no folder or the folder is not trusted. */
+export function migratePlanFor(projectRoot: string, request: { includeGlob: boolean; removeOriginals: boolean }, options: FolderNoteOptions = {}): MigratePlan {
+  return { ...planSkillMigration(projectRoot, request), ...folderPlanNotes(projectRoot, options) }
 }
 
 function importContext(managed: ManagedSession, user = false): ImportContext {
@@ -526,7 +544,7 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
       return result as R
     }
     case 'migratePlan':
-      return planSkillMigration(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals }) as R
+      return migratePlanFor(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals }, { workspaceRoot: managed.workspace.rootPath }) as R
     case 'mcpPrompts':
       return await listMcpPrompts(managed) as R
     case 'migrateApply': {

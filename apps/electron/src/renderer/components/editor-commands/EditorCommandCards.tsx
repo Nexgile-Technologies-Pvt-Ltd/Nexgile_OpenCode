@@ -452,10 +452,13 @@ export function MigrateCard({ ctx, command }: { ctx: EditorCardContext; command:
   return (
     <div className="flex flex-col gap-3">
       {command.dryRun && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.plan.dryRun')}</p>}
+      {!data.noProjectFolder && <p className="text-label-sm text-secondary [overflow-wrap:anywhere]">{t('editorCommands.import.folder', { folder: data.projectRoot })}</p>}
+      {data.noProjectFolder && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.migrate.noFolder')}</p>}
+      {data.untrusted && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.migrate.untrusted')}</p>}
       {command.removeOriginals && !command.dryRun && <p className="text-label-sm text-secondary">{t('editorCommands.migrate.removeNote')}</p>}
-      {command.unknown.length > 0 && <ErrorLine message={t('editorCommands.import.unknownArgs', { args: command.unknown.join(' ') })} />}
+      {command.unknown.length > 0 && <ErrorLine message={t('editorCommands.migrate.unknownArgs', { args: command.unknown.join(' ') })} />}
       {rows.length === 0
-        ? <p className="py-3 text-label-sm text-tertiary">{t('editorCommands.migrate.nothing')}</p>
+        ? (data.noProjectFolder ? null : <p className="py-3 text-label-sm text-tertiary">{t('editorCommands.migrate.nothing')}</p>)
         : <PlanList rows={rows} selected={selected} onToggle={toggle} label={t('editorCommands.plan.items')} />}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={ctx.close}>{command.dryRun ? t('common.close') : t('common.cancel')}</Button>
