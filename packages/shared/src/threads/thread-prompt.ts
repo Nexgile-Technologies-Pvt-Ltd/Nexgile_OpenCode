@@ -96,6 +96,19 @@ export function tagged(tag: string, text: string): string {
   return `<${tag}>\n${withoutTag(tag, text).trim()}\n</${tag}>`
 }
 
+/**
+ * The person reads a thread's chat as it works, and sees only what the thread writes and a
+ * collapsed "N steps" row for its tool calls: without words of its own the chat shows nothing but
+ * steps. Model-facing.
+ */
+export const THREAD_COMMENTARY_RULES = [
+  '## Say what you are doing',
+  'The person follows your chat live and sees only what you write; your tool calls show as a folded list of steps. So write as you work, in the same reply as your tool calls:',
+  '- Before your first tool call, one or two sentences on how you will go about the task and what you do first.',
+  '- Each time you start a new part of the work, finish one, or find something that changes your plan, a sentence or two: what you found and what you do next.',
+  'Keep each to a few plain sentences. Do not describe every command, and do not repeat your task back.',
+].join('\n')
+
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
@@ -109,6 +122,8 @@ export function threadReportRules(doneWhen: readonly string[] = [], verify = fal
           '',
         ]
       : []),
+    THREAD_COMMENTARY_RULES,
+    '',
     '## Your report',
     '- When what you were asked for is done, call `report_to_project` with the outcome "finished", then end your turn. Lead with the result: `summary` is one or two sentences on what is now true, not on what you tried.',
     '- Then the fixed shape: `asked` (what you were asked, in a sentence), `did` (what you did), `assumed` (each assumption you made), `could_not_reach` (each thing you could not get to: a service, a file, a credential, a page), `waits_on` (what you need from the person to go on, if anything), and in `done_when` each "Done when" line with whether it is met and how you checked it.',

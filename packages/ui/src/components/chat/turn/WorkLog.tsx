@@ -102,7 +102,7 @@ export interface WorkLogProps extends WorkLogHeaderProps {
   /** Rows created after the card mounted animate in (false on the card's first render) */
   animateInserts: boolean
   /** Scroll container of the rows (TurnCard scrolls it to the end when the user expands) */
-  listRef: React.Ref<HTMLDivElement>
+  listRef?: React.Ref<HTMLDivElement>
 }
 
 function WorkLogRows({

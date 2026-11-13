@@ -1037,6 +1037,43 @@ export function isLastTurnStreaming(turns: Turn[]): boolean {
   return lastAssistant?.isStreaming ?? false
 }
 
+
+/** A part of a turn's work with its commentary shown: a run of steps, or the model's words between them. */
+export type WorkPart =
+  | { kind: 'steps'; key: string; activities: ActivityItem[] }
+  | { kind: 'text'; key: string; activity: ActivityItem }
+
+/**
+ * A turn's activities (time-sorted, no plans) split at the model's own words between its steps, as
+ * Claude shows them: each top-level commentary (an `intermediate` with text, not a subagent's) is
+ * its own paragraph, with the steps before and after it in runs of their own. The commentary that
+ * became the turn's answer (`responseMessageId`) is left out, since the answer shows it. Steps of
+ * subagents stay in the run of their parent call.
+ */
+export function splitWorkByCommentary(activities: readonly ActivityItem[], responseMessageId?: string): WorkPart[] {
+  const parts: WorkPart[] = []
+  let run: ActivityItem[] = []
+  const flush = () => {
+    if (run.length === 0) return
+    parts.push({ kind: 'steps', key: `steps:${run[0]!.id}`, activities: run })
+    run = []
+  }
+  for (const activity of activities) {
+    const words = activity.type === 'intermediate' && !activity.parentId && !!activity.content?.trim()
+    if (!words) {
+      // An empty commentary still streaming is the "Thinking..." row of the run
+      if (activity.type === 'intermediate' && !activity.parentId && !activity.content?.trim() && activity.status !== 'running') continue
+      run.push(activity)
+      continue
+    }
+    if (responseMessageId && activity.id === responseMessageId) continue
+    flush()
+    parts.push({ kind: 'text', key: `text:${activity.id}`, activity })
+  }
+  flush()
+  return parts
+}
+
 /**
  * Pre-compute which activities are the last child at their depth level.
  * Returns a Set of activity IDs that are last children.

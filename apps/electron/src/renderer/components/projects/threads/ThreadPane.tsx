@@ -427,6 +427,8 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
     sessionListSearchQuery: undefined,
     isSearchModeActive: false,
     onChatMatchInfoChange: undefined,
+    // As Claude shows a turn: the model's words between its steps, not folded into "N steps"
+    showTurnCommentary: true,
     onSendMessage: (_sessionId, message, attachments) => {
       if (readOnly) {
         toast.error(t('threads.windows.placeholder'))
