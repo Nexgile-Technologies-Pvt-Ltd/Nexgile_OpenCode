@@ -108,6 +108,8 @@ function isAreaCovered(area: HTMLElement): boolean {
 interface BrowserDockProps {
   sessionId: string
   onClose: () => void
+  /** The side of the transcript it docks on (ChatPage's `browserSide`); above it when there is no room beside. */
+  side?: 'left' | 'right'
 }
 
 /** Drop a tab; the active one moves to its right-hand neighbour, else the left */
@@ -124,7 +126,7 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
-export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
+export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockProps) {
   const { t } = useTranslation()
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
@@ -225,8 +227,10 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
 
+    // Its size, and its place: a box around it resizing can move it without resizing it (the
+    // project's panel dragged wider with the browser at its left edge)
     const resize = new ResizeObserver(schedule)
-    resize.observe(area)
+    for (let el: HTMLElement | null = area; el && el !== document.body; el = el.parentElement) resize.observe(el)
     window.addEventListener('resize', schedule)
     // Modals mount in body portals and flip data-state as they close
     const modals = new MutationObserver(schedule)
@@ -632,17 +636,20 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   return (
     <div
       className={cn(
-        'flex h-full min-w-0 flex-col border-l border-subtle bg-background',
+        'flex h-full min-w-0 flex-col border-subtle bg-background',
+        // On the transcript's left (a thread's pane) it comes first, its edge on its right
+        side === 'left' ? 'order-first border-r' : 'border-l',
         dock.expanded
           ? 'flex-1'
           // Beside the transcript; in a narrow place (see ChatPage) above it, most of the height,
           // down to its bars when the chat under it needs the room
-          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
+          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-x-0 @max-[719px]/chatpage:border-b',
       )}
     >
-      {/* Tab row: wraps in a narrow panel, so no tab name or button is cut off */}
+      {/* Tab row: wraps in a narrow panel, so no button is cut off; the tabs give way first (down to
+          96px, their names shortened) so the buttons stay on one row as long as they fit */}
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit grow-[999] basis-24 items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
