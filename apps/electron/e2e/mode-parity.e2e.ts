@@ -1198,3 +1198,69 @@ test('New spec workflow Ask: Spec mode asks which workflow, and the spec is crea
   await window.screenshot({ path: test.info().outputPath('mode-parity-spec-workflow-ask.png') })
   expect(pageErrors).toEqual([])
 })
+
+const ACCOUNTS_FILE = { environments: { staging: { kind: 'staging', url: 'https://staging.shop.example', accounts: { admin: { email: 'admin@shop.example', password: 'env:STAGING_PW' } } } } }
+
+/** The project's .nexgile/browser.json, approved in Settings → Browser. */
+async function approveAccountsFile(window: Page): Promise<void> {
+  const dialog = window.getByRole('dialog')
+  await openSettingsPage(window, 'Browser')
+  await dialog.getByRole('button', { name: 'Review and approve' }).click()
+  await dialog.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(dialog.getByLabel('staging.admin')).toBeVisible()
+  await closeSettings(window)
+}
+
+test('Tester turns carry the project\'s test accounts by name: none, not approved, approved', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(join(project, '.nexgile'), { recursive: true })
+  llm = await startFakeLlmServer({ reply: 'Tester reply.' })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Tester')
+  const turnOf = async (marker: string) => {
+    await expect.poll(() => llm!.requests.some(r => isAgentRequest(r) && lastUserText(r.body).includes(marker)), { timeout: 60_000 }).toBe(true)
+    return JSON.stringify(llm!.requests.find(r => isAgentRequest(r) && lastUserText(r.body).includes(marker))!.body.messages.at(-1))
+  }
+  await sendPrompt(window, 'Check the sign-in page TA_NONE')
+  expect(await turnOf('TA_NONE')).toContain('# Test Accounts\\nNo test accounts are set up. They are defined per environment in .nexgile/browser.json (accounts), once the user has approved that file.')
+
+  writeFileSync(join(project, '.nexgile', 'browser.json'), JSON.stringify(ACCOUNTS_FILE))
+  await sendPrompt(window, 'Check the sign-in page TA_UNAPPROVED')
+  expect(await turnOf('TA_UNAPPROVED')).toContain('.nexgile/browser.json declares a test account, but the user has not approved the file as it is now, so none can be typed yet.')
+
+  await approveAccountsFile(window)
+  await sendPrompt(window, 'Check the sign-in page TA_APPROVED')
+  const approved = await turnOf('TA_APPROVED')
+  expect(approved).toContain('- staging (staging): admin: email admin@shop.example, password STAGING_ADMIN_PASSWORD')
+  expect(approved).toContain('A saved journey reads an account from E2E_<ACCOUNT>_<FIELD> instead')
+  expect(approved).not.toContain('STAGING_PW')
+
+  // Not in other modes
+  await pickMode(window, 'Code')
+  await sendPrompt(window, 'Check the sign-in page TA_CODE')
+  expect(await turnOf('TA_CODE')).not.toContain('# Test Accounts')
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek in Tester mode knows the test account names to type without being told', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(join(project, '.nexgile'), { recursive: true })
+  writeFileSync(join(project, '.nexgile', 'browser.json'), JSON.stringify(ACCOUNTS_FILE))
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await approveAccountsFile(window)
+  await pickMode(window, 'Tester')
+  await sendPrompt(window, 'Without opening the browser or reading any file, tell me exactly what you would type into the password field to sign in to staging as the admin. Reply with that one word only.')
+  await expect(window.getByText('STAGING_ADMIN_PASSWORD').filter({ visible: true }).first()).toBeVisible({ timeout: 180_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-test-accounts.png') })
+  expect(pageErrors).toEqual([])
+})
