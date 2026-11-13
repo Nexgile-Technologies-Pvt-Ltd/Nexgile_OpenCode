@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cloneRootFor, discoverLocalRepos, findRepoDirs, SCAN_DEPTH, scanRoots } from './discover'
 import { isValidNameWithOwner, parseGhRepoList } from './github'
-import { branchSlug, createWorktree, gitReason, worktreePath, WorktreeError } from './worktree'
+import { branchSlug, createWorktree, gitReason, worktreePath,
+  worktreePathIn, WorktreeError } from './worktree'
 
 let base: string
 let workspace: string
@@ -174,6 +175,14 @@ describe('createWorktree', () => {
     expect(result).toMatchObject({ path: join(workspace, 'app-test-one'), branch: 'craft/test-one', base: 'origin/main', cloned: false })
     expect(git(result.path, 'symbolic-ref', '--short', 'HEAD')).toBe('craft/test-one')
     expect(existsSync(join(result.path, 'a.txt'))).toBe(true)
+  })
+
+  it('goes into a given folder when one is named (/batch keeps its worktrees in the app folder)', async () => {
+    const parent = join(workspace, 'app-worktrees')
+    const result = await createWorktree({ gitDir: join(plain, '.git'), branch: 'batch/add-docs' }, { cloneRoot: null, parent, namePrefix: 'batch-' })
+    expect(result.path).toBe(join(parent, 'batch-app-add-docs'))
+    expect(git(result.path, 'symbolic-ref', '--short', 'HEAD')).toBe('batch/add-docs')
+    expect(worktreePathIn(parent, 'batch-app-add-docs')).toBe(join(parent, 'batch-app-add-docs-2'))
   })
 
   it('works in a bare layout', async () => {

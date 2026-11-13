@@ -5,7 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { CreateWorktreeRequest, CreateWorktreeResult } from '@nexgile/shared/protocol'
@@ -41,6 +41,14 @@ export function worktreePath(gitDir: string, branch: string, exists: (path: stri
   return candidate
 }
 
+/** `<parent>/<name>`, or `-2`, `-3`… when taken. */
+export function worktreePathIn(parent: string, name: string, exists: (path: string) => boolean = existsSync): string {
+  const base = join(parent, name)
+  let candidate = base
+  for (let n = 2; exists(candidate); n++) candidate = `${base}-${n}`
+  return candidate
+}
+
 /** What to branch from: the remote's default branch, refreshed when the network allows. */
 export async function resolveBase(dir: string): Promise<string> {
   const remoteHead = await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
@@ -68,7 +76,18 @@ export function gitReason(stderr: string): string {
   return (reasons.length ? reasons : [stderr.trim()]).map(line => line.replace(/^(fatal|error):\s*/i, '')).join('\n')
 }
 
-export async function createWorktree(request: CreateWorktreeRequest, { cloneRoot }: { cloneRoot: string | null }): Promise<CreateWorktreeResult> {
+export async function createWorktree(
+  request: CreateWorktreeRequest,
+  { cloneRoot, parent, namePrefix = '' }: {
+    cloneRoot: string | null
+    /**
+     * Where the worktree goes instead of next to the repository: `<parent>/<namePrefix><repo>-<slug>`
+     * (`/batch` keeps its tasks' worktrees in the app's own folder, as threads do).
+     */
+    parent?: string
+    namePrefix?: string
+  },
+): Promise<CreateWorktreeResult> {
   const branch = request.branch.trim()
   // `check-ref-format --branch` is git's own rule for branch names (no "..", no spaces, no leading "-")
   if (!branch || branch.startsWith('-') || !(await runGit(homedir(), ['check-ref-format', '--branch', branch]))) {
@@ -101,7 +120,8 @@ export async function createWorktree(request: CreateWorktreeRequest, { cloneRoot
 
   const dir = repoCommandDir(gitDir)
   const base = await resolveBase(dir)
-  const path = worktreePath(gitDir, branch)
+  const path = parent ? worktreePathIn(parent, `${namePrefix}${basename(dir)}-${branchSlug(branch)}`) : worktreePath(gitDir, branch)
+  if (parent) mkdirSync(parent, { recursive: true })
   const added = await runGitResult(dir, ['worktree', 'add', '-b', branch, path, base], FETCH_TIMEOUT_MS)
   if (!added.ok) throw new WorktreeError(gitReason(added.stderr) || 'git worktree add failed', 'git-failed')
   return { path, branch, base, cloned }

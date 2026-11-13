@@ -21,6 +21,7 @@ import { ConnectorToolPermissions } from './ConnectorToolPermissions'
 import { McpEnvVariablesSettings } from './McpEnvVariablesSettings'
 import { TrustedFoldersSettings } from './TrustedFoldersSettings'
 import { SavedPermissionRules } from './SavedPermissionRules'
+import { DelegationApprovalSettings } from './DelegationApprovalSettings'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -293,6 +294,9 @@ export default function PermissionsSettingsPage() {
               </SettingsCard>
             </SettingsSection>
           )}
+
+          {/* Always allow mode switch / sub-tasks (the Coding Agent's auto-approve settings) */}
+          <DelegationApprovalSettings />
 
           {/* Saved rules, e.g. from "Always Deny" on a prompt (issue #13) */}
           {activeWorkspaceId && (

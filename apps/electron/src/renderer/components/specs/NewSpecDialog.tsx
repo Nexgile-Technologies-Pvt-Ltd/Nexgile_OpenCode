@@ -30,6 +30,7 @@ import type { SpecType } from '@nexgile/shared/specs/types'
 import { SpecTypeToggle } from './SpecTypeToggle'
 import { SpecFlowPicker, type FeatureSpecFlow } from './SpecFlowPicker'
 import type { DesignLevel } from '@nexgile/shared/specs/flows'
+import type { SpecNewVariant } from '@nexgile/shared/slash-commands'
 
 export interface NewSpecDialogProps {
   open: boolean
@@ -39,6 +40,10 @@ export interface NewSpecDialogProps {
   workingDirectory?: string
   /** Name to start with (`/spec new <name>`, MSH-09) */
   initialName?: string
+  /** `/spec new <name> <variant>`: the flow to start with (quick, bugfix, design-first, requirements-first) */
+  initialVariant?: SpecNewVariant
+  /** `/spec new <name> [variant] <what it is about>`: the description to start with */
+  initialDescription?: string
 }
 
 /** The first prompt of a new spec's session: write its documents, one at a time. */
@@ -60,7 +65,7 @@ export function buildWriteSpecPrompt(
   return t('specs.prompt.writeFeature', { mention, request })
 }
 
-export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirectory, initialName }: NewSpecDialogProps) {
+export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirectory, initialName, initialVariant, initialDescription }: NewSpecDialogProps) {
   const { t } = useTranslation()
   const startSpecSession = useStartSpecSession()
   const [type, setType] = React.useState<SpecType>('feature')
@@ -75,15 +80,15 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
 
   React.useEffect(() => {
     if (!open) return
-    setType('feature')
-    setFlow('requirements-first')
+    setType(initialVariant === 'bugfix' ? 'bugfix' : 'feature')
+    setFlow(initialVariant === 'quick' || initialVariant === 'design-first' ? initialVariant : 'requirements-first')
     setDesignLevel('high-level')
     setName(initialName ?? '')
-    setDescription('')
+    setDescription(initialDescription ?? '')
     setSubmitting(false)
     const timer = setTimeout(() => nameRef.current?.focus(), 0)
     return () => clearTimeout(timer)
-  }, [open, initialName])
+  }, [open, initialName, initialVariant, initialDescription])
 
   const canSubmit = name.trim().length > 0 && !submitting
 

@@ -15,6 +15,7 @@
 import { isLocalMcpEnabled } from '../../workspaces/storage.ts';
 import { formatPreferencesForPrompt } from '../../config/preferences.ts';
 import { formatSessionState } from '../mode-manager.ts';
+import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
 import { getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
 import {
   formatStableGitDeveloperContext,
@@ -53,6 +54,7 @@ export class PromptBuilder {
   private stableDeveloperContextCache: { workingDirectory: string | undefined; value: string | null } | null = null;
   /** The selected custom agent's context block (E9-7), provided by the agent. */
   private customAgentContextProvider: (() => string | null) | null = null;
+  private currentModeProvider: (() => { slug: string; name: string; model?: string } | null) | null = null;
 
   constructor(config: PromptBuilderConfig) {
     this.config = config;
@@ -134,6 +136,10 @@ export class PromptBuilder {
       consumeModeChangeUserSignal: true,
     }));
 
+    // The mode this turn runs in, and its model (the Coding Agent's per-turn "# Current Mode")
+    const currentMode = this.currentModeProvider?.();
+    if (currentMode) parts.push(formatCurrentMode(currentMode));
+
     // Source state if provided
     if (sourceStateBlock) {
       parts.push(sourceStateBlock);
@@ -189,6 +195,11 @@ export class PromptBuilder {
   }
 
   /** Set the provider of the selected custom agent's context block. */
+  /** The session's mode and model, for the per-turn Current Mode block (MSH-01). */
+  setCurrentModeProvider(provider: (() => { slug: string; name: string; model?: string } | null) | null): void {
+    this.currentModeProvider = provider;
+  }
+
   setCustomAgentContextProvider(provider: (() => string | null) | null): void {
     this.customAgentContextProvider = provider;
   }
@@ -384,4 +395,23 @@ Please continue the conversation naturally from where we left off.
   getSystemPromptPreset(): string {
     return this.config.systemPromptPreset ?? 'default';
   }
+}
+
+const CURRENT_MODE_TAGS = ['current_mode', 'slug', 'name', 'model'] as const;
+
+/**
+ * The per-turn block naming the session's mode (Coding Agent `getEnvironmentDetails`:
+ * `# Current Mode` with `<slug>`, `<name>` and `<model>`), so the model always knows which mode's
+ * role, tools and instructions apply, also after a switch.
+ */
+export function formatCurrentMode(mode: { slug: string; name: string; model?: string }): string {
+  const lines = [
+    '<current_mode>',
+    '# Current Mode',
+    `<slug>${sanitizePromptLine(mode.slug, CURRENT_MODE_TAGS)}</slug>`,
+    `<name>${sanitizePromptLine(mode.name, CURRENT_MODE_TAGS)}</name>`,
+  ];
+  if (mode.model) lines.push(`<model>${sanitizePromptLine(mode.model, CURRENT_MODE_TAGS)}</model>`);
+  lines.push('</current_mode>');
+  return lines.join('\n');
 }

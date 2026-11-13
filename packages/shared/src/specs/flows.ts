@@ -197,7 +197,7 @@ export function gateBlockReason(specName: string, state: SpecWorkflowState, doc:
   const cur = currentPhase(state)!;
   return [
     `Spec "${specName}" is waiting for the user to approve ${SPEC_DOC_FILES[cur]} before ${SPEC_DOC_FILES[doc]} can be written.`,
-    `Stop here: summarise ${SPEC_DOC_FILES[cur]} and ask the user to review it and approve it (the "Approve" button on the spec, or by replying that they approve).`,
+    `Stop here: in Spec mode, call spec_checkpoint with spec ${specName} and phase ${cur} so the user reviews it; otherwise summarise ${SPEC_DOC_FILES[cur]} and ask the user to review it and approve it (the "Approve" button on the spec, or by replying that they approve).`,
     'Do not write the next document until they do.',
   ].join(' ');
 }

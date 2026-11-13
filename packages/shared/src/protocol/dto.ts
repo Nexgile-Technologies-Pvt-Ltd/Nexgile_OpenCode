@@ -19,6 +19,7 @@ import type {
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
+import type { SpecCheckpointCard } from '../specs/checkpoint'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
@@ -611,6 +612,10 @@ export type SessionEvent =
   | { type: 'elicitation_request'; sessionId: string; request: McpElicitationRequest }
   /** The form is gone: answered, or withdrawn (the server cancelled it, or the turn stopped) */
   | { type: 'elicitation_closed'; sessionId: string; requestId: string; withdrawn: boolean }
+  /** The agent asks the user a question (ask_followup_question / ask_questions): the chat shows it until it is answered */
+  | { type: 'user_question_request'; sessionId: string; request: UserQuestionRequest }
+  /** The question is gone: answered, or withdrawn (the turn stopped) */
+  | { type: 'user_question_closed'; sessionId: string; requestId: string; withdrawn: boolean }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
   | { type: 'plan_submitted'; sessionId: string; message: Message }
   /** An Agent Stop hook's confirm card (E7-5): added after the turn, and sent again each time its state changes. */
@@ -714,7 +719,7 @@ export type SessionCommand =
   /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
   | { type: 'setAgent'; agentId: string | null }
   | { type: 'setMode'; modeSlug: string }
-  | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh' }
+  | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh'; review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> } }
   | { type: 'setSupervised'; enabled: boolean }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
@@ -838,6 +843,27 @@ export interface PermissionResponseOptions {
 export type { SharedCredentialInputMode as CredentialInputMode }
 export type CredentialRequest = SharedCredentialAuthRequest
 export type { SharedAuthRequest as AuthRequest }
+
+/**
+ * The agent asks the user a question (`ask_followup_question` / `ask_questions`, as in the Coding
+ * Agent), as the chat shows it. A suggestion that names a mode carries the mode's display name.
+ */
+export type UserQuestionRequest = { requestId: string; sessionId: string } & (
+  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean; spec?: SpecCheckpointCard }
+  | { kind: 'questions'; questions: Array<{ header: string; question: string; options: Array<{ label: string; description: string }>; multiple?: boolean; default?: string }> }
+)
+
+/**
+ * The user's answer: `answer` (a suggestion or their own words in `text`, with the picked
+ * suggestion's `mode`; for a question set the picked labels per question in `answers`, or their
+ * own words in `text`), or `dismiss` (a question set closed unanswered).
+ */
+export interface UserQuestionAnswer {
+  action: 'answer' | 'dismiss'
+  text?: string
+  mode?: string
+  answers?: string[][]
+}
 
 /** An MCP server's request for input (MCP-07), as the chat shows it. */
 export interface McpElicitationRequest {

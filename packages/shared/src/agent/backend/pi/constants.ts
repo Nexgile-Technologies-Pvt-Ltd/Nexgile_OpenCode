@@ -48,4 +48,6 @@ export const PI_TOOL_NAME_MAP: Record<string, string> = {
   notebook_edit: 'NotebookEdit',
   glob: 'Glob',
   task: 'Task',
+  // The Coding Agent's to-do list (pi-agent-server tools/todo): shown and checked as TodoWrite
+  update_todo_list: 'TodoWrite',
 };

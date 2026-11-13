@@ -154,6 +154,12 @@ export type {
   ListSessionsOptions,
   ListSessionsResult,
   SwitchModeResult,
+  UserQuestion,
+  SpecCheckpointCardData,
+  SpecCheckpointResult,
+  UserQuestionAnswer,
+  UserQuestionPrompt,
+  UserQuestionSuggestion,
   DelegationTaskInput,
   DelegationToolResult,
   DelegationToolCallbacks,
@@ -291,6 +297,7 @@ export {
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,
+  handleSpecCheckpoint,
   PLAN_FILE_EXTENSIONS,
   // SubmitPlan
   handleSubmitPlan,
@@ -464,6 +471,17 @@ export {
 } from './runtime/path-security.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
+// Questions to the user (ask_followup_question, ask_questions; the Coding Agent's)
+export {
+  handleAskFollowupQuestion,
+  handleAskQuestions,
+  normalizeQuestions,
+  formatQuestionAnswers,
+  alignQuestionAnswers,
+  DISMISSED_RESULT_TEXT,
+  type AskFollowupQuestionArgs,
+  type AskQuestionsArgs,
+} from './handlers/questions.ts';
 // Delegation into modes (MSH-07)
 export {
   handleNewTask,

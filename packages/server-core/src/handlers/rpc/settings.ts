@@ -53,6 +53,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_HOOK_MODEL,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
+  RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS,
+  RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -197,6 +199,21 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (typeof enabled !== 'boolean') throw new Error('Intent detection: expected true or false')
     const { setIntentDetectionEnabled } = await import('@nexgile/shared/config/storage')
     setIntentDetectionEnabled(enabled)
+  })
+
+  // Always allow mode switch / sub-tasks (the Coding Agent's alwaysAllowModeSwitch, alwaysAllowSubtasks; default off)
+  server.handle(RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS, async () => {
+    const { getDelegationAutoApprovals } = await import('@nexgile/shared/config/storage')
+    return getDelegationAutoApprovals()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS, async (_ctx, update: { modeSwitch?: unknown; subtasks?: unknown }) => {
+    if (!update || typeof update !== 'object') throw new Error('Mode switch and sub-task approvals: expected { modeSwitch?, subtasks? }')
+    const { setDelegationAutoApprovals } = await import('@nexgile/shared/config/storage')
+    setDelegationAutoApprovals({
+      ...(typeof update.modeSwitch === 'boolean' ? { modeSwitch: update.modeSwitch } : {}),
+      ...(typeof update.subtasks === 'boolean' ? { subtasks: update.subtasks } : {}),
+    })
   })
 
   // ============================================================

@@ -6,11 +6,13 @@
  */
 
 // Modes (switch_mode, plan_exit)
-export { handleSwitchMode, handlePlanExit, PLAN_FILE_EXTENSIONS } from './modes.ts';
+export { handleSwitchMode, handlePlanExit, handleSpecCheckpoint, PLAN_FILE_EXTENSIONS } from './modes.ts';
 export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-command.ts';
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
 export { handleRunJourneys, type RunJourneysToolArgs } from './run-journeys.ts';
 export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
+// Questions to the user (ask_followup_question, ask_questions)
+export { handleAskFollowupQuestion, handleAskQuestions } from './questions.ts';
 // Delegation into modes (new_task, new_parallel_tasks, attempt_completion; MSH-07)
 export { handleNewTask, handleNewParallelTasks, handleAttemptCompletion, parseMarkdownChecklist, MAX_PARALLEL_CHILDREN } from './delegation.ts';
 export type { NewTaskArgs, NewParallelTasksArgs, AttemptCompletionArgs, DelegatedTaskArgs, DelegatedTodo } from './delegation.ts';

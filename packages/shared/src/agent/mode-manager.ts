@@ -2136,7 +2136,7 @@ export function shouldAllowToolInMode(
         includeOffice: true,
         // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
         includeThreadReport: true,
-        // A sub-task's attempt_completion (MSH-07) only hands its result back.
+        // attempt_completion only hands the result on (to the user, or the chat that delegated).
         includeAttemptCompletion: true,
       });
 

@@ -30,7 +30,7 @@ import {
 import { EDITOR_COMMAND_IDS, BUILTIN_SLASH_COMMAND_NAMES } from '@nexgile/shared/slash-commands/editor-commands'
 import { isPromptCommandId } from '@nexgile/shared/slash-commands/prompt-commands'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
-import { expandPromptCommand } from './prompt-commands'
+import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -161,7 +161,10 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
   }
   if (isPromptCommandId(key)) {
     const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
-    const prompt = await expandPromptCommand(key, args, { sessionId: managed.id, projectRoot, hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath) })
+    const hasProjectFolder = projectRoot !== resolve(managed.workspace.rootPath)
+    const refusal = promptCommandWithoutFolder(`/${key}`, hasProjectFolder, () => false)
+    if (refusal) return { ok: false, error: refusal }
+    const prompt = await expandPromptCommand(key, args, { sessionId: managed.id, projectRoot, hasProjectFolder })
     return { ok: true, name: key, prompt }
   }
   return { ok: false, error: `There is no /${name} command. ${modelCommandList(files)}` }

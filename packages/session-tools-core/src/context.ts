@@ -340,6 +340,38 @@ export interface SessionToolContext {
   switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
 
   /**
+   * Ask the user a question in the chat and wait for the answer (`ask_followup_question`,
+   * `ask_questions`, as in the Coding Agent). Resolves with `cancel` when the turn stops.
+   * Injected by backend (SessionManager).
+   */
+  askUser?(question: UserQuestion): Promise<UserQuestionAnswer>;
+
+  /**
+   * `spec_checkpoint` (Spec mode): checks the phase document, shows the checkpoint card and waits
+   * for the user's answer. Injected by backend (SessionManager).
+   */
+  specCheckpoint?(params: { spec?: unknown; phase?: unknown }): Promise<SpecCheckpointResult>;
+
+  /**
+   * `attempt_completion`'s checks (the Coding Agent's): why this result may not end the task yet
+   * (a spec document changed since its checkpoint, a command claimed as run that did not run, a
+   * report its mode's rules refuse…), or undefined when it may. Injected by backend (SessionManager).
+   */
+  checkCompletion?(result: string): Promise<string | undefined>;
+
+  /**
+   * `attempt_completion` in a chat nobody delegated: the result is the chat's answer to the user.
+   * Injected by backend (SessionManager).
+   */
+  completeTask?(result: string): Promise<{ message: string }>;
+
+  /**
+   * Whether `plan_exit` names the plan the user chose to keep planning on, unchanged since
+   * (Coding Agent `planKeptAt`): it is refused until the file changes. Injected by backend.
+   */
+  planUnchangedSinceKept?(planPath: string): boolean;
+
+  /**
    * Delegation into modes (MSH-07 `new_task` / `new_parallel_tasks`): starts child sessions of
    * this one in the named modes and resolves with their results. Injected by backend
    * (SessionManager).
@@ -1709,6 +1741,56 @@ export type SecurityScanToolResult =
 export type RunJourneysToolResult =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
+export interface UserQuestionSuggestion {
+  answer: string;
+  mode?: string;
+}
+
+/** One question of an `ask_questions` set. */
+export interface UserQuestionPrompt {
+  header: string;
+  question: string;
+  options: Array<{ label: string; description: string }>;
+  multiple?: boolean;
+  /** The option picked to start with (single-select only). */
+  default?: string;
+}
+
+/** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
+export type UserQuestion =
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData }
+  | { kind: 'questions'; questions: UserQuestionPrompt[] };
+
+/** What a `spec_checkpoint` card shows above its answers (the spec, its counts and warnings). */
+export interface SpecCheckpointCardData {
+  name: string;
+  phase: 'requirements' | 'bugfix' | 'design' | 'tasks';
+  path: string;
+  absolutePath: string;
+  returned?: boolean;
+  counts: { requirements?: number; criteria?: number; sections?: number; tasks?: number; leaves?: number; optional?: number };
+  warnings: Array<{ code: string; file: 'requirements' | 'bugfix' | 'design' | 'tasks'; line: number; message: string }>;
+  moreWarnings?: number;
+}
+
+/** What `spec_checkpoint` answers: the agent's next step in its words, or why it could not show the checkpoint. */
+export type SpecCheckpointResult = { ok: true; text: string } | { ok: false; error: string };
+
+/**
+ * The user's answer: `answer` with the text (a suggestion or their own words, and the picked
+ * suggestion's mode) or, for a question set, the picked labels per question (or their own words
+ * in `text`); `dismiss` (a question set closed unanswered); `cancel` (the turn stopped);
+ * `unanswered` (a chat nobody watches, after a wait).
+ */
+export interface UserQuestionAnswer {
+  /** `unanswered`: nobody watches the chat and nobody answered in time */
+  action: 'answer' | 'dismiss' | 'cancel' | 'unanswered';
+  text?: string;
+  mode?: string;
+  answers?: string[][];
+}
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
 /** One sub-task of `new_task` / `new_parallel_tasks` (MSH-07). */

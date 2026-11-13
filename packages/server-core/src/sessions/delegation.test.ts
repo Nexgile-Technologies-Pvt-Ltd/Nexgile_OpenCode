@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { getDelegatedCompletionCallbacks, isDelegatedTaskSession } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { delegateNewParallelTasks, delegateNewTask, pendingDelegationsOf, stopDelegationsOf } from './session-manager/delegation.ts'
+import { delegateNewParallelTasks, delegateNewTask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf } from './session-manager/delegation.ts'
+import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-delegation', createdAt: Date.now() }
@@ -33,7 +34,11 @@ function harness() {
     return { id }
   }
   internals.sendMessage = async (id, message, _a, _b, options) => { sent.push({ id, message, hidden: !!options?.hidden }) }
-  internals.cancelProcessing = async (id) => { cancelled.push(id) }
+  internals.cancelProcessing = async (id) => {
+    cancelled.push(id)
+    const stopping = internals.sessions.get(id)
+    if (stopping) stopping.stopRequested = true
+  }
   const parent = createManagedSession({ id: 'parent', modeSlug: 'orchestrator' }, workspace as never)
   internals.sessions.set('parent', parent)
   /** The child's turn ended. */
@@ -86,8 +91,8 @@ describe('new_task (MSH-07)', () => {
     const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review' })
     await until(() => h.sent.length === 1)
     h.complete(h.created[0]!.id, 'interrupted')
-    const result = await answer
-    expect(result.ok && result.text).toContain('was stopped by the user')
+    // The Coding Agent's words, as an error: nothing the sub-task did is taken as done
+    expect(await answer).toEqual({ ok: false, error: `Subtask ${h.created[0]!.id} was stopped by the user before it reported a result. No work should be assumed complete. Wait for the user's instructions rather than retrying.` })
   })
 
   it('stops the children when the parent is stopped', async () => {
@@ -97,8 +102,45 @@ describe('new_task (MSH-07)', () => {
     // What cancelProcessing of the parent calls (turn-lifecycle.ts)
     stopDelegationsOf(h.sm, 'parent')
     const result = await answer
-    expect(result.ok && result.text).toContain('stopped')
+    expect(!result.ok && result.error).toContain('was stopped by the user before it reported a result')
     expect(h.cancelled).toContain(h.created[0]!.id)
+  })
+
+  it("the user's Stop on a sub-task stops the chat that delegated it (the whole chain)", async () => {
+    const h = harness()
+    const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build' })
+    await until(() => h.sent.length === 1)
+    const childId = h.created[0]!.id
+    const parent = h.internals.sessions.get('parent')!
+    parent.messages.push({ id: 'm1', role: 'tool', content: '', timestamp: 1, toolName: 'mcp__session__new_task', toolUseId: 'call_1', toolStatus: 'executing', toolInput: { mode: 'code', message: 'Build' } } as never)
+    const events: any[] = []
+    h.internals.sendEvent = e => { events.push(e) }
+    stopChainAbove(h.sm, childId)
+    expect(h.cancelled).toEqual(['parent'])
+    const stopped = `Subtask ${childId} was stopped by the user before it reported a result. No work should be assumed complete. Wait for the user's instructions rather than retrying.`
+    expect(await answer).toEqual({ ok: false, error: stopped })
+    // The stopped chat's call row carries the answer its turn could no longer receive
+    expect(parent.messages[0]).toMatchObject({ toolStatus: 'error', isError: true, toolResult: stopped })
+    expect(events).toContainEqual(expect.objectContaining({ type: 'tool_result', sessionId: 'parent', toolUseId: 'call_1', isError: true, result: stopped }))
+    expect(pendingDelegationsOf('parent')).toEqual([])
+    // A session nobody waits for stops alone
+    stopChainAbove(h.sm, 'parent')
+    expect(h.cancelled).toEqual(['parent'])
+  })
+
+  it('cancelProcessing: the Stop button goes up the chain, an internal (silent) stop does not', async () => {
+    const h = harness()
+    const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build' })
+    await until(() => h.sent.length === 1)
+    const child = h.internals.sessions.get(h.created[0]!.id)!
+    child.isProcessing = true
+    await cancelProcessing.call(h.sm, child.id, true)
+    expect(h.cancelled).toEqual([])
+    expect(pendingDelegationsOf('parent')).toEqual([child.id])
+    child.stopRequested = false
+    await cancelProcessing.call(h.sm, child.id)
+    expect(h.cancelled).toEqual(['parent'])
+    expect((await answer).ok).toBe(false)
   })
 
   it('refuses unknown and app-only modes, and nesting past the limit, before starting anything', async () => {
@@ -140,5 +182,38 @@ describe('new_parallel_tasks (MSH-07)', () => {
     expect(text).toContain(`## tester (${tester!.id})\n\nVERDICT: PASS`)
     expect(text).toContain(`## reviewer (${reviewer!.id})\n\nVERDICT: APPROVE`)
     expect(text.indexOf('## tester')).toBeLessThan(text.indexOf('## reviewer'))
+  })
+
+  it("the user's Stop on one child stops its batch and the parent; a child that reported hands its report back", async () => {
+    const h = harness()
+    const answer = delegateNewParallelTasks.call(h.sm, 'parent', {
+      tasks: [{ mode: 'tester', message: 'Test' }, { mode: 'reviewer', message: 'Review' }, { mode: 'code', message: 'Docs' }],
+    })
+    await until(() => h.sent.length === 3)
+    const [tester, reviewer, code] = h.created
+    await getDelegatedCompletionCallbacks(reviewer!.id)!.complete('VERDICT: APPROVE')
+    h.complete(reviewer!.id)
+    await tick()
+    // The person stops the tester: the parent stops, and with it the code child
+    stopChainAbove(h.sm, tester!.id)
+    expect(h.cancelled).toEqual(['parent'])
+    stopDelegationsOf(h.sm, 'parent') // what the parent's cancelProcessing runs
+    expect(h.cancelled).toEqual(['parent', code!.id])
+    expect(await answer).toEqual({
+      ok: false,
+      error: [
+        'The parallel batch was stopped by the user before all of its subtasks reported.',
+        `- Subtask ${tester!.id} (tester) was stopped by the user before it reported a result.`,
+        `- Subtask ${code!.id} (code) was stopped by the user before it reported a result.`,
+        '',
+        'These subtasks reported before the stop:',
+        '',
+        `## reviewer (${reviewer!.id})`,
+        '',
+        'VERDICT: APPROVE',
+        '',
+        "No work of a stopped subtask should be assumed complete. Wait for the user's instructions rather than retrying.",
+      ].join('\n'),
+    })
   })
 })

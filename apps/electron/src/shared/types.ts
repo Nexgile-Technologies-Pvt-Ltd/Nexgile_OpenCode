@@ -444,6 +444,8 @@ export interface ElectronAPI {
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
   /** Answer an MCP server's request for input (MCP-07); false when it is no longer waiting */
   respondToElicitation(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer): Promise<boolean>
+  /** Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting */
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): Promise<boolean>
 
   // Consolidated session command handler
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<boolean>
@@ -1575,6 +1577,9 @@ export interface ElectronAPI {
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>
+  /** Always allow mode switch / Always allow sub-tasks (Settings → Permissions), both off by default */
+  getDelegationAutoApprovals(): Promise<{ modeSwitch: boolean; subtasks: boolean }>
+  setDelegationAutoApprovals(update: { modeSwitch?: boolean; subtasks?: boolean }): Promise<void>
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>
 
   // Projects (workspace-scoped)

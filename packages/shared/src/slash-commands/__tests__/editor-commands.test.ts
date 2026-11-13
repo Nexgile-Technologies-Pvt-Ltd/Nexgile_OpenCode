@@ -13,6 +13,7 @@ import {
   isReservedSlashCommandName,
   matchSpecName,
   parseEditorCommand,
+  SPEC_COMMAND_USAGE,
   resolveBuiltinSlashCommand,
 } from '../index.ts'
 import {
@@ -30,7 +31,7 @@ import {
   serializeGoalConversation,
 } from '../goal.ts'
 import { BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, btwMaxInputTokens, buildBtwPrompt, buildBtwTranscript } from '../btw.ts'
-import { buildBatchTaskPrompt, parseBatchPlan } from '../batch.ts'
+import { buildBatchTaskPrompt, isGitHubRemote, parseBatchPlan, remoteHost } from '../batch.ts'
 import { applyImportPlan, planImport } from '../import-plan.ts'
 import { applySkillMigration, planSkillMigration } from '../migrate-skills.ts'
 import { GoalTurnRecorder, runGoalCheck, type SessionGoalHandler } from '../../agent/goal-check.ts'
@@ -118,6 +119,29 @@ describe('parseEditorCommand', () => {
     expect(parseEditorCommand('/spec run checkout flow')).toMatchObject({ subcommand: 'run', name: 'checkout flow' })
     expect(parseEditorCommand('/spec')).toMatchObject({ subcommand: null, name: '' })
     expect(parseEditorCommand('/spec frobnicate x')).toMatchObject({ subcommand: null })
+  })
+
+  // The Coding Agent's arguments after the name used to be read as part of it ("No spec named \"todo-list --optional\"")
+  it("reads /spec's arguments after the name as the Coding Agent does", () => {
+    expect(parseEditorCommand('/spec new cart quick a cart with a total')).toEqual({
+      id: 'spec', subcommand: 'new', name: 'cart', raw: 'new cart quick a cart with a total', variant: 'quick', description: 'a cart with a total',
+    })
+    expect(parseEditorCommand('/spec new login-bug bugfix')).toMatchObject({ name: 'login-bug', variant: 'bugfix' })
+    expect(parseEditorCommand('/spec new cart a cart with a total')).toMatchObject({ name: 'cart', description: 'a cart with a total' })
+    expect(parseEditorCommand('/spec new cart')).not.toHaveProperty('variant')
+    expect(parseEditorCommand('/spec run todo-list --optional')).toMatchObject({ subcommand: 'run', name: 'todo-list', includeOptional: true })
+    expect(parseEditorCommand('/spec run todo-list')).not.toHaveProperty('includeOptional')
+    expect(parseEditorCommand('/spec start todo-list 2.1')).toMatchObject({ subcommand: 'start', name: 'todo-list', taskId: '2.1' })
+    expect(parseEditorCommand('/spec start todo-list 3.')).toMatchObject({ name: 'todo-list', taskId: '3' })
+    expect(parseEditorCommand('/spec start todo-list')).toEqual({ id: 'spec', subcommand: 'start', name: 'todo-list', raw: 'start todo-list' })
+    expect(parseEditorCommand('/spec start 2')).toMatchObject({ name: '2' })
+    expect(parseEditorCommand('/spec view todo-list design')).toMatchObject({ subcommand: 'view', name: 'todo-list', file: 'design' })
+    expect(parseEditorCommand('/spec view todo-list Tasks.md')).toMatchObject({ name: 'todo-list', file: 'tasks' })
+    expect(parseEditorCommand('/spec view tasks')).toMatchObject({ name: 'tasks' })
+    expect(parseEditorCommand('/spec view checkout flow')).toMatchObject({ name: 'checkout flow' })
+    expect(parseEditorCommand('/spec analyse todo-list')).toMatchObject({ subcommand: 'analyze', name: 'todo-list' })
+    expect(parseEditorCommand('/spec traceability todo-list')).toMatchObject({ subcommand: 'trace', name: 'todo-list' })
+    expect(SPEC_COMMAND_USAGE.run).toBe('/spec run <name> [--optional]')
   })
 
   it('is null for other commands and for text that mentions a command later', () => {
@@ -383,10 +407,43 @@ describe('/batch plans', () => {
   it('reads tasks with unique branches and builds each task prompt', () => {
     const plan = parseBatchPlan('split the API', '```json\n{"tasks":[{"title":"Orders API","prompt":"Move orders","branch":"orders-api"},{"title":"Users API","prompt":"Move users","branch":"orders-api"},{"title":"","prompt":"x"}]}\n```')
     expect(plan?.tasks.map(t => [t.id, t.branch])).toEqual([['task-1', 'batch/orders-api'], ['task-2', 'batch/orders-api-2']])
-    const prompt = buildBatchTaskPrompt(plan!, plan!.tasks[0]!, '/repo-wt')
-    expect(prompt).toContain('draft pull request')
+    const prompt = buildBatchTaskPrompt(plan!, plan!.tasks[0]!, '/repo-wt', { kind: 'pull-request' })
+    expect(prompt).toContain('gh pr create --draft')
+    expect(prompt).toContain('"Orders API"')
+    // As Claude Code's /batch: each task runs the checks, and opens a PR or reports what happened
+    expect(prompt).toContain('run its tests')
+    expect(prompt).toContain('Never look for, create or use another repository')
     expect(prompt).toContain('/repo-wt')
     expect(parseBatchPlan('x', 'no json')).toBeNull()
+  })
+
+  // Every task used to try `gh pr create` and report it failed when origin was no GitHub repository
+  it('tells a task only what the repository allows: a PR on GitHub, a push elsewhere, a commit without a remote', () => {
+    const task = { id: 'task-1', title: 'Orders API', prompt: 'Move orders', branch: 'batch/orders-api' }
+    const plan = { description: 'split the API', tasks: [task] }
+    const push = buildBatchTaskPrompt(plan, task, '/wt', { kind: 'push', reason: 'not-github' })
+    expect(push).toContain('git push -u origin batch/orders-api')
+    expect(push).toContain('Do not open a pull request: origin is not a GitHub repository')
+    expect(push).not.toContain('gh pr create')
+    expect(buildBatchTaskPrompt(plan, task, '/wt', { kind: 'push', reason: 'gh-signed-out' })).toContain('the GitHub CLI (gh) is not signed in')
+    expect(buildBatchTaskPrompt(plan, task, '/wt', { kind: 'push', reason: 'gh-missing' })).toContain('the GitHub CLI (gh) is not installed')
+    const commit = buildBatchTaskPrompt(plan, task, '/wt', { kind: 'commit' })
+    expect(commit).toContain('This repository has no remote: leave the commit on the branch')
+    expect(commit).toContain('Do not push or open a pull request')
+    expect(commit).not.toContain('gh pr create')
+    expect(commit).toContain('Never look for, create or use another repository')
+  })
+
+  it('tells GitHub remotes from other remotes and folders', () => {
+    for (const url of ['https://github.com/acme/app.git', 'git@github.com:acme/app.git', 'ssh://git@github.com/acme/app', 'https://user:token@github.com/acme/app', 'https://acme.ghe.com/team/app', 'git@github.acme.internal:team/app.git']) {
+      expect([url, isGitHubRemote(url)]).toEqual([url, true])
+    }
+    for (const url of ['https://gitlab.com/acme/app.git', 'git@bitbucket.org:acme/app.git', 'C:/Users/me/origin.git', 'C:\\Users\\me\\origin.git', '/srv/git/app.git', '../origin.git', 'file:///srv/git/app.git', '']) {
+      expect([url, isGitHubRemote(url)]).toEqual([url, false])
+    }
+    expect(remoteHost('git@github.com:acme/app.git')).toBe('github.com')
+    expect(remoteHost('C:/Users/me/origin.git')).toBeNull()
+    expect(remoteHost('/srv/git/app.git')).toBeNull()
   })
 })
 

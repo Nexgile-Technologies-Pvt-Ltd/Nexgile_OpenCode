@@ -49,3 +49,17 @@ try {
 } catch (err) {
   console.log(`⚠ axe-core copy failed: check-accessibility will look for the installed package (${err instanceof Error ? err.message : String(err)})`);
 }
+
+// The Mermaid runtime that DB Architect and Code Architect copy beside the offline diagram pages
+// they write (the Coding Agent's dist/vendor/mermaid.min.js; its path replaces
+// {{NEXGILE_MERMAID_SCRIPT}} in their instructions). Destination: dist/resources/vendor/mermaid.min.js
+try {
+  const mermaidScript = require.resolve('mermaid/dist/mermaid.min.js');
+  const vendorDir = join('dist', 'resources', 'vendor');
+  mkdirSync(vendorDir, { recursive: true });
+  copyFileSync(mermaidScript, join(vendorDir, 'mermaid.min.js'));
+  copyFileSync(join(mermaidScript, '..', '..', 'LICENSE'), join(vendorDir, 'mermaid.LICENSE'));
+  console.log('✓ Copied mermaid → dist/resources/vendor/');
+} catch (err) {
+  console.log(`⚠ mermaid copy failed: the architect modes will say the runtime is missing (${err instanceof Error ? err.message : String(err)})`);
+}

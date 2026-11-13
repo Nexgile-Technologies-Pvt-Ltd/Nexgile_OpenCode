@@ -12,7 +12,7 @@ import type { MigrateApplyResult, MigratePlan } from '../slash-commands/migrate-
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw.ts'
 
 export type { SessionGoal, SessionGoalReport, SessionGoalStatus } from '../slash-commands/goal.ts'
-export type { BatchPlan, BatchTask } from '../slash-commands/batch.ts'
+export type { BatchNoPullRequestReason, BatchPlan, BatchPublish, BatchTask } from '../slash-commands/batch.ts'
 export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '../slash-commands/import-plan.ts'
 export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '../slash-commands/migrate-skills.ts'
 export type { BtwExchange, BtwExchangeStatus, BtwUsage } from '../slash-commands/btw.ts'
@@ -60,6 +60,15 @@ export interface SessionUsageBreakdown {
   rows: SessionUsageRow[]
 }
 
+/**
+ * Where a `/batch` plan is. Planning asks the model, which can take longer than a request may stay
+ * open (30 s), so `batchPlan` answers at once and the card asks `batchPlanResult` until it is done.
+ */
+export type BatchPlanProgress =
+  | { status: 'planning' }
+  | { status: 'ready'; plan: BatchPlan }
+  | { status: 'failed'; error: string }
+
 export interface BatchStartResult {
   started: Array<{ taskId: string; sessionId: string; worktree: string; branch: string }>
   failed: Array<{ taskId: string; error: string }>
@@ -91,7 +100,9 @@ export type EditorCommandRequest =
   | { kind: 'goalGet' }
   | { kind: 'goalSet'; condition: string }
   | { kind: 'goalClear' }
-  | { kind: 'batchPlan'; description: string }
+  /** Starts planning and answers at once; the plan comes from `batchPlanResult` with the same `planId` */
+  | { kind: 'batchPlan'; description: string; planId: string }
+  | { kind: 'batchPlanResult'; planId: string }
   | { kind: 'batchStart'; plan: BatchPlan; taskIds: string[] }
   /** `user`: `/import --user` (the home folder's files into the global setup) */
   | { kind: 'importPlan'; tools: ImportTool[]; user?: boolean }
@@ -113,7 +124,8 @@ export interface EditorCommandResultMap {
   goalGet: SessionGoalReport | null
   goalSet: SessionGoalReport
   goalClear: null
-  batchPlan: BatchPlan
+  batchPlan: BatchPlanProgress
+  batchPlanResult: BatchPlanProgress
   batchStart: BatchStartResult
   importPlan: ImportPlan
   importApply: ImportApplyResult

@@ -117,9 +117,9 @@ describe('session tool filtering helpers', () => {
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
       // report_to_project and message_project only in a session that runs a project's thread (THR-04,
-      // THR-10); attempt_completion only in a sub-task started by new_task (MSH-07).
+      // THR-10). attempt_completion is in every chat, as in the Coding Agent.
       expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeThreadReport: true, includeAttemptCompletion: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !THREAD_ONLY_TOOLS.has(name) && name !== 'attempt_completion'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !THREAD_ONLY_TOOLS.has(name)));
       expect([...CODING_ONLY_TOOLS]).toEqual(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
       // THR-14: run_app starts a thread's app, so only a thread is offered it, and Explore never runs it.
       expect(THREAD_ONLY_TOOLS.has('run_app')).toBe(true);
@@ -136,7 +136,7 @@ describe('session tool filtering helpers', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
-        'SubmitPlan', 'switch_mode', 'new_task', 'new_parallel_tasks', 'run_slash_command', 'security_scan', 'run_journeys', 'plan_exit', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
+        'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'attempt_completion', 'run_slash_command', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
         'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));

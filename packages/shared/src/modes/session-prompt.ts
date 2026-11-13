@@ -10,12 +10,14 @@
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
-import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
+import { getModePromptSection, getModeSwitchNotice, getModesListSection, getThreadModesSection, type ModePromptExtras } from './prompt.ts';
+import { isToolOfferedInMode } from './tool-groups.ts';
+import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
 
@@ -57,15 +59,15 @@ function specsDirFor(ctx: ModePromptContext): string | undefined {
   return ctx.workingDirectory ? getProjectSpecsDir(ctx.workingDirectory) : undefined;
 }
 
-/** How Spec mode's checkpoints work in this app (it has no `spec_checkpoint` tool). */
+/** Where Spec mode's specs live in this app, and how its checkpoints meet the spec's page. */
 export function specModeAppNote(specsDir: string): string {
   const dir = specsDir.replace(/[\\/]+$/, '');
-  return `In this app: the specs folder is ${dir}/<name>/ (the project's .nexgile/specs, listed in the Specs panel); write the documents there with your file tools. When your first message starts a new spec, the app creates its folder with starter documents and tells you its name: fill those in. There is no spec_checkpoint tool. Where the instructions say to call spec_checkpoint, summarise the document you wrote, ask the user to review it, and end your reply. The user approves it on the spec's page (Approve) or by telling you it looks good, and a write to the next document is refused until the current one is approved (the spec's workflow.json): when a write is refused, stop and ask for approval. A Quick spec has no approval steps: write all three documents, then ask for one review.`;
+  return `In this app: the specs folder is ${dir}/<name>/ (the project's .nexgile/specs, listed in the Specs panel); write the documents there with your file tools. When your first message starts a new spec, the app creates its folder with starter documents and tells you its name: fill those in. Each spec_checkpoint the user approves also approves that document on the spec's page; the user can approve it there too (Approve). A write to the next document is refused until the current one is approved: when a write is refused, call spec_checkpoint for the current document.`;
 }
 
 /** Where Plan mode writes its plan (this app's Plan File reminder). */
 export const PLAN_MODE_APP_NOTE =
-  'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep refining it, or start fresh in a new session; end your reply after calling it.';
+  'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep planning (their feedback and comments on the plan then come back to you), or start a new session from it; end your reply after calling it.';
 
 /** The folder a session's `.nexgilemodes` is read from. */
 export function modesProjectRoot(ctx: ModePromptContext): string | undefined {
@@ -138,12 +140,29 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
 
 /** The system-prompt section of a session's mode. */
 export function getSessionModePromptSection(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
-  const mode = resolveSessionModeIn(modeSlug, ctx);
-  return getModePromptSection(mode, modePromptExtras(mode, ctx));
+  const customModes = loadSessionModesFor(ctx);
+  const mode = resolveSessionMode(modeSlug, customModes);
+  // The shipped files' paths in place of their placeholders, over the whole section (role,
+  // instructions and rules), so none reaches the model verbatim (Coding Agent `resolvePromptPlaceholders`)
+  const section = getModePromptSection(mode, modePromptExtras(mode, ctx));
+  return resolvePromptPlaceholders(`${section}${modesListFor(mode, customModes)}`);
+}
+
+/**
+ * The list of modes the session's mode is told of (Coding Agent `system.ts`): THREAD MODES for a
+ * project's coordinator (start_thread takes a mode), MODES for a mode that can switch or delegate,
+ * nothing for one that can do neither (Explore).
+ */
+export function modesListFor(mode: ModeConfig, customModes: readonly ModeConfig[]): string {
+  const all = getAllModes(customModes);
+  if (mode.slug === COORDINATOR_MODE_SLUG) return `\n${getThreadModesSection(all)}\n`;
+  const canSwitch = isToolOfferedInMode(mode, 'mcp__session__switch_mode');
+  const canDelegate = isToolOfferedInMode(mode, 'mcp__session__new_task');
+  return canSwitch || canDelegate ? `\n${getModesListSection(all)}\n` : '';
 }
 
 /** The one-time notice for the first message after a session's mode changed. */
 export function getSessionModeSwitchNotice(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
   const mode = resolveSessionModeIn(modeSlug, ctx);
-  return getModeSwitchNotice(mode, modePromptExtras(mode, ctx));
+  return resolvePromptPlaceholders(getModeSwitchNotice(mode, modePromptExtras(mode, ctx)));
 }

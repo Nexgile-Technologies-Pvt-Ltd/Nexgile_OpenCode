@@ -50,6 +50,20 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('structure|2|') && m.includes('no user story'))).toBe(true);
   });
 
+  // A todo-list spec was told "Criterion 1.1 uses the vague term \"todo\"" for every criterion
+  it('flags a TODO placeholder, not the word "todo" of a todo-list feature', () => {
+    const todoApp = analyzeRequirements([
+      '### Requirement 1: Add todos',
+      '**User Story:** As a user, I want to add todos, so that I remember tasks.',
+      '#### Acceptance Criteria',
+      '1. WHEN the user adds a todo with a title THEN THE module SHALL store it as not done',
+      '2. WHEN the user exports the list THEN THE module SHALL write TODO',
+    ].join('\n'));
+    const vague = todoApp.findings.filter((f) => f.category === 'ambiguity').map((f) => `${f.criterionId}|${f.message}`);
+    expect(vague.some((m) => m.startsWith('1.1|'))).toBe(false);
+    expect(vague.some((m) => m.startsWith('1.2|') && m.includes('"TODO"'))).toBe(true);
+  });
+
   it('finds missing edge cases', () => {
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('failure or timeout'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('empty state'))).toBe(true);

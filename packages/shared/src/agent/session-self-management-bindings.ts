@@ -63,6 +63,46 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'askUser', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.askUserFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'checkCompletion', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.checkCompletionFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'completeTask', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.completeTaskFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'specCheckpoint', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.specCheckpointFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'planUnchangedSinceKept', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.planUnchangedSinceKeptFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'delegation', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.delegation;

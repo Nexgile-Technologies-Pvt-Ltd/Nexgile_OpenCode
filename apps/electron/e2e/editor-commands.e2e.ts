@@ -7,7 +7,7 @@
  * - `/btw what changed?` opens the side pane; the main transcript is unchanged.
  * - `/goal tests pass` sets the goal and starts the agent, which keeps working until the judge says
  *   it holds; `/goal` shows it met; `/goal clear` removes it.
- * - `/spec view checkout` opens the spec; `/spec run checkout` runs its tasks after approval.
+ * - `/spec view checkout` opens the spec; `/spec run checkout` lists its open tasks and runs them after approval.
  * - `/import --dry-run` writes nothing.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -261,9 +261,11 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   // `/spec run checkout` asks first, then runs the open tasks
   await runCommand(window, '/spec run checkout')
   card = window.locator('[data-editor-card="spec"]')
-  await expect(card.getByText('Run every unfinished task of the spec "checkout"? Each task runs in its own session.')).toBeVisible()
+  await expect(card.getByText('Run these tasks of the spec "checkout"? Each one runs in its own session.')).toBeVisible()
+  // It lists what will run
+  await expect(card.getByRole('list', { name: 'Tasks to run' }).getByText('1 Add the order model')).toBeVisible()
   expect(readFileSync(join(project, '.nexgile', 'specs', 'checkout', 'tasks.md'), 'utf-8')).toContain('- [ ] 1.')
-  await card.getByRole('button', { name: 'Run tasks' }).click()
+  await card.getByRole('button', { name: 'Run 1 task' }).click()
   await expect.poll(() => readFileSync(join(project, '.nexgile', 'specs', 'checkout', 'tasks.md'), 'utf-8'), { timeout: 90_000 }).toContain('- [x] 1. Add the order model')
 
   // `/spec view checkout` opens the spec

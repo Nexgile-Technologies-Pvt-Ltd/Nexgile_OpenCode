@@ -23,6 +23,7 @@
 
 import { parseMcpToolName } from '../agent/tool-categories.ts';
 import { COORDINATOR_MODE_SLUG, EXPLORE_MODE_SLUG, isPlanningModeSlug } from './builtin.ts';
+import { SPEC_MODE_SLUG } from './prompts/spec-constants.ts';
 import { getGroupName, type ModeConfig, type ToolGroup } from './types.ts';
 
 /** What a tool is, for modes: one of the groups, always available, or not classified. */
@@ -49,8 +50,25 @@ const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'brow
 /** `tool_script`: Call MCP tools as code (MCP-09); its tool needs the mcp group. */
 const APP_MCP_SERVERS = new Set(['session', 'workspace', 'tool_script']);
 
+/**
+ * Always-available tools a mode's `tools` list never takes away (Coding Agent
+ * `KEPT_WITHOUT_LISTING`, agentToolLists.ts), by this app's bare names and the Coding Agent's.
+ */
+const KEPT_WITHOUT_LISTING: ReadonlySet<string> = new Set([
+  'attempt_completion', 'tool_search', 'toolsearch', 'ask_followup_question', 'ask_questions', 'askuserquestion',
+  'update_todo_list', 'todowrite', 'plan_exit', 'submitplan', 'spec_checkpoint', 'suggest_next_action',
+  'team_message', 'team_tasks', 'report_to_project', 'message_project', 'schedule_check_in', 'run_app',
+  'request_folder', 'done_when_progress',
+  'start_thread', 'message_thread', 'list_threads', 'resolve_thread', 'schedule_task', 'recommend_setup',
+  'plan_threads', 'propose_threads', 'ask_person', 'change_instructions', 'add_folder', 'start_attempts',
+  'remove_folder', 'stop_thread',
+]);
+
 /** App tools offered only in planning modes (Plan), as in the Coding Agent. */
 const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
+
+/** App tools offered only in Spec mode, as in the Coding Agent (filter-tools-for-mode.ts). */
+const SPEC_ONLY_APP_TOOLS = new Set(['spec_checkpoint']);
 
 /**
  * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
@@ -239,6 +257,7 @@ const CODING_AGENT_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
   update_todo_list: ['TodoWrite'],
   ask_followup_question: ['AskUserQuestion'],
   new_task: ['Task', 'Agent'],
+  memory: ['memory_read', 'project_memory_append'],
   skill: ['Skill'],
 };
 
@@ -261,7 +280,7 @@ export function toolInModeList(toolName: string, names: readonly string[]): bool
     const name = normalizeToolKey(raw);
     if (name === target || (appName !== undefined && name === appName)) return true;
     const aliases = CODING_AGENT_TOOL_NAMES[name];
-    if (aliases?.some(alias => alias.toLowerCase() === target)) return true;
+    if (aliases?.some(alias => alias.toLowerCase() === target || (appName !== undefined && alias.toLowerCase() === appName))) return true;
     // "mcp--server" / "mcp--server--tool" (Coding Agent) and "mcp__server" (all of a server)
     const parts = name.startsWith('mcp--') ? name.slice(5).split('--') : name.startsWith('mcp__') ? name.slice(5).split('__') : null;
     if (parts && mcp) {
@@ -280,14 +299,17 @@ export function toolInModeList(toolName: string, names: readonly string[]): bool
 export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNames?: McpServerNamesLookup): boolean {
   if (mode.disallowedTools && toolInModeList(toolName, mode.disallowedTools)) return false;
   if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
+  if (SPEC_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === SPEC_MODE_SLUG;
   if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
   if (DELEGATION_APP_TOOLS.has(appToolName(toolName)) && mode.slug === EXPLORE_MODE_SLUG) return false;
   // Coordinator mode: only the app tools it is meant to have, whatever group they are in.
   if (mode.slug === COORDINATOR_MODE_SLUG && isAppServerTool(toolName) && !COORDINATOR_APP_TOOLS.has(appToolName(toolName))) return false;
   const cls = classifyModeTool(toolName);
   if (cls === 'always') {
-    // Delegation is kept only when named, if the mode names its tools
-    if (mode.tools && (toolName === 'Task' || toolName === 'Agent')) return toolInModeList(toolName, mode.tools);
+    // A mode that names its tools keeps an always-available tool only when it names it, except
+    // finishing, asking the person, the to-do list, plans and the project tools (Coding Agent
+    // `agentAllowsTool` and `KEPT_WITHOUT_LISTING`): delegation and mode switches go unless named.
+    if (mode.tools && !KEPT_WITHOUT_LISTING.has(appToolName(toolName))) return toolInModeList(toolName, mode.tools);
     return true;
   }
   const groups = modeGroupNames(mode);
@@ -312,7 +334,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
 export function claudeDisallowedToolsForMode(mode: ModeConfig, sessionToolNames: Iterable<string> = []): string[] {
   const names = [...new Set([
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...SPEC_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
   ])];
   return names.filter(name => !isToolOfferedInMode(mode, name));

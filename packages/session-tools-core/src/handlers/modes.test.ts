@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { handlePlanExit, handleSwitchMode } from './modes.ts';
+import { UNCHANGED_PLAN_RESULT, handlePlanExit, handleSwitchMode } from './modes.ts';
 import type { SessionToolContext, SwitchModeResult } from '../context.ts';
 
 const text = (result: { content: Array<{ type: string; text?: string }> }) => result.content.map(c => c.text ?? '').join('');
@@ -57,5 +57,18 @@ describe('plan_exit (MSH-02)', () => {
     expect(text(await handlePlanExit(ctx, { path: '/plans/plan.txt' }))).toContain('A plan file is Markdown');
     expect(text(await handlePlanExit(ctx, { path: 'null' }))).toContain('Write the complete plan');
     expect(submitted).toEqual([]);
+  });
+
+  it('refuses the plan the user chose to keep planning on while the file is unchanged', async () => {
+    const { ctx, submitted } = ctxWith({ '/plans/login.md': '# Login plan' });
+    let unchanged = true;
+    (ctx as { planUnchangedSinceKept?: (p: string) => boolean }).planUnchangedSinceKept = () => unchanged;
+    const refused = await handlePlanExit(ctx, { path: '/plans/login.md' });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toBe(`[ERROR] ${UNCHANGED_PLAN_RESULT}`);
+    expect(submitted).toEqual([]);
+    unchanged = false;
+    expect((await handlePlanExit(ctx, { path: '/plans/login.md' })).isError).toBeFalsy();
+    expect(submitted).toEqual(['/plans/login.md']);
   });
 });

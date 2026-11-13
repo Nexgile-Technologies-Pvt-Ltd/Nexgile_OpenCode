@@ -23,7 +23,8 @@ import { handleSkillValidate } from './handlers/skill-validate.ts';
 import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
-import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
+import { handlePlanExit, handleSpecCheckpoint, handleSwitchMode } from './handlers/modes.ts';
+import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questions.ts';
 import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
@@ -96,6 +97,30 @@ export const SwitchModeSchema = z.object({
   reason: z.string().optional().describe('Why the switch is needed, shown to the user'),
 });
 
+/** `ask_followup_question`, as the Coding Agent's (native-tools/ask_followup_question.ts). */
+export const AskFollowupQuestionSchema = z.object({
+  question: z.string().describe('Clear, specific question that captures the missing information you need'),
+  follow_up: z.array(z.object({
+    text: z.string().describe('Suggested answer the user can pick'),
+    mode: z.string().nullable().describe('Optional mode slug to switch to if this suggestion is chosen (e.g., code, plan)'),
+  })).min(1).max(4).describe('Required list of 2-4 suggested responses; each suggestion must be a complete, actionable answer and may include a mode switch. Unless approval is true, the first may be chosen automatically when nobody answers, so make it the safe default; never invent in a suggestion what only the user knows'),
+  approval: z.boolean().nullable().describe('true when the "yes" answer makes you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically; it always waits for the user. null (or false) for any other question.'),
+});
+
+/** `ask_questions`, as the Coding Agent's (native-tools/ask_questions.ts). */
+export const AskQuestionsSchema = z.object({
+  questions: z.array(z.object({
+    header: z.string().describe('Very short tab label for this question, 30 characters or less'),
+    question: z.string().describe('The complete question, phrased so it can be answered by picking one of the options'),
+    options: z.array(z.object({
+      label: z.string().describe('Display text, 1-5 words, concise. This exact string is what comes back as the answer'),
+      description: z.string().describe('One sentence explaining what picking this choice means'),
+    })).min(2).describe('The available choices. Do NOT include an "Other" or catch-all option — a "Type your own answer" row is added automatically'),
+    multiple: z.boolean().nullable().describe('Set true to let the user select more than one option. Null or false means single-select'),
+    default: z.string().nullable().describe('Exact option label to pre-select. Single-select only; ignored when multiple is true or the label is unknown. The user must still confirm'),
+  })).min(1).describe('The questions to ask, in the order the user should answer them'),
+});
+
 /** One sub-task (MSH-07), as the Coding Agent's new_task takes it. */
 const DelegatedTaskFields = {
   mode: z.string().describe('Slug of the mode to begin the new task in (e.g., code, debug, plan)'),
@@ -145,6 +170,12 @@ export const RunJourneysSchema = z.object({
 
 export const PlanExitSchema = z.object({
   path: z.string().describe('Absolute path of the Markdown plan file you wrote (in plansFolderPath)'),
+});
+
+/** `spec_checkpoint`, as the Coding Agent's (native-tools/spec_checkpoint.ts). */
+export const SpecCheckpointSchema = z.object({
+  spec: z.string().describe("The spec's name: its folder under .nexgile/specs/ (lower-case letters, digits and hyphens, such as shopping-cart)."),
+  phase: z.enum(['requirements', 'bugfix', 'design', 'tasks']).describe('The phase document to review: requirements (requirements.md), bugfix (bugfix.md), design (design.md) or tasks (tasks.md).'),
 });
 
 export const ConfigValidateSchema = z.object({
@@ -779,6 +810,26 @@ The plan will be displayed to the user in a special formatted view.
 - The conversation will resume when the user responds (accept, modify, or reject the plan)
 - Do NOT include any text or tool calls after SubmitPlan - they will not be executed`,
 
+  ask_followup_question: `Ask the user a question to gather additional information needed to complete the task. Use when you need clarification or more details to proceed effectively.
+
+Parameters:
+- question: (required) A clear, specific question addressing the information needed
+- follow_up: (required) A list of 2-4 suggested answers. Suggestions must be complete, actionable answers without placeholders. Optionally include mode to switch modes (code/plan/etc.) If nobody answers a question that is not an approval question, its first suggestion may be chosen for the user, so make it the safe default. Suggest options you found (a file that exists, a setting the project has) or choices; never invent what only the user knows (a version, a browser, the steps they took, what they saw, where their files are). For such a question, offer answers such as "I don't have more details; go on with what I gave" and "I'll type the details".
+- approval: (required, may be null) Set to true when a "yes" answer lets you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically: it always waits for the user. Use null (or false) for every other question.
+
+Example: Asking for file path
+{ "question": "What is the path to the frontend-config.json file?", "follow_up": [{ "text": "./src/frontend-config.json", "mode": null }, { "text": "./config/frontend-config.json", "mode": null }, { "text": "./frontend-config.json", "mode": null }], "approval": null }
+
+Example: Asking with mode switch
+{ "question": "Would you like me to implement this feature?", "follow_up": [{ "text": "Yes, implement it now", "mode": "code" }, { "text": "No, just plan it out", "mode": "plan" }], "approval": null }
+
+Example: Asking for approval before an action that needs a person's sign-off
+{ "question": "Push branch fix/login-timeout and open a pull request against the default branch?", "follow_up": [{ "text": "Yes, push and open the pull request", "mode": null }, { "text": "No, keep the changes local", "mode": null }], "approval": true }`,
+
+  ask_questions: `Ask the user several structured questions in ONE call, answered together in one round trip. Use it during execution to settle preferences, ambiguity, or implementation choices before you start work; use ask_followup_question when you have only one thing to ask.
+
+Rules: a "Type your own answer" row is added automatically, so never write an "Other" or catch-all option; answers come back as arrays of labels, one array per question, in the order you asked; put first, and pre-select, the option that is safe if nobody answers, and mark a recommended one "(Recommended)"; ask only what you must, since more than about five at once is hostile. Never put in a set an option that commits, pushes, posts, files an issue, or deletes or rewrites data: ask it alone with ask_followup_question and approval: true.`,
+
   switch_mode: `Switch this session to another mode (a role with its own tools and instructions), for example to Code to make a change Chat cannot make, or to Debug to diagnose a problem.
 
 The new mode's role, tools and instructions take effect with the next message: after calling this tool, end your reply; the app continues the task in the new mode. Hidden modes (explore, coordinator, greenfield) cannot be switched to.`,
@@ -799,12 +850,13 @@ At most ${MAX_PARALLEL_CHILDREN} children per call. Each entry has the same shap
 
 CRITICAL: This tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
 
-  attempt_completion: `You are a sub-task another chat delegated to you. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work: it is handed back to the chat that delegated this task, as its answer.
+  // The Coding Agent's text (src/core/prompts/tools/native-tools/attempt_completion.ts), verbatim
+  attempt_completion: `After each tool use, the user will respond with the result of that tool use, i.e. if it succeeded or failed, along with any reasons for failure. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work to the user. The user may respond with feedback if they are not satisfied with the result, which you can use to make improvements and try again.
 
-IMPORTANT NOTE: This tool CANNOT be used until you've confirmed that any previous tool uses were successful. Failure to do so will result in code corruption and system failure. Before using this tool, you must confirm that you've received successful results for any previous tool uses. If not, then DO NOT use this tool.
+IMPORTANT NOTE: This tool CANNOT be used until you've confirmed from the user that any previous tool uses were successful. Failure to do so will result in code corruption and system failure. Before using this tool, you must confirm that you've received successful results from the user for any previous tool uses. If not, then DO NOT use this tool.
 
 Parameters:
-- result: (required) The result of the task. Formulate this result in a way that is final and does not require further input from the user. Don't end your result with questions or offers for further assistance. Write the final answer once, here: do not also send it as a message before calling this tool. After calling it, end your reply.
+- result: (required) The result of the task. Formulate this result in a way that is final and does not require further input from the user. Don't end your result with questions or offers for further assistance: when you need the user's answer before you can finish (which file they meant, whether to go on), ask it with ask_followup_question instead of completing. Write the final answer once, here: do not also send it as a message before calling this tool.
 
 Example: Completing after updating CSS
 { "result": "I've updated the CSS to use flexbox layout for better responsiveness" }`,
@@ -840,7 +892,17 @@ The result is wrapped in <untrusted_scanner_output>: scanner messages can quote 
 
   plan_exit: `End a planning turn (Plan mode only).
 
-Write the complete plan to a Markdown file first (in plansFolderPath), then call this tool with that path. It checks the file exists, shows the plan to the user and asks them whether to implement it here (the session switches to Code), keep refining it, or start fresh in a new session. End your reply after calling it; do not ask in chat whether the plan is finished.`,
+Calling this tool ENDS your planning turn and hands control back to the user. It does not implement anything and it does not switch modes on its own: it shows the user the plan and asks whether to implement it here (the chat switches to Code), keep planning, or start a new session from it, and then acts on their answer. If they keep planning, their feedback and any comments on the plan come back to you: revise the same file and call this tool again. A plan the user chose to keep planning on is refused until the file has changed.
+
+Before you call it, the plan must already be WRITTEN TO DISK as a Markdown file (in plansFolderPath). This tool verifies the file exists; if it does not, it returns an error telling you to write the file first. End your reply after calling it. Do not ask the user in chat whether to finalise or keep refining: this tool asks that question for you.`,
+
+  spec_checkpoint: `Hand a finished phase of a spec to the user for review, and wait for their decision.
+
+Call it after you write or revise one phase document of a spec in .nexgile/specs/<spec>/: requirements.md (or bugfix.md), design.md or tasks.md. It checks the document on disk (it must exist, be changed in this task, and pass the spec linter), shows it to the user on a card in the chat (with Open, to read it), and blocks until they answer: go on to the next phase, analyze the requirements, run the tasks, or keep refining with their comments. Do what the result tells you next.
+
+If the document has linter errors (an unknown criterion in _Requirements:_, an unknown task in _Depends:_, a dependency cycle, a duplicate ID, a malformed task line), you get an error listing them and no review: fix them and call this tool again.
+
+Call it once per phase, after that phase's file is written. In a Quick spec, call it once, for tasks, after all three files are written. Do not ask the user in chat whether to continue: this tool asks.`,
 
   config_validate: `Validate Nexgile Code configuration files.
 
@@ -1349,8 +1411,12 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
   // Modes (MSH-02): switch_mode is offered in every mode; plan_exit only in planning modes (the mode filter)
   { name: 'switch_mode', description: TOOL_DESCRIPTIONS.switch_mode, inputSchema: SwitchModeSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSwitchMode },
-  // Delegation into modes (MSH-07): the caller waits for the child sessions' results; attempt_completion
-  // is offered only to a delegated sub-task. Explore and Ask ask before each one (pre-tool-use).
+  // Questions to the user (the Coding Agent's): the call waits for the answer the chat collects
+  { name: 'ask_followup_question', description: TOOL_DESCRIPTIONS.ask_followup_question, inputSchema: AskFollowupQuestionSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskFollowupQuestion },
+  { name: 'ask_questions', description: TOOL_DESCRIPTIONS.ask_questions, inputSchema: AskQuestionsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskQuestions },
+  // Delegation into modes (MSH-07): the caller waits for the child sessions' results. Explore and Ask
+  // ask before each one (pre-tool-use). attempt_completion ends every chat's task, as in the Coding
+  // Agent: a sub-task's result goes back to the chat that delegated it.
   { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
   { name: 'new_parallel_tasks', description: TOOL_DESCRIPTIONS.new_parallel_tasks, inputSchema: NewParallelTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewParallelTasks },
   { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
@@ -1361,6 +1427,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // so Explore blocks it and Ask asks.
   { name: 'run_journeys', description: TOOL_DESCRIPTIONS.run_journeys, inputSchema: RunJourneysSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRunJourneys },
   { name: 'plan_exit', description: TOOL_DESCRIPTIONS.plan_exit, inputSchema: PlanExitSchema, executionMode: 'registry', safeMode: 'allow', handler: handlePlanExit },
+  // Spec mode only (the mode filter): hands a phase document to the user and waits for the answer
+  { name: 'spec_checkpoint', description: TOOL_DESCRIPTIONS.spec_checkpoint, inputSchema: SpecCheckpointSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSpecCheckpoint },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
   { name: 'plugin_validate', description: TOOL_DESCRIPTIONS.plugin_validate, inputSchema: PluginValidateSchema, executionMode: 'registry', safeMode: 'block', handler: handlePluginValidate },
@@ -1469,6 +1537,8 @@ export type AgentProfile = 'default' | 'coding';
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
   switch_mode: 'always',
+  ask_followup_question: 'always',
+  ask_questions: 'always',
   new_task: 'always',
   new_parallel_tasks: 'always',
   attempt_completion: 'always',
@@ -1477,6 +1547,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // Rerun the journeys a web app's checks are saved as (BRW-09)
   run_journeys: 'always',
   plan_exit: 'always',
+  spec_checkpoint: 'always',
   list_background_tasks: 'always',
   // Dev servers in named terminals: core to building and checking web apps
   dev_server: 'always',
@@ -1575,7 +1646,7 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
-  /** Include `attempt_completion` (MSH-07). Defaults to FALSE: offered only to a sub-task started by new_task / new_parallel_tasks. */
+  /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
@@ -1634,7 +1705,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
       return false;
     }
-    if (!options?.includeAttemptCompletion && def.name === 'attempt_completion') {
+    if (options?.includeAttemptCompletion === false && def.name === 'attempt_completion') {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

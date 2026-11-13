@@ -8,6 +8,7 @@ import { waitForTurnReply } from './tasks'
 import { SpecTaskRunController, type SpecRunSessions } from '../../specs/spec-task-runner'
 import { getTaskRunner } from './task-runners'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -286,6 +287,31 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     }
     return controller
   }
+
+  // spec_checkpoint's Run required tasks / Run all tasks, and its check that a spec's tasks are not running
+  setSessionRuntimeHooks({
+    specTasks: {
+      isRunning: (workspaceId, workspaceRootPath, specName) => taskRunsFor(workspaceId, workspaceRootPath).activeRunId(specName) !== undefined,
+      run: async ({ workspaceId, workspaceRootPath, projectRoot, specName, includeOptional }) => {
+        const { loadSpec } = await import('@nexgile/shared/specs')
+        const spec = loadSpec(projectRoot, specName)
+        if (!spec) throw new Error(`Spec not found: ${specName}`)
+        const started = await taskRunsFor(workspaceId, workspaceRootPath).run({
+          specName: spec.name,
+          specDir: spec.path,
+          projectRoot,
+          includeOptional,
+          firstDocFile: spec.type === 'bugfix' ? 'bugfix.md' : 'requirements.md',
+        })
+        log.info(`spec_checkpoint: Spec "${specName}" run ${started.runId}: ${started.taskIds.length} task(s) in ${started.waves.length} wave(s)`)
+        ensureWatch(projectRoot, workspaceId)
+        broadcastChanged([workspaceId], projectRoot)
+        return started.taskIds.length
+          ? `A run of ${started.taskIds.length} task(s) in ${started.waves.length} wave(s) started.`
+          : 'Every task is already done: nothing was left to run.'
+      },
+    },
+  })
 
   // Run one task, or every unfinished task ("Run all Tasks"), of a spec's tasks.md
   server.handle(RPC_CHANNELS.specs.RUN_TASKS, async (_ctx, workspaceId: string, name: string, input?: SpecRunTasksInput): Promise<SpecRunTasksResult> => {

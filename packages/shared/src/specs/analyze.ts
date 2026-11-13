@@ -52,7 +52,9 @@ const VAGUE_TERMS: Array<{ re: RegExp; hint: string }> = [
   { re: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best)\b/i, hint: 'give a measurable target' },
   { re: /\b(some|several|many|few|various|numerous|most|a lot of|large|small|big|huge|minimal|maximal)\b/i, hint: 'give a number or a limit' },
   { re: /\b(often|usually|normally|typically|generally|sometimes|frequently|rarely|periodically)\b/i, hint: 'give the exact condition or interval' },
-  { re: /\b(etc\.?|and so on|and\/or|TBD|TBC|TODO|to be (?:decided|defined|confirmed))\b/i, hint: 'list every case explicitly' },
+  { re: /\b(etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b/i, hint: 'list every case explicitly' },
+  // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
+  { re: /\b(TODO|FIXME)\b/, hint: 'list every case explicitly' },
   { re: /\b(supports?|handles?|manages?)\b/i, hint: 'describe the concrete response instead of "support/handle/manage"' },
 ];
 

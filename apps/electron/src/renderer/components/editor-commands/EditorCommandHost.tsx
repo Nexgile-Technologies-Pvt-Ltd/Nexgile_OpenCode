@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NewSpecDialog } from '@/components/specs/NewSpecDialog'
+import type { SpecNewVariant } from '@nexgile/shared/slash-commands'
 import { editorCommandRequestAtom, toggleBtwPaneAtom } from '@/atoms/editor-commands'
 import { useAskSideQuestion } from './BtwPane'
 import {
@@ -46,7 +47,7 @@ export function EditorCommandHost({ sessionId, workspaceId, workingDirectory, on
   const ask = useAskSideQuestion(sessionId)
   const [card, setCard] = React.useState<EditorCard | null>(null)
   const [cardKey, setCardKey] = React.useState(0)
-  const [newSpecName, setNewSpecName] = React.useState<string | null>(null)
+  const [newSpec, setNewSpec] = React.useState<{ name: string; variant?: SpecNewVariant; description?: string } | null>(null)
   // A command typed before this page mounted is not run again
   const handledSeq = React.useRef(request?.seq ?? 0)
 
@@ -98,18 +99,20 @@ export function EditorCommandHost({ sessionId, workspaceId, workingDirectory, on
               {card.kind === 'batch' && <BatchCard ctx={ctx} command={card.command} />}
               {card.kind === 'import' && <ImportCard ctx={ctx} command={card.command} />}
               {card.kind === 'migrate' && <MigrateCard ctx={ctx} command={card.command} />}
-              {card.kind === 'spec' && <SpecCard ctx={ctx} command={card.command} onNewSpec={name => setNewSpecName(name)} />}
+              {card.kind === 'spec' && <SpecCard ctx={ctx} command={card.command} onNewSpec={(name, options) => setNewSpec({ name, ...options })} />}
             </div>
           </DialogContent>
         )}
       </Dialog>
       {workspaceId && (
         <NewSpecDialog
-          open={newSpecName !== null}
-          onOpenChange={value => { if (!value) setNewSpecName(null) }}
+          open={newSpec !== null}
+          onOpenChange={value => { if (!value) setNewSpec(null) }}
           workspaceId={workspaceId}
           workingDirectory={workingDirectory}
-          initialName={newSpecName ?? undefined}
+          initialName={newSpec?.name}
+          initialVariant={newSpec?.variant}
+          initialDescription={newSpec?.description}
         />
       )}
     </>
