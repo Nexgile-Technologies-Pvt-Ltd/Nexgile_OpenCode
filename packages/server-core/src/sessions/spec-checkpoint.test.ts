@@ -58,10 +58,10 @@ describe('spec_checkpoint (Coding Agent parity)', () => {
     expect(await run('summary')).toEqual({ ok: false, error: '"summary" is not a phase. Use requirements, bugfix, design or tasks.' })
     expect(await run('requirements')).toEqual({ ok: false, error: '.nexgile/specs/cart/requirements.md does not exist. Write the requirements document first, then call spec_checkpoint again.' })
     mkdirSync(join(specDir, 'design.md'))
-    expect((await run('design')) as { error: string }).toEqual({ ok: false, error: expect.stringContaining('is not a regular file') })
+    expect(await run('design')).toEqual({ ok: false, error: expect.stringContaining('is not a regular file') })
     writeFileSync(join(root, 'elsewhere.md'), REQUIREMENTS)
     symlinkSync(join(root, 'elsewhere.md'), join(specDir, 'requirements.md'))
-    expect((await run('requirements')) as { error: string }).toEqual({ ok: false, error: expect.stringContaining('is not a regular file') })
+    expect(await run('requirements')).toEqual({ ok: false, error: expect.stringContaining('is not a regular file') })
     expect(asked).toHaveLength(0)
   })
 

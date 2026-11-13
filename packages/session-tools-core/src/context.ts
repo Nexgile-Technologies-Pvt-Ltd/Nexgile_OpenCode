@@ -353,6 +353,19 @@ export interface SessionToolContext {
   specCheckpoint?(params: { spec?: unknown; phase?: unknown }): Promise<SpecCheckpointResult>;
 
   /**
+   * `attempt_completion`'s checks (the Coding Agent's): why this result may not end the task yet
+   * (a spec document changed since its checkpoint, a command claimed as run that did not run, a
+   * report its mode's rules refuse…), or undefined when it may. Injected by backend (SessionManager).
+   */
+  checkCompletion?(result: string): Promise<string | undefined>;
+
+  /**
+   * `attempt_completion` in a chat nobody delegated: the result is the chat's answer to the user.
+   * Injected by backend (SessionManager).
+   */
+  completeTask?(result: string): Promise<{ message: string }>;
+
+  /**
    * Whether `plan_exit` names the plan the user chose to keep planning on, unchanged since
    * (Coding Agent `planKeptAt`): it is refused until the file changes. Injected by backend.
    */

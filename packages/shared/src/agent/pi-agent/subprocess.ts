@@ -16,7 +16,7 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { isDelegatedTaskSession, isThreadSession } from '../session-scoped-tool-callback-registry.ts'
+import { isThreadSession } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -297,8 +297,6 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     hasProject: !!this.config.session?.projectId,
     // A project's thread reports with report_to_project (THR-04)
     includeThreadReport: isThreadSession(this.config.session?.id),
-    // A sub-task started by new_task hands its result back with attempt_completion (MSH-07)
-    includeAttemptCompletion: isDelegatedTaskSession(this.config.session?.id),
     // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
     memory: this.currentMemoryPolicy(),
   });

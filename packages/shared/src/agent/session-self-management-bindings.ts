@@ -71,6 +71,22 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'checkCompletion', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.checkCompletionFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'completeTask', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.completeTaskFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'specCheckpoint', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.specCheckpointFn;

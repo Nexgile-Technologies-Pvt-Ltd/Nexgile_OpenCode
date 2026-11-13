@@ -78,6 +78,7 @@ import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
 import { runSpecCheckpoint } from './spec-checkpoint'
+import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completion'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -1270,6 +1271,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // ask_followup_question / ask_questions: the chat shows the question; the call waits for the answer
       askUserFn: (question) => this.askUserQuestion(managed, question),
       specCheckpointFn: (params) => runSpecCheckpoint.call(this, managed, params),
+      // attempt_completion in every chat: the Coding Agent's checks, then the result is the answer
+      checkCompletionFn: (result) => checkAttemptCompletion.call(this, managed, result),
+      completeTaskFn: (result) => completeTopLevelTask.call(this, managed, result),
       // plan_exit refuses a plan kept for planning and unchanged since (Coding Agent `planKeptAt`)
       planUnchangedSinceKeptFn: (planPath) => isPlanUnchangedSinceKept(managed, planPath),
       // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes

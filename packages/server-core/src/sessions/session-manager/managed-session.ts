@@ -232,6 +232,10 @@ export interface ManagedSession {
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>
+  // attempt_completion: what each of its checks already refused once in this chat (in memory, as
+  // the Coding Agent's per-task sets), and the result this turn ended with (the chat's answer)
+  completionRefused?: { citations: Set<string>; actionPins: Set<string>; commandClaims: Set<string>; reports: Set<string> }
+  turnCompletionResult?: string
   // System prompt preset for mini agents ('default' | 'mini')
   systemPromptPreset?: 'default' | 'mini' | string
   // Role/type of the last message (for badge display without loading messages)

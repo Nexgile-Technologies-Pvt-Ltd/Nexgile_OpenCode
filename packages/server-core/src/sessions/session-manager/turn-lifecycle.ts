@@ -348,15 +348,19 @@ export async function onProcessingStopped(
     // Tasks Conductor seam: signal true completion (queue empty) with the stop
     // reason + this turn's final assistant message, so the Conductor can advance
     // the corresponding node. In-process only; never sent to the renderer/agents.
+    // attempt_completion's result is the turn's answer (the Coding Agent's completion row); taken once
+    const completionResult = managed.turnCompletionResult
+    managed.turnCompletionResult = undefined
     const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
     this.emitSessionComplete({
       sessionId,
       workspaceId: managed.workspace.id,
       reason,
       finalMessageId: turnFinalMessageId,
-      finalText: turnFinalMessageId
+      // attempt_completion's result is the turn's answer (the Coding Agent's completion row)
+      finalText: completionResult ?? (turnFinalMessageId
         ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
-        : undefined,
+        : undefined),
       backgroundWorkRunning: this.countRunningBackgroundWork(managed),
       fromUser: managed.turnFromUser !== false,
       tokenUsage: managed.tokenUsage,
