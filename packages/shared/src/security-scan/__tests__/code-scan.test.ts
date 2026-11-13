@@ -32,6 +32,18 @@ describe('scanCodeText (MSH-08 /security-review)', () => {
     expect(rules('password = "${PASSWORD}"', 'settings.py')).toEqual([]);
   });
 
+  // A hard-coded Stripe live key was reported as a MEDIUM "hard-coded secret", so /security-review --fix
+  // (which fixes CRITICAL and HIGH findings) left it in the code
+  it('reports Stripe live keys as API tokens, once', () => {
+    const live = `sk_live_${'51HxQ2kExample'}${'0'.repeat(12)}`
+    expect(rules(`const API_KEY = '${live}'`, 'src/users.js')).toEqual(['high:secret.api-token:1'])
+    expect(rules(`stripe.key = "rk_live_${'a1'.repeat(12)}"`, 'pay.py')).toEqual(['high:secret.api-token:1'])
+    // A test key is not a live one: only the generic rule, when it is assigned to a key name
+    expect(rules(`const API_KEY = 'sk_test_${'a'.repeat(24)}'`, 'src/users.js')).toEqual(['medium:secret.hardcoded-password:1'])
+    // The generic rule still reports other lines of the same file
+    expect(rules(`const API_KEY = '${live}'\npassword = "hunter22secret"`, 'a.py')).toEqual(['high:secret.api-token:1', 'medium:secret.hardcoded-password:2'])
+  });
+
   it('finds injection-prone code in source files only', () => {
     expect(rules('exec(`git log ${branch}`)', 'a.ts')).toContain('high:code.shell-injection:1');
     expect(rules('subprocess.run(cmd, shell=True)', 'a.py')).toContain('high:code.shell-injection:1');
