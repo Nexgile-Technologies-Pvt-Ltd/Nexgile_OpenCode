@@ -53,6 +53,7 @@ import { toolMetadataStore } from '@nexgile/shared/interceptor'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
+import { isPlanUnchangedSinceKept } from './plan-execution'
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
@@ -1059,7 +1060,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           content: planContent,
           timestamp: this.monotonic(),
           planPath,
-          // A planning mode's plan (MSH-02 plan_exit) asks Implement here / Keep refining / Start fresh
+          // A planning mode's plan (MSH-02 plan_exit) offers Proceed / Review / Start a new session
           ...(isPlanningModeSlug(managed.modeSlug) ? { planExit: true } : {}),
         }
 
@@ -1267,6 +1268,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
       // ask_followup_question / ask_questions: the chat shows the question; the call waits for the answer
       askUserFn: (question) => this.askUserQuestion(managed, question),
+      // plan_exit refuses a plan kept for planning and unchanged since (Coding Agent `planKeptAt`)
+      planUnchangedSinceKeptFn: (planPath) => isPlanUnchangedSinceKept(managed, planPath),
       // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes
       delegation: {
         newTask: (task) => delegateNewTask.call(this, managed.id, task),

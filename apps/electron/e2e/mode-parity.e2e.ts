@@ -7,6 +7,9 @@
  * - Each turn names the current mode (`# Current Mode`: slug, name, model).
  * - Pi models get the Coding Agent's `update_todo_list`, and its checklist shows as the turn's
  *   to-do list.
+ * - plan_exit answers as the agent's plan review: Review sends comments on selected plan text
+ *   and overall feedback, plan_exit refuses the same file unchanged, a typed reply keeps planning,
+ *   Start a new session opens Code with a pointer to the plan file.
  *
  * The first test runs against the fake model and reads what the agent was offered and told from the
  * recorded requests. The second runs DeepSeek (only with DEEPSEEK_API_KEY) through a recording proxy.
@@ -335,11 +338,130 @@ test('DeepSeek: its switch_mode waits for the person in Guarded', async ({ launc
   await sendPrompt(window, 'Please create a file hello.txt containing "hi". You cannot edit files in this mode, so call your switch_mode tool to switch to Code mode first.')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 180_000 })
   await expect(visible(window.getByText(/Switch to Code mode/))).toBeVisible()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  // The prompt takes the composer's place (and its mode chip): the header names the mode
+  await expect(window.locator('[data-chat-header-mode="chat"]')).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-switch-asks.png') })
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
   expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__switch_mode')
   await expect.poll(() => existsSync(join(project, 'hello.txt')), { timeout: 180_000 }).toBe(true)
+  expect(pageErrors).toEqual([])
+})
+
+test('plan review: comments and feedback (Review), an unchanged plan refused, a typed reply, Start a new session', async ({ launch, profile }) => {
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const planFile = join(project, 'login-plan.md')
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: toolCallsOnPrompt({
+      PLAN_V1: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n2. Add the tests\n' } }],
+      PLAN_V2: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n2. Add the tests with bun test\n' } }],
+      PLAN_V3: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n' } }],
+      PLAN_EXIT: [{ name: 'mcp__session__plan_exit', arguments: { path: planFile } }],
+      // After Review the agent calls plan_exit again without changing the file
+      'Revise that file as the user asks below': [{ name: 'mcp__session__plan_exit', arguments: { path: planFile } }],
+    }),
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Plan')
+
+  const toolTurnDone = async (prompt: string) => {
+    const from = llm!.requests.length
+    await sendPrompt(window, prompt)
+    await expect.poll(() => llm!.requests.slice(from).some(r => r.body?.messages?.at(-1)?.role === 'tool'), { timeout: 90_000 }).toBe(true)
+  }
+  const planCards = window.locator('[data-plan-exit-choice="implement"]')
+
+  await toolTurnDone('write the plan PLAN_V1')
+  await toolTurnDone('done PLAN_EXIT')
+  await expect(planCards).toHaveCount(1, { timeout: 60_000 })
+
+  // A comment on selected plan text (Follow-up), then Review with overall feedback
+  await window.getByRole('listitem').filter({ hasText: /^Add the tests$/ }).click({ clickCount: 3 })
+  await window.getByRole('button', { name: 'Follow-up' }).click()
+  await window.getByPlaceholder('Add comments the agent should consider in the next turn…').fill('Use bun test')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(window.locator('[data-plan-exit-choice="refine"] [data-plan-exit-comment-count="1"]')).toBeVisible()
+  await window.locator('[data-plan-exit-choice="refine"]').click()
+  const panel = window.locator('[data-plan-exit-review]')
+  await expect(panel.locator('[data-plan-exit-comment]')).toHaveCount(1)
+  await expect(panel).toContainText('Use bun test')
+  await expect(panel).toContainText('1 comment will be sent.')
+  await panel.locator('[data-plan-exit-feedback]').fill('Smaller steps')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-plan-review.png') })
+  let from = llm.requests.length
+  await panel.locator('[data-plan-exit-submit]').click()
+  await expect(window.locator('[data-plan-exit-decision="refine"]').first()).toHaveText('Changes requested: 1 comment')
+  await expect(window.locator('[data-plan-exit-echo]').first()).toContainText('Smaller steps')
+  await expect(window.locator('[data-plan-exit-echo]').first()).toContainText('Use bun test')
+  const reviewTurn = await agentRequest('Revise that file as the user asks below', from)
+  const reviewText = lastUserText(reviewTurn.body)
+  expect(reviewText).toContain(`Plan saved at ${planFile}. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.`)
+  expect(reviewText).toContain('<user_message>\nSmaller steps\n</user_message>')
+  expect(reviewText).toContain('<plan_comments>\n1. On "Add the tests":\n<user_message>\nUse bun test\n</user_message>\n</plan_comments>')
+  // The same file unchanged: plan_exit refuses it and asks the user nothing
+  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('The plan file has not changed since the user last chose to keep planning'))), { timeout: 60_000 }).toBe(true)
+  await expect(planCards).toHaveCount(0)
+  // The comment was sent: it no longer waits
+  await expect(window.locator('[data-plan-exit-comment-count]')).toHaveCount(0)
+
+  // Revised: a new plan card; a reply typed in the chat keeps planning, with guidance
+  await toolTurnDone('revise PLAN_V2')
+  await toolTurnDone('done PLAN_EXIT')
+  await expect(planCards).toHaveCount(1, { timeout: 60_000 })
+  from = llm.requests.length
+  await sendPrompt(window, 'Make it shorter please')
+  const replyTurn = await agentRequest('Make it shorter please', from)
+  expect(lastUserText(replyTurn.body)).toContain('The user answered in their own words instead of choosing an option.')
+  await expect(window.locator('[data-plan-exit-decision="refine"]').nth(1)).toHaveText('Kept planning')
+  await expect(planCards).toHaveCount(0)
+
+  // Start a new session: a Code session whose first message points at the plan file
+  await toolTurnDone('shorter PLAN_V3')
+  await toolTurnDone('done PLAN_EXIT')
+  await expect(planCards).toHaveCount(1, { timeout: 60_000 })
+  from = llm.requests.length
+  await window.locator('[data-plan-exit-choice="fresh"]').click()
+  const freshTurn = await agentRequest('Read this file first and treat it as the source of truth for implementation.', from)
+  expect(lastUserText(freshTurn.body)).toContain(`Plan file: ${planFile}\nRead this file first and treat it as the source of truth for implementation.`)
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  expect(offeredTools(freshTurn)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek revises its plan from a Review, then implements it on Proceed', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Plan')
+  await sendPrompt(window, 'Plan a tiny script hello.sh that prints "hello". Keep the plan to two short steps, write it to hello-plan.md in the working folder, then call plan_exit with that path.')
+  const proceed = window.locator('[data-plan-exit-choice="implement"]')
+  await expect(proceed).toHaveCount(1, { timeout: 180_000 })
+  await window.locator('[data-plan-exit-choice="refine"]').click()
+  await window.locator('[data-plan-exit-feedback]').fill('Add a step: the script also prints the current date with the date command.')
+  await window.locator('[data-plan-exit-submit]').click()
+  await expect(window.locator('[data-plan-exit-decision="refine"]')).toHaveText('Changes requested')
+  // DeepSeek revises the file and shows the plan again
+  await expect(proceed).toHaveCount(1, { timeout: 240_000 })
+  const plans = readdirSync(project).filter(f => f.endsWith('.md'))
+  expect(plans.some(f => /date/i.test(readFileSync(join(project, f), 'utf-8')))).toBe(true)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-plan-review.png') })
+  await proceed.click()
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await expect.poll(() => existsSync(join(project, 'hello.sh')), { timeout: 240_000 }).toBe(true)
+  expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__plan_exit').length).toBeGreaterThanOrEqual(2)
   expect(pageErrors).toEqual([])
 })

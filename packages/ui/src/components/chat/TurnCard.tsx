@@ -23,6 +23,7 @@ import { extractAnnotationSelectedText } from './follow-up-helpers'
 import {
   formatAnnotationFollowUpTooltipText,
   getAnnotationNoteText,
+  isAnnotationFollowUpSent,
 } from '../annotations/follow-up-state'
 import {
   ANNOTATION_PREFIX_SUFFIX_WINDOW,
@@ -63,7 +64,7 @@ import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel
 import { DocumentFormattedMarkdownOverlay } from '../overlay'
 import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
-import { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
+import { PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
@@ -111,10 +112,12 @@ export interface ActivityItem {
   messageId?: string
   /** Optional persisted annotations (used by plan activities) */
   annotations?: AnnotationV1[]
-  /** Plan activities from plan_exit (MSH-02): the card asks Implement here / Keep refining / Start fresh */
+  /** Plan activities from plan_exit (MSH-02): the card offers Proceed / Review / Start a new session */
   planExit?: boolean
   /** The answer to a plan_exit card */
   planDecision?: PlanExitChoice
+  /** The feedback and comments sent with that answer */
+  planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
   timestamp: number
@@ -206,7 +209,7 @@ export interface TurnCardProps {
   /** Callback when user accepts the plan with compaction (compact conversation first, then execute) */
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */
-  onPlanExitChoice?: (messageId: string, choice: PlanExitChoice) => void | Promise<void>
+  onPlanExitChoice?: (messageId: string, choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
   /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
   onOpenUiPreview?: (path: string) => void
   /** Whether this is the last response in the session (shows Accept Plan button only for last response) */
@@ -424,12 +427,14 @@ export interface ResponseCardProps {
   isLastResponse?: boolean
   /** Whether to show the Accept Plan button (default: true) */
   showAcceptPlan?: boolean
-  /** A plan from plan_exit (MSH-02): the footer offers its three choices instead of Accept */
+  /** A plan from plan_exit (MSH-02): the footer offers Proceed / Review / Start a new session instead of Accept */
   planExit?: boolean
   /** The answer to a plan_exit card, when given */
   planDecision?: PlanExitChoice
-  /** Answer a plan_exit card */
-  onPlanExitChoice?: (choice: PlanExitChoice) => void | Promise<void>
+  /** The feedback and comments sent with that answer */
+  planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
+  /** Answer a plan_exit card; Review and Proceed carry the comments on the plan */
+  onPlanExitChoice?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
   /** Compact-footer layout. Hides Copy / Markdown / Branch in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -643,6 +648,7 @@ export function ResponseCard({
   showAcceptPlan = true,
   planExit = false,
   planDecision,
+  planReview,
   onPlanExitChoice,
   compactMode = false,
   onBranch,
@@ -666,6 +672,19 @@ export function ResponseCard({
   const { copied, copy } = useCopyToClipboard()
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // plan_exit Review box (open under the plan)
+  const [planReviewOpen, setPlanReviewOpen] = useState(false)
+  // Comments on this plan not sent yet: the plan review's comments (select text, add a note)
+  const planComments = useMemo<PlanExitComment[]>(() => {
+    if (variant !== 'plan' || !planExit) return []
+    const comments: PlanExitComment[] = []
+    for (const annotation of annotations ?? []) {
+      const comment = getAnnotationNoteText(annotation)
+      if (!comment || isAnnotationFollowUpSent(annotation)) continue
+      comments.push({ id: annotation.id, quote: extractAnnotationSelectedText(annotation, text), comment })
+    }
+    return comments
+  }, [variant, planExit, annotations, text])
   // Pending text selection waiting for explicit follow-up action
   const interaction = useAnnotationInteractionController()
   const {
@@ -1413,10 +1432,32 @@ export function ResponseCard({
   const acceptLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.acceptPlan')
   const acceptOptionLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.accept')
   const canAcceptPlan = isPlan && !planExit && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
-  // plan_exit (MSH-02): Implement here / Keep refining / Start fresh, or the answer given
+  // plan_exit (MSH-02): Proceed / Review / Start a new session, or the answer given
+  const planExitActive = isPlan && planExit && !planDecision && isLastResponse && !!onPlanExitChoice
   const planExitFooter = isPlan && planExit ? (
-    <PlanExitChoices decision={planDecision} active={isLastResponse} onChoose={onPlanExitChoice} />
+    planDecision ? <PlanExitDecision decision={planDecision} review={planReview} /> : (
+      <PlanExitChoices
+        active={isLastResponse}
+        comments={planComments}
+        reviewOpen={planReviewOpen}
+        onToggleReview={() => setPlanReviewOpen(open => !open)}
+        onChoose={onPlanExitChoice}
+      />
+    )
   ) : undefined
+  // Below the plan: the Review box while it is open, the words sent once answered
+  const planExitBelow = isPlan && planExit ? (
+    planDecision ? <PlanExitReviewEcho review={planReview} />
+      : planExitActive && planReviewOpen ? (
+        <PlanExitReviewPanel
+          comments={planComments}
+          onSubmit={async review => {
+            await onPlanExitChoice!('refine', review)
+            setPlanReviewOpen(false)
+          }}
+        />
+      ) : null
+  ) : null
 
   // Answer body: plain copy on the transcript (no card, no inner scroll cap). The fullscreen
   // action moved into the footer, so the first mermaid block keeps its own expand button.
@@ -1500,6 +1541,7 @@ export function ResponseCard({
           {body}
           {footer}
           {compactFooter}
+          {planExitBelow}
         </div>
       ) : (
         <div className="group/answer flex min-w-0 flex-col gap-2">
@@ -1854,8 +1896,9 @@ export const TurnCard = React.memo(function TurnCard({
             onAcceptWithCompact={onAcceptPlanWithCompact}
             planExit={planActivity.planExit}
             planDecision={planActivity.planDecision}
+            planReview={planActivity.planReview}
             onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
-              ? (choice) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice)
+              ? (choice, review) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice, review)
               : undefined}
             isLastResponse={isLastResponse && index === planActivities.length - 1}
             compactMode={compactMode}

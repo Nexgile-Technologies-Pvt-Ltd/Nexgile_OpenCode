@@ -347,6 +347,12 @@ export interface SessionToolContext {
   askUser?(question: UserQuestion): Promise<UserQuestionAnswer>;
 
   /**
+   * Whether `plan_exit` names the plan the user chose to keep planning on, unchanged since
+   * (Coding Agent `planKeptAt`): it is refused until the file changes. Injected by backend.
+   */
+  planUnchangedSinceKept?(planPath: string): boolean;
+
+  /**
    * Delegation into modes (MSH-07 `new_task` / `new_parallel_tasks`): starts child sessions of
    * this one in the named modes and resolves with their results. Injected by backend
    * (SessionManager).

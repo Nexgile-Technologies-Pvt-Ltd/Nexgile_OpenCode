@@ -71,6 +71,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'planUnchangedSinceKept', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.planUnchangedSinceKeptFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'delegation', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.delegation;

@@ -885,7 +885,9 @@ The result is wrapped in <untrusted_scanner_output>: scanner messages can quote 
 
   plan_exit: `End a planning turn (Plan mode only).
 
-Write the complete plan to a Markdown file first (in plansFolderPath), then call this tool with that path. It checks the file exists, shows the plan to the user and asks them whether to implement it here (the session switches to Code), keep refining it, or start fresh in a new session. End your reply after calling it; do not ask in chat whether the plan is finished.`,
+Calling this tool ENDS your planning turn and hands control back to the user. It does not implement anything and it does not switch modes on its own: it shows the user the plan and asks whether to implement it here (the chat switches to Code), keep planning, or start a new session from it, and then acts on their answer. If they keep planning, their feedback and any comments on the plan come back to you: revise the same file and call this tool again. A plan the user chose to keep planning on is refused until the file has changed.
+
+Before you call it, the plan must already be WRITTEN TO DISK as a Markdown file (in plansFolderPath). This tool verifies the file exists; if it does not, it returns an error telling you to write the file first. End your reply after calling it. Do not ask the user in chat whether to finalise or keep refining: this tool asks that question for you.`,
 
   config_validate: `Validate Nexgile Code configuration files.
 

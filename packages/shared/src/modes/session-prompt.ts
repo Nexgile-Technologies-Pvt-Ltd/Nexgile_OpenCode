@@ -67,7 +67,7 @@ export function specModeAppNote(specsDir: string): string {
 
 /** Where Plan mode writes its plan (this app's Plan File reminder). */
 export const PLAN_MODE_APP_NOTE =
-  'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep refining it, or start fresh in a new session; end your reply after calling it.';
+  'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep planning (their feedback and comments on the plan then come back to you), or start a new session from it; end your reply after calling it.';
 
 /** The folder a session's `.nexgilemodes` is read from. */
 export function modesProjectRoot(ctx: ModePromptContext): string | undefined {

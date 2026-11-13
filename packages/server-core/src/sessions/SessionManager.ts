@@ -887,8 +887,8 @@ export class SessionManager implements ISessionManager {
     return planExecution.getPendingPlanExecution.call(this, sessionId)
   }
 
-  choosePlanExit(sessionId: string, messageId: string, choice: planExecution.PlanExitChoice): void {
-    return planExecution.choosePlanExit.call(this, sessionId, messageId, choice)
+  choosePlanExit(sessionId: string, messageId: string, choice: planExecution.PlanExitChoice, review?: unknown): void {
+    return planExecution.choosePlanExit.call(this, sessionId, messageId, choice, review)
   }
 
   acceptPlan(sessionId: string, _planPath?: string): Promise<void> {

@@ -593,7 +593,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         messageId: message.id,
         annotations: message.annotations,
         displayName: 'Plan',
-        ...(message.planExit ? { planExit: true, planDecision: message.planDecision } : {}),
+        ...(message.planExit ? { planExit: true, planDecision: message.planDecision, ...(message.planReview ? { planReview: message.planReview } : {}) } : {}),
         timestamp: message.timestamp,
       })
       currentTurn.isStreaming = false
