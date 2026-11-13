@@ -130,6 +130,8 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
   const { t } = useTranslation()
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
+  const sideRef = React.useRef(side)
+  sideRef.current = side
   const [boundId, setBoundId] = React.useState<string | null>(null)
   const boundIdRef = React.useRef<string | null>(null)
   boundIdRef.current = boundId
@@ -227,10 +229,13 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
 
-    // Its size, and its place: a box around it resizing can move it without resizing it (the
-    // project's panel dragged wider with the browser at its left edge)
+    // Its size; at a thread's chat's left, its place too: a box around it resizing can move it
+    // without resizing it (the project's panel dragged wider with the browser at its left edge)
     const resize = new ResizeObserver(schedule)
-    for (let el: HTMLElement | null = area; el && el !== document.body; el = el.parentElement) resize.observe(el)
+    resize.observe(area)
+    if (sideRef.current === 'left') {
+      for (let el = area.parentElement; el && el !== document.body; el = el.parentElement) resize.observe(el)
+    }
     window.addEventListener('resize', schedule)
     // Modals mount in body portals and flip data-state as they close
     const modals = new MutationObserver(schedule)
@@ -647,10 +652,9 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
       )}
     >
       {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),
-          then the row wraps in a very narrow panel, so no button is cut off. The tabs take the room
-          left before the gap after them does, so a name is not shortened while there is room for it */}
+          then the row wraps in a very narrow panel, so no button is cut off */}
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit flex-[999_1_120px] items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit flex-[1_1_120px] items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon

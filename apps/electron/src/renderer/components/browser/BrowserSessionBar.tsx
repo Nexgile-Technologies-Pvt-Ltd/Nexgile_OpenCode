@@ -240,8 +240,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       <span
         role="status"
         className={cn(
-          // The status gives way (shortened, its whole text on hover) before the buttons wrap under it
-          'min-w-[6rem] flex-1 truncate text-secondary',
+          'min-w-[12rem] flex-1 truncate text-secondary',
           // Paused: the line naming the held call gets a row of its own under Step and Resume
           paused && !takeover && 'order-last basis-full pb-0.5 text-foreground',
         )}
