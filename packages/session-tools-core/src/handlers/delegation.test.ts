@@ -7,11 +7,11 @@ const text = (result: { content: Array<{ type: string; text?: string }> }) => re
 
 function delegationCtx() {
   const single: DelegationTaskInput[] = [];
-  const batches: Array<{ tasks: DelegationTaskInput[]; team?: boolean }> = [];
+  const batches: Array<{ tasks: DelegationTaskInput[]; team?: boolean; background?: boolean }> = [];
   const ctx = {
     delegation: {
       newTask: async (task: DelegationTaskInput) => { single.push(task); return { ok: true as const, text: 'Subtask s1 completed.\n\nResult:\ndone' }; },
-      newParallelTasks: async (input: { tasks: DelegationTaskInput[]; team?: boolean }) => { batches.push(input); return { ok: true as const, text: '# Parallel batch complete' }; },
+      newParallelTasks: async (input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean }) => { batches.push(input); return { ok: true as const, text: '# Parallel batch complete' }; },
     },
   } as unknown as SessionToolContext;
   return { ctx, single, batches };
