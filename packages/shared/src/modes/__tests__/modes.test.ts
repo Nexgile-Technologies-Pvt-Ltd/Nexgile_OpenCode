@@ -110,7 +110,9 @@ describe('tool groups for both backends (MSH-01)', () => {
     for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'mcp__session__dev_server']) {
       expect(claude).toContain(name);
     }
-    for (const name of ['Read', 'Grep', 'Glob', 'WebFetch', 'mcp__session__browser_tool']) expect(claude).not.toContain(name);
+    for (const name of ['Read', 'Grep', 'Glob', 'WebFetch']) expect(claude).not.toContain(name);
+    // No browser in Chat (Coding Agent BROWSERLESS_MODES)
+    expect(claude).toContain('mcp__session__browser_tool');
     expect(piDisabledToolsForMode(mode('chat')).sort()).toEqual(['bash', 'edit', 'write']);
     expect(isToolOfferedInMode(mode('chat'), 'mcp__linear__list_issues')).toBe(true);
     expect(isToolOfferedInMode(mode('chat'), 'SomeFutureTool')).toBe(false);

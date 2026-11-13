@@ -66,7 +66,8 @@ test('the agent asks the user to take over; Done, Skip, and Take over then Give 
 
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Check the account page')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Open the account page')
 
   // The request opens the Browser panel with the banner
   const banner = window.locator('[data-browser-takeover]')
@@ -132,7 +133,8 @@ test('Stop in the chat while the agent waits for a takeover ends the request and
 
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Check the account page')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Open the account page')
   const banner = window.locator('[data-browser-takeover]')
   if (!(await banner.isVisible({ timeout: 30_000 }).catch(() => false))) {
     await window.getByRole('button', { name: 'Browser', exact: true }).click()

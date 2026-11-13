@@ -768,3 +768,103 @@ test('DeepSeek: Stop on its sub-task stops the chat that delegated it', async ({
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-stop-chain.png') })
   expect(pageErrors).toEqual([])
 })
+
+test('browser per mode: none in Chat, no click-at-a-point or mocking in Code, Code asks for page steps in Ask, Tester runs them', async ({ launch, profile }) => {
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: toolCallsOnPrompt({
+      AT_POINT: [{ name: 'mcp__session__browser_tool', arguments: { command: 'click-at 10 10' } }],
+      MOCK_IT: [{ name: 'mcp__session__browser_tool', arguments: { command: ['route', '**/api/*', '--status', '500'] } }],
+      OPEN_PAGE: [{ name: 'mcp__session__browser_tool', arguments: { command: 'navigate http://127.0.0.1:9/' } }],
+      LOOK_ONLY: [{ name: 'mcp__session__browser_tool', arguments: { command: 'windows' } }],
+      // The app's browser runs only after its guide was read (read-first check)
+      READ_GUIDE: [{ name: 'read', arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } }],
+    }),
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  const toolResult = (text: string, from: number) =>
+    expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text))), { timeout: 90_000 }).toBe(true)
+
+  // Chat: no browser at all
+  await pickMode(window, 'Chat')
+  let from = llm.requests.length
+  await sendPrompt(window, 'Hello there')
+  expect(offeredTools(await agentRequest('Hello there', from))).not.toContain('mcp__session__browser_tool')
+
+  // Code (Execute): the browser, but not the mouse at a point or request mocking
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  from = llm.requests.length
+  await sendPrompt(window, 'Press the canvas AT_POINT')
+  expect(offeredTools(await agentRequest('AT_POINT', from))).toContain('mcp__session__browser_tool')
+  await toolResult('The browser command "click-at" (the mouse at a point of the page) is not allowed in Code mode', from)
+  from = llm.requests.length
+  await sendPrompt(window, 'Break the API MOCK_IT')
+  await toolResult('The browser command "route" (request mocking) is not allowed in Code mode', from)
+
+  // Code (Ask): a step that acts on the page asks; one that only reads runs
+  await setPermission(window, 'Ask')
+  from = llm.requests.length
+  await sendPrompt(window, 'Read the browser guide READ_GUIDE')
+  await toolResult('browser', from)
+  from = llm.requests.length
+  await sendPrompt(window, 'Open the page OPEN_PAGE')
+  await expect(visible(window.getByText('Browser: navigate http://127.0.0.1:9/'))).toBeVisible({ timeout: 60_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-browser-asks.png') })
+  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await expect(visible(window.getByText('Browser: navigate http://127.0.0.1:9/'))).toBeHidden({ timeout: 60_000 })
+  from = llm.requests.length
+  await sendPrompt(window, 'Which windows LOOK_ONLY')
+  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).at(-1)?.role === 'tool'), { timeout: 90_000 }).toBe(true)
+  await expect(window.getByText('Permission required').filter({ visible: true })).toHaveCount(0)
+
+  // Tester (Ask): the mouse at a point is its own, and its steps run unasked
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await pickMode(window, 'Tester')
+  await setPermission(window, 'Ask')
+  from = llm.requests.length
+  await sendPrompt(window, 'Read the browser guide READ_GUIDE')
+  await toolResult('browser', from)
+  from = llm.requests.length
+  await sendPrompt(window, 'Press the canvas AT_POINT')
+  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).at(-1)?.role === 'tool'), { timeout: 90_000 }).toBe(true)
+  const testerResult = llm.requests.slice(from).map(r => (r.body?.messages ?? []).at(-1)).find((m: any) => m?.role === 'tool')
+  expect(String(testerResult.content)).not.toContain('is not allowed in')
+  expect(String(testerResult.content)).not.toContain('You must read')
+  await expect(window.getByText('Permission required').filter({ visible: true })).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek in Code mode is refused the mouse at a point and told to use a snapshot ref', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Call your browser_tool tool exactly once with the command "click-at 10 10" and nothing else, then tell me in one line what the tool answered.')
+  await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('"click-at" (the mouse at a point of the page) is not allowed in Code mode'))), { timeout: 180_000 }).toBe(true)
+  await expect(window.getByText(/not allowed|snapshot ref|Tester/i).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-browser-mode.png') })
+  // And Chat has no browser to ask for
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await pickMode(window, 'Chat')
+  const from = proxy.requests.length
+  await sendPrompt(window, 'Reply with the single word OK.')
+  await expect.poll(() => proxy.requests.slice(from).some(isAgentRequest), { timeout: 120_000 }).toBe(true)
+  expect(offeredTools(proxy.requests.slice(from).find(isAgentRequest)!)).not.toContain('mcp__session__browser_tool')
+  expect(pageErrors).toEqual([])
+})
+

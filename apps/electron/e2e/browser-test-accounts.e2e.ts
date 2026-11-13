@@ -19,7 +19,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { newChat, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { newChat, pickMode, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { SITE_ACCOUNT, startSiteServer, type SiteServer } from './support/site-server'
@@ -135,6 +135,8 @@ test('the agent signs in by name, the sign-in is kept, and the next chat starts 
   await expect(accountRow.getByText(/^Email · .*STAGING_ADMIN_EMAIL$/)).toBeVisible()
   await closeSettings(window)
 
+  await pickMode(window, 'tester')
+
   await sendMessage(window, 'Sign in to staging as the admin')
   await expect.poll(() => llm!.toolResult(8), { timeout: 120_000 }).toBeDefined()
 
@@ -163,7 +165,9 @@ test('the agent signs in by name, the sign-in is kept, and the next chat starts 
 
   // The next chat's "admin" browser session (a fresh profile) opens signed in
   await newChat(window)
-  await sendMessage(window, 'Check the account page')
+  await pickMode(window, 'tester')
+  // An instruction: a question's turn asks before running JavaScript in the page (smart intent detection)
+  await sendMessage(window, 'Test the account page')
   await expect.poll(() => llm!.toolResult(12), { timeout: 120_000 }).toBeDefined()
   expect(llm.toolResult(11)).toContain('opened with the sign-in the user saved for the staging environment')
   expect(llm.toolResult(11)).toContain('Title: Account')

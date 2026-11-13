@@ -43,7 +43,8 @@ test('every browser command is a step with its status and a picture; links open 
 
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Look at the home page')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Open the home page')
   await expect.poll(() => llm!.toolResult(3), { timeout: 90_000 }).toBeDefined()
   expect(llm.toolResult(3)).toContain('@e99')
 
