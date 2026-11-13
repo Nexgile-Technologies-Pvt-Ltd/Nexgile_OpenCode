@@ -340,6 +340,13 @@ export interface SessionToolContext {
   switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
 
   /**
+   * Ask the user a question in the chat and wait for the answer (`ask_followup_question`,
+   * `ask_questions`, as in the Coding Agent). Resolves with `cancel` when the turn stops.
+   * Injected by backend (SessionManager).
+   */
+  askUser?(question: UserQuestion): Promise<UserQuestionAnswer>;
+
+  /**
    * Delegation into modes (MSH-07 `new_task` / `new_parallel_tasks`): starts child sessions of
    * this one in the named modes and resolves with their results. Injected by backend
    * (SessionManager).
@@ -1709,6 +1716,41 @@ export type SecurityScanToolResult =
 export type RunJourneysToolResult =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
+export interface UserQuestionSuggestion {
+  answer: string;
+  mode?: string;
+}
+
+/** One question of an `ask_questions` set. */
+export interface UserQuestionPrompt {
+  header: string;
+  question: string;
+  options: Array<{ label: string; description: string }>;
+  multiple?: boolean;
+  /** The option picked to start with (single-select only). */
+  default?: string;
+}
+
+/** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
+export type UserQuestion =
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean }
+  | { kind: 'questions'; questions: UserQuestionPrompt[] };
+
+/**
+ * The user's answer: `answer` with the text (a suggestion or their own words, and the picked
+ * suggestion's mode) or, for a question set, the picked labels per question (or their own words
+ * in `text`); `dismiss` (a question set closed unanswered); `cancel` (the turn stopped);
+ * `unanswered` (a chat nobody watches, after a wait).
+ */
+export interface UserQuestionAnswer {
+  /** `unanswered`: nobody watches the chat and nobody answered in time */
+  action: 'answer' | 'dismiss' | 'cancel' | 'unanswered';
+  text?: string;
+  mode?: string;
+  answers?: string[][];
+}
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
 /** One sub-task of `new_task` / `new_parallel_tasks` (MSH-07). */

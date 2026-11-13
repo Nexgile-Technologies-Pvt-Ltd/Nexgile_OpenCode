@@ -91,6 +91,8 @@ export interface SessionScopedToolCallbacks {
   setSessionStatusFn?: (sessionId: string | undefined, status: string) => void | Promise<void>;
   /** Switch the current session's mode (`switch_mode`, MSH-02). */
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
+  /** Ask the user a question in the chat and wait for the answer (`ask_followup_question`, `ask_questions`). */
+  askUserFn?: (question: import('@nexgile/session-tools-core').UserQuestion) => Promise<import('@nexgile/session-tools-core').UserQuestionAnswer>;
   /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
   delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
   /** Run a slash command for the model (MSH-10 `run_slash_command`) */

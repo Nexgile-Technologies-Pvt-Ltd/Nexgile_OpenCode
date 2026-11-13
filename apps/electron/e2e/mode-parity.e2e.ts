@@ -173,3 +173,94 @@ test('DeepSeek in Debug mode keeps a to-do list and knows its mode', async ({ la
   expect(lastUserText(agentTurns[0]!.body)).toContain('<slug>debug</slug>')
   expect(pageErrors).toEqual([])
 })
+
+test('questions with clickable answers: follow-up (mode switch, approval) and question sets', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: toolCallsOnPrompt({
+      ASK_IMPLEMENT: [{ name: 'mcp__session__ask_followup_question', arguments: { question: 'Would you like me to implement this feature?', follow_up: [{ text: 'Yes, implement it now', mode: 'code' }, { text: 'No, just plan it out', mode: 'plan' }], approval: null } }],
+      ASK_PUSH: [{ name: 'mcp__session__ask_followup_question', arguments: { question: 'Push branch fix/login and open a pull request?', follow_up: [{ text: 'Yes, push and open the pull request', mode: null }, { text: 'No, keep the changes local', mode: null }], approval: true } }],
+      ASK_SET: [{ name: 'mcp__session__ask_questions', arguments: { questions: [
+        { header: 'Database', question: 'Which database?', options: [{ label: 'SQLite (Recommended)', description: 'A local file' }, { label: 'Postgres', description: 'A server' }], multiple: null, default: 'SQLite (Recommended)' },
+        { header: 'Extras', question: 'Which extras?', options: [{ label: 'Auth', description: 'Sign-in' }, { label: 'Billing', description: 'Payments' }], multiple: true, default: null },
+      ] } }],
+    }),
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Ask')
+  await pickMode(window, 'Chat')
+
+  // A follow-up question: its suggestions are buttons; the one naming Code switches the chat to Code
+  let from = llm.requests.length
+  await sendPrompt(window, 'should we ASK_IMPLEMENT')
+  const askTurn = await agentRequest('ASK_IMPLEMENT', from)
+  expect(offeredTools(askTurn)).toEqual(expect.arrayContaining(['mcp__session__ask_followup_question', 'mcp__session__ask_questions']))
+  const card = window.locator('[data-user-question="followup"]').filter({ visible: true })
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card.locator('[data-user-question-text]')).toHaveText('Would you like me to implement this feature?')
+  await expect(card.locator('[data-user-question-mode="code"]')).toHaveText('Switches to Code')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-followup.png') })
+  await card.locator('[data-user-question-suggestion="0"]').click()
+  await expect(window.getByText(/Tool result: <user_message>/).first()).toBeVisible({ timeout: 60_000 })
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  const continued = await agentRequest('Continue the task in Code mode.', from)
+  expect(lastUserText(continued.body)).toContain('This session switched to Code mode')
+
+  // An approval question says so; the user's own words answer it
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await setPermission(window, 'Ask')
+  from = llm.requests.length
+  await sendPrompt(window, 'ship ASK_PUSH')
+  const approval = window.locator('[data-user-question-approval="true"]').filter({ visible: true })
+  await expect(approval).toBeVisible({ timeout: 60_000 })
+  await expect(approval).toContainText('The agent asks for your approval')
+  await approval.locator('[data-user-question-own]').fill('Push it as a draft pull request')
+  await approval.locator('[data-user-question-send]').click()
+  await expect(window.getByText(/Push it as a draft pull request/).nth(0)).toBeVisible({ timeout: 60_000 })
+  const answeredPush = llm.requests.slice(from).find(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('<user_message>\nPush it as a draft pull request\n</user_message>')))
+  expect(answeredPush).toBeTruthy()
+
+  // A question set: the default is picked, several extras can be picked; Submit sends them all
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await setPermission(window, 'Ask')
+  from = llm.requests.length
+  await sendPrompt(window, 'set up ASK_SET')
+  const set = window.locator('[data-user-question="questions"]').filter({ visible: true })
+  await expect(set).toBeVisible({ timeout: 60_000 })
+  await expect(set.locator('[data-user-question-option="SQLite (Recommended)"] input')).toBeChecked()
+  await set.locator('[data-user-question-option="Postgres"]').click()
+  await set.locator('[data-user-question-option="Auth"]').click()
+  await set.locator('[data-user-question-option="Billing"]').click()
+  await window.screenshot({ path: test.info().outputPath('mode-parity-questions.png') })
+  await set.locator('[data-user-question-submit]').click()
+  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('User has answered your questions: "Which database?"="Postgres", "Which extras?"="Auth, Billing".'))), { timeout: 60_000 }).toBe(true)
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek asks with clickable answers and goes on with the one picked', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Chat')
+  await sendPrompt(window, 'I want a greeting. Use your ask_followup_question tool to ask me which language it should be in, suggesting exactly "French" and "German". Then reply with the greeting in the language I pick, and nothing else.')
+  const card = window.locator('[data-user-question="followup"]').filter({ visible: true })
+  await expect(card).toBeVisible({ timeout: 180_000 })
+  await card.getByRole('button', { name: /German/ }).click()
+  await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('<user_message>\nGerman\n</user_message>'))), { timeout: 120_000 }).toBe(true)
+  await expect(window.getByText(/Hallo|Guten Tag/i).first()).toBeVisible({ timeout: 120_000 })
+  expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__ask_followup_question')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-question.png') })
+  expect(pageErrors).toEqual([])
+})

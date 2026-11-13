@@ -117,6 +117,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.GET_BACKGROUND_TASK_OUTPUT,
   RPC_CHANNELS.sessions.STOP_BACKGROUND_TASK,
   RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION,
+  RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION,
   RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL,
   RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION,
   RPC_CHANNELS.sessions.COMMAND,
@@ -295,6 +296,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Answer an MCP server's request for input (MCP-07). False when it is no longer waiting
   server.handle(RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer) => {
     return sessionManager.respondToMcpElicitation(sessionId, requestId, answer)
+  })
+
+  // Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
+    return sessionManager.respondToUserQuestion(sessionId, requestId, answer)
   })
 
   // ==========================================================================

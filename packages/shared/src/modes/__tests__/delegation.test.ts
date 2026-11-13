@@ -91,7 +91,7 @@ describe('delegation into modes (MSH-07)', () => {
   });
 
   it("tells the modes that new_task, new_parallel_tasks and attempt_completion are this app's tools", () => {
-    expect(MODE_TOOL_NAMES_NOTE).toContain('switch_mode, plan_exit, new_task and new_parallel_tasks are this app\'s tools of the same names');
+    expect(MODE_TOOL_NAMES_NOTE).toContain('switch_mode, plan_exit, ask_followup_question, ask_questions, new_task and new_parallel_tasks are this app\'s tools of the same names');
     expect(MODE_TOOL_NAMES_NOTE).toContain("attempt_completion is this app's attempt_completion tool when you are a sub-task");
     expect(MODE_TOOL_NAMES_NOTE).not.toContain('new_task is spawn_session');
   });

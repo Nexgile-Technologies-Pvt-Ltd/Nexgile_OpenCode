@@ -510,6 +510,7 @@ const EXPECTED_CHANNELS: string[] = [
   'sessions:respondToCredential',
   'sessions:respondToElicitation',
   'sessions:respondToPermission',
+  'sessions:respondToUserQuestion',
   'sessions:searchContent',
   'sessions:sendMessage',
   'sessions:setNotes',

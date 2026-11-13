@@ -63,6 +63,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'askUser', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.askUserFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'delegation', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.delegation;

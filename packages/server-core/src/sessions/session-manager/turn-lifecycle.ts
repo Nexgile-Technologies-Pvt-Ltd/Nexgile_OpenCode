@@ -70,6 +70,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
   this.denyPendingComputerUsePrompts(managed.id)
   this.cancelPendingMcpElicitations(managed.id)
+  this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it
   stopDelegationsOf(this, managed.id)
 

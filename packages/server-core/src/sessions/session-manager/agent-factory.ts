@@ -1265,6 +1265,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // switch_mode (MSH-02): this session only; hidden modes are refused
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
+      // ask_followup_question / ask_questions: the chat shows the question; the call waits for the answer
+      askUserFn: (question) => this.askUserQuestion(managed, question),
       // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes
       delegation: {
         newTask: (task) => delegateNewTask.call(this, managed.id, task),
