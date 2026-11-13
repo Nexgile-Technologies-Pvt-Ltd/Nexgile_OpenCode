@@ -12,11 +12,12 @@
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronRight, CircleDashed, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
+import { cn } from '@/lib/utils'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
@@ -504,20 +505,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     case 'pr_card':
       return <PrCard entry={entry} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
-      return (
-        <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
-          <Info_Badge color={OUTCOME_COLORS[entry.report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</Info_Badge>
-          <ReportCardText text={entry.report.summary} testId="thread-report-summary" />
-          {entry.report.did && <ReportCardText text={entry.report.did} className="text-secondary" />}
-          {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
-          {(entry.report.delivered?.length ?? 0) > 0 && (
-            <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: entry.report.delivered!.join(', ') })}</div>
-          )}
-          <ReportDoneWhen doneWhen={entry.report.doneWhen} />
-          {/* THR-14: its screenshots and the recordings of the journeys its reruns passed. */}
-          <ReportPictures report={entry.report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
-        </li>
-      )
+      return <ThreadReportItem entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} />
+
     case 'event':
       if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
       if (entry.event === 'folder_answer') return <FolderAnswerLine entry={entry} />
@@ -667,24 +656,116 @@ function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   )
 }
 
-/** THR-04: a report's text on its card, cut when it is long, with Show more / Show less. */
-function ReportCardText({ text, className, testId }: { text: string; className?: string; testId?: string }) {
+/**
+ * THR-04: a thread's report under its card. It starts folded: the outcome, three lines of the
+ * summary, how many "Done when" lines were met, then what waits, what it delivered and its pictures.
+ * Show more gives the whole summary, then, as the Coding Agent's report does, what it did, assumed
+ * and could not reach, and each line with how it was checked.
+ */
+function ThreadReportItem({ entry, workspaceId, projectSlug }: {
+  entry: Extract<ProjectChatEntry, { kind: 'thread_report' }>
+  workspaceId: string
+  projectSlug: string
+}) {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = useState(false)
-  const shown = reportCardText(text, expanded)
+  const { report } = entry
+  const [open, setOpen] = useState(false)
+  // Whether the folded summary is longer than its three lines (measured only while folded).
+  const [summaryCut, setSummaryCut] = useState(false)
+  const summaryRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = summaryRef.current
+    if (open || !el) return
+    const measure = () => setSummaryCut(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [open, report.summary])
+  const did = report.did.trim()
+  const assumed = report.assumed.filter(item => item.trim())
+  const couldNotReach = report.couldNotReach.filter(item => item.trim())
+  const lines = report.doneWhen
+  const met = lines.filter(item => item.met).length
+  const more = summaryCut || !!did || assumed.length > 0 || couldNotReach.length > 0 || lines.length > 0
+  const bodyId = `thread-report-${entry.id}`
   return (
-    <div className={className} data-testid={testId}>
-      <div className="whitespace-pre-wrap break-words">{shown.text}</div>
-      {shown.cut && (
-        <button
-          type="button"
-          className="mt-0.5 text-label-sm font-medium text-accent hover:underline"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(v => !v)}
+    <li className="ml-4 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={report.outcome} data-open={open}>
+      <div className="flex min-h-6 items-center gap-2">
+        <Info_Badge color={OUTCOME_COLORS[report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[report.outcome])}</Info_Badge>
+        {more && (
+          <button
+            type="button"
+            className="-mr-1 ml-auto flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen(on => !on)}
+            data-testid="thread-report-toggle"
+          >
+            {open ? t('threads.pane.showLess') : t('threads.pane.showMore')}
+            <ChevronDown className={cn('size-3.5 transition-transform duration-micro', open && 'rotate-180')} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div id={bodyId} className="mt-1.5 space-y-2">
+        <div
+          ref={summaryRef}
+          className={cn('whitespace-pre-wrap break-words', !open && 'line-clamp-3')}
+          data-testid="thread-report-summary"
         >
-          {expanded ? t('threads.pane.showLess') : t('threads.pane.showMore')}
-        </button>
-      )}
+          {reportCardText(report.summary, open).text}
+        </div>
+        {open && did && (
+          <ReportSection label={t('threads.report.did')} testId="thread-report-did">
+            <div className="whitespace-pre-wrap break-words">{did}</div>
+          </ReportSection>
+        )}
+        {open && assumed.length > 0 && (
+          <ReportSection label={t('threads.report.assumed')} testId="thread-report-assumed">
+            <ReportList items={assumed} />
+          </ReportSection>
+        )}
+        {open && couldNotReach.length > 0 && (
+          <ReportSection label={t('threads.report.couldNotReach')} testId="thread-report-could-not-reach">
+            <ReportList items={couldNotReach} />
+          </ReportSection>
+        )}
+        {report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: report.waitsOn })}</div>}
+        {(report.delivered?.length ?? 0) > 0 && (
+          <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: report.delivered!.join(', ') })}</div>
+        )}
+        {open
+          ? <ReportDoneWhen doneWhen={lines} />
+          : lines.length > 0 && (
+            <div className="flex items-center gap-1.5 text-label-sm text-secondary" data-testid="thread-report-done-when-count">
+              {met === lines.length
+                ? <CircleCheck className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+                : <CircleX className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />}
+              <span className="font-medium">{t('threads.report.doneWhen')}</span>
+              <span className="tabular-nums">{met}/{lines.length}</span>
+            </div>
+          )}
+        {/* THR-14: its screenshots and the recordings of the journeys its reruns passed. */}
+        <ReportPictures report={report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
+      </div>
+    </li>
+  )
+}
+
+/** One labelled part of an open report (Did, Assumed, Could not reach). */
+function ReportSection({ label, testId, children }: { label: string; testId: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-0.5" data-testid={testId}>
+      <div className="text-label-sm font-medium text-secondary">{label}</div>
+      {children}
     </div>
+  )
+}
+
+function ReportList({ items }: { items: string[] }) {
+  return (
+    <ul className="list-disc space-y-0.5 pl-5 marker:text-tertiary">
+      {items.map((item, index) => <li key={index} className="break-words">{item}</li>)}
+    </ul>
   )
 }

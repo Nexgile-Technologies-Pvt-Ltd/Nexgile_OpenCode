@@ -20,6 +20,10 @@ import { isToolOfferedInMode } from './tool-groups.ts';
 import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
+import { getPreloadedSkillsSection, type PreloadedSkill } from './delegated-agent.ts';
+import { loadAllSkills } from '../skills/storage.ts';
+import { skillOverrideResolver } from '../skills/override-store.ts';
+import { isSkillAvailableInMode } from '../skills/mode-availability.ts';
 
 export interface ModePromptContext {
   /** Workspace folder */
@@ -31,6 +35,11 @@ export interface ModePromptContext {
    * (callers outside a session).
    */
   browser?: SessionBrowserContext;
+  /**
+   * The session is a sub-task (it has a parent): its mode's `skills:` are loaded into the prompt
+   * as PRELOADED SKILLS (Coding Agent G6). The person's own chat never gets them.
+   */
+  subtask?: boolean;
 }
 
 /** The session's browser, as the mode's browser check sees it. */
@@ -145,7 +154,45 @@ export function getSessionModePromptSection(modeSlug: string | null | undefined,
   // The shipped files' paths in place of their placeholders, over the whole section (role,
   // instructions and rules), so none reaches the model verbatim (Coding Agent `resolvePromptPlaceholders`)
   const section = getModePromptSection(mode, modePromptExtras(mode, ctx));
-  return resolvePromptPlaceholders(`${section}${modesListFor(mode, customModes)}`);
+  const preloaded = ctx.subtask ? getPreloadedSkillsSection(preloadedSkillsFor(mode, ctx)) : '';
+  return resolvePromptPlaceholders(`${section}${modesListFor(mode, customModes)}${preloaded ? `\n${preloaded}\n` : ''}`);
+}
+
+/**
+ * The skills a sub-task's mode names in `skills:`, whole (Coding Agent `preloadedSkillsFor`): by
+ * slug or name among the skills the session can load, skipping one switched off in Settings →
+ * Skills (said so) and one limited to other modes (said not installed, as the agent's lookup
+ * finds none for the mode). Undefined for a mode without the key.
+ */
+export function preloadedSkillsFor(mode: ModeConfig, ctx: ModePromptContext): PreloadedSkill[] | undefined {
+  const names = mode.skills;
+  if (!names?.length) return undefined;
+  let all: ReturnType<typeof loadAllSkills> = [];
+  try {
+    if (ctx.workspaceRootPath) all = loadAllSkills(ctx.workspaceRootPath, modesProjectRoot(ctx));
+  } catch {
+    // unreadable skills: every name is reported not installed
+  }
+  let stateOf: (slug: string) => string = () => 'on';
+  try {
+    stateOf = skillOverrideResolver(ctx.workspaceRootPath);
+  } catch {
+    // unreadable choices: every skill counts as on
+  }
+  const skills: PreloadedSkill[] = [];
+  for (const name of new Set(names)) {
+    const skill = all.find(candidate => candidate.slug === name) ?? all.find(candidate => candidate.metadata.name === name);
+    if (!skill || !isSkillAvailableInMode(skill.metadata.modeSlugs, mode.slug)) {
+      skills.push({ name });
+      continue;
+    }
+    if (stateOf(skill.slug) === 'off') {
+      skills.push({ name, switchedOff: true });
+      continue;
+    }
+    skills.push({ name, ...(skill.metadata.description ? { description: skill.metadata.description } : {}), instructions: skill.content.trim() });
+  }
+  return skills;
 }
 
 /**

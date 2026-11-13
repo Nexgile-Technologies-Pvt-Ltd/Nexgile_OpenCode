@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN, parseMarkdownChecklist } from './delegation.ts';
+import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN, parseMarkdownChecklist } from './delegation.ts';
 import type { DelegationTaskInput, SessionToolContext } from '../context.ts';
 import { getSessionToolDefs, getSessionSafeAllowedToolNames } from '../tool-defs.ts';
 
@@ -115,6 +115,62 @@ describe('attempt_completion (MSH-07)', () => {
     expect(names({ profile: 'coding' })).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
     // Explore runs them (the approval prompt is the permission pipeline's)
     expect([...getSessionSafeAllowedToolNames({ includeAttemptCompletion: true })]).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
+  });
+});
+
+describe('background sub-tasks and message_task (Coding Agent G3, G4)', () => {
+  it('new_task passes background: true on, and nothing for false or null', async () => {
+    const { ctx, single } = delegationCtx();
+    await handleNewTask(ctx, { mode: 'code', message: 'Build', background: true });
+    await handleNewTask(ctx, { mode: 'code', message: 'Build', background: null });
+    await handleNewTask(ctx, { mode: 'code', message: 'Build', background: false });
+    expect(single).toEqual([{ mode: 'code', message: 'Build', background: true }, { mode: 'code', message: 'Build' }, { mode: 'code', message: 'Build' }]);
+  });
+
+  it('new_parallel_tasks passes background: true on', async () => {
+    const { ctx, batches } = delegationCtx();
+    await handleNewParallelTasks(ctx, { tasks: [{ mode: 'tester', message: 'Test' }], background: true });
+    await handleNewParallelTasks(ctx, { tasks: [{ mode: 'tester', message: 'Test' }], background: null });
+    expect(batches).toEqual([{ tasks: [{ mode: 'tester', message: 'Test' }], team: false, background: true }, { tasks: [{ mode: 'tester', message: 'Test' }], team: false }]);
+  });
+
+  it('message_task sends to the sub-task by id and answers with what came back', async () => {
+    const sent: Array<{ taskId: string; message: string }> = [];
+    const ctx = { delegation: { messageTask: async (input: { taskId: string; message: string }) => { sent.push(input); return input.taskId === 'bad' ? { ok: false as const, error: 'No task has the id "bad"' } : { ok: true as const, text: 'Subtask t1 completed.' }; } } } as unknown as SessionToolContext;
+    expect(text(await handleMessageTask(ctx, { task_id: ' t1 ', message: 'Make it blue' }))).toBe('Subtask t1 completed.');
+    const refused = await handleMessageTask(ctx, { task_id: 'bad', message: 'x' });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('No task has the id "bad"');
+    expect(text(await handleMessageTask(ctx, { task_id: '', message: 'x' }))).toContain("'task_id'");
+    expect(text(await handleMessageTask(ctx, { task_id: 't1', message: ' ' }))).toContain("'message'");
+    expect(sent).toEqual([{ taskId: 't1', message: 'Make it blue' }, { taskId: 'bad', message: 'x' }]);
+    expect((await handleMessageTask({} as SessionToolContext, { task_id: 't1', message: 'x' })).isError).toBe(true);
+  });
+
+  it('attempt_completion waits for background sub-tasks first: what they sent refuses it, unchecked', async () => {
+    const completed: string[] = [];
+    let checks = 0;
+    let waiting: string | undefined = 'Results or messages reached you before you finished (they follow this result), so your result was NOT sent.';
+    const ctx = {
+      delegation: { waitForBackground: async () => { const w = waiting; waiting = undefined; return w; } },
+      checkCompletion: async () => { checks++; return undefined; },
+      completeTask: async (r: string) => { completed.push(r); return { message: 'Shown.' }; },
+    } as unknown as SessionToolContext;
+    const refused = await handleAttemptCompletion(ctx, { result: 'Done.' });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('so your result was NOT sent');
+    expect(checks).toBe(0);
+    expect(completed).toEqual([]);
+    expect(text(await handleAttemptCompletion(ctx, { result: 'Done.' }))).toBe('Shown.');
+    expect(completed).toEqual(['Done.']);
+  });
+
+  it('message_task is offered with the other delegation tools, and new_task describes background', () => {
+    const defs = getSessionToolDefs();
+    expect(defs.map(def => def.name)).toContain('message_task');
+    expect(getSessionToolDefs({ profile: 'coding' }).map(def => def.name)).toContain('message_task');
+    expect([...getSessionSafeAllowedToolNames({ includeAttemptCompletion: true })]).toContain('message_task');
+    expect(defs.find(def => def.name === 'new_task')!.description).toContain('background');
   });
 });
 

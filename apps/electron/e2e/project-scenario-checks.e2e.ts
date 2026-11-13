@@ -12,7 +12,8 @@
  * - COW-02-09: View in the "Scheduled task created" toast opens the task.
  * - PRJ-06-16: a scheduled task's name field takes 120 characters; an empty prompt cannot be
  *   created and a 20,001-character one is refused with the limit.
- * - THR-04-16: a 50,000-character report is cut on its card, with Show more and Show less.
+ * - THR-04-16: a 50,000-character report is cut on its card, with Show more and Show less; Show
+ *   more also gives what it did, assumed and could not reach.
  * - THR-01-19: the project tabs move with the arrow keys, Home and End; Enter and Space open one.
  */
 import { execFileSync } from 'node:child_process'
@@ -293,7 +294,10 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   mkdirSync(dir, { recursive: true })
   const at = new Date().toISOString()
   const summary = `${'The audit found this. '.repeat(2_500)}LAST-WORDS`
-  const report = { outcome: 'finished', summary, asked: 'Audit', did: '', assumed: [], couldNotReach: [], doneWhen: [] }
+  const report = {
+    outcome: 'finished', summary, asked: 'Audit', did: 'Read every module and ran the checks.',
+    assumed: ['Read access is enough', 'The staging data is current'], couldNotReach: ['The billing API'], doneWhen: [],
+  }
   writeFileSync(join(dir, 'threads.json'), JSON.stringify({ version: 1, threads: [{
     id: 'thr_long1', title: 'Long audit', task: 'Audit', fromEntryId: 'msg_l1', createdAt: at, folder: '', isolation: 'worktree',
     waitsFor: [], doneWhen: [], labels: [], lastReport: { at, report },
@@ -309,13 +313,34 @@ test('a very long thread report is cut on its card with Show more (THR-04-16)', 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByTestId('project-card').filter({ hasText: 'Reports' }).click()
   const text = window.getByTestId('thread-report-summary')
+  const toggle = window.getByTestId('thread-report-toggle')
   await expect(text).toBeVisible()
   await expect(text).not.toContainText('LAST-WORDS')
   expect((await text.innerText()).length).toBeLessThan(2_200)
-  await text.getByRole('button', { name: 'Show more' }).click()
+  // Folded, it shows three lines of it.
+  const box = (await text.boundingBox())!
+  const lineHeight = await text.evaluate(el => parseFloat(getComputedStyle(el).lineHeight))
+  expect(box.height).toBeLessThan(lineHeight * 3.5)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // What it did, assumed and could not reach show only once it is open, each under its label.
+  const did = window.getByTestId('thread-report-did')
+  const assumed = window.getByTestId('thread-report-assumed')
+  const couldNotReach = window.getByTestId('thread-report-could-not-reach')
+  await expect(did).toHaveCount(0)
+  await expect(assumed).toHaveCount(0)
+  await expect(couldNotReach).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveText('Show less')
   await expect(text).toContainText('LAST-WORDS')
-  await text.getByRole('button', { name: 'Show less' }).click()
+  await expect(did).toHaveText('DidRead every module and ran the checks.')
+  await expect(assumed.getByRole('listitem')).toHaveText(['Read access is enough', 'The staging data is current'])
+  await expect(assumed).toContainText('Assumed')
+  await expect(couldNotReach.getByRole('listitem')).toHaveText(['The billing API'])
+  await expect(couldNotReach).toContainText('Could not reach')
+  await toggle.click()
+  await expect(toggle).toHaveText('Show more')
   await expect(text).not.toContainText('LAST-WORDS')
+  await expect(did).toHaveCount(0)
   expect(second.pageErrors).toEqual([])
 })
 

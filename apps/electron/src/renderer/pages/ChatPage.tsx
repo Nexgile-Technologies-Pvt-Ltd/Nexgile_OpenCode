@@ -43,9 +43,14 @@ export interface ChatPageProps {
   sessionId: string
   /** Shown inside another view that has its own header (a project's thread panel): no chat header. */
   hideHeader?: boolean
+  /**
+   * Shown above the transcript (a thread's "Done when"): at the top of its column while the browser
+   * is beside it, so the browser takes the whole height; above the browser and the transcript otherwise.
+   */
+  transcriptTop?: React.ReactNode
 }
 
-const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }: ChatPageProps) {
+const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, transcriptTop }: ChatPageProps) {
   const { t } = useTranslation()
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
@@ -468,6 +473,21 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
     }
   }, [sessionId, session])
 
+  // `transcriptTop` goes at the top of the transcript's column while the browser is beside it (720px
+  // and wider, as the container query below); otherwise above everything, as the thread pane had it
+  const [pageEl, setPageEl] = React.useState<HTMLDivElement | null>(null)
+  const [roomBeside, setRoomBeside] = React.useState(false)
+  const measuresWidth = !!transcriptTop && browserDockOpen
+  React.useLayoutEffect(() => {
+    if (!measuresWidth || !pageEl) return
+    const measure = () => setRoomBeside(pageEl.getBoundingClientRect().width >= 720)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(pageEl)
+    return () => observer.disconnect()
+  }, [measuresWidth, pageEl])
+  const topBesideBrowser = measuresWidth && !browserDockExpanded && roomBeside
+
   // Get display title for header - use getSessionTitle for consistent fallback logic with SessionList
   // Priority: name > first user message > preview > "New chat"
   const displayTitle = session ? getSessionTitle(session) : (sessionMeta ? getSessionTitle(sessionMeta) : t('chat.session'))
@@ -505,6 +525,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
               workingDirectory={sessionMeta.workingDirectory}
             />
           )}
+          {transcriptTop}
           <div className="flex-1 flex flex-col min-h-0">
             <ChatDisplay
               ref={chatDisplayRef}
@@ -567,7 +588,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
   }
 
   return (
-    <div className="h-full flex flex-col @container/chatpage">
+    <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
+      {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
         <ChatHeader
           sessionId={sessionId}
@@ -608,6 +630,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
         browserDockOpen && browserDockExpanded && "hidden",
         ((browserDockOpen && !browserDockExpanded) || sourceControlOpen) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
+        {topBesideBrowser && transcriptTop}
         <ChatDisplay
           ref={chatDisplayRef}
           session={session}
@@ -667,9 +690,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false }:
       </div>
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
-      {/* The session's browser, docked beside the transcript (title bar globe) */}
+      {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
+          pane (`transcriptTop`) it follows its place as the project's panel moves */}
       {browserDockOpen && (
-        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} />
+        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} />
       )}
       {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
       {sourceControlOpen && (

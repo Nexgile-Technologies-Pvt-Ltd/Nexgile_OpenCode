@@ -11,14 +11,26 @@ import { useTranslation } from 'react-i18next'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
 
 const PANEL_WIDTH_KEY = 'nexgile.projectPanelWidth'
+/** The panel's width while a thread's browser is open in it, kept apart from its usual width. */
+export const BROWSER_PANEL_WIDTH_KEY = 'nexgile.projectPanelWidth.browser'
 /** The narrowest the panel goes. */
 export const PROJECT_PANEL_MIN_WIDTH = 340
 /** What the chat beside it keeps at least. */
 export const PROJECT_CHAT_MIN_WIDTH = 380
+/**
+ * A thread's pane with its browser open, the browser at the right of the thread's chat: room for
+ * the browser's 360px and the thread's chat's 380px side by side (ChatPage stacks them below 720px).
+ */
+export const THREAD_BROWSER_PANEL_MIN_WIDTH = 760
 
-function savedWidth(): number | null {
+/** The width a thread's pane takes with its browser open: most of the row, the chat keeping its least. */
+export function browserPanelWidth(rowWidth: number): number {
+  return Math.max(THREAD_BROWSER_PANEL_MIN_WIDTH, Math.min(Math.round(rowWidth * 0.72), rowWidth - PROJECT_CHAT_MIN_WIDTH))
+}
+
+function savedWidth(key: string): number | null {
   try {
-    const value = Number(localStorage.getItem(PANEL_WIDTH_KEY))
+    const value = Number(localStorage.getItem(key))
     return Number.isFinite(value) && value >= PROJECT_PANEL_MIN_WIDTH ? value : null
   } catch {
     return null
@@ -26,15 +38,15 @@ function savedWidth(): number | null {
 }
 
 /** The panel's width the person dragged it to (null: the default), and its setter. */
-export function useProjectPanelWidth() {
-  const [width, setWidth] = useState<number | null>(savedWidth)
+export function useProjectPanelWidth(key: string = PANEL_WIDTH_KEY) {
+  const [width, setWidth] = useState<number | null>(() => savedWidth(key))
   const keep = useCallback((next: number | null) => {
     setWidth(next)
     try {
-      if (next === null) localStorage.removeItem(PANEL_WIDTH_KEY)
-      else localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(next)))
+      if (next === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, String(Math.round(next)))
     } catch { /* the width is only a convenience */ }
-  }, [])
+  }, [key])
   return { width, setWidth, keep }
 }
 

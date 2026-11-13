@@ -194,6 +194,39 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
     }
   }, [workspaceId, projectSlug, thread.id, t])
 
+  // What it waits on (asks, budget, folders, Resume) and its "Done when", in view above its chat (a
+  // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
+  // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
+  const waits = (
+    <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+      {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
+      <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
+      {/* THR-10: its spend, and Approve / Deny at its budget. */}
+      {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
+      {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+      {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
+      {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
+      {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
+      {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
+        <div className="flex flex-col gap-1.5">
+          <ThreadFoldersLine thread={thread} />
+          <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+          <ThreadFolderGrants thread={thread} />
+        </div>
+      ) : null}
+      {folderActions.refusal && (
+        <div className="text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
+      )}
+      {thread.movedToFolderAt && (
+        <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
+      )}
+      {/* Pinned above its chat, open: what it is checked against stays in view while the chat scrolls. */}
+      {showsChat && <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} framed />}
+    </div>
+  )
+
   return (
     <section
       ref={paneRef}
@@ -325,40 +358,14 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
         <IconButton size="md" tooltipSide="bottom" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} data-testid="thread-pane-close" />
       </header>
 
-      {/* What it waits on, in view above its chat (a long list scrolls on its own). */}
-      <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
-        {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
-        <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
-        {/* THR-10: its spend, and Approve / Deny at its budget. */}
-        {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
-        {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
-        {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
-        {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
-        {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
-        {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
-        {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
-        {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
-          <div className="flex flex-col gap-1.5">
-            <ThreadFoldersLine thread={thread} />
-            <ThreadFolderRequest thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
-            <ThreadFolderGrants thread={thread} />
-          </div>
-        ) : null}
-        {folderActions.refusal && (
-          <div className="text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
-        )}
-        {thread.movedToFolderAt && (
-          <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
-        )}
-        {/* Pinned above its chat, open: what it is checked against stays in view while the chat scrolls. */}
-        {showsChat && <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} framed />}
-      </div>
+      {/* What it waits on, above its chat: in its chat's column once it started (beside its browser) */}
+      {!showsChat && waits}
 
       {/* Its chat is its own `panel` container: the chat box's chips fit this pane's width (they read a
           panel's container queries), not the whole project page's. */}
       {showsChat ? (
         <div className="@container/panel min-h-0 flex-1" data-testid="thread-chat">
-          <ThreadChat workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
+          <ThreadChat workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} top={waits} />
         </div>
       ) : (
         <>
@@ -408,7 +415,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
  * through the runner (`threads:sendToThread`), so it is followed as a thread: read at its next step
  * while it works, carried on with once it reported. Files are not sent to a thread.
  */
-function ThreadChat({ workspaceId, projectSlug, thread, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean }) {
+function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean; top?: React.ReactNode }) {
   const { t } = useTranslation()
   const parent = useAppShellContext()
   // Its own ref and no list search: the session view's are not this chat's.
@@ -434,7 +441,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly }: { workspaceI
   }), [parent, workspaceId, projectSlug, threadId, readOnly, t])
   return (
     <AppShellProvider value={value}>
-      <ChatPage sessionId={thread.sessionId!} hideHeader />
+      <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
     </AppShellProvider>
   )
 }

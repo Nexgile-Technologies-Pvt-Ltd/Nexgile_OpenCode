@@ -182,7 +182,7 @@ function changedByTheUserOnly(managed: ManagedSession, root: string, file: strin
       if (target && resolve(isAbsolute(target) ? target : join(managed.workingDirectory ?? root, target)) === file) return false
     } else if (SHELL_TOOLS.test(name)) {
       if (typeof input.command === 'string' && input.command.includes(baseName)) return false
-    } else if (/^(new_task|new_parallel_tasks|Task|Agent)$/.test(name)) {
+    } else if (/^(new_task|new_parallel_tasks|message_task|Task|Agent)$/.test(name)) {
       return false
     }
   }

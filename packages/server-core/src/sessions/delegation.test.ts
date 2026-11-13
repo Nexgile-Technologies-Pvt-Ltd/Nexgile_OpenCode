@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { getDelegatedCompletionCallbacks, isDelegatedTaskSession } from '@nexgile/shared/agent'
+import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { delegateNewParallelTasks, delegateNewTask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf } from './session-manager/delegation.ts'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
@@ -16,14 +16,14 @@ function harness() {
     persistSession: (m: unknown) => void
     sendEvent: (e: unknown) => void
     createSession: (workspaceId: string, options: Record<string, unknown>) => Promise<{ id: string }>
-    sendMessage: (id: string, message: string, a?: unknown, b?: unknown, options?: { hidden?: boolean }) => Promise<void>
+    sendMessage: (id: string, message: string, a?: unknown, b?: unknown, options?: { hidden?: boolean; sender?: string }) => Promise<void>
     cancelProcessing: (id: string, silent?: boolean) => Promise<void>
     emitSessionComplete: (evt: unknown) => void
   }
   internals.persistSession = () => {}
   internals.sendEvent = () => {}
   const created: Array<{ id: string; options: Record<string, unknown> }> = []
-  const sent: Array<{ id: string; message: string; hidden: boolean }> = []
+  const sent: Array<{ id: string; message: string; hidden: boolean; sender?: string }> = []
   const cancelled: string[] = []
   let next = 0
   internals.createSession = async (_ws, options) => {
@@ -33,7 +33,7 @@ function harness() {
     created.push({ id, options })
     return { id }
   }
-  internals.sendMessage = async (id, message, _a, _b, options) => { sent.push({ id, message, hidden: !!options?.hidden }) }
+  internals.sendMessage = async (id, message, _a, _b, options) => { sent.push({ id, message, hidden: !!options?.hidden, ...(options?.sender ? { sender: options.sender } : {}) }) }
   internals.cancelProcessing = async (id) => {
     cancelled.push(id)
     const stopping = internals.sessions.get(id)
@@ -84,6 +84,33 @@ describe('new_task (MSH-07)', () => {
     const result = await answer
     expect(result.ok && result.text).toContain('All 4 tests pass.')
     expect(result.ok && result.text).toContain('ended without attempt_completion')
+  })
+
+  it("maxTurns (Coding Agent G6): past its mode's limit the sub-task is stopped and hands back a partial result", async () => {
+    const h = harness()
+    // Explore's own limit is 30 requests
+    const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'explore', message: 'Where is login handled?' })
+    await until(() => h.sent.length === 1)
+    const id = h.created[0]!.id
+    h.internals.sessions.get(id)!.messages.push({ id: 'a1', role: 'assistant', content: 'Found src/auth/login.ts so far.', timestamp: 1 } as never)
+    for (let i = 0; i < 30; i++) noteDelegatedModelTurn(id)
+    expect(h.cancelled).toEqual([])
+    noteDelegatedModelTurn(id)
+    // Its tools are refused while it stops
+    expect(isDelegatedTurnCapReached(id)).toBe(true)
+    expect(h.cancelled).toEqual([id])
+    const result = await answer
+    expect(result).toEqual({ ok: true, text: `Subtask ${id} completed.\n\nResult:\nPARTIAL RESULT: this sub-agent reached its turn limit (maxTurns: 30) before it reported, and was stopped. Its work is not finished.\n\nIts last words:\nFound src/auth/login.ts so far.\n\nTo let it finish with everything it has done so far, call message_task with task_id "${id}" and say what to do next; or do the rest yourself.` })
+    expect(isDelegatedTurnCapReached(id)).toBe(false)
+    // A mode without maxTurns has no limit
+    const other = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build' })
+    await until(() => h.sent.length === 2)
+    const codeId = h.created[1]!.id
+    for (let i = 0; i < 200; i++) noteDelegatedModelTurn(codeId)
+    expect(h.cancelled).toEqual([id])
+    await getDelegatedCompletionCallbacks(codeId)!.complete('Built.')
+    h.complete(codeId)
+    expect((await other).ok).toBe(true)
   })
 
   it('answers that a stopped child was stopped', async () => {
@@ -217,3 +244,134 @@ describe('new_parallel_tasks (MSH-07)', () => {
     })
   })
 })
+
+describe('background sub-tasks and message_task (Coding Agent G3, G4)', () => {
+  const STARTED = (id: string) => `Started sub-agent ${id} (code) in the background. Keep working: its result reaches you as a message ("BACKGROUND SUB-AGENT RESULT") on a later step, on its own, so do not message it to ask for its status. message_task with its id sends it more work or a correction meanwhile. attempt_completion waits for your background sub-agents to report before you finish: with nothing else to do, call it to wait for them.`
+
+  it('new_task with background: answers at once; the result reaches the parent as a message', async () => {
+    const h = harness()
+    const answer = await delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build the page', background: true })
+    const id = h.created[0]!.id
+    expect(answer).toEqual({ ok: true, text: STARTED(id) })
+    expect(isBackgroundSubtask(id)).toBe(true)
+    await until(() => h.sent.length === 1)
+    expect(h.sent[0]).toMatchObject({ id, hidden: false })
+    await getDelegatedCompletionCallbacks(id)!.complete('Page built.')
+    h.complete(id)
+    await until(() => h.sent.length === 2)
+    // Not shown in the parent's chat, and a running turn reads it at its next step
+    expect(h.sent[1]).toEqual({ id: 'parent', message: `BACKGROUND SUB-AGENT RESULT: Subtask ${id} (code) completed.\n\nResult:\nPage built.`, hidden: false, sender: 'app' })
+    expect(isBackgroundSubtask(id)).toBe(false)
+  })
+
+  it('attempt_completion waits for background sub-tasks, then refuses with what they sent', async () => {
+    const h = harness()
+    expect(await waitForBackgroundSubtasks('parent')).toBeUndefined()
+    await delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build', background: true })
+    const id = h.created[0]!.id
+    let waited: string | undefined | null = null
+    void waitForBackgroundSubtasks('parent').then(text => { waited = text })
+    await tick(50)
+    expect(waited).toBeNull()
+    await getDelegatedCompletionCallbacks(id)!.complete('Built.')
+    h.complete(id)
+    await until(() => waited !== null)
+    expect(waited as unknown as string).toBe(`Results or messages reached you before you finished (they follow this result), so your result was NOT sent. Take them into account, then call attempt_completion again.\n\nBACKGROUND SUB-AGENT RESULT: Subtask ${id} (code) completed.\n\nResult:\nBuilt.`)
+    // Taken by the wait, not sent as a message too
+    expect(h.sent.filter(m => m.id === 'parent')).toEqual([])
+    expect(await waitForBackgroundSubtasks('parent')).toBeUndefined()
+  })
+
+  it("the parent's Stop stops them; it reads that with its next message, and its own Stop of one does not stop the parent", async () => {
+    const h = harness()
+    await delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build', background: true })
+    const id = h.created[0]!.id
+    await until(() => h.sent.length === 1)
+    h.internals.sessions.get('parent')!.stopRequested = true
+    stopDelegationsOf(h.sm, 'parent')
+    expect(h.cancelled).toEqual([id])
+    await tick(50)
+    expect(takeBackgroundInbox('parent')).toBe(`BACKGROUND SUB-AGENT STOPPED: Subtask ${id} (code) ended before it reported, so no result will come from it. It was stopped. message_task with its id runs it again from where it stopped; or do its work another way.`)
+    expect(takeBackgroundInbox('parent')).toBeUndefined()
+    expect(h.sent.filter(m => m.id === 'parent')).toEqual([])
+
+    const h2 = harness()
+    await delegateNewTask.call(h2.sm, 'parent', { mode: 'code', message: 'Build', background: true })
+    const id2 = h2.created[0]!.id
+    stopChainAbove(h2.sm, id2)
+    h2.complete(id2, 'interrupted')
+    await until(() => h2.sent.some(m => m.id === 'parent'))
+    expect(h2.cancelled).toEqual([])
+    expect(h2.sent.find(m => m.id === 'parent')!.message).toStartWith(`BACKGROUND SUB-AGENT STOPPED: Subtask ${id2} (code)`)
+  })
+
+  it('new_parallel_tasks with background: every child starts beside the parent; each result comes on its own', async () => {
+    const h = harness()
+    const answer = await delegateNewParallelTasks.call(h.sm, 'parent', { tasks: [{ mode: 'tester', message: 'Test' }, { mode: 'reviewer', message: 'Review' }], background: true })
+    const [t, r] = h.created.map(c => c.id)
+    expect(answer).toEqual({ ok: true, text: `Started 2 sub-agents in the background: ${t} (tester), ${r} (reviewer). Keep working: each one's result reaches you as a message ("BACKGROUND SUB-AGENT RESULT") on a later step, on its own, so do not message them to ask for their status. message_task with an id sends that one more work or a correction meanwhile. attempt_completion waits for your background sub-agents to report before you finish: with nothing else to do, call it to wait for them.` })
+    expect(isBackgroundSubtask(t!) && isBackgroundSubtask(r!)).toBe(true)
+    await until(() => h.sent.length === 2)
+    await getDelegatedCompletionCallbacks(r!)!.complete('No findings.')
+    h.complete(r!)
+    await until(() => h.sent.some(m => m.id === 'parent'))
+    expect(h.sent.filter(m => m.id === 'parent').map(m => m.message)).toEqual([`BACKGROUND SUB-AGENT RESULT: Subtask ${r} (reviewer) completed.\n\nResult:\nNo findings.`])
+    await getDelegatedCompletionCallbacks(t!)!.complete('All pass.')
+    h.complete(t!)
+    await until(() => h.sent.filter(m => m.id === 'parent').length === 2)
+  })
+
+  it('message_task: refused for an unknown task, one not its own, and one still running in the foreground', async () => {
+    const h = harness()
+    const other = createManagedSession({ id: 'other-child', parentSessionId: 'someone-else', modeSlug: 'code' }, workspace as never)
+    h.internals.sessions.set('other-child', other)
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: 'nope', message: 'Hi' })).toEqual({ ok: false, error: 'No task has the id "nope", so nothing was sent. You have not started any sub-agent.' })
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: 'other-child', message: 'Hi' })).toEqual({ ok: false, error: 'Task "other-child" is not one of your sub-agents, so nothing was sent: you can only message a sub-agent you started. You have not started any sub-agent.' })
+    const running = delegateNewTask.call(h.sm, 'parent', { mode: 'tester', message: 'Test the login form' })
+    await until(() => h.sent.length === 1)
+    const id = h.created[0]!.id
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: id, message: 'Also the sign-up' })).toEqual({ ok: false, error: `Sub-agent ${id} is still running, so nothing was sent. Its result will come to you when it reports; message it after that if you still need to.` })
+    await getDelegatedCompletionCallbacks(id)!.complete('Tested.')
+    h.complete(id)
+    await running
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: 'nope', message: 'Hi' })).toEqual({ ok: false, error: `No task has the id "nope", so nothing was sent. Your sub-agents: ${id} (tester, completed: Test the login form).` })
+  })
+
+  it('message_task to a finished sub-task runs it again with its conversation; its new result is the answer', async () => {
+    const h = harness()
+    const first = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Add a header' })
+    await until(() => h.sent.length === 1)
+    const id = h.created[0]!.id
+    await getDelegatedCompletionCallbacks(id)!.complete('Header added.')
+    h.complete(id)
+    await first
+    const again = delegateMessageTask.call(h.sm, 'parent', { taskId: id, message: 'Make it blue' })
+    await until(() => h.sent.length === 2)
+    expect(h.sent[1]).toEqual({ id, message: 'FOLLOW-UP from the agent that delegated this task to you. Your last result reached it. Go on from where you stopped, with everything you already read and did, and do what this message asks. Then report again with attempt_completion, which sends your new result back to it:\n\nMake it blue', hidden: false })
+    // The same session, no new one
+    expect(h.created.length).toBe(1)
+    await getDelegatedCompletionCallbacks(id)!.complete('Header is blue.')
+    h.complete(id)
+    expect(await again).toEqual({ ok: true, text: `Subtask ${id} completed.\n\nResult:\nHeader is blue.` })
+  })
+
+  it('message_task to a background sub-task: one still working reads it at its next step; a finished one runs again in the background', async () => {
+    const h = harness()
+    await delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build', background: true })
+    const id = h.created[0]!.id
+    await until(() => h.sent.length === 1)
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: id, message: 'Use tabs' })).toEqual({ ok: true, text: `Delivered your message to background sub-agent ${id}; it reads it on its next step. Keep working: its result still reaches you as a message when it reports.` })
+    expect(h.sent[1]).toEqual({ id, message: 'MESSAGE from the agent that started you in the background (it keeps working while you do). Take it into account, then carry on; your result still goes to it when you report with attempt_completion:\n\nUse tabs', hidden: false, sender: 'app' })
+    await getDelegatedCompletionCallbacks(id)!.complete('Built with tabs.')
+    h.complete(id)
+    await until(() => h.sent.some(m => m.id === 'parent'))
+    expect(await delegateMessageTask.call(h.sm, 'parent', { taskId: id, message: 'Now add tests' })).toEqual({ ok: true, text: `Sent your message to background sub-agent ${id}; it is running again in the background. Keep working: its new result reaches you as a message when it reports.` })
+    expect(isBackgroundSubtask(id)).toBe(true)
+    await until(() => h.sent.filter(m => m.id === id).length === 3)
+    await getDelegatedCompletionCallbacks(id)!.complete('Tests added.')
+    h.complete(id)
+    await until(() => h.sent.filter(m => m.id === 'parent').length === 2)
+    expect(h.sent.filter(m => m.id === 'parent')[1]!.message).toBe(`BACKGROUND SUB-AGENT RESULT: Subtask ${id} (code) completed.\n\nResult:\nTests added.`)
+  })
+})
+

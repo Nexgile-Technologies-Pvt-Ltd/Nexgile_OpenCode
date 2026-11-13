@@ -444,6 +444,8 @@ Use config_validate to verify changes match the expected schema.
  *   definition and instructions. Undefined adds no mode section (callers outside a session).
  * @param modeBrowser - The session's browser (BRW-15): the Code, Debug, Dev and UI Designer modes
  *   get the "Check UI changes in the browser" section from it. Undefined adds none.
+ * @param subtask - The session is a sub-task (it has a parent session): its mode's `skills:` are
+ *   loaded into the prompt as PRELOADED SKILLS (Coding Agent G6).
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -460,6 +462,7 @@ export function getSystemPrompt(
   shellProfile?: TerminalProfile | null,
   modeSlug?: string,
   modeBrowser?: SessionBrowserContext,
+  subtask?: boolean,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -492,7 +495,7 @@ export function getSystemPrompt(
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
   const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
-  const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser }) : '';
+  const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
   const serverCreationSection = getMcpServerCreationPromptSection();
   const fullPrompt = `${basePrompt}${serverCreationSection}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;

@@ -169,6 +169,7 @@ export async function* chatImpl(
       this.shellProfile,
       this._modeSlug,
       this.modeBrowserContext(),
+      !!this.config.session?.parentSessionId,
     );
 
     // Build context from sources

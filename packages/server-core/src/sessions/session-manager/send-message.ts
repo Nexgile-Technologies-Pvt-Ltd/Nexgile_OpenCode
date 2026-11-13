@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { takeBackgroundInbox } from './delegation'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { resolveMidStreamBehavior } from '@nexgile/shared/config'
@@ -740,6 +741,9 @@ export async function sendMessage(
       return
     }
     if (suggestionHint) turnContext.push(suggestionHint)
+    // Background sub-task results that reached this chat while it was stopped (Coding Agent G3)
+    const backgroundInbox = isCompactCommand ? undefined : takeBackgroundInbox(managed.id)
+    if (backgroundInbox) turnContext.push(backgroundInbox)
     const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
     if (intentReminder) turnContext.push(intentReminder)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
