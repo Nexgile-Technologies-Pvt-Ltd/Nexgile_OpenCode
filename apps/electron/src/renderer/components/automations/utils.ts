@@ -24,6 +24,40 @@ export function formatShortRelativeTime(timestamp: number): string {
   return `${days}d ago`
 }
 
+const WEEKDAY_PLURALS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+const WEEKDAY_ABBREVIATIONS: Record<string, number> = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 }
+
+/**
+ * The days of a cron day-of-week field in words, Monday first: `1,3` → "Mondays and Wednesdays",
+ * `0` (or 7) → "Sundays", `2-4` → "Tuesdays, Wednesdays and Thursdays". Null for a field it cannot
+ * read (steps, `L`, `#`): the description then shows the field as it is. It used to show
+ * "At 14:30 (weekday: 1,3)" for every day set other than weekdays and weekends.
+ */
+export function weekdayNames(dow: string): string | null {
+  const day = (value: string): number | null => {
+    const upper = value.toUpperCase()
+    if (upper in WEEKDAY_ABBREVIATIONS) return WEEKDAY_ABBREVIATIONS[upper]!
+    if (!/^\d$/.test(value)) return null
+    const n = Number(value)
+    return n <= 7 ? n % 7 : null
+  }
+  const days = new Set<number>()
+  for (const part of dow.split(',')) {
+    const [from, to, extra] = part.split('-')
+    if (extra !== undefined || !from) return null
+    const start = day(from)
+    const end = to === undefined ? start : day(to)
+    if (start === null || end === null) return null
+    // A range ending on 7 (Sunday) runs to the end of the week
+    const last = to !== undefined && (to === '7' || end < start) ? (end === 0 ? 7 : end) : end
+    if (last < start) return null
+    for (let d = start; d <= last; d++) days.add(d % 7)
+  }
+  if (days.size === 0) return null
+  const names = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => WEEKDAY_PLURALS[d]!)
+  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
 /**
  * Describe a cron expression in human-readable form.
  */
@@ -41,7 +75,8 @@ export function describeCron(cron: string): string {
     if (dow === '*') return `Daily at ${time}`
     if (dow === '1-5') return `Weekdays at ${time}`
     if (dow === '0,6') return `Weekends at ${time}`
-    return `At ${time} (weekday: ${dow})`
+    const days = weekdayNames(dow)
+    return days ? `${days} at ${time}` : `At ${time} (weekday: ${dow})`
   }
   if (month === '*' && dow === '*') {
     const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`

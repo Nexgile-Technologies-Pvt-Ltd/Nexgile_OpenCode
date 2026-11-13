@@ -62,7 +62,12 @@ export function AutomationInfoPage({
   const workspace = useActiveWorkspace()
   const projects = useAtomValue(projectsAtom)
   const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
-  const nextRuns = automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
+  // A Once task runs at its own time only: its cron names the minute without the year, so the
+  // cron's next runs listed the same day in each of the next three years
+  const runAt = automation.runAt && !Number.isNaN(Date.parse(automation.runAt)) ? new Date(automation.runAt) : null
+  const nextRuns = runAt
+    ? (runAt.getTime() > Date.now() ? [runAt] : [])
+    : automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
 
   const editActions = workspace?.rootPath ? (
     <EditPopover
@@ -144,7 +149,14 @@ export function AutomationInfoPage({
             )}
             {automation.cron && (
               <>
-                <Info_Table.Row label={t('automations.labelRepeats')} value={describeCron(automation.cron)} />
+                {runAt ? (
+                  <Info_Table.Row
+                    label={t('projectSchedules.once')}
+                    value={runAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
+                  />
+                ) : (
+                  <Info_Table.Row label={t('automations.labelRepeats')} value={describeCron(automation.cron)} />
+                )}
                 <Info_Table.Row label={t('automations.labelScheduleExpression')}>
                   <code className="rounded-xs bg-fill-hover px-1.5 py-0.5 font-mono text-mono-ui">
                     {automation.cron}

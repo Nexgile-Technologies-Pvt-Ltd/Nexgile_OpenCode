@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { Cron } from 'croner'
-import { buildScheduleDraft, DEFAULT_SCHEDULE_CRON, parseScheduleText } from './schedule-text.ts'
+import { buildScheduleDraft, DEFAULT_SCHEDULE_CRON, parseOnceText, parseScheduleText } from './schedule-text.ts'
 
 // COW-02: `/schedule every weekday at 9 summarise new issues` fills both the schedule and the prompt.
 
@@ -101,5 +101,51 @@ describe('buildScheduleDraft', () => {
       expect(parseScheduleText(text)).toBeNull()
       expect(buildScheduleDraft(text, {})).toEqual({ name: '', prompt: text, cron: DEFAULT_SCHEDULE_CRON, scheduleFromText: false })
     }
+  })
+})
+
+// "/schedule tomorrow at 5pm send the report" opened a repeating task on weekdays at 9:00 with
+// "tomorrow at 5pm" left in its prompt. One-time phrases now open the form on Once.
+describe('parseOnceText (one-time schedules)', () => {
+  // Friday 13 November 2026, 14:40 on this computer's clock
+  const now = new Date(2026, 10, 13, 14, 40, 25)
+  const local = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]
+
+  it('reads tomorrow, today and tonight, with or without a time', () => {
+    const tomorrow5 = parseOnceText('tomorrow at 5pm send the report', now)!
+    expect(local(tomorrow5.runAt)).toEqual([2026, 11, 14, 17, 0, 0])
+    expect(tomorrow5.prompt).toBe('send the report')
+    expect(tomorrow5.scheduleText).toBe('tomorrow at 5pm')
+    expect(local(parseOnceText('tomorrow check the build', now)!.runAt)).toEqual([2026, 11, 14, 9, 0, 0])
+    expect(local(parseOnceText('at 17:30 tomorrow: deploy', now)!.runAt)).toEqual([2026, 11, 14, 17, 30, 0])
+    expect(parseOnceText('at 17:30 tomorrow: deploy', now)!.prompt).toBe('deploy')
+    expect(local(parseOnceText('today at 16:00 ping me', now)!.runAt)).toEqual([2026, 11, 13, 16, 0, 0])
+    expect(local(parseOnceText('tonight at 9 back up the database', now)!.runAt)).toEqual([2026, 11, 13, 21, 0, 0])
+    expect(local(parseOnceText('tonight', now)!.runAt)).toEqual([2026, 11, 13, 20, 0, 0])
+    expect(local(parseOnceText('once tomorrow at noon lunch reminder', now)!.runAt)).toEqual([2026, 11, 14, 12, 0, 0])
+  })
+
+  it('reads "in N minutes / hours / days" from now', () => {
+    expect(local(parseOnceText('in 30 minutes check the deploy', now)!.runAt)).toEqual([2026, 11, 13, 15, 10, 0])
+    expect(local(parseOnceText('in 2 hours rerun the tests', now)!.runAt)).toEqual([2026, 11, 13, 16, 40, 0])
+    expect(local(parseOnceText('in 3 days follow up', now)!.runAt)).toEqual([2026, 11, 16, 14, 40, 0])
+    expect(parseOnceText('in 2 hours rerun the tests', now)!.prompt).toBe('rerun the tests')
+  })
+
+  it('leaves repeating schedules and plain text alone', () => {
+    for (const text of ['every day at 9 summarise', 'at 9 check mail', 'weekdays at 9', 'check the build', 'in the morning do it', 'tomorrowland plans', 'in 0 minutes']) {
+      expect([text, parseOnceText(text, now)]).toEqual([text, null])
+    }
+    expect(parseOnceText('tomorrow at 25:00 x', now)).toBeNull()
+  })
+
+  it('makes the draft a Once task', () => {
+    const draft = buildScheduleDraft('tomorrow at 5pm send the report', {}, now)
+    expect(draft.prompt).toBe('send the report')
+    expect(draft.scheduleFromText).toBe(true)
+    expect(local(new Date(draft.runAt!))).toEqual([2026, 11, 14, 17, 0, 0])
+    expect(buildScheduleDraft('every weekday at 9 summarise', {}, now).runAt).toBeUndefined()
+    // Only a time: the prompt is the conversation's latest request
+    expect(buildScheduleDraft('in 2 hours', { title: 'Deploy', userMessages: ['deploy the site'] }, now)).toMatchObject({ name: 'Deploy', prompt: 'deploy the site' })
   })
 })
