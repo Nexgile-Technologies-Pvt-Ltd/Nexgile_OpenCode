@@ -16,7 +16,7 @@ import type { ManagedSession } from './managed-session'
 import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
-import { stopDelegationsOf } from './delegation'
+import { stopChainAbove, stopDelegationsOf } from './delegation'
 
 /**
  * Centralized setter for session processing state.
@@ -40,6 +40,9 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   }
 
   sessionLog.info('Cancelling processing for session:', sessionId, silent ? '(silent)' : '')
+
+  // The user's Stop on a sub-task stops the chat that delegated it too, and so on up
+  if (!silent) stopChainAbove(this, managed.id)
 
   // A hard Stop visibly cancels undelivered accepted steers just like queued
   // sends. Transfer first so the existing input-restoration path includes them.

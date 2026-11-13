@@ -663,3 +663,108 @@ test('DeepSeek finishes a Chat answer with attempt_completion, shown as its repl
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-attempt-completion.png') })
   expect(pageErrors).toEqual([])
 })
+
+test('Stop on a sub-task stops the chain: the Code chat that delegated it stops too and does not delegate again', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const scripted = toolCallsOnPrompt({
+    STOP_CHAIN: [{ name: 'mcp__session__new_task', arguments: { mode: 'tester', message: 'TESTER_HOLD check the page' } }],
+  })
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: body => {
+      const messages: any[] = body?.messages ?? []
+      const last = messages[messages.length - 1]
+      // The sub-task works until it is stopped
+      if (Array.isArray(body?.tools) && body.tools.length > 0 && last?.role === 'user' && lastUserText(body).includes('TESTER_HOLD')) {
+        return { content: 'Testing the page...', holdUntil: new Promise(() => {}) }
+      }
+      return scripted(body)
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+
+  const from = llm.requests.length
+  // An instruction, not a question: smart intent detection would put a question's turn at Ask
+  await sendPrompt(window, 'Fix the login page and test it STOP_CHAIN')
+  await agentRequest('TESTER_HOLD', from)
+  const parentRequests = () => llm!.requests.slice(from).filter(r => isAgentRequest(r) && lastUserText(r.body).includes('STOP_CHAIN')).length
+  const before = parentRequests()
+
+  // The person opens the sub-task and presses Stop
+  const subSessions = window.getByRole('button', { name: /^Show \d+ sub-sessions?$/ }).first()
+  await expect(subSessions).toBeVisible({ timeout: 30_000 })
+  if ((await subSessions.getAttribute('aria-expanded')) !== 'true') await subSessions.click()
+  await window.getByText('Tester: TESTER_HOLD check the page').first().click()
+  await expect(window.getByText('Testing the page...').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await window.getByRole('button', { name: 'Stop response' }).click()
+  await expect(window.getByText('Response interrupted').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+
+  // The Code chat stopped with it: interrupted, idle, and it neither went on nor delegated again
+  await window.locator('[data-session-id] > button').filter({ hasText: /Fix the login page|Mode reply/ }).first().click()
+  await expect(window.getByText('Response interrupted').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  // Its new_task call ends with the Coding Agent's answer, not as still running
+  const sessionsDir = join(profile.configDir, 'workspaces')
+  const callRow = () => {
+    const files: string[] = []
+    const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name === 'session.jsonl' && files.push(join(dir, entry.name)) }
+    walk(sessionsDir)
+    for (const file of files) {
+      for (const line of readFileSync(file, 'utf-8').split('\n')) {
+        if (line.includes('"toolName":"mcp__session__new_task"')) return JSON.parse(line)
+      }
+    }
+    return undefined
+  }
+  await expect.poll(() => callRow()?.toolStatus, { timeout: 30_000 }).toBe('error')
+  expect(callRow().toolResult).toMatch(/^Subtask \S+ was stopped by the user before it reported a result\. No work should be assumed complete\. Wait for the user's instructions rather than retrying\.$/)
+  await window.waitForTimeout(3_000)
+  expect(parentRequests()).toBe(before)
+  expect(llm.requests.slice(from).filter(r => isAgentRequest(r) && lastUserText(r.body).includes('TESTER_HOLD') && (r.body.messages ?? []).at(-1)?.role === 'user')).toHaveLength(1)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-stop-chain.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: Stop on its sub-task stops the chat that delegated it', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Start one sub-task with the new_task tool in code mode, with exactly this message: "Run the shell command `sleep 200` with your bash tool, then report what it printed." Do nothing else yourself, and wait for its result.')
+
+  // The sub-task is running its long command
+  await expect.poll(() => proxy.toolCalls().some(c => c.name === 'bash' && String(c.arguments?.command ?? '').includes('sleep 200')) ||
+    proxy.requests.some(r => JSON.stringify(r.body?.messages ?? []).includes('sleep 200') && isAgentRequest(r) && (r.body.messages ?? []).at(-1)?.role === 'user' && lastUserText(r.body).includes('Run the shell command')), { timeout: 180_000 }).toBe(true)
+  const subSessions = window.getByRole('button', { name: /^Show \d+ sub-sessions?$/ }).first()
+  await expect(subSessions).toBeVisible({ timeout: 60_000 })
+  if ((await subSessions.getAttribute('aria-expanded')) !== 'true') await subSessions.click()
+  await window.getByText(/^Code: Run the shell command/).first().click()
+  await expect(window.getByRole('button', { name: 'Stop response' })).toBeVisible({ timeout: 60_000 })
+  await window.waitForTimeout(5_000)
+  const requestsAtStop = proxy.requests.length
+  await window.getByRole('button', { name: 'Stop response' }).click()
+  await expect(window.getByText('Response interrupted').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+
+  // The chat that delegated it stopped too, and DeepSeek was not asked again
+  await window.locator('[data-session-id] > button').first().click()
+  await expect(window.getByText('Response interrupted').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  await window.waitForTimeout(10_000)
+  expect(proxy.requests.slice(requestsAtStop).filter(isAgentRequest)).toHaveLength(0)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-stop-chain.png') })
+  expect(pageErrors).toEqual([])
+})

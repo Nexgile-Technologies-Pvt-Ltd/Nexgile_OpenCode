@@ -108,6 +108,53 @@ export function formatFailedSubtaskResult(mode: string, error: string): string {
   return ['## Failed', '', `The **${mode}** subtask failed before it reported a result: ${error}`, '', '## Verdict', '', 'failed'].join('\n');
 }
 
+/**
+ * What a delegating chat's `new_task` call is answered with when the user stopped the sub-task, or
+ * the chain it is part of (Coding Agent `settleCancelledDelegation`): an error, so nothing the
+ * sub-task did is taken as done.
+ */
+export function stoppedSubtaskToolResult(childId: string | undefined): string {
+  return `${childId ? `Subtask ${childId}` : 'The subtask'} was stopped by the user before it reported a result. No work should be assumed complete. Wait for the user's instructions rather than retrying.`;
+}
+
+/** One child of a parallel batch the user stopped: `result` when it reported before the stop. */
+export interface StoppedBatchChild {
+  id: string;
+  mode: string;
+  result?: string;
+}
+
+/**
+ * What the parent's `new_parallel_tasks` call is answered with when the user stops its batch
+ * (Coding Agent `describeCancelledBatch`, verbatim): every child the stop ended is named, and a
+ * child that reported before the stop hands its report back.
+ */
+export function describeCancelledBatch(children: readonly StoppedBatchChild[]): string {
+  const stopped = children.filter((child) => child.result === undefined);
+  const reported = children.filter((child) => child.result !== undefined);
+  const lines = ['The parallel batch was stopped by the user before all of its subtasks reported.'];
+
+  for (const child of stopped) {
+    lines.push(`- Subtask ${child.id} (${child.mode}) was stopped by the user before it reported a result.`);
+  }
+
+  if (reported.length > 0) {
+    lines.push('', 'These subtasks reported before the stop:');
+
+    for (const child of reported) {
+      lines.push('', `## ${child.mode} (${child.id})`, '', child.result!.trim());
+    }
+
+    lines.push('');
+  }
+
+  lines.push(
+    "No work of a stopped subtask should be assumed complete. Wait for the user's instructions rather than retrying.",
+  );
+
+  return lines.join('\n');
+}
+
 /** One child's body in a result: its report, or what ended it. */
 export function delegatedResultBody(modeSlug: string, outcome: DelegatedOutcome): string {
   switch (outcome.status) {

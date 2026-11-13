@@ -9,6 +9,9 @@
  * - The calling tool waits until every child has reported. A turn that ends without
  *   `attempt_completion` is reminded once; a second one hands back its last reply.
  * - Stopping the parent stops its children, and the call answers that they were stopped.
+ * - The user's Stop on a sub-task stops the whole chain (Coding Agent `cancelTask({ stopChain })`):
+ *   the chat that delegated it stops too, with the rest of its batch, and so on up; each
+ *   delegating call answers that the user stopped it, and nothing resumes or delegates again.
  * - Pure rules and texts: `@nexgile/shared/modes` (`modes/delegation.ts`).
  */
 
@@ -17,13 +20,16 @@ import {
   ATTEMPT_COMPLETION_ACK,
   ATTEMPT_COMPLETION_NUDGE,
   delegatedFirstMessage,
+  delegatedResultBody,
   delegatedSessionName,
   delegationDepth,
   depthLimitRefusal,
+  describeCancelledBatch,
   formatParallelBatchAggregate,
   formatSubtaskResult,
   MAX_DELEGATION_DEPTH,
   resolveDelegationMode,
+  stoppedSubtaskToolResult,
   type DelegatedOutcome,
   type ModeConfig,
 } from '@nexgile/shared/modes'
@@ -80,6 +86,59 @@ export function stopDelegationsOf(manager: SessionManager, parentId: string): vo
     void manager.cancelProcessing(pending.childId, true).catch(error =>
       sessionLog.warn(`Delegation: could not stop sub-task ${pending.childId}:`, error))
   }
+}
+
+/**
+ * The user stopped a sub-task: the chain above it stops with it (Coding Agent `stopChain`). The chat
+ * waiting for it is stopped like a Stop of its own, which stops the rest of its batch and, when it
+ * is a sub-task too, the chat above it. Called from `cancelProcessing` for the user's Stop only.
+ */
+export function stopChainAbove(manager: SessionManager, childId: string): void {
+  for (const set of pendingByParent.values()) {
+    for (const pending of set) {
+      if (pending.childId !== childId) continue
+      pending.settle({ status: 'stopped' })
+      sessionLog.info(`Delegation: the user stopped sub-task ${childId}; stopping ${pending.parentId}, which delegated it`)
+      void manager.cancelProcessing(pending.parentId).catch(error =>
+        sessionLog.warn(`Delegation: could not stop ${pending.parentId} after its sub-task was stopped:`, error))
+      return
+    }
+  }
+}
+
+/**
+ * A delegating chat stopped with its sub-tasks: its turn ends before the call's answer can reach it,
+ * so the answer is written on the call's row (as the Coding Agent writes the stopped delegation's
+ * outcome into the parent's history), and the row no longer reads as running.
+ */
+function answerStoppedCall(
+  manager: SessionManager,
+  parent: ManagedSession,
+  tool: 'new_task' | 'new_parallel_tasks',
+  matches: (input: Record<string, unknown>) => boolean,
+  text: string,
+): void {
+  if (!parent.stopRequested) return
+  const row = [...parent.messages].reverse().find(message =>
+    message.role === 'tool'
+    && message.toolStatus === 'executing'
+    && (message.toolName === tool || message.toolName?.endsWith(`__${tool}`))
+    && matches((message.toolInput ?? {}) as Record<string, unknown>))
+  if (!row?.toolUseId) return
+  row.toolResult = text
+  row.toolStatus = 'error'
+  row.isError = true
+  manager.sendEvent({
+    type: 'tool_result',
+    sessionId: parent.id,
+    toolUseId: row.toolUseId,
+    toolName: row.toolName ?? tool,
+    result: text,
+    turnId: row.turnId,
+    isError: true,
+    timestamp: row.timestamp,
+  }, parent.workspace.id)
+  manager.persistSession(parent)
 }
 
 /** Start one child and resolve with how it ended. */
@@ -189,6 +248,11 @@ export async function delegateNewTask(
   const mode = checked.modes[0]!
   sessionLog.info(`Session ${parentId}: new_task in ${mode.slug}`)
   const child = await runChild(this, parent, task, mode, () => {})
+  if (child.outcome.status === 'stopped') {
+    const error = stoppedSubtaskToolResult(child.id)
+    answerStoppedCall(this, parent, 'new_task', input => input.message === task.message && input.mode === task.mode, error)
+    return { ok: false, error }
+  }
   return { ok: true, text: formatSubtaskResult(child.id, child.modeSlug, child.outcome) }
 }
 
@@ -209,5 +273,15 @@ export async function delegateNewParallelTasks(
       modeSlug: checked.modes[index]!.slug,
       outcome: { status: 'failed', error: error instanceof Error ? error.message : String(error) } as DelegatedOutcome,
     }))))
+  // Stopped by the user: every child the stop ended is named, the others hand back their reports
+  if (children.some(child => child.outcome.status === 'stopped')) {
+    const error = describeCancelledBatch(children.map(child => ({
+      id: child.id,
+      mode: child.modeSlug,
+      result: child.outcome.status === 'stopped' ? undefined : delegatedResultBody(child.modeSlug, child.outcome),
+    })))
+    answerStoppedCall(this, parent, 'new_parallel_tasks', callInput => Array.isArray(callInput.tasks) && callInput.tasks.length === input.tasks.length, error)
+    return { ok: false, error }
+  }
   return { ok: true, text: formatParallelBatchAggregate(children, { teamRequested: input.team === true }) }
 }
