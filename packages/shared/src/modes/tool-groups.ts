@@ -95,7 +95,7 @@ function isAppServerTool(toolName: string): boolean {
  * The app's delegation tools (MSH-07). Every mode has them except the Explore helper, which never
  * delegates (it answers one read-only question and reports).
  */
-export const DELEGATION_APP_TOOLS = new Set(['new_task', 'new_parallel_tasks']);
+export const DELEGATION_APP_TOOLS = new Set(['new_task', 'new_parallel_tasks', 'message_task']);
 
 /** The bare name of an app tool (`mcp__session__plan_exit` → `plan_exit`), or the name itself. */
 function appToolName(toolName: string): string {

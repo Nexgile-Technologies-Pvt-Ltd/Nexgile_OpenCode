@@ -13,6 +13,7 @@ import { permissionsConfigCache } from '../../permissions-config.ts';
 import { setSessionMode } from '../../../modes/policy.ts';
 import { getModeBySlug } from '../../../modes/builtin.ts';
 import type { PermissionMode } from '../../mode-types.ts';
+import { noteDelegatedModelTurn, setDelegatedTurnCap } from '../../session-scoped-tool-callback-registry.ts';
 
 const SESSION = 'browser-modes-session';
 let configDir: string;
@@ -78,5 +79,20 @@ describe('browser per mode in PreToolUse', () => {
   it('Execute never asks', () => {
     expect(check('allow-all', 'code', ['evaluate', 'document.title']).type).toBe('allow');
     expect(check('allow-all', 'code', 'navigate http://localhost:3000').type).toBe('allow');
+  });
+});
+
+describe('a sub-task past its turn limit (maxTurns) in PreToolUse', () => {
+  it('refuses every tool while it is being stopped, in Execute too', () => {
+    setDelegatedTurnCap(SESSION, { maxTurns: 1, onReached: () => {} });
+    try {
+      noteDelegatedModelTurn(SESSION);
+      expect(check('allow-all', 'code', 'snapshot').type).not.toBe('block');
+      noteDelegatedModelTurn(SESSION);
+      const refused = check('allow-all', 'code', 'snapshot');
+      expect(refused).toMatchObject({ type: 'block', reason: expect.stringContaining('reached its turn limit (maxTurns) and is being stopped') });
+    } finally {
+      setDelegatedTurnCap(SESSION, undefined);
+    }
   });
 });

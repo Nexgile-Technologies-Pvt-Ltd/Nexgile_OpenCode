@@ -91,7 +91,8 @@ import { browserCommandNames } from '../browser-tool-runtime.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
@@ -1014,6 +1015,11 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (modeDecision.type === 'block') {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);
     return { type: 'block', reason: modeDecision.reason };
+  }
+  // A sub-task past its mode's turn limit (maxTurns) is being stopped: nothing more runs
+  if (isDelegatedTurnCapReached(sessionId)) {
+    onDebug?.(`Mode: blocking ${toolName} — the sub-task reached its turn limit`);
+    return { type: 'block', reason: TURN_CAP_TOOL_REFUSAL };
   }
   // The browser per mode (Coding Agent): the mouse at a point and request mocking only in the
   // modes that test an app, mocking never in a thread

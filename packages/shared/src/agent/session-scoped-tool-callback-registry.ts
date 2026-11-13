@@ -362,3 +362,45 @@ export function unregisterSessionScopedToolCallbacks(sessionId: string): void {
 export function getSessionScopedToolCallbacks(sessionId: string): SessionScopedToolCallbacks | undefined {
   return sessionScopedToolCallbackRegistry.get(sessionId);
 }
+
+/**
+ * A delegated sub-task's turn limit (its mode's `maxTurns`, Coding Agent G6): the model requests
+ * it may make in this run, and what happens when it would make one more.
+ */
+interface DelegatedTurnCap {
+  maxTurns: number;
+  turns: number;
+  reached: boolean;
+  onReached: () => void;
+}
+
+const delegatedTurnCaps = new Map<string, DelegatedTurnCap>();
+
+/** Set (or, with undefined, clear) the turn limit of a delegated sub-task's run. */
+export function setDelegatedTurnCap(sessionId: string, cap: { maxTurns: number; onReached: () => void } | undefined): void {
+  if (cap) delegatedTurnCaps.set(sessionId, { maxTurns: cap.maxTurns, turns: 0, reached: false, onReached: cap.onReached });
+  else delegatedTurnCaps.delete(sessionId);
+}
+
+/**
+ * A model request of the session's main agent started (both backends' `noteModelTurnStart`).
+ * Past the sub-task's limit the run is over: `onReached` stops it, once.
+ */
+export function noteDelegatedModelTurn(sessionId: string | undefined | null): void {
+  if (!sessionId) return;
+  const cap = delegatedTurnCaps.get(sessionId);
+  if (!cap || cap.reached) return;
+  cap.turns += 1;
+  if (cap.turns <= cap.maxTurns) return;
+  cap.reached = true;
+  try {
+    cap.onReached();
+  } catch {
+    // the host's stop failed: the tool refusal still holds the run
+  }
+}
+
+/** Whether a delegated sub-task is past its turn limit (its tool calls are refused while it stops). */
+export function isDelegatedTurnCapReached(sessionId: string | undefined | null): boolean {
+  return !!sessionId && delegatedTurnCaps.get(sessionId)?.reached === true;
+}

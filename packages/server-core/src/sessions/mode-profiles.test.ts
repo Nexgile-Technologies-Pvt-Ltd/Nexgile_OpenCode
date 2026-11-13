@@ -8,6 +8,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { CONFIG_DIR, type LlmConnection } from '@nexgile/shared/config'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { applyDelegatedModeSettings } from './session-manager/mode-profiles.ts'
+import type { ModeConfig } from '@nexgile/shared/modes'
 
 const configPath = join(CONFIG_DIR, 'config.json')
 
@@ -139,5 +141,61 @@ describe('profile per mode (MSH-04)', () => {
     const { sm, managed } = setUp({ id: 's4', llmConnection: 'opus' })
     expect(await sm.setSessionMode('s4', 'plan')).toMatchObject({ kind: 'missing', connection: 'gone' })
     expect(managed.llmConnection).toBe('opus')
+  })
+  // Coding Agent G6 / #363: a sub-task's mode decides its profile (model:, else the mode's own) and effort
+  describe('a delegated sub-task (model:, effort:)', () => {
+    const tester = (extra: Partial<ModeConfig>): ModeConfig => ({ slug: 'tester', name: 'Tester', roleDefinition: 'r', groups: ['read'], ...extra }) as ModeConfig
+    const setWorkspace = (extra: Record<string, unknown>) => writeFileSync(workspaceConfigPath(), JSON.stringify({ id: 'ws-msh04', name: 'MSH-04', slug: 'msh04', createdAt: 1, updatedAt: 1, ...extra }))
+    const child = (id: string) => setUp({ id, llmConnection: 'opus', thinkingLevel: 'medium', parentSessionId: 'p', modeSlug: 'tester' } as never)
+
+    it('model: names a profile by its name: the sub-task runs on it, with its effort', async () => {
+      setWorkspace({ modeProfiles: { tester: 'gpt' } })
+      const { sm, managed } = child('d1')
+      await applyDelegatedModeSettings.call(sm, managed as never, tester({ model: 'FAST' }))
+      expect(managed.llmConnection).toBe('fast')
+      expect(managed.thinkingLevel).toBe('low')
+      // Front matter never rewrites what the mode remembers
+      expect(workspaceConfig().modeProfiles).toEqual({ tester: 'gpt' })
+    })
+
+    it('model: inherit keeps the delegating chat\'s profile over the mode\'s own', async () => {
+      setWorkspace({ modeProfiles: { tester: 'fast' } })
+      const { sm, managed } = child('d2')
+      await applyDelegatedModeSettings.call(sm, managed as never, tester({ model: 'inherit' }))
+      expect(managed.llmConnection).toBe('opus')
+      expect(managed.thinkingLevel).toBe('medium')
+    })
+
+    it('without model: (or with a name no profile has) the mode\'s remembered profile applies', async () => {
+      setWorkspace({ modeProfiles: { tester: 'fast' } })
+      const a = child('d3')
+      await applyDelegatedModeSettings.call(a.sm, a.managed as never, tester({}))
+      expect(a.managed.llmConnection).toBe('fast')
+      const b = child('d4')
+      await applyDelegatedModeSettings.call(b.sm, b.managed as never, tester({ model: 'sonnet' }))
+      expect(b.managed.llmConnection).toBe('fast')
+      // A mode with nothing remembered is bound to the profile the sub-task starts on
+      setWorkspace({})
+      const c = child('d5')
+      await applyDelegatedModeSettings.call(c.sm, c.managed as never, tester({}))
+      expect(c.managed.llmConnection).toBe('opus')
+      expect(workspaceConfig().modeProfiles).toEqual({ tester: 'opus' })
+    })
+
+    it('the workspace lock keeps the delegating chat\'s profile, model: included; effort: still applies', async () => {
+      setWorkspace({ lockProfileAcrossModes: true, modeProfiles: { tester: 'fast' } })
+      const { sm, managed } = child('d6')
+      await applyDelegatedModeSettings.call(sm, managed as never, tester({ model: 'FAST', effort: 'high' }))
+      expect(managed.llmConnection).toBe('opus')
+      expect(managed.thinkingLevel).toBe('high')
+    })
+
+    it('effort: wins over the profile\'s reasoning effort', async () => {
+      setWorkspace({})
+      const { sm, managed } = child('d7')
+      await applyDelegatedModeSettings.call(sm, managed as never, tester({ model: 'FAST', effort: 'xhigh' }))
+      expect(managed.llmConnection).toBe('fast')
+      expect(managed.thinkingLevel).toBe('xhigh')
+    })
   })
 })

@@ -27,7 +27,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { getSessionScopedToolCallbacks, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -831,6 +831,8 @@ export abstract class BaseAgent implements AgentBackend {
    */
   noteModelTurnStart(): void {
     this._hooksJson?.getSession().resetTurnBudgets();
+    // A delegated sub-task's mode may cap its requests (maxTurns, Coding Agent G6)
+    noteDelegatedModelTurn(this._sessionId);
   }
 
   /** The session's hooks.json hooks (global and project, read once per session). */
@@ -1060,6 +1062,15 @@ export abstract class BaseAgent implements AgentBackend {
     const reason = this.permissionDenyReasons.get(requestId);
     this.permissionDenyReasons.delete(requestId);
     return reason;
+  }
+
+  /**
+   * Refuse a permission request nobody can answer (a background sub-task, Coding Agent
+   * `scheduleBackgroundSubagentDecline`): the agent reads `reason`, not "denied by user".
+   */
+  declinePermission(requestId: string, reason: string): void {
+    this.permissionDenyReasons.set(requestId, reason);
+    this.respondToPermission(requestId, false);
   }
 
   /** True while a permission request waits for an answer (both backends keep a `pendingPermissions` map). */

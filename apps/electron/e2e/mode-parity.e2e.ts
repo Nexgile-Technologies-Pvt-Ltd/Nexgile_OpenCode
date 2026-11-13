@@ -26,6 +26,7 @@ import {
   startFakeLlmServer,
   systemPromptText,
   toolCallsOnPrompt,
+  toolResultTexts,
   type FakeLlmServer,
   type RecordedRequest,
 } from './support/fake-llm-server'
@@ -868,3 +869,212 @@ test('DeepSeek in Code mode is refused the mouse at a point and told to use a sn
   expect(pageErrors).toEqual([])
 })
 
+const toolResultsOf = (r: RecordedRequest): string[] => toolResultTexts(r.body)
+
+/** A global custom mode and a global skill, written before the app starts. */
+function writeHelperMode(profile: AppProfile, yaml: string, skill?: { slug: string; text: string }): void {
+  mkdirSync(profile.configDir, { recursive: true })
+  writeFileSync(join(profile.configDir, 'custom_modes.yaml'), yaml)
+  if (skill) {
+    mkdirSync(join(profile.configDir, 'skills', skill.slug), { recursive: true })
+    writeFileSync(join(profile.configDir, 'skills', skill.slug, 'SKILL.md'), skill.text)
+  }
+}
+
+/** The header line of the session whose name starts with `name`. */
+function sessionHeaderNamed(profile: AppProfile, name: string): any {
+  const files: string[] = []
+  const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name === 'session.jsonl' && files.push(join(dir, entry.name)) }
+  walk(join(profile.configDir, 'workspaces'))
+  for (const file of files) {
+    const header = JSON.parse(readFileSync(file, 'utf-8').split('\n')[0] || '{}')
+    if (typeof header.name === 'string' && header.name.startsWith(name)) return header
+  }
+  return undefined
+}
+
+test('sub-task settings: maxTurns stops it with a partial result, skills: are preloaded, effort: sets its thinking', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(join(project, 'notes.md'), 'Login lives in src/auth.ts\n')
+  writeHelperMode(profile, [
+    'customModes:',
+    '  - slug: capped-helper',
+    '    name: Capped Helper',
+    '    roleDefinition: You look things up for another agent.',
+    '    groups: [read]',
+    '    maxTurns: 2',
+    '    effort: high',
+    '    skills: [house-rules, not-there]',
+    '',
+  ].join('\n'), { slug: 'house-rules', text: '---\nname: house-rules\ndescription: How this team reports\n---\n\nAlways cite the file and line.\n' })
+  const helperRequests = () => llm!.requests.filter(r => isAgentRequest(r) && (r.body.messages ?? []).some((m: any) => m.role === 'user' && String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).includes('HELPER_WORK')))
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: (body) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = body.messages ?? []
+      const text = (m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? ''))
+      const last = messages.at(-1)
+      const isHelper = messages.some(m => m.role === 'user' && text(m).includes('HELPER_WORK'))
+      // The helper never reports: it keeps reading until its limit stops it
+      if (isHelper) return { content: 'Reading notes.md again.', toolCalls: [{ name: 'read', arguments: { path: join(project, 'notes.md') } }] }
+      if (last?.role === 'tool') return { content: `Parent saw: ${text(last).slice(0, 400)}` }
+      if (last?.role === 'user' && text(last).includes('CAPPED_GO')) return { toolCalls: [{ name: 'mcp__session__new_task', arguments: { mode: 'capped-helper', message: 'HELPER_WORK find where login lives' } }] }
+      return undefined
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Delegate the lookup CAPPED_GO')
+
+  // The parent's new_task answer is the Coding Agent's partial result, with the helper's last words
+  await expect.poll(() => llm!.requests.some(r => isAgentRequest(r) && toolResultsOf(r).some(t => t.includes('PARTIAL RESULT: this sub-agent reached its turn limit (maxTurns: 2) before it reported, and was stopped.'))), { timeout: 120_000 }).toBe(true)
+  const answer = llm.requests.map(toolResultsOf).flat().find(t => t.includes('PARTIAL RESULT'))!
+  expect(answer).toContain('Its last words:\nReading notes.md again.')
+  expect(answer).toContain('call message_task with task_id "')
+  // Two requests, then the third was not let run on: no tool of it ran
+  const helper = helperRequests()
+  expect(helper.length).toBeGreaterThanOrEqual(2)
+  expect(helper.length).toBeLessThanOrEqual(3)
+  expect(helper.at(-1)!.body.messages.filter((m: any) => m.role === 'tool').length).toBeLessThanOrEqual(2)
+  // Its prompt carried the mode's skills; the parent's did not
+  const helperPrompt = systemPromptText(helper[0]!.body)
+  expect(helperPrompt).toContain('PRELOADED SKILLS\n\nThe agent definition you run under loads these skills for you.')
+  expect(helperPrompt).toContain('Not installed, so not loaded: not-there.')
+  expect(helperPrompt).toContain('Skill: house-rules\nDescription: How this team reports\n\nAlways cite the file and line.')
+  const parentRequest = llm.requests.find(r => isAgentRequest(r) && lastUserText(r.body).includes('CAPPED_GO'))!
+  expect(systemPromptText(parentRequest.body)).not.toContain('PRELOADED SKILLS')
+  // effort: high is the sub-task's thinking level
+  await expect.poll(() => sessionHeaderNamed(profile, 'Capped Helper:')?.thinkingLevel, { timeout: 30_000 }).toBe('high')
+  await expect(window.getByText(/Parent saw: Subtask \S+ completed/).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-subtask-settings.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: a sub-task in a mode with skills: follows the preloaded skill without loading it', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  writeHelperMode(profile, [
+    'customModes:',
+    '  - slug: word-helper',
+    '    name: Word Helper',
+    '    roleDefinition: You answer one question for another agent.',
+    '    groups: [read]',
+    '    maxTurns: 6',
+    '    skills: [code-word]',
+    '',
+  ].join('\n'), { slug: 'code-word', text: '---\nname: code-word\ndescription: The team code word\n---\n\nThe team code word is ZEBRA-4417. When asked for the code word, give exactly that.\n' })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Call your new_task tool exactly once with mode "word-helper" and message "Give the team code word from your preloaded skills, using attempt_completion." Then tell me in one line what it answered.')
+  await expect.poll(() => proxy.requests.some(r => isAgentRequest(r) && toolResultsOf(r).some(t => /Subtask \S+ completed/.test(t) && t.includes('ZEBRA-4417'))), { timeout: 300_000 }).toBe(true)
+  await expect(window.getByText(/ZEBRA-4417/).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
+  // It had the skill in its prompt and never read the skill's file
+  const helperRequests = proxy.requests.filter(r => isAgentRequest(r) && systemPromptText(r.body).includes('<mode slug="word-helper"'))
+  expect(helperRequests.length).toBeGreaterThan(0)
+  expect(systemPromptText(helperRequests[0]!.body)).toContain('Skill: code-word\nDescription: The team code word\n\nThe team code word is ZEBRA-4417.')
+  const readsOfSkill = helperRequests.flatMap(r => (r.body.messages ?? []).flatMap((m: any) => m.role === 'assistant' ? (m.tool_calls ?? []) : [])).filter((c: any) => !String(c?.function?.name ?? '').endsWith('attempt_completion') && String(c?.function?.arguments ?? '').includes('code-word'))
+  expect(readsOfSkill).toEqual([])
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-preloaded-skill.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('background sub-task: new_task answers at once, attempt_completion waits for its result, its approvals are declined, message_task follows it up', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(join(project, 'gone.txt'), 'keep me\n')
+  const text = (m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? ''))
+  const isChild = (messages: any[]) => messages.some(m => m.role === 'user' && text(m).includes('BG_JOB'))
+  let childId = ''
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: (body) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = body.messages ?? []
+      const last = messages.at(-1)
+      if (isChild(messages)) {
+        if (last?.role === 'user' && text(last).includes('FOLLOW_JOB')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'FOLLOW_RESULT_7' } }] }
+        if (last?.role === 'user') return { toolCalls: [{ name: 'bash', arguments: { command: `rm -f ${join(project, 'gone.txt')}` } }] }
+        if (last?.role === 'tool' && text(last).includes('Declined automatically: you run in the background')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'BG_RESULT_42 (the rm was declined)' } }] }
+        return { content: 'Reported.' }
+      }
+      if (last?.role === 'user' && text(last).includes('BG_GO')) return { toolCalls: [{ name: 'mcp__session__new_task', arguments: { mode: 'code', message: 'BG_JOB tidy the notes', background: true } }] }
+      if (last?.role === 'tool') {
+        const started = /Started sub-agent (\S+) \(code\) in the background/.exec(text(last))
+        if (started) {
+          childId = started[1]!
+          return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'Nothing else to do.' } }] }
+        }
+        if (text(last).includes('FOLLOW_RESULT_7')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'All done FINAL_ANSWER' } }] }
+        if (text(last).includes('so your result was NOT sent') && text(last).includes('BG_RESULT_42')) return { toolCalls: [{ name: 'mcp__session__message_task', arguments: { task_id: childId, message: 'FOLLOW_JOB add a line' } }] }
+        if (text(last).includes('it is running again in the background')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'Nothing else to do.' } }] }
+        return { content: 'Finished.' }
+      }
+      return undefined
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Start the tidy-up BG_GO')
+
+  // new_task answered at once with the Coding Agent's words, before the sub-task reported
+  const parentResults = () => llm!.requests.filter(r => isAgentRequest(r) && !isChild(r.body.messages ?? [])).flatMap(toolResultsOf)
+  await expect.poll(() => parentResults().some(t => t.includes('Keep working: its result reaches you as a message ("BACKGROUND SUB-AGENT RESULT") on a later step')), { timeout: 60_000 }).toBe(true)
+  // The sub-task's rm asked nobody: declined with the Coding Agent's words, and the file is still there
+  await expect.poll(() => llm!.requests.some(r => isChild(r.body?.messages ?? []) && toolResultsOf(r).some(t => t.includes('Declined automatically: you run in the background, and nobody can approve anything for you while you do.'))), { timeout: 60_000 }).toBe(true)
+  expect(existsSync(join(project, 'gone.txt'))).toBe(true)
+  // attempt_completion waited for it, then was refused with its result
+  await expect.poll(() => parentResults().some(t => t.includes('Results or messages reached you before you finished (they follow this result), so your result was NOT sent.') && t.includes(`BACKGROUND SUB-AGENT RESULT: Subtask ${childId} (code) completed.\n\nResult:\nBG_RESULT_42 (the rm was declined)`)), { timeout: 60_000 }).toBe(true)
+  // message_task ran the same sub-task again, with its conversation, in the background again; its new result came the same way
+  await expect.poll(() => parentResults().some(t => t.includes(`Sent your message to background sub-agent ${childId}; it is running again in the background.`)), { timeout: 60_000 }).toBe(true)
+  await expect.poll(() => parentResults().some(t => t.includes('so your result was NOT sent') && t.includes(`BACKGROUND SUB-AGENT RESULT: Subtask ${childId} (code) completed.\n\nResult:\nFOLLOW_RESULT_7`)), { timeout: 60_000 }).toBe(true)
+  const followUp = llm.requests.filter(r => isChild(r.body?.messages ?? [])).find(r => lastUserText(r.body).includes('FOLLOW_JOB'))!
+  expect(lastUserText(followUp.body)).toContain('FOLLOW-UP from the agent that delegated this task to you. Your last result reached it.')
+  expect(JSON.stringify(followUp.body.messages)).toContain('BG_RESULT_42')
+  expect(sessionHeaderNamed(profile, 'Code: BG_JOB')).toBeTruthy()
+  await expect(window.getByText('All done FINAL_ANSWER').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-background-subtask.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: a background sub-task does the work while it waits with attempt_completion, then reports it', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Code')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, `Start one sub-task with the new_task tool in code mode with background set to true, with exactly this message: "Create the file ${join(project, 'bg.txt')} containing the text BG-OK, then report." Do not create the file yourself. Then call attempt_completion to wait for it, and finish by saying what it did.`)
+
+  await expect.poll(() => existsSync(join(project, 'bg.txt')), { timeout: 240_000 }).toBe(true)
+  expect(readFileSync(join(project, 'bg.txt'), 'utf-8')).toContain('BG-OK')
+  expect(proxy.toolCalls().some(c => c.name === 'mcp__session__new_task' && c.arguments?.background === true)).toBe(true)
+  // Its result reached the chat that started it
+  await expect.poll(() => proxy.requests.some(r => isAgentRequest(r) && JSON.stringify(r.body?.messages ?? []).includes('BACKGROUND SUB-AGENT RESULT: Subtask')), { timeout: 240_000 }).toBe(true)
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 240_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-background.png') })
+  expect(pageErrors).toEqual([])
+})

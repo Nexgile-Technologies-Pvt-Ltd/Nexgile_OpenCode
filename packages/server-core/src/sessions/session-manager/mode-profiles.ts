@@ -9,8 +9,10 @@
 
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { getLlmConnections } from '@nexgile/shared/config/storage'
+
+type LlmConnection = ReturnType<typeof getLlmConnections>[number]
 import { getProfileReasoningEffort } from '@nexgile/shared/config/profile-settings'
-import { decideModeProfile, modeProfileFor, normalizeSessionModeSlug, withModeProfile, type ModeProfileOutcome } from '@nexgile/shared/modes'
+import { decideModeProfile, modeModelWarning, modeProfileFor, normalizeSessionModeSlug, resolveModeModel, thinkingLevelForEffort, withModeProfile, type ModeConfig, type ModeProfileOutcome } from '@nexgile/shared/modes'
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '@nexgile/shared/workspaces'
 import type { WorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionLog } from './runtime'
@@ -77,28 +79,7 @@ export async function applyModeProfile(this: SessionManager, managed: ManagedSes
       return outcome
     case 'switch': {
       const target = connections.find(connection => connection.slug === decision.connection)!
-      managed.llmConnection = target.slug
-      // The profile holds its model (PRV-03): a model picked for the previous profile does not carry over
-      const hadModel = managed.model !== undefined
-      managed.model = undefined
-      const thinkingLevel = getProfileReasoningEffort(target)
-      if (thinkingLevel) {
-        managed.thinkingLevel = thinkingLevel
-        managed.agent?.setThinkingLevel(thinkingLevel)
-      }
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      sessionLog.info(`Session ${managed.id}: mode ${modeSlug} switched the profile to "${target.slug}"`)
-      this.sendEvent({
-        type: 'connection_changed',
-        sessionId: managed.id,
-        connectionSlug: target.slug,
-        supportsBranching: resolveSupportsBranching(managed),
-        ...(thinkingLevel ? { thinkingLevel } : {}),
-      }, managed.workspace.id)
-      if (hadModel) this.sendEvent({ type: 'session_model_changed', sessionId: managed.id, model: null }, managed.workspace.id)
-      // A live agent picks the new profile up when idle: in place, or rebuilt resuming the conversation
-      if (managed.agent) await this.tryRefreshAgentRuntime(managed, 'mode profile switch')
+      await moveToProfile.call(this, managed, target, `mode ${modeSlug} switched the profile`)
       return outcome
     }
     case 'incompatible':
@@ -109,5 +90,62 @@ export async function applyModeProfile(this: SessionManager, managed: ManagedSes
       return outcome
     default:
       return outcome
+  }
+}
+
+/** Put the session on `target`'s profile: its model, its reasoning effort, the live agent refreshed. */
+async function moveToProfile(this: SessionManager, managed: ManagedSession, target: LlmConnection, why: string): Promise<void> {
+  managed.llmConnection = target.slug
+  // The profile holds its model (PRV-03): a model picked for the previous profile does not carry over
+  const hadModel = managed.model !== undefined
+  managed.model = undefined
+  const thinkingLevel = getProfileReasoningEffort(target)
+  if (thinkingLevel) {
+    managed.thinkingLevel = thinkingLevel
+    managed.agent?.setThinkingLevel(thinkingLevel)
+  }
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
+  sessionLog.info(`Session ${managed.id}: ${why} to "${target.slug}"`)
+  this.sendEvent({
+    type: 'connection_changed',
+    sessionId: managed.id,
+    connectionSlug: target.slug,
+    supportsBranching: resolveSupportsBranching(managed),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+  }, managed.workspace.id)
+  if (hadModel) this.sendEvent({ type: 'session_model_changed', sessionId: managed.id, model: null }, managed.workspace.id)
+  // A live agent picks the new profile up when idle: in place, or rebuilt resuming the conversation
+  if (managed.agent) await this.tryRefreshAgentRuntime(managed, 'mode profile switch')
+}
+
+/**
+ * A delegated sub-task's profile and effort, before its first message (Coding Agent
+ * `handleModeSwitch` for a sub-agent, G6 and #363): the workspace's lock keeps the delegating
+ * chat's profile; else the mode's `model:` (a profile by name, or `inherit` for the delegating
+ * chat's); else the profile the mode remembers, as any switch into the mode. Its `effort:` then
+ * sets the reasoning effort of its requests.
+ */
+export async function applyDelegatedModeSettings(this: SessionManager, child: ManagedSession, mode: ModeConfig): Promise<void> {
+  const config = loadWorkspaceConfig(child.workspace.rootPath)
+  if (config?.lockProfileAcrossModes !== true) {
+    const connections = getLlmConnections()
+    const resolution = resolveModeModel(mode, connections)
+    if (resolution.kind === 'profile') {
+      const target = connections.find(connection => connection.slug === resolution.slug)
+      const current = currentConnection(child, config)
+      if (target && target.slug !== current?.slug) await moveToProfile.call(this, child, target, `mode ${mode.slug}'s model: "${resolution.requested}" moved the sub-task`)
+    } else if (resolution.kind !== 'inherit') {
+      const warning = modeModelWarning(mode.slug, resolution)
+      if (warning) sessionLog.warn(warning)
+      await applyModeProfile.call(this, child, mode.slug)
+    }
+  }
+  const effort = thinkingLevelForEffort(mode.effort)
+  if (effort && child.thinkingLevel !== effort) {
+    child.thinkingLevel = effort
+    child.agent?.setThinkingLevel(effort)
+    this.persistSession(child)
+    sessionLog.info(`Session ${child.id}: mode ${mode.slug}'s effort: ${effort}`)
   }
 }

@@ -28,12 +28,22 @@ export interface DelegatedTaskArgs {
   name?: string | null;
 }
 
-export interface NewTaskArgs extends DelegatedTaskArgs {}
+export interface NewTaskArgs extends DelegatedTaskArgs {
+  /** Run it beside you while you keep working (Coding Agent G3). */
+  background?: boolean | null;
+}
+
+export interface MessageTaskArgs {
+  task_id: string;
+  message: string;
+}
 
 export interface NewParallelTasksArgs {
   tasks: DelegatedTaskArgs[];
   /** Agent Teams are not available here: children always run independently. */
   team?: boolean | null;
+  /** Coding Agent G9: the children run beside the caller, their results come as messages. */
+  background?: boolean | null;
 }
 
 export interface AttemptCompletionArgs {
@@ -86,7 +96,7 @@ export async function handleNewTask(ctx: SessionToolContext, args: NewTaskArgs):
   const task = cleanTask(args, '');
   if (typeof task === 'string') return errorResponse(task);
   try {
-    const outcome = await ctx.delegation.newTask(task);
+    const outcome = await ctx.delegation.newTask(args.background === true ? { ...task, background: true } : task);
     return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
   } catch (error) {
     return errorResponse(`Failed to create the sub-task: ${error instanceof Error ? error.message : String(error)}`);
@@ -107,10 +117,25 @@ export async function handleNewParallelTasks(ctx: SessionToolContext, args: NewP
     tasks.push(task);
   }
   try {
-    const outcome = await ctx.delegation.newParallelTasks({ tasks, team: args.team === true });
+    const outcome = await ctx.delegation.newParallelTasks({ tasks, team: args.team === true, ...(args.background === true ? { background: true } : {}) });
     return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
   } catch (error) {
     return errorResponse(`Failed to create the sub-tasks: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** `message_task` (Coding Agent G4): a follow-up to one of this chat's own sub-agents, by its id. */
+export async function handleMessageTask(ctx: SessionToolContext, args: MessageTaskArgs): Promise<ToolResult> {
+  if (!ctx.delegation?.messageTask) return errorResponse('message_task is not available in this context.');
+  const taskId = typeof args.task_id === 'string' ? args.task_id.trim() : '';
+  const message = typeof args.message === 'string' ? args.message : '';
+  if (!taskId) return errorResponse("Missing value for required parameter 'task_id'. Please retry with complete response.");
+  if (!message.trim()) return errorResponse("Missing value for required parameter 'message'. Please retry with complete response.");
+  try {
+    const outcome = await ctx.delegation.messageTask({ taskId, message });
+    return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
+  } catch (error) {
+    return errorResponse(`Failed to message the sub-agent: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -125,6 +150,9 @@ export async function handleAttemptCompletion(ctx: SessionToolContext, args: Att
   const result = typeof args.result === 'string' ? args.result.trim() : '';
   if (!result) return errorResponse("Missing value for required parameter 'result'. Please retry with complete response.");
   try {
+    // Background sub-agents still working are waited for first (Coding Agent G3)
+    const background = await ctx.delegation?.waitForBackground?.();
+    if (background) return errorResponse(background);
     const refusal = await ctx.checkCompletion?.(result);
     if (refusal) return errorResponse(refusal);
     if (ctx.delegatedCompletion) return successResponse((await ctx.delegatedCompletion.complete(result)).message);

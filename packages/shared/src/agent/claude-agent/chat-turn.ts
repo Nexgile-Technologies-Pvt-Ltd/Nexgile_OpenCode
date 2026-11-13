@@ -438,6 +438,7 @@ export async function* chatTurn(
               this.shellProfile,
               this._modeSlug,
               this.modeBrowserContext(),
+              !!this.config.session?.parentSessionId,
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
