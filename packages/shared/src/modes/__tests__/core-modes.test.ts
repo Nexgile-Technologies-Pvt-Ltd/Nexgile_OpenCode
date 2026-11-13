@@ -250,7 +250,8 @@ describe('core mode prompts (MSH-02)', () => {
       expect(section).toContain('<mode slug="spec" name="Spec">');
       expect(section).toContain(SPEC_WORKFLOW_PROMPT.trim().slice(0, 200));
       expect(section).toContain(`${join(ws, '.nexgile', 'specs')}/<name>/`);
-      expect(section).toContain('There is no spec_checkpoint tool');
+      expect(section).toContain('Each spec_checkpoint the user approves also approves that document');
+      expect(section).not.toContain('There is no spec_checkpoint tool');
       const bugfix = getSessionModePromptSection('bugfix', { workspaceRootPath: ws, workingDirectory: ws });
       expect(bugfix).toContain('<bugfix_agent>');
       const plan = getSessionModePromptSection('plan', { workspaceRootPath: ws, workingDirectory: ws });

@@ -77,6 +77,7 @@ import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupp
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
+import { runSpecCheckpoint } from './spec-checkpoint'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -1268,6 +1269,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
       // ask_followup_question / ask_questions: the chat shows the question; the call waits for the answer
       askUserFn: (question) => this.askUserQuestion(managed, question),
+      specCheckpointFn: (params) => runSpecCheckpoint.call(this, managed, params),
       // plan_exit refuses a plan kept for planning and unchanged since (Coding Agent `planKeptAt`)
       planUnchangedSinceKeptFn: (planPath) => isPlanUnchangedSinceKept(managed, planPath),
       // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes

@@ -347,6 +347,12 @@ export interface SessionToolContext {
   askUser?(question: UserQuestion): Promise<UserQuestionAnswer>;
 
   /**
+   * `spec_checkpoint` (Spec mode): checks the phase document, shows the checkpoint card and waits
+   * for the user's answer. Injected by backend (SessionManager).
+   */
+  specCheckpoint?(params: { spec?: unknown; phase?: unknown }): Promise<SpecCheckpointResult>;
+
+  /**
    * Whether `plan_exit` names the plan the user chose to keep planning on, unchanged since
    * (Coding Agent `planKeptAt`): it is refused until the file changes. Injected by backend.
    */
@@ -1741,8 +1747,23 @@ export interface UserQuestionPrompt {
 
 /** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
 export type UserQuestion =
-  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean }
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData }
   | { kind: 'questions'; questions: UserQuestionPrompt[] };
+
+/** What a `spec_checkpoint` card shows above its answers (the spec, its counts and warnings). */
+export interface SpecCheckpointCardData {
+  name: string;
+  phase: 'requirements' | 'bugfix' | 'design' | 'tasks';
+  path: string;
+  absolutePath: string;
+  returned?: boolean;
+  counts: { requirements?: number; criteria?: number; sections?: number; tasks?: number; leaves?: number; optional?: number };
+  warnings: Array<{ code: string; file: 'requirements' | 'bugfix' | 'design' | 'tasks'; line: number; message: string }>;
+  moreWarnings?: number;
+}
+
+/** What `spec_checkpoint` answers: the agent's next step in its words, or why it could not show the checkpoint. */
+export type SpecCheckpointResult = { ok: true; text: string } | { ok: false; error: string };
 
 /**
  * The user's answer: `answer` with the text (a suggestion or their own words, and the picked

@@ -80,3 +80,21 @@ export async function handlePlanExit(ctx: SessionToolContext, args: PlanExitArgs
   ctx.callbacks.onPlanSubmitted(path);
   return successResponse('The plan is shown to the user, who chooses whether to implement it (Proceed) or keep planning with their feedback and comments on the plan (Review). End your reply now.');
 }
+
+export interface SpecCheckpointArgs {
+  spec?: string | null;
+  phase?: string | null;
+}
+
+/**
+ * `spec_checkpoint` (Spec mode), as the Coding Agent's: the app checks the phase document (on disk,
+ * changed in this chat, the spec lints clean), shows the checkpoint card and waits; the answer
+ * comes back in the agent's words. A failed check is a corrective error and asks nothing.
+ */
+export async function handleSpecCheckpoint(ctx: SessionToolContext, args: SpecCheckpointArgs): Promise<ToolResult> {
+  if (!ctx.specCheckpoint) {
+    return errorResponse('spec_checkpoint is not available in this window. Tell the user the spec documents are written, and stop.');
+  }
+  const result = await ctx.specCheckpoint({ spec: args?.spec, phase: args?.phase });
+  return result.ok ? successResponse(result.text) : errorResponse(result.error);
+}

@@ -19,6 +19,7 @@ import type {
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
+import type { SpecCheckpointCard } from '../specs/checkpoint'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
@@ -848,7 +849,7 @@ export type { SharedAuthRequest as AuthRequest }
  * Agent), as the chat shows it. A suggestion that names a mode carries the mode's display name.
  */
 export type UserQuestionRequest = { requestId: string; sessionId: string } & (
-  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean }
+  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean; spec?: SpecCheckpointCard }
   | { kind: 'questions'; questions: Array<{ header: string; question: string; options: Array<{ label: string; description: string }>; multiple?: boolean; default?: string }> }
 )
 

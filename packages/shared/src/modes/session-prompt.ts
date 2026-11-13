@@ -59,10 +59,10 @@ function specsDirFor(ctx: ModePromptContext): string | undefined {
   return ctx.workingDirectory ? getProjectSpecsDir(ctx.workingDirectory) : undefined;
 }
 
-/** How Spec mode's checkpoints work in this app (it has no `spec_checkpoint` tool). */
+/** Where Spec mode's specs live in this app, and how its checkpoints meet the spec's page. */
 export function specModeAppNote(specsDir: string): string {
   const dir = specsDir.replace(/[\\/]+$/, '');
-  return `In this app: the specs folder is ${dir}/<name>/ (the project's .nexgile/specs, listed in the Specs panel); write the documents there with your file tools. When your first message starts a new spec, the app creates its folder with starter documents and tells you its name: fill those in. There is no spec_checkpoint tool. Where the instructions say to call spec_checkpoint, summarise the document you wrote, ask the user to review it, and end your reply. The user approves it on the spec's page (Approve) or by telling you it looks good, and a write to the next document is refused until the current one is approved (the spec's workflow.json): when a write is refused, stop and ask for approval. A Quick spec has no approval steps: write all three documents, then ask for one review.`;
+  return `In this app: the specs folder is ${dir}/<name>/ (the project's .nexgile/specs, listed in the Specs panel); write the documents there with your file tools. When your first message starts a new spec, the app creates its folder with starter documents and tells you its name: fill those in. Each spec_checkpoint the user approves also approves that document on the spec's page; the user can approve it there too (Approve). A write to the next document is refused until the current one is approved: when a write is refused, call spec_checkpoint for the current document.`;
 }
 
 /** Where Plan mode writes its plan (this app's Plan File reminder). */

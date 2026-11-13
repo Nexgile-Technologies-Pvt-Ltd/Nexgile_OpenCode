@@ -155,6 +155,8 @@ export type {
   ListSessionsResult,
   SwitchModeResult,
   UserQuestion,
+  SpecCheckpointCardData,
+  SpecCheckpointResult,
   UserQuestionAnswer,
   UserQuestionPrompt,
   UserQuestionSuggestion,
@@ -295,6 +297,7 @@ export {
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,
+  handleSpecCheckpoint,
   PLAN_FILE_EXTENSIONS,
   // SubmitPlan
   handleSubmitPlan,

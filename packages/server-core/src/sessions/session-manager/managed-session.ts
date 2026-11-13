@@ -19,6 +19,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
+import type { SpecReviewRecord } from '@nexgile/shared/sessions'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
@@ -226,6 +227,11 @@ export interface ManagedSession {
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
   prMonitors?: Record<string, PrMonitorState>
+  // Spec mode: the documents the user approved at a spec_checkpoint, by absolute path (persisted)
+  specReviews?: Record<string, SpecReviewRecord>
+  // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
+  // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
+  specKeptForRevision?: Map<string, string>
   // System prompt preset for mini agents ('default' | 'mini')
   systemPromptPreset?: 'default' | 'mini' | string
   // Role/type of the last message (for badge display without loading messages)

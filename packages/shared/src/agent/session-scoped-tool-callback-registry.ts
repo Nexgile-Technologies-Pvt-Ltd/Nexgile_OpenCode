@@ -93,6 +93,8 @@ export interface SessionScopedToolCallbacks {
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
   /** Ask the user a question in the chat and wait for the answer (`ask_followup_question`, `ask_questions`). */
   askUserFn?: (question: import('@nexgile/session-tools-core').UserQuestion) => Promise<import('@nexgile/session-tools-core').UserQuestionAnswer>;
+  /** spec_checkpoint (Spec mode): check the phase document, show the checkpoint card, wait for the answer */
+  specCheckpointFn?: (params: { spec?: unknown; phase?: unknown }) => Promise<import('@nexgile/session-tools-core').SpecCheckpointResult>;
   /** plan_exit: the plan the user chose to keep planning on, unchanged since (Coding Agent `planKeptAt`). */
   planUnchangedSinceKeptFn?: (planPath: string) => boolean;
   /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */

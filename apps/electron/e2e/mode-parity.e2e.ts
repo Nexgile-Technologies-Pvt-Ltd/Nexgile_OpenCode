@@ -10,6 +10,9 @@
  * - plan_exit answers as the agent's plan review: Review sends comments on selected plan text
  *   and overall feedback, plan_exit refuses the same file unchanged, a typed reply keeps planning,
  *   Start a new session opens Code with a pointer to the plan file.
+ * - spec_checkpoint (Spec mode only) shows the spec's card (phase, counts, Open) with the agent's
+ *   answers: Keep refining sends the words typed with it, the same document unchanged is refused,
+ *   Proceed approves the phase on the spec's page so the next document may be written.
  *
  * The first test runs against the fake model and reads what the agent was offered and told from the
  * recorded requests. The second runs DeepSeek (only with DEEPSEEK_API_KEY) through a recording proxy.
@@ -42,7 +45,11 @@ const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / 
 
 async function pickMode(window: Page, name: string): Promise<void> {
   await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
+  const listbox = window.getByRole('listbox', { name: 'Mode' })
+  // Spec, not Spec Bootstrap or Spec Sync: by slug when one is the name's
+  const bySlug = listbox.locator(`[data-mode-option="${name.toLowerCase()}"]`)
+  if (await bySlug.count()) await bySlug.click()
+  else await listbox.getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
 }
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
@@ -463,5 +470,115 @@ test('DeepSeek revises its plan from a Review, then implements it on Proceed', a
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
   await expect.poll(() => existsSync(join(project, 'hello.sh')), { timeout: 240_000 }).toBe(true)
   expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__plan_exit').length).toBeGreaterThanOrEqual(2)
+  expect(pageErrors).toEqual([])
+})
+
+const SPEC_REQUIREMENTS = '# Requirements: Cart\n\n## Requirement 1: Add items\n\n### Acceptance Criteria\n\n1. WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart\n2. WHEN a shopper removes an item THE SYSTEM SHALL drop it from the cart\n'
+
+test('spec checkpoint: the card, Keep refining with words, an unchanged document refused, Proceed approves the phase', async ({ launch, profile }) => {
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  const specDir = join(project, '.nexgile', 'specs', 'cart')
+  mkdirSync(specDir, { recursive: true })
+  const requirements = join(specDir, 'requirements.md')
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: toolCallsOnPrompt({
+      CHECKPOINT: [{ name: 'mcp__session__spec_checkpoint', arguments: { spec: 'cart', phase: 'requirements' } }],
+    }),
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Spec')
+  writeFileSync(requirements, SPEC_REQUIREMENTS)
+
+  const toolResult = (text: string, from: number) =>
+    expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text))), { timeout: 90_000 }).toBe(true)
+  const card = window.locator('[data-spec-checkpoint="requirements"]').filter({ visible: true })
+
+  // The card: phase and name, what the document holds, Open, the agent's answers in order
+  let from = llm.requests.length
+  await sendPrompt(window, '[spec:cart] review CHECKPOINT')
+  const turn = await agentRequest('CHECKPOINT', from)
+  expect(offeredTools(turn)).toContain('mcp__session__spec_checkpoint')
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  const question = window.locator('[data-user-question="followup"]').filter({ visible: true })
+  await expect(question).toContainText('Requirements · cart')
+  await expect(card.locator('[data-spec-checkpoint-path]')).toHaveText('.nexgile/specs/cart/requirements.md')
+  await expect(card.locator('[data-spec-checkpoint-counts]')).toHaveText('1 requirement · 2 acceptance criteria')
+  await expect(question.locator('[data-user-question-text]')).toHaveText('The requirements of spec cart are ready for review. Open it to read it, then Proceed or ask for a revision.')
+  await expect(question.locator('[data-spec-checkpoint-choice]')).toHaveText(['Proceed to design', 'Analyze requirements', 'Keep refining'])
+  // The approval question's own warning is not shown: the card is the checkpoint
+  await expect(question).not.toContainText('The agent asks for your approval')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-spec-checkpoint.png') })
+  await card.locator('[data-spec-checkpoint-open]').click()
+  await expect(window.getByText('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await window.keyboard.press('Escape')
+  await expect(card).toBeVisible()
+
+  // Keep refining with words typed in the box sends them with it
+  await question.locator('[data-user-question-own]').fill('Add guest checkout too')
+  await question.locator('[data-spec-checkpoint-choice="keepRefining"]').click()
+  await toolResult('The user wants changes to requirements.md before going on; their words are below.', from)
+  await toolResult('<user_message>\nAdd guest checkout too\n</user_message>', from)
+  await expect(card).toHaveCount(0)
+
+  // Asked again with the document unchanged: refused, nothing asked
+  from = llm.requests.length
+  await sendPrompt(window, 'Again CHECKPOINT')
+  await toolResult('has not changed since the user asked for a revision', from)
+  await expect(card).toHaveCount(0)
+
+  // Revised: Proceed approves requirements on the spec page, so design.md may be written
+  writeFileSync(requirements, `${SPEC_REQUIREMENTS}3. WHEN a guest checks out THE SYSTEM SHALL ask for an email address\n`)
+  from = llm.requests.length
+  await sendPrompt(window, 'Revised CHECKPOINT')
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card.locator('[data-spec-checkpoint-counts]')).toHaveText('1 requirement · 3 acceptance criteria')
+  await question.locator('[data-spec-checkpoint-choice="proceedDesign"]').click()
+  await toolResult('The user approved requirements.md. Write design.md next, then call spec_checkpoint with phase design.', from)
+  const workflow = JSON.parse(readFileSync(join(specDir, 'workflow.json'), 'utf-8'))
+  expect(workflow.flow).toBe('requirements-first')
+  expect(Object.keys(workflow.approvals)).toEqual(['requirements'])
+
+  // Not offered outside Spec mode
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  from = llm.requests.length
+  await sendPrompt(window, 'Hello in Code')
+  expect(offeredTools(await agentRequest('Hello in Code', from))).not.toContain('mcp__session__spec_checkpoint')
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek writes requirements in Spec mode, asks at spec_checkpoint, and writes the design after Proceed', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(600_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Spec')
+  await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small: one requirement with two acceptance criteria.')
+  const requirementsCard = window.locator('[data-spec-checkpoint="requirements"]').filter({ visible: true })
+  await expect(requirementsCard).toBeVisible({ timeout: 300_000 })
+  const name = await requirementsCard.getAttribute('data-spec-checkpoint-name')
+  expect(name).toBeTruthy()
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-spec-checkpoint.png') })
+  await window.locator('[data-spec-checkpoint-choice="proceedDesign"]').filter({ visible: true }).click()
+  const specDir = join(project, '.nexgile', 'specs', name!)
+  await expect.poll(() => Object.keys(JSON.parse(readFileSync(join(specDir, 'workflow.json'), 'utf-8')).approvals ?? {}), { timeout: 60_000 }).toContain('requirements')
+  // The design gate is open: DeepSeek writes design.md and brings it to its own checkpoint
+  await expect(window.locator('[data-spec-checkpoint="design"]').filter({ visible: true })).toBeVisible({ timeout: 300_000 })
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8').length).toBeGreaterThan(50)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-spec-design.png') })
+  // The design checkpoint's call reaches the requests once it is answered
+  await window.locator('[data-spec-checkpoint-choice="keepRefining"]').filter({ visible: true }).click()
+  await expect.poll(() => proxy.toolCalls().filter(c => c.name === 'mcp__session__spec_checkpoint').map(c => c.arguments?.phase), { timeout: 120_000 }).toEqual(expect.arrayContaining(['requirements', 'design']))
   expect(pageErrors).toEqual([])
 })
