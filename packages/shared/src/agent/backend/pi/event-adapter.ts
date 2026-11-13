@@ -22,6 +22,7 @@ import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi
 import { isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi-ai';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { PI_TOOL_NAME_MAP } from './constants.ts';
+import { checklistInputAsTodoWrite } from '../../core/todo-checklist.ts';
 import { toolMetadataStore } from '../../../interceptor-common.ts';
 import { createAgentError, parseError } from '../../errors.ts';
 
@@ -978,6 +979,8 @@ export class PiEventAdapter extends BaseEventAdapter {
     toolName: string,
     args: Record<string, unknown>,
   ): Record<string, unknown> {
+    // update_todo_list sends a markdown checklist; the transcript's to-do list reads TodoWrite's array
+    if (toolName === 'TodoWrite') return checklistInputAsTodoWrite(args);
     if (toolName === 'Edit') {
       const normalized = { ...args };
       if ('path' in normalized && !('file_path' in normalized)) {
