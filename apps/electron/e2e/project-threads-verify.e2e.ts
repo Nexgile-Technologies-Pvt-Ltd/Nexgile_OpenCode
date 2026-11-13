@@ -167,6 +167,9 @@ test('a thread whose "npm test passes" line is not met is sent back; its card sh
   await expect(thr.getByTestId('thread-verification')).toHaveText('Verified: its changes meet every line.', { timeout: 60_000 })
   await expect(thr.locator('[data-thread-state]')).toHaveText('Finished')
   await expect(reportUnder(window, 'Fix the sum test')).toContainText('Fixed sum.test.js too.')
+  // The report starts folded to how many lines were met; Show more lists them with how.
+  await expect(reportUnder(window, 'Fix the sum test').getByTestId('thread-report-done-when-count')).toHaveText('Done when1/1')
+  await reportUnder(window, 'Fix the sum test').getByTestId('thread-report-toggle').click()
   await expect(reportUnder(window, 'Fix the sum test').getByTestId('report-done-when')).toContainText('npm test passes · met: ran npm test')
   expect(checks).toBe(2)
   // The check looked with its read-only tools: what it found came back to it as data.
