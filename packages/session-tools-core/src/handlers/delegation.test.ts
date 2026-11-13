@@ -84,19 +84,35 @@ describe('attempt_completion (MSH-07)', () => {
     expect((await handleAttemptCompletion(ctx, { result: ' ' })).isError).toBe(true);
   });
 
-  it('is refused outside a sub-task', async () => {
-    const result = await handleAttemptCompletion({} as SessionToolContext, { result: 'done' });
-    expect(result.isError).toBe(true);
-    expect(text(result)).toContain('only available to a sub-task');
+  it('ends a chat nobody delegated with its result as the answer', async () => {
+    const completed: string[] = [];
+    const ctx = { completeTask: async (r: string) => { completed.push(r); return { message: 'Shown.' }; } } as unknown as SessionToolContext;
+    const result = await handleAttemptCompletion(ctx, { result: ' Done. ' });
+    expect(result.isError).toBeFalsy();
+    expect(text(result)).toBe('Shown.');
+    expect(completed).toEqual(['Done.']);
+    expect((await handleAttemptCompletion({} as SessionToolContext, { result: 'done' })).isError).toBe(true);
   });
 
-  it('is offered only to a sub-task; new_task and new_parallel_tasks to every session', () => {
+  it('refuses a result its checks refuse, and hands on nothing', async () => {
+    const completed: string[] = [];
+    const ctx = {
+      checkCompletion: async (r: string) => (r.includes('npm test') ? 'Not completed: your result describes these commands as run' : undefined),
+      completeTask: async (r: string) => { completed.push(r); return { message: 'Shown.' }; },
+    } as unknown as SessionToolContext;
+    const refused = await handleAttemptCompletion(ctx, { result: '`npm test` passed.' });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('Not completed: your result describes these commands as run');
+    expect(completed).toEqual([]);
+    expect((await handleAttemptCompletion(ctx, { result: 'Fixed the typo.' })).isError).toBeFalsy();
+    expect(completed).toEqual(['Fixed the typo.']);
+  });
+
+  it('is offered to every chat, as in the Coding Agent; new_task and new_parallel_tasks too', () => {
     const names = (opts?: Parameters<typeof getSessionToolDefs>[0]) => getSessionToolDefs(opts).map(def => def.name);
-    expect(names()).toContain('new_task');
-    expect(names()).toContain('new_parallel_tasks');
-    expect(names()).not.toContain('attempt_completion');
-    expect(names({ includeAttemptCompletion: true })).toContain('attempt_completion');
-    expect(names({ profile: 'coding', includeAttemptCompletion: true })).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
+    expect(names()).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
+    expect(names({ includeAttemptCompletion: false })).not.toContain('attempt_completion');
+    expect(names({ profile: 'coding' })).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
     // Explore runs them (the approval prompt is the permission pipeline's)
     expect([...getSessionSafeAllowedToolNames({ includeAttemptCompletion: true })]).toEqual(expect.arrayContaining(['new_task', 'new_parallel_tasks', 'attempt_completion']));
   });

@@ -850,12 +850,13 @@ At most ${MAX_PARALLEL_CHILDREN} children per call. Each entry has the same shap
 
 CRITICAL: This tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
 
-  attempt_completion: `You are a sub-task another chat delegated to you. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work: it is handed back to the chat that delegated this task, as its answer.
+  // The Coding Agent's text (src/core/prompts/tools/native-tools/attempt_completion.ts), verbatim
+  attempt_completion: `After each tool use, the user will respond with the result of that tool use, i.e. if it succeeded or failed, along with any reasons for failure. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work to the user. The user may respond with feedback if they are not satisfied with the result, which you can use to make improvements and try again.
 
-IMPORTANT NOTE: This tool CANNOT be used until you've confirmed that any previous tool uses were successful. Failure to do so will result in code corruption and system failure. Before using this tool, you must confirm that you've received successful results for any previous tool uses. If not, then DO NOT use this tool.
+IMPORTANT NOTE: This tool CANNOT be used until you've confirmed from the user that any previous tool uses were successful. Failure to do so will result in code corruption and system failure. Before using this tool, you must confirm that you've received successful results from the user for any previous tool uses. If not, then DO NOT use this tool.
 
 Parameters:
-- result: (required) The result of the task. Formulate this result in a way that is final and does not require further input from the user. Don't end your result with questions or offers for further assistance. Write the final answer once, here: do not also send it as a message before calling this tool. After calling it, end your reply.
+- result: (required) The result of the task. Formulate this result in a way that is final and does not require further input from the user. Don't end your result with questions or offers for further assistance: when you need the user's answer before you can finish (which file they meant, whether to go on), ask it with ask_followup_question instead of completing. Write the final answer once, here: do not also send it as a message before calling this tool.
 
 Example: Completing after updating CSS
 { "result": "I've updated the CSS to use flexbox layout for better responsiveness" }`,
@@ -1413,8 +1414,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Questions to the user (the Coding Agent's): the call waits for the answer the chat collects
   { name: 'ask_followup_question', description: TOOL_DESCRIPTIONS.ask_followup_question, inputSchema: AskFollowupQuestionSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskFollowupQuestion },
   { name: 'ask_questions', description: TOOL_DESCRIPTIONS.ask_questions, inputSchema: AskQuestionsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskQuestions },
-  // Delegation into modes (MSH-07): the caller waits for the child sessions' results; attempt_completion
-  // is offered only to a delegated sub-task. Explore and Ask ask before each one (pre-tool-use).
+  // Delegation into modes (MSH-07): the caller waits for the child sessions' results. Explore and Ask
+  // ask before each one (pre-tool-use). attempt_completion ends every chat's task, as in the Coding
+  // Agent: a sub-task's result goes back to the chat that delegated it.
   { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
   { name: 'new_parallel_tasks', description: TOOL_DESCRIPTIONS.new_parallel_tasks, inputSchema: NewParallelTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewParallelTasks },
   { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
@@ -1644,7 +1646,7 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
-  /** Include `attempt_completion` (MSH-07). Defaults to FALSE: offered only to a sub-task started by new_task / new_parallel_tasks. */
+  /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
@@ -1703,7 +1705,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
       return false;
     }
-    if (!options?.includeAttemptCompletion && def.name === 'attempt_completion') {
+    if (options?.includeAttemptCompletion === false && def.name === 'attempt_completion') {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

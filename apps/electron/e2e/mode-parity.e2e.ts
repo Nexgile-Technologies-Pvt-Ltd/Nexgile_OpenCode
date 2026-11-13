@@ -582,3 +582,84 @@ test('DeepSeek writes requirements in Spec mode, asks at spec_checkpoint, and wr
   await expect.poll(() => proxy.toolCalls().filter(c => c.name === 'mcp__session__spec_checkpoint').map(c => c.arguments?.phase), { timeout: 120_000 }).toEqual(expect.arrayContaining(['requirements', 'design']))
   expect(pageErrors).toEqual([])
 })
+
+const COMPLETED_ACK = 'Your result is shown to the user as your answer.'
+
+test('attempt_completion in every chat: a closing offer and an unrun command refused once, an accepted result is the answer', async ({ launch, profile }) => {
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const scripted = toolCallsOnPrompt({
+    OFFER: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'The bug is in `parse()`: it drops the last line.\n\nWould you like me to fix it?' } }],
+    ANSWER: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'The bug is in parse(): it drops the last line of the file.' } }],
+    CLAIM: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'Fixed the parser. `bun test` passed.' } }],
+  })
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    // After an accepted result the model ends its reply with nothing more, as the tool asks
+    respond: body => {
+      const messages: any[] = body?.messages ?? []
+      const last = messages[messages.length - 1]
+      if (last?.role === 'tool' && String(last.content).includes(COMPLETED_ACK)) return { content: '' }
+      return scripted(body)
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Chat')
+
+  const toolResult = (text: string, from: number) =>
+    expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text))), { timeout: 90_000 }).toBe(true)
+
+  // Chat: an answer ending with an offer is refused, with the agent's words
+  let from = llm.requests.length
+  await sendPrompt(window, 'Why does it fail OFFER')
+  expect(offeredTools(await agentRequest('OFFER', from))).toContain('mcp__session__attempt_completion')
+  await toolResult('Not completed: your answer ends with an offer:', from)
+
+  // An accepted result is the turn's answer: shown as the response, the tool's acknowledgement is not
+  from = llm.requests.length
+  await sendPrompt(window, 'Now the ANSWER')
+  await toolResult(COMPLETED_ACK, from)
+  await expect(window.getByText('The bug is in parse(): it drops the last line of the file.').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByText(COMPLETED_ACK).filter({ visible: true })).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-attempt-completion.png') })
+
+  // Code: a command the result reports as run that never ran is refused once, then taken
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await pickMode(window, 'Code')
+  from = llm.requests.length
+  await sendPrompt(window, 'Fix it CLAIM')
+  expect(offeredTools(await agentRequest('CLAIM', from))).toContain('mcp__session__attempt_completion')
+  await toolResult('Not completed: your result describes these commands as run, but no command in this task ran them:\n- `bun test`', from)
+  from = llm.requests.length
+  await sendPrompt(window, 'Sure CLAIM')
+  await toolResult(COMPLETED_ACK, from)
+  await expect(window.getByText('Fixed the parser. bun test passed.').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek finishes a Chat answer with attempt_completion, shown as its reply', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Chat')
+  await sendPrompt(window, 'What is 17 times 3? Give your answer with the attempt_completion tool, as one sentence that contains the number, and write nothing else.')
+  await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(COMPLETED_ACK))), { timeout: 180_000 }).toBe(true)
+  const call = proxy.toolCalls().find(c => c.name === 'mcp__session__attempt_completion')!
+  expect(String(call.arguments.result)).toContain('51')
+  await expect(window.getByText(/51/).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
+  await expect(window.getByText(COMPLETED_ACK).filter({ visible: true })).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-attempt-completion.png') })
+  expect(pageErrors).toEqual([])
+})

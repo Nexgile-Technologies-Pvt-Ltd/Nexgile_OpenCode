@@ -216,6 +216,23 @@ function getToolStatus(message: Message): ActivityStatus {
  * @param message - The message to convert
  * @param existingActivities - Activities already in the turn (for depth lookup)
  */
+const ATTEMPT_COMPLETION = /(?:^|__)attempt_completion$/
+
+/**
+ * The result of the turn's last accepted `attempt_completion` (a top-level call that did not
+ * fail), or undefined. A sub-agent's own call (nested) is not the turn's answer.
+ */
+export function completedTaskResult(activities: readonly ActivityItem[]): { id: string; result: string } | undefined {
+  for (let index = activities.length - 1; index >= 0; index--) {
+    const activity = activities[index]!
+    if (activity.type !== 'tool' || !ATTEMPT_COMPLETION.test(activity.toolName ?? '') || activity.parentId) continue
+    if (activity.status !== 'completed' || activity.error) continue
+    const result = (activity.toolInput as { result?: unknown } | undefined)?.result
+    if (typeof result === 'string' && result.trim()) return { id: activity.id, result: result.trim() }
+  }
+  return undefined
+}
+
 function messageToActivity(message: Message, existingActivities: ActivityItem[] = []): ActivityItem {
   const activity: ActivityItem = {
     id: message.id,
@@ -399,6 +416,19 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         }
         currentTurn.isStreaming = false
         currentTurn.isComplete = true
+      }
+
+      // attempt_completion's accepted result is the turn's answer (the Coding Agent's completion
+      // row): shown as the response, with anything the agent wrote after it below
+      const completion = completedTaskResult(currentTurn.activities)
+      if (completion) {
+        const after = currentTurn.response?.text?.trim()
+        currentTurn.response = {
+          text: after && !completion.result.includes(after) ? `${completion.result}\n\n${after}` : completion.result,
+          isStreaming: false,
+          messageId: currentTurn.response?.messageId ?? completion.id,
+          annotations: currentTurn.response?.annotations,
+        }
       }
 
       // If no response but we have intermediate text, promote the last one to response
