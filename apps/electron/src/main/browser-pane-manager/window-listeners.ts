@@ -237,7 +237,10 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   })
 
   pageWc.on('page-favicon-updated', (_event, favicons) => {
-    instance.favicon = favicons[0] || null
+    // The app's windows show only https and data: images (their CSP keeps http images, such as
+    // tracking pixels, out): a plain-http favicon (a local dev server) gets the generic icon
+    // instead of a blocked request.
+    instance.favicon = favicons.find(url => /^(https:|data:)/i.test(url)) ?? null
     this.emitStateChange(instance)
   })
 

@@ -16,7 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpFakeModel, startNewSession } from './support/chat'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { pickMode, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { startSiteServer, type SiteServer } from './support/site-server'
 
@@ -147,6 +147,7 @@ test('with "Show what the agent does in the browser" on, each click of the agent
     }
   })
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Press the buttons on the items page')
   await expect.poll(() => llm!.toolResult(4), { timeout: 90_000 }).toBeDefined()
   await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 60_000 })
@@ -231,6 +232,7 @@ test("an agent session in its own window says who drives it; touching the window
   running = launched
   const { app, window, pageErrors } = launched
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Press the first button on the items page')
 
   // The agent's next call waits for the session back, and the panel names it

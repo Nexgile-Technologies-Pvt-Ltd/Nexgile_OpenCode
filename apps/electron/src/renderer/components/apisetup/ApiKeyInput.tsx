@@ -203,6 +203,12 @@ function getPresetForUrl(url: string, presets: Preset[]): PresetKey {
   return match?.key ?? 'custom'
 }
 
+/** An example for the Default Model field that fits the endpoint's protocol. */
+export function defaultModelPlaceholder(preset: string, customApi: CustomEndpointApi): string {
+  if (preset === 'custom' && customApi === 'openai-completions') return 'e.g. llama-3.3-70b-instruct, qwen3-coder'
+  return 'e.g. claude-opus-5-5, claude-opus-4-8, claude-sonnet-5, claude-haiku-4-5'
+}
+
 function parseModelList(value: string): string[] {
   return value
     .split(',')
@@ -506,7 +512,10 @@ export function ApiKeyInput({
       setConnectionDefaultModel(COMPAT_KIMI_DEFAULTS)
     } else if (preset.key === 'manifest') {
       setConnectionDefaultModel('auto')
-    } else if (preset.key === 'custom' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(preset.key)) {
+    } else if (preset.key === 'custom') {
+      // A custom endpoint serves its own models: the user types their ids (no guess from another provider).
+      setConnectionDefaultModel('')
+    } else if (OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(preset.key)) {
       setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
     } else if (preset.catalog?.models.kind === 'fetch') {
       setConnectionDefaultModel(preset.catalog.models.defaultModelId ?? '')
@@ -550,7 +559,7 @@ export function ApiKeyInput({
         setConnectionDefaultModel(COMPAT_MINIMAX_DEFAULTS)
       } else if (presetKey === 'kimi-coding') {
         setConnectionDefaultModel(COMPAT_KIMI_DEFAULTS)
-      } else if (presetKey === 'openrouter' || presetKey === 'vercel-ai-gateway' || presetKey === 'custom' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(presetKey)) {
+      } else if (presetKey === 'openrouter' || presetKey === 'vercel-ai-gateway' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(presetKey)) {
         setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
       }
     }
@@ -1478,7 +1487,7 @@ export function ApiKeyInput({
           <Label htmlFor="connection-default-model" className="font-normal text-secondary">
             Default Model{' '}
             <span className="text-tertiary">
-              · {!isBedrock && baseUrl.trim() ? 'required' : 'optional'}
+              · {!isBedrock && (baseUrl.trim() || activePreset === 'custom') ? 'required' : 'optional'}
             </span>
           </Label>
           <div className={cn(
@@ -1493,7 +1502,7 @@ export function ApiKeyInput({
                 setConnectionDefaultModel(e.target.value)
                 setModelError(null)
               }}
-              placeholder="e.g. claude-opus-5-5, claude-opus-4-8, claude-sonnet-5, claude-haiku-4-5"
+              placeholder={defaultModelPlaceholder(activePreset, customApi)}
               className="border-0 bg-transparent shadow-none"
               disabled={isDisabled}
             />

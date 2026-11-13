@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { usePlatform } from '@nexgile/ui'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 
@@ -136,12 +137,11 @@ function thumbnailUrl(path: string): string {
   return `thumbnail://thumb/${encodeURIComponent(path)}`
 }
 
-async function openFile(path: string, t: (key: string) => string): Promise<void> {
-  try {
-    await window.electronAPI.openFile(path)
-  } catch (err) {
-    toast.error(t('threads.report.openFailed'), { description: err instanceof Error ? err.message : String(err) })
-  }
+/** Opens a report's screenshot or recording in its own app, through the platform's opener. */
+function useOpenReportFile(): (path: string) => void {
+  const { onOpenFileExternal, onOpenFile } = usePlatform()
+  const open = onOpenFileExternal ?? onOpenFile
+  return useCallback((path: string) => { open?.(path) }, [open])
 }
 
 /**
@@ -150,6 +150,7 @@ async function openFile(path: string, t: (key: string) => string): Promise<void>
  */
 function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { video: string; threadId: string; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
+  const openReportFile = useOpenReportFile()
   const [preview, setPreview] = useState<{ url: string; image: boolean } | null>(null)
   useEffect(() => {
     let url: string | undefined
@@ -175,7 +176,7 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
       className="basis-full overflow-hidden rounded inset-ring inset-ring-border hover:opacity-90 sm:basis-auto"
       title={name}
       aria-label={t('threads.report.watch')}
-      onClick={() => void openFile(video, t)}
+      onClick={() => openReportFile(video)}
       data-testid="thread-recording-preview"
     >
       {preview.image
@@ -188,6 +189,7 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
 /** A report's screenshots (thumbnails) and recordings (an animated thumbnail, Watch, Open trace). */
 export function ReportPictures({ report, threadId, workspaceId, projectSlug }: { report: ThreadReport; threadId: string; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
+  const openReportFile = useOpenReportFile()
   const shots = report.screenshots ?? []
   const recordings = report.recordings ?? []
   if (shots.length === 0 && recordings.length === 0) return null
@@ -203,7 +205,7 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                 type="button"
                 className="overflow-hidden rounded inset-ring inset-ring-border hover:opacity-90"
                 title={path.split(/[\\/]/).pop()}
-                onClick={() => void openFile(path, t)}
+                onClick={() => openReportFile(path)}
                 data-testid="thread-report-screenshot"
                 data-path={path}
               >
@@ -228,7 +230,7 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                     <RecordingThumbnail video={(recording.copy ?? recording.video)!} threadId={threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
                   )}
                   {(recording.copy ?? recording.video) && (
-                    <Button size="sm" variant="ghost" onClick={() => void openFile((recording.copy ?? recording.video)!, t)} data-testid="thread-recording-watch">
+                    <Button size="sm" variant="ghost" onClick={() => openReportFile((recording.copy ?? recording.video)!)} data-testid="thread-recording-watch">
                       {t('threads.report.watch')}
                     </Button>
                   )}

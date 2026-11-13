@@ -5,7 +5,8 @@
  *   when it starts, and keeps them to the end: an edit applies to the next
  *   session (or to this one when it is reopened). Taking trust away is the
  *   exception: a project hook checks that its folder is still trusted at
- *   every run, so revoking trust stops it at its next hook.
+ *   every run, so revoking trust stops it at its next hook. Approving is the
+ *   other: a project hook approved while the session runs joins it.
  * - **Payload.** Every hook gets the event's envelope (`version`, `event`,
  *   `hook_event_name`, `session`, `workspace`) plus the event's own key.
  * - **Completion budget.** BeforeTaskComplete, SubagentStop, TeammateIdle and
@@ -24,11 +25,11 @@
  *   one ({@link HookSession.resetMessageBudgets}).
  */
 
-import { unwatchFile, watchFile, type Stats } from 'node:fs';
+import { statSync, unwatchFile, watchFile, type Stats } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getHooksJsonApprovalState } from './trust.ts';
+import { getHookApprovalsPath, getHooksJsonApprovalState } from './trust.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy } from './settings.ts';
 import {
   BARE_PAYLOAD_HOOK_EVENTS,
@@ -382,9 +383,50 @@ export class HookSession {
   getSnapshot(): HooksJsonSnapshot {
     if (!this.snapshot) {
       this.snapshot = (this.options.loadSnapshot ?? ((root: string) => loadHooksJsonSnapshot(root, { projectTrusted: this.isTrusted(), ...(this.options.workspaceRoot ? { workspaceRoot: this.options.workspaceRoot } : {}) })))(this.options.projectRoot);
+      this.approvalsStamp = this.readApprovalsStamp();
       this.syncFileWatches();
+    } else {
+      this.pickUpNewlyApprovedProjectHooks();
     }
     return this.snapshot;
+  }
+
+  /** When hook-approvals.json last changed, as seen when the snapshot was last brought up to date. */
+  private approvalsStamp: number | null = null;
+
+  private readApprovalsStamp(): number {
+    try {
+      return statSync(getHookApprovalsPath()).mtimeMs;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * The snapshot stays what the session started with, with one exception: a
+   * project hook the person approves while the chat is open (Review hooks →
+   * Approve) runs in that chat from then on. Only hooks of the folder's
+   * hooks.json that are approved as they are now are added; a hook that was
+   * not approved, or changed since, is still left out, so an edit to the file
+   * alone never reaches a running session.
+   */
+  private pickUpNewlyApprovedProjectHooks(): void {
+    if (!this.snapshot || this.options.loadSnapshot || this.disposed) return;
+    const stamp = this.readApprovalsStamp();
+    if (stamp === this.approvalsStamp) return;
+    this.approvalsStamp = stamp;
+    if (!this.isTrusted()) return;
+    try {
+      const projectPath = getProjectHooksJsonPath(this.options.projectRoot);
+      if (resolve(projectPath) === resolve(getGlobalHooksJsonPath())) return;
+      const present = new Set(this.snapshot.hooks.map(h => `${h.scope}/${h.hook.id}`));
+      const added = loadHooksJsonFile(projectPath, 'project').hooks.filter(h => !present.has(`${h.scope}/${h.hook.id}`) && this.isApproved(h));
+      if (added.length === 0) return;
+      this.snapshot = { ...this.snapshot, hooks: [...this.snapshot.hooks, ...added] };
+      this.syncFileWatches();
+    } catch {
+      // Keep the snapshot as it was
+    }
   }
 
   /** Read the hook files again (a reopened session). Hooks added later (a skill's) register again on their next use. */

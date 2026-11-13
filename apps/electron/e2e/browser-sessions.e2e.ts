@@ -63,7 +63,8 @@ test('two sessions of a task keep separate cookies; the panel lists them and clo
 
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Compare a signed-in and a fresh browser')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Open the page signed in and in a fresh browser')
   await expect(window.getByText('Both sessions are open.').first()).toBeVisible({ timeout: 90_000 })
 
   // The cookie "main" set is not seen by "other"

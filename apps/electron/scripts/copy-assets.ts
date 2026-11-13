@@ -11,10 +11,15 @@
  * Run: bun scripts/copy-assets.ts
  */
 
-import { cpSync, copyFileSync, mkdirSync } from 'fs';
+import { cpSync, copyFileSync, mkdirSync, readdirSync, rmSync } from 'fs';
 import { join } from 'path';
 
-// Copy all resources (icons, themes, docs, permissions, tool-icons, etc.)
+// Copy all resources (icons, themes, docs, permissions, tool-icons, etc.). Each copied entry is
+// replaced, not merged: a file removed from resources/ (e.g. an old release note) must not stay
+// in an earlier build's dist/ and ship again. Other files under dist/resources (axe-core, …) stay.
+for (const entry of readdirSync('resources')) {
+  rmSync(join('dist', 'resources', entry), { recursive: true, force: true });
+}
 cpSync('resources', 'dist/resources', { recursive: true });
 
 console.log('✓ Copied resources/ → dist/resources/');

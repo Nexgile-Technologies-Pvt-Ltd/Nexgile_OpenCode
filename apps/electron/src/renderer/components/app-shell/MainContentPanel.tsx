@@ -43,22 +43,26 @@ import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelecti
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
 import { extractLabelId } from '@nexgile/shared/labels'
 import type { SessionStatusId } from '@/config/session-status-config'
-import { SourceInfoPage, ChatPage } from '@/pages'
-import SkillInfoPage from '@/pages/SkillInfoPage'
-import HookInfoPage from '@/pages/HookInfoPage'
-import SpecInfoPage from '@/pages/SpecInfoPage'
-import SteeringInfoPage from '@/pages/SteeringInfoPage'
+import ChatPage from '@/pages/ChatPage'
+import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
-import { AutomationInfoPage } from '../automations/AutomationInfoPage'
-import ProjectInfoPage from '@/pages/ProjectInfoPage'
-import { ProjectsHome } from '@/components/projects/ProjectsHome'
-import { KanbanBoardContainer } from './kanban/KanbanBoardContainer'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
+
+// The board view, an automation's details and the detail pages below load on demand, outside the startup bundle.
+const KanbanBoardContainer = React.lazy(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
+const AutomationInfoPage = React.lazy(() => import('../automations/AutomationInfoPage').then(m => ({ default: m.AutomationInfoPage })))
+const SkillInfoPage = React.lazy(() => import('@/pages/SkillInfoPage'))
+const HookInfoPage = React.lazy(() => import('@/pages/HookInfoPage'))
+const SpecInfoPage = React.lazy(() => import('@/pages/SpecInfoPage'))
+const SteeringInfoPage = React.lazy(() => import('@/pages/SteeringInfoPage'))
+const ProjectInfoPage = React.lazy(() => import('@/pages/ProjectInfoPage'))
+const ProjectsHome = React.lazy(() => import('@/components/projects/ProjectsHome').then(m => ({ default: m.ProjectsHome })))
+const lazyFallback = <div className="flex-1" data-panel-loading="" />
 
 export interface MainContentPanelProps {
   /** Whether both sidebar and navigator are hidden (focus mode / CMD+.) */
@@ -299,11 +303,11 @@ export function MainContentPanel({
     if (navState.details?.type === 'spec') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <SpecInfoPage
+          <React.Suspense fallback={lazyFallback}><SpecInfoPage
             specName={navState.details.specName}
             workspaceId={activeWorkspaceId || ''}
             workingDirectory={specsWorkingDirectory}
-          />
+          /></React.Suspense>
         </Panel>
       )
     }
@@ -331,11 +335,11 @@ export function MainContentPanel({
     if (navState.details?.type === 'skill') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <SkillInfoPage
+          <React.Suspense fallback={lazyFallback}><SkillInfoPage
             skillSlug={navState.details.skillSlug}
             workspaceId={activeWorkspaceId || ''}
             workingDirectory={activeSessionWorkingDirectory}
-          />
+          /></React.Suspense>
         </Panel>
       )
     }
@@ -352,13 +356,13 @@ export function MainContentPanel({
     if (navState.details) {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <SteeringInfoPage
+          <React.Suspense fallback={lazyFallback}><SteeringInfoPage
             key={`${navState.details.scope}/${navState.details.name}`}
             scope={navState.details.scope}
             name={navState.details.name}
             workspaceId={activeWorkspaceId || ''}
             workingDirectory={activeSessionWorkingDirectory}
-          />
+          /></React.Suspense>
         </Panel>
       )
     }
@@ -388,6 +392,7 @@ export function MainContentPanel({
       if (automation) {
         return wrapWithStoplight(
           <Panel variant="grow" className={className}>
+            <React.Suspense fallback={lazyFallback}>
             <AutomationInfoPage
               automation={automation}
               executions={executions}
@@ -398,6 +403,7 @@ export function MainContentPanel({
               onDelete={onDeleteAutomation ? () => onDeleteAutomation(automation.id) : undefined}
               onReplay={onReplayAutomation}
             />
+            </React.Suspense>
           </Panel>
         )
       }
@@ -428,13 +434,13 @@ export function MainContentPanel({
     if (navState.details?.type === 'hook') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <HookInfoPage
+          <React.Suspense fallback={lazyFallback}><HookInfoPage
             key={`${navState.details.scope}/${navState.details.hookId}`}
             scope={navState.details.scope}
             hookId={navState.details.hookId}
             workspaceId={activeWorkspaceId || ''}
             workingDirectory={activeSessionWorkingDirectory}
-          />
+          /></React.Suspense>
         </Panel>
       )
     }
@@ -460,13 +466,13 @@ export function MainContentPanel({
     if (projectDetails && projectDetails.type === 'project') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <ProjectInfoPage projectSlug={projectDetails.projectSlug} />
+          <React.Suspense fallback={lazyFallback}><ProjectInfoPage projectSlug={projectDetails.projectSlug} /></React.Suspense>
         </Panel>
       )
     }
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <ProjectsHome />
+        <React.Suspense fallback={lazyFallback}><ProjectsHome /></React.Suspense>
       </Panel>
     )
   }
@@ -477,7 +483,9 @@ export function MainContentPanel({
     if (navState.viewMode === 'board') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <KanbanBoardContainer />
+          <React.Suspense fallback={lazyFallback}>
+            <KanbanBoardContainer />
+          </React.Suspense>
         </Panel>
       )
     }

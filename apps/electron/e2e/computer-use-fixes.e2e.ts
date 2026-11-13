@@ -12,7 +12,7 @@
  *
  * The Windows-only parts of the report (dialogs, the taskbar, extended keys, drag, typing that
  * stops on a focus change, Unicode titles) need Win32 and are covered by unit tests here.
- * Linux needs xdotool for the desktop parts (they are skipped without it), like computer-use.e2e.ts.
+ * Linux needs xdotool and xprop (x11-utils) for the desktop parts (they are skipped without it), like computer-use.e2e.ts.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
@@ -69,7 +69,7 @@ function resultsFor(requests: RecordedRequest[], marker: string): string[] {
   return []
 }
 
-const hasXdotool = process.platform === 'linux' && spawnSync('xdotool', ['version']).status === 0
+const hasXdotool = process.platform === 'linux' && spawnSync('xdotool', ['version']).status === 0 && spawnSync('xprop', ['-version']).status === 0
 const xdo = (args: string[]) => String(spawnSync('xdotool', args, { encoding: 'utf8' }).stdout ?? '').trim()
 
 async function api<T>(window: Page, fn: string, ...args: unknown[]): Promise<T> {
@@ -128,7 +128,7 @@ test.afterEach(async () => {
 })
 
 test('computer use: one turn\'s actions run in order, a closed window is an error, move stays, screenshots all saved', async ({ launch, profile }) => {
-  test.skip(!hasXdotool, 'needs xdotool on Linux')
+  test.skip(!hasXdotool, 'needs xdotool and xprop (x11-utils) on Linux')
   test.setTimeout(240_000)
   const A = 'A'.repeat(40)
   const B = 'B'.repeat(40)
@@ -178,7 +178,7 @@ test('computer use: one turn\'s actions run in order, a closed window is an erro
 })
 
 test('computer use: Stop on a waiting card asks again later; removing an "Always allowed" app applies to open chats', async ({ launch }) => {
-  test.skip(!hasXdotool, 'needs xdotool on Linux')
+  test.skip(!hasXdotool, 'needs xdotool and xprop (x11-utils) on Linux')
   test.setTimeout(300_000)
   SCRIPTS['CU-FIX-STOP'] = [{ calls: [{ action: 'type', app: 'CuTarget', text: 's' }] }]
   SCRIPTS['CU-FIX-AGAIN'] = [{ calls: [{ action: 'click', app: 'CuTarget', x: 120, y: 40 }] }, { calls: [{ action: 'type', app: 'CuTarget', text: 'a' }] }]

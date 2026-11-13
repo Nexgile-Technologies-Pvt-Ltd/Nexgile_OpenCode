@@ -484,6 +484,8 @@ export interface StoredMessage {
   type: MessageRole;
   content: string;
   timestamp?: number;
+  /** Persisted copy of `Message.hidden`: reaches the model, never shown (nor used as the session's preview) */
+  hidden?: boolean;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;

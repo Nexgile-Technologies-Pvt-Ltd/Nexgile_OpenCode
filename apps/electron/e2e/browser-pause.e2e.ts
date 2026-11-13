@@ -57,7 +57,8 @@ test('Pause holds the next browser call and names it; Step runs one and holds th
 
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Look at the home page')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Open the home page')
 
   await atNextCall.promise
   const bar = sessionBar(window)

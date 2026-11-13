@@ -15,6 +15,7 @@
  * `.nexgilemodes` holds its modes. Texts are saved when a field loses focus.
  */
 
+import { usePlatform } from '@nexgile/ui'
 import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -121,6 +122,9 @@ interface NewModeForm {
 
 export default function ModesSettingsPage() {
   const { t } = useTranslation()
+  // Mode files open in the user's editor (as before), through the platform's opener
+  const { onOpenFileExternal, onOpenFile } = usePlatform()
+  const openInEditor = onOpenFileExternal ?? onOpenFile
   const { activeWorkspaceId, activeSessionWorkingDirectory, llmConnections, enabledSources } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
@@ -307,7 +311,7 @@ export default function ModesSettingsPage() {
   const openConfig = async (source: CustomModeSource) => {
     try {
       const path = await window.electronAPI.openModesConfig(workspaceId!, workingDirectory, source)
-      await window.electronAPI.openFile(path)
+      openInEditor?.(path)
     } catch (error) {
       toast.error(errorText(error))
     }
@@ -317,7 +321,7 @@ export default function ModesSettingsPage() {
   const openRulesFile = async (modeSlug: string | null, scope: CustomModeSource) => {
     try {
       const path = await window.electronAPI.openModeRulesFile(workspaceId!, workingDirectory, modeSlug, scope)
-      await window.electronAPI.openFile(path)
+      openInEditor?.(path)
     } catch (error) {
       toast.error(errorText(error))
     }

@@ -8,6 +8,7 @@
  * (`getModeSwitchNotice`), like an agent switch.
  */
 
+import { modeAllowsBrowser } from './browser-modes.ts';
 import type { ModeConfig } from './types.ts';
 import { modeAllowsBrowserTools, modeGroupNames } from './tool-groups.ts';
 
@@ -46,9 +47,11 @@ function toolGroupsLine(mode: ModeConfig): string {
 /** The mcp group's part of the line; a mode limited to some MCP servers names them (MCP-10). */
 function mcpPart(mode: ModeConfig): string {
   const allowed = mode.allowedMcpServers;
-  if (!allowed) return 'use MCP sources and the browser';
+  // No browser in the modes that neither test nor build UI (Coding Agent `BROWSERLESS_MODES`)
+  const hasBrowser = modeAllowsBrowser(mode.slug);
+  if (!allowed) return hasBrowser ? 'use MCP sources and the browser' : 'use MCP sources, not the browser';
   if (allowed.length === 0) return 'no MCP sources or browser';
-  const browser = modeAllowsBrowserTools(mode)
+  const browser = hasBrowser && modeAllowsBrowserTools(mode)
     ? ' (playwright is also the built-in browser)'
     : ', not the browser';
   return `MCP sources only from the servers ${allowed.join(', ')}${browser}`;
