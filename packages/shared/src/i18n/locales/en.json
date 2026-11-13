@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "Working on it...",
   "chat.processing.zipping": "Zipping...",
   "chat.processing.zooming": "Zooming...",
+  "chat.promptCommand.noFolder": "This chat has no project folder, so /{{command}} has nothing to work on. Choose your project with the folder button under the message box, then run /{{command}} again.",
+  "chat.promptCommand.noFolderTitle": "No project folder",
   "chat.queuedBadge": "Queued",
   "chat.renameSession": "Rename Session",
   "chat.reviewFileChanges": "Review changes",

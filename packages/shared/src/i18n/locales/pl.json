@@ -1013,6 +1013,8 @@
   "chat.processing.workingOnIt": "Pracuję nad tym...",
   "chat.processing.zipping": "Gnam...",
   "chat.processing.zooming": "Pędzę...",
+  "chat.promptCommand.noFolder": "Ten czat nie ma folderu projektu, więc /{{command}} nie ma na czym pracować. Wybierz projekt przyciskiem folderu pod polem wiadomości, a potem uruchom /{{command}} ponownie.",
+  "chat.promptCommand.noFolderTitle": "Brak folderu projektu",
   "chat.queuedBadge": "W kolejce",
   "chat.renameSession": "Zmień nazwę sesji",
   "chat.reviewFileChanges": "Przejrzyj zmiany",

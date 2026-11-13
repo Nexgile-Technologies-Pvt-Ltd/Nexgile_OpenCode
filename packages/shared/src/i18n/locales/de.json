@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "Wird bearbeitet...",
   "chat.processing.zipping": "Flitzt...",
   "chat.processing.zooming": "Rast...",
+  "chat.promptCommand.noFolder": "Dieser Chat hat keinen Projektordner, daher hat /{{command}} nichts zu bearbeiten. Wähle dein Projekt mit der Ordner-Schaltfläche unter dem Nachrichtenfeld und führe /{{command}} erneut aus.",
+  "chat.promptCommand.noFolderTitle": "Kein Projektordner",
   "chat.queuedBadge": "In Warteschlange",
   "chat.renameSession": "Sitzung umbenennen",
   "chat.reviewFileChanges": "Änderungen prüfen",

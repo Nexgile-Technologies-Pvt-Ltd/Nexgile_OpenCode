@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "取り組み中...",
   "chat.processing.zipping": "シュッシュッ...",
   "chat.processing.zooming": "ズーム中...",
+  "chat.promptCommand.noFolder": "このチャットにはプロジェクトフォルダーがないため、/{{command}} の対象がありません。メッセージ欄の下のフォルダーボタンでプロジェクトを選んでから、もう一度 /{{command}} を実行してください。",
+  "chat.promptCommand.noFolderTitle": "プロジェクトフォルダーがありません",
   "chat.queuedBadge": "キュー待機中",
   "chat.renameSession": "セッション名を変更",
   "chat.reviewFileChanges": "変更をレビュー",

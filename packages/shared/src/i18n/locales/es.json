@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "Trabajando en ello...",
   "chat.processing.zipping": "Volando...",
   "chat.processing.zooming": "¡Zoom!...",
+  "chat.promptCommand.noFolder": "Este chat no tiene carpeta de proyecto, así que /{{command}} no tiene nada con qué trabajar. Elige tu proyecto con el botón de carpeta bajo el cuadro de mensaje y vuelve a ejecutar /{{command}}.",
+  "chat.promptCommand.noFolderTitle": "Sin carpeta de proyecto",
   "chat.queuedBadge": "En cola",
   "chat.renameSession": "Renombrar sesión",
   "chat.reviewFileChanges": "Revisar cambios",

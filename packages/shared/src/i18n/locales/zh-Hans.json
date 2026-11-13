@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "正在处理...",
   "chat.processing.zipping": "飞速中...",
   "chat.processing.zooming": "疾驰中...",
+  "chat.promptCommand.noFolder": "此聊天没有项目文件夹，因此 /{{command}} 没有可处理的内容。请用消息框下方的文件夹按钮选择你的项目，然后再次运行 /{{command}}。",
+  "chat.promptCommand.noFolderTitle": "没有项目文件夹",
   "chat.queuedBadge": "已排队",
   "chat.renameSession": "重命名会话",
   "chat.reviewFileChanges": "审查更改",

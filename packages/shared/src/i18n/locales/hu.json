@@ -993,6 +993,8 @@
   "chat.processing.workingOnIt": "Dolgozom rajta...",
   "chat.processing.zipping": "Száguldok...",
   "chat.processing.zooming": "Zoom...",
+  "chat.promptCommand.noFolder": "Ennek a csevegésnek nincs projektmappája, így a /{{command}} parancsnak nincs min dolgoznia. Válaszd ki a projektedet az üzenetmező alatti mappa gombbal, majd futtasd újra a /{{command}} parancsot.",
+  "chat.promptCommand.noFolderTitle": "Nincs projektmappa",
   "chat.queuedBadge": "Várakozik",
   "chat.renameSession": "Munkamenet átnevezése",
   "chat.reviewFileChanges": "Módosítások áttekintése",
