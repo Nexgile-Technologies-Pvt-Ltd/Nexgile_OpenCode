@@ -10,6 +10,9 @@
 
 import { EXPLORE_MODE_SLUG, getModeBySlug, normalizeModeSlug } from './builtin.ts';
 import type { ModeConfig } from './types.ts';
+import { formatTeamAppendix } from './agent-teams/format-team.ts';
+import { TEAM_MESSAGE_TOOL, TEAM_TASKS_TOOL } from './agent-teams/format-team.ts';
+import type { TeamSnapshot } from './agent-teams/types.ts';
 
 /** Sub-agents may be nested this deep below the person's chat (Coding Agent `subagents.maxDepth` default). */
 export const MAX_DELEGATION_DEPTH = 3;
@@ -175,20 +178,32 @@ export function formatSubtaskResult(childId: string, modeSlug: string, outcome: 
   return outcome.status === 'completed' ? `Subtask ${childId} completed.\n\nResult:\n${body}` : `Subtask ${childId} ended.\n\n${body}`;
 }
 
-/** `new_parallel_tasks`' answer: one `## <mode> (<id>)` section per child, in call order (Coding Agent `formatParallelBatchAggregate`). */
+/**
+ * `new_parallel_tasks`' answer: one `## <mode> (<id>)` section per child, in call order (Coding
+ * Agent `formatParallelBatchAggregate`). An Agent Team's record goes in the preamble, between the
+ * title and the first child heading, never after the last child, as in the Coding Agent.
+ * `teamNote`: why `team: true` was not applied (the Coding Agent says it in the call's first answer,
+ * which this app folds into this one).
+ */
 export function formatParallelBatchAggregate(
   children: ReadonlyArray<{ id: string; modeSlug: string; outcome: DelegatedOutcome }>,
-  options?: { teamRequested?: boolean },
+  options?: { team?: TeamSnapshot; teamNote?: string },
 ): string {
   const sections: string[] = ['# Parallel batch complete', ''];
-  if (options?.teamRequested) {
-    sections.push('Agent Teams are not available in this app: the children ran independently, without team_message or team_tasks.', '');
-  }
+  if (options?.teamNote) sections.push(options.teamNote, '');
+  if (options?.team) sections.push(formatTeamAppendix(options.team).trimEnd(), '');
   for (const child of children) {
     sections.push(`## ${child.modeSlug} (${child.id})`, '', delegatedResultBody(child.modeSlug, child.outcome).trim(), '');
   }
   return sections.join('\n').trim();
 }
+
+/** Why a foreground `team: true` batch did not run as a team (Coding Agent `NewParallelTasksTool`, verbatim). */
+export const TEAM_NOT_FORMED_NOTES = {
+  needsTwo: 'team: true was not applied: an Agent Team needs at least 2 children, so this child runs on its own.',
+  needsTwoPlan: 'team: true was not applied: an Agent Team needs at least 2 children, so this child runs on its own. team_plan was not applied either.',
+  notFormed: 'The Agent Team could not be formed, so the children run as an independent batch and cannot message each other.',
+} as const;
 
 // ============================================================
 // Background sub-tasks and message_task (Coding Agent G3, G4)
@@ -204,15 +219,38 @@ export function backgroundStartedResult(childId: string, mode: string): string {
 
 /**
  * What the model is told when a batch starts in the background (Coding Agent `backgroundBatchResult`,
- * its independent batch: Agent Teams are not available in this app).
+ * verbatim): who started, how their results reach it, and, for a team, that it is the team's lead
+ * and what it can do as one. Both team tools are always on in this app (it has no setting that
+ * turns them off), so the Coding Agent's "disabled in settings" sentences never apply.
  */
-export function backgroundBatchResult(started: ReadonlyArray<{ taskId: string; mode: string }>): string {
+export function backgroundBatchResult(
+  started: ReadonlyArray<{ taskId: string; mode: string }>,
+  teamParams: { team?: TeamSnapshot; teamRequested: boolean; formsTeam: boolean; planned: boolean } = { teamRequested: false, formsTeam: false, planned: false },
+): string {
+  const { team } = teamParams;
   const count = started.length;
   const who = started.map((child) => `${child.taskId} (${child.mode})`).join(', ');
   const opening = `Started ${count} ${count === 1 ? 'sub-agent' : 'sub-agents'} in the background: ${who}.`;
   const results = `each one's result reaches you as a message (${BACKGROUND_RESULT_LABEL}) on a later step, on its own, so do not message them to ask for their status.`;
   const closing = 'attempt_completion waits for your background sub-agents to report before you finish: with nothing else to do, call it to wait for them.';
-  return `${opening} Keep working: ${results} message_task with an id sends that one more work or a correction meanwhile. ${closing}`;
+  if (!teamParams.teamRequested) {
+    return `${opening} Keep working: ${results} message_task with an id sends that one more work or a correction meanwhile. ${closing}`;
+  }
+  if (!teamParams.formsTeam || !team) {
+    const plan = teamParams.planned ? ' team_plan was not applied either.' : '';
+    const why = !teamParams.formsTeam
+      ? 'an Agent Team needs at least 2 children, so this one runs on its own.'
+      : 'the Agent Team could not be formed, so they run as independent background sub-agents and cannot message each other.';
+    return `${opening} team: true was not applied: ${why}${plan} Keep working: ${results} ${closing}`;
+  }
+  const members = team.members
+    .map((member) => (member.lead ? `${member.name} = ${member.mode} (you)` : `${member.name} = ${member.mode}`))
+    .join(', ');
+  const channels = `You and they can message each other (${TEAM_MESSAGE_TOOL}, to a member by name or to "all") and share a team task list (${TEAM_TASKS_TOOL}). Their messages to you arrive on your next step.`;
+  const plan = team.tasks.length > 0
+    ? ` The task list starts with ${team.tasks.length} planned ${team.tasks.length === 1 ? 'item' : 'items'} (${team.tasks.map((item) => item.id).join(', ')}).`
+    : '';
+  return `${opening} They run as an Agent Team that you lead: you are its member "lead", working beside them. Members: ${members}. ${channels}${plan} Keep working: ${results} The team ends when the last member finishes or stops, and you then get its record. ${closing}`;
 }
 
 /** new_parallel_tasks' refusal of background children in worktree-isolated modes (Coding Agent, verbatim). */

@@ -26,6 +26,7 @@ import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSpecCheckpoint, handleSwitchMode } from './handlers/modes.ts';
 import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questions.ts';
 import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
+import { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -121,6 +122,84 @@ export const AskQuestionsSchema = z.object({
   })).min(1).describe('The questions to ask, in the order the user should answer them'),
 });
 
+// ============================================================
+// Agent Teams (Coding Agent `native-tools/team_message.ts`, `team_tasks.ts` and the team
+// parameters of `new_parallel_tasks.ts`), verbatim
+// ============================================================
+
+const TEAM_MESSAGE_DESCRIPTION = `Send a message to a teammate in your agent team, or to every teammate at once.
+
+Only available while you are a member of an agent team: the sibling agents one new_parallel_tasks call started together with team: true. Your teammates and their names are listed in the AGENT TEAM section of your instructions and under "Agent Team" in <environment_details>.
+
+Use it for anything that affects a teammate's part of the work: an API, schema, type or contract you defined or changed, a shared file you had to touch, a decision they depend on, or a blocker. Be short and concrete: names, signatures, file paths. Put long detail in a file and send its path. Messages are limited to 4000 characters.
+
+Messages sent TO you are delivered automatically inside <team_messages> with your next turn. There is no inbox to read.
+
+Set wait_for_reply to true only when you cannot continue without a teammate's answer, for example a contract they have not published yet. The call then blocks until the teammate you messaged answers (with to: "all", any of them), that teammate finishes or is stopped instead, or 3 minutes pass; messages from other teammates do not end the wait. What arrived is delivered inside <team_messages> right after this turn's tool results. If the reply you need is not among the delivered messages, continue with other work: it will be delivered automatically when it arrives. Do not re-send the question, and never call this tool repeatedly just to wait.
+
+While the team is still working, a teammate that has finished (called attempt_completion) can still receive messages: your message brings it back with everything it already did, it acts on it, and it reports again with a new result that replaces its first. So write to a finished teammate only when its part must change. A teammate that was stopped cannot receive messages.
+
+If you are the team's lead ("lead"), you can ask ONE running member to stop: set stop to true, name it in to, and give the reason in message. The member then either finishes cleanly with attempt_completion (its result reaches you as usual, marked as finished on request) or replies to you with team_message saying why it cannot stop yet, and carries on; you decide, and may ask again. A member that does neither within 3 minutes is stopped, and you are told why. Only the lead can send a stop request, and never to "all".`;
+
+export const TEAM_MESSAGE_PARAMS = {
+  to: 'The teammate\'s name exactly as listed in your team roster (for example "backend"), or "all" to message every teammate (one that has finished runs again to read it).',
+  message: 'The message text. Specific and self-contained: the teammate cannot see your conversation.',
+  wait_for_reply: 'true to block until the teammate you messaged answers (at most 3 minutes; a finished teammate runs again first). Pass null (or false) to send and continue immediately, which is almost always right.',
+  stop: 'Lead only: true to ask the member named in to to stop, with the reason in message. Pass null (or false) for an ordinary message, which is almost always right.',
+};
+
+const TEAM_TASKS_DESCRIPTION = `Read and change your agent team's SHARED task list, the one list every teammate sees.
+
+Only available while you are a member of an agent team: the sibling agents one new_parallel_tasks call started together with team: true. update_todo_list stays your PRIVATE checklist; this list is for work that is split between teammates or handed from one to another.
+
+Operations:
+- "list": return the current list. The list is also shown under "Agent Team" in <environment_details> on every turn, so you rarely need this.
+- "add": add a pending item. Requires title. note is optional (hand-off detail, where the input lives). blocked_by is optional: the items that must be completed before this one can start.
+- "claim": take an item before you start it. Requires task_id. The item becomes yours and moves to in_progress. An item another running teammate holds cannot be claimed; message them instead. An item still blocked by an item that is not completed cannot be claimed.
+- "update": change an item's status, note, title or blocked_by. Requires task_id and at least one of them. Only the owner can update a claimed item. Set status "completed" when the work is done, or "pending" to release the item back to the team. A blocked item cannot be set in_progress or completed.
+
+Item ids look like "T1", "T2". When the last item another one waits for is completed, every running teammate is told it no longer waits. Items you still hold in_progress are released back to pending automatically when you finish.`;
+
+export const TEAM_TASKS_PARAMS = {
+  operation: `The operation to perform:
+- "list": show the list.
+- "add": add an item. Requires title.
+- "claim": take an item and start it. Requires task_id.
+- "update": change status, note, title or blocked_by. Requires task_id.`,
+  task_id: 'The item id, for example "T3". Required for "claim" and "update"; null otherwise.',
+  title: 'The item title. Required for "add"; for "update" it renames the item. null otherwise.',
+  status: 'The new status for "update": "pending" releases the item, "in_progress" starts it, "completed" finishes it. null otherwise.',
+  note: 'Optional note stored on the item for teammates: hand-off detail, a blocker, or where the result lives. Replaces the previous note. null when not needed.',
+  blocked_by: 'For "add" and "update": the ids of the items this one waits for, comma-separated, for example "T1, T2". It cannot be claimed, started or completed until they are all completed. On "update" it replaces the list; "none" clears it. An item cannot wait for itself, or for an item that already waits for it. null when not needed.',
+};
+
+/** new_parallel_tasks parameter texts about teams (Coding Agent `native-tools/new_parallel_tasks.ts`). */
+export const NEW_PARALLEL_TASKS_TEAM_PARAMS = {
+  team: 'true to start the children as an Agent Team that can message each other and share a task list while they run (needs 2-5 children). null or false for independent children — always for tester/reviewer checks, which must judge independently.',
+  team_plan: 'Only with team true: the team task list the members start with, or null to let them write it. Items get ids T1, T2… in this order and start pending and unclaimed; the members claim them, and each child\'s message should say which items are its own. An item\'s blocked_by names the items that must be completed before it can be claimed or started, e.g. "T1" or "T1, T2" (earlier or later items; no loops). At most 50 items.',
+  team_plan_title: 'What the item is, in a short line (at most 200 characters)',
+  team_plan_note: 'Detail a member needs to do it (a contract, a path), or null',
+  team_plan_blocked_by: 'The ids of the items this one waits for, e.g. "T1, T2", or null when it waits for nothing',
+  name: 'Short kebab-case role for this child, unique in the batch, e.g. "backend" or "frontend". Teammates address this child by it with team_message. Pass null to derive one from the mode.',
+  message: 'Initial instructions or context for this child. Self-contained: no child can read a sibling\'s conversation. For a team member, state its part, the files/directories it OWNS (disjoint from its teammates\' — every child shares one working tree), the contract it publishes or consumes, and the ONE member who owns the shared manifests, lockfiles and shared types and runs every dependency install (the others ask that member). Also tell it not to run whole-tree git commands (stash, checkout, switch, restore, reset, clean) or repo-wide formatters, which would rewrite its teammates\' uncommitted work.',
+};
+
+export const TeamMessageSchema = z.object({
+  to: z.string().describe(TEAM_MESSAGE_PARAMS.to),
+  message: z.string().describe(TEAM_MESSAGE_PARAMS.message),
+  wait_for_reply: z.boolean().nullable().optional().describe(TEAM_MESSAGE_PARAMS.wait_for_reply),
+  stop: z.boolean().nullable().optional().describe(TEAM_MESSAGE_PARAMS.stop),
+});
+
+export const TeamTasksSchema = z.object({
+  operation: z.enum(['list', 'add', 'claim', 'update']).describe(TEAM_TASKS_PARAMS.operation),
+  task_id: z.string().nullable().optional().describe(TEAM_TASKS_PARAMS.task_id),
+  title: z.string().nullable().optional().describe(TEAM_TASKS_PARAMS.title),
+  status: z.enum(['pending', 'in_progress', 'completed']).nullable().optional().describe(TEAM_TASKS_PARAMS.status),
+  note: z.string().nullable().optional().describe(TEAM_TASKS_PARAMS.note),
+  blocked_by: z.string().nullable().optional().describe(TEAM_TASKS_PARAMS.blocked_by),
+});
+
 /** One sub-task (MSH-07), as the Coding Agent's new_task takes it. */
 const DelegatedTaskFields = {
   mode: z.string().describe('Slug of the mode to begin the new task in (e.g., code, debug, plan)'),
@@ -140,12 +219,21 @@ export const MessageTaskSchema = z.object({
 });
 
 export const NewParallelTasksSchema = z.object({
+  // Before `tasks`, as in the Coding Agent: a model that writes properties in schema order decides
+  // whether this is a team (and whether it leads it from beside it) before it writes the messages.
+  team: z.boolean().nullable().optional().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.team),
+  background: z.boolean().nullable().optional().describe('true to run the children in the background, beside you, while you keep working (with team true, you lead the team as its member "lead"); null or false to wait until every child has reported'),
+  team_plan: z.array(z.object({
+    title: z.string().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.team_plan_title),
+    note: z.string().nullable().optional().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.team_plan_note),
+    blocked_by: z.string().nullable().optional().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.team_plan_blocked_by),
+  })).nullable().optional().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.team_plan),
   tasks: z.array(z.object({
-    ...DelegatedTaskFields,
-    name: z.string().nullable().optional().describe('A short kebab-case name for this child ("tester", "reviewer"), or null'),
-  })).min(1).describe(`The sub-tasks to start at the same time: at most ${MAX_PARALLEL_CHILDREN}, each with its mode and message`),
-  team: z.boolean().nullable().optional().describe('Agent Teams are not available in this app: leave null. The children always run independently.'),
-  background: z.boolean().nullable().optional().describe('true to run the children in the background, beside you, while you keep working; null or false to wait until every child has reported'),
+    mode: z.string().describe('Slug of the mode to run this child in (e.g., code, tester, reviewer, shipper)'),
+    name: z.string().nullable().optional().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.name),
+    message: z.string().describe(NEW_PARALLEL_TASKS_TEAM_PARAMS.message),
+    todos: z.string().nullable().optional().describe('Optional initial todo list for this child, written as a markdown checklist; pass null when not needed'),
+  })).min(1).describe(`The children to start, in order. Between 1 and ${MAX_PARALLEL_CHILDREN} entries (2 to ${MAX_PARALLEL_CHILDREN} for a team).`),
 });
 
 export const AttemptCompletionSchema = z.object({
@@ -857,17 +945,25 @@ The task id is the one its result names ("Subtask <id> completed"). Only your ow
 
 CRITICAL: Unless the sub-agent runs in the background, this tool MUST be called alone. Do NOT call this tool alongside other tools in the same message turn.`,
 
-  new_parallel_tasks: `Delegate to MULTIPLE sub-agents in a SINGLE call. Every task in the array is created and started at the same time and they run CONCURRENTLY — wall-clock cost is the slowest child, not the sum of all of them. All children work in the SAME working tree, each as a sub-task of this chat (listed under it). Each child works alone and reports only to you: use this for independent checks that must form their own judgment, such as a tester and a reviewer run against the same change.
+  new_parallel_tasks: `Delegate to MULTIPLE sub-agents in a SINGLE call. Every task in the array is created and started at the same time and they run CONCURRENTLY — wall-clock cost is the slowest child, not the sum of all of them. All children work in the SAME working tree, each as a sub-task of this chat (listed under it).
+
+A batch is one of two kinds:
+- Independent (team null or false): each child works alone and reports only to you. Use this for independent checks that must form their own judgment, such as a tester and a reviewer run against the same change.
+- Agent Team (team true, 2-5 children): the children are teammates. While they run they can message each other (team_message, to one teammate by name or to all) and share one team task list (team_tasks: add, claim, update). You can start that list for them (team_plan): the items in order, each optionally waiting for others, so the team works in the order the parts depend on each other. Use a team when ONE requirement splits into parts that must fit together and can be built at the same time, e.g. a backend API and the frontend client that calls it. Teammates still cannot read each other's conversation, so each child's message must state its part, the files/directories it OWNS (disjoint from its teammates': edits to the same file collide) and the contract it publishes or consumes (endpoint, payload, type, schema). Give every teammate a short name so the others can address it.
 
 Use new_task instead when one sub-task needs another's FINISHED output.
 
-By default you wait (background null or false): you are put aside while they work, and re-opened once, after EVERY child has reported. With background: true they run BESIDE you instead: this call is answered at once with their task ids, you keep working, and each child's result reaches you as a message on a later step. You cannot finish (attempt_completion) while a background child still works: your attempt_completion waits for them. What your approvals do not already allow is declined for background children.
+By default you wait (background null or false): you are put aside while they work, and re-opened once, after EVERY child has reported. With background: true they run BESIDE you instead: this call is answered at once with their task ids, you keep working, and each child's result reaches you as a message on a later step. A background team is one you LEAD: you are its member "lead", with team_message and team_tasks, so you can answer and direct the members while they build; the team ends when the last member finishes or stops, and you then get its record. You cannot finish (attempt_completion) while a background child still works: your attempt_completion waits for them. What your approvals do not already allow is declined for background children.
 
-When you wait, you are re-opened once, after EVERY child has reported. The result you receive is a single aggregated report with one "## <mode> (<taskId>)" section per child — parse each child's verdict from its own section.
+When you wait, you are re-opened once, after EVERY child has reported. The result you receive is a single aggregated report with one "## <mode> (<taskId>)" section per child — parse each child's verdict from its own section. For a team the report starts with the team's record: members, the final shared task list and the messages they exchanged.
 
 At most ${MAX_PARALLEL_CHILDREN} children per call. Each entry has the same shape as new_task, plus a name.
 
 CRITICAL: Unless background is true, this tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
+
+  // The Coding Agent's texts (native-tools/team_message.ts, team_tasks.ts), verbatim
+  team_message: TEAM_MESSAGE_DESCRIPTION,
+  team_tasks: TEAM_TASKS_DESCRIPTION,
 
   // The Coding Agent's text (src/core/prompts/tools/native-tools/attempt_completion.ts), verbatim
   attempt_completion: `After each tool use, the user will respond with the result of that tool use, i.e. if it succeeded or failed, along with any reasons for failure. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work to the user. The user may respond with feedback if they are not satisfied with the result, which you can use to make improvements and try again.
@@ -1439,6 +1535,10 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
   { name: 'new_parallel_tasks', description: TOOL_DESCRIPTIONS.new_parallel_tasks, inputSchema: NewParallelTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewParallelTasks },
   { name: 'message_task', description: TOOL_DESCRIPTIONS.message_task, inputSchema: MessageTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageTask },
+  // Agent Teams (Coding Agent): offered to a team's members and to chats that can start one
+  // (includeTeamTools). They only change the team's in-memory mailboxes and list, so nothing asks.
+  { name: 'team_message', description: TOOL_DESCRIPTIONS.team_message, inputSchema: TeamMessageSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTeamMessage },
+  { name: 'team_tasks', description: TOOL_DESCRIPTIONS.team_tasks, inputSchema: TeamTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTeamTasks },
   { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
@@ -1562,6 +1662,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   new_task: 'always',
   new_parallel_tasks: 'always',
   message_task: 'always',
+  team_message: 'always',
+  team_tasks: 'always',
   attempt_completion: 'always',
   run_slash_command: 'always',
   security_scan: 'always',
@@ -1647,6 +1749,9 @@ export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
 export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'request_folder', 'run_app']);
 
+/** Agent Teams' tools: offered only to a team's members and to chats that can start one (`includeTeamTools`). */
+export const TEAM_TOOLS: ReadonlySet<string> = new Set(['team_message', 'team_tasks']);
+
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */
   includeDeveloperFeedback?: boolean;
@@ -1667,6 +1772,12 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
+  /**
+   * Agent Teams' `team_message` and `team_tasks`: on for a session that is a running member of a
+   * team (its lead included) and for one whose mode can start a team, so a lead that starts one
+   * mid-turn already has them. Their handlers check membership at each call.
+   */
+  includeTeamTools?: boolean;
   /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
@@ -1724,6 +1835,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeTeamTools && TEAM_TOOLS.has(def.name)) {
       return false;
     }
     if (options?.includeAttemptCompletion === false && def.name === 'attempt_completion') {

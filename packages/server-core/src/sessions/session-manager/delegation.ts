@@ -42,12 +42,30 @@ import {
   messageDeliveredToBackground,
   messageResumedBackground,
   messageTaskRefusal,
+  TEAM_NOT_FORMED_NOTES,
   type BackgroundDelivery,
   type DelegatedOutcome,
   type ModeConfig,
 } from '@nexgile/shared/modes'
+import {
+  blockersOf,
+  formatEarlierResultKept,
+  formatEndedLeadTeam,
+  formatFinishedOnRequest,
+  formatRerunResult,
+  formatTeamWakeText,
+  leadMailBeforeFinish,
+  MAX_TEAM_MEMBERS,
+  teamBatchTexts,
+  teamRegistry,
+  type TeamPlanItem,
+  type TeamSnapshot,
+  type TeamTask,
+  type WokenMember,
+} from '@nexgile/shared/modes/agent-teams'
+import { hasTeamMail, hookDenied, installTeamMail, onTeamMail, holdTeamMail, runTeamTaskHooks, setTeamRunHost, takeTeamMailBlock } from './agent-teams'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
-import type { DelegationTaskInput, DelegationToolResult } from '@nexgile/session-tools-core'
+import type { DelegationTaskInput, DelegationToolResult, TeamPlanInput } from '@nexgile/session-tools-core'
 import { spawnedSessionOptions } from '../spawn-options'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { applyDelegatedModeSettings } from './mode-profiles'
@@ -95,6 +113,9 @@ export function pendingDelegationsOf(parentId: string): string[] {
  * they were stopped. Called from `cancelProcessing`.
  */
 export function stopDelegationsOf(manager: SessionManager, parentId: string): void {
+  // A team it leads (G9) ends with it, cancelled, before its members are stopped: they are not
+  // the team's last members finishing (Coding Agent Task.dispose)
+  if (teamRegistry.leadsActiveTeam(parentId)) teamRegistry.markMemberStopped(parentId)
   const set = pendingByParent.get(parentId)
   if (!set) return
   for (const pending of [...set]) {
@@ -163,6 +184,8 @@ function answerStoppedCall(
 interface ChildRecord {
   parentId: string
   modeSlug: string
+  /** Its mode, to run it again (a team message bringing a finished member back, G-37). */
+  mode?: ModeConfig
   task: string
   background: boolean
   status: 'running' | 'completed' | 'stopped' | 'failed'
@@ -193,6 +216,87 @@ export function isBackgroundSubtask(sessionId: string): boolean {
   return record?.background === true && record.status === 'running'
 }
 
+/** Why a background member was stopped, when its lead's stop request went unanswered (G-36). */
+const stopReasons = new Map<string, string>()
+
+/**
+ * A team member's result as its reader gets it: after a message brought it back (G-37) it says it
+ * replaces the earlier one, and a background member finishing on its lead's stop request (G-36)
+ * says it finished on request (Coding Agent AttemptCompletionTool `delegateToParent`).
+ */
+function teamMarkedResult(childId: string, result: string): string {
+  const stopRequest = childRecords.get(childId)?.background ? teamRegistry.stopRequestFor(childId) : undefined
+  const rerun = teamRegistry.rerunOf(childId)
+  const marked = rerun ? formatRerunResult(rerun.by, rerun.messageId, result) : result
+  return stopRequest ? formatFinishedOnRequest(stopRequest.reason, marked) : marked
+}
+
+/** A foreground team batch: its members' latest outcomes, and the runs a team message started again. */
+interface TeamBatch {
+  results: Map<string, DelegatedOutcome>
+  reruns: Set<Promise<void>>
+}
+
+const batchOfChild = new Map<string, TeamBatch>()
+
+const teamHosts = new WeakSet<SessionManager>()
+
+/**
+ * Make `manager` the owner that brings a finished member back when a message reaches it (G-37,
+ * Coding Agent `teamWaker`), and the host the team tools tell about stop requests. This app has no
+ * cap on live sub-agents (`subagents.maxLive`), so nothing is refused.
+ */
+function installTeamHost(manager: SessionManager): void {
+  installTeamMail(manager)
+  if (teamHosts.has(manager)) return
+  teamHosts.add(manager)
+  teamRegistry.setWaker(manager, {
+    refuse: () => undefined,
+    wake: (member) => wakeTeamMember(manager, member),
+  })
+  setTeamRunHost({
+    stopUnanswered(host, request, why) {
+      stopReasons.set(request.taskId, why)
+      void host.cancelProcessing(request.taskId, true).catch(error =>
+        sessionLog.warn(`Agent team: could not stop ${request.name} after an unanswered stop request:`, error))
+    },
+    hasPendingRun: (sessionId) => [...pendingByParent.values()].some(set => [...set].some(pending => pending.childId === sessionId)),
+  })
+}
+
+/**
+ * Run a finished member again (G-37), with the message that woke it waiting in its mailbox (its
+ * turn carries it): a background member as a background run, a batch member back among the
+ * children its batch waits for. One that cannot run stays finished (`wakeFailed`).
+ */
+function wakeTeamMember(manager: SessionManager, member: WokenMember): void {
+  try {
+    const record = childRecords.get(member.taskId)
+    const mode = record?.mode
+    if (!record || !mode || !manager.sessions.has(member.taskId)) throw new Error('its session is gone')
+    sessionLog.info(`Agent team: a message from ${member.by} brings ${member.name} (${member.taskId}) back to work`)
+    if (record.background) {
+      runInBackground(manager, record.parentId, member.taskId, mode, formatTeamWakeText())
+      return
+    }
+    const batch = batchOfChild.get(member.taskId)
+    if (!batch) throw new Error('its batch is no longer waiting for it')
+    const earlier = batch.results.get(member.taskId)
+    const run = runOnce(manager, record.parentId, member.taskId, mode, formatTeamWakeText()).then((outcome) => {
+      // Stopped before it reported again: its earlier result still stands (Coding Agent `formatEarlierResultKept`)
+      const final: DelegatedOutcome = outcome.status !== 'completed' && earlier?.status === 'completed'
+        ? { status: 'completed', result: formatEarlierResultKept(delegatedResultBody(mode.slug, outcome), delegatedResultBody(mode.slug, earlier)), viaAttemptCompletion: true }
+        : outcome
+      batch.results.set(member.taskId, final)
+    })
+    batch.reruns.add(run)
+    void run.finally(() => batch.reruns.delete(run))
+  } catch (error) {
+    sessionLog.warn(`Agent team: ${member.taskId} could not run again: ${error instanceof Error ? error.message : String(error)}`)
+    teamRegistry.wakeFailed(member.taskId)
+  }
+}
+
 /** Create the child session in its mode, on its mode's profile and effort. */
 async function startChild(
   manager: SessionManager,
@@ -208,7 +312,7 @@ async function startChild(
     unattended: !isAttendedSession(parent) || undefined,
   })
   const childId = session.id
-  childRecords.set(childId, { parentId: parent.id, modeSlug: mode.slug, task: task.message, background, status: 'running' })
+  childRecords.set(childId, { parentId: parent.id, modeSlug: mode.slug, mode, task: task.message, background, status: 'running' })
   // The mode's model:, the profile it remembers and its effort: (Coding Agent G6, #363)
   const childSession = manager.sessions.get(childId)
   if (childSession) {
@@ -249,6 +353,9 @@ function runOnce(
         setDelegatedTurnCap(childId, undefined)
         const now = childRecords.get(childId)
         if (now) now.status = result.status
+        // A member of an Agent Team: its teammates are told it finished (or stopped)
+        if (result.status === 'completed') teamRegistry.markMemberFinished(childId, result.result)
+        else teamRegistry.markMemberStopped(childId)
         resolve(result)
       },
     }
@@ -272,7 +379,7 @@ function runOnce(
     }
     setDelegatedCompletionCallbacks(childId, {
       async complete(result: string) {
-        pending.result = result
+        pending.result = teamMarkedResult(childId, result)
         return { message: ATTEMPT_COMPLETION_ACK }
       },
     })
@@ -332,10 +439,16 @@ function runInBackground(manager: SessionManager, parentId: string, childId: str
   let runs = backgroundRuns.get(parentId)
   if (!runs) backgroundRuns.set(parentId, runs = new Map())
   const run = runOnce(manager, parentId, childId, mode, message).then((outcome) => {
+    // Stopped because it did not answer its lead's stop request (G-36): the lead is told so
+    const stopReason = stopReasons.get(childId)
+    stopReasons.delete(childId)
     const delivery: BackgroundDelivery = outcome.status === 'completed'
       ? { kind: 'result', fromId: childId, mode: mode.slug, text: delegatedResultBody(mode.slug, outcome) }
-      : { kind: 'stopped', fromId: childId, mode: mode.slug, text: backgroundStoppedReason(outcome) }
-    deliverToParent(manager, parentId, backgroundDeliveryTexts([delivery])[0]!, outcome.status === 'stopped')
+      : { kind: 'stopped', fromId: childId, mode: mode.slug, text: stopReason ?? backgroundStoppedReason(outcome) }
+    // The team the parent led ended with this member (G9): the lead reads its record after the result
+    const ended = teamRegistry.takeEndedLeadTeam(parentId)
+    const texts = [backgroundDeliveryTexts([delivery])[0]!, ...(ended ? [formatEndedLeadTeam(ended)] : [])]
+    deliverToParent(manager, parentId, texts.join('\n\n'), outcome.status === 'stopped')
   }).finally(() => {
     const now = backgroundRuns.get(parentId)
     now?.delete(childId)
@@ -376,10 +489,28 @@ export async function waitForBackgroundSubtasks(parentId: string): Promise<strin
   if (!runs?.size && !inbox) return undefined
   const arrived: string[] = inbox ? [inbox] : []
   waitingForBackground.set(parentId, arrived)
+  // A team's lead (G9) waits for its members here, and a member's message to it ends the wait:
+  // the member may be waiting for its answer (Coding Agent `handOverBackgroundResults`)
+  const releaseMail = holdTeamMail(parentId)
+  let wake: (() => void) | undefined
+  const stopListening = onTeamMail(parentId, () => wake?.())
   try {
-    while (backgroundRuns.get(parentId)?.size) await Promise.all([...backgroundRuns.get(parentId)!.values()])
+    while (backgroundRuns.get(parentId)?.size && !hasTeamMail(parentId)) {
+      await new Promise<void>((resolve) => {
+        wake = resolve
+        void Promise.all([...backgroundRuns.get(parentId)!.values()]).then(() => resolve())
+      })
+    }
   } finally {
+    wake = undefined
+    stopListening()
+    releaseMail()
     waitingForBackground.delete(parentId)
+  }
+  const mail = takeTeamMailBlock(parentId)
+  if (mail) {
+    // What reached it from finished members meanwhile follows the mail
+    return [`${leadMailBeforeFinish(arrived.length > 0)}`, mail, ...arrived].join('\n\n')
   }
   return arrived.length > 0 ? `${BACKGROUND_RESULTS_BEFORE_FINISH}\n\n${arrived.join('\n\n')}` : undefined
 }
@@ -440,39 +571,144 @@ export async function delegateNewTask(
   return { ok: true, text: formatSubtaskResult(child.id, child.modeSlug, child.outcome) }
 }
 
+/** A planned item as the registry takes it (Coding Agent `planItemOf`). */
+function planItemOf(arg: TeamPlanInput): TeamPlanItem {
+  return {
+    title: typeof arg.title === 'string' ? arg.title : '',
+    note: typeof arg.note === 'string' ? arg.note : null,
+    blockedBy: blockersOf(typeof arg.blocked_by === 'string' ? arg.blocked_by : null) ?? null,
+  }
+}
+
+/** The team this call formed, if it formed one (Coding Agent `formedTeamFor`). */
+function formedTeamFor(parentId: string, childId: string | undefined): TeamSnapshot | undefined {
+  const snapshot = teamRegistry.snapshotForParent(parentId)
+  return childId && snapshot?.members.some(member => member.taskId === childId) ? snapshot : undefined
+}
+
+/**
+ * Form the Agent Team of a batch whose children are made (Coding Agent `createTeam` in
+ * `delegateParentAndOpenParallelChildren` / `startBackgroundBatch`). A team that cannot be formed
+ * leaves an independent batch.
+ */
+function formTeam(
+  manager: SessionManager,
+  parent: ManagedSession,
+  childIds: string[],
+  tasks: DelegationTaskInput[],
+  modes: ModeConfig[],
+  plan: TeamPlanItem[] | undefined,
+  lead: boolean,
+): void {
+  installTeamHost(manager)
+  try {
+    teamRegistry.createTeam({
+      parentTaskId: parent.id,
+      members: childIds.map((taskId, i) => ({ taskId, name: tasks[i]!.name, mode: modes[i]!.slug, message: tasks[i]!.message })),
+      ...(plan && plan.length > 0 ? { tasks: plan } : {}),
+      owner: manager,
+      ...(lead ? { lead: { mode: parent.modeSlug ?? 'code' } } : {}),
+    })
+  } catch (error) {
+    sessionLog.warn(`Delegation: could not form an agent team for ${parent.id}; the children run as an independent batch: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
 /** `new_parallel_tasks`: every child at once; the answer has one section per child. */
 export async function delegateNewParallelTasks(
   this: SessionManager,
   parentId: string,
-  input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean },
+  input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean; teamPlan?: TeamPlanInput[] },
 ): Promise<DelegationToolResult> {
   const parent = this.sessions.get(parentId)
   if (!parent) return { ok: false, error: 'Session not found.' }
+  const background = input.background === true
+  const teamRequested = input.team === true
+  // A chat leads one team at a time, and the team it leads goes on while it works (G9)
+  if (teamRequested && teamRegistry.leadsActiveTeam(parentId)) return { ok: false, error: teamBatchTexts.alreadyLeads }
+  // A member answers to its own team's lead (or orchestrator): it does not lead a team beside it
+  if (teamRequested && background && teamRegistry.isTeamMember(parentId)) return { ok: false, error: teamBatchTexts.memberCannotLead }
+  if (teamRequested && input.tasks.length > MAX_TEAM_MEMBERS) return { ok: false, error: teamBatchTexts.tooMany(input.tasks.length) }
+  // The list a team starts with (G9), judged in full before anything starts
+  let plan: TeamPlanItem[] | undefined
+  let plannedTasks: TeamTask[] | undefined
+  if (input.teamPlan && input.teamPlan.length > 0) {
+    if (!teamRequested) return { ok: false, error: teamBatchTexts.planNeedsTeam }
+    plan = input.teamPlan.map(planItemOf)
+    const judged = teamRegistry.planTasks(plan)
+    if (!judged.ok) return { ok: false, error: teamBatchTexts.planRefused(judged.error) }
+    plannedTasks = judged.tasks
+  }
   const checked = prepare(this, parent, input.tasks)
   if (!checked.ok) return checked
-  // G9: beside this chat, which keeps working; each child's result comes as a message
-  if (input.background === true) {
+  // A team of one has nobody to talk to: the child runs on its own
+  const formsTeam = teamRequested && input.tasks.length >= 2
+  const teamPlan = formsTeam ? plan : undefined
+  // TeamTaskCreated judges every planned item, as it judges an item a member adds (G9); one
+  // refusal refuses the batch, since other items may wait for it, and nothing has started
+  for (const item of formsTeam ? plannedTasks ?? [] : []) {
+    const verdict = await runTeamTaskHooks(this, parentId, 'TeamTaskCreated', {
+      id: item.id,
+      title: item.title,
+      status: item.status,
+      createdBy: item.createdBy,
+      ...(item.note ? { note: item.note } : {}),
+      ...(item.blockedBy ? { blockedBy: [...item.blockedBy] } : {}),
+    })
+    if (verdict.blocked) {
+      sessionLog.info(`Session ${parentId}: hook "${verdict.hookId ?? 'unknown'}" refused the planned team item ${item.id} "${item.title}", so the team was not started: ${verdict.reason ?? 'no reason given'}`)
+      return { ok: false, error: hookDenied(verdict.hookId, `${verdict.reason ?? 'no reason given'} (team_plan item ${item.id} "${item.title}"; no child was started)`) }
+    }
+  }
+
+  // G9: beside this chat, which keeps working; each child's result comes as a message. With a
+  // team, this chat leads it as its member "lead".
+  if (background) {
     const isolated = checked.modes.flatMap((mode, index) => (mode.isolation === 'worktree' ? [input.tasks[index]!.mode] : []))
     if (isolated.length > 0) return { ok: false, error: backgroundBatchIsolationRefusal(isolated) }
-    sessionLog.info(`Session ${parentId}: new_parallel_tasks in ${checked.modes.map(mode => mode.slug).join(', ')}, in the background`)
+    sessionLog.info(`Session ${parentId}: new_parallel_tasks in ${checked.modes.map(mode => mode.slug).join(', ')}, in the background${formsTeam ? ', as an agent team it leads' : ''}`)
     const started: Array<{ taskId: string; mode: string }> = []
     for (const [index, task] of input.tasks.entries()) {
       const mode = checked.modes[index]!
-      const childId = await startChild(this, parent, task, mode, true)
-      runInBackground(this, parentId, childId, mode, delegatedFirstMessage(task.message, task.todos))
-      started.push({ taskId: childId, mode: mode.slug })
+      started.push({ taskId: await startChild(this, parent, task, mode, true), mode: mode.slug })
     }
-    return { ok: true, text: backgroundBatchResult(started) }
+    if (formsTeam) formTeam(this, parent, started.map(child => child.taskId), input.tasks, checked.modes, teamPlan, true)
+    for (const [index, child] of started.entries()) {
+      const task = input.tasks[index]!
+      runInBackground(this, parentId, child.taskId, checked.modes[index]!, delegatedFirstMessage(task.message, task.todos))
+    }
+    const team = formsTeam ? formedTeamFor(parentId, started[0]?.taskId) : undefined
+    return { ok: true, text: backgroundBatchResult(started, { team, teamRequested, formsTeam, planned: plan !== undefined }) }
   }
-  sessionLog.info(`Session ${parentId}: new_parallel_tasks in ${checked.modes.map(mode => mode.slug).join(', ')}`)
-  const children = await Promise.all(input.tasks.map((task, index) =>
-    runChild(this, parent, task, checked.modes[index]!).catch(error => ({
-      id: '(not started)',
-      modeSlug: checked.modes[index]!.slug,
-      outcome: { status: 'failed', error: error instanceof Error ? error.message : String(error) } as DelegatedOutcome,
-    }))))
+
+  sessionLog.info(`Session ${parentId}: new_parallel_tasks in ${checked.modes.map(mode => mode.slug).join(', ')}${formsTeam ? ', as an agent team' : ''}`)
+  // Every child is made first, so a team can form before any of them starts
+  const made = await Promise.all(input.tasks.map((task, index) =>
+    startChild(this, parent, task, checked.modes[index]!, false).catch((error: unknown) => error instanceof Error ? error : new Error(String(error)))))
+  const madeIds = made.filter((id): id is string => typeof id === 'string')
+  if (formsTeam && madeIds.length === made.length) formTeam(this, parent, madeIds, input.tasks, checked.modes, teamPlan, false)
+  const team = formsTeam ? formedTeamFor(parentId, madeIds[0]) : undefined
+  const batch: TeamBatch | undefined = team ? { results: new Map(), reruns: new Set() } : undefined
+  if (batch) for (const id of madeIds) batchOfChild.set(id, batch)
+  let children: Array<{ id: string; modeSlug: string; outcome: DelegatedOutcome }>
+  try {
+    children = await Promise.all(input.tasks.map(async (task, index) => {
+      const mode = checked.modes[index]!
+      const id = made[index]!
+      if (typeof id !== 'string') return { id: '(not started)', modeSlug: mode.slug, outcome: { status: 'failed', error: id.message } as DelegatedOutcome }
+      const outcome = await runOnce(this, parentId, id, mode, delegatedFirstMessage(task.message, task.todos))
+      batch?.results.set(id, outcome)
+      return { id, modeSlug: mode.slug, outcome }
+    }))
+    // Members a team message brought back after they reported (G-37): the batch waits for them too
+    while (batch && batch.reruns.size > 0) await Promise.all([...batch.reruns])
+  } finally {
+    for (const id of madeIds) batchOfChild.delete(id)
+  }
+  if (batch) children = children.map(child => ({ ...child, outcome: batch.results.get(child.id) ?? child.outcome }))
   // Stopped by the user: every child the stop ended is named, the others hand back their reports
   if (children.some(child => child.outcome.status === 'stopped')) {
+    if (team) teamRegistry.dissolveByParent(parentId, 'cancelled')
     const error = describeCancelledBatch(children.map(child => ({
       id: child.id,
       mode: child.modeSlug,
@@ -481,7 +717,12 @@ export async function delegateNewParallelTasks(
     answerStoppedCall(this, parent, 'new_parallel_tasks', callInput => Array.isArray(callInput.tasks) && callInput.tasks.length === input.tasks.length, error)
     return { ok: false, error }
   }
-  return { ok: true, text: formatParallelBatchAggregate(children, { teamRequested: input.team === true }) }
+  // The team's record goes before the children's sections (Coding Agent `formatParallelBatchAggregate`)
+  const record = team ? teamRegistry.dissolveByParent(parentId, 'completed') : undefined
+  const teamNote = teamRequested && !formsTeam
+    ? (plan ? TEAM_NOT_FORMED_NOTES.needsTwoPlan : TEAM_NOT_FORMED_NOTES.needsTwo)
+    : formsTeam && !team ? TEAM_NOT_FORMED_NOTES.notFormed : undefined
+  return { ok: true, text: formatParallelBatchAggregate(children, { ...(record ? { team: record } : {}), ...(teamNote ? { teamNote } : {}) }) }
 }
 
 /**

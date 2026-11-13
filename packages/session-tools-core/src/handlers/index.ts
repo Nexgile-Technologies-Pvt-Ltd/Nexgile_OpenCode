@@ -15,6 +15,7 @@ export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
 export { handleAskFollowupQuestion, handleAskQuestions } from './questions.ts';
 // Delegation into modes (new_task, new_parallel_tasks, attempt_completion; MSH-07)
 export { handleNewTask, handleNewParallelTasks, handleMessageTask, handleAttemptCompletion, parseMarkdownChecklist, MAX_PARALLEL_CHILDREN } from './delegation.ts';
+export { handleTeamMessage, handleTeamTasks } from './agent-teams.ts';
 export type { NewTaskArgs, NewParallelTasksArgs, AttemptCompletionArgs, DelegatedTaskArgs, DelegatedTodo } from './delegation.ts';
 
 // SubmitPlan

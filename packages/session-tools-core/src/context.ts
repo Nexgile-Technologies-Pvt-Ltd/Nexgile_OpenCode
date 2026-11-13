@@ -378,6 +378,9 @@ export interface SessionToolContext {
    */
   delegation?: DelegationToolCallbacks;
 
+  /** Agent Teams' tools (`team_message`, `team_tasks`). Injected by backend (SessionManager). */
+  team?: TeamToolCallbacks;
+
   /**
    * MSH-07 `attempt_completion`: how a sub-task hands its result to the session that delegated
    * it. Wired only for a session started by `new_task` / `new_parallel_tasks`.
@@ -1812,7 +1815,7 @@ export type DelegationToolResult = { ok: true; text: string } | { ok: false; err
 
 export interface DelegationToolCallbacks {
   newTask(task: DelegationTaskInput): Promise<DelegationToolResult>;
-  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean }): Promise<DelegationToolResult>;
+  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean; teamPlan?: TeamPlanInput[] }): Promise<DelegationToolResult>;
   /** `message_task` (Coding Agent G4): a follow-up to one of the caller's own sub-agents. */
   messageTask?(input: { taskId: string; message: string }): Promise<DelegationToolResult>;
   /**
@@ -1820,6 +1823,45 @@ export interface DelegationToolCallbacks {
    * refusal to return when results reached it meanwhile (they follow), else undefined.
    */
   waitForBackground?(): Promise<string | undefined>;
+}
+
+/** An item of `new_parallel_tasks`' `team_plan` (Coding Agent G9), as the model wrote it. */
+export interface TeamPlanInput {
+  title: string;
+  note?: string | null;
+  blocked_by?: string | null;
+}
+
+/** `team_message`'s arguments, as the model wrote them. */
+export interface TeamMessageInput {
+  to?: unknown;
+  message?: unknown;
+  wait_for_reply?: unknown;
+  stop?: unknown;
+}
+
+/** `team_tasks`' arguments, as the model wrote them. */
+export interface TeamTasksInput {
+  operation?: unknown;
+  task_id?: unknown;
+  title?: unknown;
+  status?: unknown;
+  note?: unknown;
+  blocked_by?: unknown;
+}
+
+/**
+ * Agent Teams (Coding Agent `team_message` / `team_tasks`): the team registry, behind the backend
+ * (SessionManager), which checks this session's membership at every call.
+ */
+export interface TeamToolCallbacks {
+  message(input: TeamMessageInput): Promise<DelegationToolResult>;
+  tasks(input: TeamTasksInput): Promise<DelegationToolResult>;
+  /**
+   * Before attempt_completion: a running member with unread teammate mail is refused, with the
+   * mail (Coding Agent `handOverUnreadTeamMail`). Undefined to go on.
+   */
+  mailBeforeFinish?(): string | undefined;
 }
 
 export interface DelegatedCompletionCallbacks {

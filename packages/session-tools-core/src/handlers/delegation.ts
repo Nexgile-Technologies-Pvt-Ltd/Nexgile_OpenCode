@@ -40,8 +40,10 @@ export interface MessageTaskArgs {
 
 export interface NewParallelTasksArgs {
   tasks: DelegatedTaskArgs[];
-  /** Agent Teams are not available here: children always run independently. */
+  /** Agent Teams (Coding Agent): the children can message each other and share a task list. */
   team?: boolean | null;
+  /** The team task list a team starts with (Coding Agent G9). */
+  team_plan?: Array<{ title?: unknown; note?: unknown; blocked_by?: unknown }> | null;
   /** Coding Agent G9: the children run beside the caller, their results come as messages. */
   background?: boolean | null;
 }
@@ -117,7 +119,22 @@ export async function handleNewParallelTasks(ctx: SessionToolContext, args: NewP
     tasks.push(task);
   }
   try {
-    const outcome = await ctx.delegation.newParallelTasks({ tasks, team: args.team === true, ...(args.background === true ? { background: true } : {}) });
+    // `team` as the Coding Agent's parser folds it: only true (or the string "true") is a team
+    const team = args.team === true || (args.team as unknown) === 'true';
+    // The plan is taken only when it is a list (the Coding Agent's parser attaches nothing else)
+    const teamPlan = Array.isArray(args.team_plan) && args.team_plan.length > 0
+      ? args.team_plan.map(item => ({
+          title: typeof item?.title === 'string' ? item.title : '',
+          note: typeof item?.note === 'string' ? item.note : null,
+          blocked_by: typeof item?.blocked_by === 'string' ? item.blocked_by : null,
+        }))
+      : undefined;
+    const outcome = await ctx.delegation.newParallelTasks({
+      tasks,
+      team,
+      ...(args.background === true ? { background: true } : {}),
+      ...(teamPlan ? { teamPlan } : {}),
+    });
     return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
   } catch (error) {
     return errorResponse(`Failed to create the sub-tasks: ${error instanceof Error ? error.message : String(error)}`);
@@ -150,6 +167,9 @@ export async function handleAttemptCompletion(ctx: SessionToolContext, args: Att
   const result = typeof args.result === 'string' ? args.result.trim() : '';
   if (!result) return errorResponse("Missing value for required parameter 'result'. Please retry with complete response.");
   try {
+    // A team member's unread teammate mail is read first (Coding Agent `handOverUnreadTeamMail`)
+    const teamMail = ctx.team?.mailBeforeFinish?.();
+    if (teamMail) return errorResponse(teamMail);
     // Background sub-agents still working are waited for first (Coding Agent G3)
     const background = await ctx.delegation?.waitForBackground?.();
     if (background) return errorResponse(background);

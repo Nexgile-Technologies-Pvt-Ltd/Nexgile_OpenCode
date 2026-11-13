@@ -111,6 +111,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'team', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.team;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'delegatedCompletion', {
     get() {
       return getDelegatedCompletionCallbacks(sessionId);

@@ -68,6 +68,7 @@ import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
 import { settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, waitForBackgroundSubtasks } from './delegation'
+import { teamToolCallbacksFor } from './agent-teams'
 import { branchStartTotals } from '../turn-usage'
 import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
 import { resizeImageForAPI } from '@nexgile/server-core/services'
@@ -1300,6 +1301,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         messageTask: (input) => delegateMessageTask.call(this, managed.id, input),
         waitForBackground: () => waitForBackgroundSubtasks(managed.id),
       },
+      // Agent Teams' team_message / team_tasks: the team registry, membership checked per call
+      team: teamToolCallbacksFor(this, managed.id),
       runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
       // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
       securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>

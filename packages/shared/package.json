@@ -234,6 +234,7 @@
     "./modes/session-prompt": "./src/modes/session-prompt.ts",
     "./modes/plan-review": "./src/modes/plan-review.ts",
     "./modes/completion": "./src/modes/completion/index.ts",
+    "./modes/agent-teams": "./src/modes/agent-teams/index.ts",
     "./modes/custom-modes-store": "./src/modes/custom-modes-store.ts",
     "./slash-commands": "./src/slash-commands/index.ts",
     "./slash-commands/editor-commands": "./src/slash-commands/editor-commands.ts",

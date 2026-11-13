@@ -6,6 +6,7 @@
  */
 
 import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
+import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -297,6 +298,8 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     hasProject: !!this.config.session?.projectId,
     // A project's thread reports with report_to_project (THR-04)
     includeThreadReport: isThreadSession(this.config.session?.id),
+    // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
+    includeTeamTools: teamToolsOffered(this.config.session?.id, this.getMode()),
     // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
     memory: this.currentMemoryPolicy(),
   });

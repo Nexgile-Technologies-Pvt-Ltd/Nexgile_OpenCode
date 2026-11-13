@@ -19,6 +19,7 @@ import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
 import { isThreadSession } from '../session-scoped-tool-callback-registry.ts'
+import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
@@ -196,6 +197,8 @@ export async function* chatTurn(
         memory: currentMemoryPolicy,
         // A project's thread reports with report_to_project (THR-04)
         includeThreadReport: isThreadSession(sessionId),
+        // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
+        includeTeamTools: teamToolsOffered(sessionId, sessionMode),
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')

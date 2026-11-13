@@ -164,6 +164,10 @@ export type {
   DelegationToolResult,
   DelegationToolCallbacks,
   DelegatedCompletionCallbacks,
+  TeamToolCallbacks,
+  TeamMessageInput,
+  TeamTasksInput,
+  TeamPlanInput,
   RunSlashCommandResult,
   SecurityScanToolResult,
   RunJourneysToolResult,
@@ -430,6 +434,7 @@ export {
   CODING_ONLY_TOOLS,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
+  TEAM_TOOLS,
   // Filtered helper views
   getSessionToolDefs,
   getSessionToolNames,
@@ -482,6 +487,8 @@ export {
   type AskFollowupQuestionArgs,
   type AskQuestionsArgs,
 } from './handlers/questions.ts';
+// Agent Teams (Coding Agent team_message / team_tasks)
+export { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 // Delegation into modes (MSH-07)
 export {
   handleNewTask,

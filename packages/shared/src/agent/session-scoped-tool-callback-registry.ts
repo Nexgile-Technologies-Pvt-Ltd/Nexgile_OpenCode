@@ -103,6 +103,8 @@ export interface SessionScopedToolCallbacks {
   planUnchangedSinceKeptFn?: (planPath: string) => boolean;
   /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
   delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
+  /** Agent Teams' `team_message` / `team_tasks` (Coding Agent): the team registry, for this session. */
+  team?: import('@nexgile/session-tools-core').TeamToolCallbacks;
   /** Run a slash command for the model (MSH-10 `run_slash_command`) */
   runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
   /** Scan a diff scope of the session's project (MSH-08 `security_scan`) */

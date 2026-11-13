@@ -6,6 +6,7 @@
  */
 
 import { takeBackgroundInbox } from './delegation'
+import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { resolveMidStreamBehavior } from '@nexgile/shared/config'
@@ -744,6 +745,9 @@ export async function sendMessage(
     // Background sub-task results that reached this chat while it was stopped (Coding Agent G3)
     const backgroundInbox = isCompactCommand ? undefined : takeBackgroundInbox(managed.id)
     if (backgroundInbox) turnContext.push(backgroundInbox)
+    // An Agent Team's member: its AGENT TEAM section, the roster and shared list, and its unread mail
+    const teamContext = isCompactCommand ? undefined : takeTeamTurnContext(managed.id)
+    if (teamContext) turnContext.push(teamContext)
     const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
     if (intentReminder) turnContext.push(intentReminder)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)

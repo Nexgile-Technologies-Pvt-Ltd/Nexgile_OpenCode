@@ -70,9 +70,9 @@ describe('delegation into modes (MSH-07)', () => {
     const text = formatParallelBatchAggregate([
       { id: 's-t', modeSlug: 'tester', outcome: { status: 'completed', result: 'PASS', viaAttemptCompletion: true } },
       { id: 's-r', modeSlug: 'reviewer', outcome: { status: 'completed', result: 'APPROVE', viaAttemptCompletion: true } },
-    ], { teamRequested: true });
+    ]);
     expect(text.startsWith('# Parallel batch complete')).toBe(true);
-    expect(text).toContain('Agent Teams are not available');
+    expect(text).not.toContain('Agent Team');
     expect(text.indexOf('## tester (s-t)\n\nPASS')).toBeLessThan(text.indexOf('## reviewer (s-r)\n\nAPPROVE'));
   });
 

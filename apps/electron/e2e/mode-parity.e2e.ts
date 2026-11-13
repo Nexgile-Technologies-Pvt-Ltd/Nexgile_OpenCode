@@ -1264,3 +1264,112 @@ test('DeepSeek in Tester mode knows the test account names to type without being
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-test-accounts.png') })
   expect(pageErrors).toEqual([])
 })
+
+test('Agent Teams: new_parallel_tasks with team true, team_message and team_tasks between the members, the record in the answer', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const text = (m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? ''))
+  const firstUser = (messages: any[]) => text(messages.find(m => m.role === 'user'))
+  // A member's first message is its task; its teammates' tasks also appear there, in the roster (`"name" (code mode): <task>`)
+  const isMember = (messages: any[], tag: string) => firstUser(messages).includes(tag) && !firstUser(messages).includes(`(code mode): ${tag}`)
+  const said = (messages: any[], needle: string) => JSON.stringify(messages).includes(needle)
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: (body) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = body.messages ?? []
+      const last = messages.at(-1)
+      if (last?.role === 'tool' && text(last).includes('End your reply now')) return { content: 'Reported.' }
+      if (isMember(messages, 'TEAM_BACKEND')) {
+        if (said(messages, 'Updated T1')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'BACKEND_DONE' } }] }
+        if (said(messages, 'Message M') && said(messages, 'sent to \\"frontend\\"')) return { toolCalls: [{ name: 'mcp__session__team_tasks', arguments: { operation: 'update', task_id: 'T1', title: null, status: 'completed', note: 'GET /todos', blocked_by: null } }] }
+        if (said(messages, 'Claimed T1')) return { toolCalls: [{ name: 'mcp__session__team_message', arguments: { to: 'frontend', message: 'CONTRACT_X: GET /todos returns Todo[]', wait_for_reply: null, stop: null } }] }
+        if (last?.role === 'user') return { toolCalls: [{ name: 'mcp__session__team_tasks', arguments: { operation: 'claim', task_id: 'T1', title: null, status: null, note: null, blocked_by: null } }] }
+        return { content: 'Backend working.' }
+      }
+      if (isMember(messages, 'TEAM_FRONTEND')) {
+        if (!said(messages, 'need the contract')) return { toolCalls: [{ name: 'mcp__session__team_message', arguments: { to: 'backend', message: 'I need the contract', wait_for_reply: true, stop: null } }] }
+        if (said(messages, 'CONTRACT_X')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'FRONTEND_USED_CONTRACT_X' } }] }
+        return { content: 'Frontend waiting.' }
+      }
+      if (last?.role === 'user' && text(last).includes('TEAM_GO')) {
+        return { toolCalls: [{ name: 'mcp__session__new_parallel_tasks', arguments: {
+          team: true,
+          background: null,
+          team_plan: [{ title: 'Publish the API contract', note: null, blocked_by: null }, { title: 'Build the page on it', note: null, blocked_by: 'T1' }],
+          tasks: [
+            { mode: 'code', name: 'backend', message: 'TEAM_BACKEND build the API', todos: null },
+            { mode: 'code', name: 'frontend', message: 'TEAM_FRONTEND build the page', todos: null },
+          ],
+        } }] }
+      }
+      if (last?.role === 'tool' && text(last).includes('# Parallel batch complete')) return { toolCalls: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'TEAM_FINAL both parts fit' } }] }
+      return { content: 'Finished.' }
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Orchestrator')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, 'Build the todo app TEAM_GO')
+
+  const memberRequests = (tag: string) => llm!.requests.filter(r => isAgentRequest(r) && isMember(r.body.messages ?? [], tag))
+  // The members are offered the team tools, and their turns carry the AGENT TEAM section, roster and plan
+  await expect.poll(() => memberRequests('TEAM_BACKEND').length, { timeout: 90_000 }).toBeGreaterThan(0)
+  const backendFirst = memberRequests('TEAM_BACKEND')[0]!
+  expect(offeredTools(backendFirst)).toEqual(expect.arrayContaining(['mcp__session__team_message', 'mcp__session__team_tasks']))
+  const backendTurn = JSON.stringify(backendFirst.body.messages)
+  expect(backendTurn).toContain('You are \\"backend\\" (code mode), one of 2 agents the orchestrator started together')
+  expect(backendTurn).toContain('| T2 | Build the page on it | - | Pending, blocked by T1 |')
+  // team_tasks and team_message answered with the Coding Agent's words
+  await expect.poll(() => memberRequests('TEAM_BACKEND').some(r => toolResultsOf(r).some(t => t.includes('Claimed T1 "Publish the API contract": it is yours and in progress.'))), { timeout: 90_000 }).toBe(true)
+  // The frontend's wait ended on the backend's message, which reached it as <team_messages>
+  await expect.poll(() => memberRequests('TEAM_FRONTEND').some(r => toolResultsOf(r).some(t => t.includes('Message M') && t.includes('sent to "backend".') && t.includes('A reply has arrived.'))), { timeout: 120_000 }).toBe(true)
+  await expect.poll(() => memberRequests('TEAM_FRONTEND').some(r => JSON.stringify(r.body.messages).includes('<message id=\\"M') && JSON.stringify(r.body.messages).includes('from=\\"backend\\" to=\\"you\\">\\nCONTRACT_X')), { timeout: 120_000 }).toBe(true)
+  // The orchestrator's answer starts with the team's record
+  const parentResults = () => llm!.requests.filter(r => isAgentRequest(r) && isMember(r.body.messages ?? [], 'TEAM_GO')).flatMap(toolResultsOf)
+  await expect.poll(() => parentResults().some(t => t.includes('# Parallel batch complete\n\n## Agent team record')), { timeout: 180_000 }).toBe(true)
+  const aggregate = parentResults().find(t => t.includes('## Agent team record'))!
+  expect(aggregate).toContain('- [x] T1 Publish the API contract (backend) — GET /todos')
+  expect(aggregate).toContain('- backend → frontend: CONTRACT_X: GET /todos returns Todo[]')
+  expect(aggregate).toContain('- frontend → backend: I need the contract')
+  expect(aggregate).toMatch(/## code \(\S+\)\n\nFRONTEND_USED_CONTRACT_X/)
+  // The orchestrator, which can start a team, is offered the team tools from its first turn
+  const parentFirst = llm.requests.find(r => isAgentRequest(r) && lastUserText(r.body).includes('TEAM_GO'))!
+  expect(offeredTools(parentFirst)).toContain('mcp__session__team_message')
+  await expect(window.getByText('TEAM_FINAL both parts fit').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  expect(sessionHeaderNamed(profile, 'Code: backend')).toBeTruthy()
+  await window.screenshot({ path: test.info().outputPath('mode-parity-agent-team.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: an Agent Team passes a value from one member to the other with team_message', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(600_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Orchestrator')
+  await setPermission(window, 'Execute')
+  await sendPrompt(window, `Run this as an Agent Team: call new_parallel_tasks once with team true and two children in code mode (todos null for both). The child named "writer" must invent a random code word, send it to "reader" with team_message, then create the file ${join(project, 'writer.txt')} containing that word, and finish. The child named "reader" must not invent anything: it waits for the word from "writer" (team_message to writer with wait_for_reply true if it has not arrived), then creates the file ${join(project, 'reader.txt')} containing exactly the word it received, and finishes. When both have reported, finish by saying the word.`)
+
+  await expect.poll(() => existsSync(join(project, 'writer.txt')) && existsSync(join(project, 'reader.txt')), { timeout: 480_000 }).toBe(true)
+  const word = readFileSync(join(project, 'writer.txt'), 'utf-8').trim()
+  expect(word.length).toBeGreaterThan(0)
+  expect(readFileSync(join(project, 'reader.txt'), 'utf-8').trim()).toContain(word)
+  // The orchestrator's answer carried the team's record
+  await expect.poll(() => proxy.requests.some(r => isAgentRequest(r) && toolResultsOf(r).some(t => t.includes('## Agent team record') && t.includes('writer → reader'))), { timeout: 300_000 }).toBe(true)
+  // (a call shows in the request after it, so these are read once the orchestrator had its answer)
+  expect(proxy.toolCalls().some(c => c.name === 'mcp__session__new_parallel_tasks' && (c.arguments?.team === true || c.arguments?.team === 'true'))).toBe(true)
+  expect(proxy.toolCalls().some(c => c.name === 'mcp__session__team_message')).toBe(true)
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 300_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-agent-team.png') })
+  expect(pageErrors).toEqual([])
+})
