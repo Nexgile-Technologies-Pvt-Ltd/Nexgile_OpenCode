@@ -85,7 +85,9 @@ import {
 } from './folder-scope.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
-import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
+import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
+import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-modes.ts';
+import { browserCommandNames } from '../browser-tool-runtime.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
@@ -1013,6 +1015,16 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);
     return { type: 'block', reason: modeDecision.reason };
   }
+  // The browser per mode (Coding Agent): the mouse at a point and request mocking only in the
+  // modes that test an app, mocking never in a thread
+  const isBrowserTool = toolName === 'browser_tool' || toolName.endsWith('__browser_tool');
+  if (isBrowserTool) {
+    const browserRefusal = browserCommandRefusal(getSessionMode(sessionId), browserCommandNames(input.command), isThreadSession(sessionId));
+    if (browserRefusal) {
+      onDebug?.(`Mode: blocking ${toolName} — ${browserRefusal}`);
+      return { type: 'block', reason: browserRefusal };
+    }
+  }
 
   // ============================================================
   // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
@@ -1382,6 +1394,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ============================================================
   // The selected custom agent's `permissions.allow` skips the Ask-mode prompt (never an admin prompt).
   if (effectivePermissionMode === 'ask') {
+    // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
+    // step that acts on the page asks; JavaScript in the page asks in every mode
+    const browserPrompt = browserAskPrompt(
+      getSessionMode(sessionId).slug,
+      toolName,
+      browserCommandNames(input.command),
+      Array.isArray(input.command) ? input.command.map(String).join(' ') : String(input.command ?? ''),
+      key => permissionManager.isCommandWhitelisted(key),
+    );
+    if (browserPrompt && agentToolDecision.type !== 'auto_allow') {
+      return { type: 'prompt', ...browserPrompt, modifiedInput: wasModified ? currentInput : undefined };
+    }
     const promptInfo = shouldPromptInAskMode(
       toolName,
       input, // Use original input for permission decisions (before stripping)

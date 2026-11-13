@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { pickMode, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { startSiteServer, type SiteServer } from './support/site-server'
 
@@ -104,6 +104,7 @@ test('confirm(), a date field and a file field become cards the agent and the us
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
 
   const { app, window, pageErrors } = await launch()
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Fill in the form')
   await expect.poll(() => llm!.toolResult(10), { timeout: 120_000 }).toBeDefined()
 
@@ -213,6 +214,7 @@ test('a print request saved as a PDF is a step that opens the PDF, by the agent 
 
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Save the form as a PDF')
   await expect.poll(() => llm!.toolResult(3), { timeout: 120_000 }).toBeDefined()
 
