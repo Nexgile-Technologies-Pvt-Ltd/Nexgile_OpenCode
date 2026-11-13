@@ -9,6 +9,7 @@
  */
 
 import * as React from 'react'
+import { SPEC_DOC_REQUEST_EVENT, takeSpecDocRequest } from '@/components/specs/spec-doc-request'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MessageSquareText } from 'lucide-react'
@@ -51,7 +52,18 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   const [spec, setSpec] = useState<SpecDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeKind, setActiveKind] = useState<SpecDocKind | null>(null)
+  // `/spec view <name> <file>` opens the page on that document
+  const [activeKind, setActiveKind] = useState<SpecDocKind | null>(() => takeSpecDocRequest(specName))
+  useEffect(() => {
+    const requested = takeSpecDocRequest(specName)
+    if (requested) setActiveKind(requested)
+    const onRequest = () => {
+      const kind = takeSpecDocRequest(specName)
+      if (kind) setActiveKind(kind)
+    }
+    window.addEventListener(SPEC_DOC_REQUEST_EVENT, onRequest)
+    return () => window.removeEventListener(SPEC_DOC_REQUEST_EVENT, onRequest)
+  }, [specName])
   const [reviewing, setReviewing] = useState(false)
   // Every workspace is local (issue #7), so the files can always be opened here
   const canRevealLocally = true
@@ -148,7 +160,9 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     setGateBusy(true)
     try {
       const started = await window.electronAPI.runSpecTasks(workspaceId, spec.name, { ...(taskId ? { taskId } : {}), workingDirectory })
-      toast.success(t('specs.tasks.started', { count: started.taskIds.length, waves: started.waves.length }))
+      toast.success(started.waves.length > 1
+        ? t('specs.tasks.started', { count: started.taskIds.length, waves: started.waves.length })
+        : t('specs.tasks.startedOneWave', { count: started.taskIds.length }))
     } catch (err) {
       toast.error(t('specs.tasks.runFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
