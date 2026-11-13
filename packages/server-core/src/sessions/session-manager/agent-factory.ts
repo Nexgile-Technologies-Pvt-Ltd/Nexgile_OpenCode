@@ -66,6 +66,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
+import { settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, waitForBackgroundSubtasks } from './delegation'
 import { branchStartTotals } from '../turn-usage'
 import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
@@ -1277,7 +1278,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // switch_mode (MSH-02): this session only; hidden modes are refused
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
       // ask_followup_question / ask_questions: the chat shows the question; the call waits for the answer
-      askUserFn: (question) => this.askUserQuestion(managed, question),
+      askUserFn: async (question) => {
+        const answer = await this.askUserQuestion(managed, question)
+        // Spec mode's workflow question (Coding Agent "Ask"): the spec is created for the workflow picked
+        if (question.kind === 'followup' && managed.specWorkflowChoice && (answer.action === 'answer' || answer.action === 'unanswered')) {
+          const note = settleSpecWorkflowChoice.call(this, managed, answer.action === 'answer' ? answer.text : undefined)
+          if (note) return { ...answer, note }
+        }
+        return answer
+      },
       specCheckpointFn: (params) => runSpecCheckpoint.call(this, managed, params),
       // attempt_completion in every chat: the Coding Agent's checks, then the result is the answer
       checkCompletionFn: (result) => checkAttemptCompletion.call(this, managed, result),

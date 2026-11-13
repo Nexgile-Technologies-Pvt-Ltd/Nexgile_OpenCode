@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { createSpec } from '@nexgile/shared/specs'
-import { formatSpecRequestContext, prepareSpecRequest, specNameFromRequest } from './session-manager/spec-request.ts'
+import { setSpecDefaultWorkflow } from '@nexgile/shared/config/storage'
+import { CONFIG_FILE } from '@nexgile/shared/config/storage/config-file'
+import { formatSpecRequestContext, prepareSpecRequest, settleSpecWorkflowChoice, SPEC_WORKFLOW_QUESTION_CONTEXT, specNameFromRequest } from './session-manager/spec-request.ts'
 
 const dirs: string[] = []
 function tmp(): string {
@@ -14,6 +16,19 @@ function tmp(): string {
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
+
+/** A config.json for the setting, restored afterwards. */
+function withConfigFile(): () => void {
+  const saved = existsSync(CONFIG_FILE) ? readFileSync(CONFIG_FILE, 'utf-8') : null
+  mkdirSync(dirname(CONFIG_FILE), { recursive: true })
+  if (saved === null) writeFileSync(CONFIG_FILE, JSON.stringify({ workspaces: [], activeWorkspaceId: null }))
+  return () => { if (saved === null) rmSync(CONFIG_FILE, { force: true }); else writeFileSync(CONFIG_FILE, saved) }
+}
+
+// The KR-66 and E5-2 tests below are of a Requirements-First spec; the Ask default has its own tests
+let restoreConfig: () => void = () => {}
+beforeEach(() => { restoreConfig = withConfigFile(); setSpecDefaultWorkflow('requirements-first') })
+afterEach(() => { setSpecDefaultWorkflow('ask'); restoreConfig() })
 
 type Pushed = { channel: string; args: unknown[] }
 
@@ -156,5 +171,76 @@ describe('Quick Spec agent (E5-6)', () => {
     expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8'))).toMatchObject({ flow: 'quick', sessionId: 's1' })
     expect(context).toContain('<spec_request type="feature" flow="quick"')
     expect(context).toContain('without stopping for approval')
+  })
+})
+
+
+describe('New spec workflow setting (Coding Agent specDefaultWorkflow)', () => {
+  const flowOf = (workspaceRoot: string, name: string) => JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', name, 'workflow.json'), 'utf-8')).flow
+
+  it('a feature spec in Spec mode follows the setting', () => {
+    setSpecDefaultWorkflow('quick')
+    const quick = setup('spec', 1)
+    expect(quick.run('Export the report as CSV')).toContain('<spec_request type="feature" flow="quick"')
+    expect(flowOf(quick.workspaceRoot, 'export-the-report-as-csv')).toBe('quick')
+
+    setSpecDefaultWorkflow('design-first')
+    const design = setup('spec', 1)
+    const context = design.run('Export the report as CSV')
+    expect(context).toContain('<spec_request type="feature" flow="design-first"')
+    expect(context).toContain('Write design.md first')
+    expect(flowOf(design.workspaceRoot, 'export-the-report-as-csv')).toBe('design-first')
+
+    setSpecDefaultWorkflow('requirements-first')
+    const requirements = setup('spec', 1)
+    expect(requirements.run('Export the report as CSV')).toContain('<spec_request type="feature" name=')
+    expect(flowOf(requirements.workspaceRoot, 'export-the-report-as-csv')).toBe('requirements-first')
+  })
+
+  it('Ask: nothing is created; the agent asks, and the spec follows the workflow picked', () => {
+    setSpecDefaultWorkflow('ask')
+    const { workspaceRoot, managed, run } = setup('spec', 1)
+    const manager = { eventSink: () => {} }
+    expect(run('Export the report as CSV')).toBe(SPEC_WORKFLOW_QUESTION_CONTEXT)
+    expect(SPEC_WORKFLOW_QUESTION_CONTEXT).toContain('ask with ask_followup_question, suggesting the workflows with your recommendation first, each suggestion exactly one of: Requirements-First, Design-First, Quick, Bugfix.')
+    expect(existsSync(join(workspaceRoot, '.nexgile', 'specs'))).toBe(false)
+    // A retry of the turn asks again
+    expect(run('Export the report as CSV')).toBe(SPEC_WORKFLOW_QUESTION_CONTEXT)
+    const note = settleSpecWorkflowChoice.call(manager as never, managed as never, 'Design-First')
+    expect(note).toContain('<spec_request type="feature" flow="design-first" name="export-the-report-as-csv"')
+    expect(flowOf(workspaceRoot, 'export-the-report-as-csv')).toBe('design-first')
+    expect(managed.specRequestName).toBe('export-the-report-as-csv')
+    // Answered once
+    expect(settleSpecWorkflowChoice.call(manager as never, managed as never, 'Quick')).toBeUndefined()
+  })
+
+  it('Ask: Bugfix starts a bugfix spec; an answer that names none, or none at all, is Requirements-First; words in the next message count', () => {
+    setSpecDefaultWorkflow('ask')
+    const manager = { eventSink: () => {} }
+    const bug = setup('spec', 1)
+    bug.run('Export crashes on empty reports')
+    expect(settleSpecWorkflowChoice.call(manager as never, bug.managed as never, 'Bugfix')).toContain('<spec_request type="bugfix"')
+    const vague = setup('spec', 1)
+    vague.run('Export the report as CSV')
+    expect(settleSpecWorkflowChoice.call(manager as never, vague.managed as never, 'whatever you think')).toContain('<spec_request type="feature" name=')
+    const nobody = setup('spec', 1)
+    nobody.run('Export the report as CSV')
+    expect(settleSpecWorkflowChoice.call(manager as never, nobody.managed as never, undefined)).toContain('<spec_request type="feature" name=')
+    const words = setup('spec', 1)
+    words.run('Export the report as CSV')
+    ;(words.managed.messages as unknown[]).push({ role: 'assistant' }, { role: 'user' })
+    expect(words.run('Quick, please')).toContain('flow="quick"')
+    expect(flowOf(words.workspaceRoot, 'export-the-report-as-csv')).toBe('quick')
+  })
+
+  it('a workflow the message names wins; a bug fix is still a Bugfix spec', () => {
+    setSpecDefaultWorkflow('quick')
+    const named = setup('spec', 1)
+    expect(named.run('Export the report as CSV, requirements first')).toContain('<spec_request type="feature" name=')
+    const bug = setup('spec', 1)
+    expect(bug.run('Export crashes on empty reports', { specType: 'bugfix' })).toContain('<spec_request type="bugfix"')
+    setSpecDefaultWorkflow('ask')
+    const designNamed = setup('spec', 1)
+    expect(designNamed.run('Design-first spec for CSV export')).toContain('flow="design-first"')
   })
 })

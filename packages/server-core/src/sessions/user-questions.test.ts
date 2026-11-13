@@ -58,6 +58,12 @@ describe('questions to the user in a session', () => {
     expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'again' })).toBe(false)
   })
 
+  it("what the app adds after an answer (a spec created for the workflow picked) follows the user's words", async () => {
+    const ctx = { askUser: async () => ({ action: 'answer' as const, text: 'Design-First', note: '<spec_request type="feature" flow="design-first">' }) } as never
+    expect((await handleAskFollowupQuestion(ctx, { question: 'Which workflow?', follow_up: [{ text: 'Design-First', mode: null }], approval: null })).content[0]!.text)
+      .toBe('<user_message>\nDesign-First\n</user_message>\n\n<spec_request type="feature" flow="design-first">')
+  })
+
   it('the user\'s own words; an approval question is marked; a follow-up cannot be dismissed', async () => {
     const { sm, events, ctx, switched } = setUp()
     const result = handleAskFollowupQuestion(ctx, {

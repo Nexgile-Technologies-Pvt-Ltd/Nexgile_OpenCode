@@ -55,6 +55,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS,
   RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS,
+  RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW,
+  RPC_CHANNELS.settings.SET_SPEC_DEFAULT_WORKFLOW,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -214,6 +216,19 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       ...(typeof update.modeSwitch === 'boolean' ? { modeSwitch: update.modeSwitch } : {}),
       ...(typeof update.subtasks === 'boolean' ? { subtasks: update.subtasks } : {}),
     })
+  })
+
+  // New spec workflow (the Coding Agent's specDefaultWorkflow; default "ask")
+  server.handle(RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW, async () => {
+    const { getSpecDefaultWorkflow } = await import('@nexgile/shared/config/storage')
+    return getSpecDefaultWorkflow()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_SPEC_DEFAULT_WORKFLOW, async (_ctx, workflow: unknown) => {
+    const { isSpecDefaultWorkflow } = await import('@nexgile/shared/modes')
+    if (!isSpecDefaultWorkflow(workflow)) throw new Error('New spec workflow: expected ask, requirements-first, design-first or quick')
+    const { setSpecDefaultWorkflow } = await import('@nexgile/shared/config/storage')
+    setSpecDefaultWorkflow(workflow)
   })
 
   // ============================================================
