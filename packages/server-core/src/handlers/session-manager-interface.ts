@@ -269,6 +269,7 @@ export interface ISessionManager {
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
   /** Answer an MCP server's request for input (MCP-07) */
   respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 
   // ---------------------------------------------------------------------------

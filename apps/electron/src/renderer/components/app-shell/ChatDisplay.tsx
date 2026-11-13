@@ -58,6 +58,7 @@ import {
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
+import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
 import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import type { BackgroundTask } from "@/atoms/sessions"
@@ -1395,9 +1396,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // An MCP server's request for input (MCP-07): shown after permissions and credentials
   const pendingElicitation = useAtomValue(pendingElicitationsAtom)[session?.id ?? '']?.[0]
   const removePendingElicitation = useSetAtom(removePendingElicitationAtom)
+  // The agent's question to the user (ask_followup_question / ask_questions): shown after MCP requests for input
+  const pendingUserQuestion = useAtomValue(pendingUserQuestionsAtom)[session?.id ?? '']?.[0]
+  const removePendingUserQuestion = useSetAtom(removePendingUserQuestionAtom)
 
   // Handle structured input responses (permissions, credentials, MCP requests for input)
   const handleStructuredResponse = (response: StructuredResponse) => {
+    if (response.type === 'user_question' && pendingUserQuestion) {
+      const { sessionId, requestId } = pendingUserQuestion
+      removePendingUserQuestion({ sessionId, requestId })
+      const { type: _type, ...answer } = response
+      void window.electronAPI.respondToUserQuestion(sessionId, requestId, answer)
+        .catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the agent\'s question:', error))
+      return
+    }
     if (response.type === 'elicitation' && pendingElicitation) {
       const { sessionId, requestId } = pendingElicitation
       removePendingElicitation({ sessionId, requestId })
@@ -1462,8 +1474,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (pendingElicitation) {
       return { type: 'elicitation', data: pendingElicitation }
     }
+    if (pendingUserQuestion) {
+      return { type: 'user_question', data: pendingUserQuestion }
+    }
     return undefined
-  }, [pendingPermission, pendingCredential, pendingElicitation])
+  }, [pendingPermission, pendingCredential, pendingElicitation, pendingUserQuestion])
 
   // Memoize turn grouping - avoids O(n) iteration on every render/keystroke
   const allTurns = React.useMemo(() => {

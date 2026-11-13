@@ -2072,7 +2072,7 @@ export function FreeFormInput({
           '@container/panel flex flex-col min-h-0 overflow-hidden transition-colors',
           detachedToolbar && 'px-0.5 pt-0.5',
           // Container styling - only when not wrapped by InputContainer
-          !unstyled && 'rounded-xl bg-raised shadow-elev-2',
+          !unstyled && 'rounded-2xl border border-subtle bg-raised shadow-elev-2 focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55',
           // Drop target: inset focus ring + accent tint (never clipped by the card)
           isDraggingOver && 'ring-2 ring-inset ring-focus bg-accent-tint'
         )}
@@ -2165,7 +2165,7 @@ export function FreeFormInput({
             ? cn(
               'flex min-h-0 items-stretch gap-1 rounded-2xl border border-subtle bg-raised px-1.5',
               isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0',
-              'focus-within:ring-1 focus-within:ring-focus/55',
+              'focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55',
             )
             : 'contents'}
         >

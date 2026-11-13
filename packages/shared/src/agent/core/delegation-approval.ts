@@ -1,11 +1,14 @@
 /**
  * The person approves a mode switch and a delegation (MSH-07), as in the Coding Agent, where
- * `switch_mode` and `new_task` / `new_parallel_tasks` wait for approval unless auto-approve
- * covers them.
+ * `switch_mode` waits for approval unless "Always allow mode switch" is on, and `new_task` /
+ * `new_parallel_tasks` unless "Always allow sub-tasks" is on (auto-approval `checkAutoApproval`;
+ * both off by default).
  *
- * Here the permission level decides: Explore and Ask ask (once per call, or never again this
- * session after "Always Allow"); Guarded and Execute switch and delegate at once. The children of a
- * delegation run at the parent's level, so they ask for their own edits and commands in Ask.
+ * Here: Explore, Ask and Guarded ask (once per call, or never again this session after "Always
+ * Allow") unless the matching setting is on (Settings → Permissions); Execute, "no prompts", is
+ * the Coding Agent's Autonomous level, which turns both on. A project thread in Guarded keeps its
+ * own approvals (THR-22) and delegates at once, as before. The children of a delegation run at the
+ * parent's level, so they ask for their own edits and commands in Ask.
  */
 
 import { getModeBySlug } from '../../modes/builtin.ts';
@@ -16,6 +19,12 @@ import type { PermissionRemember } from './permission-remember.ts';
 export const MODE_SWITCH_REMEMBER_KEY = 'mode:switch';
 /** What an "Always Allow" on a delegation remembers for the session (new_task and new_parallel_tasks). */
 export const DELEGATION_REMEMBER_KEY = 'mode:delegate';
+
+/** The two settings that approve these calls in every permission level (Coding Agent `alwaysAllowModeSwitch`, `alwaysAllowSubtasks`). */
+export interface DelegationAutoApprovals {
+  modeSwitch: boolean;
+  subtasks: boolean;
+}
 
 export type DelegationToolKind = 'switch_mode' | 'new_task' | 'new_parallel_tasks';
 
@@ -44,18 +53,22 @@ export interface DelegationApprovalPrompt {
 }
 
 /**
- * The prompt a mode switch or delegation needs at this permission level, or null when it runs
- * without one (Guarded, Execute, or approved with "Always Allow" earlier in the session).
+ * The prompt a mode switch or delegation needs, or null when it runs without one: Execute, the
+ * matching "Always allow" setting, "Always Allow" earlier in the session, or a project thread in
+ * Guarded.
  */
 export function delegationApprovalPrompt(
   toolName: string,
   input: Record<string, unknown>,
   permissionMode: PermissionMode,
   isWhitelisted: (key: string) => boolean,
+  options: { autoApprovals?: DelegationAutoApprovals; threadSession?: boolean } = {},
 ): DelegationApprovalPrompt | null {
   const kind = delegationToolKind(toolName);
   if (!kind) return null;
-  if (permissionMode !== 'safe' && permissionMode !== 'ask') return null;
+  if (permissionMode === 'allow-all') return null;
+  if (permissionMode === 'guarded' && options.threadSession) return null;
+  if (kind === 'switch_mode' ? options.autoApprovals?.modeSwitch : options.autoApprovals?.subtasks) return null;
   const key = kind === 'switch_mode' ? MODE_SWITCH_REMEMBER_KEY : DELEGATION_REMEMBER_KEY;
   if (isWhitelisted(key)) return null;
 

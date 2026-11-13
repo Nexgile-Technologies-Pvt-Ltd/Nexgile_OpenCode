@@ -24,6 +24,7 @@ import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
+import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questions.ts';
 import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
@@ -94,6 +95,30 @@ export const SubmitPlanSchema = z.object({
 export const SwitchModeSchema = z.object({
   mode_slug: z.string().describe('The slug of the mode to switch to (for example "code", "chat", "debug")'),
   reason: z.string().optional().describe('Why the switch is needed, shown to the user'),
+});
+
+/** `ask_followup_question`, as the Coding Agent's (native-tools/ask_followup_question.ts). */
+export const AskFollowupQuestionSchema = z.object({
+  question: z.string().describe('Clear, specific question that captures the missing information you need'),
+  follow_up: z.array(z.object({
+    text: z.string().describe('Suggested answer the user can pick'),
+    mode: z.string().nullable().describe('Optional mode slug to switch to if this suggestion is chosen (e.g., code, plan)'),
+  })).min(1).max(4).describe('Required list of 2-4 suggested responses; each suggestion must be a complete, actionable answer and may include a mode switch. Unless approval is true, the first may be chosen automatically when nobody answers, so make it the safe default; never invent in a suggestion what only the user knows'),
+  approval: z.boolean().nullable().describe('true when the "yes" answer makes you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically; it always waits for the user. null (or false) for any other question.'),
+});
+
+/** `ask_questions`, as the Coding Agent's (native-tools/ask_questions.ts). */
+export const AskQuestionsSchema = z.object({
+  questions: z.array(z.object({
+    header: z.string().describe('Very short tab label for this question, 30 characters or less'),
+    question: z.string().describe('The complete question, phrased so it can be answered by picking one of the options'),
+    options: z.array(z.object({
+      label: z.string().describe('Display text, 1-5 words, concise. This exact string is what comes back as the answer'),
+      description: z.string().describe('One sentence explaining what picking this choice means'),
+    })).min(2).describe('The available choices. Do NOT include an "Other" or catch-all option — a "Type your own answer" row is added automatically'),
+    multiple: z.boolean().nullable().describe('Set true to let the user select more than one option. Null or false means single-select'),
+    default: z.string().nullable().describe('Exact option label to pre-select. Single-select only; ignored when multiple is true or the label is unknown. The user must still confirm'),
+  })).min(1).describe('The questions to ask, in the order the user should answer them'),
 });
 
 /** One sub-task (MSH-07), as the Coding Agent's new_task takes it. */
@@ -779,6 +804,26 @@ The plan will be displayed to the user in a special formatted view.
 - The conversation will resume when the user responds (accept, modify, or reject the plan)
 - Do NOT include any text or tool calls after SubmitPlan - they will not be executed`,
 
+  ask_followup_question: `Ask the user a question to gather additional information needed to complete the task. Use when you need clarification or more details to proceed effectively.
+
+Parameters:
+- question: (required) A clear, specific question addressing the information needed
+- follow_up: (required) A list of 2-4 suggested answers. Suggestions must be complete, actionable answers without placeholders. Optionally include mode to switch modes (code/plan/etc.) If nobody answers a question that is not an approval question, its first suggestion may be chosen for the user, so make it the safe default. Suggest options you found (a file that exists, a setting the project has) or choices; never invent what only the user knows (a version, a browser, the steps they took, what they saw, where their files are). For such a question, offer answers such as "I don't have more details; go on with what I gave" and "I'll type the details".
+- approval: (required, may be null) Set to true when a "yes" answer lets you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically: it always waits for the user. Use null (or false) for every other question.
+
+Example: Asking for file path
+{ "question": "What is the path to the frontend-config.json file?", "follow_up": [{ "text": "./src/frontend-config.json", "mode": null }, { "text": "./config/frontend-config.json", "mode": null }, { "text": "./frontend-config.json", "mode": null }], "approval": null }
+
+Example: Asking with mode switch
+{ "question": "Would you like me to implement this feature?", "follow_up": [{ "text": "Yes, implement it now", "mode": "code" }, { "text": "No, just plan it out", "mode": "plan" }], "approval": null }
+
+Example: Asking for approval before an action that needs a person's sign-off
+{ "question": "Push branch fix/login-timeout and open a pull request against the default branch?", "follow_up": [{ "text": "Yes, push and open the pull request", "mode": null }, { "text": "No, keep the changes local", "mode": null }], "approval": true }`,
+
+  ask_questions: `Ask the user several structured questions in ONE call, answered together in one round trip. Use it during execution to settle preferences, ambiguity, or implementation choices before you start work; use ask_followup_question when you have only one thing to ask.
+
+Rules: a "Type your own answer" row is added automatically, so never write an "Other" or catch-all option; answers come back as arrays of labels, one array per question, in the order you asked; put first, and pre-select, the option that is safe if nobody answers, and mark a recommended one "(Recommended)"; ask only what you must, since more than about five at once is hostile. Never put in a set an option that commits, pushes, posts, files an issue, or deletes or rewrites data: ask it alone with ask_followup_question and approval: true.`,
+
   switch_mode: `Switch this session to another mode (a role with its own tools and instructions), for example to Code to make a change Chat cannot make, or to Debug to diagnose a problem.
 
 The new mode's role, tools and instructions take effect with the next message: after calling this tool, end your reply; the app continues the task in the new mode. Hidden modes (explore, coordinator, greenfield) cannot be switched to.`,
@@ -1349,6 +1394,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
   // Modes (MSH-02): switch_mode is offered in every mode; plan_exit only in planning modes (the mode filter)
   { name: 'switch_mode', description: TOOL_DESCRIPTIONS.switch_mode, inputSchema: SwitchModeSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSwitchMode },
+  // Questions to the user (the Coding Agent's): the call waits for the answer the chat collects
+  { name: 'ask_followup_question', description: TOOL_DESCRIPTIONS.ask_followup_question, inputSchema: AskFollowupQuestionSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskFollowupQuestion },
+  { name: 'ask_questions', description: TOOL_DESCRIPTIONS.ask_questions, inputSchema: AskQuestionsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskQuestions },
   // Delegation into modes (MSH-07): the caller waits for the child sessions' results; attempt_completion
   // is offered only to a delegated sub-task. Explore and Ask ask before each one (pre-tool-use).
   { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
@@ -1469,6 +1517,8 @@ export type AgentProfile = 'default' | 'coding';
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
   switch_mode: 'always',
+  ask_followup_question: 'always',
+  ask_questions: 'always',
   new_task: 'always',
   new_parallel_tasks: 'always',
   attempt_completion: 'always',

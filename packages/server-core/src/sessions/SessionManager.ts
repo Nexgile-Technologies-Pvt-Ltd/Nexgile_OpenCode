@@ -94,6 +94,7 @@ import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
+import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
@@ -230,6 +231,10 @@ export class SessionManager implements ISessionManager {
   computerUseClaim: computerUse.ComputerUseClaim | null = null
   /** MCP servers' requests for input waiting for the user (MCP-07), by request id */
   pendingMcpElicitations = new Map<string, mcpElicitation.PendingMcpElicitation>()
+  /** The agent's questions to the user waiting for an answer (ask_followup_question / ask_questions), by request id */
+  pendingUserQuestions = new Map<string, userQuestions.PendingUserQuestion>()
+  /** Test seam: how long a question in a chat nobody watches waits (default `UNWATCHED_QUESTION_WAIT_MS`) */
+  unwatchedQuestionWaitMs?: number
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   rpcServer: RpcServer | null = null
   remoteBpms = new Map<string, RemoteBrowserPaneManager>()
@@ -449,6 +454,18 @@ export class SessionManager implements ISessionManager {
 
   cancelPendingMcpElicitations(sessionId: string): void {
     return mcpElicitation.cancelPendingMcpElicitations.call(this, sessionId)
+  }
+
+  askUserQuestion(managed: ManagedSession, question: import('@nexgile/session-tools-core').UserQuestion): Promise<import('@nexgile/session-tools-core').UserQuestionAnswer> {
+    return userQuestions.askUserQuestion.call(this, managed, question)
+  }
+
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer)
+  }
+
+  cancelPendingUserQuestions(sessionId: string): void {
+    return userQuestions.cancelPendingUserQuestions.call(this, sessionId)
   }
 
   disposeComputerUse(sessionId: string): void {

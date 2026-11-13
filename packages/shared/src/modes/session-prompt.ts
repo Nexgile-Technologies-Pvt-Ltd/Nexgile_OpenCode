@@ -10,12 +10,14 @@
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
-import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
+import { getModePromptSection, getModeSwitchNotice, getModesListSection, getThreadModesSection, type ModePromptExtras } from './prompt.ts';
+import { isToolOfferedInMode } from './tool-groups.ts';
+import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
 
@@ -138,12 +140,29 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
 
 /** The system-prompt section of a session's mode. */
 export function getSessionModePromptSection(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
-  const mode = resolveSessionModeIn(modeSlug, ctx);
-  return getModePromptSection(mode, modePromptExtras(mode, ctx));
+  const customModes = loadSessionModesFor(ctx);
+  const mode = resolveSessionMode(modeSlug, customModes);
+  // The shipped files' paths in place of their placeholders, over the whole section (role,
+  // instructions and rules), so none reaches the model verbatim (Coding Agent `resolvePromptPlaceholders`)
+  const section = getModePromptSection(mode, modePromptExtras(mode, ctx));
+  return resolvePromptPlaceholders(`${section}${modesListFor(mode, customModes)}`);
+}
+
+/**
+ * The list of modes the session's mode is told of (Coding Agent `system.ts`): THREAD MODES for a
+ * project's coordinator (start_thread takes a mode), MODES for a mode that can switch or delegate,
+ * nothing for one that can do neither (Explore).
+ */
+export function modesListFor(mode: ModeConfig, customModes: readonly ModeConfig[]): string {
+  const all = getAllModes(customModes);
+  if (mode.slug === COORDINATOR_MODE_SLUG) return `\n${getThreadModesSection(all)}\n`;
+  const canSwitch = isToolOfferedInMode(mode, 'mcp__session__switch_mode');
+  const canDelegate = isToolOfferedInMode(mode, 'mcp__session__new_task');
+  return canSwitch || canDelegate ? `\n${getModesListSection(all)}\n` : '';
 }
 
 /** The one-time notice for the first message after a session's mode changed. */
 export function getSessionModeSwitchNotice(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
   const mode = resolveSessionModeIn(modeSlug, ctx);
-  return getModeSwitchNotice(mode, modePromptExtras(mode, ctx));
+  return resolvePromptPlaceholders(getModeSwitchNotice(mode, modePromptExtras(mode, ctx)));
 }

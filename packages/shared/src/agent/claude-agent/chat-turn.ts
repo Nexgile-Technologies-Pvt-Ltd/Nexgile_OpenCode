@@ -145,7 +145,7 @@ export async function* chatTurn(
 
     // Block SDK tools that require UI we don't have:
     // - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
-    // - AskUserQuestion: Requires interactive UI to show question options to user
+    // - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
     const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
     // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the

@@ -1,0 +1,142 @@
+/**
+ * The agent's questions to the user (ask_followup_question / ask_questions, as in the Coding Agent):
+ * the chat gets `user_question_request`, the answer comes back through `respondToUserQuestion`, a
+ * stopped turn withdraws the question, and in a chat nobody watches it is answered "nobody
+ * answered" after a wait.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { handleAskFollowupQuestion, handleAskQuestions } from '@nexgile/session-tools-core'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
+
+describe('questions to the user in a session', () => {
+  let workspaceRoot: string
+  beforeAll(() => { workspaceRoot = mkdtempSync(join(tmpdir(), 'user-questions-')) })
+  afterAll(() => rmSync(workspaceRoot, { recursive: true, force: true }))
+
+  function setUp(fields: Record<string, unknown> = {}) {
+    const sm = new SessionManager()
+    const events: Array<{ type: string; [key: string]: any }> = []
+    sm.setEventSink((_channel: string, _target: unknown, ...payload: unknown[]) => { events.push(payload[0] as never) })
+    const workspace = { id: 'ws-q', name: 'Q', rootPath: workspaceRoot, createdAt: 1 }
+    const managed = createManagedSession({ id: 's1', ...fields }, workspace as never, { messagesLoaded: true })
+    ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(managed.id, managed)
+    const switched: string[] = []
+    const ctx = {
+      askUser: (question: any) => sm.askUserQuestion(managed, question),
+      switchMode: async (slug: string) => { switched.push(slug); return { ok: true as const, name: slug === 'code' ? 'Code' : slug } },
+    } as never
+    return { sm, managed, events, ctx, switched }
+  }
+
+  const shown = async (events: Array<{ type: string; [key: string]: any }>, n = 1) => {
+    for (let i = 0; i < 100 && events.filter(e => e.type === 'user_question_request').length < n; i++) await new Promise(r => setTimeout(r, 5))
+    return events.filter(e => e.type === 'user_question_request')[n - 1]!.request
+  }
+
+  it('a follow-up question: the picked suggestion comes back as the user\'s words and switches the mode it names', async () => {
+    const { sm, events, ctx, switched } = setUp()
+    const result = handleAskFollowupQuestion(ctx, {
+      question: 'Implement it now?',
+      follow_up: [{ text: 'Yes, implement it now', mode: 'code' }, { text: 'No, just plan it out', mode: null }],
+      approval: null,
+    })
+    const request = await shown(events)
+    expect(request).toMatchObject({ sessionId: 's1', kind: 'followup', question: 'Implement it now?' })
+    expect(request.suggestions).toEqual([{ answer: 'Yes, implement it now', mode: 'code', modeName: 'Code' }, { answer: 'No, just plan it out' }])
+    expect(request.approval).toBeUndefined()
+    // An empty answer is refused; the mode comes only from the suggestion picked
+    expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: ' ' })).toBe(false)
+    expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Yes, implement it now', mode: 'debug' })).toBe(true)
+    const text = (await result).content[0]!.text
+    expect(text.startsWith('<user_message>\nYes, implement it now\n</user_message>')).toBe(true)
+    expect(text).toContain('switched this chat to Code mode')
+    expect(switched).toEqual(['code'])
+    expect(events.at(-1)).toMatchObject({ type: 'user_question_closed', requestId: request.requestId, withdrawn: false })
+    expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'again' })).toBe(false)
+  })
+
+  it('the user\'s own words; an approval question is marked; a follow-up cannot be dismissed', async () => {
+    const { sm, events, ctx, switched } = setUp()
+    const result = handleAskFollowupQuestion(ctx, {
+      question: 'Push branch fix/login and open a pull request?',
+      follow_up: [{ text: 'Yes, push and open the pull request', mode: null }, { text: 'No, keep the changes local', mode: null }],
+      approval: true,
+    })
+    const request = await shown(events)
+    expect(request.approval).toBe(true)
+    expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'dismiss' })).toBe(false)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Push, but as a draft PR' })
+    expect((await result).content[0]!.text).toBe('<user_message>\nPush, but as a draft PR\n</user_message>')
+    expect(switched).toEqual([])
+  })
+
+  it('a question set: picks, own words, dismissal; normalized as the Coding Agent does', async () => {
+    const { sm, events, ctx } = setUp()
+    const questions = [
+      { header: 'DB\r\n', question: 'Which database?', options: [{ label: 'SQLite (Recommended)', description: 'A file' }, { label: 'Postgres', description: 'A server' }, { label: 'Postgres', description: 'dup' }], multiple: null, default: 'SQLite (Recommended)' },
+      { header: 'Extras', question: 'Which extras?', options: [{ label: 'Auth', description: '' }, { label: 'Billing', description: '' }], multiple: true, default: 'Auth' },
+    ]
+    let result = handleAskQuestions(ctx, { questions })
+    let request = await shown(events)
+    expect(request.kind).toBe('questions')
+    expect(request.questions[0]).toEqual({ header: 'DB', question: 'Which database?', options: [{ label: 'SQLite (Recommended)', description: 'A file' }, { label: 'Postgres', description: 'A server' }], default: 'SQLite (Recommended)' })
+    expect(request.questions[1]).toEqual({ header: 'Extras', question: 'Which extras?', options: [{ label: 'Auth', description: '' }, { label: 'Billing', description: '' }], multiple: true })
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', answers: [['Postgres'], ['Auth', 'Billing']] })
+    expect((await result).content[0]!.text).toBe('User has answered your questions: "Which database?"="Postgres", "Which extras?"="Auth, Billing". You can now continue with the user\'s answers in mind.')
+
+    result = handleAskQuestions(ctx, { questions })
+    request = await shown(events, 2)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', answers: [['SQLite (Recommended)']] })
+    expect((await result).content[0]!.text).toContain('"Which extras?"="Unanswered"')
+
+    result = handleAskQuestions(ctx, { questions })
+    request = await shown(events, 3)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Whatever is simplest' })
+    expect((await result).content[0]!.text).toBe('The user answered in their own words rather than picking options. You asked: "Which database?"="Unanswered", "Which extras?"="Unanswered". They replied:\n<user_message>\nWhatever is simplest\n</user_message>')
+
+    result = handleAskQuestions(ctx, { questions })
+    request = await shown(events, 4)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'dismiss' })
+    expect((await result).content[0]!.text).toBe('User dismissed the questions.')
+  })
+
+  it('stopping the turn withdraws the question', async () => {
+    const { sm, events, ctx } = setUp()
+    const result = handleAskFollowupQuestion(ctx, { question: 'Which file?', follow_up: [{ text: 'a.ts', mode: null }], approval: null })
+    const request = await shown(events)
+    sm.cancelPendingUserQuestions('s1')
+    expect((await result).content[0]!.text).toBe('The user stopped the turn before answering the question.')
+    expect(events.at(-1)).toMatchObject({ type: 'user_question_closed', requestId: request.requestId, withdrawn: true })
+  })
+
+  it('in a chat nobody watches, nobody answered after the wait; in a watched chat it waits', async () => {
+    const unwatched = setUp({ hidden: true })
+    unwatched.sm.unwatchedQuestionWaitMs = 30
+    const follow = await handleAskFollowupQuestion(unwatched.ctx, { question: 'May I add fast-check?', follow_up: [{ text: 'Yes', mode: null }], approval: null })
+    expect(follow.content[0]!.text).toStartWith('Nobody answered: nobody is watching this chat, so nothing was chosen')
+    const set = await handleAskQuestions(unwatched.ctx, { questions: [{ header: 'H', question: 'Q?', options: [{ label: 'A', description: '' }, { label: 'B', description: '' }], multiple: null, default: null }] })
+    expect(set.content[0]!.text).toStartWith('Nobody answered the questions: no one was there to answer them')
+    expect(set.content[0]!.text).toEndWith('You asked: "Q?"="Unanswered".')
+
+    const watched = setUp()
+    watched.sm.unwatchedQuestionWaitMs = 30
+    let settled = false
+    const pending = handleAskFollowupQuestion(watched.ctx, { question: 'Q?', follow_up: [{ text: 'Yes', mode: null }], approval: null }).then(r => { settled = true; return r })
+    const request = await shown(watched.events)
+    await new Promise(r => setTimeout(r, 80))
+    expect(settled).toBe(false)
+    watched.sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Yes' })
+    expect((await pending).content[0]!.text).toBe('<user_message>\nYes\n</user_message>')
+  })
+
+  it('missing parameters get the Coding Agent\'s error', async () => {
+    const { ctx } = setUp()
+    const result = await handleAskFollowupQuestion(ctx, { question: 'Q?' })
+    expect(result.isError).toBe(true)
+    expect(result.content[0]!.text).toContain('Missing value for required parameter \'follow_up\'. Please retry with complete response.')
+    expect((await handleAskQuestions(ctx, { questions: [] })).content[0]!.text).toContain('\'questions\'')
+  })
+})

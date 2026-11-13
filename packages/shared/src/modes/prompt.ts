@@ -16,7 +16,7 @@ import { modeAllowsBrowserTools, modeGroupNames } from './tool-groups.ts';
  * Kept short: it only maps names, the instructions themselves are unchanged.
  */
 export const MODE_TOOL_NAMES_NOTE =
-  'Tool names in the mode instructions are those of the Nexgile Coding Agent. Here: read_file is Read, search_files and codebase_search are Grep, list_files is Glob, write_to_file is Write, apply_diff and apply_patch are Edit (Write for a new file), execute_command is Bash, update_todo_list is TodoWrite, ask_followup_question and ask_questions are a question to the user in your reply (a suggestion that names a mode becomes switch_mode to that mode once the user picks it), attempt_completion is this app\'s attempt_completion tool when you are a sub-task another chat delegated to (it is offered to you then) and otherwise ending your reply with the result, and browser_navigate, browser_snapshot, browser_take_screenshot and the other browser_* tools are browser_tool (this app\'s built-in browser). switch_mode, plan_exit, new_task and new_parallel_tasks are this app\'s tools of the same names (new_task and new_parallel_tasks run sub-tasks as child chats of this one and answer with their results). Where an instruction names a tool this app does not have, do what it is for with the tools you have, or ask the user in your reply.';
+  'Tool names in the mode instructions are those of the Nexgile Coding Agent. Here: read_file is Read, search_files and codebase_search are Grep, list_files is Glob, write_to_file is Write, apply_diff and apply_patch are Edit (Write for a new file), execute_command is Bash, update_todo_list is TodoWrite (or update_todo_list itself where you have a tool of that name), attempt_completion is this app\'s attempt_completion tool when you are a sub-task another chat delegated to (it is offered to you then) and otherwise ending your reply with the result, and browser_navigate, browser_snapshot, browser_take_screenshot and the other browser_* tools are browser_tool (this app\'s built-in browser). switch_mode, plan_exit, ask_followup_question, ask_questions, new_task and new_parallel_tasks are this app\'s tools of the same names (new_task and new_parallel_tasks run sub-tasks as child chats of this one and answer with their results). Where an instruction names a tool this app does not have, do what it is for with the tools you have, or ask the user with ask_followup_question.';
 
 /** What the app adds to a mode's instructions (the specs folder, the plan file). */
 export interface ModePromptExtras {
@@ -84,4 +84,72 @@ export function getModePromptSection(mode: ModeConfig, extras?: ModePromptExtras
 /** The one-time notice for the first message after the session's mode changed. */
 export function getModeSwitchNotice(mode: ModeConfig, extras?: ModePromptExtras): string {
   return `<mode_switch mode="${escapeAttr(mode.slug)}">\nThis session switched to ${mode.name} mode. From now on, work in this mode (it replaces the earlier mode's role, tools and instructions):\n${modeBody(mode, extras)}\n</mode_switch>`;
+}
+
+/** Display names of the other tools a mode can be read from (Coding Agent `CONFIG_ECOSYSTEM_LABELS`). */
+export const MODE_ORIGIN_LABELS: Readonly<Record<string, string>> = {
+  claude: 'Claude Code',
+  cursor: 'Cursor',
+  kiro: 'Kiro',
+  windsurf: 'Windsurf / Devin',
+  copilot: 'GitHub Copilot',
+  roo: 'Roo Code / Zoo Code',
+  cline: 'Cline',
+  kilo: 'Kilo Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  junie: 'Junie',
+};
+
+/**
+ * The MODES section of the system prompt (Coding Agent `getModesSection`,
+ * `src/core/prompts/sections/modes.ts`): every mode the session can switch to or delegate to,
+ * with what it is for, so `switch_mode`, `new_task` and the Orchestrator pick from the real list.
+ * `modes` is the session's whole list (built-in modes with their changed texts, then custom modes).
+ */
+export function getModesListSection(modes: readonly ModeConfig[]): string {
+  const lines = modes.map((mode) => {
+    const description = mode.whenToUse && mode.whenToUse.trim() !== ''
+      ? mode.whenToUse.replace(/\n/g, '\n    ')
+      : mode.roleDefinition.split('.')[0];
+    return `  * "${mode.name}" mode (${mode.slug}) - ${description}`;
+  });
+  return `====\n\nMODES\n\n- These are the currently available modes:\n${lines.join('\n')}`;
+}
+
+/** What a mode is for, in a sentence: its `whenToUse`'s first, else its role's, at most 200 characters. */
+function oneSentence(mode: ModeConfig): string {
+  const text = (mode.whenToUse?.trim() || mode.roleDefinition).split('\n')[0]!.trim();
+  const sentence = text.split(/(?<=\.)\s/)[0]!.replace(/\.$/, '');
+  return sentence.length > 200 ? `${sentence.slice(0, 199)}…` : sentence;
+}
+
+/** Never a thread's mode: the coordinator itself, and Greenfield's (Coding Agent `NOT_A_THREAD_MODE`). */
+const NOT_A_THREAD_MODE = new Set(['coordinator', 'greenfield']);
+
+/**
+ * The Threads coordinator's list of the modes a thread can run in (Coding Agent
+ * `getThreadModesSection`): the coordinator has no `switch_mode` or `new_task`, but
+ * `start_thread` takes a mode, and without a list it never picks one it was not told of.
+ */
+export function getThreadModesSection(modes: readonly ModeConfig[]): string {
+  const usable = modes.filter(mode => !NOT_A_THREAD_MODE.has(mode.slug));
+  const builtIn = usable.filter(mode => !mode.source);
+  const added = usable.filter(mode => mode.source);
+  const from = (mode: ModeConfig) => {
+    const tool = mode.origin ? MODE_ORIGIN_LABELS[mode.origin] : undefined;
+    return tool ? `, read from ${tool}'s files` : '';
+  };
+  return `====
+
+THREAD MODES
+
+Each mode below is a mode a thread can run in here, those read from another tool's files (its agents or modes) included. Leave start_thread's mode out for ordinary work: the thread runs in "code". When the person asks for one of these modes, or for an agent by its name, pass its slug as start_thread's mode, rather than starting the thread in "code" and describing the agent in the task.
+
+- Built in: ${builtIn.map(mode => `"${mode.name}" (${mode.slug})`).join(', ')}${
+    added.length > 0
+      ? `\n- The person's own, and those read from other tools' files:\n${added.map(mode => `  * "${mode.name}" (${mode.slug}${from(mode)}) - ${oneSentence(mode)}`).join('\n')}`
+      : ''
+  }`;
 }
