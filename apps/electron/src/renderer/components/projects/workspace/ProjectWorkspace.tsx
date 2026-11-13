@@ -11,13 +11,17 @@
  *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
  *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it.
  * - Settings open as a pop-up (`ProjectSettingsDialog`).
+ * - A thread's browser opens at the right of the thread's chat, and the panel widens for both: most
+ *   of the page, the project chat keeping its least. Where the page has no room for the project chat
+ *   too, the panel fills it until the browser closes (Back to project / Collapse gives the project
+ *   chat back, the browser then above the thread's chat). Dragged, its width is kept apart.
  *
  * Which panel is open is kept per project (`projectPanelAtom`, `projectOpenThreadAtom`), so moving
  * away from the project and back finds it as it was.
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import {
@@ -57,6 +61,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import {
   feedbackDialogRequestAtom,
   projectChatPickerRequestAtom,
@@ -91,7 +96,14 @@ import { parseGoalCommand, type ParsedProjectCommand } from '@nexgile/shared/thr
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
-import { PROJECT_CHAT_MIN_WIDTH, ProjectPanelSash, useProjectPanelWidth } from './ProjectPanelSash'
+import {
+  BROWSER_PANEL_WIDTH_KEY,
+  PROJECT_CHAT_MIN_WIDTH,
+  THREAD_BROWSER_PANEL_MIN_WIDTH,
+  ProjectPanelSash,
+  browserPanelWidth,
+  useProjectPanelWidth,
+} from './ProjectPanelSash'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -110,10 +122,24 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   // The right panel's width, dragged on its left edge (kept on this device).
   const panelRef = useRef<HTMLElement>(null)
   const { width: panelWidth, setWidth: setPanelWidth, keep: keepPanelWidth } = useProjectPanelWidth()
+  const browserWidth = useProjectPanelWidth(BROWSER_PANEL_WIDTH_KEY)
+  // The row the chat and the panel share: how wide it is decides where a thread's browser fits
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [rowWidth, setRowWidth] = useState(0)
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    if (!row) return
+    const measure = () => setRowWidth(Math.round(row.getBoundingClientRect().width))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [])
   const [renaming, setRenaming] = useState<string | null>(null)
   const side = useProjectSideQuestions(workspaceId, slug)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const { onCreateSession } = useAppShellContext()
+  const { onCreateSession, isCompactMode } = useAppShellContext()
+  const browserSessions = useAtomValue(browserDockSessionsAtom)
   const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
   const pane = panes[slug]
   const panel = panels[slug]
@@ -299,7 +325,33 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
   const panelOpen = !!compared || !!paneThread || !!panel
-  const fill = expanded || !!compared
+  // The open thread's browser (at the right of its chat): the panel takes room for both
+  const threadBrowserOpen = !compared && !!paneThread?.sessionId && browserSessions.has(paneThread.sessionId) && !isCompactMode
+  // Room for the project chat beside both (before the row is measured, taken as so)
+  const roomBeside = rowWidth === 0 || rowWidth >= PROJECT_CHAT_MIN_WIDTH + THREAD_BROWSER_PANEL_MIN_WIDTH
+  // Back to project / Collapse while the browser filled the page: the project chat stays, until the browser closes
+  const [keptChat, setKeptChat] = useState(false)
+  useEffect(() => { if (!threadBrowserOpen) setKeptChat(false) }, [threadBrowserOpen, paneThread?.id])
+  const browserFills = threadBrowserOpen && !roomBeside && !keptChat
+  const fill = expanded || !!compared || browserFills
+  const browserBeside = threadBrowserOpen && roomBeside && !fill
+  const toggleThreadExpand = useCallback(() => {
+    if (!fill) {
+      setExpanded(true)
+      return
+    }
+    setExpanded(false)
+    if (threadBrowserOpen && !roomBeside) setKeptChat(true)
+  }, [fill, threadBrowserOpen, roomBeside])
+  // The panel's width beside the chat: as dragged (kept apart while a thread's browser is open), else its default
+  const draggedWidth = browserBeside ? browserWidth.width : panelWidth
+  const panelStyle: React.CSSProperties | undefined = fill
+    ? undefined
+    : draggedWidth
+      ? { width: draggedWidth, maxWidth: `calc(100% - ${PROJECT_CHAT_MIN_WIDTH}px)` }
+      : browserBeside
+        ? { width: browserPanelWidth(rowWidth || THREAD_BROWSER_PANEL_MIN_WIDTH + PROJECT_CHAT_MIN_WIDTH) }
+        : undefined
 
   const frame = (title: string, testId: string, children: React.ReactNode) => (
     <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
@@ -339,8 +391,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         runningElsewhere={state.runningElsewhere}
         onClose={closePanel}
         onBackToList={backToList}
-        expanded={expanded}
-        onToggleExpand={() => setExpanded(on => !on)}
+        expanded={fill}
+        onToggleExpand={toggleThreadExpand}
         onStop={(threadId) => stopThread(workspaceId, slug, threadId, t)}
       />
     )
@@ -509,7 +561,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <div className="flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
-      <div className="flex min-h-0 flex-1">
+      <div ref={rowRef} className="flex min-h-0 flex-1">
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', panelOpen && fill && 'hidden')}>
           {archived && (
             <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pt-4">
@@ -559,15 +611,18 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             ref={panelRef}
             className={cn(
               'relative isolate flex min-h-0 flex-col border-l border-separator bg-background',
-              fill ? 'min-w-0 flex-1' : panelWidth ? 'shrink-0' : 'w-[clamp(360px,46%,760px)] shrink-0',
+              fill ? 'min-w-0 flex-1' : panelStyle ? 'shrink-0' : 'w-[clamp(360px,46%,760px)] shrink-0',
             )}
             // A dragged width, never leaving the chat less than its least (a smaller window).
-            style={!fill && panelWidth ? { width: panelWidth, maxWidth: `calc(100% - ${PROJECT_CHAT_MIN_WIDTH}px)` } : undefined}
+            style={panelStyle}
             data-testid="project-panel"
+            data-thread-browser={threadBrowserOpen ? (fill ? 'fills' : browserBeside ? 'beside' : 'above') : undefined}
           >
-            {!fill && (
+            {!fill && (browserBeside ? (
+              <ProjectPanelSash panelRef={panelRef} onResize={browserWidth.setWidth} onResized={browserWidth.keep} onReset={() => browserWidth.keep(null)} />
+            ) : (
               <ProjectPanelSash panelRef={panelRef} onResize={setPanelWidth} onResized={keepPanelWidth} onReset={() => keepPanelWidth(null)} />
-            )}
+            ))}
             {panelContent}
           </aside>
         )}

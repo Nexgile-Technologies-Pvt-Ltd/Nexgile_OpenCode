@@ -189,3 +189,143 @@ export function formatParallelBatchAggregate(
   }
   return sections.join('\n').trim();
 }
+
+// ============================================================
+// Background sub-tasks and message_task (Coding Agent G3, G4)
+// ============================================================
+
+/** How a background sub-agent's result is headed when it reaches the chat that started it. */
+export const BACKGROUND_RESULT_LABEL = '"BACKGROUND SUB-AGENT RESULT"';
+
+/** What the model is told when a background sub-agent starts (Coding Agent `backgroundStartedResult`). */
+export function backgroundStartedResult(childId: string, mode: string): string {
+  return `Started sub-agent ${childId} (${mode}) in the background. Keep working: its result reaches you as a message (${BACKGROUND_RESULT_LABEL}) on a later step, on its own, so do not message it to ask for its status. message_task with its id sends it more work or a correction meanwhile. attempt_completion waits for your background sub-agents to report before you finish: with nothing else to do, call it to wait for them.`;
+}
+
+/**
+ * What the model is told when a batch starts in the background (Coding Agent `backgroundBatchResult`,
+ * its independent batch: Agent Teams are not available in this app).
+ */
+export function backgroundBatchResult(started: ReadonlyArray<{ taskId: string; mode: string }>): string {
+  const count = started.length;
+  const who = started.map((child) => `${child.taskId} (${child.mode})`).join(', ');
+  const opening = `Started ${count} ${count === 1 ? 'sub-agent' : 'sub-agents'} in the background: ${who}.`;
+  const results = `each one's result reaches you as a message (${BACKGROUND_RESULT_LABEL}) on a later step, on its own, so do not message them to ask for their status.`;
+  const closing = 'attempt_completion waits for your background sub-agents to report before you finish: with nothing else to do, call it to wait for them.';
+  return `${opening} Keep working: ${results} message_task with an id sends that one more work or a correction meanwhile. ${closing}`;
+}
+
+/** new_parallel_tasks' refusal of background children in worktree-isolated modes (Coding Agent, verbatim). */
+export function backgroundBatchIsolationRefusal(modes: readonly string[]): string {
+  return `No child was started: ${modes.map((mode) => `mode "${mode}"`).join(', ')} ${modes.length === 1 ? 'runs its sub-agents' : 'run their sub-agents'} in their own git worktree (isolation: worktree), which a background sub-agent cannot do. Call new_parallel_tasks again without background (you wait for their results), or pick modes without isolation.`;
+}
+
+/** What reaches a chat from the sub-agents it started in the background, or from the chat that started it. */
+export interface BackgroundDelivery {
+  kind: 'result' | 'stopped' | 'message';
+  /** The sub-agent that reported or stopped, or the chat that sent the message */
+  fromId: string;
+  /** The sub-agent's mode slug (`result`, `stopped`) */
+  mode?: string;
+  /** The result, why it ended, or the message */
+  text: string;
+}
+
+/** Each delivery as the model reads it (Coding Agent `backgroundDeliveryTexts`). */
+export function backgroundDeliveryTexts(deliveries: readonly BackgroundDelivery[]): string[] {
+  return deliveries.map((delivery) => {
+    const who = `Subtask ${delivery.fromId}${delivery.mode ? ` (${delivery.mode})` : ''}`;
+    switch (delivery.kind) {
+      case 'result':
+        return `BACKGROUND SUB-AGENT RESULT: ${who} completed.\n\nResult:\n${delivery.text}`;
+      case 'stopped':
+        return `BACKGROUND SUB-AGENT STOPPED: ${who} ended before it reported, so no result will come from it. ${delivery.text} message_task with its id runs it again from where it stopped; or do its work another way.`;
+      case 'message':
+        return `MESSAGE from the agent that started you in the background (it keeps working while you do). Take it into account, then carry on; your result still goes to it when you report with attempt_completion:\n\n${delivery.text}`;
+    }
+  });
+}
+
+/** Why a background sub-agent ended without a result, as its `stopped` delivery says it. */
+export function backgroundStoppedReason(outcome: Exclude<DelegatedOutcome, { status: 'completed' }>): string {
+  return outcome.status === 'stopped' ? 'It was stopped.' : `It failed: ${outcome.error}`;
+}
+
+/** What a sub-agent's conversation gets ahead of the caller's words (Coding Agent `followUpText`, verbatim). */
+export function followUpText(message: string): string {
+  return `FOLLOW-UP from the agent that delegated this task to you. Your last result reached it. Go on from where you stopped, with everything you already read and did, and do what this message asks. Then report again with attempt_completion, which sends your new result back to it:
+
+${message}`;
+}
+
+/** One of the caller's sub-agents, as a refusal lists them. */
+export interface OwnSubAgent {
+  id: string;
+  mode?: string;
+  /** running, completed, stopped, failed */
+  status?: string;
+  task?: string;
+}
+
+function describeChild(child: OwnSubAgent): string {
+  const title = child.task?.replace(/\s+/g, ' ').trim();
+  const short = title && title.length > 60 ? `${title.slice(0, 59)}…` : title;
+  return `${child.id} (${child.mode ?? '?'}, ${child.status ?? '?'}${short ? `: ${short}` : ''})`;
+}
+
+function yourSubAgents(children: readonly OwnSubAgent[]): string {
+  return children.length > 0 ? `Your sub-agents: ${children.map(describeChild).join('; ')}.` : 'You have not started any sub-agent.';
+}
+
+/**
+ * Whether the caller may message `childId`, and if not, the tool error that says why (Coding Agent
+ * `messageTaskRefusal`): unknown, not its own, still running in the foreground, or isolated in a
+ * worktree that was settled. A background sub-agent still working takes the message.
+ */
+export function messageTaskRefusal(params: {
+  callerId: string;
+  childId: string;
+  child: { id: string; parentId?: string } | undefined;
+  ownChildren: readonly OwnSubAgent[];
+  /** It is running now. */
+  live: boolean;
+  /** It worked in a worktree of its own, settled when it reported. */
+  isolated?: boolean;
+  background?: boolean;
+}): string | undefined {
+  const { callerId, childId, child, ownChildren, live, isolated = false, background = false } = params;
+  if (!child) return `No task has the id "${childId}", so nothing was sent. ${yourSubAgents(ownChildren)}`;
+  if (child.parentId !== callerId) {
+    return `Task "${childId}" is not one of your sub-agents, so nothing was sent: you can only message a sub-agent you started. ${yourSubAgents(ownChildren)}`;
+  }
+  if (!background && live) {
+    return `Sub-agent ${childId} is still running, so nothing was sent. Its result will come to you when it reports; message it after that if you still need to.`;
+  }
+  if (isolated) {
+    return `Sub-agent ${childId} worked in its own git worktree, which was settled when it reported, so it cannot run again. Start a new sub-agent with new_task for the follow-up, and include what it needs from that result.`;
+  }
+  return undefined;
+}
+
+/** message_task's answer when the background sub-agent still works (it reads it on its next step). */
+export function messageDeliveredToBackground(childId: string): string {
+  return `Delivered your message to background sub-agent ${childId}; it reads it on its next step. Keep working: its result still reaches you as a message when it reports.`;
+}
+
+/** message_task's answer when a background sub-agent that had reported runs again. */
+export function messageResumedBackground(childId: string): string {
+  return `Sent your message to background sub-agent ${childId}; it is running again in the background. Keep working: its new result reaches you as a message when it reports.`;
+}
+
+/** A background sub-task's approval request, declined at once (Coding Agent `BACKGROUND_SUBAGENT_REFUSAL`). */
+export const BACKGROUND_SUBAGENT_REFUSAL =
+  'Declined automatically: you run in the background, and nobody can approve anything for you while you do. Only what your approval settings already allow runs. Do not ask again: do this another way that needs no approval, or finish with attempt_completion and say in your result what still needs approval, so the agent that started you can do it.'
+
+/** attempt_completion's refusal when background results reached the chat while it waited (Coding Agent `handOverBackgroundResults`). */
+export const BACKGROUND_RESULTS_BEFORE_FINISH =
+  'Results or messages reached you before you finished (they follow this result), so your result was NOT sent. Take them into account, then call attempt_completion again.';
+
+/** new_task's refusal of a background sub-agent in a worktree-isolated mode. */
+export function backgroundIsolationRefusal(mode: string): string {
+  return `No child was started: mode "${mode}" runs its sub-agents in their own git worktree (isolation: worktree), which a background sub-agent cannot do. Call new_task again without background (you wait for its result), or pick a mode without isolation.`;
+}

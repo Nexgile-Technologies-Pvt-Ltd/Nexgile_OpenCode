@@ -486,6 +486,7 @@ export {
 export {
   handleNewTask,
   handleNewParallelTasks,
+  handleMessageTask,
   handleAttemptCompletion,
   parseMarkdownChecklist,
   MAX_PARALLEL_CHILDREN,

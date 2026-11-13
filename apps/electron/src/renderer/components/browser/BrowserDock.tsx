@@ -108,6 +108,11 @@ function isAreaCovered(area: HTMLElement): boolean {
 interface BrowserDockProps {
   sessionId: string
   onClose: () => void
+  /**
+   * Follow its place, not only its size (a project thread's pane): a box around it resizing, the
+   * project's panel dragged or the thread's checks growing, can move it without resizing it.
+   */
+  followPlace?: boolean
 }
 
 /** Drop a tab; the active one moves to its right-hand neighbour, else the left */
@@ -124,10 +129,12 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
-export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
+export function BrowserDock({ sessionId, onClose, followPlace = false }: BrowserDockProps) {
   const { t } = useTranslation()
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
+  const followPlaceRef = React.useRef(followPlace)
+  followPlaceRef.current = followPlace
   const [boundId, setBoundId] = React.useState<string | null>(null)
   const boundIdRef = React.useRef<string | null>(null)
   boundIdRef.current = boundId
@@ -225,8 +232,12 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
 
+    // Its size; in a project thread's pane its place too (`followPlace`)
     const resize = new ResizeObserver(schedule)
     resize.observe(area)
+    if (followPlaceRef.current) {
+      for (let el = area.parentElement; el && el !== document.body; el = el.parentElement) resize.observe(el)
+    }
     window.addEventListener('resize', schedule)
     // Modals mount in body portals and flip data-state as they close
     const modals = new MutationObserver(schedule)

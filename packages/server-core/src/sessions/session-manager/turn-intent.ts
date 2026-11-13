@@ -47,7 +47,8 @@ export function detectTurnIntent(
   if (turn.retry) return managed.turnIntent ?? null
   managed.turnIntent = null
   const enabled = turn.enabled ?? getIntentDetectionEnabled
-  if (!isAttendedSession(managed) || options?.hidden || message.trim().startsWith('/')) return null
+  // A message the app sends on someone else's behalf (`sender`) is not the person's question
+  if (!isAttendedSession(managed) || options?.hidden || options?.sender || message.trim().startsWith('/')) return null
   try {
     if (!enabled()) return null
     // The app said how the message reads (Markdown Review sends edit requests as actions).

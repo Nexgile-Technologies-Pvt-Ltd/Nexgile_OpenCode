@@ -25,7 +25,7 @@ import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSpecCheckpoint, handleSwitchMode } from './handlers/modes.ts';
 import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questions.ts';
-import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
+import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -128,7 +128,16 @@ const DelegatedTaskFields = {
   todos: z.string().nullable().optional().describe('Optional initial todo list written as a markdown checklist'),
 };
 
-export const NewTaskSchema = z.object(DelegatedTaskFields);
+export const NewTaskSchema = z.object({
+  ...DelegatedTaskFields,
+  background: z.boolean().nullable().optional().describe('true to run it in the background, beside you, while you keep working; null or false to wait for its result'),
+});
+
+/** A follow-up to one of the caller's sub-agents (Coding Agent message_task, G4). */
+export const MessageTaskSchema = z.object({
+  task_id: z.string().describe('The sub-agent\'s task id, as its result names it'),
+  message: z.string().describe('What it should do next: the follow-up, the correction or the question'),
+});
 
 export const NewParallelTasksSchema = z.object({
   tasks: z.array(z.object({
@@ -136,6 +145,7 @@ export const NewParallelTasksSchema = z.object({
     name: z.string().nullable().optional().describe('A short kebab-case name for this child ("tester", "reviewer"), or null'),
   })).min(1).describe(`The sub-tasks to start at the same time: at most ${MAX_PARALLEL_CHILDREN}, each with its mode and message`),
   team: z.boolean().nullable().optional().describe('Agent Teams are not available in this app: leave null. The children always run independently.'),
+  background: z.boolean().nullable().optional().describe('true to run the children in the background, beside you, while you keep working; null or false to wait until every child has reported'),
 });
 
 export const AttemptCompletionSchema = z.object({
@@ -836,19 +846,28 @@ The new mode's role, tools and instructions take effect with the next message: a
 
   new_task: `Create a new task instance in the chosen mode using your provided message and initial todo list (if required).
 
-The new task runs alone, as a sub-task of this chat (listed under it), in the mode you name: code, tester, reviewer, shipper, debug, plan, any other listed mode, or the read-only Explore helper ("explore") for a question about this codebase that would take several searches or file reads to answer. You wait: you are paused while it works, and its result is this call's answer. The sub-task starts from message alone (it cannot read this conversation), so say in message everything it needs and what it must report.
+The new task runs alone, as a sub-task of this chat (listed under it), in the mode you name: code, tester, reviewer, shipper, debug, plan, any other listed mode, or the read-only Explore helper ("explore") for a question about this codebase that would take several searches or file reads to answer. By default you wait: you are paused while it works, and its result is this call's answer. With background: true it runs BESIDE you instead: this call is answered at once with its task id, you keep working, and its result reaches you as a message on a later step. Use background for independent work you do not need before your next step (a long test run, research while you edit). You cannot finish (attempt_completion) while a background sub-agent still works: your attempt_completion waits for them. A background sub-agent cannot ask anyone for approval: what your approvals do not already allow is declined for it. The sub-task starts from message alone (it cannot read this conversation), so say in message everything it needs and what it must report.
 
-CRITICAL: This tool MUST be called alone. Do NOT call this tool alongside other tools in the same message turn. If you need to gather information before delegating, use other tools in a separate turn first, then call new_task by itself in the next turn.`,
+CRITICAL: Unless background is true, this tool MUST be called alone. Do NOT call this tool alongside other tools in the same message turn. If you need to gather information before delegating, use other tools in a separate turn first, then call new_task by itself in the next turn.`,
+
+  // The Coding Agent's text (src/core/prompts/tools/native-tools/message_task.ts), verbatim
+  message_task: `Send a follow-up message to one of YOUR sub-agents (a task you started with new_task or new_parallel_tasks), by its task id. It runs again with everything it already read and did, and its new result comes back to you as a sub-agent's result does. Prefer this to a new sub-agent when the follow-up builds on its work: asking it for more, correcting it, or letting one that returned a PARTIAL RESULT finish.
+
+The task id is the one its result names ("Subtask <id> completed"). Only your own sub-agents can be messaged, and only once they have reported, except one you started in the background: that one can be messaged while it works (it reads your message on its next step), and you keep working either way.
+
+CRITICAL: Unless the sub-agent runs in the background, this tool MUST be called alone. Do NOT call this tool alongside other tools in the same message turn.`,
 
   new_parallel_tasks: `Delegate to MULTIPLE sub-agents in a SINGLE call. Every task in the array is created and started at the same time and they run CONCURRENTLY — wall-clock cost is the slowest child, not the sum of all of them. All children work in the SAME working tree, each as a sub-task of this chat (listed under it). Each child works alone and reports only to you: use this for independent checks that must form their own judgment, such as a tester and a reviewer run against the same change.
 
 Use new_task instead when one sub-task needs another's FINISHED output.
 
-You wait, and are re-opened once, after EVERY child has reported. The result you receive is a single aggregated report with one "## <mode> (<taskId>)" section per child — parse each child's verdict from its own section.
+By default you wait (background null or false): you are put aside while they work, and re-opened once, after EVERY child has reported. With background: true they run BESIDE you instead: this call is answered at once with their task ids, you keep working, and each child's result reaches you as a message on a later step. You cannot finish (attempt_completion) while a background child still works: your attempt_completion waits for them. What your approvals do not already allow is declined for background children.
+
+When you wait, you are re-opened once, after EVERY child has reported. The result you receive is a single aggregated report with one "## <mode> (<taskId>)" section per child — parse each child's verdict from its own section.
 
 At most ${MAX_PARALLEL_CHILDREN} children per call. Each entry has the same shape as new_task, plus a name.
 
-CRITICAL: This tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
+CRITICAL: Unless background is true, this tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
 
   // The Coding Agent's text (src/core/prompts/tools/native-tools/attempt_completion.ts), verbatim
   attempt_completion: `After each tool use, the user will respond with the result of that tool use, i.e. if it succeeded or failed, along with any reasons for failure. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work to the user. The user may respond with feedback if they are not satisfied with the result, which you can use to make improvements and try again.
@@ -1419,6 +1438,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Agent: a sub-task's result goes back to the chat that delegated it.
   { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
   { name: 'new_parallel_tasks', description: TOOL_DESCRIPTIONS.new_parallel_tasks, inputSchema: NewParallelTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewParallelTasks },
+  { name: 'message_task', description: TOOL_DESCRIPTIONS.message_task, inputSchema: MessageTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageTask },
   { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
@@ -1541,6 +1561,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   ask_questions: 'always',
   new_task: 'always',
   new_parallel_tasks: 'always',
+  message_task: 'always',
   attempt_completion: 'always',
   run_slash_command: 'always',
   security_scan: 'always',

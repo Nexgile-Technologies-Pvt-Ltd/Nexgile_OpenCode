@@ -123,6 +123,7 @@ export function getToolDisplayName(name: string): string {
     'switch_mode': 'Switch Mode',
     'new_task': 'New Task',
     'new_parallel_tasks': 'New Parallel Tasks',
+    'message_task': 'Message Task',
     'attempt_completion': 'Attempt Completion',
     'source_list_resources': 'List Source Resources',
     'source_read_resource': 'Read Source Resource',

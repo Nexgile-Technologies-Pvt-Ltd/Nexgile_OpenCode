@@ -1801,6 +1801,8 @@ export interface DelegationTaskInput {
   todos?: string;
   /** A short name (new_parallel_tasks). */
   name?: string;
+  /** new_task: run beside the caller, which keeps working (Coding Agent G3). */
+  background?: boolean;
 }
 
 /** What a delegation answers: the text the caller reads, or why nothing was started. */
@@ -1808,7 +1810,14 @@ export type DelegationToolResult = { ok: true; text: string } | { ok: false; err
 
 export interface DelegationToolCallbacks {
   newTask(task: DelegationTaskInput): Promise<DelegationToolResult>;
-  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean }): Promise<DelegationToolResult>;
+  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean; background?: boolean }): Promise<DelegationToolResult>;
+  /** `message_task` (Coding Agent G4): a follow-up to one of the caller's own sub-agents. */
+  messageTask?(input: { taskId: string; message: string }): Promise<DelegationToolResult>;
+  /**
+   * Before attempt_completion: wait for the caller's background sub-agents still working; the
+   * refusal to return when results reached it meanwhile (they follow), else undefined.
+   */
+  waitForBackground?(): Promise<string | undefined>;
 }
 
 export interface DelegatedCompletionCallbacks {

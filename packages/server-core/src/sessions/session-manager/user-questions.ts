@@ -16,6 +16,7 @@ import type { UserQuestion, UserQuestionAnswer } from '@nexgile/session-tools-co
 import { sessionLog } from './runtime'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { isBackgroundSubtask } from './delegation'
 
 /**
  * How long a question in a chat nobody watches waits before it is answered "nobody answered"
@@ -52,7 +53,7 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
   } else {
     request = { requestId, sessionId: managed.id, kind: 'questions', questions: question.questions }
   }
-  const unwatched = !isAttendedSession(managed) || isThreadSession(managed.id)
+  const unwatched = !isAttendedSession(managed) || isThreadSession(managed.id) || isBackgroundSubtask(managed.id)
   return new Promise<UserQuestionAnswer>(resolve => {
     let timer: ReturnType<typeof setTimeout> | undefined
     this.pendingUserQuestions.set(requestId, {

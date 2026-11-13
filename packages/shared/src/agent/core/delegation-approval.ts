@@ -26,12 +26,12 @@ export interface DelegationAutoApprovals {
   subtasks: boolean;
 }
 
-export type DelegationToolKind = 'switch_mode' | 'new_task' | 'new_parallel_tasks';
+export type DelegationToolKind = 'switch_mode' | 'new_task' | 'new_parallel_tasks' | 'message_task';
 
 /** Which of the MSH-07 tools a call is (bare or `mcp__session__` name), if any. */
 export function delegationToolKind(toolName: string): DelegationToolKind | null {
   const bare = toolName.startsWith('mcp__session__') ? toolName.slice('mcp__session__'.length) : toolName;
-  return bare === 'switch_mode' || bare === 'new_task' || bare === 'new_parallel_tasks' ? bare : null;
+  return bare === 'switch_mode' || bare === 'new_task' || bare === 'new_parallel_tasks' || bare === 'message_task' ? bare : null;
 }
 
 /** A mode's name for the prompt, or its slug when no built-in mode has it. */
@@ -79,6 +79,9 @@ export function delegationApprovalPrompt(
   } else if (kind === 'new_task') {
     const what = firstLine(input.message);
     description = `Start a sub-task in ${modeLabel(input.mode)} mode${what ? `: ${what}` : ''}`;
+  } else if (kind === 'message_task') {
+    const what = firstLine(input.message);
+    description = `Message sub-task ${typeof input.task_id === 'string' ? input.task_id : ''}${what ? `: ${what}` : ''}`;
   } else {
     const tasks = Array.isArray(input.tasks) ? input.tasks as Array<Record<string, unknown>> : [];
     const modes = tasks.map(task => modeLabel(task?.mode));

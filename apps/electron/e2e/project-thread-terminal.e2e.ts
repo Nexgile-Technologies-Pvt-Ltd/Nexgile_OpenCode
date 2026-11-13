@@ -2,11 +2,11 @@
  * A thread's terminal and browser in its pane on the project page.
  *
  * The thread's agent writes a long plan, starts a dev server (its terminal opens under the
- * thread's chat) and opens a page (its Browser opens above it: the pane is narrow) while the person types in the
+ * thread's chat) and opens a page (its Browser opens at the right of its chat, the pane widening for both) while the person types in the
  * project chat. The page stays put: its header in view and no gap under it (a long transcript kept
  * the chat from giving way, so the terminal was pushed past the window, and focusing it scrolled
  * the whole page up). The agent's terminal does not take the keyboard; one the person picks does.
- * The thread's chat keeps room for its box (the Browser gives way) and every terminal button stays in its column.
+ * The thread's chat keeps room for its box (none of it under the Browser) and every terminal button stays in its column.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -81,7 +81,7 @@ function layout(window: Page) {
       .map(el => `${el.tagName}.${String(el.className).slice(0, 60)} scrollTop=${el.scrollTop}`)
     const chat = document.querySelector('[data-testid="thread-chat"] [data-focus-zone="chat"]')
     const transcript = document.querySelector<HTMLElement>('[data-testid="thread-chat"] [data-slot="scroll-area-viewport"], [data-testid="thread-chat"] [data-radix-scroll-area-viewport]')
-    // The chat box: its card, the text in it, and the browser's page (drawn over everything) above it
+    // The chat box: its card, the text in it, and the browser's page (drawn over everything) at its right
     const card = document.querySelector('[data-testid="thread-chat"] .input-container')?.getBoundingClientRect()
     const text = document.querySelector('[data-testid="thread-chat"] [contenteditable="true"]')?.getBoundingClientRect()
     const page = document.querySelector('[data-testid="thread-chat"] [data-browser-dock]')?.getBoundingClientRect()
@@ -93,7 +93,7 @@ function layout(window: Page) {
       chatWidth: chat ? Math.round(chat.getBoundingClientRect().width) : 0,
       chatHeight: chat ? Math.round(chat.getBoundingClientRect().height) : 0,
       // Under the page (> 0 is hidden by it) and cut off at the card's top (> 0 is out of sight)
-      boxUnderPage: card && page ? Math.round(page.bottom - card.top) : 999,
+      boxUnderPage: card && page ? Math.round(card.right - page.left) : 999,
       textCutOff: card && text ? Math.round(card.top - text.top) : 999,
     }
   })
@@ -165,8 +165,10 @@ test('a thread\'s dev server and browser open in its pane without moving the pro
   // ... though the thread's transcript is much taller than its chat: the chat gave way, the terminal is all on screen
   expect(after.transcriptOverflow).toBeGreaterThan(200)
   await expect(threadChat.locator('[data-terminal]')).toBeInViewport({ ratio: 1 })
-  // The pane is too narrow for both side by side: the Browser is above the thread's chat, which keeps
-  // its width and room for its box, none of it under the Browser's page or cut off
+  // The pane widened for both: the Browser is at the right of the thread's chat, which keeps its width
+  // and room for its box, none of it under the Browser's page or cut off; the project chat stays
+  await expect(window.getByTestId('project-panel')).toHaveAttribute('data-thread-browser', 'beside')
+  await expect(window.getByTestId('project-chat')).toBeVisible()
   expect(after.chatWidth).toBeGreaterThanOrEqual(280)
   expect(after.chatHeight).toBeGreaterThanOrEqual(200)
   expect(after.boxUnderPage).toBeLessThanOrEqual(0)

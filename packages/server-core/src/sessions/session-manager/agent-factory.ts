@@ -9,7 +9,7 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
-import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
+import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
@@ -66,7 +66,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
-import { delegateNewParallelTasks, delegateNewTask } from './delegation'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, waitForBackgroundSubtasks } from './delegation'
 import { branchStartTotals } from '../turn-usage'
 import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
 import { resizeImageForAPI } from '@nexgile/server-core/services'
@@ -254,6 +254,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       projectId: managed.projectId,
       memoryEnabled: managed.memoryEnabled,
       memoryReadOnly: managed.memoryReadOnly,
+      // A sub-task knows its parent: its mode's skills: are preloaded, hooks see it as a sub-task
+      parentSessionId: managed.parentSessionId,
     }
 
     const onSdkSessionIdUpdate = (sdkSessionId: string) => {
@@ -878,6 +880,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       skillName?: string;
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
+      // Nobody can approve anything for a background sub-task: refused at once (Coding Agent G3)
+      if (isBackgroundSubtask(managed.id)) {
+        sessionLog.info(`Delegation: background sub-task ${managed.id} asked to run ${request.toolName}; declined`)
+        managed.agent?.declinePermission?.(request.requestId, BACKGROUND_SUBAGENT_REFUSAL)
+        return
+      }
       // hooks.json PermissionRequest / Notification hooks (MSH-12) run beside the card
       // A folder's skill commands card (SKL-07) is the person's alone: no hook answers it
       if (request.type !== 'supervised_review' && request.type !== 'skill_commands') {
@@ -1280,6 +1288,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       delegation: {
         newTask: (task) => delegateNewTask.call(this, managed.id, task),
         newParallelTasks: (input) => delegateNewParallelTasks.call(this, managed.id, input),
+        messageTask: (input) => delegateMessageTask.call(this, managed.id, input),
+        waitForBackground: () => waitForBackgroundSubtasks(managed.id),
       },
       runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
       // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
