@@ -266,6 +266,8 @@ export const RPC_CHANNELS = {
     SET_HOOK_MODEL: 'settings:setHookModel',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
+    GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
+    SET_DELEGATION_AUTO_APPROVALS: 'settings:setDelegationAutoApprovals',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',
     GET_BROWSER_SITE_POLICY: 'settings:getBrowserSitePolicy',

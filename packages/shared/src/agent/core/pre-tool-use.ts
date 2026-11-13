@@ -86,7 +86,8 @@ import {
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
-import { delegationApprovalPrompt } from './delegation-approval.ts';
+import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
+import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
 import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from './thread-approval-rules.ts';
@@ -1049,10 +1050,16 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   }
 
   // ============================================================
-  // 1e. MODE SWITCH AND DELEGATION APPROVAL (MSH-07): switch_mode, new_task and
-  // new_parallel_tasks ask in Explore and Ask, and run at once in Guarded and Execute.
+  // 1e. MODE SWITCH AND DELEGATION APPROVAL (MSH-07, as in the Coding Agent): switch_mode,
+  // new_task and new_parallel_tasks ask in Explore, Ask and Guarded unless "Always allow mode
+  // switch" / "Always allow sub-tasks" is on, and run at once in Execute.
   // ============================================================
-  const delegationPrompt = delegationApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  const delegationPrompt = delegationToolKind(toolName)
+    ? delegationApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key), {
+        autoApprovals: getDelegationAutoApprovals(),
+        threadSession: isThreadSession(sessionId),
+      })
+    : null;
   if (delegationPrompt) {
     onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
     return { type: 'prompt', ...delegationPrompt };

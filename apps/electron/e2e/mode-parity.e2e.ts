@@ -25,6 +25,7 @@ import {
 } from './support/fake-llm-server'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import type { AppProfile } from './support/app'
 
 let llm: FakeLlmServer | undefined
@@ -262,5 +263,83 @@ test('DeepSeek asks with clickable answers and goes on with the one picked', asy
   await expect(window.getByText(/Hallo|Guten Tag/i).first()).toBeVisible({ timeout: 120_000 })
   expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__ask_followup_question')
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-question.png') })
+  expect(pageErrors).toEqual([])
+})
+
+const visible = (locator: ReturnType<Page['locator']>) => locator.filter({ visible: true }).first()
+
+test('switch_mode and sub-tasks ask first in Guarded, until "Always allow" is on in Settings', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  llm = await startFakeLlmServer({
+    reply: 'Mode reply.',
+    respond: toolCallsOnPrompt({
+      SWITCH_NOW: [{ name: 'mcp__session__switch_mode', arguments: { mode_slug: 'code', reason: 'The user asked for a change' } }],
+      DELEGATE_NOW: [{ name: 'mcp__session__new_task', arguments: { mode: 'ask', message: 'Explain the build script' } }],
+    }),
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  // New chats start in Guarded
+  await expect(window.getByRole('button', { name: /^Permissions: Guarded/ })).toBeVisible()
+  await pickMode(window, 'Chat')
+
+  // 1. switch_mode asks; denied, the chat stays in Chat
+  await sendPrompt(window, 'make the change SWITCH_NOW')
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
+  await expect(visible(window.getByText('Switch to Code mode: The user asked for a change'))).toBeVisible()
+  await window.screenshot({ path: test.info().outputPath('mode-parity-switch-asks.png') })
+  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await expect(window.getByText(/^Tool result: /).last()).toBeVisible({ timeout: 60_000 })
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+
+  // 2. new_task asks too (Chat's slug is "ask", as in the Coding Agent)
+  await sendPrompt(window, 'hand it off DELEGATE_NOW')
+  await expect(visible(window.getByText('Start a sub-task in Chat mode: Explain the build script'))).toBeVisible({ timeout: 60_000 })
+  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await expect(visible(window.getByText('Start a sub-task in Chat mode: Explain the build script'))).toBeHidden({ timeout: 60_000 })
+
+  // 3. Settings → Permissions → Always allow mode switch: off by default; on, switch_mode no longer asks
+  await openSettingsPage(window, 'Permissions')
+  const modeSwitch = window.getByTestId('always-allow-mode-switch')
+  await expect(modeSwitch).toHaveAttribute('data-state', 'off')
+  await expect(window.getByTestId('always-allow-subtasks')).toHaveAttribute('data-state', 'off')
+  await modeSwitch.getByRole('switch').click()
+  await expect(modeSwitch).toHaveAttribute('data-state', 'on')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-always-allow-settings.png') })
+  await closeSettings(window)
+  await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).alwaysAllowModeSwitch).toBe(true)
+
+  const from = llm.requests.length
+  await sendPrompt(window, 'make the change now SWITCH_NOW')
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await agentRequest('Continue the task in Code mode.', from)
+  await expect(visible(window.getByText('Switch to Code mode: The user asked for a change'))).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: its switch_mode waits for the person in Guarded', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Chat')
+  await sendPrompt(window, 'Please create a file hello.txt containing "hi". You cannot edit files in this mode, so call your switch_mode tool to switch to Code mode first.')
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 180_000 })
+  await expect(visible(window.getByText(/Switch to Code mode/))).toBeVisible()
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-switch-asks.png') })
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__switch_mode')
+  await expect.poll(() => existsSync(join(project, 'hello.txt')), { timeout: 180_000 }).toBe(true)
   expect(pageErrors).toEqual([])
 })

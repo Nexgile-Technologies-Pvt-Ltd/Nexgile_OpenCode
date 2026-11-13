@@ -620,6 +620,25 @@ export function setIntentDetectionEnabled(enabled: boolean): void {
 }
 
 /**
+ * Settings → Permissions → Always allow mode switch / Always allow sub-tasks (the Coding Agent's
+ * `alwaysAllowModeSwitch` and `alwaysAllowSubtasks`, both off by default): `switch_mode`, and
+ * `new_task` / `new_parallel_tasks`, run without asking in every permission level. Read on every
+ * call, so a change applies to running sessions. See agent/core/delegation-approval.ts.
+ */
+export function getDelegationAutoApprovals(): { modeSwitch: boolean; subtasks: boolean } {
+  const config = loadStoredConfig();
+  return { modeSwitch: config?.alwaysAllowModeSwitch === true, subtasks: config?.alwaysAllowSubtasks === true };
+}
+
+export function setDelegationAutoApprovals(update: { modeSwitch?: boolean; subtasks?: boolean }): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the mode switch and sub-task setting: config.json is not initialized');
+  if (typeof update.modeSwitch === 'boolean') config.alwaysAllowModeSwitch = update.modeSwitch;
+  if (typeof update.subtasks === 'boolean') config.alwaysAllowSubtasks = update.subtasks;
+  saveConfig(config);
+}
+
+/**
  * Get whether rtk Bash-output compression is enabled.
  * When enabled, the PreToolUse pipeline rewrites Bash commands to their `rtk` equivalents
  * to reduce token consumption on common dev commands (git, ls, grep, test runners, etc.).

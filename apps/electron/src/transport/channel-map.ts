@@ -198,6 +198,8 @@ export const CHANNEL_MAP = {
   setHookModel: invoke(RPC_CHANNELS.settings.SET_HOOK_MODEL),
   getIntentDetection: invoke(RPC_CHANNELS.settings.GET_INTENT_DETECTION),
   setIntentDetection: invoke(RPC_CHANNELS.settings.SET_INTENT_DETECTION),
+  getDelegationAutoApprovals: invoke(RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS),
+  setDelegationAutoApprovals: invoke(RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),
   getBrowserSitePolicy: invoke(RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY),
