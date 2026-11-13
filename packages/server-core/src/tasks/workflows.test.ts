@@ -18,9 +18,14 @@ function fakeSessionManager() {
   const listeners = new Set<(evt: SessionCompletionEvent) => void>();
   const sessions: Session[] = [];
   const created: CreateSessionOptions[] = [];
+  const folders = new Map<string, string>();
   const sm = {
     sessions,
     created,
+    folders,
+    updateWorkingDirectory(sessionId: string, path: string) {
+      folders.set(sessionId, path);
+    },
     async createSession(workspaceId: string, options: CreateSessionOptions = {}) {
       const id = options.parentSessionId ? `child-${options.name}` : `orch-${sessions.length + 1}`;
       created.push(options);
@@ -42,7 +47,7 @@ function fakeSessionManager() {
       listeners.add(l);
       return () => void listeners.delete(l);
     },
-    getSessionWorkingDirectory: () => undefined,
+    getSessionWorkingDirectory: (id: string) => folders.get(id),
     getSessionParentId: (id: string) => sessions.find((s) => s.id === id)?.parentSessionId,
     complete(sessionId: string, finalText: string) {
       for (const l of [...listeners]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText });
@@ -73,9 +78,10 @@ describe('Workflows service', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it('starts a run from a /workflow-run command with typed params under a workflow orchestrator', async () => {
-    const res = await runWorkflowCommand(ctx, '/workflow-run deploy env="prod" dry=false');
+    const res = await runWorkflowCommand(ctx, '/workflow-run deploy env="prod" dry=false', { folder: 'C:/work/app' });
     expect(res.ok).toBe(true);
     expect(res.message).toContain('Started workflow "Deploy"');
+    expect(res.message).toContain('in C:/work/app');
     await tick();
     const log = readRunLog(root, 'deploy', res.runId!);
     expect(log[0]).toMatchObject({ kind: 'run-started', params: { env: 'prod', dry: false }, orchestratorSessionId: 'orch-1', verify: false });
@@ -86,6 +92,33 @@ describe('Workflows service', () => {
     // A second run while the first is active gets its own orchestrator; once idle it is reused.
     const second = await startWorkflow(ctx, 'deploy', { env: 'dev' });
     expect(second.orchestratorSessionId).toBe('orch-3');
+  });
+
+  // /workflow-run fix-until-tests-pass, typed in a project's chat, ran its steps with no folder: they
+  // searched the computer for a project to run "npm test" in. A workflow without its own cwd now runs
+  // in the chat's folder, and with no folder anywhere it is refused.
+  it("runs a workflow without its own cwd in the chat's folder, and refuses one with no folder anywhere", async () => {
+    const started = await runWorkflowCommand(ctx, '/workflow-run deploy env="dev"', { folder: 'C:/work/app' });
+    expect(started.ok).toBe(true);
+    expect(sm.folders.get('orch-1')).toBe('C:/work/app');
+    await tick();
+    expect(sm.created[1]).toMatchObject({ parentSessionId: 'orch-1', name: 'go' });
+
+    const refused = await runWorkflowCommand(ctx, '/workflow-run deploy env="dev"');
+    expect(refused.ok).toBe(false);
+    expect(refused.message).toContain('names no folder to work in');
+    expect(refused.message).toContain('this chat has no project folder');
+    expect(sm.created).toHaveLength(2);
+
+    // A workflow with its own cwd keeps it, whatever the chat's folder
+    const r = parseTaskSpec({ id: 'pinned', title: 'Pinned', goal: 'g', cwd: 'C:/elsewhere', nodes: [{ id: 'a', prompt: 'x' }] });
+    if (!r.success) throw new Error('fixture');
+    saveTaskSpec(root, r.data);
+    const pinned = await runWorkflowCommand(ctx, '/workflow-run pinned', { folder: 'C:/work/app' });
+    expect(pinned.ok).toBe(true);
+    expect(pinned.message).toContain('in C:/elsewhere');
+    expect(sm.created.find(o => o.taskSlug === 'pinned')).toMatchObject({ workingDirectory: 'C:/elsewhere' });
+    expect([...sm.folders.values()].filter(f => f === 'C:/work/app')).toHaveLength(1);
   });
 
   it('reports parse and param errors without starting anything', async () => {

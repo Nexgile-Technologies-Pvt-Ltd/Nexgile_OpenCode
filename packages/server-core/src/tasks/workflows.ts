@@ -13,6 +13,7 @@
  */
 import {
   areWorkflowsEnabled,
+  loadWorkspaceConfig,
 } from '@nexgile/shared/workspaces'
 import {
   listTaskSlugs,
@@ -145,7 +146,13 @@ export async function startWorkflow(
   ctx: WorkflowContext,
   slug: string,
   rawParams: Record<string, unknown> = {},
-): Promise<WorkflowStartResult & { title: string }> {
+  /**
+   * Started from a chat (`/workflow-run`): a workflow that names no `cwd` runs in the chat's
+   * folder, and with no folder anywhere it is refused (`chatFolder: null`). Without this the run's
+   * steps had no folder and went looking for a project on the computer to run "npm test" in.
+   */
+  from: { chatFolder?: string | null } = {},
+): Promise<WorkflowStartResult & { title: string; folder?: string }> {
   if (!areWorkflowsEnabled(ctx.workspaceRoot)) throw new WorkflowsDisabledError()
   const loaded = loadTaskSpec(ctx.workspaceRoot, slug)
   if (!loaded) {
@@ -158,28 +165,52 @@ export async function startWorkflow(
   const spec = loaded.spec
   const { params, errors } = resolveWorkflowParams(spec, rawParams)
   if (errors.length > 0) throw new Error(`Cannot start "${slug}": ${errors.join('; ')}`)
+  const fromChat = from.chatFolder !== undefined
+  const chatFolder = from.chatFolder ?? undefined
+  if (fromChat && !spec.cwd && !chatFolder && !workspaceDefaultFolder(ctx.workspaceRoot)) {
+    throw new Error(`Cannot start "${slug}" here: it names no folder to work in (no cwd in its task.yaml) and this chat has no project folder. Choose your project with the folder button under the message box, then run it again.`)
+  }
   const orchestratorSessionId = await orchestratorFor(ctx, spec)
+  // Children run where the orchestrator runs: a workflow without its own cwd follows the chat
+  if (!spec.cwd && chatFolder && ctx.sessionManager.getSessionWorkingDirectory(orchestratorSessionId) !== chatFolder) {
+    ctx.sessionManager.updateWorkingDirectory(orchestratorSessionId, chatFolder)
+  }
   const snapshot = ctx.runner.run(slug, {
     orchestratorSessionId,
     params,
     verifyOnComplete: !!spec.acceptance_criteria,
   })
-  return { slug, runId: snapshot.runId, orchestratorSessionId, title: spec.title }
+  const folder = spec.cwd ?? ctx.sessionManager.getSessionWorkingDirectory(orchestratorSessionId)
+  return { slug, runId: snapshot.runId, orchestratorSessionId, title: spec.title, ...(folder ? { folder } : {}) }
+}
+
+/** The workspace's default working folder (a new session without one of its own works there), if set */
+function workspaceDefaultFolder(workspaceRoot: string): string | undefined {
+  try {
+    return loadWorkspaceConfig(workspaceRoot)?.defaults?.workingDirectory || undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** What `/workflow-run …` typed in a chat answers: the started run, or what went wrong. */
-export async function runWorkflowCommand(ctx: WorkflowContext, message: string): Promise<{ ok: boolean; message: string; runId?: string; slug?: string }> {
+export async function runWorkflowCommand(
+  ctx: WorkflowContext,
+  message: string,
+  /** The chat it was typed in: a workflow that names no folder runs in the chat's (none: refused) */
+  chat: { folder?: string } = {},
+): Promise<{ ok: boolean; message: string; runId?: string; slug?: string }> {
   if (!areWorkflowsEnabled(ctx.workspaceRoot)) return { ok: false, message: new WorkflowsDisabledError().message }
   const parsed = parseWorkflowRunCommand(message)
   if (!parsed.ok) return { ok: false, message: `${WORKFLOW_RUN_COMMAND}: ${parsed.error}` }
   try {
-    const started = await startWorkflow(ctx, parsed.workflowId, parsed.params)
+    const started = await startWorkflow(ctx, parsed.workflowId, parsed.params, { chatFolder: chat.folder ?? null })
     const shown = Object.entries(parsed.params).map(([k, v]) => `${k}="${v}"`).join(' ')
     return {
       ok: true,
       slug: started.slug,
       runId: started.runId,
-      message: `Started workflow "${started.title}" (${started.slug}, run ${started.runId})${shown ? ` with ${shown}` : ''}. Follow its steps in Workflows.`,
+      message: `Started workflow "${started.title}" (${started.slug}, run ${started.runId})${shown ? ` with ${shown}` : ''}${started.folder ? ` in ${started.folder}` : ''}. Follow its steps in Workflows.`,
     }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }

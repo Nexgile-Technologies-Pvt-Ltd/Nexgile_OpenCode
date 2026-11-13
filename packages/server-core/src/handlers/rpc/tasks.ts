@@ -361,7 +361,8 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
 
   // `/workflow-run <id> key="value"` typed in a chat (or sent by an automation) starts a workflow
   // instead of reaching the model; SessionManager hands the message here and posts the answer.
-  deps.sessionManager.setWorkflowCommandHandler?.(async ({ workspaceId, message }) => runWorkflowCommand(workflowContext(workspaceId), message))
+  deps.sessionManager.setWorkflowCommandHandler?.(async ({ workspaceId, message, sessionId }) =>
+    runWorkflowCommand(workflowContext(workspaceId), message, { folder: deps.sessionManager.getSessionWorkingDirectory(sessionId) }))
 
   // tasks:run — start a run. Refused while the workspace has "Use workflows" off.
   server.handle(RPC_CHANNELS.tasks.RUN, async (_ctx, workspaceId: string, req: TaskRunRequest) => {
