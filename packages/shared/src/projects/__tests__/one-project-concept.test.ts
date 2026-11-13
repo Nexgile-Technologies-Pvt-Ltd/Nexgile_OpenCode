@@ -117,6 +117,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'shortcuts.action.openProjectChat', 'shortcuts.action.openProjectThreads', 'shortcuts.action.openProjectOverview',
     // THR-24: the Threads commands that make an OpenCode Project
     'shortcuts.action.threadsNewProject', 'shortcuts.action.threadsContinueChatAsProject',
+    // A project's chat header: back to its OpenCode Project
+    'chat.backToProject',
   ]);
 
   it('no other screen calls something a project', () => {

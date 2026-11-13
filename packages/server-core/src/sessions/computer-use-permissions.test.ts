@@ -2,7 +2,7 @@
  * Computer use per-app prompts (issue #73, CW-49): the session layer shows them as permission
  * requests and routes the user's Allow / Always Allow / Deny back to the waiting tool call.
  */
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setSystemTime } from 'bun:test'
 import { setThreadApprovals } from '@nexgile/shared/agent'
 import {
   claimComputer,
@@ -62,14 +62,31 @@ describe('computer use permission prompts', () => {
     expect(resolveComputerUsePermission.call(self, 'pi-perm-123', true, false)).toBe(false)
   })
 
-  it('denies open prompts when the session stops', async () => {
+  it('closes open prompts when the session stops, as dismissed, not as the user saying no (issue 8)', async () => {
     const { self, pending } = fakeManager()
     const answer = requestComputerUsePermission.call(self, managed, { app: 'A', action: 'click' })
     const other = { id: 's2', workspace: { id: 'w1' } } as unknown as ManagedSession
     requestComputerUsePermission.call(self, other, { app: 'A', action: 'click' })
     denyPendingComputerUsePrompts.call(self, 's1')
-    expect(await answer).toBe('deny')
+    expect(await answer).toBe('dismissed')
     expect(pending.size).toBe(1)
+  })
+
+  it('a prompt nobody answers in 10 minutes is dismissed, not denied (issue 8)', async () => {
+    setSystemTime(new Date('2026-11-12T12:00:00Z'))
+    const { self } = fakeManager()
+    const real = globalThis.setTimeout
+    let fire: (() => void) | null = null
+    globalThis.setTimeout = ((fn: () => void, ms: number) => { if (ms === 10 * 60_000) fire = fn; return real(() => {}, 0) }) as typeof setTimeout
+    try {
+      const answer = requestComputerUsePermission.call(self, managed, { app: 'A', action: 'click' })
+      expect(fire).not.toBeNull()
+      fire!()
+      expect(await answer).toBe('dismissed')
+    } finally {
+      globalThis.setTimeout = real
+      setSystemTime()
+    }
   })
 
   it('the entire screen can never be remembered', async () => {
@@ -137,5 +154,19 @@ describe('computer use permission prompts', () => {
     raw.computerUseClaim = { sessionId: 's2', at: Date.now() - 3 * 60_000 }
     claimComputer.call(self, 's1')
     expect(raw.computerUseClaim?.sessionId).toBe('s1')
+  })
+
+  it('a session waiting on its prompt keeps the computer however long the person takes (issue 9)', () => {
+    const { self, raw } = fakeManager()
+    raw.sessions.set('s1', { isProcessing: true })
+    raw.sessions.set('s2', { isProcessing: true })
+    claimComputer.call(self, 's1')
+    requestComputerUsePermission.call(self, managed, { app: 'A', action: 'click' })
+    raw.computerUseClaim = { sessionId: 's1', at: Date.now() - 5 * 60_000 }
+    expect(() => claimComputer.call(self, 's2')).toThrow(/Another chat is using the computer/)
+    // Answered: the usual two minutes apply again
+    denyPendingComputerUsePrompts.call(self, 's1')
+    claimComputer.call(self, 's2')
+    expect(raw.computerUseClaim?.sessionId).toBe('s2')
   })
 })

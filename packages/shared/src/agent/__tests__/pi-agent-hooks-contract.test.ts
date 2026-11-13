@@ -100,7 +100,9 @@ describe('PiAgent and the hook contract', () => {
     }
     await (agent as any).handlePreToolUseRequest(npmTest)
     expect(cards).toHaveLength(1)
-    expect(cards[0]!.description).toContain('A PreToolUse hook ("confirm") asks you to confirm this call.')
+    // The card carries the hook's own reason (hooks finding 8)
+    expect(cards[0]!.description).toContain('A PreToolUse hook ("confirm") asks you to confirm this call: Tests touch the shared database')
+    expect((cards[0] as { reason?: string }).reason).toBe('A PreToolUse hook ("confirm") asks you to confirm this call: Tests touch the shared database')
     expect(sent.at(-1)).toMatchObject({ requestId: 'req-1', action: 'block' })
   })
 

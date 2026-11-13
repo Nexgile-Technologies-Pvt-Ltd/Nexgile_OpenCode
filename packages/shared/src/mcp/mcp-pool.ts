@@ -852,6 +852,7 @@ export class McpClientPool {
     try {
       const result = await client.callTool(originalName, args, callOptions) as {
         content?: Array<{ type: string; text?: unknown; data?: string; mimeType?: string }>;
+        structuredContent?: unknown;
         isError?: boolean;
       };
 
@@ -874,15 +875,17 @@ export class McpClientPool {
         }
       }
 
-      // 2. Combine parts (fallback to JSON.stringify if no content extracted)
-      const text = parts.join('\n') || JSON.stringify(result);
+      // 2. Combine parts (fallback to JSON.stringify if no content extracted). A caller that
+      //    wants only the tool's answer (mcp_tool hooks) gets its structured content or nothing.
+      const text = parts.join('\n')
+        || (options?.answerOnly ? (result.structuredContent !== undefined ? JSON.stringify(result.structuredContent) : '') : JSON.stringify(result));
       if (result.isError) {
         this.outputLog(slug, 'warn', `Tool ${originalName} returned an error after ${Date.now() - callStartedAt} ms: ${text.slice(0, 500)}`);
       }
 
       // 3. Centralized binary + large response handling (error results pass through as-is)
       return {
-        content: result.isError || options?.raw ? text : await this.guardText(text, proxyName, args, options?.intent),
+        content: result.isError || options?.raw || options?.answerOnly ? text : await this.guardText(text, proxyName, args, options?.intent),
         isError: !!result.isError,
       };
     } catch (err) {

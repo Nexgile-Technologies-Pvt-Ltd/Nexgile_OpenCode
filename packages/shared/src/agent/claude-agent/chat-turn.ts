@@ -26,6 +26,7 @@ import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
+import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 import type { ToolServer } from '../backend/claude/live-mcp-servers.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
@@ -151,7 +152,7 @@ export async function* chatTurn(
     // query (the PreToolUse mode check refuses a call the model makes anyway).
     const sessionMode = this.getMode();
     if (!miniConfig.enabled) {
-      for (const name of claudeDisallowedToolsForMode(sessionMode)) {
+      for (const name of claudeDisallowedToolsForMode(sessionMode, SESSION_TOOL_NAMES)) {
         if (!disallowedTools.includes(name)) disallowedTools.push(name);
       }
     }
@@ -758,6 +759,10 @@ export async function* chatTurn(
 
                 const allowed = await permissionPromise;
                 if (!allowed) {
+                  // A PermissionRequest hook's refusal: the agent reads its reason and carries on,
+                  // as on Pi (hooks finding 7). The person's own No still ends the turn.
+                  const hookDenial = this.takeHookPermissionDenial(requestId);
+                  if (hookDenial) return blockWithReason(hookDenial);
                   return {
                     continue: false,
                     decision: 'block' as const,
@@ -856,6 +861,7 @@ export async function* chatTurn(
           emitHookEvent: (event, hookInput) => this.emitHookEvent(event, hookInput),
           hasHookEvent: event => this.hasHooksJsonEvent(event),
           sessionId: this.config.session?.id ?? '',
+          noteCompactSummary: summary => this.noteCompactSummary(summary),
         });
 
         // Merge internal hooks with user hooks from automations.json

@@ -4,6 +4,10 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpClientPool } from '../../mcp/mcp-pool.ts';
+import { createPoolMcpToolCaller } from '../mcp-tool-caller.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -391,6 +395,51 @@ describe('mcp_tool hooks (MSH-13)', () => {
       callMcpTool: async () => { throw new Error('the source "policy" is not enabled in this session'); },
     });
     expect((await missing.session.emit('PostToolUse', bashCall('ls'))).notices.join()).toContain('not enabled in this session');
+  });
+
+  describe('through a real MCP server (hooks finding 6)', () => {
+    const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'mcp', '__tests__', 'fixtures', 'mcp-server-policy.mjs');
+    let pool: McpClientPool;
+    beforeAll(async () => {
+      pool = new McpClientPool();
+      await pool.connect('policy', { type: 'stdio', command: 'node', args: [FIXTURE] });
+    }, 20_000);
+    afterAll(async () => { await pool?.disconnectAll(); });
+    const policyHook = (tool: string) => sessionWith(
+      [loaded({ id: 'mcp-policy', event: 'PreToolUse', type: 'mcp_tool', server: 'policy', tool, input: { command: '${tool.arguments.command}' } })],
+      { callMcpTool: createPoolMcpToolCaller(() => pool) },
+    );
+
+    it('a tool that answers nothing allows the call: no warning, nothing blocked', async () => {
+      const { session, notices } = policyHook('allow');
+      const outcome = await session.emit('PreToolUse', bashCall('ls'));
+      expect(outcome.blocked).toBe(false);
+      expect(outcome.notices).toEqual([]);
+      expect(notices).toEqual([]);
+    });
+
+    it('a refusal as text or as structured content still refuses with the server\'s reason', async () => {
+      const text = await policyHook('deny').session.emit('PreToolUse', bashCall('rm -rf build'));
+      expect(text.blocked).toBe(true);
+      expect(text.reason).toContain('policy forbids rm -rf build');
+      const structured = await policyHook('structured').session.emit('PreToolUse', bashCall('ls'));
+      expect(structured.blocked).toBe(true);
+      expect(structured.reason).toContain('structured refusal');
+    });
+
+    it('a tool error is still a failed hook with the server\'s words; a long answer is read whole up to the hook cap', async () => {
+      const failed = policyHook('fails');
+      const outcome = await failed.session.emit('PreToolUse', bashCall('ls'));
+      expect(outcome.blocked).toBe(false);
+      expect(outcome.notices.join()).toContain('policy store unreachable');
+      const direct = await createPoolMcpToolCaller(() => pool)({ server: 'policy', tool: 'big', arguments: {}, signal: new AbortController().signal });
+      expect(direct).toEqual({ text: 'x'.repeat(80_000), isError: false });
+    });
+
+    it('agent calls of the same tool keep their old text (only hooks ask for the bare answer)', async () => {
+      const agentCall = await pool.callTool('mcp__policy__allow', {});
+      expect(agentCall).toMatchObject({ isError: false, content: '{"content":[]}' });
+    });
   });
 
   it('placeholders keep their type when they are the whole value', () => {

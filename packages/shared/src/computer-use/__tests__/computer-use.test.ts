@@ -127,7 +127,9 @@ describe('app policy', () => {
   it('finds the target window by id, name, prefix or title', () => {
     expect(resolveTargetWindow([TARGET, OTHER], { window: '7' })?.id).toBe('7')
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'textedit' })?.id).toBe('42')
-    expect(resolveTargetWindow([TARGET, OTHER], { app: 'Term' })?.id).toBe('7')
+    expect(resolveTargetWindow([TARGET, OTHER], { app: 'terminal' })?.id).toBe('7')
+    // Only whole leading words: "Term" is not "Terminal", as "notepad" is not "notepad++"
+    expect(resolveTargetWindow([TARGET, OTHER], { app: 'Term' })).toBeNull()
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'notes' })?.id).toBe('42')
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'Nope' })).toBeNull()
   })
@@ -585,6 +587,7 @@ describe('screenshots are scaled down for the model (CU-07)', () => {
     host.windows = [BIG]
     host.stack = [BIG]
     host.active = BIG
+    host.screen = { x: 0, y: 0, width: 3840, height: 2160 }
     const size = screenshotSize(3000, 1800)
     const shot = await controller.execute({ action: 'screenshot', app: 'TextEdit' })
     expect(shot.image?.width).toBe(size.width)

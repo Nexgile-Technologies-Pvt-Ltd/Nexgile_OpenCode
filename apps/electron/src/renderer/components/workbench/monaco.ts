@@ -9,6 +9,7 @@ import JsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
 import CssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
 import HtmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import TsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
+import { JSONC_FILE_GLOBS, markedJsoncFiles, subscribeJsoncFiles } from './jsonc-files'
 
 // Monaco's own typings declare `MonacoEnvironment` on the global scope.
 self.MonacoEnvironment = {
@@ -58,6 +59,36 @@ for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.l
     target: monaco.languages.typescript.ScriptTarget.ESNext,
   })
 }
+
+// JSONC files (hooks.json, hooks finding 12): the app reads them with comments and trailing
+// commas, so the editor must too. A schema that allows both, matched to those files only, keeps
+// every other .json strict.
+function applyJsoncFiles(): void {
+  const json = monaco.languages.json.jsonDefaults
+  const others = (json.diagnosticsOptions.schemas ?? []).filter(schema => schema.uri !== JSONC_SCHEMA_URI)
+  json.setDiagnosticsOptions({
+    ...json.diagnosticsOptions,
+    validate: true,
+    schemas: [...others, {
+      uri: JSONC_SCHEMA_URI,
+      fileMatch: [...JSONC_FILE_GLOBS, ...markedJsoncFiles().map(jsoncFileGlob).filter((glob): glob is string => !!glob)],
+      schema: { allowComments: true, allowTrailingCommas: true },
+    }],
+  })
+}
+const JSONC_SCHEMA_URI = 'nexgile://schemas/jsonc-file.json'
+
+/**
+ * A file's glob for the JSON worker, which matches `**\/<glob>` against the file's URI: its
+ * path as the editor's model URI spells it (forward slashes, a Windows drive as `/c:/`). A path
+ * with glob characters is left to the default globs.
+ */
+function jsoncFileGlob(path: string): string | null {
+  const uriPath = monaco.Uri.file(path).path.replace(/^\/+/, '')
+  return /[*?[\]{}!]/.test(uriPath) ? null : uriPath
+}
+applyJsoncFiles()
+subscribeJsoncFiles(applyJsoncFiles)
 
 // Transparent editor surfaces: the pane paints the app's own background, so the editor
 // follows the app theme (including custom color themes) without converting colors.

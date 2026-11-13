@@ -28,6 +28,7 @@ describe('projectThreadSettings (THR-21)', () => {
       secondOpinion: false,
       offerInsights: false,
       keepAwake: true,
+      autoResolve: true,
       landing: 'pr',
       landingPrompt: '',
       coordinator: { effort: 'low' },

@@ -1,7 +1,7 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleRemoveFolder, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread } from './threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageThread, handleRemoveFolder, handleResolveThread, handleStopThread, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread } from './threads.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
@@ -55,6 +55,43 @@ describe('threads handlers', () => {
     expect(list?.readOnly).toBe(true);
     expect(start!.inputSchema.safeParse({ title: 'A', task: 'B' }).success).toBe(true);
     expect(start!.inputSchema.safeParse({ title: 'A' }).success).toBe(false);
+  });
+
+  it('message_thread, stop_thread and resolve_thread pass the input, and report a refusal as an error', async () => {
+    const seen: unknown[] = [];
+    const ctx = ctxWith({
+      messageThread: async (input) => { seen.push(input); return { threadId: input.thread_id, state: 'working', message: 'Sent.' }; },
+      stopThread: async (input) => { seen.push(input); return { threadId: input.thread_id, state: 'stopped', message: 'Stopped.' }; },
+      resolveThread: async () => { throw new Error('"A" is working: let it finish'); },
+    });
+    const sent = await handleMessageThread(ctx, { thread_id: 'thr_1', message: 'Use port 8000.', message_id: 'msg_1' });
+    expect(JSON.parse(sent.content[0]!.text)).toMatchObject({ threadId: 'thr_1', state: 'working' });
+    const stopped = await handleStopThread(ctx, { thread_id: 'thr_1', reason: 'Duplicate of thr_2.' });
+    expect(stopped.isError).toBeFalsy();
+    expect(seen).toEqual([{ thread_id: 'thr_1', message: 'Use port 8000.', message_id: 'msg_1' }, { thread_id: 'thr_1', reason: 'Duplicate of thr_2.' }]);
+    const resolved = await handleResolveThread(ctx, { thread_id: 'thr_1' });
+    expect(resolved.isError).toBe(true);
+    expect(resolved.content[0]!.text).toContain('resolve_thread refused: "A" is working');
+    // Outside a coordinator they are refused.
+    expect((await handleMessageThread(ctxWith(), { thread_id: 'x', message: 'y' })).isError).toBe(true);
+    expect((await handleStopThread(ctxWith(), { thread_id: 'x', reason: 'y' })).isError).toBe(true);
+  });
+
+  it('message_thread, stop_thread and resolve_thread are registered as changing records, with their inputs checked', () => {
+    const def = (name: string) => SESSION_TOOL_DEFS.find(d => d.name === name)!;
+    for (const name of ['message_thread', 'stop_thread', 'resolve_thread']) {
+      expect(def(name).safeMode).toBe('block');
+      expect(def(name).readOnly).toBeFalsy();
+    }
+    expect(def('message_thread').inputSchema.safeParse({ thread_id: 't', message: 'm' }).success).toBe(true);
+    expect(def('message_thread').inputSchema.safeParse({ thread_id: 't', message: 'm', message_id: null, relayed_from: null }).success).toBe(true);
+    expect(def('message_thread').inputSchema.safeParse({ thread_id: 't' }).success).toBe(false);
+    expect(def('stop_thread').inputSchema.safeParse({ thread_id: 't' }).success).toBe(false);
+    expect(def('stop_thread').inputSchema.safeParse({ thread_id: 't', reason: 'x'.repeat(301) }).success).toBe(false);
+    expect(def('resolve_thread').inputSchema.safeParse({ thread_id: 't' }).success).toBe(true);
+    // Coding profile sessions (the coordinator runs in one) keep them.
+    const coding = getSessionToolDefs({ profile: 'coding', hasProject: true }).map(d => d.name);
+    expect(coding).toEqual(expect.arrayContaining(['message_thread', 'stop_thread', 'resolve_thread']));
   });
 
   // THR-04: a thread reports back to its project.

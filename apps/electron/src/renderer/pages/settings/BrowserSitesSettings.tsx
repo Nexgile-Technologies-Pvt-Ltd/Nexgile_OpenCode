@@ -7,7 +7,7 @@
  */
 
 import type * as React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
@@ -41,6 +41,8 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
   const [saveError, setSaveError] = useState<string | undefined>()
   const [isSaving, setIsSaving] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
+  // Lists the person has typed in: the saved lists can arrive after they start, and must not wipe them
+  const edited = useRef({ allow: false, block: false })
 
   useEffect(() => {
     let cancelled = false
@@ -48,7 +50,10 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
       .then((policy) => {
         if (cancelled) return
         const loaded = toForm(policy)
-        setForm(loaded)
+        setForm((prev) => ({
+          allow: edited.current.allow ? prev.allow : loaded.allow,
+          block: edited.current.block ? prev.block : loaded.block,
+        }))
         setSaved(loaded)
       })
       .catch((error) => console.error('Failed to load browser site policy:', error))
@@ -98,7 +103,7 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
           label={t('settings.browserSites.allowList')}
           description={t('settings.browserSites.allowListDesc')}
           value={form.allow}
-          onChange={(allow) => setForm((prev) => ({ ...prev, allow }))}
+          onChange={(allow) => { edited.current.allow = true; setForm((prev) => ({ ...prev, allow })) }}
           placeholder={'example.com\n*.example.org\nhttps://docs.example.net/guide'}
           rows={4}
           error={formatErrors(allowErrors)}
@@ -108,7 +113,7 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
           label={t('settings.browserSites.blockList')}
           description={t('settings.browserSites.blockListDesc')}
           value={form.block}
-          onChange={(block) => setForm((prev) => ({ ...prev, block }))}
+          onChange={(block) => { edited.current.block = true; setForm((prev) => ({ ...prev, block })) }}
           placeholder={'example.com\n*.ads.example'}
           rows={4}
           error={formatErrors(blockErrors)}

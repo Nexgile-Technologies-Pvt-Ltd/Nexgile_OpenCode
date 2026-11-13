@@ -39,6 +39,15 @@ export function registerPiModelResolver(resolver: PiModelResolver): void {
   _piModelResolver = resolver;
 }
 
+/** Whether the Pi catalog lists a model as taking images (undefined: unknown). */
+type PiModelImageInputResolver = (modelId: string, piAuthProvider?: string) => boolean | undefined;
+let _piModelImageInputResolver: PiModelImageInputResolver = () => undefined;
+
+/** Register the Pi catalog's image-input lookup (main process, next to {@link registerPiModelResolver}). */
+export function registerPiModelImageInputResolver(resolver: PiModelImageInputResolver): void {
+  _piModelImageInputResolver = resolver;
+}
+
 // ============================================================
 // Types
 // ============================================================
@@ -756,6 +765,24 @@ export function modelSupportsImages(
     return entry.supportsImages;
   }
   return connection.customEndpoint?.supportsImages ?? false;
+}
+
+/**
+ * What the provider's own model catalog says about image input for a built-in Pi connection's
+ * model: false for a model listed as text-only (e.g. DeepSeek V4 Pro), true for one listed with
+ * images, undefined when unknown (other providers, a model the catalog does not list). Custom
+ * endpoints use {@link modelSupportsImages} instead.
+ */
+export function catalogModelSupportsImages(
+  connection: Pick<LlmConnection, 'providerType' | 'piAuthProvider'>,
+  modelId: string,
+): boolean | undefined {
+  if (connection.providerType !== 'pi') return undefined;
+  try {
+    return _piModelImageInputResolver(modelId.startsWith('pi/') ? modelId.slice(3) : modelId, connection.piAuthProvider);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

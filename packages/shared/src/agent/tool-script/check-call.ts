@@ -31,8 +31,11 @@ export interface ScriptCallCheckDeps {
   runHooksJsonPreToolUse(toolName: string, input: Record<string, unknown>, signal: AbortSignal): Promise<Pick<HooksJsonPreToolUseResult, 'blockReason' | 'updatedInput' | 'ask'>>
   buildCheckInput(toolName: string, input: Record<string, unknown>): PreToolUseInput
   guardedModeCheck: GuardedModeCheck | null
-  /** Show an approval card and wait for the answer (false: denied, or nobody can answer). */
-  askPermission(request: Omit<Parameters<PermissionCallback>[0], 'requestId'>, remember: Extract<PreToolUseCheckResult, { type: 'prompt' }>['remember'], signal: AbortSignal): Promise<boolean>
+  /**
+   * Show an approval card and wait for the answer: true approved; false denied, or nobody can
+   * answer; a string is a PermissionRequest hook's refusal, which the caller reads as the reason.
+   */
+  askPermission(request: Omit<Parameters<PermissionCallback>[0], 'requestId'>, remember: Extract<PreToolUseCheckResult, { type: 'prompt' }>['remember'], signal: AbortSignal): Promise<boolean | string>
   runPreToolUseHooks(toolName: string, input: Record<string, unknown>, signal: AbortSignal): Promise<{ blockReason: string | null }>
   debug?(message: string): void
 }
@@ -90,7 +93,7 @@ export async function checkScriptedToolCall(
           commandHash: result.commandHash,
           approvalTtlSeconds: result.approvalTtlSeconds,
         }, result.remember, signal)
-        if (!allowed) return { allowed: false, reason: 'permission denied by user' }
+        if (allowed !== true) return { allowed: false, reason: typeof allowed === 'string' ? allowed : 'permission denied by user' }
         finalInput = result.modifiedInput ?? input
         break
       }

@@ -4,6 +4,10 @@
  *
  * When the agent has started dev servers (issue #30), tabs above the terminal switch between the
  * session's shell ("Terminal") and each "Nexgile: <command>" terminal, showing which still run.
+ *
+ * In a short column (a thread's chat in the project page) the panel gives up height, down to its
+ * least, before the chat box would be pushed out of the column; and a panel the agent opened does
+ * not take the keyboard.
  */
 
 import * as React from 'react'
@@ -17,6 +21,8 @@ import {
   sessionTerminalsAtom,
   setSessionTerminalsAtom,
   terminalDockHeightAtom,
+  quietTerminalDockAtom,
+  toggleTerminalDockAtom,
   TERMINAL_DOCK_MIN_HEIGHT,
 } from '@/atoms/terminal-dock'
 import type { TerminalSummary } from '../../../shared/types'
@@ -43,6 +49,13 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
   const selected = useAtomValue(selectedTerminalAtom)[sessionId]
   const setTerminals = useSetAtom(setSessionTerminalsAtom)
   const select = useSetAtom(selectTerminalAtom)
+  // Opened by the agent (a dev server it started): shown without taking the keyboard, until the person picks a tab
+  const quiet = useAtomValue(quietTerminalDockAtom).has(sessionId)
+  const toggleDock = useSetAtom(toggleTerminalDockAtom)
+  const pick = (terminalId: string) => {
+    toggleDock({ sessionId, open: true })
+    select({ sessionId, terminalId })
+  }
   const tasks = React.useMemo(() => terminals.filter(term => term.kind === 'task'), [terminals])
   const selectedId = resolveSelectedTerminal(sessionId, selected, terminals)
   const selectedTask = tasks.find(task => task.terminalId === selectedId)
@@ -73,7 +86,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
         : (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
     const tab = tabs[next]
     if (!tab) return
-    select({ sessionId, terminalId: tab.terminalId })
+    pick(tab.terminalId)
     requestAnimationFrame(() => document.getElementById(tabIdFor(tab.terminalId))?.focus())
   }
 
@@ -115,8 +128,9 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
   return (
     <div
       ref={dockRef}
-      className={cn('relative flex shrink-0 flex-col border-t border-subtle', className)}
-      style={{ height: clamp(height) }}
+      // It shrinks only once the chat above is at its least (the chat is flex-1 from no height)
+      className={cn('relative flex shrink flex-col border-t border-subtle', className)}
+      style={{ height: clamp(height), minHeight: TERMINAL_DOCK_MIN_HEIGHT }}
     >
       <div
         role="separator"
@@ -151,7 +165,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
                 data-terminal-tab={tab.terminalId}
                 data-running={tab.task ? String(tab.task.running) : undefined}
                 title={tab.task ? `${tab.task.command ?? tab.label}\n${tab.task.cwd}` : undefined}
-                onClick={() => select({ sessionId, terminalId: tab.terminalId })}
+                onClick={() => pick(tab.terminalId)}
                 onKeyDown={(e) => onTabKeyDown(e, index)}
                 className={cn(
                   'flex h-7 min-w-0 max-w-[260px] shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-[12px] transition-colors duration-micro',
@@ -188,6 +202,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
           name={selectedTask?.name}
           onClose={onClose}
           onEnded={() => select({ sessionId, terminalId: sessionId })}
+          autoFocus={!quiet}
           className="flex-1"
         />
       </div>

@@ -5,10 +5,11 @@
  */
 
 import {
-  appListIncludes,
+  blocklistIncludes,
   createSessionAppGrants,
   decideAppAccess,
   normalizeAppName,
+  otherAppNames,
   resolveTargetWindow,
   type SessionAppGrants,
 } from './app-policy.ts';
@@ -26,7 +27,9 @@ import {
   type ComputerUsePermissionAnswer,
   type ComputerUseRequest,
   type ComputerUseResult,
+  type ComputerUseRect,
   type ComputerUseSettings,
+  type ComputerUseTypeResult,
   type ComputerUseWindow,
 } from './types.ts';
 
@@ -82,6 +85,14 @@ function scaledNote(size: ScreenshotSize, width: number, height: number): string
   return size.scale < 1 ? `, scaled down from ${Math.round(width)}x${Math.round(height)}` : '';
 }
 
+function windowLabel(w: ComputerUseWindow): string {
+  return `${w.app} window ${w.id}${w.title ? ` "${w.title}"` : ''}`;
+}
+
+function onAnyDisplay(displays: readonly ComputerUseRect[], point: { x: number; y: number }): boolean {
+  return displays.some(d => point.x >= d.x && point.y >= d.y && point.x < d.x + d.width && point.y < d.y + d.height);
+}
+
 function requireNumber(value: unknown, name: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new Error(`"${name}" is required for this action (a number).`);
@@ -93,12 +104,29 @@ export class ComputerUseController {
   private readonly grants: SessionAppGrants = createSessionAppGrants();
   private readonly pendingPrompts = new Map<string, Promise<void>>();
   private readonly sleep: (ms: number) => Promise<void>;
+  /** Actions run one at a time: two tool calls of one turn must not mix their input. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: ComputerUseControllerOptions) {
     this.sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   }
 
-  async execute(request: ComputerUseRequest): Promise<ComputerUseResult> {
+  /** Run one action, after any action of this session still running (they never overlap). */
+  execute(request: ComputerUseRequest): Promise<ComputerUseResult> {
+    const run = this.queue.then(() => this.executeNow(request), () => this.executeNow(request));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Forget this session's answers for `apps` (the user took them off "Always allowed" in Settings):
+   * the next use asks again.
+   */
+  revokeAppGrants(apps: readonly string[]): void {
+    for (const app of apps) this.grants.allowed.delete(normalizeAppName(app));
+  }
+
+  private async executeNow(request: ComputerUseRequest): Promise<ComputerUseResult> {
     const settings = this.options.getSettings();
     if (!settings.enabled) {
       throw new Error('Computer use is turned off. The user can turn it on in Settings > App > Computer use.');
@@ -128,8 +156,14 @@ export class ComputerUseController {
   // ---------------------------------------------------------------------------
 
   /** Throws unless the agent may use `app` (asks the user the first time). */
-  async ensureAccess(app: string, settings: ComputerUseSettings, action: string, windowTitle?: string): Promise<void> {
-    const access = decideAppAccess(app, settings, this.grants);
+  async ensureAccess(
+    app: string,
+    settings: ComputerUseSettings,
+    action: string,
+    windowTitle?: string,
+    otherNames: readonly string[] = [],
+  ): Promise<void> {
+    const access = decideAppAccess(app, settings, this.grants, otherNames);
     if (access === 'allowed') return;
     if (access === 'blocked') {
       throw new Error(blockedMessage(app));
@@ -146,6 +180,8 @@ export class ComputerUseController {
           this.grants.denied.add(key);
           return;
         }
+        // Nobody answered (Stop, the session closed, the prompt timed out): not a "no", so nothing is remembered.
+        if (answer === 'dismissed') return;
         this.grants.allowed.add(key);
         if (answer === 'always') this.options.rememberAllowedApp(app);
       }).finally(() => this.pendingPrompts.delete(key));
@@ -155,13 +191,19 @@ export class ComputerUseController {
     if (this.grants.denied.has(key)) {
       throw new Error(`The user denied access to "${app}". Do not use this app; ask the user if you need it.`);
     }
+    if (!this.grants.allowed.has(key) && decideAppAccess(app, this.options.getSettings(), this.grants, otherNames) !== 'allowed') {
+      throw new Error(`The request to use "${app}" was not answered (the turn was stopped or the request timed out), so nothing was done. Ask the user before trying again.`);
+    }
+    // The prompt may have waited a long time: claim the computer again before acting, so a chat that
+    // took it over meanwhile is not used at the same time.
+    this.options.claim?.();
   }
 
   /** Windows a screenshot must not show: this app's own, blocked apps and apps the user denied. */
   private hidePredicate(settings: ComputerUseSettings): (window: ComputerUseWindow) => boolean {
     return (window) => {
       if (window.own) return true;
-      const access = decideAppAccess(window.app, settings, this.grants);
+      const access = decideAppAccess(window.app, settings, this.grants, otherAppNames(window));
       return access === 'blocked' || access === 'denied';
     };
   }
@@ -178,7 +220,9 @@ export class ComputerUseController {
 
   private async cursorPosition(): Promise<ComputerUseResult> {
     const host = this.options.host;
-    const pos = await host.pointerPosition();
+    const raw = await host.pointerPosition();
+    // Whole pixels: a scaled display (125%) gives fractional logical positions.
+    const pos = { x: Math.round(raw.x), y: Math.round(raw.y) };
     const screen = await host.screenBounds();
     const image = screenshotSize(screen.width, screen.height);
     if (image.scale === 1 && screen.x === 0 && screen.y === 0) {
@@ -189,7 +233,7 @@ export class ComputerUseController {
   }
 
   private async listApps(settings: ComputerUseSettings): Promise<ComputerUseResult> {
-    const windows = await this.options.host.listWindows();
+    const windows = (await this.options.host.listWindows()).filter(w => !w.popup);
     const byApp = new Map<string, ComputerUseWindow[]>();
     for (const w of windows) {
       const list = byApp.get(w.app) ?? [];
@@ -198,7 +242,7 @@ export class ComputerUseController {
     }
     const lines: string[] = [];
     for (const [app, appWindows] of byApp) {
-      const access = decideAppAccess(app, settings, this.grants);
+      const access = decideAppAccess(app, settings, this.grants, appWindows.flatMap(w => otherAppNames(w)));
       if (access === 'blocked') {
         lines.push(`- ${app} [blocked: never use]`);
         continue;
@@ -206,7 +250,14 @@ export class ComputerUseController {
       const status = access === 'allowed' ? 'allowed' : access === 'denied' ? 'denied by the user' : 'asks the user first';
       lines.push(`- ${app} [${status}]`);
       for (const w of appWindows) {
-        lines.push(`  - window ${w.id}${w.focused ? ' (focused)' : ''}: "${w.title}" ${describeBounds(w)}`);
+        const notes = [
+          w.focused ? 'focused' : '',
+          w.minimized ? 'minimized' : '',
+          w.ownerId ? `dialog of window ${w.ownerId}` : '',
+          w.disabled ? 'waiting for its dialog' : '',
+        ].filter(Boolean);
+        const where = w.minimized ? '' : ` ${describeBounds(w)}`;
+        lines.push(`  - window ${w.id}${notes.length ? ` (${notes.join(', ')})` : ''}: "${w.title}"${where}`);
       }
     }
     const modeLine = settings.mode === 'full'
@@ -222,15 +273,39 @@ export class ComputerUseController {
   private async findWindow(request: ComputerUseRequest): Promise<ComputerUseWindow | null> {
     if (!request.app && !request.window) return null;
     // A blocked app is refused by name, whether or not it is open.
-    if (request.app && appListIncludes(this.options.getSettings().blockedApps, request.app)) {
+    if (request.app && blocklistIncludes(this.options.getSettings().blockedApps, [request.app])) {
       throw new Error(blockedMessage(request.app));
     }
     const windows = await this.options.host.listWindows();
+    this.lastWindows = windows;
     const target = resolveTargetWindow(windows, request);
     if (!target) {
-      throw new Error(`No open window for ${request.app ? `app "${request.app}"` : `window ${request.window}`}. Run the "list_apps" action to see open apps.`);
+      if (request.window) {
+        throw new Error(`Window ${request.window} is no longer open, so nothing was done. Run the "list_apps" action to see the open windows.`);
+      }
+      throw new Error(`No open window for app "${request.app}". Run the "list_apps" action to see open apps.`);
+    }
+    if (request.app && blocklistIncludes(this.options.getSettings().blockedApps, [target.app, ...otherAppNames(target)])) {
+      throw new Error(blockedMessage(target.app));
     }
     return target;
+  }
+
+  /** The windows the last {@link findWindow} saw (to name a disabled window's dialog). */
+  private lastWindows: ComputerUseWindow[] = [];
+
+  /** Input cannot reach a minimized window, or one waiting for its dialog: say so instead of acting. */
+  private refuseUnusable(target: ComputerUseWindow, what: string): void {
+    if (target.minimized) {
+      throw new Error(`${windowLabel(target)} is minimized, so ${what}. Ask the user to restore it, or in Full control use the "focus" action first.`);
+    }
+    if (target.disabled) {
+      const dialog = this.lastWindows.find(w => w.ownerId === target.id && !w.disabled && !w.minimized);
+      if (dialog) {
+        throw new Error(`${windowLabel(target)} is waiting for its dialog "${dialog.title}" (window ${dialog.id}), so ${what}. Take a screenshot with window "${dialog.id}" and act on that window.`);
+      }
+      throw new Error(`${windowLabel(target)} takes no input right now (another window of ${target.app}, such as a dialog, is open), so ${what}. Run "list_apps" to find it.`);
+    }
   }
 
   private captureResult(capture: ComputerUseCapture, text: string): ComputerUseResult {
@@ -250,12 +325,14 @@ export class ComputerUseController {
     const hide = this.hidePredicate(settings);
     const target = await this.findWindow(request);
     if (target) {
-      await this.ensureAccess(target.app, settings, 'take a screenshot', target.title);
+      if (target.minimized) this.refuseUnusable(target, 'it cannot be captured');
+      await this.ensureAccess(target.app, settings, 'take a screenshot', target.title, otherAppNames(target));
       const size = screenshotSize(target.bounds.width, target.bounds.height);
       const capture = await host.captureWindow(target, { hide, size: { width: size.width, height: size.height } });
       return this.captureResult(capture,
         `Screenshot of ${target.app} window ${target.id} "${target.title}" (${capture.width}x${capture.height}${scaledNote(size, target.bounds.width, target.bounds.height)}). `
         + `For actions on ${target.app}, pass app "${target.app}" and x/y in this image (0,0 is its top-left corner).`
+        + (target.disabled ? ` This window is waiting for a dialog and takes no input; run "list_apps" and act on the dialog's window.` : '')
         + this.hiddenNote(capture));
     }
 
@@ -275,8 +352,9 @@ export class ComputerUseController {
   private async focus(request: ComputerUseRequest, settings: ComputerUseSettings): Promise<ComputerUseResult> {
     const target = await this.findWindow(request);
     if (!target) throw new Error('"focus" needs `app` (or `window`). Run "list_apps" to see open apps.');
-    await this.ensureAccess(target.app, settings, 'bring its window to the front', target.title);
+    await this.ensureAccess(target.app, settings, 'bring its window to the front', target.title, otherAppNames(target));
     if (settings.mode === 'background') {
+      if (target.minimized) this.refuseUnusable(target, 'it cannot be used in background-window mode');
       return { text: `${target.app} is ready. In background-window mode its window comes forward only while an action runs, then the user's window gets focus back.` };
     }
     await this.options.host.focusWindow(target.id);
@@ -309,12 +387,12 @@ export class ComputerUseController {
     action: string,
   ): Promise<void> {
     const stack = await this.options.host.stackedWindows();
-    const under = windowsAt(stack.windows, point.x, point.y);
+    const under = windowsAt(stack.windows.filter(w => !w.minimized), point.x, point.y);
     const where = target ? `(${shown.x},${shown.y}) in the ${target.app} window` : `Point (${shown.x},${shown.y}) in the screenshot`;
 
     const refuse = (window: ComputerUseWindow): void => {
       if (window.own) throw new Error(ownWindowMessage(`${where} is covered by a window that`));
-      const access = decideAppAccess(window.app, settings, this.grants);
+      const access = decideAppAccess(window.app, settings, this.grants, otherAppNames(window));
       if (access === 'blocked') {
         throw new Error(`${where} is covered by a window of ${window.app}, which is on the computer use blocklist, so nothing was done. Do not try to work around this; tell the user.`);
       }
@@ -334,7 +412,7 @@ export class ComputerUseController {
       if (target) {
         throw new Error(`${where} is covered by a window of ${top.app} ("${top.title}"), so nothing was done. Take a new screenshot; if the window is still in the way, ask the user to move it.`);
       }
-      await this.ensureAccess(top.app, settings, action, top.title);
+      await this.ensureAccess(top.app, settings, action, top.title, otherAppNames(top));
       return;
     }
 
@@ -344,13 +422,19 @@ export class ComputerUseController {
       if (window.own) throw new Error(ownWindowMessage(`${where} may be in a window that`) + ' Pass `app` to say which app to act on.');
       refuse(window);
     }
-    for (const window of under) await this.ensureAccess(window.app, settings, action, window.title);
+    for (const window of under) await this.ensureAccess(window.app, settings, action, window.title, otherAppNames(window));
   }
 
   /** After bringing `target` forward, typing must go to it, not to whatever kept the focus. */
   private async checkKeyboardFocus(target: ComputerUseWindow): Promise<void> {
     const active = await this.options.host.activeWindow().catch(() => null);
-    if (!active || sameApp(active, target)) return; // Unknown focus (some Linux setups) or the target.
+    if (!active || active.id === target.id) return; // Unknown focus (some Linux setups) or the target.
+    if (sameApp(active, target)) {
+      // Another window of the same app: keys would land there (a dialog, a second document), not in the target.
+      const listed = await this.options.host.listWindows().catch(() => [] as ComputerUseWindow[]);
+      if (!listed.some(w => w.id === active.id && !w.popup)) return; // A menu or pop-up of the app.
+      throw new Error(`Could not bring ${windowLabel(target)} to the front: its window ${active.id}${active.title ? ` "${active.title}"` : ''} has the keyboard focus, so nothing was typed. Act on window ${active.id} if that is the one you mean, or try again.`);
+    }
     if (active.own) {
       throw new Error(`Could not bring ${target.app} to the front: Nexgile Code still has the keyboard focus, so nothing was typed. Try again, or ask the user to click the ${target.app} window.`);
     }
@@ -367,7 +451,10 @@ export class ComputerUseController {
     if (!target && background) {
       throw new Error('In background-window mode every action names its app: pass `app` (see "list_apps") and coordinates relative to that app\'s window screenshot.');
     }
-    if (target) await this.ensureAccess(target.app, settings, action, target.title);
+    if (target) {
+      this.refuseUnusable(target, 'nothing was done');
+      await this.ensureAccess(target.app, settings, action, target.title, otherAppNames(target));
+    }
 
     // Coordinates are in the screenshot the agent took: of the target window, or of the whole screen.
     const area = target ? target.bounds : await host.screenBounds();
@@ -389,6 +476,16 @@ export class ComputerUseController {
     if (pointer) {
       from = toScreen('x', 'y');
       if (action === 'drag') to = toScreen('to_x', 'to_y');
+      // Part of a window can hang off the screen: a point there would be moved to the screen edge.
+      const displays = host.displayBounds ? await host.displayBounds().catch(() => null) : null;
+      const screens = displays && displays.length > 0 ? displays : [await host.screenBounds()];
+      for (const [name, point] of [['x/y', from], ['to_x/to_y', to]] as const) {
+        if (!point || onAnyDisplay(screens, point)) continue;
+        const shown = name === 'x/y' ? `(${request.x},${request.y})` : `(${request.to_x},${request.to_y})`;
+        throw new Error(target
+          ? `${shown} is in the part of the ${target.app} window that is off the screen, so nothing was done. Use a point that the screenshot shows on screen, or ask the user to move the window onto the screen.`
+          : `${shown} is off the screen, so nothing was done.`);
+      }
     }
     if (action === 'type' && (typeof request.text !== 'string' || request.text.length === 0)) {
       throw new Error('"type" needs `text`.');
@@ -403,9 +500,10 @@ export class ComputerUseController {
       keyboardApp = await host.activeWindow();
       if (!keyboardApp) throw new Error('No window has the keyboard focus. Pass `app` to say which app to type into.');
       if (keyboardApp.own) throw new Error('The Nexgile Code window has the keyboard focus. Pass `app` to say which app to act on.');
-      await this.ensureAccess(keyboardApp.app, settings, action, keyboardApp.title);
+      await this.ensureAccess(keyboardApp.app, settings, action, keyboardApp.title, otherAppNames(keyboardApp));
     }
 
+    let typed: ComputerUseTypeResult | void = undefined;
     let previousActive: ComputerUseWindow | null = null;
     let previousPointer: { x: number; y: number } | null = null;
     if (background) {
@@ -442,9 +540,11 @@ export class ComputerUseController {
         case 'scroll':
           await host.scroll(from!.x, from!.y, request.direction ?? 'down', Math.max(1, Math.min(50, Math.round(request.amount ?? 3))));
           break;
-        case 'type':
-          await host.typeText(request.text!);
+        case 'type': {
+          const windowId = (target ?? keyboardApp)?.id;
+          typed = await host.typeText(request.text!, windowId ? { windowId } : undefined);
           break;
+        }
         case 'key':
           await host.pressKey(request.keys!.trim());
           break;
@@ -455,7 +555,8 @@ export class ComputerUseController {
         if (previousActive && previousActive.id !== target?.id) {
           await host.focusWindow(previousActive.id).catch(() => {});
         }
-        if (previousPointer && pointer) {
+        // "move" is meant to leave the pointer there (hover menus, tooltips).
+        if (previousPointer && pointer && action !== 'move') {
           await host.mouseMove(previousPointer.x, previousPointer.y).catch(() => {});
         }
       }
@@ -463,6 +564,10 @@ export class ComputerUseController {
 
     const appName = target?.app ?? keyboardApp?.app;
     const where = appName ? ` in ${appName}` : '';
+    if (action === 'type' && typed && typed.typed < request.text!.length) {
+      const by = typed.interruptedBy ? `${typed.interruptedBy} took the keyboard focus` : 'another window took the keyboard focus';
+      throw new Error(`Typed only ${typed.typed} of ${request.text!.length} characters${where}, then stopped: ${by}. Take a screenshot to see what arrived; do not type the rest without checking.`);
+    }
     let what: string;
     if (action === 'type') {
       const text = request.text!;

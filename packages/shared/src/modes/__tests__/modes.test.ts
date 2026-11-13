@@ -100,7 +100,7 @@ describe('tool groups for both backends (MSH-01)', () => {
 
   it('offers Code every tool on both backends', () => {
     // Except plan_exit (planning modes) and a project coordinator's tools (Coordinator mode, THR-03).
-    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit', 'mcp__session__start_thread', 'mcp__session__list_threads', 'mcp__session__propose_threads', 'mcp__session__plan_threads', 'mcp__session__start_attempts', 'mcp__session__ask_person', 'mcp__session__recommend_setup', 'mcp__session__change_instructions', 'mcp__session__add_folder', 'mcp__session__remove_folder', 'mcp__session__schedule_task']);
+    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit', 'mcp__session__start_thread', 'mcp__session__list_threads', 'mcp__session__message_thread', 'mcp__session__stop_thread', 'mcp__session__resolve_thread', 'mcp__session__propose_threads', 'mcp__session__plan_threads', 'mcp__session__start_attempts', 'mcp__session__ask_person', 'mcp__session__recommend_setup', 'mcp__session__change_instructions', 'mcp__session__add_folder', 'mcp__session__remove_folder', 'mcp__session__schedule_task']);
     expect(piDisabledToolsForMode(mode('code'))).toEqual([]);
     expect(isToolOfferedInMode(mode('code'), 'SomeFutureTool')).toBe(true);
   });

@@ -56,6 +56,11 @@ const HOOK_ACTION_TYPE_LABELS = {
   mcp_tool: 'hooks.actionType.mcpTool',
 } as const
 
+/** A hooks.json hook's row title: its name, else its description, else its id (hooks finding 11). */
+function hooksJsonTitle(entry: Pick<HooksJsonListEntry, 'id' | 'name' | 'description'>): string {
+  return entry.name || entry.description || entry.id
+}
+
 function hooksJsonIcon(type: HooksJsonListEntry['type']): React.ReactNode {
   switch (type) {
     case 'prompt': return <MessageCircleQuestionMark />
@@ -215,7 +220,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         key={`hooks-json/${entry.key}`}
         rowId={`hooks-json/${entry.key}`}
         icon={hooksJsonIcon(entry.type)}
-        title={entry.description || entry.id}
+        title={hooksJsonTitle(entry)}
         subtitle={[entry.event, entry.matcherText].filter(Boolean).join(' · ')}
         tooltip={entry.commandText}
         badge={
@@ -283,12 +288,12 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   const projectItems = [
     ...data.hooks.filter(h => h.scope === 'project').map(h => ({ name: h.hook.name, node: hookRow(h) })),
     ...data.issues.filter(i => i.scope === 'project').map(i => ({ name: i.name ?? i.id, node: issueRow(i) })),
-    ...hooksJson.filter(e => e.scope === 'project').map(e => ({ name: e.description || e.id, node: hooksJsonRow(e) })),
+    ...hooksJson.filter(e => e.scope === 'project').map(e => ({ name: hooksJsonTitle(e), node: hooksJsonRow(e) })),
   ].sort(byName(i => i.name))
   const globalItems = [
     ...data.hooks.filter(h => h.scope === 'global').map(h => ({ name: h.hook.name, node: hookRow(h) })),
     ...data.issues.filter(i => i.scope === 'global').map(i => ({ name: i.name ?? i.id, node: issueRow(i) })),
-    ...hooksJson.filter(e => e.scope === 'global').map(e => ({ name: e.description || e.id, node: hooksJsonRow(e) })),
+    ...hooksJson.filter(e => e.scope === 'global').map(e => ({ name: hooksJsonTitle(e), node: hooksJsonRow(e) })),
   ].sort(byName(i => i.name))
 
   // Review and Revoke cover hook files and hooks.json / Claude Code hooks alike

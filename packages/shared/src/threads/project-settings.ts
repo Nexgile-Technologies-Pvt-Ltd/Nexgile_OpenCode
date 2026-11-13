@@ -132,6 +132,12 @@ export const projectThreadSettingsSchema = z.object({
   offerInsights: z.boolean().optional(),
   /** **Keep the computer awake while threads work**. Default on. */
   keepAwake: z.boolean().optional(),
+  /**
+   * **Resolve threads by themselves** (`threads/auto-resolve.ts`): a thread that finishes with
+   * nothing left to review, and one idle for 7 days, is resolved without a click. Default on, as
+   * in Claude.
+   */
+  autoResolve: z.boolean().optional(),
   /** **How threads land their work** (THR-15). Absent: `threadLanding`. */
   landing: z.enum(THREAD_LANDINGS).optional(),
   /** The person's own landing prompt, used while `landing` is `custom`; kept when another is chosen. */
@@ -165,6 +171,7 @@ export interface ProjectThreadSettings {
   secondOpinion: boolean
   offerInsights: boolean
   keepAwake: boolean
+  autoResolve: boolean
   landing: ThreadLanding
   landingPrompt: string
   coordinator: ProjectModelChoice
@@ -232,6 +239,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     secondOpinion: stored.secondOpinion ?? false,
     offerInsights: stored.offerInsights ?? false,
     keepAwake: stored.keepAwake ?? true,
+    autoResolve: stored.autoResolve ?? true,
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },

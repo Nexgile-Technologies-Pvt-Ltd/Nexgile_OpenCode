@@ -56,7 +56,21 @@ const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
  * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
  * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
  */
-export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
+export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'message_thread', 'stop_thread', 'resolve_thread', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
+
+/**
+ * Every app tool Coordinator mode is offered: its project tools, and reading and adding to the
+ * project's memory. Its other app tools (delegation, sessions, pages, preferences, feedback…) are
+ * left out like an edit or a command: the coordinator reads, routes and reports (FR-CHAT-06), and
+ * hands work to threads only through the project tools.
+ */
+const COORDINATOR_APP_TOOLS = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read']);
+
+/** Whether a tool is one of the app's own (on the app's MCP servers, `mcp__session__<name>`). */
+function isAppServerTool(toolName: string): boolean {
+  const mcp = parseMcpToolName(toolName);
+  return !!mcp && APP_MCP_SERVERS.has(mcp.server);
+}
 
 /**
  * The app's delegation tools (MSH-07). Every mode has them except the Explore helper, which never
@@ -268,6 +282,8 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
   if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
   if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
   if (DELEGATION_APP_TOOLS.has(appToolName(toolName)) && mode.slug === EXPLORE_MODE_SLUG) return false;
+  // Coordinator mode: only the app tools it is meant to have, whatever group they are in.
+  if (mode.slug === COORDINATOR_MODE_SLUG && isAppServerTool(toolName) && !COORDINATOR_APP_TOOLS.has(appToolName(toolName))) return false;
   const cls = classifyModeTool(toolName);
   if (cls === 'always') {
     // Delegation is kept only when named, if the mode names its tools
@@ -288,13 +304,17 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
   return true;
 }
 
-/** Claude built-ins (and app tools) a mode leaves out: added to the query's `disallowedTools`. */
-export function claudeDisallowedToolsForMode(mode: ModeConfig): string[] {
-  const names = [
+/**
+ * Claude built-ins (and app tools) a mode leaves out: added to the query's `disallowedTools`.
+ * `sessionToolNames`: every app tool the session has (session-tools-core's names), so a mode that
+ * leaves out more of them than the groups do (Coordinator) is not offered those either.
+ */
+export function claudeDisallowedToolsForMode(mode: ModeConfig, sessionToolNames: Iterable<string> = []): string[] {
+  const names = [...new Set([
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS].map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
-  ];
+  ])];
   return names.filter(name => !isToolOfferedInMode(mode, name));
 }
 

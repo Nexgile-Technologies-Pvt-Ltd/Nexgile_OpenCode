@@ -737,7 +737,7 @@ export interface AgentBackend {
   onPermissionRequest: PermissionCallback | null;
 
   /** A configuration file changed on disk: runs the session's hooks.json ConfigChange hooks; false holds the change (MSH-12) */
-  confirmConfigChange?(source: 'user_settings' | 'project_settings' | 'skills', file: string): Promise<boolean>;
+  confirmConfigChange?(source: 'user_settings' | 'project_settings' | 'skills', file: string, options?: { claimHook?: (loaded: import('../../hooks/hooks-file.ts').LoadedHooksJsonHook) => boolean }): Promise<boolean>;
 
   /** A permission card is shown: runs the session's hooks.json PermissionRequest and Notification hooks (MSH-12) */
   notePermissionRequest?(request: { requestId: string; toolName: string; command?: string; type?: string }): void;

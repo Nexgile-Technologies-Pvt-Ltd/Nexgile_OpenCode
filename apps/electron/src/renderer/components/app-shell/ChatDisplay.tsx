@@ -1615,13 +1615,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   return (
     <RunCommandProvider value={session ? handleRunCommand : null}>
-    <div ref={zoneRef} className="flex h-full flex-col min-w-0" data-focus-zone="chat">
+    {/* flex-1: in a column it takes the room left (ChatPage's terminal panel keeps its own height until the chat is down to its chat box) */}
+    <div ref={zoneRef} className="flex h-full flex-1 flex-col min-w-0" data-focus-zone="chat">
       {session ? (
         <div className="flex flex-1 flex-col min-h-0 min-w-0 relative">
           {/* Content layer */}
           <div className="flex flex-1 flex-col min-h-0 min-w-0 relative z-10">
           {/* === MESSAGES AREA: Scrollable list of message bubbles === */}
-          <div className="relative flex-1 min-h-0">
+          {/* Size-contained: a long transcript does not count toward the chat's least height, so the chat
+              gives way to ChatPage's terminal panel instead of pushing it past the bottom of the page */}
+          <div className="relative flex-1 min-h-0 [contain:size]">
             {/* Mask wrapper - fades content at top and bottom over transparent/image backgrounds */}
             <div
               className="h-full"

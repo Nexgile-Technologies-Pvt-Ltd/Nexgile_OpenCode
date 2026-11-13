@@ -91,7 +91,8 @@ function withoutTag(tag: string, text: string): string {
   return text.replace(new RegExp(`<\\s*/?\\s*${tag}\\b[^>]*>`, 'gi'), '')
 }
 
-function tagged(tag: string, text: string): string {
+/** `text` inside `<tag>` … `</tag>`, with any such tag in it taken out (so it cannot close the block early). */
+export function tagged(tag: string, text: string): string {
   return `<${tag}>\n${withoutTag(tag, text).trim()}\n</${tag}>`
 }
 

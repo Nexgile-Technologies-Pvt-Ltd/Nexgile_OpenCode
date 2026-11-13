@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { claudeDisallowedToolsForMode, getAllModes, getModeBySlug, isToolOfferedInMode } from '../index.ts'
 import { evaluateModeToolUse } from '../policy.ts'
+import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 import { COORDINATOR_ONLY_APP_TOOLS } from '../tool-groups.ts'
 
 const coordinator = getModeBySlug('coordinator')!
@@ -31,5 +32,41 @@ describe('Threads coordinator tools (THR-03)', () => {
     const code = getModeBySlug('code')!
     expect(evaluateModeToolUse(code, 'mcp__session__start_thread', { title: 'x', task: 'y' })).toMatchObject({ type: 'block' })
     expect(evaluateModeToolUse(coordinator, 'mcp__session__start_thread', { title: 'x', task: 'y' }).type).not.toBe('block')
+  })
+
+  it('include following up, stopping and resolving a thread', () => {
+    for (const name of ['message_thread', 'stop_thread', 'resolve_thread']) {
+      expect(COORDINATOR_ONLY_APP_TOOLS.has(name)).toBe(true)
+      expect(SESSION_TOOL_NAMES.has(name)).toBe(true)
+      expect(isToolOfferedInMode(coordinator, `mcp__session__${name}`)).toBe(true)
+    }
+  })
+
+  it('are the only app tools the coordinator gets, besides project memory', () => {
+    // Delegation, sessions, pages, preferences and feedback tools went to the coordinator because
+    // app tools skip a mode's tool list: it must hand work to threads only through its project tools.
+    const kept = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read'])
+    for (const name of SESSION_TOOL_NAMES) {
+      expect({ name, offered: isToolOfferedInMode(coordinator, `mcp__session__${name}`) }).toEqual({ name, offered: kept.has(name) })
+    }
+    for (const name of ['new_task', 'new_parallel_tasks', 'spawn_session', 'send_agent_message', 'send_developer_feedback', 'set_session_status', 'create_task', 'create_page', 'switch_mode', 'SubmitPlan']) {
+      expect(evaluateModeToolUse(coordinator, `mcp__session__${name}`, {}).type).toBe('block')
+    }
+    // The Claude backend leaves them out of the query too.
+    const disallowed = claudeDisallowedToolsForMode(coordinator, SESSION_TOOL_NAMES)
+    expect(disallowed).toContain('mcp__session__new_parallel_tasks')
+    expect(disallowed).toContain('mcp__session__send_agent_message')
+    expect(disallowed).not.toContain('mcp__session__message_thread')
+    expect(disallowed).not.toContain('mcp__session__project_memory_append')
+  })
+
+  it('leave every other mode\'s app tools as they were', () => {
+    const code = getModeBySlug('code')!
+    for (const name of ['new_task', 'spawn_session', 'send_agent_message', 'create_page', 'project_memory_append']) {
+      expect(isToolOfferedInMode(code, `mcp__session__${name}`)).toBe(true)
+    }
+    expect(claudeDisallowedToolsForMode(code, SESSION_TOOL_NAMES)).toEqual(claudeDisallowedToolsForMode(code).concat(
+      [...SESSION_TOOL_NAMES].map(n => `mcp__session__${n}`).filter(n => !isToolOfferedInMode(code, n) && !claudeDisallowedToolsForMode(code).includes(n)),
+    ))
   })
 })

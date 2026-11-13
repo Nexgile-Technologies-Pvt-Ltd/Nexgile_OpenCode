@@ -165,6 +165,69 @@ describe('hooks.json events (MSH-12)', () => {
     expect((await session.emit('SubagentStop', DOCUMENTED.SubagentStop)).blocked).toBe(false);
   });
 
+  it('counts Stop blocks in a row when BeforeTaskComplete has no hooks (it runs first in each attempt)', async () => {
+    const { session } = sessionWith([loadedHook('Stop')], () => result(2, 'keep going'));
+    const attempt = async () => {
+      await session.emit('BeforeTaskComplete', { ...DOCUMENTED.BeforeTaskComplete, completionContinues: true });
+      return session.emit('Stop', DOCUMENTED.Stop);
+    };
+    for (let i = 1; i <= HOOK_COMPLETION_BLOCK_BUDGET; i++) {
+      expect((await attempt()).blocked).toBe(true);
+      expect(session.getCompletionBlockCount()).toBe(i);
+    }
+    const fourth = await attempt();
+    expect(fourth.blocked).toBe(false);
+    expect(fourth.notices).toContain('Final-validation hooks blocked completion 4 times and were bypassed. Verify the result manually.');
+    expect(session.getCompletionBlockCount()).toBe(0);
+  });
+
+  it('counts Stop blocks in a row when a BeforeTaskComplete hook passes', async () => {
+    const { session } = sessionWith([loadedHook('BeforeTaskComplete'), loadedHook('Stop')], spec => (spec.env.NEXGILE_HOOK_EVENT === 'Stop' ? result(2, 'no') : result(0)));
+    const blocked: boolean[] = [];
+    for (let i = 0; i < 5; i++) {
+      const before = await session.emit('BeforeTaskComplete', { ...DOCUMENTED.BeforeTaskComplete, completionContinues: true });
+      expect(before.blocked).toBe(false);
+      blocked.push((await session.emit('Stop', DOCUMENTED.Stop)).blocked);
+    }
+    expect(blocked).toEqual([true, true, true, false, true]);
+  });
+
+  it('lets an attempt through when BeforeTaskComplete and Stop both always block', async () => {
+    const { session } = sessionWith([loadedHook('BeforeTaskComplete'), loadedHook('Stop')], () => result(2, 'never'));
+    let rounds = 0;
+    let warnings = 0;
+    for (;;) {
+      rounds++;
+      const before = await session.emit('BeforeTaskComplete', { ...DOCUMENTED.BeforeTaskComplete, completionContinues: true });
+      warnings += before.notices.filter(n => n.startsWith('Final-validation hooks')).length;
+      if (before.blocked) continue;
+      const stop = await session.emit('Stop', DOCUMENTED.Stop);
+      warnings += stop.notices.filter(n => n.startsWith('Final-validation hooks')).length;
+      if (!stop.blocked) break;
+      expect(rounds).toBeLessThan(10);
+    }
+    // Three blocks honoured, the fourth attempt goes through (BeforeTaskComplete and Stop both bypassed), one warning
+    expect(rounds).toBe(HOOK_COMPLETION_BLOCK_BUDGET + 1);
+    expect(warnings).toBe(1);
+    expect(session.getCompletionBlockCount()).toBe(0);
+  });
+
+  it('starts the count again after an attempt is let through, and with a new message', async () => {
+    let block = true;
+    const { session } = sessionWith([loadedHook('Stop')], () => (block ? result(2, 'no') : result(0)));
+    expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(true);
+    expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(true);
+    block = false;
+    expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(false);
+    expect(session.getCompletionBlockCount()).toBe(0);
+    block = true;
+    expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(true);
+    session.resetCompletionBudget();
+    expect(session.getCompletionBlockCount()).toBe(0);
+    for (let i = 0; i < HOOK_COMPLETION_BLOCK_BUDGET; i++) expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(true);
+    expect((await session.emit('Stop', DOCUMENTED.Stop)).blocked).toBe(false);
+  });
+
   it('matches subjects, modes and tools', async () => {
     const { session, calls } = sessionWith([
       loadedHook('UserPromptExpansion', { matcher: { subjects: ['deploy'] } }),

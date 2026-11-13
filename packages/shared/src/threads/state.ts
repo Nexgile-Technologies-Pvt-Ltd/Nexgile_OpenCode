@@ -168,7 +168,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       return `card:${entry.threadId}`
     // THR-10: a message between threads sits under its sender's card.
     case 'thread_message':
-      return entry.from === 'coordinator' ? undefined : `card:${entry.from}`
+      // The coordinator's follow-up (message_thread) sits under the card of the thread it went to.
+      return entry.from === 'coordinator' ? `card:${entry.to}` : `card:${entry.from}`
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.

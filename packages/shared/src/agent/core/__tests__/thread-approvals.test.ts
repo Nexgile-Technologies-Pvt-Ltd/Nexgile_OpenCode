@@ -11,10 +11,11 @@ import { join } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { setThreadApprovals, setThreadReportCallbacks } from '../../session-scoped-tool-callback-registry.ts';
-import { threadApprovalRules, threadAutoModeRefusal } from '../thread-approval-rules.ts';
+import { mergeSessionScopedToolCallbacks, setThreadApprovals, setThreadReportCallbacks, unregisterSessionScopedToolCallbacks } from '../../session-scoped-tool-callback-registry.ts';
+import { threadApprovalRules, threadAutoModeRefusal, threadBackgroundRefusal } from '../thread-approval-rules.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
 import { evaluatePermissionRules } from '../permission-rules.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../../config/trusted-folders.ts';
 
 const THREAD = 'thread-approvals-session';
 const OTHER = 'plain-approvals-session';
@@ -159,9 +160,53 @@ describe('Threads run in auto mode (THR-22)', () => {
     expect(runPreToolUseChecks(bash(THREAD, 'npm install left-pad')).type).toBe('prompt');
   });
 
+  it('says why in a sentence: "because it is hard to undo"', async () => {
+    addTrustedFolder(folder);
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
+    const input: PreToolUseInput = { ...bash(THREAD, 'kill 1442'), permissionMode: 'guarded' };
+    const refused = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
+    expect(refused.type === 'block' && refused.reason).toContain('it is hard to undo: ');
+    expect(refused.type === 'block' && refused.reason).not.toContain('it hard to undo');
+    removeTrustedFolder(folder);
+  });
+
   it('decides nothing for a session that is not a thread', () => {
     expect(threadAutoModeRefusal({ autoMode: true }, 'ask', 'x')).toBeUndefined();
     expect(threadAutoModeRefusal(undefined, 'guarded', 'x')).toBeUndefined();
     expect(threadAutoModeRefusal({ autoMode: true }, 'guarded', 'x')?.type).toBe('block');
+  });
+});
+
+describe('A thread does not leave processes running in the background', () => {
+  beforeEach(() => addTrustedFolder(folder));
+  afterEach(() => {
+    unregisterSessionScopedToolCallbacks(THREAD);
+    removeTrustedFolder(folder);
+  });
+  const devServers = () => mergeSessionScopedToolCallbacks(THREAD, { devServerFns: {} as never });
+
+  it('refuses `&` from a thread that has dev_server, pointing it there', () => {
+    devServers();
+    initializeModeState(THREAD, 'guarded');
+    setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
+    for (const command of ['cd backend && (./.venv/bin/python app.py > /tmp/log 2>&1 &) && sleep 2 && cat /tmp/log', 'npm run dev &', 'nohup python -m http.server 8000 &', 'npm run dev 2>&1 | tee dev.log &', '(cd web && npm start) &', 'cd backend && nohup ./.venv/bin/python app.py > /tmp/backend.log 2>&1 & echo started && sleep 2 && curl -s http://localhost:8000/api/todos']) {
+      const result = runPreToolUseChecks({ ...bash(THREAD, command), permissionMode: 'guarded' });
+      expect({ command, type: result.type }).toEqual({ command, type: 'block' });
+      expect(result.type === 'block' && result.reason).toContain('dev_server');
+    }
+    // Jobs the line waits for, and plain commands, run.
+    for (const command of ['npm run lint & npm run typecheck & wait', 'make 2>&1 | tee build.log', 'npm test && echo ok', 'npm run build &>/dev/null', 'npm test &>>test.log']) {
+      expect({ command, type: runPreToolUseChecks({ ...bash(THREAD, command), permissionMode: 'guarded' }).type }).toEqual({ command, type: 'allow' });
+    }
+  });
+
+  it('leaves a thread without dev_server, and any other chat, as before', () => {
+    expect(threadBackgroundRefusal('npm run dev &', false)).toBeUndefined();
+    expect(threadBackgroundRefusal('npm run dev &', true)).toContain('dev_server');
+    mergeSessionScopedToolCallbacks(OTHER, { devServerFns: {} as never });
+    initializeModeState(OTHER, 'allow-all');
+    expect(runPreToolUseChecks({ ...bash(OTHER, 'npm run dev &'), permissionMode: 'allow-all' }).type).toBe('allow');
+    unregisterSessionScopedToolCallbacks(OTHER);
   });
 });

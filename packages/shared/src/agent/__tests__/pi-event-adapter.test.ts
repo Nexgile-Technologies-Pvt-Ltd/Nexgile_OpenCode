@@ -1044,6 +1044,24 @@ describe('PiEventAdapter', () => {
       });
     });
 
+    it('passes the summary of a successful compaction on with its info line (hooks finding 14)', () => {
+      const events = collect(adapter.adaptEvent({
+        type: 'compaction_end',
+        reason: 'threshold',
+        result: { summary: 'We fixed the login bug.', firstKeptEntryId: 'e1', tokensBefore: 71592, estimatedTokensAfter: 38461 },
+        aborted: false,
+      } as any));
+      expect(events.find(e => e.type === 'info')).toEqual({
+        type: 'info',
+        message: 'Compacted context to fit within limits',
+        compactionTrigger: 'auto',
+        compactSummary: 'We fixed the login bug.',
+      });
+      // No summary: no key, as before
+      const bare = collect(adapter.adaptEvent({ type: 'compaction_end', reason: 'manual', result: {}, aborted: false } as any));
+      expect(bare.find(e => e.type === 'info')).toEqual({ type: 'info', message: 'Compacted context to fit within limits', compactionTrigger: 'manual' });
+    });
+
     it('should emit error for failed compaction_end', () => {
       const events = collect(adapter.adaptEvent({
         type: 'compaction_end',

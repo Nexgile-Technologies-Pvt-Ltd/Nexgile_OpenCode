@@ -74,6 +74,8 @@ export interface RunnableAgentHook {
   confirm?: HookConfirm;
   /** A hooks.json hook's `matcher.tools` (MSH-20): matched the hooks.json way instead of `matcher`. */
   toolEntries?: string[];
+  /** The hooks.json entry (MSH-20): its command runs as hooks.json says, with its own `env`. */
+  entry?: import('../hooks/hooks-file.ts').HooksJsonHook;
 }
 
 export interface AgentHookEvent {
@@ -193,6 +195,21 @@ export function agentHookExtraEnv(event: AgentHookEvent): Record<string, string>
     env.NEXGILE_CONFIRM_LABEL = event.confirmChoice.label;
   }
   return env;
+}
+
+/**
+ * The event's own keys for the JSON on a shell hook's stdin, beyond what the
+ * runner derives from the prompt and the tool call: the tool's result
+ * (postToolUse) and the user's choice for a hook that asked first (`confirm`).
+ */
+export function agentHookPayloadFields(event: AgentHookEvent): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  if (event.toolIsError !== undefined || event.toolOutput !== undefined) {
+    const output = (event.toolOutput ?? '').slice(0, 4000);
+    fields.result = event.toolIsError ? { outcome: 'failed', error: output, output } : { outcome: 'ok' };
+  }
+  if (event.confirmChoice) fields.confirm = { value: event.confirmChoice.value, label: event.confirmChoice.label };
+  return fields;
 }
 
 function escapeAttr(value: string): string {

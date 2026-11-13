@@ -30,6 +30,7 @@ import { HOOK_TRIGGER_EVENT_NAMES, type HookConfirmOption, type HookDefinition, 
 import {
   AGENT_HOOK_TRIGGERS,
   agentHookExtraEnv,
+  agentHookPayloadFields,
   runAgentHooks,
   type AgentHookAction,
   type AgentHookOutcome,
@@ -78,6 +79,7 @@ export function hookFromHookFile(loaded: LoadedHook): RunnableAgentHook | null {
     origin: loaded.scope,
     file: { scope: loaded.scope, id: loaded.id },
     ...(hook.confirm !== undefined ? { confirm: hook.confirm } : {}),
+    ...(loaded.entry ? { entry: loaded.entry } : {}),
   };
 }
 
@@ -279,8 +281,11 @@ export function createAgentHookShellRunner(context: { workspaceId?: string; work
     const result = await runShellHookAction(toHookDefinition(hook), {
       projectRoot: event.projectRoot,
       hookId: hook.id,
+      ...(hook.file ? { scope: hook.file.scope } : {}),
+      ...(hook.entry ? { entry: hook.entry } : {}),
       trigger: event.trigger,
       sessionId: event.sessionId,
+      fields: agentHookPayloadFields(event),
       ...(context.workspaceId ? { workspaceId: context.workspaceId } : {}),
       ...(context.workspaceRootPath ? { workspaceRootPath: context.workspaceRootPath } : {}),
       ...(event.prompt !== undefined ? { prompt: event.prompt } : {}),

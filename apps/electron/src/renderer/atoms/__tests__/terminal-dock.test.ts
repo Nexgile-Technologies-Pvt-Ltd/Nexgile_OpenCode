@@ -3,11 +3,14 @@ import { createStore } from 'jotai'
 import type { TerminalSummary } from '../../../shared/types'
 import {
   newlyStartedTasks,
+  quietTerminalDockAtom,
   resolveSelectedTerminal,
   selectedTerminalAtom,
   selectTerminalAtom,
   sessionTerminalsAtom,
   setSessionTerminalsAtom,
+  terminalDockSessionsAtom,
+  toggleTerminalDockAtom,
 } from '../terminal-dock'
 
 function term(overrides: Partial<TerminalSummary>): TerminalSummary {
@@ -55,5 +58,29 @@ describe('terminal dock tabs', () => {
     store.set(selectTerminalAtom, { sessionId: 's1', terminalId: 's1:task:1' })
     expect(Object.keys(store.get(sessionTerminalsAtom))).toEqual(['s1', 's2'])
     expect(store.get(selectedTerminalAtom)).toEqual({ s1: 's1:task:1' })
+  })
+
+  it('a panel the agent opened is quiet until the person opens or closes it', () => {
+    const store = createStore()
+    // The agent's dev server opens it: quiet (it does not take the keyboard)
+    store.set(toggleTerminalDockAtom, { sessionId: 's1', open: true, quiet: true })
+    expect([...store.get(terminalDockSessionsAtom)]).toEqual(['s1'])
+    expect([...store.get(quietTerminalDockAtom)]).toEqual(['s1'])
+    // Already open: the agent's next dev server keeps it quiet
+    store.set(toggleTerminalDockAtom, { sessionId: 's1', open: true, quiet: true })
+    expect([...store.get(quietTerminalDockAtom)]).toEqual(['s1'])
+    // The person picks a tab (open, not quiet): it is theirs, still open
+    store.set(toggleTerminalDockAtom, { sessionId: 's1', open: true })
+    expect([...store.get(terminalDockSessionsAtom)]).toEqual(['s1'])
+    expect([...store.get(quietTerminalDockAtom)]).toEqual([])
+    // Quiet again from the agent, then the person hides it: closed and no longer quiet
+    store.set(toggleTerminalDockAtom, { sessionId: 's1', open: true, quiet: true })
+    store.set(toggleTerminalDockAtom, { sessionId: 's1', open: false })
+    expect([...store.get(terminalDockSessionsAtom)]).toEqual([])
+    expect([...store.get(quietTerminalDockAtom)]).toEqual([])
+    // The person's own toggle (title bar, Ctrl+`) opens it as theirs
+    store.set(toggleTerminalDockAtom, { sessionId: 's2' })
+    expect([...store.get(terminalDockSessionsAtom)]).toEqual(['s2'])
+    expect([...store.get(quietTerminalDockAtom)]).toEqual([])
   })
 })

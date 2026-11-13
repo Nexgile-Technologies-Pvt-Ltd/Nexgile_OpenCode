@@ -401,7 +401,7 @@ export async function handlePreToolUseRequest(
       this.pendingPermissions.delete(permRequestId);
 
       if (!allowed) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Permission denied by user.' });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: this.takeHookPermissionDenial(permRequestId) ?? 'Permission denied by user.' });
         return;
       }
       if (toolCallId) rememberPromptAllowed(this, toolCallId);

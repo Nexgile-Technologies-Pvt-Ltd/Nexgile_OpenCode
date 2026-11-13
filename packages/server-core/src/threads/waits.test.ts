@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks } from '@nexgile/shared/agent'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { newBudget, threadStateLabelKey } from '@nexgile/shared/threads/waits'
@@ -212,6 +212,78 @@ describe('waits between threads', () => {
     await runner.schedule('ws', project.id)
     expect(threadState(get(project.slug, b.id))).toBe('working')
   })
+
+  it('a thread made to wait for one that failed already does not start, and says so at once', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    await runner.schedule('ws', project.id)
+    const sessionA = get(project.slug, a.id).sessionId!
+    await getThreadReportCallbacks(sessionA)!.report({ outcome: 'failed', summary: 'The build fails.', did: '' })
+    sessions.end(sessionA)
+    await runner.schedule('ws', project.id)
+    expect(threadState(get(project.slug, a.id))).toBe('failed')
+
+    // Made after A failed (as the coordinator does a moment later): Did not start, not Queued.
+    const b = add(project.slug, 'Integrate and test', { waitsFor: [a.id] })
+    runner.waitStarted('ws', project.id, b)
+    await runner.schedule('ws', project.id)
+    const waiting = get(project.slug, b.id)
+    expect(waiting.waitFailed).toMatchObject({ threadId: a.id, kind: 'failed', why: 'The build fails' })
+    expect(threadState(waiting)).toBe('needs_you')
+    expect(waiting.sessionId).toBeUndefined()
+
+    // A works again and finishes: B starts from it.
+    expect(await runner.sendFromPerson('ws', project.id, a.id, 'Try again, it is fixed.')).toBe('resumed')
+    expect(get(project.slug, b.id).waitFailed).toBeUndefined()
+    await getThreadReportCallbacks(sessionA)!.report({ outcome: 'finished', summary: 'Done.', did: 'built it' })
+    sessions.end(sessionA)
+    await runner.resolveThread('ws', project.id, a.id)
+    await runner.schedule('ws', project.id)
+    expect(threadState(get(project.slug, b.id))).toBe('working')
+  })
+
+  it('a waiting thread stopped before it started goes back in the queue with a message, and waits as before', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const b = add(project.slug, 'Integrate and test', { waitsFor: [a.id] })
+    await runner.schedule('ws', project.id)
+    const sessionA = get(project.slug, a.id).sessionId!
+    expect(threadState(get(project.slug, b.id))).toBe('queued')
+
+    // The coordinator stops B before it starts, then sends it words: Queued again, still waiting.
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === b.id)!
+      th.stopped = { reason: 'coordinator', at: new Date().toISOString(), why: 'replaced' }
+      th.lastReport = { at: new Date().toISOString(), report: { outcome: 'stopped', summary: 'Stopped by the coordinator: replaced', asked: th.task, did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+    })
+    expect(threadState(get(project.slug, b.id))).toBe('stopped')
+    expect(runner.messageThread('ws', project.id, b.id, 'Go on as your task says.', { runStopped: false })).toBe('added')
+    let waiting = get(project.slug, b.id)
+    expect(threadState(waiting)).toBe('queued')
+    expect(waiting.stopped).toBeUndefined()
+    expect(waiting.task).toContain('Go on as your task says.')
+    await runner.schedule('ws', project.id)
+    expect(get(project.slug, b.id).sessionId).toBeUndefined()
+
+    // One the person stopped stays stopped unless the words are theirs.
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === b.id)!
+      th.stopped = { reason: 'person', at: new Date().toISOString() }
+      th.lastReport = { at: new Date().toISOString(), report: { outcome: 'stopped', summary: 'Stopped.', asked: th.task, did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+    })
+    runner.messageThread('ws', project.id, b.id, 'More words.', { runStopped: false })
+    expect(threadState(get(project.slug, b.id))).toBe('stopped')
+    runner.messageThread('ws', project.id, b.id, 'The person says go.', { runStopped: true })
+    expect(threadState(get(project.slug, b.id))).toBe('queued')
+
+    // A finishes: B starts.
+    await getThreadReportCallbacks(sessionA)!.report({ outcome: 'finished', summary: 'Done.', did: 'built it' })
+    sessions.end(sessionA)
+    await runner.resolveThread('ws', project.id, a.id)
+    await runner.schedule('ws', project.id)
+    waiting = get(project.slug, b.id)
+    expect(threadState(waiting)).toBe('working')
+  })
 })
 
 describe('a thread\'s budget', () => {
@@ -343,7 +415,8 @@ describe('messages between threads', () => {
 
 describe('what threads that wait hear', () => {
   it('a waiter at work hears its thread\'s new report; one not at work finds it later and the coordinator is told', async () => {
-    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    // Its threads change no file here, so they would resolve by themselves when they finish: kept open, as threads that change code are.
+    const project = updateProject(root, createProject(root, { name: 'Shop', workingDirectory: repo }).slug, { threadSettings: { autoResolve: false } })
     const a = add(project.slug, 'Items API')
     const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
     await runner.schedule('ws', project.id)

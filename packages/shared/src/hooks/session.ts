@@ -236,6 +236,33 @@ export interface HookEmitInput {
   /** The event's own payload keys (`start`, `prompt`, `tool`, …). */
   fields?: Record<string, unknown>;
   signal?: AbortSignal;
+  /**
+   * A completion event that another completion event follows in the same
+   * attempt (BeforeTaskComplete, then Stop): when it passes, the attempt is
+   * not over yet, so its blocks in a row keep counting.
+   */
+  completionContinues?: boolean;
+  /**
+   * Takes a hook for this run: false leaves it out. An event several sessions are told
+   * about (ConfigChange) passes one claim to all of them, so each hook runs once per change
+   * whatever the number of open chats (hooks finding 9).
+   */
+  claimHook?: (loaded: LoadedHooksJsonHook) => boolean;
+}
+
+/**
+ * A claim for an event several sessions run (ConfigChange): the first session to take a hook
+ * runs it, the others leave it out. A hook is its file and id, so a global hook and each
+ * project's own hooks are told once.
+ */
+export function createHookClaim(): (loaded: LoadedHooksJsonHook) => boolean {
+  const taken = new Set<string>();
+  return loaded => {
+    const key = `${loaded.filePath}\u0000${loaded.hook.id}`;
+    if (taken.has(key)) return false;
+    taken.add(key);
+    return true;
+  };
 }
 
 export interface HookSessionOptions extends HookSessionIdentity {
@@ -306,10 +333,20 @@ export function hookRunRecordFromReport(report: HookRunReport, loaded: LoadedHoo
     source: 'event',
     ...(loaded.hook.type === 'command' ? { exitCode: report.exitCode, stdout: report.stdout, stderr: report.stderr } : {}),
     ...(report.status === 'timed_out' ? { timedOut: true } : {}),
+    // A block or a skip is the hook doing its job: kept as such, never as an error (hooks finding 13)
     ...(report.status === 'blocked' ? { blocked: true } : {}),
-    ...(!ok && report.note ? { error: report.note } : {}),
+    ...(report.status === 'skipped' ? { skipped: true } : {}),
+    ...(report.note ? { note: report.note } : {}),
+    ...(!ok && report.status !== 'blocked' && report.status !== 'skipped' ? { error: report.note ?? hookRunFailure(report) } : {}),
     ...(report.sessionId ? { sessionId: report.sessionId } : {}),
   };
+}
+
+/** Words for a failed run that left no note. */
+function hookRunFailure(report: HookRunReport): string {
+  if (report.status === 'timed_out') return `timed out after ${report.durationMs} ms`;
+  if (report.status === 'cancelled') return 'was cancelled';
+  return report.exitCode !== null ? `exited ${report.exitCode}` : 'failed';
 }
 
 function isStillActive(loaded: LoadedHooksJsonHook): boolean {
@@ -324,6 +361,8 @@ export class HookSession {
   private snapshot: HooksJsonSnapshot | null = null;
   private readonly instanceId = randomUUID().slice(0, 8);
   private completionBlocks = 0;
+  /** Past the completion budget: the rest of this attempt's blocks are bypassed. */
+  private completionBypassing = false;
   private readonly toolEventBudget = new TurnBudget(HOOK_MAX_PER_TURN, HOOK_TURN_WALL_CLOCK_BUDGET_MS, HOOK_TOOL_BUDGET_EXHAUSTED_WARNING);
   private readonly fileEventBudget = new TurnBudget(HOOK_FILE_EVENTS_MAX_PER_TURN, HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS, HOOK_FILE_BUDGET_EXHAUSTED_WARNING);
   private readonly modelBudget = new ModelRequestBudget();
@@ -439,26 +478,41 @@ export class HookSession {
     let hooks: LoadedHooksJsonHook[];
     try {
       hooks = this.hooksFor(event, input);
+      if (input.claimHook) hooks = hooks.filter(input.claimHook);
     } catch {
       return { ...emptyHookOutcome(event), extras: [] };
     }
     if (hooks.length === 0) {
-      if (COMPLETION_HOOK_EVENTS.has(event)) this.completionBlocks = 0;
+      if (COMPLETION_HOOK_EVENTS.has(event) && !input.completionContinues) this.resetCompletionBudget();
       return { ...emptyHookOutcome(event), extras: [] };
     }
     // Past its per-turn budget an event kind's hooks are skipped for the rest of the
     // turn, all but the guards: a PreToolUse hook that must not be bypassed runs on every call.
+    // A run takes its place in the budget as it starts (`mayRun` below), so tool calls that run
+    // at the same time cannot all pass the check before any of them is counted.
     const budget = this.budgetFor(event);
     const budgetNotices: string[] = [];
-    if (budget?.exhausted) {
-      const warning = budget.takeWarning();
+    const noteBudgetSpent = () => {
+      const warning = budget?.takeWarning();
       if (warning) {
         budgetNotices.push(warning);
         this.options.onNotice?.(warning);
       }
+    };
+    if (budget?.exhausted) {
+      noteBudgetSpent();
       hooks = hooks.filter(loaded => isGuardHook(loaded, event));
       if (hooks.length === 0) return { ...emptyHookOutcome(event), notices: budgetNotices, extras: [] };
     }
+    const takeBudget = (loaded: LoadedHooksJsonHook): boolean => {
+      if (!budget) return true;
+      if (budget.exhausted && !isGuardHook(loaded, event)) {
+        noteBudgetSpent();
+        return false;
+      }
+      budget.begin();
+      return true;
+    };
     const ctx = this.context(event, input);
     const identity = { ...this.options, instanceId: this.instanceId, mode: ctx.mode };
     const projectRoot = this.options.projectRoot;
@@ -481,11 +535,13 @@ export class HookSession {
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         // and a plugin's hook only while the plugin is enabled (COW-01)
         // and the machine-wide policy (global hooks.json security.allowProjectHooks, MSH-17) can stop every project hook
-        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed())),
+        mayRun: loaded => isStillActive(loaded)
+          && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed()))
+          && takeBudget(loaded),
         runAction: request => this.runAction(request),
         takeAgentInstruction: (loaded, files) => this.agentInstructions.take(loaded, files),
         onRun: (report, loaded) => {
-          budget?.spend(report.durationMs);
+          budget?.addTime(report.durationMs);
           if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
           try {
             // The Hooks panel's hooks go to its run history (which mirrors them into the Output panel)
@@ -519,16 +575,23 @@ export class HookSession {
     if (watch) this.setExtraWatchPaths((watch.extra as HookAnswerExtra).watchPaths!);
 
     if (COMPLETION_HOOK_EVENTS.has(event)) {
+      // Blocks in a row are counted across the completion events of one attempt and of the
+      // attempts that follow it; the count starts again only once an attempt is let through
+      // (or with the user's next message). Once over the budget, every block of the attempt
+      // is bypassed, so two hooks that each block cannot keep the agent working forever.
       if (outcome.blocked) {
-        this.completionBlocks++;
-        if (this.completionBlocks > HOOK_COMPLETION_BLOCK_BUDGET) {
-          const warning = HOOK_COMPLETION_BYPASS_WARNING.replace('{count}', String(this.completionBlocks));
-          this.completionBlocks = 0;
-          return { ...outcome, blocked: false, reason: undefined, blockedBy: undefined, notices: [...outcome.notices, warning] };
+        if (!this.completionBypassing && this.completionBlocks < HOOK_COMPLETION_BLOCK_BUDGET) {
+          this.completionBlocks++;
+          return outcome;
         }
-      } else {
-        this.completionBlocks = 0;
+        const notices = [...outcome.notices];
+        if (!this.completionBypassing) {
+          this.completionBypassing = true;
+          notices.push(HOOK_COMPLETION_BYPASS_WARNING.replace('{count}', String(this.completionBlocks + 1)));
+        }
+        outcome = { ...outcome, blocked: false, reason: undefined, blockedBy: undefined, notices };
       }
+      if (!input.completionContinues) this.resetCompletionBudget();
     }
     return outcome;
   }
@@ -611,9 +674,10 @@ export class HookSession {
     return this.completionBlocks;
   }
 
-  /** A new user message starts a new run of completion blocks. */
+  /** A new user message (or an attempt let through) starts a new run of completion blocks. */
   resetCompletionBudget(): void {
     this.completionBlocks = 0;
+    this.completionBypassing = false;
   }
 
   /**
@@ -803,8 +867,13 @@ class TurnBudget {
     return this.invocations >= this.maxInvocations || this.wallClockMs >= this.maxWallClockMs;
   }
 
-  spend(durationMs: number): void {
+  /** A run starts: it takes one of the turn's runs (before it ends, so runs at the same time are counted). */
+  begin(): void {
     this.invocations += 1;
+  }
+
+  /** A run ended: its time counts against the turn's wall clock. */
+  addTime(durationMs: number): void {
     if (Number.isFinite(durationMs) && durationMs > 0) this.wallClockMs += durationMs;
   }
 

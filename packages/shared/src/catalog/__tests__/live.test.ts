@@ -250,7 +250,7 @@ describe('searchMcpMarketplace', () => {
     mode.smithery = 'search_down';
     const result = await searchMcpMarketplace(workspaceRoot, { query: '  NEON   postgres ', configDir });
     expect(names(result)).toEqual(['smithery:Neon Postgres']);
-    expect(result.entries[0]?.entry.verified).toBe(true);
+    expect((result.entries[0]?.entry as { verified?: boolean } | undefined)?.verified).toBe(true);
     expect(result.status).toBe('degraded');
     expect(result.sources.find(s => s.id === 'smithery')?.error).toContain('Search is unavailable');
   });

@@ -102,10 +102,16 @@ function NumberField({ id, label, value, onChange, placeholder, step }: {
   )
 }
 
-function CapabilityCheckbox({ id, label, checked, onChange }: {
+/**
+ * A capability switch. `null` = not set: the box shows what applies then (`fallback`). Changing it
+ * away from that saves the explicit value, so a capability that is on by default can be switched
+ * off (false); changing it back to the default clears it again.
+ */
+function CapabilityCheckbox({ id, label, checked, fallback = false, onChange }: {
   id: string
   label: string
   checked: boolean | null
+  fallback?: boolean
   onChange: (checked: boolean | null) => void
 }) {
   return (
@@ -113,8 +119,8 @@ function CapabilityCheckbox({ id, label, checked, onChange }: {
       <input
         id={id}
         type="checkbox"
-        checked={checked === true}
-        onChange={(e) => onChange(e.target.checked ? true : null)}
+        checked={checked ?? fallback}
+        onChange={(e) => onChange(e.target.checked === fallback ? null : e.target.checked)}
         data-testid={id}
       />
       {label}
@@ -339,8 +345,8 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
               <NumberField id="profile-context-window" label={t("settings.ai.profiles.modelSettings.contextWindow")} value={form.contextWindow} onChange={(v) => set('contextWindow', v)} step="1" />
             </div>
             <div className="space-y-1.5">
-              <CapabilityCheckbox id="profile-supports-images" label={t("settings.ai.profiles.modelSettings.supportsImages")} checked={form.supportsImages} onChange={(v) => set('supportsImages', v)} />
-              <CapabilityCheckbox id="profile-supports-computer-use" label={t("settings.ai.profiles.modelSettings.supportsComputerUse")} checked={form.supportsComputerUse} onChange={(v) => set('supportsComputerUse', v)} />
+              <CapabilityCheckbox id="profile-supports-images" label={t("settings.ai.profiles.modelSettings.supportsImages")} checked={form.supportsImages} fallback={defaultModel?.supportsImages !== false} onChange={(v) => set('supportsImages', v)} />
+              <CapabilityCheckbox id="profile-supports-computer-use" label={t("settings.ai.profiles.modelSettings.supportsComputerUse")} checked={form.supportsComputerUse} fallback onChange={(v) => set('supportsComputerUse', v)} />
               <CapabilityCheckbox id="profile-supports-prompt-cache" label={t("settings.ai.profiles.modelSettings.supportsPromptCache")} checked={form.supportsPromptCache} onChange={(v) => set('supportsPromptCache', v)} />
             </div>
             <div className="grid grid-cols-2 gap-3">

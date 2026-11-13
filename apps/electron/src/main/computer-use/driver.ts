@@ -7,7 +7,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import type { ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirection, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
+import type { ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirection, ComputerUseTypeResult, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
 import type { KeyCombo } from './keys'
 
 export interface ComputerUseDriver {
@@ -27,28 +27,48 @@ export interface ComputerUseDriver {
   click(x: number, y: number, button: ComputerUseMouseButton, count: number): Promise<void>
   drag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>
   scroll(x: number, y: number, direction: ComputerUseScrollDirection, amount: number): Promise<void>
-  typeText(text: string): Promise<void>
+  /**
+   * Type `text`. With `windowId`, a driver that can tell stops once another window has the keyboard
+   * focus and returns how much it typed.
+   */
+  typeText(text: string, options?: { windowId?: string }): Promise<ComputerUseTypeResult | void>
   pressKey(combo: KeyCombo): Promise<void>
   /** Optional fallback screen capture (PNG) when desktopCapturer returns nothing. */
   captureScreenFallback?(): Promise<Buffer | null>
 }
 
-/** Run a program and return stdout; rejects with stderr in the message. */
+/**
+ * Why a run failed, without the command line: it can hold what the agent typed (a password, a
+ * whole document), and Node's own message repeats it in full.
+ */
+export function runFailureDetail(error: { killed?: boolean; signal?: NodeJS.Signals | string | null; code?: unknown; message: string }, stderr: string, timeoutMs: number): string {
+  const detail = stderr.trim()
+  if (detail) return detail
+  if (error.killed || error.signal === 'SIGTERM') return `it did not finish within ${Math.round(timeoutMs / 1000)} seconds and was stopped`
+  if (error.code === 'ENAMETOOLONG' || error.code === 'E2BIG') return 'the command was too long'
+  if (typeof error.code === 'string') return error.code
+  if (typeof error.code === 'number') return `exit code ${error.code}`
+  return error.signal ? `stopped by ${error.signal}` : 'it failed'
+}
+
+/** Run a program and return stdout; rejects with stderr (never the command line) in the message. */
 export function run(
   file: string,
   args: string[],
   options?: { timeoutMs?: number; input?: string; maxBuffer?: number; env?: NodeJS.ProcessEnv },
 ): Promise<string> {
+  const timeoutMs = options?.timeoutMs ?? 10_000
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, {
-      timeout: options?.timeoutMs ?? 10_000,
+      timeout: timeoutMs,
       maxBuffer: options?.maxBuffer ?? 16 * 1024 * 1024,
       windowsHide: true,
       ...(options?.env ? { env: options.env } : {}),
     }, (error, stdout, stderr) => {
       if (error) {
-        const detail = String(stderr || '').trim() || error.message
-        reject(new Error(`${file} failed: ${detail}`))
+        const failed = new Error(`${file} failed: ${runFailureDetail(error as Parameters<typeof runFailureDetail>[0], String(stderr || ''), timeoutMs)}`)
+        ;(failed as NodeJS.ErrnoException).code = typeof (error as NodeJS.ErrnoException).code === 'string' ? (error as NodeJS.ErrnoException).code : undefined
+        reject(failed)
         return
       }
       resolve(String(stdout))
@@ -64,7 +84,7 @@ export function runBuffer(file: string, args: string[], timeoutMs = 10_000): Pro
   return new Promise((resolve, reject) => {
     execFile(file, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: 'buffer', windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
-        reject(new Error(`${file} failed: ${String(stderr || '').trim() || error.message}`))
+        reject(new Error(`${file} failed: ${runFailureDetail(error as Parameters<typeof runFailureDetail>[0], String(stderr || ''), timeoutMs)}`))
         return
       }
       resolve(stdout)

@@ -62,6 +62,7 @@ export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string
       id: hook.id,
       scope,
       event: hook.event,
+      ...(hook.name?.trim() ? { name: hook.name.trim() } : {}),
       ...(hook.description ? { description: hook.description } : {}),
       filePath: loaded.filePath,
       enabled: hook.enabled,

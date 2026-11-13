@@ -127,6 +127,9 @@ import {
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
+import { finishedWithNothingLeft, idleLongEnough } from '@nexgile/shared/threads/auto-resolve'
+import type { FollowUpDelivery } from '@nexgile/shared/threads/coordinator-actions'
+import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -181,6 +184,11 @@ export interface ThreadRunnerHost {
   isFolderTrusted(folder: string): boolean
   /** A thread reported: the coordinator is told. */
   onReport?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
+  /**
+   * A thread reported: the dev servers its session started (`dev_server`) are stopped, so none
+   * keeps running, and its port busy, after the thread's turn ends. Resolves with how many stopped.
+   */
+  stopDevServers?(sessionId: string): Promise<number>
   /**
    * THR-21: whether a thread of a project with **Keep the computer awake while threads work** on
    * is working. The host keeps the computer from sleeping while it is true.
@@ -247,8 +255,8 @@ interface ThreadSession {
   threadId: string
   /** What `report_to_project` said during the current turn. */
   report?: ThreadReport
-  /** The person asked it to stop; `paused`: Threads: Pause stopped it. */
-  stopping?: boolean | 'paused' | 'archived'
+  /** The person asked it to stop; `paused`: Threads: Pause stopped it; `coordinator`: stop_thread. */
+  stopping?: boolean | 'paused' | 'archived' | 'coordinator'
   /** THR-06: its finish is being checked (Verify threads, Second opinion). */
   checking?: boolean
   /** The folder it works in. */
@@ -373,6 +381,8 @@ export class ThreadRunner {
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
   private readonly costLimitSaid = new Set<string>()
+  /** Why the coordinator stopped a thread (`stop_thread`), until its stop is recorded. */
+  private readonly coordinatorStops = new Map<string, string>()
 
   constructor(
     private readonly host: ThreadRunnerHost,
@@ -474,7 +484,7 @@ export class ThreadRunner {
    * commits no remote has, or its untracked files weigh more than 100 MB: then `worktreeKept`
    * says why. Its branch is never deleted.
    */
-  async resolveThread(workspaceId: string, projectIdOrSlug: string, threadId: string, by: 'person' | 'coordinator' = 'person'): Promise<ThreadRecord> {
+  async resolveThread(workspaceId: string, projectIdOrSlug: string, threadId: string, by: 'person' | 'coordinator' | 'auto' = 'person'): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) return thread
@@ -500,6 +510,13 @@ export class ThreadRunner {
     }
     // THR-10: a resolved thread lets the threads that wait for it start.
     this.refreshWaiters(workspaceId, project)
+    // A thread it waited for that finished with nothing left stayed open while it went on: once no
+    // open thread waits for it, it is resolved by itself too.
+    for (const waitedId of current.waitsFor) {
+      void this.resolveIfNothingLeft(workspaceId, project.config.id, waitedId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve finished thread ${waitedId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
     // THR-14: a resolved thread runs nothing.
     await this.apps.stop(threadId).catch(() => false)
     if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
@@ -666,28 +683,161 @@ export class ThreadRunner {
    * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
    * that never started finds it at the end of its task.
    */
-  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): void {
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean } = {}): FollowUpDelivery {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
+    if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
     // THR-24: while the project is paused a message waits for the thread (it reads it on Resume).
     if (thread.sessionId && !thread.running && this.isPaused(project)) {
       this.holdNote(project, threadId, text)
-      return
+      return 'held'
     }
     if (!thread.sessionId) {
-      this.patch(project, threadId, th => { th.task = `${th.task}\n\n${text}` })
+      // One stopped before it ever started goes back in the queue with the words (it waits for its
+      // threads as before), unless the person stopped it and these are not their own words.
+      const unstop = !!thread.stopped && (thread.stopped.reason !== 'person' || options.runStopped !== false)
+      this.patch(project, threadId, th => {
+        th.task = `${th.task}\n\n${text}`
+        if (unstop) {
+          th.stopped = undefined
+          th.lastReport = undefined
+          th.waitFailed = undefined
+          th.lastActivityAt = new Date().toISOString()
+        }
+      })
       this.host.changed(workspaceId, project.config.id)
-      return
+      if (unstop) {
+        this.host.log?.info(`[threads] ${project.config.slug}: stopped thread ${threadId} is Queued again with a message`)
+        this.refreshWaiters(workspaceId, project)
+        void this.schedule(workspaceId, project.config.id)
+      }
+      return 'added'
     }
     const sessionId = thread.sessionId
     if (thread.running) {
       void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
       })
-      return
+      return 'steered'
+    }
+    // A thread the person stopped stays theirs: only their own word runs it again (`runStopped`:
+    // the coordinator's answer to the person's own message). Otherwise it reads it when it next runs.
+    if (options.runStopped === false && thread.stopped?.reason === 'person') {
+      this.holdNote(project, threadId, text)
+      this.host.changed(workspaceId, project.config.id)
+      return 'held'
     }
     this.track(workspaceId, project, thread, sessionId)
-    this.wake(workspaceId, project, thread, text)
+    return this.wake(workspaceId, project, thread, text) ? 'ran' : 'held'
+  }
+
+  /**
+   * `stop_thread`: the coordinator stops a thread whose work is wrong, duplicates another
+   * thread's or is no longer needed, saying why. A working one stops at its current step, a Queued
+   * one never starts; it reads "Stopped by the coordinator: <why>" and is Idle, not Needs you. A
+   * resolved thread, one the person stopped (theirs) and one with nothing to stop are refused.
+   */
+  async stopForCoordinator(workspaceId: string, projectIdOrSlug: string, threadId: string, why: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { config } = project
+    const thread = this.threadOf(project, threadId)
+    const reason = why.replace(/\s+/g, ' ').trim().slice(0, 300)
+    if (!reason) throw new Error('Say why it stops, in one sentence.')
+    if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: there is nothing to stop.`)
+    if (!thread.running && thread.stopped?.reason === 'person') throw new Error(`The person stopped "${thread.title}": it stays theirs.`)
+    if (!thread.running && thread.stopped?.reason === 'coordinator') throw new Error(`"${thread.title}" is stopped already.`)
+    const state = threadState(thread)
+    const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
+    const waiting = this.retryTimers.has(`${config.id}/${threadId}`)
+    if (!thread.running && !waiting && state !== 'queued' && state !== 'needs_you') {
+      throw new Error(`"${thread.title}" is not working (it is ${state}): there is nothing to stop.`)
+    }
+    this.coordinatorStops.set(threadId, reason)
+    this.host.log?.info(`[threads] ${config.slug}: the coordinator stops thread ${threadId}`)
+    // THR-24: Stop ends a wait to try a failed request again.
+    if (this.clearRetry(config.id, threadId)) {
+      this.finish(workspaceId, project, threadId, fallbackReport(thread, { reason: 'interrupted' }, true), 'coordinator')
+      void this.schedule(workspaceId, config.id)
+      return
+    }
+    if (live?.checking) {
+      live.stopping = 'coordinator'
+      return
+    }
+    if (live && thread.running) {
+      live.stopping = 'coordinator'
+      await this.host.sessions.cancelProcessing(thread.sessionId!)
+      return
+    }
+    this.finish(workspaceId, project, threadId, fallbackReport(thread, { reason: 'interrupted' }, true), 'coordinator')
+    if (live && thread.sessionId) await this.host.sessions.cancelProcessing(thread.sessionId).catch(() => {})
+    void this.schedule(workspaceId, config.id)
+  }
+
+  // ─── Resolving by itself (as Claude) ──────────────────────────────────────
+
+  /**
+   * A thread that just reported Finished and leaves the person nothing to review or answer is
+   * resolved by itself (`threads/auto-resolve.ts`), when the project's **Resolve threads by
+   * themselves** is on. Its worktree must hold no change since its base (in each of its
+   * repositories); a thread with no worktree of its own only when its mode changes no file.
+   * Returns whether it was resolved.
+   */
+  async resolveIfNothingLeft(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    if (!projectThreadSettings(project.config).autoResolve || this.isPaused(project)) return false
+    const all = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    const thread = all.find(t => t.id === threadId)
+    if (!thread || !finishedWithNothingLeft(thread, all)) return false
+    if (!(await this.changedNothing(project, thread))) return false
+    // Read again: it may have been written to, reopened or resolved meanwhile.
+    const again = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    const now = again.find(t => t.id === threadId)
+    if (!now || !finishedWithNothingLeft(now, again) || now.lastReport?.at !== thread.lastReport?.at) return false
+    await this.resolveThread(workspaceId, project.config.id, threadId, 'auto')
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} finished with nothing left: resolved by itself`)
+    return true
+  }
+
+  /** Whether a thread left no change to review: its worktree (each of them) has none since its base. */
+  private async changedNothing(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+    const base = this.workBaseOf(thread)
+    if (!base) {
+      // Working in the folder itself, its changes cannot be told from the person's: only a thread
+      // whose mode edits nothing and runs no command.
+      if (thread.worktree && !thread.worktreeRemovedAt) return false
+      const mode = getModeBySlug(threadModeSlug(thread.mode))
+      if (!mode) return false
+      const groups = modeGroupNames(mode)
+      return !groups.has('edit') && !groups.has('command')
+    }
+    const places = [base, ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ folder: repo.workDir ?? repo.worktree, base: repo.base }))]
+    for (const place of places) {
+      const changes = await folderChanges(place.folder, place.base).catch(() => undefined)
+      if (!changes || changes.files.length > 0) return false
+    }
+    return true
+  }
+
+  /**
+   * Resolves the project's threads idle for 7 days (Finished, or stopped by the coordinator, with
+   * no pull request open), when its **Resolve threads by themselves** is on. Returns their ids.
+   */
+  async resolveIdleThreads(workspaceId: string, projectIdOrSlug: string, now = Date.now()): Promise<string[]> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    if (!projectThreadSettings(project.config).autoResolve || this.isPaused(project)) return []
+    const idle = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.filter(th => idleLongEnough(th, now)).map(th => th.id)
+    const resolved: string[] = []
+    for (const threadId of idle) {
+      try {
+        await this.resolveThread(workspaceId, project.config.id, threadId, 'auto')
+        resolved.push(threadId)
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve idle thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (resolved.length) this.host.log?.info(`[threads] ${project.config.slug}: resolved ${resolved.length} thread(s) idle for 7 days`)
+    return resolved
   }
 
   /** A thread's session this process did not start (it ran before a restart): its turns report again. */
@@ -948,11 +1098,13 @@ export class ThreadRunner {
 
   /**
    * THR-10: a new thread waits for threads that already started: each one at work or finished
-   * hears who now waits for it.
+   * hears who now waits for it. One it waits for that failed or was stopped already holds it on the
+   * person at once (Did not start), as it would had that one failed after it was made.
    */
   waitStarted(workspaceId: string, projectIdOrSlug: string, waiter: Pick<ThreadRecord, 'id' | 'title' | 'waitsFor'>): void {
     if (waiter.waitsFor.length === 0) return
     const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.refreshWaiters(workspaceId, project)
     const threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
     for (const id of waiter.waitsFor) {
       const target = threads.find(t => t.id === id)
@@ -2428,7 +2580,7 @@ export class ThreadRunner {
       return
     }
     const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
-    const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' ? live.stopping : 'person'
+    const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset).
     if (evt.reason === 'error' && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
       const retry = nextRetry(thread.retry, evt.finalText, Date.now(), this.host.retryDelays)
@@ -3046,10 +3198,14 @@ export class ThreadRunner {
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */
-  private finish(workspaceId: string, project: LoadedProject, threadId: string, given: ThreadReport, stopped?: ThreadStopReason): void {
+  private finish(workspaceId: string, project: LoadedProject, threadId: string, written: ThreadReport, stopped?: ThreadStopReason): void {
     const { workspaceRootPath: root, config } = project
     this.clearRetry(config.id, threadId)
     const at = new Date().toISOString()
+    // `stop_thread`: why the coordinator stopped it, on its record and in its report.
+    const why = stopped === 'coordinator' ? this.coordinatorStops.get(threadId) : undefined
+    this.coordinatorStops.delete(threadId)
+    const given: ThreadReport = why && written.outcome === 'stopped' ? { ...written, summary: `Stopped by the coordinator: ${why}` } : written
     // THR-14: its recordings come from its own reruns, never its words; its screenshots and the
     // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
     const recordings = given.outcome === 'stopped' ? undefined : readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)?.recordings
@@ -3066,7 +3222,7 @@ export class ThreadRunner {
       th.allowAll = undefined
       th.lastActivityAt = at
       th.lastReport = { at, report }
-      th.stopped = stopped ? { reason: stopped, at } : undefined
+      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
       // THR-10: a report ends what it waited on.
       th.waitFailed = undefined
       if (th.budget?.ask) th.budget = { ...th.budget, ask: undefined }
@@ -3078,6 +3234,12 @@ export class ThreadRunner {
     if (sessionId) {
       this.setAwake(sessionId, false)
       this.host.setSessionTools?.(sessionId, undefined)
+      // Its dev servers end with its turn: none is left running, holding its port, after it reports.
+      void this.host.stopDevServers?.(sessionId).then(count => {
+        if (count > 0) this.host.log?.info(`[threads] ${config.slug}: stopped ${count} dev server(s) of thread ${threadId}`)
+      }).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: could not stop the dev servers of thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
     }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
     // THR-19: the files it delivered go into the project's Library, with the thread.
@@ -3096,6 +3258,12 @@ export class ThreadRunner {
     if (thread) this.host.onReport?.(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     if (thread?.branch || thread?.repos?.length) void this.refreshPr(workspaceId, config.id, threadId)
+    // Finished with nothing left for the person: resolved by itself, as in Claude.
+    if (report.outcome === 'finished') {
+      void this.resolveIfNothingLeft(workspaceId, config.id, threadId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: could not resolve finished thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
   }
 
   /**

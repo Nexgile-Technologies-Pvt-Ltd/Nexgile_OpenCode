@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getProjectHooksDir } from '../../nexgile-project/paths.ts';
-import { buildHookEnv, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../runner.ts';
+import { buildHookEnv, buildHookRunEnv, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../runner.ts';
+import { parseHooksJsonHook, type HooksJsonHook } from '../hooks-file.ts';
 import type { HookDefinition } from '../types.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 import { approveAllProjectHooks } from '../storage.ts';
@@ -82,6 +83,105 @@ describe('runShellHookAction', () => {
 
   it('refuses agent actions', async () => {
     await expect(runShellHookAction({ ...shellHook('x'), action: { type: 'agent', prompt: 'p' } }, { projectRoot: tmp() })).rejects.toThrow('not a shell action');
+  });
+});
+
+/** A script that prints its environment and stdin as one JSON line. */
+const DUMP = 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.stringify({env:process.env,stdin:d})))';
+
+function entry(raw: Record<string, unknown>): HooksJsonHook {
+  const parsed = parseHooksJsonHook({ id: 'dump', event: 'manual', ...raw }, 'project');
+  if (!parsed.ok) throw new Error(parsed.errors.join('; '));
+  return parsed.hook;
+}
+
+describe('runShellHookAction runs like an event hook (MSH-14)', () => {
+  const SECRET = 'NEXGILE_TEST_FAKE_API_KEY';
+  beforeAll(() => { process.env[SECRET] = 'sk-should-not-leak'; process.env.ANTHROPIC_API_KEY_TEST_ONLY = 'sk-ant-leak'; });
+  afterAll(() => { delete process.env[SECRET]; delete process.env.ANTHROPIC_API_KEY_TEST_ONLY; });
+
+  it('the Run button: a clean environment, the event name and the JSON payload on stdin', async () => {
+    const root = tmp();
+    const hook = entry({ command: process.execPath, args: ['-e', DUMP], env: { MY_TOKEN: 'given-by-env' } });
+    const result = await runShellHookAction(shellHook('unused'), { projectRoot: root, hookId: 'dump', scope: 'project', trigger: 'manual', entry: hook });
+    expect(result.exitCode).toBe(0);
+    const { env, stdin } = JSON.parse(result.stdout) as { env: Record<string, string>; stdin: string };
+    expect(env[SECRET]).toBeUndefined();
+    expect(env.ANTHROPIC_API_KEY_TEST_ONLY).toBeUndefined();
+    expect(env.NEXGILE_HOOK_EVENT).toBe('manual');
+    expect(env.NEXGILE_HOOK_ID).toBe('dump');
+    expect(env.NEXGILE_HOOK_SCOPE).toBe('project');
+    expect(env.NEXGILE_HOOK_DEPTH).toBe('1');
+    expect(env.NEXGILE_WORKSPACE_ROOT).toBe(root);
+    expect(env.CLAUDE_PROJECT_DIR).toBe(root);
+    expect(env.MY_TOKEN).toBe('given-by-env');
+    // The older variables stay for scripts that read them
+    expect(env.NEXGILE_HOOK_TRIGGER).toBe('manual');
+    expect(env.NEXGILE_PROJECT_ROOT).toBe(root);
+    const payload = JSON.parse(stdin);
+    expect(payload).toMatchObject({ version: 1, event: 'manual', hook_event_name: 'manual', workspace: { root, scopeTrust: 'trusted' } });
+    expect(payload.session).toBeUndefined();
+  });
+
+  it('a hooks.json command runs its own argv, without a shell', async () => {
+    const root = tmp();
+    // With a shell, `$HOME` would be expanded; as an argument it stays as written
+    const hook = entry({ command: process.execPath, args: ['-e', 'process.stdout.write(process.argv[1])', '$HOME && echo x'] });
+    const result = await runShellHookAction(shellHook('unused'), { projectRoot: root, trigger: 'manual', entry: hook });
+    expect(result.stdout).toBe('$HOME && echo x');
+  });
+
+  it('passStdin: false closes stdin at once', async () => {
+    const root = tmp();
+    const hook = entry({ command: process.execPath, args: ['-e', DUMP], passStdin: false });
+    const result = await runShellHookAction(shellHook('unused'), { projectRoot: root, trigger: 'manual', entry: hook });
+    expect(JSON.parse(result.stdout).stdin).toBe('');
+  });
+
+  it('a Stop hook that asked first gets Stop, the session and the choice', async () => {
+    const root = tmp();
+    const hook = entry({ event: 'Stop', command: process.execPath, args: ['-e', DUMP], confirm: true });
+    const result = await runShellHookAction(shellHook('unused', { trigger: 'agentStop' }), {
+      projectRoot: root, hookId: 'dump', trigger: 'agentStop', sessionId: 's-7', entry: hook,
+      extraEnv: { NEXGILE_CONFIRM_VALUE: 'unit' }, fields: { confirm: { value: 'unit', label: 'Unit' } },
+    });
+    const { env, stdin } = JSON.parse(result.stdout) as { env: Record<string, string>; stdin: string };
+    expect(env.NEXGILE_HOOK_EVENT).toBe('Stop');
+    expect(env.NEXGILE_HOOK_TASK_ID).toBe('s-7');
+    expect(env.NEXGILE_CONFIRM_VALUE).toBe('unit');
+    expect(env[SECRET]).toBeUndefined();
+    expect(JSON.parse(stdin)).toMatchObject({ event: 'Stop', session: { taskId: 's-7' }, stop: { reason: 'completion' }, confirm: { value: 'unit', label: 'Unit' } });
+  });
+
+  it.skipIf(IS_WINDOWS)('a shell action without an entry (a custom agent hook) gets the same environment and payload', async () => {
+    const root = tmp();
+    const result = await runShellHookAction(shellHook(`"${process.execPath}" -e '${DUMP}'`, { trigger: 'preToolUse' }), {
+      projectRoot: root, hookId: 'agent-hook', trigger: 'preToolUse', toolName: 'Bash', toolInput: { command: 'ls' }, sessionId: 's-1',
+    });
+    expect(result.exitCode).toBe(0);
+    const { env, stdin } = JSON.parse(result.stdout) as { env: Record<string, string>; stdin: string };
+    expect(env[SECRET]).toBeUndefined();
+    expect(env.NEXGILE_HOOK_EVENT).toBe('PreToolUse');
+    expect(env.NEXGILE_TOOL_NAME).toBe('Bash');
+    expect(JSON.parse(stdin)).toMatchObject({ event: 'PreToolUse', tool: { kind: 'tool_use', name: 'Bash', arguments: { command: 'ls' } } });
+  });
+
+  it('a hook env cannot set reserved variables', () => {
+    const hook = entry({ command: 'x', env: { SAFE: '1' } });
+    // NEXGILE_* and PATH are refused when the file loads; the runner never copies the app's
+    const env = buildHookRunEnv(shellHook('x'), { projectRoot: '/p', trigger: 'manual', entry: hook }, { sourceEnv: { PATH: '/usr/bin:./node_modules/.bin:/p/bin', SECRET_TOKEN: 'x', HOME: '/h' }, platform: 'linux' });
+    expect(env.SAFE).toBe('1');
+    expect(env.SECRET_TOKEN).toBeUndefined();
+    expect(env.PATH).toBe('/usr/bin');
+  });
+
+  it('a missing command fails the run instead of throwing', async () => {
+    const root = tmp();
+    const hook = entry({ command: 'nexgile-no-such-command-xyz' });
+    const result = await runShellHookAction(shellHook('unused'), { projectRoot: root, trigger: 'manual', entry: hook });
+    expect(result.blocked).toBe(true);
+    expect(result.exitCode).toBeNull();
+    expect(result.stderr).toMatch(/ENOENT|not found/);
   });
 });
 

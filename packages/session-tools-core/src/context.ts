@@ -884,6 +884,36 @@ export interface ListThreadsToolInput {
   detail?: boolean;
 }
 
+/** What `message_thread` is given: the coordinator's follow-up to one of its threads. */
+export interface MessageThreadToolInput {
+  thread_id: string;
+  message: string;
+  /** The person's message it passes on (its `entry` id): their own words go to the thread too. */
+  message_id?: string | null;
+  /** Another thread's own words passed on: that thread's id (the recipient reads them as its data). */
+  relayed_from?: string | null;
+}
+
+/** What `stop_thread` is given. */
+export interface StopThreadToolInput {
+  thread_id: string;
+  /** One sentence the person reads on the thread's row and card. */
+  reason: string;
+}
+
+/** What `resolve_thread` is given. */
+export interface ResolveThreadToolInput {
+  thread_id: string;
+}
+
+/** What `message_thread`, `stop_thread` and `resolve_thread` answer. */
+export interface ThreadActionToolResult {
+  threadId: string;
+  /** The thread's state after the call (working, queued, stopped, resolved…). */
+  state: string;
+  message: string;
+}
+
 export interface ThreadListToolRow {
   id: string;
   title: string;
@@ -1057,6 +1087,12 @@ export interface ScheduleTaskToolResult {
 export interface ThreadsToolCallbacks {
   startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
   listThreads(input?: ListThreadsToolInput): Promise<ThreadListToolRow[]>;
+  /** A follow-up to one of the project's threads (it reads it, or works again with it). */
+  messageThread?(input: MessageThreadToolInput): Promise<ThreadActionToolResult>;
+  /** Stops a thread whose work is wrong, duplicated or no longer needed. */
+  stopThread?(input: StopThreadToolInput): Promise<ThreadActionToolResult>;
+  /** Resolves a thread with nothing left for it or the person. */
+  resolveThread?(input: ResolveThreadToolInput): Promise<ThreadActionToolResult>;
   /** THR-03: what the coordinator can change when asked: the instructions (a card), and the folder. */
   changeInstructions?(input: ChangeInstructionsToolInput): Promise<CardToolResult>;
   addFolder?(input: FolderToolInput): Promise<CardToolResult>;

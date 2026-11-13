@@ -254,3 +254,24 @@ export function piModelPricing(modelId: string, piAuthProvider?: string): import
   }
   return undefined;
 }
+
+/**
+ * Whether the Pi SDK catalog lists the model as taking images (`input` includes "image"), looked up
+ * by id (`pi/` prefix or not) in the connection's Pi provider first, then in every provider;
+ * undefined when no catalog entry says.
+ */
+export function piModelAcceptsImages(modelId: string, piAuthProvider?: string): boolean | undefined {
+  const id = modelId.replace(/^pi\//, '');
+  const providers = piAuthProvider ? [toPiProviderId(piAuthProvider), ...getProviders()] : getProviders();
+  for (const provider of providers) {
+    let models: Model<Api>[] = [];
+    try {
+      models = getModels(provider as Parameters<typeof getModels>[0]) as Model<Api>[];
+    } catch {
+      continue;
+    }
+    const model = models.find(m => m.id === id);
+    if (model && Array.isArray(model.input)) return model.input.includes('image');
+  }
+  return undefined;
+}

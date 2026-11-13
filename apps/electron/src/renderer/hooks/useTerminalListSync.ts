@@ -1,7 +1,7 @@
 /**
  * Keeps each session's terminal list (its shell and dev servers, issue #30) in sync with the main
  * process. When the agent starts a dev server, the session's terminal panel opens on its
- * "Nexgile: <command>" tab, so the user sees the server come up.
+ * "Nexgile: <command>" tab, so the user sees the server come up (without taking the keyboard).
  *
  * Mounted once, in AppShell.
  */
@@ -27,8 +27,9 @@ export function useTerminalListSync(): void {
       store.set(setSessionTerminalsAtom, { sessionId, terminals })
       const latest = started[started.length - 1]
       if (latest) {
+        // Quiet first: the tab it switches to must not take the keyboard from where the person types
+        store.set(toggleTerminalDockAtom, { sessionId, open: true, quiet: true })
         store.set(selectTerminalAtom, { sessionId, terminalId: latest.terminalId })
-        store.set(toggleTerminalDockAtom, { sessionId, open: true })
       }
     })
   }, [store])

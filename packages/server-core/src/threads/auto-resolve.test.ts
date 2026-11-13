@@ -1,0 +1,416 @@
+/**
+ * Threads that resolve by themselves (as Claude's do), and the coordinator's follow-up tools.
+ *
+ * - A thread that reports Finished and leaves the person nothing (no change in its worktree, no
+ *   pull request or pushed branch, nothing delivered, nothing it waits on) is resolved at once,
+ *   `resolvedBy: 'auto'`, with its worktree removed; one with a change stays for review. The
+ *   project's **Resolve threads by themselves** off keeps every thread.
+ * - A thread working in the folder itself is resolved only when its mode changes no file (Chat).
+ * - A Finished thread idle for 7 days is resolved when the project opens.
+ * - `message_thread` runs a finished thread again (or steers a working one), reopens one the app
+ *   resolved, refuses one the person resolved and the same words twice; `stop_thread` stops a
+ *   working thread with its reason; `resolve_thread` resolves an idle one, never a working one.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { createProject, updateProject } from '@nexgile/shared/projects'
+import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
+import { appendProjectChatEntry, COORDINATOR_NO_REPLY, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadsService } from './service'
+import { ThreadWorktrees } from './worktrees'
+
+type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent: Array<{ sessionId: string; text: string }> = []
+  readonly cancelled: string[] = []
+  script: Script = async () => COORDINATOR_NO_REPLY
+  service!: ThreadsService
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly turns = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const coordinator = options?.modeSlug === COORDINATOR_MODE_SLUG
+      const id = coordinator ? `coord-${this.created.length + 1}` : `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    getSession: async (id: string) => ({ id, isProcessing: false }) as never,
+    sendMessage: async (sessionId: string, text: string) => {
+      this.sent.push({ sessionId, text })
+      if (sessionId.startsWith('coord-')) {
+        let finalText = ''
+        let reason: SessionCompletionEvent['reason'] = 'complete'
+        try {
+          finalText = await this.script(this.service.coordinator.toolCallbacksFor(sessionId)!, text)
+        } catch (error) {
+          finalText = String(error)
+          reason = 'error'
+        }
+        for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+        return
+      }
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async (sessionId: string) => {
+      this.cancelled.push(sessionId)
+      this.end(sessionId, 'interrupted')
+    },
+    isWaitingForPerson: () => false,
+    getSessionSnapshot: (sessionId: string) => ({ id: sessionId, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } }) as never,
+    setSessionThinkingLevel: () => {},
+  }
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+
+  sentTo(sessionId: string): string[] { return this.sent.filter(s => s.sessionId === sessionId).map(s => s.text) }
+}
+
+let dir: string
+let root: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let service: ThreadsService
+
+const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'auto-resolve-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  git(folder, ['init', '-q', '-b', 'main'])
+  writeFileSync(join(folder, 'README.md'), '# Shop\n')
+  git(folder, ['add', '.'])
+  git(folder, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'])
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3, defaultIsolation: 'worktree' }
+  service = new ThreadsService({
+    resolveWorkspaceRoot: () => root,
+    workspaceRoots: () => [root],
+    sessions: sessions.api as never,
+    settings: () => settings,
+    onChanged: () => {},
+    worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+    idleSweepMs: 0,
+  })
+  sessions.service = service
+  addTrustedFolder(folder)
+})
+
+afterEach(() => {
+  removeTrustedFolder(folder)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const record = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(th => th.id === id)!
+const byTitle = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!
+const until = async (check: () => boolean, ms = 5000) => {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
+
+/** The coordinator starts the threads the script asks for, for one message of the person. */
+async function startThreads(projectId: string, starts: Array<Parameters<ThreadsToolCallbacks['startThread']>[0]>): Promise<string[]> {
+  const ids: string[] = []
+  sessions.script = async (tools) => {
+    for (const start of starts) ids.push((await tools.startThread(start)).threadId)
+    return COORDINATOR_NO_REPLY
+  }
+  service.coordinator.postMessage('ws', projectId, 'Please do this')
+  await service.coordinator.idle('ws', projectId)
+  // Its later wakes (the threads' reports) need nothing from it.
+  sessions.script = async () => COORDINATOR_NO_REPLY
+  return ids
+}
+
+/** The thread's session reports Finished and its turn ends (once it has its brief, as a real one does). */
+async function finish(sessionId: string, extra: Record<string, unknown> = {}) {
+  await until(() => sessions.sentTo(sessionId).length > 0)
+  await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'Done.', did: 'Did it.', ...extra })
+  sessions.end(sessionId, 'complete', 'Reported.')
+}
+
+describe('a thread that finishes with nothing left', () => {
+  it('is resolved by itself, its worktree removed; one with a change stays for review', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [quiet, changed] = await startThreads(project.id, [
+      { title: 'Explain checkout', task: 'Say how checkout works.' },
+      { title: 'Add a footer', task: 'Add a footer.' },
+    ])
+    await until(() => !!record(project.slug, quiet!).sessionId && !!record(project.slug, changed!).sessionId)
+    const quietThread = record(project.slug, quiet!)
+    const changedThread = record(project.slug, changed!)
+    expect(quietThread.worktree).toBeDefined()
+    expect(existsSync(quietThread.worktree!)).toBe(true)
+
+    // One writes a file in its worktree; the other only reads.
+    writeFileSync(join(changedThread.workDir ?? changedThread.worktree!, 'footer.html'), '<footer/>\n')
+    await finish(quietThread.sessionId!)
+    await finish(changedThread.sessionId!)
+
+    await until(() => !!record(project.slug, quiet!).resolvedAt)
+    expect(record(project.slug, quiet!).resolvedBy).toBe('auto')
+    await until(() => !!record(project.slug, quiet!).worktreeRemovedAt)
+    expect(existsSync(quietThread.worktree!)).toBe(false)
+    // Its branch is kept, as for any resolved thread.
+    expect(git(folder, ['branch', '--list', quietThread.branch!])).toContain(quietThread.branch!)
+    // Give the other one the same time to be resolved, wrongly.
+    await new Promise(r => setTimeout(r, 300))
+    expect(record(project.slug, changed!).resolvedAt).toBeUndefined()
+    expect(threadState(record(project.slug, changed!))).toBe('finished')
+
+    // Reopen brings the resolved one back.
+    await service.runner.reopenThread('ws', project.id, quiet!)
+    expect(record(project.slug, quiet!).resolvedAt).toBeUndefined()
+  })
+
+  it('stays when it delivered something, waits on the person, or the project turned it off', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [delivered, waits] = await startThreads(project.id, [
+      { title: 'Write a plan', task: 'Write the plan.' },
+      { title: 'Check keys', task: 'Check the keys.' },
+    ])
+    await until(() => !!record(project.slug, delivered!).sessionId && !!record(project.slug, waits!).sessionId)
+    const plan = record(project.slug, delivered!)
+    // It hands the person a file (one already committed, so its worktree has no change).
+    await finish(plan.sessionId!, { delivered: [join(plan.workDir ?? plan.worktree!, 'README.md')] })
+    // A report naming what it waits on the person for.
+    await finish(record(project.slug, waits!).sessionId!, { waits_on: 'The STRIPE_KEY secret' })
+    await new Promise(r => setTimeout(r, 300))
+    expect(record(project.slug, delivered!).lastReport?.report.delivered?.length).toBe(1)
+    expect(record(project.slug, delivered!).resolvedAt).toBeUndefined()
+    expect(record(project.slug, waits!).resolvedAt).toBeUndefined()
+
+    // With the setting off, nothing resolves by itself.
+    updateProject(root, project.slug, { threadSettings: { autoResolve: false } })
+    const [kept] = await startThreads(project.id, [{ title: 'Explain tax', task: 'Say how tax works.' }])
+    await until(() => !!record(project.slug, kept!).sessionId)
+    await finish(record(project.slug, kept!).sessionId!)
+    await new Promise(r => setTimeout(r, 300))
+    expect(record(project.slug, kept!).resolvedAt).toBeUndefined()
+    expect(threadState(record(project.slug, kept!))).toBe('finished')
+  })
+
+  it('in the folder itself: a Chat thread is resolved, a Code thread stays (its changes cannot be told apart)', async () => {
+    settings = { ...settings, defaultIsolation: 'folder' }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [chat, code] = await startThreads(project.id, [
+      { title: 'Answer a question', task: 'What does checkout do?', mode: 'chat' },
+      { title: 'Tidy code', task: 'Tidy it.' },
+    ])
+    await until(() => !!record(project.slug, chat!).sessionId && !!record(project.slug, code!).sessionId)
+    expect(record(project.slug, chat!).worktree).toBeUndefined()
+    await finish(record(project.slug, chat!).sessionId!)
+    await finish(record(project.slug, code!).sessionId!)
+    await until(() => !!record(project.slug, chat!).resolvedAt)
+    expect(record(project.slug, chat!).resolvedBy).toBe('auto')
+    await new Promise(r => setTimeout(r, 200))
+    expect(record(project.slug, code!).resolvedAt).toBeUndefined()
+  })
+
+  it('a thread that others wait for stays open until they are done, then is resolved with them', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    let first = ''
+    sessions.script = async (tools) => {
+      first = (await tools.startThread({ title: 'Read the API', task: 'Read it.' })).threadId
+      await tools.startThread({ title: 'Use the API', task: 'Use it.', waits_for: [first] })
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Read then use the API')
+    await service.coordinator.idle('ws', project.id)
+    await until(() => !!record(project.slug, first).sessionId)
+    await finish(record(project.slug, first).sessionId!)
+    await until(() => !!byTitle(project.slug, 'Use the API').sessionId)
+    await new Promise(r => setTimeout(r, 200))
+    expect(record(project.slug, first).resolvedAt).toBeUndefined()
+    // Its waiter starts from its branch, and is resolved by itself once it finishes with nothing.
+    await finish(byTitle(project.slug, 'Use the API').sessionId!)
+    await until(() => !!byTitle(project.slug, 'Use the API').resolvedAt)
+    // With no open thread waiting for it any more, the one it waited for is resolved too.
+    await until(() => !!record(project.slug, first).resolvedAt)
+    expect(record(project.slug, first).resolvedBy).toBe('auto')
+  })
+})
+
+describe('idle for 7 days', () => {
+  it('a Finished thread is resolved when the project opens; a Blocked one is not', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString()
+    const make = (title: string, outcome: 'finished' | 'blocked'): ThreadRecord => ({
+      id: newThreadsId('thr'), title, task: 'x', createdAt: old, lastActivityAt: old, folder, isolation: 'folder', waitsFor: [], doneWhen: [], labels: [], sessionId: `old-${title}`,
+      lastReport: { at: old, report: { outcome, summary: 'ok', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [], delivered: ['/x/plan.md'] } },
+    })
+    const done = make('Old work', 'finished')
+    const blocked = make('Old question', 'blocked')
+    updateThreads(root, project.slug, threads => { threads.push(done, blocked) })
+    for (const th of [done, blocked]) appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: old, kind: 'thread_card', threadId: th.id, title: th.title })
+    service.watchProject('ws', project.id)
+    await until(() => !!record(project.slug, done.id).resolvedAt)
+    expect(record(project.slug, done.id).resolvedBy).toBe('auto')
+    expect(record(project.slug, blocked.id).resolvedAt).toBeUndefined()
+  })
+})
+
+describe('the coordinator\'s follow-up tools', () => {
+  it('message_thread runs a finished thread again, reopens one the app resolved, and refuses repeats', async () => {
+    settings = { ...settings, defaultIsolation: 'folder' }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [id] = await startThreads(project.id, [{ title: 'Answer', task: 'What is X?', mode: 'chat' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const sessionId = record(project.slug, id!).sessionId!
+    await finish(sessionId)
+    await until(() => record(project.slug, id!).resolvedBy === 'auto')
+
+    const results: string[] = []
+    sessions.script = async (tools) => {
+      results.push((await tools.messageThread!({ thread_id: id!, message: 'Also say what Y is.' })).message)
+      await tools.messageThread!({ thread_id: id!, message: '  also say what y is. ' }).catch((e: Error) => { results.push(e.message) })
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Also Y please')
+    await service.coordinator.idle('ws', project.id)
+    expect(results[0]).toContain('works again')
+    expect(results[1]).toContain('You already sent')
+    expect(record(project.slug, id!).resolvedAt).toBeUndefined()
+    expect(threadState(record(project.slug, id!))).toBe('working')
+    await until(() => sessions.sentTo(sessionId).length > 1)
+    expect(sessions.sentTo(sessionId).at(-1)).toContain('A message from the project\'s coordinator about your work:\nAlso say what Y is.')
+    const line = readProjectChat(root, project.slug).find(e => e.kind === 'thread_message')
+    expect(line).toMatchObject({ from: 'coordinator', to: id, delivery: 'ran' })
+
+    // Resolved by the person: theirs; the coordinator may not reopen it.
+    await finish(sessionId)
+    await until(() => !!record(project.slug, id!).resolvedAt)
+    await service.runner.reopenThread('ws', project.id, id!)
+    await service.runner.resolveThread('ws', project.id, id!, 'person')
+    let refusal = ''
+    sessions.script = async (tools) => {
+      await tools.messageThread!({ thread_id: id!, message: 'One more.' }).catch((e: Error) => { refusal = e.message })
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'One more')
+    await service.coordinator.idle('ws', project.id)
+    expect(refusal).toContain('The person resolved "Answer"')
+    expect(record(project.slug, id!).resolvedBy).toBe('person')
+  })
+
+  it('stop_thread stops a working thread with its reason; resolve_thread resolves only an idle one', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [id] = await startThreads(project.id, [{ title: 'Build search', task: 'Build search.' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const results: string[] = []
+    sessions.script = async (tools) => {
+      await tools.resolveThread!({ thread_id: id! }).catch((e: Error) => { results.push(e.message) })
+      results.push((await tools.stopThread!({ thread_id: id!, reason: 'Another thread already builds search.' })).message)
+      await tools.stopThread!({ thread_id: id!, reason: 'Again.' }).catch((e: Error) => { results.push(e.message) })
+      results.push((await tools.resolveThread!({ thread_id: id! })).message)
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Stop the search thread, it is a duplicate')
+    await service.coordinator.idle('ws', project.id)
+    expect(results[0]).toContain('is working')
+    expect(sessions.cancelled).toContain(record(project.slug, id!).sessionId!)
+    expect(results[2]).toContain('is stopped already')
+    expect(results[3]).toContain('is resolved')
+    const th = record(project.slug, id!)
+    expect(th.stopped).toMatchObject({ reason: 'coordinator', why: 'Another thread already builds search.' })
+    expect(th.lastReport?.report.summary).toContain('Stopped by the coordinator: Another thread already builds search.')
+    expect(th.resolvedBy).toBe('coordinator')
+  })
+
+  it('a thread made to wait for a failed one is told it did not start; a stopped waiter goes back in the queue with message_thread', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [api] = await startThreads(project.id, [{ title: 'Backend', task: 'Build the API.' }])
+    await until(() => !!record(project.slug, api!).sessionId)
+    const apiSession = record(project.slug, api!).sessionId!
+    await until(() => sessions.sentTo(apiSession).length > 0)
+    await getThreadReportCallbacks(apiSession)!.report({ outcome: 'failed', summary: 'The build fails.', did: '' })
+    sessions.end(apiSession, 'complete', 'Reported.')
+    await until(() => threadState(record(project.slug, api!)) === 'failed')
+
+    const results: string[] = []
+    let waiter = ''
+    sessions.script = async (tools) => {
+      const started = await tools.startThread({ title: 'Integrate and test', task: 'Integrate it.', waits_for: [api!] })
+      waiter = started.threadId
+      results.push(started.message)
+      results.push((await tools.stopThread!({ thread_id: waiter, reason: 'I will start it again later.' })).message)
+      results.push((await tools.messageThread!({ thread_id: waiter, message: 'Go on as your task says.' })).message)
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Integrate and test after the backend')
+    await service.coordinator.idle('ws', project.id)
+    expect(results[0]).toContain('did not start: it waits for "Backend"')
+    expect(results[0]).toContain('failed: The build fails')
+    expect(results[2]).toContain('was stopped before it started: it is Queued again')
+    const th = record(project.slug, waiter)
+    expect(th.stopped).toBeUndefined()
+    expect(th.sessionId).toBeUndefined()
+    // Still held on the backend that failed, as before it was stopped.
+    expect(th.waitFailed).toMatchObject({ threadId: api, kind: 'failed' })
+    expect(th.task).toContain('Go on as your task says.')
+  })
+
+  it('stops the dev servers a thread started when it reports, and only that thread\'s', async () => {
+    const stopped: Array<{ sessionId: string; id: string }> = []
+    const servers = new Map<string, Array<{ id: string; running: boolean }>>()
+    service = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      sessions: sessions.api as never,
+      settings: () => settings,
+      onChanged: () => {},
+      worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+      idleSweepMs: 0,
+      devServers: () => ({
+        start: async () => { throw new Error('not here') },
+        output: async () => null,
+        list: async (sessionId: string) => (servers.get(sessionId) ?? []) as never,
+        stop: async (sessionId: string, id: string) => { stopped.push({ sessionId, id }); return null },
+      }),
+    })
+    sessions.service = service
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const [a, b] = await startThreads(project.id, [{ title: 'Backend', task: 'Build it.' }, { title: 'Frontend', task: 'Build it.' }])
+    await until(() => !!record(project.slug, a!).sessionId && !!record(project.slug, b!).sessionId)
+    const sa = record(project.slug, a!).sessionId!
+    const sb = record(project.slug, b!).sessionId!
+    servers.set(sa, [{ id: 'api', running: true }, { id: 'old', running: false }])
+    servers.set(sb, [{ id: 'ui', running: true }])
+    await finish(sa)
+    await until(() => stopped.length > 0)
+    await new Promise(r => setTimeout(r, 100))
+    // Only its running one; the other thread, still at work, keeps its server.
+    expect(stopped).toEqual([{ sessionId: sa, id: 'api' }])
+    await finish(sb)
+    await until(() => stopped.length > 1)
+    expect(stopped[1]).toEqual({ sessionId: sb, id: 'ui' })
+  })
+})
+

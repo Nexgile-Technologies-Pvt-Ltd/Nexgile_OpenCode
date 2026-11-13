@@ -130,9 +130,9 @@ import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-p
 import { createComputerUseHost } from './computer-use'
 import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logger'
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
-import { registerPiModelResolver } from '@nexgile/shared/config'
-import { getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
-import { initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
+import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
+import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
@@ -246,6 +246,8 @@ if (isDebugMode) {
 registerPiModelResolver((piAuthProvider) =>
   piAuthProvider ? getPiModelsForAuthProvider(piAuthProvider) : getAllPiModels()
 )
+// Image input per the Pi catalog: computer use refuses a text-only model instead of letting it work blind
+registerPiModelImageInputResolver(piModelAcceptsImages)
 
 // Custom URL scheme for deeplinks (e.g., nexgilecode://auth-complete)
 // Supports multi-instance dev: NEXGILE_DEEPLINK_SCHEME env var (nexgilecode1, nexgilecode2, etc.)
@@ -746,7 +748,12 @@ app.whenReady().then(async () => {
           sm.setBrowserPaneFnsOverride((sessionId) => chromeBrowser.paneFnsFor(sessionId))
           void chromeBrowser.apply()
           // Computer use (desktop apps by screen): screen capture + input for the computer_use tool.
-          const computerUseHost = createComputerUseHost()
+          const computerUseHost = createComputerUseHost(process.platform, {
+            // The OS draws this app's notifications outside its windows: close them before a screenshot
+            beforeCapture: async () => {
+              if (closeShownNotifications() > 0) await new Promise(resolve => setTimeout(resolve, 400))
+            },
+          })
           if (computerUseHost) sm.setComputerUseHost(computerUseHost)
           // Page preview posters: offscreen capture is Electron-main-only. On
           // capture, nudge the watcher so the pages:changed push carries the

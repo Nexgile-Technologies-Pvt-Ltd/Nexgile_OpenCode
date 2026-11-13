@@ -296,7 +296,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
         />
 
         {spec && (
-          <Info_Page.Content className="pb-16">
+          <Info_Page.Content fullWidth className="pb-16">
             <Info_Page.Hero
               avatar={
                 <div className="flex size-full items-center justify-center bg-fill-hover text-secondary">

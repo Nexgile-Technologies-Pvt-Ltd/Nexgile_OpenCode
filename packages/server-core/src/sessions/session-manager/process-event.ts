@@ -498,13 +498,25 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         })
       }
 
+      // A hooks.json message (a broken hook's warning, a hook's refusal) is saved with the chat
+      // at its level, so it is still there after a reload (hooks findings 13, 15)
+      if (event.hookLevel && !event.goal && !isCompactionComplete) {
+        managed.messages.push({
+          id: generateMessageId(),
+          role: 'info',
+          content: event.message,
+          timestamp: infoTimestamp,
+          infoLevel: event.hookLevel,
+        })
+      }
+
       this.sendEvent({
         type: 'info',
         sessionId,
         message: event.message,
         statusType: isCompactionComplete ? 'compaction_complete' : undefined,
         timestamp: infoTimestamp,
-        ...(event.goal ? { level: event.goal, goalEvent: true } : {}),
+        ...(event.goal ? { level: event.goal, goalEvent: true } : event.hookLevel ? { level: event.hookLevel } : {}),
       }, workspaceId)
       break
     }

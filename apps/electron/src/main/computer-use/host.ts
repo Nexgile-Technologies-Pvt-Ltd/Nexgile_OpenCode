@@ -13,6 +13,7 @@ import type {
   ComputerUseRect,
   ComputerUseScrollDirection,
   ComputerUseStack,
+  ComputerUseTypeResult,
   ComputerUseWindow,
 } from '@nexgile/shared/computer-use/types'
 import { maskWindowsInBitmap } from '@nexgile/shared/computer-use/screen-geometry'
@@ -47,12 +48,15 @@ export interface ElectronComputerUseHostOptions {
   /** Process ids whose windows belong to Nexgile Code (default: this process). */
   ownPids?: () => number[]
   platform?: NodeJS.Platform
+  /** Runs before every screen capture (closes this app's own notifications, which the OS draws). */
+  beforeCapture?: () => Promise<void>
 }
 
 export class ElectronComputerUseHost implements ComputerUseHost {
   private readonly driver: ComputerUseDriver
   private readonly space: CoordinateSpace
   private readonly ownPids: () => number[]
+  private readonly beforeCapture?: () => Promise<void>
   /** When the agent last sent input: its own events must not count as the user being active. */
   private lastAgentInputAt = 0
 
@@ -60,6 +64,7 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     this.driver = options.driver
     this.space = (options.platform ?? process.platform) === 'win32' ? WIN32_SPACE : IDENTITY_SPACE
     this.ownPids = options.ownPids ?? (() => [process.pid])
+    this.beforeCapture = options.beforeCapture
   }
 
   unavailableReason(options?: { prompt?: boolean }): Promise<string | null> {
@@ -81,9 +86,10 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     return windows.map(w => this.toLogical(w)).filter(w => !w.own)
   }
 
+  /** Front to back; minimized windows are left out (they cover nothing and have no real bounds). */
   async stackedWindows(): Promise<ComputerUseStack> {
     const { windows, ordered } = await this.driver.listStackedWindows()
-    return { windows: windows.map(w => this.toLogical(w)), ordered }
+    return { windows: windows.filter(w => !w.minimized).map(w => this.toLogical(w)), ordered }
   }
 
   async activeWindow(): Promise<ComputerUseWindow | null> {
@@ -118,8 +124,13 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     return { ...screen.getPrimaryDisplay().bounds }
   }
 
+  async displayBounds(): Promise<ComputerUseRect[]> {
+    return screen.getAllDisplays().map(display => ({ ...display.bounds }))
+  }
+
   /** The primary display at its logical size (1 image pixel per logical pixel). */
   private async captureLogicalScreen(): Promise<{ image: NativeImage; bounds: ComputerUseRect }> {
+    await this.beforeCapture?.().catch(() => {})
     const display = screen.getPrimaryDisplay()
     let image = await this.captureDisplayImage(display)
     if (!image) {
@@ -246,8 +257,10 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     }
   }
 
+  /** Whole logical pixels (a scaled display gives fractions, e.g. 819.2 at 125%). */
   async pointerPosition(): Promise<{ x: number; y: number }> {
-    return this.space.pointToLogical(await this.driver.pointerPosition())
+    const point = this.space.pointToLogical(await this.driver.pointerPosition())
+    return { x: Math.round(point.x), y: Math.round(point.y) }
   }
 
   mouseMove(x: number, y: number): Promise<void> {
@@ -271,8 +284,8 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     return this.input(() => this.driver.scroll(p.x, p.y, direction, amount))
   }
 
-  typeText(text: string): Promise<void> {
-    return this.input(() => this.driver.typeText(text))
+  typeText(text: string, options?: { windowId?: string }): Promise<ComputerUseTypeResult | void> {
+    return this.input(() => this.driver.typeText(text, options))
   }
 
   pressKey(combo: string): Promise<void> {

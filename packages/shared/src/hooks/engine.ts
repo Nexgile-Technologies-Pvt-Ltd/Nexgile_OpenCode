@@ -543,7 +543,8 @@ function brokenReason(result: HookCommandResult): string {
   return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
 }
 
-function substituteFilePath(args: string[], filePath: string | undefined): string[] {
+/** `{{filePath}}` in a command hook's arguments becomes the event's file. */
+export function substituteFilePath(args: string[], filePath: string | undefined): string[] {
   if (!filePath) return args;
   return args.map(arg => (arg === '{{filePath}}' ? filePath : arg));
 }
@@ -777,23 +778,42 @@ export async function runHooksJsonHooks(
 
 /** One Output-panel line for a run. */
 export function describeHookRun(report: HookRunReport, options: { verbose?: boolean } = {}): { level: 'info' | 'warn' | 'error'; message: string } {
-  const head = `${report.event} hook "${report.hookId}" (${report.origin ?? report.scope})`;
+  const head = hookRunLineHead(report.event, report.hookId, report.origin ?? report.scope);
+  const ms = `in ${report.durationMs} ms`;
   const what = report.status === 'skipped'
-    ? 'was skipped'
+    ? null
     : report.type === 'agent'
     ? 'handed the agent its instruction'
     : report.type !== 'command'
-      ? `${report.status === 'ok' || report.status === 'blocked' ? 'answered' : report.status === 'timed_out' ? 'timed out' : report.status === 'cancelled' ? 'was cancelled' : 'failed'} in ${report.durationMs} ms`
+      ? `${report.status === 'ok' || report.status === 'blocked' ? 'answered' : report.status === 'timed_out' ? 'timed out' : report.status === 'cancelled' ? 'was cancelled' : 'failed'} ${ms}`
     : report.status === 'timed_out'
       ? `timed out after ${report.durationMs} ms`
       : report.status === 'cancelled'
         ? 'was cancelled'
-        : `exited ${report.exitCode ?? 'without a code'} in ${report.durationMs} ms`;
+        : `exited ${report.exitCode ?? 'without a code'} ${ms}`;
   const output = [report.stdout.trim(), report.stderr.trim()].filter(Boolean).join('\n');
-  const level = report.status === 'ok' ? 'info' : report.status === 'blocked' ? 'warn' : 'error';
   // Without "Log full hook output" (MSH-17) the line says there was output, not what it was
   const shown = !output ? '' : options.verbose === false ? ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}` : `\n${output}`;
-  return { level, message: `${head} ${what}${report.note ? ` — ${report.note}` : ''}${shown}` };
+  const body = what === null ? (report.note ?? 'skipped') : `${what}${report.note ? ` — ${report.note}` : ''}`;
+  return { level: hookRunStatusLevel(report.status), message: `${head}: ${body}${shown}` };
+}
+
+/**
+ * The start of every hook line of the Output panel's Hooks channel (hooks finding 13): one
+ * format for the hooks of any file, `PreToolUse hook "lint" (global)`.
+ */
+export function hookRunLineHead(event: string, hookId: string, scope: string): string {
+  return `${event} hook "${hookId}" (${scope})`;
+}
+
+/**
+ * A run's level in the Output panel: a block is a warning and a skip is information, since the
+ * hook did what it is for; only a hook that could not do its job is an error (hooks finding 13).
+ */
+export function hookRunStatusLevel(status: HookRunStatus | 'skipped'): 'info' | 'warn' | 'error' {
+  if (status === 'ok' || status === 'skipped') return 'info';
+  if (status === 'blocked' || status === 'cancelled') return 'warn';
+  return 'error';
 }
 
 /** Mirror a run into the Output panel's Hooks channel (never throws). */
