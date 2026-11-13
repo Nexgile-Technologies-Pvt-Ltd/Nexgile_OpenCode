@@ -18,7 +18,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { isDelegatedTaskSession, isThreadSession } from '../session-scoped-tool-callback-registry.ts'
+import { isThreadSession } from '../session-scoped-tool-callback-registry.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
@@ -145,7 +145,7 @@ export async function* chatTurn(
 
     // Block SDK tools that require UI we don't have:
     // - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
-    // - AskUserQuestion: Requires interactive UI to show question options to user
+    // - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
     const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
     // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
@@ -196,8 +196,6 @@ export async function* chatTurn(
         memory: currentMemoryPolicy,
         // A project's thread reports with report_to_project (THR-04)
         includeThreadReport: isThreadSession(sessionId),
-        // A sub-task started by new_task hands its result back with attempt_completion (MSH-07)
-        includeAttemptCompletion: isDelegatedTaskSession(sessionId),
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')

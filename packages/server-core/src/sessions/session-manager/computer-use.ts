@@ -208,6 +208,7 @@ export function registerComputerUseFns(this: SessionManager, managed: ManagedSes
 export function disposeComputerUse(this: SessionManager, sessionId: string): void {
   this.denyPendingComputerUsePrompts(sessionId)
   this.cancelPendingMcpElicitations(sessionId)
+  this.cancelPendingUserQuestions(sessionId)
   this.computerUseControllers.delete(sessionId)
   if (this.computerUseClaim?.sessionId === sessionId) this.computerUseClaim = null
 }

@@ -13,6 +13,7 @@ import {
   isReservedSlashCommandName,
   matchSpecName,
   parseEditorCommand,
+  SPEC_COMMAND_USAGE,
   resolveBuiltinSlashCommand,
 } from '../index.ts'
 import {
@@ -118,6 +119,29 @@ describe('parseEditorCommand', () => {
     expect(parseEditorCommand('/spec run checkout flow')).toMatchObject({ subcommand: 'run', name: 'checkout flow' })
     expect(parseEditorCommand('/spec')).toMatchObject({ subcommand: null, name: '' })
     expect(parseEditorCommand('/spec frobnicate x')).toMatchObject({ subcommand: null })
+  })
+
+  // The Coding Agent's arguments after the name used to be read as part of it ("No spec named \"todo-list --optional\"")
+  it("reads /spec's arguments after the name as the Coding Agent does", () => {
+    expect(parseEditorCommand('/spec new cart quick a cart with a total')).toEqual({
+      id: 'spec', subcommand: 'new', name: 'cart', raw: 'new cart quick a cart with a total', variant: 'quick', description: 'a cart with a total',
+    })
+    expect(parseEditorCommand('/spec new login-bug bugfix')).toMatchObject({ name: 'login-bug', variant: 'bugfix' })
+    expect(parseEditorCommand('/spec new cart a cart with a total')).toMatchObject({ name: 'cart', description: 'a cart with a total' })
+    expect(parseEditorCommand('/spec new cart')).not.toHaveProperty('variant')
+    expect(parseEditorCommand('/spec run todo-list --optional')).toMatchObject({ subcommand: 'run', name: 'todo-list', includeOptional: true })
+    expect(parseEditorCommand('/spec run todo-list')).not.toHaveProperty('includeOptional')
+    expect(parseEditorCommand('/spec start todo-list 2.1')).toMatchObject({ subcommand: 'start', name: 'todo-list', taskId: '2.1' })
+    expect(parseEditorCommand('/spec start todo-list 3.')).toMatchObject({ name: 'todo-list', taskId: '3' })
+    expect(parseEditorCommand('/spec start todo-list')).toEqual({ id: 'spec', subcommand: 'start', name: 'todo-list', raw: 'start todo-list' })
+    expect(parseEditorCommand('/spec start 2')).toMatchObject({ name: '2' })
+    expect(parseEditorCommand('/spec view todo-list design')).toMatchObject({ subcommand: 'view', name: 'todo-list', file: 'design' })
+    expect(parseEditorCommand('/spec view todo-list Tasks.md')).toMatchObject({ name: 'todo-list', file: 'tasks' })
+    expect(parseEditorCommand('/spec view tasks')).toMatchObject({ name: 'tasks' })
+    expect(parseEditorCommand('/spec view checkout flow')).toMatchObject({ name: 'checkout flow' })
+    expect(parseEditorCommand('/spec analyse todo-list')).toMatchObject({ subcommand: 'analyze', name: 'todo-list' })
+    expect(parseEditorCommand('/spec traceability todo-list')).toMatchObject({ subcommand: 'trace', name: 'todo-list' })
+    expect(SPEC_COMMAND_USAGE.run).toBe('/spec run <name> [--optional]')
   })
 
   it('is null for other commands and for text that mentions a command later', () => {

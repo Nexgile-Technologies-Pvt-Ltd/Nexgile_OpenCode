@@ -16,7 +16,7 @@ import type { ManagedSession } from './managed-session'
 import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
-import { stopDelegationsOf } from './delegation'
+import { stopChainAbove, stopDelegationsOf } from './delegation'
 
 /**
  * Centralized setter for session processing state.
@@ -40,6 +40,9 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   }
 
   sessionLog.info('Cancelling processing for session:', sessionId, silent ? '(silent)' : '')
+
+  // The user's Stop on a sub-task stops the chat that delegated it too, and so on up
+  if (!silent) stopChainAbove(this, managed.id)
 
   // A hard Stop visibly cancels undelivered accepted steers just like queued
   // sends. Transfer first so the existing input-restoration path includes them.
@@ -70,6 +73,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
   this.denyPendingComputerUsePrompts(managed.id)
   this.cancelPendingMcpElicitations(managed.id)
+  this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it
   stopDelegationsOf(this, managed.id)
 
@@ -347,15 +351,19 @@ export async function onProcessingStopped(
     // Tasks Conductor seam: signal true completion (queue empty) with the stop
     // reason + this turn's final assistant message, so the Conductor can advance
     // the corresponding node. In-process only; never sent to the renderer/agents.
+    // attempt_completion's result is the turn's answer (the Coding Agent's completion row); taken once
+    const completionResult = managed.turnCompletionResult
+    managed.turnCompletionResult = undefined
     const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
     this.emitSessionComplete({
       sessionId,
       workspaceId: managed.workspace.id,
       reason,
       finalMessageId: turnFinalMessageId,
-      finalText: turnFinalMessageId
+      // attempt_completion's result is the turn's answer (the Coding Agent's completion row)
+      finalText: completionResult ?? (turnFinalMessageId
         ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
-        : undefined,
+        : undefined),
       backgroundWorkRunning: this.countRunningBackgroundWork(managed),
       fromUser: managed.turnFromUser !== false,
       tokenUsage: managed.tokenUsage,

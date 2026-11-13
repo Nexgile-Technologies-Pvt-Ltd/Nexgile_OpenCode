@@ -71,6 +71,8 @@ export interface StoredConfig {
   hookProfile?: string;  // Profile (LLM connection slug) prompt and verifier hooks ask (MSH-17). Unset: the task's own
   hooksEnabled?: boolean;  // Settings → Hooks → Enable hooks (MSH-17). Unset: on; false stops every hook
   hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off
+  alwaysAllowModeSwitch?: boolean;  // Settings → Permissions → Always allow mode switch (Coding Agent `alwaysAllowModeSwitch`): switch_mode never asks. Default: off
+  alwaysAllowSubtasks?: boolean;  // Settings → Permissions → Always allow sub-tasks (Coding Agent `alwaysAllowSubtasks`): new_task and new_parallel_tasks never ask. Default: off
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk

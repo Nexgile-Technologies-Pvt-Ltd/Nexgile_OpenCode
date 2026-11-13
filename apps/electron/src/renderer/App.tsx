@@ -71,6 +71,7 @@ import { specTypeBySessionAtom } from '@/atoms/specs'
 import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
 import { GOAL_CHANGED_EVENT } from '@/components/editor-commands/GoalChip'
 import { addPendingElicitationAtom, pendingElicitationsAtom, removePendingElicitationAtom } from '@/atoms/mcp-elicitation'
+import { addPendingUserQuestionAtom, pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
 import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
@@ -1057,6 +1058,21 @@ export default function App() {
         if (askingSession && !askingSession.hidden) {
           showSessionNotification(askingSession, t('notifications.mcpInputRequired', { server: event.request.serverName }), 'needsInput')
         }
+        return
+      }
+      // The agent asks the user (ask_followup_question / ask_questions): a card in the composer until answered
+      if (event.type === 'user_question_request') {
+        store.set(addPendingUserQuestionAtom, event.request)
+        const askingSession = store.get(sessionAtomFamily(sessionId))
+        if (askingSession && !askingSession.hidden) {
+          showSessionNotification(askingSession, t('notifications.agentQuestion'), 'needsInput')
+        }
+        return
+      }
+      if (event.type === 'user_question_closed') {
+        const waiting = store.get(pendingUserQuestionsAtom)[sessionId]?.some(r => r.requestId === event.requestId)
+        store.set(removePendingUserQuestionAtom, { sessionId, requestId: event.requestId })
+        if (event.withdrawn && waiting) toast.info(t('userQuestion.withdrawn'))
         return
       }
       if (event.type === 'elicitation_closed') {

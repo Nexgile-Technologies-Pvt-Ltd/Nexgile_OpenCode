@@ -91,6 +91,16 @@ export interface SessionScopedToolCallbacks {
   setSessionStatusFn?: (sessionId: string | undefined, status: string) => void | Promise<void>;
   /** Switch the current session's mode (`switch_mode`, MSH-02). */
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
+  /** Ask the user a question in the chat and wait for the answer (`ask_followup_question`, `ask_questions`). */
+  askUserFn?: (question: import('@nexgile/session-tools-core').UserQuestion) => Promise<import('@nexgile/session-tools-core').UserQuestionAnswer>;
+  /** spec_checkpoint (Spec mode): check the phase document, show the checkpoint card, wait for the answer */
+  specCheckpointFn?: (params: { spec?: unknown; phase?: unknown }) => Promise<import('@nexgile/session-tools-core').SpecCheckpointResult>;
+  /** attempt_completion: the Coding Agent's checks of a result before it ends the task */
+  checkCompletionFn?: (result: string) => Promise<string | undefined>;
+  /** attempt_completion in a chat nobody delegated: the result is the chat's answer */
+  completeTaskFn?: (result: string) => Promise<{ message: string }>;
+  /** plan_exit: the plan the user chose to keep planning on, unchanged since (Coding Agent `planKeptAt`). */
+  planUnchangedSinceKeptFn?: (planPath: string) => boolean;
   /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
   delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
   /** Run a slash command for the model (MSH-10 `run_slash_command`) */

@@ -114,15 +114,22 @@ export async function handleNewParallelTasks(ctx: SessionToolContext, args: NewP
   }
 }
 
+/**
+ * `attempt_completion` (the Coding Agent's AttemptCompletionTool): in every chat. The result is
+ * checked first (`checkCompletion`: a spec document changed since its checkpoint, a command claimed
+ * as run that did not run, a report its mode's rules refuse…); a refused result is a corrective
+ * error. An accepted one goes back to the chat that delegated this task, or, in a chat nobody
+ * delegated, is the chat's answer to the user.
+ */
 export async function handleAttemptCompletion(ctx: SessionToolContext, args: AttemptCompletionArgs): Promise<ToolResult> {
-  if (!ctx.delegatedCompletion) {
-    return errorResponse('attempt_completion is only available to a sub-task started with new_task or new_parallel_tasks. Give your final answer in your reply instead.');
-  }
   const result = typeof args.result === 'string' ? args.result.trim() : '';
-  if (!result) return errorResponse("Missing value for required parameter 'result'. Give the result of your task.");
+  if (!result) return errorResponse("Missing value for required parameter 'result'. Please retry with complete response.");
   try {
-    const outcome = await ctx.delegatedCompletion.complete(result);
-    return successResponse(outcome.message);
+    const refusal = await ctx.checkCompletion?.(result);
+    if (refusal) return errorResponse(refusal);
+    if (ctx.delegatedCompletion) return successResponse((await ctx.delegatedCompletion.complete(result)).message);
+    if (ctx.completeTask) return successResponse((await ctx.completeTask(result)).message);
+    return errorResponse('attempt_completion is not available in this window. Give your final answer in your reply instead.');
   } catch (error) {
     return errorResponse(`attempt_completion failed: ${error instanceof Error ? error.message : String(error)}`);
   }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { answerPlanWithReply, isPlanUnchangedSinceKept } from './session-manager/plan-execution.ts'
 
 // MSH-01: every session has a mode, stored on the session, separate from its permission level.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-modes', createdAt: Date.now() }
@@ -19,6 +23,17 @@ function managerWith(session: Parameters<typeof createManagedSession>[0]) {
   internals.sessions.set(managed.id, managed)
   return { sm, managed, events, persisted }
 }
+
+/** Record what the app sends the agent instead of running a turn */
+function stubSendMessage(sm: SessionManager) {
+  const sent: Array<{ text: string; options: unknown }> = []
+  ;(sm as unknown as { sendMessage: (...args: unknown[]) => Promise<void> }).sendMessage = async (_id, text, _a, _b, options) => {
+    sent.push({ text: text as string, options })
+  }
+  return sent
+}
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('session mode (MSH-01)', () => {
   it('opens sessions saved before modes existed in Code', () => {
@@ -109,27 +124,82 @@ describe('switch_mode and plan_exit (MSH-02)', () => {
     expect(sm.switchSessionModeFromAgent('s_sw2', 'debug')).toEqual({ ok: true, slug: 'debug', name: 'Debug', unchanged: true })
   })
 
-  it('records the plan_exit answer and switches to Code on Implement here', () => {
-    const { sm, managed, events } = managerWith({ id: 's_plan', modeSlug: 'plan', sdkSessionId: 'sdk-1' })
-    managed.agent = { setModeSlug: () => {} } as never
+  it('Proceed switches to Code, out of Explore, and the agent is told to implement the plan file', async () => {
+    const { sm, managed, events } = managerWith({ id: 's_plan', modeSlug: 'plan', sdkSessionId: 'sdk-1', permissionMode: 'safe', previousPermissionMode: 'guarded' } as never)
+    managed.agent = { setModeSlug: () => {}, setPermissionMode: () => {} } as never
+    const sent = stubSendMessage(sm)
     managed.messages.push({ id: 'plan-1', role: 'plan', content: '# Plan', timestamp: 1, planPath: '/p/plan.md', planExit: true } as never)
-    sm.choosePlanExit('s_plan', 'plan-1', 'implement')
+    sm.choosePlanExit('s_plan', 'plan-1', 'implement', { feedback: '', comments: [{ quote: 'Step  2:\n add   tests', comment: 'Use bun test' }] })
     expect(managed.modeSlug).toBe('code')
-    expect(managed.messages.find(m => m.id === 'plan-1')?.planDecision).toBe('implement')
+    expect(managed.permissionMode).toBe('guarded')
+    const plan = managed.messages.find(m => m.id === 'plan-1')
+    expect(plan?.planDecision).toBe('implement')
+    expect(plan?.planReview).toEqual({ feedback: '', comments: [{ quote: 'Step 2: add tests', comment: 'Use bun test' }] })
     expect(events.some(e => (e as { type: string }).type === 'plan_submitted')).toBe(true)
+    await flush()
+    expect(sent).toEqual([{
+      text: 'Plan saved at /p/plan.md. You are now in Code mode. Implement the plan in that file.\n\n<plan_comments>\n1. On "Step 2: add tests":\n<user_message>\nUse bun test\n</user_message>\n</plan_comments>',
+      options: { hidden: true, intent: 'action' },
+    }])
     expect(() => sm.choosePlanExit('s_plan', 'plan-1', 'refine')).toThrow('already has an answer')
   })
 
-  it('keeps Plan on Keep refining, and refuses a plan that did not come from plan_exit', () => {
+  it('Review keeps Plan, sends the feedback and comments, and marks the plan file as kept', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'plan-review-'))
+    const planPath = join(dir, 'plan.md')
+    writeFileSync(planPath, '# Plan v1')
     const { sm, managed } = managerWith({ id: 's_plan2', modeSlug: 'plan' })
-    managed.messages.push({ id: 'plan-2', role: 'plan', content: '# Plan', timestamp: 1, planExit: true } as never)
+    const sent = stubSendMessage(sm)
+    managed.messages.push({ id: 'plan-2', role: 'plan', content: '# Plan', timestamp: 1, planPath, planExit: true } as never)
     managed.messages.push({ id: 'plan-3', role: 'plan', content: '# Plan', timestamp: 2 } as never)
-    sm.choosePlanExit('s_plan2', 'plan-2', 'refine')
+    sm.choosePlanExit('s_plan2', 'plan-2', 'refine', { feedback: '  Smaller steps  ', comments: [] })
     expect(managed.modeSlug).toBe('plan')
+    expect(managed.messages.find(m => m.id === 'plan-2')?.planReview).toEqual({ feedback: 'Smaller steps', comments: [] })
+    await flush()
+    expect(sent[0]!.text).toBe(`Plan saved at ${planPath}. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.\n\n<user_message>\nSmaller steps\n</user_message>`)
+    // plan_exit refuses the same file until it changes
+    expect(isPlanUnchangedSinceKept(managed, planPath)).toBe(true)
+    writeFileSync(planPath, '# Plan v2')
+    expect(isPlanUnchangedSinceKept(managed, planPath)).toBe(false)
+    expect(isPlanUnchangedSinceKept(managed, join(dir, 'other.md'))).toBe(false)
     expect(() => sm.choosePlanExit('s_plan2', 'plan-3', 'implement')).toThrow('not a plan waiting for a choice')
   })
-})
 
+  it('a bare keep planning asks the agent to ask what to change', async () => {
+    const { sm, managed } = managerWith({ id: 's_plan4', modeSlug: 'plan' })
+    const sent = stubSendMessage(sm)
+    managed.messages.push({ id: 'plan-4', role: 'plan', content: '# Plan', timestamp: 1, planPath: '/p/plan.md', planExit: true } as never)
+    sm.choosePlanExit('s_plan4', 'plan-4', 'refine')
+    expect(managed.messages.find(m => m.id === 'plan-4')?.planReview).toBeUndefined()
+    await flush()
+    expect(sent[0]!.text).toContain('did not say what to change. Ask them what to change with ask_followup_question')
+  })
+
+  it('Start a new session records the answer and sends nothing here', async () => {
+    const { sm, managed } = managerWith({ id: 's_plan5', modeSlug: 'plan' })
+    const sent = stubSendMessage(sm)
+    managed.messages.push({ id: 'plan-5', role: 'plan', content: '# Plan', timestamp: 1, planPath: '/p/plan.md', planExit: true } as never)
+    sm.choosePlanExit('s_plan5', 'plan-5', 'fresh')
+    expect(managed.messages.find(m => m.id === 'plan-5')?.planDecision).toBe('fresh')
+    expect(managed.modeSlug).toBe('plan')
+    await flush()
+    expect(sent).toEqual([])
+  })
+
+  it('a reply typed while the plan waits keeps planning, with the agent told how to read it', () => {
+    const { sm, managed, events } = managerWith({ id: 's_plan6', modeSlug: 'plan' })
+    managed.messages.push({ id: 'plan-6', role: 'plan', content: '# Plan', timestamp: 1, planPath: '/p/plan.md', planExit: true } as never)
+    // Hidden and app messages do not answer it
+    expect(answerPlanWithReply.call(sm, managed, { hidden: true })).toBeNull()
+    expect(managed.messages[0]!.planDecision).toBeUndefined()
+    const context = answerPlanWithReply.call(sm, managed, undefined)
+    expect(context).toBe('<system-reminder>Plan saved at /p/plan.md. The user answered in their own words instead of choosing an option. Act on what they said: if they asked for changes, make them in the plan file, then call plan_exit again; if they want to review the plan themselves or to stop for now, end with attempt_completion, name the plan file, and do not call plan_exit again; if they want it implemented now, use switch_mode to switch to Code.</system-reminder>')
+    expect(managed.messages[0]!.planDecision).toBe('refine')
+    expect(events.some(e => (e as { type: string }).type === 'plan_submitted')).toBe(true)
+    // Answered: the next message is an ordinary one
+    expect(answerPlanWithReply.call(sm, managed, undefined)).toBeNull()
+  })
+})
 
 describe("a project's thread keeps its mode (modeLocked)", () => {
   it('keeps the lock when the session is opened again', () => {

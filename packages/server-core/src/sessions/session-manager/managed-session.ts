@@ -19,6 +19,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
+import type { SpecReviewRecord } from '@nexgile/shared/sessions'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
@@ -216,6 +217,9 @@ export interface ManagedSession {
    * reach the model only with a new message. Not persisted.
    */
   pendingModeContinuation?: { slug: string; name: string }
+  // The plan file the user chose to keep planning on, as it was then (Coding Agent `planKeptAt`):
+  // plan_exit refuses it again until it changed. In memory only.
+  planKeptAt?: { path: string; fingerprint: string }
   // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
   specRequestName?: string
   specRequestType?: import('@nexgile/shared/specs').SpecType
@@ -223,6 +227,15 @@ export interface ManagedSession {
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
   prMonitors?: Record<string, PrMonitorState>
+  // Spec mode: the documents the user approved at a spec_checkpoint, by absolute path (persisted)
+  specReviews?: Record<string, SpecReviewRecord>
+  // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
+  // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
+  specKeptForRevision?: Map<string, string>
+  // attempt_completion: what each of its checks already refused once in this chat (in memory, as
+  // the Coding Agent's per-task sets), and the result this turn ended with (the chat's answer)
+  completionRefused?: { citations: Set<string>; actionPins: Set<string>; commandClaims: Set<string>; reports: Set<string> }
+  turnCompletionResult?: string
   // System prompt preset for mini agents ('default' | 'mini')
   systemPromptPreset?: 'default' | 'mini' | string
   // Role/type of the last message (for badge display without loading messages)

@@ -108,6 +108,8 @@ export {
   setHooksVerboseLogging,
   getIntentDetectionEnabled,
   setIntentDetectionEnabled,
+  getDelegationAutoApprovals,
+  setDelegationAutoApprovals,
   getRtkEnabled,
   getRtkExcludeCommands,
   setRtkEnabled,

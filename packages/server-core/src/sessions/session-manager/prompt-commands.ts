@@ -18,7 +18,9 @@ import {
   type ReviewChangeSet,
   type ReviewTarget,
 } from '@nexgile/shared/slash-commands/prompt-commands'
+import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
 import { resetSecurityScanCount } from './security-scan-tool'
+import { translated } from './project-usage'
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
 
 /** Diff text the prompt carries at most; the agent runs the commands for the rest */
@@ -149,6 +151,30 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
     case 'pr':
       return empty(ref ? [`gh pr view ${ref}`, `gh pr diff ${ref}`] : ['gh pr view', 'gh pr diff'])
   }
+}
+
+/** The prompt commands that work on the chat's project (`/create-skill` can write a global skill instead) */
+export const PROJECT_PROMPT_COMMANDS: readonly PromptCommandId[] = ['init', 'review', 'security-review']
+
+/**
+ * Why a prompt command cannot run in a chat without a project folder, or null. Without one, `/init`
+ * had the agent go looking for a codebase: it read another project the person has (from the app's
+ * project records) and planned to write AGENTS.md into it. A command file of the same name (a global
+ * one may replace `/review`) still runs.
+ */
+export function promptCommandWithoutFolder(
+  message: string,
+  hasProjectFolder: boolean,
+  hasCommandFile: (name: string) => boolean,
+): string | null {
+  if (hasProjectFolder) return null
+  const name = parseSlashCommandText(message)?.name.toLowerCase()
+  if (!name || !(PROJECT_PROMPT_COMMANDS as readonly string[]).includes(name) || hasCommandFile(name)) return null
+  return translated(
+    'chat.promptCommand.noFolder',
+    `This chat has no project folder, so /${name} has nothing to work on. Choose your project with the folder button under the message box, then run /${name} again.`,
+    { command: name },
+  )
 }
 
 /** The message the model gets for a prompt command: the reference prompt plus what the app read */

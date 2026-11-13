@@ -111,6 +111,36 @@ export const MEMORY_SUBCOMMANDS = ['edit', 'forget', 'open', 'help'] as const;
 export const SPEC_SUBCOMMANDS = ['new', 'run', 'start', 'analyze', 'sync', 'view', 'trace'] as const;
 export type SpecSubcommand = typeof SPEC_SUBCOMMANDS[number];
 
+/** `/spec new <name> <variant>`: the flow to write it with (the Coding Agent's words) */
+export const SPEC_NEW_VARIANTS = ['quick', 'bugfix', 'design-first', 'requirements-first'] as const;
+export type SpecNewVariant = typeof SPEC_NEW_VARIANTS[number];
+
+/** `/spec view <name> <file>`: one of the spec's documents */
+export const SPEC_VIEW_FILES = ['requirements', 'bugfix', 'design', 'tasks'] as const;
+export type SpecViewFile = typeof SPEC_VIEW_FILES[number];
+
+/** How each sub-command is typed (the Coding Agent's usage lines; `start` without a task continues the spec's workflow). */
+export const SPEC_COMMAND_USAGE: Record<SpecSubcommand, string> = {
+  new: '/spec new <name> [quick|bugfix|design-first|requirements-first] [what it is about]',
+  run: '/spec run <name> [--optional]',
+  start: '/spec start <name> [<task-id>]',
+  analyze: '/spec analyze <name>',
+  sync: '/spec sync <name>',
+  view: '/spec view <name> [requirements|bugfix|design|tasks]',
+  trace: '/spec trace <name>',
+};
+
+/** Other spellings of the sub-commands, as the Coding Agent takes them */
+const SPEC_SUBCOMMAND_ALIASES: Record<string, SpecSubcommand> = {
+  analyse: 'analyze',
+  analyze_requirements: 'analyze',
+  'analyze-requirements': 'analyze',
+  traceability: 'trace',
+};
+
+/** A task ID as tasks.md numbers them: `2`, `2.1`, `2.1.3` */
+const SPEC_TASK_ID = /^\d+(?:\.\d+)*$/;
+
 export type EditorCommand =
   /** `/btw` alone opens the pane with its history */
   | { id: 'btw'; question: string }
@@ -127,8 +157,22 @@ export type EditorCommand =
   | { id: 'import'; dryRun: boolean; user: boolean; tools: ImportTool[]; unknown: string[] }
   /** `includeGlob`: rules for matching files become skills with those `paths` too */
   | { id: 'migrate-to-skills'; dryRun: boolean; includeGlob: boolean; removeOriginals: boolean; unknown: string[] }
-  /** `subcommand` null: `/spec` alone or an unknown sub-command (the card lists them) */
-  | { id: 'spec'; subcommand: SpecSubcommand | null; name: string; raw: string };
+  /**
+   * `subcommand` null: `/spec` alone or an unknown sub-command (the card lists them). `name` may be
+   * several words (matched to a spec folder by slug); what follows it per sub-command:
+   * `new` [variant] [description], `run` [--optional], `start` [task-id], `view` [file].
+   */
+  | {
+    id: 'spec';
+    subcommand: SpecSubcommand | null;
+    name: string;
+    raw: string;
+    variant?: SpecNewVariant;
+    description?: string;
+    includeOptional?: boolean;
+    taskId?: string;
+    file?: SpecViewFile;
+  };
 
 /** Split arguments on spaces, keeping "quoted text" together. */
 export function splitCommandArgs(args: string): string[] {
@@ -202,12 +246,49 @@ export function parseEditorCommand(text: string): EditorCommand | null {
       }
       return { id: 'migrate-to-skills', dryRun, includeGlob, removeOriginals, unknown };
     }
-    case 'spec': {
-      const [first = '', ...rest] = splitCommandArgs(args);
-      const sub = first.toLowerCase();
-      const subcommand = (SPEC_SUBCOMMANDS as readonly string[]).includes(sub) ? sub as SpecSubcommand : null;
-      return { id: 'spec', subcommand, name: subcommand ? rest.join(' ').trim() : '', raw: args };
+    case 'spec':
+      return parseSpecCommand(args);
+  }
+}
+
+/**
+ * `/spec <sub-command> <name> …`. The arguments after the name are the Coding Agent's
+ * (`new <name> [variant] [what it is about]`, `run <name> [--optional]`, `start <name> <task-id>`,
+ * `view <name> [file]`); they used to be read as part of the name ("No spec named
+ * \"todo-list --optional\""). A name can still be several words.
+ */
+function parseSpecCommand(args: string): Extract<EditorCommand, { id: 'spec' }> {
+  const words = args.trim().split(/\s+/).filter(Boolean);
+  const sub = (words[0] ?? '').toLowerCase();
+  const subcommand = (SPEC_SUBCOMMANDS as readonly string[]).includes(sub) ? sub as SpecSubcommand : SPEC_SUBCOMMAND_ALIASES[sub] ?? null;
+  if (!subcommand) return { id: 'spec', subcommand: null, name: '', raw: args };
+  const rest = words.slice(1);
+  const base = { id: 'spec' as const, subcommand, raw: args };
+  switch (subcommand) {
+    case 'new': {
+      // The name is one word; a variant may follow it, and then what the spec is about
+      const [name = '', ...more] = rest;
+      const variant = SPEC_NEW_VARIANTS.find(value => value === more[0]?.toLowerCase());
+      const description = (variant ? more.slice(1) : more).join(' ').trim();
+      return { ...base, name, ...(variant ? { variant } : {}), ...(description ? { description } : {}) };
     }
+    case 'run': {
+      const includeOptional = rest.some(word => word.toLowerCase() === '--optional');
+      const name = rest.filter(word => word.toLowerCase() !== '--optional').join(' ');
+      return { ...base, name, ...(includeOptional ? { includeOptional } : {}) };
+    }
+    case 'start': {
+      const last = rest.at(-1)?.replace(/\.$/, '');
+      if (rest.length > 1 && last && SPEC_TASK_ID.test(last)) return { ...base, name: rest.slice(0, -1).join(' '), taskId: last };
+      return { ...base, name: rest.join(' ') };
+    }
+    case 'view': {
+      const last = rest.at(-1)?.toLowerCase().replace(/\.md$/, '');
+      const file = rest.length > 1 ? SPEC_VIEW_FILES.find(value => value === last) : undefined;
+      return { ...base, name: (file ? rest.slice(0, -1) : rest).join(' '), ...(file ? { file } : {}) };
+    }
+    default:
+      return { ...base, name: rest.join(' ') };
   }
 }
 

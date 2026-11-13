@@ -258,7 +258,7 @@ export function getSessionScopedTools(
   // The memory policy (mode, account memory) decides which memory tools are offered.
   const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
     + (profileOptions?.includeThreadReport ? '::thread' : '')
-    + (profileOptions?.includeAttemptCompletion ? '::delegated' : '');
+    + (profileOptions?.includeAttemptCompletion === false ? '::no-completion' : '');
   const cacheKey = profileOptions?.profile === 'coding'
     ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`
     : `${sessionId}::${workspaceRootPath}${memoryKey}`;

@@ -36,7 +36,8 @@ import {
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
 import type { Session, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, LoadedSource, LoadedSkill } from "../../../shared/types"
-import type { PermissionMode } from "@nexgile/shared/agent/modes"
+import { planExecutionMode, type PermissionMode } from "@nexgile/shared/agent/modes"
+import { cleanPlanReview, planNewSessionMessage } from "@nexgile/shared/modes/plan-review"
 import type { ThinkingLevel } from "@nexgile/shared/agent/thinking-levels"
 import {
   TurnCard,
@@ -58,6 +59,7 @@ import {
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
+import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
 import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import type { BackgroundTask } from "@/atoms/sessions"
@@ -1000,37 +1002,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, t])
 
-  // plan_exit (MSH-02): Implement here switches to Code and sends the approval (as Accept does),
-  // Keep refining stays in Plan, Start fresh opens a new Code session with the plan
-  const handlePlanExitChoice = useCallback(async (messageId: string, choice: 'implement' | 'refine' | 'fresh') => {
-    if (!session) return
-    const plan = session.messages.find(m => m.id === messageId)
-    try {
-      await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice })
-      if (choice === 'implement') {
-        window.dispatchEvent(new CustomEvent('craft:approve-plan', {
-          detail: { sessionId: session.id, planPath: plan?.planPath, includeDraftInput: true, source: 'plan-exit' },
-        }))
-      } else if (choice === 'fresh') {
-        const created = await appShellContext.onCreateSession(session.workspaceId, {
-          modeSlug: 'code',
-          llmConnection: session.llmConnection,
-          model: session.model,
-          permissionMode: session.permissionMode,
-          workingDirectory: session.workingDirectory,
-          enabledSourceSlugs: session.enabledSourceSlugs,
-          ...(session.projectId ? { projectId: session.projectId } : {}),
-        })
-        navigate(routes.view.allSessions(created.id))
-        appShellContext.onSendMessage(created.id, `${t('plan.exit.freshPrompt', { path: plan?.planPath ?? '' })}\n\n${plan?.content ?? ''}`)
-      }
-    } catch (error) {
-      toast.error(t('plan.exit.failed'), {
-        description: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }, [session, appShellContext, t])
-
   // UI Designer's preview files (MSH-03): the Preview button under a turn opens the file rendered.
   // The overlay's sandbox runs no scripts, so the preview shows its default state.
   const [uiPreview, setUiPreview] = useState<{ path: string; html: string } | null>(null)
@@ -1120,6 +1091,57 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     return pending.sort((a, b) => a.createdAt - b.createdAt)
   }, [session?.messages])
+
+  // plan_exit (MSH-02), as the Coding Agent's plan review: Proceed switches to Code and the agent
+  // implements the plan file; Review sends feedback and comments on the plan (keep planning);
+  // Start a new session opens a Code session whose first message points at the plan file. The
+  // plan's comments that went with the answer are marked sent.
+  const handlePlanExitChoice = useCallback(async (
+    messageId: string,
+    choice: 'implement' | 'refine' | 'fresh',
+    review?: { feedback: string; comments: Array<{ id: string; quote: string; comment: string }> },
+  ) => {
+    if (!session) return
+    const plan = session.messages.find(m => m.id === messageId)
+    const sent = { feedback: review?.feedback ?? '', comments: (review?.comments ?? []).map(({ quote, comment }) => ({ quote, comment })) }
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice, ...(review ? { review: sent } : {}) })
+      if (review?.comments.length) {
+        const sentAt = Date.now()
+        const ids = new Set(review.comments.map(c => c.id))
+        void Promise.all(pendingFollowUpAnnotations
+          .filter(f => f.messageId === messageId && ids.has(f.annotationId))
+          .map(f => {
+            const meta = f.meta ?? {}
+            return window.electronAPI.sessionCommand(session.id, {
+              type: 'updateAnnotation',
+              messageId,
+              annotationId: f.annotationId,
+              patch: { meta: { ...meta, followUp: { ...(asRecord(meta.followUp) ?? {}), text: f.note, lastSentAt: sentAt, lastSentText: f.note } } },
+            })
+          }))
+          .catch(error => console.error('[ChatDisplay] Failed to mark plan comments as sent:', error))
+      }
+      if (choice === 'fresh') {
+        const created = await appShellContext.onCreateSession(session.workspaceId, {
+          modeSlug: 'code',
+          llmConnection: session.llmConnection,
+          model: session.model,
+          // Out of Explore, as Proceed does: the new session is there to implement
+          permissionMode: session.permissionMode === 'safe' ? planExecutionMode(previousPermissionMode) : session.permissionMode,
+          workingDirectory: session.workingDirectory,
+          enabledSourceSlugs: session.enabledSourceSlugs,
+          ...(session.projectId ? { projectId: session.projectId } : {}),
+        })
+        navigate(routes.view.allSessions(created.id))
+        appShellContext.onSendMessage(created.id, planNewSessionMessage(plan?.planPath ?? 'the plan file', cleanPlanReview(sent)))
+      }
+    } catch (error) {
+      toast.error(t('plan.exit.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, appShellContext, pendingFollowUpAnnotations, previousPermissionMode, t])
 
   const followUpInputItems = useMemo(() => {
     return pendingFollowUpAnnotations.map((followUp, idx) => ({
@@ -1395,9 +1417,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // An MCP server's request for input (MCP-07): shown after permissions and credentials
   const pendingElicitation = useAtomValue(pendingElicitationsAtom)[session?.id ?? '']?.[0]
   const removePendingElicitation = useSetAtom(removePendingElicitationAtom)
+  // The agent's question to the user (ask_followup_question / ask_questions): shown after MCP requests for input
+  const pendingUserQuestion = useAtomValue(pendingUserQuestionsAtom)[session?.id ?? '']?.[0]
+  const removePendingUserQuestion = useSetAtom(removePendingUserQuestionAtom)
 
   // Handle structured input responses (permissions, credentials, MCP requests for input)
   const handleStructuredResponse = (response: StructuredResponse) => {
+    if (response.type === 'user_question' && pendingUserQuestion) {
+      const { sessionId, requestId } = pendingUserQuestion
+      removePendingUserQuestion({ sessionId, requestId })
+      const { type: _type, ...answer } = response
+      void window.electronAPI.respondToUserQuestion(sessionId, requestId, answer)
+        .catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the agent\'s question:', error))
+      return
+    }
     if (response.type === 'elicitation' && pendingElicitation) {
       const { sessionId, requestId } = pendingElicitation
       removePendingElicitation({ sessionId, requestId })
@@ -1462,8 +1495,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (pendingElicitation) {
       return { type: 'elicitation', data: pendingElicitation }
     }
+    if (pendingUserQuestion) {
+      return { type: 'user_question', data: pendingUserQuestion }
+    }
     return undefined
-  }, [pendingPermission, pendingCredential, pendingElicitation])
+  }, [pendingPermission, pendingCredential, pendingElicitation, pendingUserQuestion])
 
   // Memoize turn grouping - avoids O(n) iteration on every render/keystroke
   const allTurns = React.useMemo(() => {

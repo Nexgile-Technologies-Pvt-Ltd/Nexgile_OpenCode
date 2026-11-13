@@ -26,6 +26,10 @@ Two kinds of action need an explicit **Allow** every time, at every permission l
 
 These prompts never offer "Always Allow", and earlier "Always Allow" answers do not skip them.
 
+### Mode switches and sub-tasks
+
+As in the Coding Agent, the agent asks before it switches the chat to another mode (`switch_mode`) and before it starts sub-tasks (`new_task`, `new_parallel_tasks`), in Explore, Ask to Edit and Guarded. **Allow** approves that one call; **Always Allow** approves every later one of the same kind in the session. Execute never asks. Two settings in **Settings → Permissions → Mode switches and sub-tasks** approve them in every level, app-wide: **Always allow mode switch** and **Always allow sub-tasks** (the Coding Agent's "Mode" and "Subtasks" auto-approve settings). Both are off by default. A project thread in Guarded keeps its own approvals and delegates without asking.
+
 Change the default permission level and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask to Edit switched to Guarded once, when Guarded became the default; pick another level there to change it back.
 
 ## Permission rules: deny, ask, allow

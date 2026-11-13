@@ -5,7 +5,8 @@ import { SkillCommandsRequest } from './structured/SkillCommandsRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import { ElicitationRequest } from './structured/ElicitationRequest'
-import type { McpElicitationRequest } from '@nexgile/shared/protocol'
+import { UserQuestionRequest } from './structured/UserQuestionRequest'
+import type { McpElicitationRequest, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
 
 interface StructuredInputProps {
@@ -26,6 +27,7 @@ interface StructuredInputProps {
  * - permission: PermissionRequest (bash command approval)
  * - credential: CredentialRequest (secure auth input)
  * - elicitation: ElicitationRequest (an MCP server asks for input, MCP-07)
+ * - user_question: UserQuestionRequest (the agent asks: ask_followup_question / ask_questions)
  */
 export function StructuredInput({ state, onResponse, unstyled = false, onStop, keyboardActive = true }: StructuredInputProps) {
   switch (state.type) {
@@ -82,6 +84,15 @@ export function StructuredInput({ state, onResponse, unstyled = false, onStop, k
           key={(state.data as McpElicitationRequest).requestId}
           request={state.data as McpElicitationRequest}
           onResponse={(answer) => onResponse({ type: 'elicitation', ...answer })}
+          unstyled={unstyled}
+        />
+      )
+    case 'user_question':
+      return (
+        <UserQuestionRequest
+          key={(state.data as UserQuestionRequestData).requestId}
+          request={state.data as UserQuestionRequestData}
+          onResponse={(answer) => onResponse({ type: 'user_question', ...answer })}
           unstyled={unstyled}
         />
       )

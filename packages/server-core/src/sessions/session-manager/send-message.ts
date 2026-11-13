@@ -38,6 +38,7 @@ import {
   canSteerTextPayload,
 } from './turn-helpers'
 import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
+import { answerPlanWithReply } from './plan-execution'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
@@ -52,7 +53,7 @@ import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage,
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
-import { expandPromptCommand } from './prompt-commands'
+import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
 function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
@@ -368,6 +369,30 @@ export async function sendMessage(
     }
   }
 
+  // `/init`, `/review` and `/security-review` work on the chat's project: without a folder the
+  // agent went looking for one elsewhere, so they say what to do instead (MSH-08)
+  if (!options?.hidden && !_isAuthRetry && !activationResend && message.trim().startsWith('/')) {
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+    const refusal = promptCommandWithoutFolder(message, projectRoot !== resolve(managed.workspace.rootPath), name => !!resolveCommandFileMessage(managed, name))
+    if (refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused ${message.trim().split(/\s/)[0]}, the chat has no project folder`)
+      const errorMessage: Message = {
+        id: generateMessageId(),
+        role: 'error',
+        content: refusal,
+        timestamp: this.monotonic(),
+        errorTitle: translated('chat.promptCommand.noFolderTitle', 'No project folder'),
+        errorCanRetry: false,
+      }
+      managed.messages.push(errorMessage)
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      this.sendEvent({ type: 'error', sessionId, error: refusal }, managed.workspace.id)
+      this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
+      return
+    }
+  }
+
   managed.lastMessageAt = Date.now()
   this.setProcessing(managed, true)
   managed.streamingText = ''
@@ -671,6 +696,9 @@ export async function sendMessage(
       // Spec agent: the first message is the spec request (creates the spec folder)
       const specRequest = this.prepareSpecRequest(managed, message, options)
       if (specRequest) turnContext.push(specRequest)
+      // A reply typed while a plan_exit plan waits answers it: keep planning (Coding Agent free text)
+      const planReply = answerPlanWithReply.call(this, managed, options)
+      if (planReply) turnContext.push(planReply)
     }
 
     const messageBackendContext = resolveBackendContext({

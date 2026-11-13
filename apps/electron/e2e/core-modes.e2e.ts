@@ -8,8 +8,8 @@
  * - switch_mode to Code continues the task in Code with Code's tools.
  * - Tester writes e2e/login.spec.ts and is refused src/app.ts.
  * - Shipper's `git push origin main` is refused.
- * - Plan's plan_exit shows Implement here / Keep refining / Start fresh, and Implement here
- *   switches the session to Code and starts the implementation.
+ * - Plan's plan_exit shows Start a new session / Review / Proceed, and Proceed switches the
+ *   session to Code and tells the agent to implement the plan file.
  *
  * The app runs the Pi backend against the fake model; what the agent was offered and told is read
  * from the requests the fake model recorded.
@@ -182,7 +182,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   for (const name of ['read', 'write', 'edit']) expect(offeredTools(shipperTurn)).not.toContain(name)
   expect((await toolResults(from)).join('\n')).toContain('Shipper mode never pushes to main')
 
-  // Plan (a new session): plan_exit shows the three choices; Implement here switches to Code
+  // Plan (a new session): plan_exit shows the three choices; Proceed switches to Code
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
   await pickMode(window, 'Plan')
@@ -197,9 +197,9 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   expect(offeredTools(planTurn)).toContain('mcp__session__plan_exit')
   const choices = window.locator('[data-plan-exit-choice]')
   await expect(choices).toHaveCount(3, { timeout: 60_000 })
-  await expect(choices.nth(0)).toHaveText('Implement here')
-  await expect(choices.nth(1)).toHaveText('Keep refining')
-  await expect(choices.nth(2)).toHaveText('Start fresh')
+  await expect(choices.nth(0)).toHaveText('Start a new session')
+  await expect(choices.nth(1)).toHaveText('Review')
+  await expect(choices.nth(2)).toHaveText('Proceed')
   await expect(window.getByText('Login plan').first()).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('core-modes-plan-exit.png') })
 
@@ -208,7 +208,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
   await expect(window.locator('[data-chat-header-mode="code"]')).toHaveText('Code')
   await expect(window.locator('[data-plan-exit-decision="implement"]')).toHaveText('Approved: implementing in Code')
-  const implementTurn = await agentRequest('Plan approved', from)
+  const implementTurn = await agentRequest(`Plan saved at ${planFile}. You are now in Code mode. Implement the plan in that file.`, from)
   expect(offeredTools(implementTurn)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
   expect(lastUserText(implementTurn.body)).toContain('This session switched to Code mode')
   expect(pageErrors).toEqual([])

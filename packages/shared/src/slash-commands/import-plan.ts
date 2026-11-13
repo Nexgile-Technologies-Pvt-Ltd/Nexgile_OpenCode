@@ -72,6 +72,16 @@ export interface ImportPlan {
   user: boolean;
   tools: ImportTool[];
   items: ImportPlanItem[];
+  /**
+   * The project folder is not trusted: its steering, skills and commands never apply there, so
+   * what is imported into it is not used until it is trusted (the card says so). Absent for `--user`.
+   */
+  untrusted?: boolean;
+  /**
+   * The chat has no project folder, so the app's workspace folder was read: the card says to
+   * choose the project's folder (it used to say only "Nothing to import … in this folder").
+   */
+  noProjectFolder?: boolean;
 }
 
 export interface ImportApplyResult {

@@ -117,6 +117,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.GET_BACKGROUND_TASK_OUTPUT,
   RPC_CHANNELS.sessions.STOP_BACKGROUND_TASK,
   RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION,
+  RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION,
   RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL,
   RPC_CHANNELS.sessions.RESPOND_TO_ELICITATION,
   RPC_CHANNELS.sessions.COMMAND,
@@ -297,6 +298,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     return sessionManager.respondToMcpElicitation(sessionId, requestId, answer)
   })
 
+  // Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
+    return sessionManager.respondToUserQuestion(sessionId, requestId, answer)
+  })
+
   // ==========================================================================
   // Consolidated Command Handlers
   // ==========================================================================
@@ -367,7 +373,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (command.choice !== 'implement' && command.choice !== 'refine' && command.choice !== 'fresh') {
           throw new Error(`Invalid plan choice: ${String(command.choice)}`)
         }
-        return sessionManager.choosePlanExit(sessionId, command.messageId, command.choice)
+        return sessionManager.choosePlanExit(sessionId, command.messageId, command.choice, command.review)
       case 'setSupervised':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)
