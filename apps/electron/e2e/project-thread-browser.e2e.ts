@@ -1,9 +1,10 @@
 /**
- * A thread's browser in its pane on the project page: at the left of the thread's chat.
+ * A thread's browser in its pane on the project page: at the right of the thread's chat.
  *
- * The thread's agent opens a page. Its Browser opens at the left of the thread's chat, the full
- * height of the pane, with the thread's "Done when" and chat box at its right; the pane widens for
- * both and the project chat keeps its least at its left. Where the window has no room for all
+ * The thread's agent opens a page. Its Browser opens at the right of the thread's chat, the full
+ * height of the pane, with the thread's "Done when" and chat box at its left: the project chat,
+ * then the thread's chat, then the Browser. The pane widens for both and the project chat keeps
+ * its least. Where the window has no room for all
  * three (1100px), the thread fills the page until the person goes Back to project (the Browser then
  * above the thread's chat). The page drawn over the Browser follows its place, a drag of the
  * panel's edge too, and closing the Browser gives the panel its usual width back.
@@ -124,15 +125,16 @@ async function shoot(app: ElectronApplication, window: Page, name: string) {
   }
 }
 
-/** The Browser is at the left of the thread's chat: its page, then the checks and the chat box, none under it. */
+/** The Browser is at the right of the thread's chat: the checks and the chat box, then its page, none under it. */
 async function expectBrowserBeside(app: ElectronApplication, window: Page) {
   await expect.poll(async () => {
     const l = await layout(window)
     const native = await nativePage(app)
     if (!l.page || !l.checks || !l.chat || !l.box || !l.panel || !native) return `missing: ${JSON.stringify({ ...l, native })}`
-    if (Math.abs(l.page.left - l.panel.left) > 2) return `page not at the pane's left (${l.page.left} vs ${l.panel.left})`
-    if (l.checks.left < l.page.right) return `checks under the page (${l.checks.left} < ${l.page.right})`
-    if (l.box.left < l.page.right) return `chat box under the page (${l.box.left} < ${l.page.right})`
+    if (Math.abs(l.page.right - l.panel.right) > 2) return `page not at the pane's right (${l.page.right} vs ${l.panel.right})`
+    if (l.checks.right > l.page.left) return `checks under the page (${l.checks.right} > ${l.page.left})`
+    if (l.box.right > l.page.left) return `chat box under the page (${l.box.right} > ${l.page.left})`
+    if (l.chat.left > l.panel.left + 2) return `thread chat not at the pane's left (${l.chat.left} vs ${l.panel.left})`
     if (l.chat.width < 360) return `thread chat too narrow (${l.chat.width})`
     if (l.page.width < 340) return `page too narrow (${l.page.width})`
     // The Browser starts at the pane's top, beside the checks, not under them
@@ -145,7 +147,7 @@ async function expectBrowserBeside(app: ElectronApplication, window: Page) {
   }, { timeout: 15_000 }).toBe('ok')
 }
 
-test('a thread\'s browser opens at the left of its chat at 1920, 1400 and 1100px', async ({ launch, profile }) => {
+test('a thread\'s browser opens at the right of its chat at 1920, 1400 and 1100px', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   docsPath = join(profile.configDir, 'docs', 'browser-tools.md')
   const { app, window, pageErrors } = await launch()
@@ -188,9 +190,9 @@ test('a thread\'s browser opens at the left of its chat at 1920, 1400 and 1100px
   const wide = await layout(window)
   expect(wide.projectChat!.width).toBeGreaterThanOrEqual(380)
   await expect(threadChat.getByText('A README explains how to run it')).toBeVisible()
-  await shoot(app, window, '1-1920-browser-left')
+  await shoot(app, window, '1-1920-project-thread-browser')
 
-  // The person drags the panel's edge: the Browser's page follows it (it moved, it was not resized)
+  // The person drags the panel's edge: the Browser's page follows it
   const sash = window.getByTestId('project-panel-sash')
   const sashBox = (await sash.boundingBox())!
   await window.mouse.move(sashBox.x + sashBox.width / 2, sashBox.y + 200)
@@ -205,27 +207,27 @@ test('a thread\'s browser opens at the left of its chat at 1920, 1400 and 1100px
   await expect.poll(async () => (await layout(window)).panel!.width).toBe(wide.panel!.width)
 
   // 1400px with the app's sidebar open (a row of about 1100px): no room for the project chat as
-  // well, so the thread fills the page, Browser left, chat right
+  // well, so the thread fills the page, thread's chat left, Browser right
   await setWindowSize(app, window, 1400, 900)
   await expect(panel).toHaveAttribute('data-thread-browser', 'fills')
   await expect(window.getByTestId('project-chat')).toBeHidden()
   await expectBrowserBeside(app, window)
-  await shoot(app, window, '3-1400-browser-left')
+  await shoot(app, window, '3-1400-thread-fills-browser-right')
   // ... and with the sidebar hidden, the project chat stays beside them
   await window.keyboard.press('ControlOrMeta+b')
   await expect(panel).toHaveAttribute('data-thread-browser', 'beside')
   await expectBrowserBeside(app, window)
   expect((await layout(window)).projectChat!.width).toBeGreaterThanOrEqual(380)
-  await shoot(app, window, '3b-1400-sidebar-hidden-browser-left')
+  await shoot(app, window, '3b-1400-sidebar-hidden-project-thread-browser')
   await window.keyboard.press('ControlOrMeta+b')
   await expect(panel).toHaveAttribute('data-thread-browser', 'fills')
 
-  // 1100px: no room for the project chat too: the thread fills the page, Browser left, chat right
+  // 1100px: no room for the project chat too: the thread fills the page, thread's chat left, Browser right
   await setWindowSize(app, window, 1100, 800)
   await expect(panel).toHaveAttribute('data-thread-browser', 'fills')
   await expect(window.getByTestId('project-chat')).toBeHidden()
   await expectBrowserBeside(app, window)
-  await shoot(app, window, '4-1100-browser-left-fills')
+  await shoot(app, window, '4-1100-thread-fills-browser-right')
 
   // Back to project: the project chat comes back, the Browser above the thread's chat, its box clear
   await pane.getByTestId('thread-pane-back-to-project').click()

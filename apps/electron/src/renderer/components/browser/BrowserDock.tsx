@@ -108,8 +108,11 @@ function isAreaCovered(area: HTMLElement): boolean {
 interface BrowserDockProps {
   sessionId: string
   onClose: () => void
-  /** The side of the transcript it docks on (ChatPage's `browserSide`); above it when there is no room beside. */
-  side?: 'left' | 'right'
+  /**
+   * Follow its place, not only its size (a project thread's pane): a box around it resizing, the
+   * project's panel dragged or the thread's checks growing, can move it without resizing it.
+   */
+  followPlace?: boolean
 }
 
 /** Drop a tab; the active one moves to its right-hand neighbour, else the left */
@@ -126,12 +129,12 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
-export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockProps) {
+export function BrowserDock({ sessionId, onClose, followPlace = false }: BrowserDockProps) {
   const { t } = useTranslation()
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
-  const sideRef = React.useRef(side)
-  sideRef.current = side
+  const followPlaceRef = React.useRef(followPlace)
+  followPlaceRef.current = followPlace
   const [boundId, setBoundId] = React.useState<string | null>(null)
   const boundIdRef = React.useRef<string | null>(null)
   boundIdRef.current = boundId
@@ -229,11 +232,10 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
     const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
     resyncRef.current = schedule
 
-    // Its size; at a thread's chat's left, its place too: a box around it resizing can move it
-    // without resizing it (the project's panel dragged wider with the browser at its left edge)
+    // Its size; in a project thread's pane its place too (`followPlace`)
     const resize = new ResizeObserver(schedule)
     resize.observe(area)
-    if (sideRef.current === 'left') {
+    if (followPlaceRef.current) {
       for (let el = area.parentElement; el && el !== document.body; el = el.parentElement) resize.observe(el)
     }
     window.addEventListener('resize', schedule)
@@ -641,14 +643,12 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
   return (
     <div
       className={cn(
-        'flex h-full min-w-0 flex-col border-subtle bg-background',
-        // On the transcript's left (a thread's pane) it comes first, its edge on its right
-        side === 'left' ? 'order-first border-r' : 'border-l',
+        'flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded
           ? 'flex-1'
           // Beside the transcript; in a narrow place (see ChatPage) above it, most of the height,
           // down to its bars when the chat under it needs the room
-          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-x-0 @max-[719px]/chatpage:border-b',
+          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
       )}
     >
       {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),

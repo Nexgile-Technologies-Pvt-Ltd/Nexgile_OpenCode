@@ -44,19 +44,13 @@ export interface ChatPageProps {
   /** Shown inside another view that has its own header (a project's thread panel): no chat header. */
   hideHeader?: boolean
   /**
-   * Which side of the transcript the session's browser docks on: the right (the session view), or
-   * the left (a project's thread pane, whose chat is at the page's right edge). Too narrow for both,
-   * it is above the transcript either way.
-   */
-  browserSide?: 'left' | 'right'
-  /**
    * Shown above the transcript (a thread's "Done when"): at the top of its column while the browser
    * is beside it, so the browser takes the whole height; above the browser and the transcript otherwise.
    */
   transcriptTop?: React.ReactNode
 }
 
-const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, browserSide = 'right', transcriptTop }: ChatPageProps) {
+const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, transcriptTop }: ChatPageProps) {
   const { t } = useTranslation()
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
@@ -696,10 +690,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, b
       </div>
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
-      {/* The session's browser, docked beside the transcript (title bar globe): at its right, or at
-          its left in a thread's pane (`browserSide`) */}
+      {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
+          pane (`transcriptTop`) it follows its place as the project's panel moves */}
       {browserDockOpen && (
-        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} side={browserSide} />
+        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} />
       )}
       {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
       {sourceControlOpen && (

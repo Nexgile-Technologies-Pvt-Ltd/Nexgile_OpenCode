@@ -11,7 +11,7 @@
  *   scheduled tasks, the `/btw` side questions, or Compare side by side. It can fill the page
  *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it.
  * - Settings open as a pop-up (`ProjectSettingsDialog`).
- * - A thread's browser opens at the left of the thread's chat, and the panel widens for both: most
+ * - A thread's browser opens at the right of the thread's chat, and the panel widens for both: most
  *   of the page, the project chat keeping its least. Where the page has no room for the project chat
  *   too, the panel fills it until the browser closes (Back to project / Collapse gives the project
  *   chat back, the browser then above the thread's chat). Dragged, its width is kept apart.
@@ -325,7 +325,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
   const panelOpen = !!compared || !!paneThread || !!panel
-  // The open thread's browser (at the left of its chat): the panel takes room for both
+  // The open thread's browser (at the right of its chat): the panel takes room for both
   const threadBrowserOpen = !compared && !!paneThread?.sessionId && browserSessions.has(paneThread.sessionId) && !isCompactMode
   // Room for the project chat beside both (before the row is measured, taken as so)
   const roomBeside = rowWidth === 0 || rowWidth >= PROJECT_CHAT_MIN_WIDTH + THREAD_BROWSER_PANEL_MIN_WIDTH

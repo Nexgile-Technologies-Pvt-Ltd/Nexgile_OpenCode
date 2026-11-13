@@ -195,8 +195,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
   }, [workspaceId, projectSlug, thread.id, t])
 
   // What it waits on (asks, budget, folders, Resume) and its "Done when", in view above its chat (a
-  // long list scrolls on its own). Once it started they are at the top of its chat's column, so its
-  // browser, at the chat's left, takes the pane's whole height.
+  // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
+  // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
       {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
@@ -441,8 +441,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   }), [parent, workspaceId, projectSlug, threadId, readOnly, t])
   return (
     <AppShellProvider value={value}>
-      {/* Its browser at the left of its chat: the pane is at the page's right edge, beside the project chat */}
-      <ChatPage sessionId={thread.sessionId!} hideHeader browserSide="left" transcriptTop={top} />
+      <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
     </AppShellProvider>
   )
 }

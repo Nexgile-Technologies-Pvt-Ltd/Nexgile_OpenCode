@@ -18,7 +18,7 @@ export const PROJECT_PANEL_MIN_WIDTH = 340
 /** What the chat beside it keeps at least. */
 export const PROJECT_CHAT_MIN_WIDTH = 380
 /**
- * A thread's pane with its browser open, the browser at the left of the thread's chat: room for
+ * A thread's pane with its browser open, the browser at the right of the thread's chat: room for
  * the browser's 360px and the thread's chat's 380px side by side (ChatPage stacks them below 720px).
  */
 export const THREAD_BROWSER_PANEL_MIN_WIDTH = 760
