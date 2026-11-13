@@ -21,11 +21,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
-import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
+import { doneWhenOverLimit, readDoneWhenLines, reportedDoneWhen, secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 
-/** Whether the thread's last report says a line is met (undefined: it has not said). */
-function lineMet(thread: ThreadRecord, line: string): boolean | undefined {
-  return thread.lastReport?.report.doneWhen.find(item => item.line.trim() === line.trim())?.met
+/**
+ * Whether the thread's last report says the line at `index` is met (undefined: it has not said). A
+ * report often gives a line back reworded a little (quotes or backticks dropped): it is matched by
+ * `reportedDoneWhen`, not by exact text.
+ */
+function lineMet(thread: ThreadRecord, index: number): boolean | undefined {
+  return reportedDoneWhen(thread.doneWhen, index, thread.lastReport?.report.doneWhen ?? [])?.met
 }
 
 type LineState = 'met' | 'notMet' | 'working' | 'open'
@@ -38,12 +42,14 @@ type LineState = 'met' | 'notMet' | 'working' | 'open'
 function lineStates(thread: ThreadRecord): LineState[] {
   const same = (a: string, b: string) => a.trim() === b.trim()
   const progress = thread.running ? thread.doneWhenProgress : undefined
-  const states = thread.doneWhen.map((line): LineState => {
+  const states = thread.doneWhen.map((line, index): LineState => {
     if (progress?.met.some(m => same(m, line))) return 'met'
     if (progress?.working && same(progress.working, line)) return 'working'
-    const reported = lineMet(thread, line)
+    const reported = lineMet(thread, index)
     if (reported === true) return 'met'
     if (reported === false && !thread.running) return 'notMet'
+    // Stopped, and its report does not answer this line: what it last said it met still holds
+    if (reported === undefined && !thread.running && thread.doneWhenProgress?.met.some(m => same(m, line))) return 'met'
     return 'open'
   })
   if (thread.running && !progress) {

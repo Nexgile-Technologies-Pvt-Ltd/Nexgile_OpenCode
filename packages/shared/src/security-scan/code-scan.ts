@@ -52,7 +52,7 @@ export interface CodeScanOptions {
 export const CODE_RULES: readonly CodeRule[] = [
   { id: 'secret.aws-access-key', severity: 'critical', message: 'AWS access key in the code', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { id: 'secret.private-key', severity: 'critical', message: 'Private key in the code', pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/ },
-  { id: 'secret.api-token', severity: 'high', message: 'API token in the code', pattern: /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b/ },
+  { id: 'secret.api-token', severity: 'high', message: 'API token in the code', pattern: /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}|[sr]k_live_[0-9A-Za-z]{20,}|gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b/ },
   { id: 'secret.hardcoded-password', severity: 'medium', message: 'Hard-coded password or secret', pattern: /\b(?:password|passwd|pwd|secret|api_?key|access_?token|auth_?token)\s*[:=]\s*['"][^'"\s$<{]{6,}['"]/i },
   { id: 'code.shell-injection', severity: 'high', message: 'Shell command built from variables (command injection)', pattern: /\b(?:exec|execSync|spawnSync|spawn)\s*\(\s*`[^`]*\$\{|\bshell\s*=\s*True\b|\bos\.system\s*\(|\bos\.popen\s*\(/, codeOnly: true },
   { id: 'code.sql-concatenation', severity: 'high', message: 'SQL built by string concatenation or interpolation (SQL injection)', pattern: /\b(?:SELECT\s[^\n]{0,80}?\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^\n]{0,120}?(?:\$\{|["'`]\s*\+\s*[A-Za-z_]|\{[A-Za-z_]\w*\}|%s["']\s*%)/, codeOnly: true },
@@ -179,8 +179,13 @@ export function scanCodeText(text: string, file: string): CodeScanFinding[] {
     if (!(INSTALL_RULE_CATEGORIES as Set<string>).has(finding.category)) continue;
     findings.push({ rule: finding.rule, severity: finding.severity, file, line: finding.line ?? 1, message: finding.message, excerpt: finding.excerpt ?? '' });
   }
-  return findings;
+  // A line a specific secret rule caught (an AWS key, a private key, an API token) is not reported
+  // again as a generic "hard-coded secret": a Stripe live key showed as HIGH and as MEDIUM on one line
+  const specificSecretLines = new Set(findings.filter(f => f.rule.startsWith('secret.') && f.rule !== GENERIC_SECRET_RULE).map(f => f.line));
+  return findings.filter(f => f.rule !== GENERIC_SECRET_RULE || !specificSecretLines.has(f.line));
 }
+
+const GENERIC_SECRET_RULE = 'secret.hardcoded-password';
 
 function toPosix(path: string): string {
   return sep === '/' ? path : path.split(sep).join('/');

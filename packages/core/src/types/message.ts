@@ -345,6 +345,9 @@ export interface SkillCommandsRan {
   }>;
 }
 
+/** Who sent a user-role message that is not the person's (see `Message.sender`). */
+export type MessageSender = 'github' | 'coordinator' | 'thread' | 'app';
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -400,9 +403,17 @@ export interface Message {
   /**
    * A user-role message the app sent on someone else's behalf, never the person's words. `github`:
    * GitHub's news about a thread's pull request (THR-16). The model reads all of it; the chat shows
-   * its first paragraph as a notice instead of the person's bubble.
+   * its first paragraph as a notice instead of the person's bubble. `coordinator`, `thread` and
+   * `app`: a project's coordinator, another thread or the app itself writing to a thread; the model
+   * reads it, the chat does not show it (the thread's Steps list it).
    */
-  sender?: 'github';
+  sender?: MessageSender;
+  /**
+   * For a `hidden` message: what the chat shows in its place, as the person's bubble. A project's
+   * first thread started for a message in the project chat shows that message (its brief, which the
+   * model reads, stays hidden).
+   */
+  shownAs?: string;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
