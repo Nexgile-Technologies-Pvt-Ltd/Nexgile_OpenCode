@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import type { EditorCommand } from '@nexgile/shared/slash-commands'
-import { IMPORT_TOOL_LABELS, SPEC_SUBCOMMANDS, matchSpecName } from '@nexgile/shared/slash-commands'
+import { IMPORT_TOOLS, IMPORT_TOOL_LABELS, SPEC_SUBCOMMANDS, matchSpecName } from '@nexgile/shared/slash-commands'
 import type {
   BatchPlan,
   BatchPlanProgress,
@@ -388,9 +388,12 @@ export function ImportCard({ ctx, command }: { ctx: EditorCardContext; command: 
     <div className="flex flex-col gap-3">
       {command.dryRun && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.plan.dryRun')}</p>}
       {command.user && <p className="text-label-sm text-secondary">{t('editorCommands.import.user')}</p>}
-      {command.unknown.length > 0 && <ErrorLine message={t('editorCommands.import.unknownArgs', { args: command.unknown.join(' ') })} />}
+      {!command.user && !data.noProjectFolder && <p className="text-label-sm text-secondary [overflow-wrap:anywhere]">{t('editorCommands.import.folder', { folder: data.projectRoot })}</p>}
+      {data.noProjectFolder && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.import.noFolder')}</p>}
+      {data.untrusted && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.import.untrusted')}</p>}
+      {command.unknown.length > 0 && <ErrorLine message={t('editorCommands.import.unknownArgs', { args: command.unknown.join(' '), tools: IMPORT_TOOLS.join(', ') })} />}
       {rows.length === 0
-        ? <p className="py-3 text-label-sm text-tertiary">{t(command.user ? 'editorCommands.import.nothingUser' : 'editorCommands.import.nothing')}</p>
+        ? (data.noProjectFolder ? null : <p className="py-3 text-label-sm text-tertiary">{t(command.user ? 'editorCommands.import.nothingUser' : 'editorCommands.import.nothing')}</p>)
         : <PlanList rows={rows} selected={selected} onToggle={toggle} label={t('editorCommands.plan.items')} />}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={ctx.close}>{command.dryRun ? t('common.close') : t('common.cancel')}</Button>

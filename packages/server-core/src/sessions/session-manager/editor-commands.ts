@@ -18,7 +18,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
@@ -30,7 +30,8 @@ import * as btw from './btw'
 import { listMcpPrompts } from './slash-command-files'
 import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPrompt, isGitHubRemote, parseBatchPlan, type BatchPlan, type BatchPublish } from '@nexgile/shared/slash-commands/batch'
 import { checkGitHubCli } from '../../threads/github-cli-check'
-import { applyImportPlan, planImport, type ImportContext } from '@nexgile/shared/slash-commands/import-plan'
+import { applyImportPlan, planImport, type ImportContext, type ImportPlan } from '@nexgile/shared/slash-commands/import-plan'
+import type { ImportTool } from '@nexgile/shared/slash-commands'
 import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
 import type { SessionGoalHandler } from '@nexgile/shared/agent/goal-check'
 import type { Message } from '@nexgile/core/types'
@@ -450,6 +451,22 @@ async function startBatch(this: SessionManager, managed: ManagedSession, plan: B
 // Dispatch
 // ---------------------------------------------------------------------------
 
+/**
+ * The /import plan. A folder's steering, skills and commands apply only once it is trusted, so a
+ * plan for an untrusted folder says so: the copies would otherwise sit there unused, unexplained.
+ */
+export function importPlanFor(
+  ctx: ImportContext,
+  tools: ImportTool[],
+  { trusted = isFolderTrusted, workspaceRoot }: { trusted?: (folder: string) => boolean; workspaceRoot?: string } = {},
+): ImportPlan {
+  const plan = planImport(ctx, tools)
+  if (ctx.user) return plan
+  // Without a folder of its own (or a workspace default) the chat reads the app's workspace folder
+  if (workspaceRoot && resolve(ctx.projectRoot) === resolve(workspaceRoot)) return { ...plan, noProjectFolder: true }
+  return { ...plan, untrusted: !trusted(ctx.projectRoot) }
+}
+
 function importContext(managed: ManagedSession, user = false): ImportContext {
   return { projectRoot: projectRootOf(managed), user }
 }
@@ -501,7 +518,7 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'batchStart':
       return await startBatch.call(this, managed, req.plan, req.taskIds) as R
     case 'importPlan':
-      return planImport(importContext(managed, req.user === true), req.tools) as R
+      return importPlanFor(importContext(managed, req.user === true), req.tools, { workspaceRoot: managed.workspace.rootPath }) as R
     case 'importApply': {
       const ctx = importContext(managed, req.user === true)
       const result = applyImportPlan(planImport(ctx, req.tools), req.itemIds, ctx)
