@@ -153,7 +153,7 @@ export interface CoordinatorHost {
    * THR-08: the person's choice on a Decision card a thread asked for goes to that thread; and the
    * coordinator's `message_thread` (`runStopped` false: a thread the person stopped only keeps it).
    */
-  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean }): FollowUpDelivery | void
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator' }): FollowUpDelivery | void
   /** `stop_thread`: the coordinator stops a thread, saying why. */
   stopThread?(workspaceId: string, project: LoadedProject, threadId: string, why: string): Promise<void>
   /** `resolve_thread`: the coordinator resolves a thread. */
@@ -975,7 +975,7 @@ export class ProjectCoordinator {
       ...(person?.kind === 'user_message' && !relayedFrom ? { personMessage: personMessageText(person) } : {}),
       ...(relayedFrom ? { relayedFrom } : {}),
     })
-    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom }) ?? 'ran'
+    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator' }) ?? 'ran'
     this.followUps.set(key, [...sent, { threadId: thread.id, message, at: now }].slice(-100))
     appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),

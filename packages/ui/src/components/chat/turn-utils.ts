@@ -342,6 +342,9 @@ export interface GroupTurnsOptions {
   isSessionProcessing?: boolean
 }
 
+/** Senders whose messages to a session the chat never shows (see `Message.sender`). */
+const HIDDEN_SENDERS: ReadonlySet<string> = new Set(['coordinator', 'thread', 'app'])
+
 /**
  * Groups messages into turns for TurnCard rendering
  *
@@ -362,7 +365,13 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
   // must reach the model (they drive a turn) but must never render as a bubble —
   // e.g. the WS2 background-task-completion nudge that wakes an idle session. The
   // assistant response they trigger has its own turnId and still renders normally.
-  const visibleMessages = messages.filter(m => !m.hidden)
+  // A hidden message with `shownAs` (a project thread's brief) shows as the person's words it was
+  // started for. Messages a project's coordinator, another thread or the app sent a thread are the
+  // model's to read, not the person's: the chat does not show them.
+  const visibleMessages = messages.flatMap(m => {
+    if (m.hidden) return m.shownAs?.trim() ? [{ ...m, hidden: undefined, content: m.shownAs }] : []
+    return m.sender && HIDDEN_SENDERS.has(m.sender) ? [] : [m]
+  })
   // Sort by timestamp for correct chronological order
   // This ensures correct turn grouping even if messages are added out of order during streaming
   const sortedMessages = [...visibleMessages].sort((a, b) => a.timestamp - b.timestamp)

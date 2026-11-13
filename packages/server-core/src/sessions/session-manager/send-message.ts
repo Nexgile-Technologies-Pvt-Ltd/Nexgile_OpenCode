@@ -180,6 +180,7 @@ export async function sendMessage(
       // transcript bubble (e.g. background-task-completion nudge).
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
+      ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
     }
     managed.messages.push(userMessage)
 
@@ -264,6 +265,7 @@ export async function sendMessage(
       // transcript bubble (e.g. background-task-completion nudge).
       ...(options?.hidden ? { hidden: true } : {}),
       ...(options?.sender ? { sender: options.sender } : {}),
+      ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
     }
     managed.messages.push(userMessage)
 

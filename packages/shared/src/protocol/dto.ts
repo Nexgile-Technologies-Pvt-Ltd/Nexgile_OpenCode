@@ -670,9 +670,16 @@ export interface SendMessageOptions {
   /**
    * Who the message is from when it is not the person (stored as `Message.sender`): it still
    * drives a turn and reaches a running one as any text message does, but the chat shows it as a
-   * notice. `github`: GitHub's news about a thread's pull request (THR-16).
+   * notice. `github`: GitHub's news about a thread's pull request (THR-16). `coordinator`, `thread`
+   * and `app`: a project's coordinator, another thread or the app itself writing to a thread, which
+   * the chat does not show at all.
    */
-  sender?: 'github'
+  sender?: 'github' | 'coordinator' | 'thread' | 'app'
+  /**
+   * With `hidden`: what the chat shows in the message's place, as the person's bubble (stored as
+   * `Message.shownAs`). A project's first thread shows the person's message it was started for.
+   */
+  shownAs?: string
   /**
    * Thinking level for this turn only (and its automatic retries); the session's own level is
    * unchanged and no adaptive-thinking check runs. Used by app-driven turns with a known shape,

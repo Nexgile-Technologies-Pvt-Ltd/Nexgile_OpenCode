@@ -265,7 +265,21 @@ interface ThreadSession {
   budgetStop?: boolean
   offActivity?: () => void
   activityCheck?: ReturnType<typeof setTimeout>
+  /**
+   * Its "Done when" checklist this turn: the steps (tool calls) it took, whether it said where it is
+   * (`done_when_progress`) and whether it was reminded to.
+   */
+  checklist?: { steps: number; said?: boolean; reminded?: boolean }
 }
+
+/**
+ * After this many steps of a turn without a word on its "Done when" lines (`done_when_progress`),
+ * a thread is reminded once, so its checklist does not sit at 0 until its report.
+ */
+export const DONE_WHEN_REMIND_AFTER_STEPS = 8
+
+/** The reminder (model-facing; the thread's chat does not show it). */
+export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no line started or met, and the person follows it live. Call `done_when_progress` now: `working_on` with the number of the line you are on, and `met` with every line that already holds. Then call it again each time you meet a line, not only at the end. It does not end your turn.'
 
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
@@ -340,6 +354,18 @@ function waitPeer(other: ThreadRecord) {
     state: threadState(other),
     ...(report ? { report: [report.summary, report.did].filter(s => s.trim()).join('\n\n') } : {}),
   }
+}
+
+/**
+ * Whether `thread` is the first of the threads started for its message in the project chat (the
+ * earliest made; one message may start several). Only that one shows the message in its chat.
+ */
+export function firstThreadFor(threads: readonly Pick<ThreadRecord, 'id' | 'fromEntryId' | 'createdAt'>[], thread: Pick<ThreadRecord, 'id' | 'fromEntryId'>): boolean {
+  if (!thread.fromEntryId) return false
+  const first = threads
+    .filter(t => t.fromEntryId === thread.fromEntryId)
+    .reduce<Pick<ThreadRecord, 'id' | 'createdAt'> | undefined>((best, t) => !best || Date.parse(t.createdAt) < Date.parse(best.createdAt) ? t : best, undefined)
+  return (first?.id ?? thread.id) === thread.id
 }
 
 /** THR-10: messages from other threads, as the thread reads them. */
@@ -683,7 +709,7 @@ export class ThreadRunner {
    * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
    * that never started finds it at the end of its task.
    */
-  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean } = {}): FollowUpDelivery {
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator' } = {}): FollowUpDelivery {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
@@ -714,8 +740,10 @@ export class ThreadRunner {
       return 'added'
     }
     const sessionId = thread.sessionId
+    // `sender`: the coordinator's words, which the thread's chat does not show (its model reads them)
+    const from: SendMessageOptions | undefined = options.sender ? { sender: options.sender } : undefined
     if (thread.running) {
-      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+      void Promise.resolve().then(() => from ? this.host.sessions.sendMessage(sessionId, text, undefined, undefined, from) : this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
       })
       return 'steered'
@@ -728,7 +756,7 @@ export class ThreadRunner {
       return 'held'
     }
     this.track(workspaceId, project, thread, sessionId)
-    return this.wake(workspaceId, project, thread, text) ? 'ran' : 'held'
+    return this.wake(workspaceId, project, thread, text, from) ? 'ran' : 'held'
   }
 
   /**
@@ -847,7 +875,7 @@ export class ThreadRunner {
     const live: ThreadSession = { workspaceId, projectId: project.config.id, threadId: thread.id }
     this.bySession.set(sessionId, live)
     this.setCallbacks(sessionId, live, thread)
-    live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
+    live.offActivity = this.host.sessions.onSessionActivity(sessionId, (event) => this.activity(sessionId, event))
   }
 
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
@@ -1060,7 +1088,9 @@ export class ThreadRunner {
     if (thread.running && thread.sessionId && this.bySession.has(thread.sessionId)) {
       const target = thread.sessionId
       const titles = new Map([[from, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === from)?.title ?? from]])
-      void Promise.resolve().then(() => this.host.sessions.sendMessage(target, inboxText([{ from, text, at }], titles).join(''))).catch((error: unknown) => {
+      // The coordinator's or another thread's words: the model reads them, the thread's chat does not show them
+      const sender: SendMessageOptions = { sender: from === 'coordinator' ? 'coordinator' : 'thread' }
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(target, inboxText([{ from, text, at }], titles).join(''), undefined, undefined, sender)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not tell thread ${thread.id}: ${error instanceof Error ? error.message : String(error)}`)
       })
       return true
@@ -1131,6 +1161,7 @@ export class ThreadRunner {
     const project = this.resolve(live.workspaceId, live.projectId)
     const thread = this.threadOf(project, live.threadId)
     const lines = thread.doneWhen
+    ;(live.checklist ??= { steps: 0 }).said = true
     if (lines.length === 0) throw new Error('Your thread has no "Done when" lines.')
     const lineAt = (n: unknown): string => {
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > lines.length) {
@@ -1186,17 +1217,19 @@ export class ThreadRunner {
     if (allowance.verdict === 'repeat') return { message: `"${recipient.title}" got this message a moment ago: not sent again.` }
     if (allowance.verdict === 'full') throw new Error(`You wrote to "${recipient.title}" ${MESSAGE_LIMITS.perHour} times this hour. Wait, or write to the coordinator.`)
     const words = threadMessageText(sender.title, sender.id, text)
+    // Another thread's words: the recipient's model reads them, its chat does not show them
+    const fromThread: SendMessageOptions = { sender: 'thread' }
 
     let delivery: 'steered' | 'ran' | 'held'
     let heldWhy: 'budget' | 'paused' | 'runs' | 'not_started' | 'not_running' = 'not_running'
     const working = !!recipient.running && !!recipient.sessionId && this.bySession.has(recipient.sessionId)
     if (working) {
       const target = recipient.sessionId!
-      void Promise.resolve().then(() => this.host.sessions.sendMessage(target, words)).catch((error: unknown) => {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(target, words, undefined, undefined, fromThread)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${recipient.id}: ${error instanceof Error ? error.message : String(error)}`)
       })
       delivery = 'steered'
-    } else if (recipient.sessionId && allowance.mayRun && this.wake(live.workspaceId, project, recipient, words)) {
+    } else if (recipient.sessionId && allowance.mayRun && this.wake(live.workspaceId, project, recipient, words, fromThread)) {
       delivery = 'ran'
     } else if (recipient.sessionId && allowance.mayRun) {
       // At its budget the words wait for the person's Approve; THR-24: while the project is paused, for Resume.
@@ -1310,6 +1343,8 @@ export class ThreadRunner {
       const thread = this.threadOf(project, threadId)
       // A new turn starts its "Done when" checklist over: it says again where it is; its report decides
       if (thread.doneWhenProgress) this.patch(project, threadId, th => { th.doneWhenProgress = undefined })
+      const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
+      if (live) live.checklist = undefined
       const dir = thread.worktree && !thread.worktreeRemovedAt
         ? thread.worktree
         : expandPath((thread.folder || project.config.workingDirectory || '').trim())
@@ -1675,9 +1710,11 @@ export class ThreadRunner {
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
     }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     await this.markTurnStart(workspaceId, project, thread.id)
-    // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work
+    // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
+    // The first thread started for a message in the project chat shows that message in its place.
+    const shownAs = personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : ''
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true }))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}) }))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -1718,7 +1755,7 @@ export class ThreadRunner {
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     this.setCallbacks(sessionId, live, thread)
-    live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
+    live.offActivity = this.host.sessions.onSessionActivity(sessionId, (event) => this.activity(sessionId, event))
     return live
   }
 
@@ -2265,13 +2302,36 @@ export class ThreadRunner {
    * its place. Activity is announced before the event that brings a prompt is handled, so the
    * check runs a moment later.
    */
-  private activity(sessionId: string): void {
+  private activity(sessionId: string, event?: { type: string; parentToolUseId?: string }): void {
     const live = this.bySession.get(sessionId)
-    if (!live || live.activityCheck) return
+    if (!live) return
+    if (event?.type === 'tool_start' && !event.parentToolUseId) this.countStep(sessionId, live)
+    if (live.activityCheck) return
     live.activityCheck = setTimeout(() => {
       live.activityCheck = undefined
       this.checkWaiting(sessionId)
     }, ACTIVITY_CHECK_MS)
+  }
+
+  /**
+   * A step of a thread's turn: one with "Done when" lines that took `DONE_WHEN_REMIND_AFTER_STEPS`
+   * steps without saying where it is gets `DONE_WHEN_REMINDER` once, at its next step.
+   */
+  private countStep(sessionId: string, live: ThreadSession): void {
+    const checklist = live.checklist ??= { steps: 0 }
+    checklist.steps++
+    if (checklist.said || checklist.reminded || checklist.steps < DONE_WHEN_REMIND_AFTER_STEPS || live.stopping || live.checking) return
+    let thread: ThreadRecord | undefined
+    try {
+      thread = this.threadOf(this.resolve(live.workspaceId, live.projectId), live.threadId)
+    } catch {
+      return
+    }
+    if (!thread.running || thread.doneWhen.length === 0 || thread.doneWhenProgress) return
+    checklist.reminded = true
+    void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, DONE_WHEN_REMINDER, undefined, undefined, { sender: 'app' })).catch((error: unknown) => {
+      this.host.log?.warn(`[threads] could not remind thread ${live.threadId} of its checklist: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 
   private checkWaiting(sessionId: string): void {
