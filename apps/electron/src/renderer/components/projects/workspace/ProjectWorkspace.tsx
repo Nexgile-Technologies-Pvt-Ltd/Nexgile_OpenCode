@@ -213,7 +213,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     try {
       await Promise.all(live.map(th => window.electronAPI.sessionCommand(th.sessionId!, { type: 'editorCommand', request: { kind: 'goalClear' } })))
       for (const th of live) notifyGoalChanged(th.sessionId!)
-      toast.success(t('threads.commands.goalCleared'), { description: live.map(th => th.title).join('\n') })
+      toast.success(t('threads.commands.goalCleared'), { description: live.map(th => th.title).join(' · ') })
     } catch (err) {
       console.error('[ProjectWorkspace] Clearing the goals failed:', err)
       toast.error(t('editorCommands.failed'), { description: err instanceof Error ? err.message : String(err) })
@@ -257,7 +257,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         }
         const lines = [...(goal ? [t('threads.commands.goalLine', { goal })] : []), ...goalThreads.map(th => th.title)]
         if (lines.length === 0) toast.info(t('threads.commands.goalNone'), { description: t('threads.commands.goalNoneHint') })
-        else toast.info(t('threads.commands.goalShow'), { description: lines.join('\n') })
+        else toast.info(t('threads.commands.goalShow'), { description: lines.join(' · ') })
         return
       }
     }

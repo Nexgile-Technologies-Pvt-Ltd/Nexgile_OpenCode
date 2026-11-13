@@ -13,6 +13,8 @@ import type { EditorCommand } from '@nexgile/shared/slash-commands'
 import { IMPORT_TOOL_LABELS, SPEC_SUBCOMMANDS, matchSpecName } from '@nexgile/shared/slash-commands'
 import type {
   BatchPlan,
+  BatchPlanProgress,
+  BatchPublish,
   BatchStartResult,
   ContextUsageReport,
   ImportApplyResult,
@@ -67,20 +69,21 @@ function ErrorLine({ message }: { message: string }) {
   return <p role="alert" className="py-2 text-label-sm text-destructive">{message}</p>
 }
 
-function useEditorCommand<T>(load: () => Promise<T>, deps: React.DependencyList): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
+/** `load` gets a signal that aborts when the card closes or loads again (a load that polls stops then) */
+function useEditorCommand<T>(load: (signal: AbortSignal) => Promise<T>, deps: React.DependencyList): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
   const [data, setData] = React.useState<T | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [nonce, setNonce] = React.useState(0)
   React.useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setError(null)
-    load().then(
-      value => { if (!cancelled) { setData(value); setLoading(false) } },
-      err => { if (!cancelled) { setError(errorText(err)); setLoading(false) } },
+    load(controller.signal).then(
+      value => { if (!controller.signal.aborted) { setData(value); setLoading(false) } },
+      err => { if (!controller.signal.aborted) { setError(errorText(err)); setLoading(false) } },
     )
-    return () => { cancelled = true }
+    return () => { controller.abort() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce])
   return { data, error, loading, reload: () => setNonce(n => n + 1) }
@@ -317,7 +320,7 @@ function PlanList({ rows, selected, onToggle, label }: { rows: PlanRow[]; select
               <span className="truncate text-label">{row.title}</span>
               <span className="shrink-0 rounded-sm bg-fill-hover px-1.5 text-[11px] text-secondary">{row.badge}</span>
             </div>
-            <div className="break-all text-label-sm text-tertiary">{row.detail}</div>
+            <div className="text-label-sm text-tertiary [overflow-wrap:anywhere]">{row.detail}</div>
             {row.note && <div className="text-label-sm text-secondary">{row.note}</div>}
           </div>
         </li>
@@ -459,11 +462,34 @@ export function MigrateCard({ ctx, command }: { ctx: EditorCardContext; command:
   )
 }
 
+/** What the tasks do with their work in this repository: a draft PR, a pushed branch, or a commit only */
+function batchIntro(t: (key: string) => string, publish: BatchPublish | undefined): string {
+  if (publish?.kind === 'commit') return t('editorCommands.batch.introCommit')
+  if (publish?.kind === 'push') {
+    if (publish.reason === 'gh-missing') return t('editorCommands.batch.introPushGhMissing')
+    if (publish.reason === 'gh-signed-out') return t('editorCommands.batch.introPushGhSignedOut')
+    return t('editorCommands.batch.introPushNotGithub')
+  }
+  return t('editorCommands.batch.intro')
+}
+
+/** How often the /batch card asks whether its plan is ready */
+const BATCH_PLAN_POLL_MS = 1000
+
 export function BatchCard({ ctx, command }: { ctx: EditorCardContext; command: Extract<EditorCommand, { id: 'batch' }> }) {
   const { t } = useTranslation()
-  const { data, error, loading } = useEditorCommand<BatchPlan | null>(async () => {
+  const { data, error, loading } = useEditorCommand<BatchPlan | null>(async signal => {
     if (!command.description.trim()) return null
-    return window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchPlan', description: command.description } })
+    // Planning can outlast a request, so it starts at once and the card asks until it is done
+    const planId = crypto.randomUUID()
+    let progress: BatchPlanProgress = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchPlan', description: command.description, planId } })
+    while (progress.status === 'planning') {
+      await new Promise(resolve => setTimeout(resolve, BATCH_PLAN_POLL_MS))
+      if (signal.aborted) return null
+      progress = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchPlanResult', planId } })
+    }
+    if (progress.status === 'failed') throw new Error(progress.error)
+    return progress.plan
   }, [ctx.sessionId, command])
   const [selected, toggle, reset] = useSelection([])
   const [result, setResult] = React.useState<BatchStartResult | null>(null)
@@ -505,7 +531,7 @@ export function BatchCard({ ctx, command }: { ctx: EditorCardContext; command: E
   const rows: PlanRow[] = data.tasks.map(task => ({ id: task.id, title: task.title, detail: task.prompt, badge: task.branch, selectable: true }))
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-label-sm text-secondary">{t('editorCommands.batch.intro')}</p>
+      <p className="text-label-sm text-secondary">{batchIntro(t, data.publish)}</p>
       <PlanList rows={rows} selected={selected} onToggle={toggle} label={t('editorCommands.batch.tasks')} />
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={ctx.close}>{t('common.cancel')}</Button>

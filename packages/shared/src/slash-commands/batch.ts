@@ -1,7 +1,8 @@
 /**
  * `/batch <description>` (MSH-09): plan a large change as independent tasks. After the user
  * approves the plan, each task runs in its own session in its own git worktree, and the agent
- * publishes its work as a draft pull request.
+ * publishes its work as the repository allows: a draft pull request on GitHub, else a pushed branch,
+ * else a commit on its branch (`BatchPublish`).
  *
  * Pure: the planning prompt, the plan parser and the per-task prompt.
  */
@@ -15,9 +16,61 @@ export interface BatchTask {
   branch: string;
 }
 
+/**
+ * How a task's finished work leaves its worktree. The app decides it from the repository before the
+ * tasks start, so a task never tries what cannot work (a pull request where origin is no GitHub
+ * repository used to end every task with "gh pr create failed"):
+ * - `pull-request`: origin is on GitHub and the GitHub CLI is signed in: push and open a draft PR
+ * - `push`: origin is another remote, or `gh` is not ready: push the branch, no pull request
+ * - `commit`: no origin: the commit stays on the task's branch
+ */
+export type BatchPublish =
+  | { kind: 'pull-request' }
+  | { kind: 'push'; reason: BatchNoPullRequestReason }
+  | { kind: 'commit' };
+
+export type BatchNoPullRequestReason = 'not-github' | 'gh-missing' | 'gh-signed-out';
+
 export interface BatchPlan {
   description: string;
   tasks: BatchTask[];
+  /** How the tasks will publish, for the card (Start decides again from the repository) */
+  publish?: BatchPublish;
+}
+
+/** The host of a remote URL (`https://host/…`, `ssh://git@host/…`, `git@host:owner/repo`), lower-cased; null for a folder. */
+export function remoteHost(url: string): string | null {
+  const trimmed = url.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)/i.exec(trimmed);
+  if (withScheme) return /^file$/i.test(trimmed.split(':')[0]!) ? null : withScheme[1]!.toLowerCase();
+  // scp-like `user@host:path` or `host:path` (a Windows drive `C:\…` or `C:/…` is a folder)
+  const scp = /^(?:[^@/\\\s]+@)?([^/\\\s:]{2,}):(?!\/\/)/.exec(trimmed);
+  return scp ? scp[1]!.toLowerCase() : null;
+}
+
+/** Whether `gh` can open pull requests on this remote: github.com, GitHub Enterprise Cloud (`*.ghe.com`) or a `github.` host. */
+export function isGitHubRemote(url: string): boolean {
+  const host = remoteHost(url);
+  return !!host && (host === 'github.com' || host.endsWith('.github.com') || host.endsWith('.ghe.com') || /(^|\.)github\./.test(host));
+}
+
+const NO_PULL_REQUEST_BECAUSE: Record<BatchNoPullRequestReason, string> = {
+  'not-github': 'origin is not a GitHub repository',
+  'gh-missing': 'the GitHub CLI (gh) is not installed',
+  'gh-signed-out': 'the GitHub CLI (gh) is not signed in',
+};
+
+/** The task prompt's line on publishing: exactly what to do for this repository. */
+export function batchPublishLine(publish: BatchPublish, task: Pick<BatchTask, 'title' | 'branch'>): string {
+  const never = 'Never look for, create or use another repository.';
+  switch (publish.kind) {
+    case 'pull-request':
+      return `Then push the branch to origin and open a draft pull request with \`gh pr create --draft\` whose title is "${task.title}", and report its link. If the push or \`gh\` fails, leave the commit on the branch and report what happened. ${never}`;
+    case 'push':
+      return `Then push the branch to origin (\`git push -u origin ${task.branch}\`) and report it. Do not open a pull request: ${NO_PULL_REQUEST_BECAUSE[publish.reason]}. If the push fails, leave the commit on the branch and report what happened. ${never}`;
+    case 'commit':
+      return `This repository has no remote: leave the commit on the branch and report it. Do not push or open a pull request. ${never}`;
+  }
 }
 
 /** Most tasks one batch may hold. */
@@ -80,12 +133,13 @@ export function parseBatchPlan(description: string, text: string | null | undefi
 }
 
 /** The first message of one task's session (it runs in the task's worktree). */
-export function buildBatchTaskPrompt(plan: BatchPlan, task: BatchTask, worktree: string): string {
+export function buildBatchTaskPrompt(plan: BatchPlan, task: BatchTask, worktree: string, publish: BatchPublish = { kind: 'pull-request' }): string {
   return [
     `<batch_task id="${task.id}" branch="${task.branch}">`,
     `This is one task of a batch change: ${plan.description}`,
     `You work in the git worktree ${worktree} on the branch ${task.branch}. Other tasks of the batch run in parallel on their own branches: change only what this task needs.`,
-    'When the work is done and checked, commit it, push the branch, and open a draft pull request (for example with `gh pr create --draft`) whose title is the task title. Report the pull request link.',
+    'Check your change as the project checks its own: run its tests (or the build or linter it has) for what you changed, and fix what fails. Then commit it.',
+    batchPublishLine(publish, task),
     '</batch_task>',
     '',
     `Task: ${task.title}`,

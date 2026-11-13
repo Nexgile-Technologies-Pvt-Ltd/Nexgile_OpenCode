@@ -19,20 +19,24 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { isFolderTrusted } from '@nexgile/shared/config'
+import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, BatchStartResult } from '@nexgile/shared/protocol'
+import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, BatchPlanProgress, BatchStartResult } from '@nexgile/shared/protocol'
 import { goalConditionTooLong, goalOnResume, isLiveGoal, normalizeSessionGoal, newSessionGoal, serializeGoalConversation, type SessionGoal, type SessionGoalReport } from '@nexgile/shared/slash-commands/goal'
 import { btwContextStart } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './btw'
 import { listMcpPrompts } from './slash-command-files'
-import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPrompt, parseBatchPlan, type BatchPlan } from '@nexgile/shared/slash-commands/batch'
+import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPrompt, isGitHubRemote, parseBatchPlan, type BatchPlan, type BatchPublish } from '@nexgile/shared/slash-commands/batch'
+import { checkGitHubCli } from '../../threads/github-cli-check'
 import { applyImportPlan, planImport, type ImportContext } from '@nexgile/shared/slash-commands/import-plan'
 import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
 import type { SessionGoalHandler } from '@nexgile/shared/agent/goal-check'
 import type { Message } from '@nexgile/core/types'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import { createWorktree } from '../../services/coding-repos/worktree'
+import { runGit } from '../../services/git'
 import { findGitRoot } from '../../services/project-folder-check'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { sessionLog } from './runtime'
@@ -303,10 +307,111 @@ function topLevelEntries(dir: string | undefined): string[] {
  * session's folder must be in a git repository; say so before asking the model for a plan
  * (MSH-09-11), not after it.
  */
-export function batchFolderProblem(workingDirectory: string | undefined): string | null {
+export function batchFolderProblem(workingDirectory: string | undefined, trusted: (folder: string) => boolean = isFolderTrusted): string | null {
   if (!workingDirectory) return 'The session has no project folder: choose a git repository first'
   if (!findGitRoot(workingDirectory)) return `/batch needs a git repository: ${workingDirectory} is not in one, so there is nowhere to make a worktree for each task. Run \`git init\` there, or choose a repository as the project folder.`
+  // Each task runs commands in its own copy of the folder, on its own: in a folder that is not
+  // trusted every command asks first, and the tasks would stop at prompts no one sees
+  if (!trusted(workingDirectory)) return `/batch runs commands in a copy of ${workingDirectory} for each task, so the folder must be trusted first: trust it from the banner above the message box, or in Settings > Permissions.`
   return null
+}
+
+/**
+ * Plans being made, by the id the card gave. The planning call can take longer than a request may
+ * stay open (30 s on the client), and the card showed "Request timeout: sessions:command (30000ms)"
+ * while the model was still planning, so `batchPlan` answers at once and the card asks again.
+ */
+const batchPlans = new Map<string, { sessionId: string; startedAt: number; progress: BatchPlanProgress }>()
+/** A plan no card asked for in this time (the card was closed) is forgotten */
+const BATCH_PLAN_KEEP_MS = 15 * 60_000
+
+export function startBatchPlan(
+  managed: Pick<ManagedSession, 'id' | 'workingDirectory'>,
+  description: string,
+  planId: string,
+  plan: (description: string) => Promise<BatchPlan>,
+  { now = Date.now(), trusted = isFolderTrusted }: { now?: number; trusted?: (folder: string) => boolean } = {},
+): BatchPlanProgress {
+  const text = description.trim()
+  if (!text) throw new Error('Describe the change after /batch')
+  const problem = batchFolderProblem(managed.workingDirectory, trusted)
+  if (problem) throw new Error(problem)
+  for (const [id, entry] of batchPlans) {
+    if (now - entry.startedAt > BATCH_PLAN_KEEP_MS) batchPlans.delete(id)
+  }
+  const known = batchPlans.get(planId)
+  if (known && known.sessionId === managed.id) return known.progress
+  const entry: { sessionId: string; startedAt: number; progress: BatchPlanProgress } = { sessionId: managed.id, startedAt: now, progress: { status: 'planning' } }
+  batchPlans.set(planId, entry)
+  plan(text).then(
+    result => { entry.progress = { status: 'ready', plan: result } },
+    error => {
+      entry.progress = { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+      sessionLog.warn(`[batch] Planning in ${managed.id} failed: ${entry.progress.error}`)
+    },
+  )
+  return entry.progress
+}
+
+/** The plan's progress; a finished plan is handed out once. */
+export function batchPlanResult(managed: Pick<ManagedSession, 'id'>, planId: string): BatchPlanProgress {
+  const entry = batchPlans.get(planId)
+  if (!entry || entry.sessionId !== managed.id) return { status: 'failed', error: 'This plan is no longer available: run /batch again' }
+  if (entry.progress.status !== 'planning') batchPlans.delete(planId)
+  return entry.progress
+}
+
+async function planBatch(managed: ManagedSession, description: string): Promise<BatchPlan> {
+  const [answer, publish] = await Promise.all([
+    querySessionModel(managed, 'batch-plan', {
+      prompt: buildBatchPlannerPrompt(description, { workingDirectory: managed.workingDirectory, files: topLevelEntries(managed.workingDirectory) }),
+      systemPrompt: BATCH_PLANNER_SYSTEM_PROMPT,
+      useSessionModel: true,
+    }),
+    managed.workingDirectory ? batchPublishFor(managed.workingDirectory) : Promise.resolve(undefined),
+  ])
+  const plan = parseBatchPlan(description, answer.text)
+  if (!plan) throw new Error('The model did not return a plan; try describing the change differently')
+  return publish ? { ...plan, publish } : plan
+}
+
+/**
+ * How the tasks of a batch in this repository publish their work: a draft PR when origin is on
+ * GitHub and `gh` is signed in, a pushed branch for another origin (or `gh` not ready), a commit
+ * on the branch without origin. Decided here, so no task tries a pull request that cannot work.
+ */
+export async function batchPublishFor(
+  repoDir: string,
+  { originUrl = dir => runGit(dir, ['remote', 'get-url', 'origin']), gh = dir => checkGitHubCli(dir) }: {
+    originUrl?: (dir: string) => Promise<string | null>
+    gh?: (dir: string) => Promise<{ ok: boolean; problem?: string }>
+  } = {},
+): Promise<BatchPublish> {
+  const url = (await originUrl(repoDir))?.trim()
+  if (!url) return { kind: 'commit' }
+  if (!isGitHubRemote(url)) return { kind: 'push', reason: 'not-github' }
+  const cli = await gh(repoDir)
+  if (cli.ok) return { kind: 'pull-request' }
+  return { kind: 'push', reason: cli.problem === 'gh-missing' ? 'gh-missing' : 'gh-signed-out' }
+}
+
+/** Where /batch puts its tasks' worktrees: the app's own folder, as threads do (always trusted, nothing left beside the repository). */
+export function batchWorktreesFolder(): string {
+  return join(resolveConfigDir(), 'worktrees')
+}
+
+/**
+ * The task's branch, or `-2`, `-3`… when the repository has it already: a /batch run again plans the
+ * same names, and `git worktree add -b` refuses a branch that exists (an earlier run's work is never touched).
+ */
+export async function freeBatchBranch(
+  repoDir: string,
+  branch: string,
+  taken: (name: string) => Promise<boolean> = async name => !!(await runGit(repoDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])),
+): Promise<string> {
+  let candidate = branch
+  for (let n = 2; await taken(candidate); n++) candidate = `${branch}-${n}`
+  return candidate
 }
 
 async function startBatch(this: SessionManager, managed: ManagedSession, plan: BatchPlan, taskIds: readonly string[]): Promise<BatchStartResult> {
@@ -314,10 +419,13 @@ async function startBatch(this: SessionManager, managed: ManagedSession, plan: B
   const problem = batchFolderProblem(managed.workingDirectory)
   if (problem || !managed.workingDirectory) throw new Error(problem ?? 'The session has no project folder')
   const wanted = new Set(taskIds)
+  // Decided again from the repository: the plan came back from the card
+  const publish = await batchPublishFor(managed.workingDirectory)
   for (const task of plan.tasks) {
     if (!wanted.has(task.id)) continue
     try {
-      const worktree = await createWorktree({ gitDir: managed.workingDirectory, branch: task.branch }, { cloneRoot: null })
+      const branch = await freeBatchBranch(managed.workingDirectory, task.branch)
+      const worktree = await createWorktree({ gitDir: managed.workingDirectory, branch }, { cloneRoot: null, parent: batchWorktreesFolder(), namePrefix: 'batch-' })
       const session = await this.createSession(managed.workspace.id, {
         name: task.title,
         workingDirectory: worktree.path,
@@ -327,14 +435,14 @@ async function startBatch(this: SessionManager, managed: ManagedSession, plan: B
         codingMode: true,
       })
       result.started.push({ taskId: task.id, sessionId: session.id, worktree: worktree.path, branch: worktree.branch })
-      void this.sendMessage(session.id, buildBatchTaskPrompt(plan, task, worktree.path)).catch(error => {
+      void this.sendMessage(session.id, buildBatchTaskPrompt(plan, { ...task, branch: worktree.branch }, worktree.path, publish)).catch(error => {
         sessionLog.warn(`[batch] Task ${task.id} of session ${managed.id} failed to start:`, error)
       })
     } catch (error) {
       result.failed.push({ taskId: task.id, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  sessionLog.info(`[batch] Session ${managed.id}: started ${result.started.length}, failed ${result.failed.length}`)
+  sessionLog.info(`[batch] Session ${managed.id}: started ${result.started.length}, failed ${result.failed.length}, publish ${publish.kind}`)
   return result
 }
 
@@ -385,20 +493,11 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
       writeSessionGoal(managed, null)
       sessionLog.info(`[goal] Session ${managed.id}: goal cleared`)
       return null as R
-    case 'batchPlan': {
-      const description = req.description.trim()
-      if (!description) throw new Error('Describe the change after /batch')
-      const problem = batchFolderProblem(managed.workingDirectory)
-      if (problem) throw new Error(problem)
-      const answer = await querySessionModel(managed, 'batch-plan', {
-        prompt: buildBatchPlannerPrompt(description, { workingDirectory: managed.workingDirectory, files: topLevelEntries(managed.workingDirectory) }),
-        systemPrompt: BATCH_PLANNER_SYSTEM_PROMPT,
-        useSessionModel: true,
-      })
-      const plan = parseBatchPlan(description, answer.text)
-      if (!plan) throw new Error('The model did not return a plan; try describing the change differently')
-      return plan as R
-    }
+    case 'batchPlan':
+      // Answers at once; the card asks `batchPlanResult` until the plan is ready (it can outlast a request)
+      return startBatchPlan(managed, req.description, req.planId, description => planBatch(managed, description)) as R
+    case 'batchPlanResult':
+      return batchPlanResult(managed, req.planId) as R
     case 'batchStart':
       return await startBatch.call(this, managed, req.plan, req.taskIds) as R
     case 'importPlan':
