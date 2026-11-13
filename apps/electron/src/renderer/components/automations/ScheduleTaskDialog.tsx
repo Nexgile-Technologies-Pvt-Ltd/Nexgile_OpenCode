@@ -27,6 +27,8 @@ import {
 import { CronBuilder } from './CronBuilder'
 import type { ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
+import { defaultOnceValue, fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
+import { cn } from '@/lib/utils'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -58,11 +60,15 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   const [name, setName] = React.useState(draft.name)
   const [prompt, setPrompt] = React.useState(draft.prompt)
   const [cron, setCron] = React.useState(draft.cron)
+  // `/schedule tomorrow at 5pm …` opens on Once at that time; the toggle is the project form's
+  const [repeat, setRepeat] = React.useState<'repeat' | 'once'>(draft.runAt ? 'once' : 'repeat')
+  const [onceAt, setOnceAt] = React.useState(draft.runAt ? toLocalInputValue(draft.runAt) : defaultOnceValue())
   const [saving, setSaving] = React.useState(false)
   // Schedules made here run on this computer's clock
   const timezone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
 
-  const canSave = prompt.trim().length > 0 && cron.trim().split(/\s+/).length === 5 && !saving
+  const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5) && !saving
 
   const handleSave = async () => {
     if (!canSave) return
@@ -73,8 +79,9 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
         ...(project ? { projectId: project.id } : {}),
         name: name.trim() || undefined,
         prompt: prompt.trim(),
-        cron: cron.trim(),
+        cron: repeat === 'once' ? '' : cron.trim(),
         timezone,
+        ...(runAt ? { runAt } : {}),
       })
       toast.success(t('scheduleCommand.created'), {
         action: {
@@ -130,7 +137,36 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
           </p>
         )}
 
-        <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
+        <div>
+          <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.scheduleLabel')}</div>
+          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={t('projectSchedules.scheduleLabel')}>
+            {(['repeat', 'once'] as const).map(kind => (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={repeat === kind}
+                onClick={() => setRepeat(kind)}
+                className={cn(
+                  'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
+                  repeat === kind ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
+                )}
+              >
+                {kind === 'repeat' ? t('projectSchedules.repeats') : t('projectSchedules.once')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {repeat === 'repeat' ? (
+          <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
+        ) : (
+          <label className="block">
+            <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.onceAtLabel')}</div>
+            <Input type="datetime-local" value={onceAt} onChange={(e) => setOnceAt(e.target.value)} className="w-64" data-testid="schedule-once-at" />
+            <div className="mt-1 text-label-sm text-tertiary">{t('projectSchedules.onceHint')}</div>
+          </label>
+        )}
         </DialogBody>
 
         <DialogFooter>

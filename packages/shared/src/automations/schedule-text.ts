@@ -165,13 +165,84 @@ export function parseScheduleText(input: string): ParsedScheduleText | null {
 /** The schedule the new-task form starts with when the text names none: weekdays at 9:00. */
 export const DEFAULT_SCHEDULE_CRON = '0 9 * * 1-5';
 
+export interface ParsedOnceText {
+  /** When the task runs, once */
+  runAt: Date;
+  /** The text after the time: what the task should do (may be empty) */
+  prompt: string;
+  /** The part of the text that was read as the time */
+  scheduleText: string;
+}
+
+const ONCE_UNITS: Record<string, number> = { m: 60_000, min: 60_000, mins: 60_000, minute: 60_000, minutes: 60_000, h: 3_600_000, hr: 3_600_000, hrs: 3_600_000, hour: 3_600_000, hours: 3_600_000, d: 86_400_000, day: 86_400_000, days: 86_400_000 };
+
+/**
+ * A one-time schedule at the start of `text`, on this computer's clock: `tomorrow` (9:00),
+ * `tomorrow at 5pm`, `at 5pm tomorrow`, `today at 15:00`, `tonight` (20:00) or `tonight at 9`
+ * (21:00), `in 30 minutes`, `in 2 hours`, `in 3 days`, each optionally after "once". Null for
+ * anything else: `/schedule tomorrow at 5pm send the report` used to open a repeating task on
+ * weekdays at 9:00 with "tomorrow at 5pm" left in its prompt. A time already past is returned
+ * as is: the form shows it and the save refuses it.
+ */
+export function parseOnceText(input: string, now: Date = new Date()): ParsedOnceText | null {
+  const text = input.trim();
+  const once = /^(?:once\s+)?/i.exec(text)![0].length;
+  const rest = text.slice(once);
+  const after = (n: number) => text.slice(0, once + n);
+  const make = (at: Date, consumed: number): ParsedOnceText => ({ runAt: at, prompt: cleanPrompt(text.slice(once + consumed)), scheduleText: after(consumed).trim() });
+
+  const inMatch = /^in\s+(\d{1,3})\s*(minutes|minute|mins|min|m|hours|hour|hrs|hr|h|days|day|d)\b/i.exec(rest);
+  if (inMatch) {
+    const amount = Number(inMatch[1]);
+    if (amount < 1) return null;
+    const at = new Date(now.getTime() + amount * ONCE_UNITS[inMatch[2]!.toLowerCase()]!);
+    at.setSeconds(0, 0);
+    return make(at, inMatch[0].length);
+  }
+
+  const day = (word: string): { offset: number; defaultTime: { hour: number; minute: number } | null } =>
+    word === 'tomorrow' ? { offset: 1, defaultTime: { hour: 9, minute: 0 } }
+      : word === 'tonight' ? { offset: 0, defaultTime: { hour: 20, minute: 0 } }
+      : { offset: 0, defaultTime: null };
+  const at = (offset: number, time: { hour: number; minute: number }) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + offset);
+    d.setHours(time.hour, time.minute, 0, 0);
+    return d;
+  };
+  const tonight = (word: string, time: { hour: number; minute: number }) =>
+    // "tonight at 9" is 21:00
+    word === 'tonight' && time.hour < 12 ? { hour: time.hour + 12, minute: time.minute } : time;
+
+  // today / tomorrow / tonight, then an optional time
+  const dayFirst = new RegExp(String.raw`^(today|tomorrow|tonight)\b(?:\s+at\s+(${TIME_PATTERN})(?=[\s,.;:]|$))?`, 'i').exec(rest);
+  if (dayFirst) {
+    const word = dayFirst[1]!.toLowerCase();
+    const { offset, defaultTime } = day(word);
+    const parsed = dayFirst[2] ? parseTime(dayFirst[2]) : defaultTime;
+    if (!parsed) return null;
+    return make(at(offset, tonight(word, parsed)), dayFirst[0].length);
+  }
+  // at <time> today / tomorrow / tonight
+  const timeFirst = new RegExp(String.raw`^at\s+(${TIME_PATTERN})\s+(today|tomorrow|tonight)\b`, 'i').exec(rest);
+  if (timeFirst) {
+    const parsed = parseTime(timeFirst[1]!);
+    if (!parsed) return null;
+    const word = timeFirst[2]!.toLowerCase();
+    return make(at(day(word).offset, tonight(word, parsed)), timeFirst[0].length);
+  }
+  return null;
+}
+
 /** What `/schedule` fills the new scheduled task form with. */
 export interface ScheduleDraft {
   name: string;
   prompt: string;
   cron: string;
-  /** True when the text after `/schedule` started with a schedule `parseScheduleText` read. */
+  /** True when the text after `/schedule` started with a schedule `parseScheduleText` or `parseOnceText` read. */
   scheduleFromText: boolean;
+  /** A one-time task (ISO 8601): the form opens on Once at this time */
+  runAt?: string;
 }
 
 /**
@@ -183,10 +254,12 @@ export interface ScheduleDraft {
 export function buildScheduleDraft(
   args: string,
   conversation: { title?: string; userMessages?: readonly string[] } = {},
+  now: Date = new Date(),
 ): ScheduleDraft {
   const text = args.trim();
-  const parsed = parseScheduleText(text);
-  const typedPrompt = parsed ? parsed.prompt : text;
+  const onceAt = parseOnceText(text, now);
+  const parsed = onceAt ? null : parseScheduleText(text);
+  const typedPrompt = onceAt ? onceAt.prompt : parsed ? parsed.prompt : text;
   const lastRequest = [...(conversation.userMessages ?? [])]
     .reverse()
     .map(m => m.trim())
@@ -196,6 +269,7 @@ export function buildScheduleDraft(
     name: fromConversation ? (conversation.title?.trim() ?? '') : '',
     prompt: typedPrompt || lastRequest || '',
     cron: parsed?.cron ?? DEFAULT_SCHEDULE_CRON,
-    scheduleFromText: !!parsed,
+    scheduleFromText: !!parsed || !!onceAt,
+    ...(onceAt ? { runAt: onceAt.runAt.toISOString() } : {}),
   };
 }
