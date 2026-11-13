@@ -50,6 +50,36 @@ export function sameLines(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((line, index) => line === b[index])
 }
 
+/**
+ * A "Done when" line as it is compared with a report's: without quotes, backticks or emphasis
+ * marks, a trailing full stop or a list mark, spaces collapsed, any case. A report often gives a
+ * line back reworded that much ("runs with `python3 server.py`" as "runs with python3 server.py").
+ */
+export function doneWhenKey(line: string): string {
+  return line
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '')
+    .replace(/[`"'“”‘’*_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.;:]$/, '')
+    .toLowerCase()
+}
+
+/**
+ * What a report says of the line at `index` of `lines`: the reported line with the same text (as
+ * `doneWhenKey` reads it), else the one at the same place when the report answers as many lines.
+ */
+export function reportedDoneWhen<T extends { line: string }>(lines: readonly string[], index: number, reported: readonly T[]): T | undefined {
+  const line = lines[index]
+  if (line === undefined) return undefined
+  const exact = reported.find(item => item.line.trim() === line.trim())
+  if (exact) return exact
+  const key = doneWhenKey(line)
+  const same = reported.filter(item => doneWhenKey(item.line) === key)
+  if (same.length === 1) return same[0]
+  return reported.length === lines.length ? reported[index] : undefined
+}
+
 /** What the thread is told when the person changes its lines (model-facing). */
 export function doneWhenChangedNote(lines: readonly string[]): string {
   return lines.length > 0
