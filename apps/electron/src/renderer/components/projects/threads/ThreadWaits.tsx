@@ -68,13 +68,16 @@ export function ThreadMessageLine({ entry, threads }: { entry: Extract<ProjectCh
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const name = (id: string) => (id === 'coordinator' ? t('threads.chat.coordinator') : `“${threads.get(id)?.title ?? id}”`)
+  const line = t(`threads.message.${entry.delivery}`, { from: name(entry.from), to: name(entry.to) })
   return (
     <li className="ml-4 px-1 py-0.5 text-label-sm text-secondary" data-chat-kind="thread-message" data-from={entry.from} data-to={entry.to} data-delivery={entry.delivery}>
-      <button type="button" className="flex min-w-0 items-center gap-1.5 text-left hover:underline" onClick={() => setOpen(v => !v)} aria-expanded={open}>
+      {/* As wide as the chat's column at most: its line is shortened (the whole line on hover), never
+          wider than the column, which would make the whole project chat scroll sideways */}
+      <button type="button" className="flex min-w-0 max-w-full items-center gap-1.5 text-left hover:underline" onClick={() => setOpen(v => !v)} aria-expanded={open} title={line}>
         <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{t(`threads.message.${entry.delivery}`, { from: name(entry.from), to: name(entry.to) })}</span>
+        <span className="min-w-0 truncate">{line}</span>
       </button>
-      {open && <div className="mt-1 whitespace-pre-wrap pl-5 text-label text-foreground">{entry.text}</div>}
+      {open && <div className="mt-1 whitespace-pre-wrap break-words pl-5 text-label text-foreground">{entry.text}</div>}
     </li>
   )
 }

@@ -21,17 +21,24 @@ import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, typ
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { startSiteServer, type SiteServer } from './support/site-server'
 
+// A long title: its card, and the line of the message it writes, must fit the project chat's column
+const LONG_TITLE = 'Check the site end to end, with the React frontend and the Python backend'
 const DONE_WHEN = ['The home page loads', 'The ticket list shows', 'A README explains how to run it']
 let llm: FakeLlmServer
 let site: SiteServer
 let docsPath = ''
 
+// A path with no space to break at, in the coordinator's reply: it must wrap in the project chat's column
+const LONG_PATH = 'C:\\Users\\Administrator\\Desktop\\Demo_2\\reports\\TEST-REPORT-react-frontend-python-backend-2026-11-13.md'
+
 function coordinator(body: any, startThread: string): FakeTurn {
+  const tools = (body.messages ?? []).filter((m: any) => m.role === 'tool').length
+  if (lastMessageRole(body) === 'tool' && tools === 1) return { content: `Started a thread; its report goes to ${LONG_PATH}` }
   if (lastMessageRole(body) !== 'user') return { content: 'NO_REPLY' }
   const text = lastUserText(body)
   const at = text.lastIndexOf('<event source="person"')
   if (at >= 0 && text.slice(at).includes('Check the site')) {
-    return { toolCalls: [{ name: startThread, arguments: { title: 'Check the site', task: 'Open the home page and check it.', done_when: DONE_WHEN } }] }
+    return { toolCalls: [{ name: startThread, arguments: { title: LONG_TITLE, task: 'Open the home page and check it.', done_when: DONE_WHEN } }] }
   }
   return { content: 'NO_REPLY' }
 }
@@ -41,6 +48,8 @@ function thread(body: any): FakeTurn {
   const tools = (body.messages ?? []).filter((m: any) => m.role === 'tool').length
   if (tools === 0) return { content: 'Opening the site.', toolCalls: [{ name: offeredToolName(body, /^read$/i)!, arguments: { path: docsPath } }] }
   if (tools === 1) return { toolCalls: [{ name: offeredToolName(body, /browser_tool$/)!, arguments: { command: ['navigate', `${site.allowedOrigin}/home`] } }], delayMs: 1_000 }
+  // It writes to the coordinator: a line under its card in the project chat
+  if (tools === 2) return { toolCalls: [{ name: offeredToolName(body, /message_project$/)!, arguments: { to: 'coordinator', message: 'The home page loads; checking the ticket list next.' } }] }
   return { content: 'The home page loads.', delayMs: 120_000 }
 }
 
@@ -87,6 +96,11 @@ function layout(window: Page) {
       text: rect('[data-testid="thread-chat"] [contenteditable="true"]'),
       pane: rect('[data-testid="thread-pane"]'),
       pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      // Nothing in the project's page is wider than its box (no sideways scrollbar), and nothing scrolled sideways
+      sideways: Array.from(document.querySelectorAll<HTMLElement>('[data-testid="project-workspace"], [data-testid="project-workspace"] *, body, #root, #root *'))
+        .filter(el => el.scrollLeft > 0 || (['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && !el.closest('[data-testid="thread-chat"] [data-browser-dock], [data-terminal]')))
+        .map(el => `${el.tagName}.${String(el.className).slice(0, 50)} ${el.scrollWidth}/${el.clientWidth} left=${el.scrollLeft}`)
+        .slice(0, 5),
     }
   })
 }
@@ -107,7 +121,7 @@ async function nativePage(app: ElectronApplication) {
 
 async function setWindowSize(app: ElectronApplication, window: Page, width: number, height: number) {
   await app.evaluate(({ BrowserWindow }, size) => { (BrowserWindow.getAllWindows().find(w => w.isVisible()) ?? BrowserWindow.getAllWindows()[0])!.setBounds({ x: 0, y: 0, ...size }) }, { width, height })
-  await expect.poll(() => window.evaluate(() => window.innerWidth)).toBe(width)
+  await expect.poll(() => window.evaluate(() => globalThis.innerWidth)).toBe(width)
 }
 
 async function shoot(app: ElectronApplication, window: Page, name: string) {
@@ -143,6 +157,7 @@ async function expectBrowserBeside(app: ElectronApplication, window: Page) {
       return `native page at ${JSON.stringify(native)}, its place at ${JSON.stringify(l.page)}`
     }
     if (l.pageOverflow > 0) return `page scrolls sideways (${l.pageOverflow})`
+    if (l.sideways.length > 0) return `sideways scroll: ${l.sideways.join(' | ')}`
     return 'ok'
   }, { timeout: 15_000 }).toBe('ok')
 }
@@ -183,6 +198,9 @@ test('a thread\'s browser opens at the right of its chat at 1920, 1400 and 1100p
   await expect(pane).toBeVisible()
   const threadChat = window.getByTestId('thread-chat')
   await expect(threadChat.locator('[data-browser-dock]')).toHaveCount(1, { timeout: 90_000 })
+  // Its message to the coordinator, under its card in the project chat
+  await expect(window.locator('[data-chat-kind="thread-message"]')).toHaveCount(1, { timeout: 60_000 })
+  await expect(window.locator('[data-chat-kind="coordinator"]', { hasText: 'TEST-REPORT' })).toHaveCount(1, { timeout: 60_000 })
 
   // 1920px: the pane widened for both, the project chat at its left keeps its least
   await expect(panel).toHaveAttribute('data-thread-browser', 'beside')
@@ -240,6 +258,7 @@ test('a thread\'s browser opens at the right of its chat at 1920, 1400 and 1100p
     if (l.box.bottom > l.pane.bottom || l.text.top < l.box.top) return `chat box cut off (${JSON.stringify({ box: l.box, text: l.text, pane: l.pane })})`
     // Its "Done when" is above the Browser, as before
     if (!l.checks || l.checks.bottom > l.page.top) return 'checks not above the Browser'
+    if (l.sideways.length > 0) return `sideways scroll: ${l.sideways.join(' | ')}`
     if (Math.abs(native.x - l.page.left) > 1 || Math.abs(native.y - l.page.top) > 1) return 'native page out of place'
     return 'ok'
   }, { timeout: 15_000 }).toBe('ok')

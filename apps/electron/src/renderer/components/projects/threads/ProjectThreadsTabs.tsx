@@ -225,7 +225,9 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
         }}
       >
-        <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-3 px-6 py-6">
+        {/* A long path or link breaks where it must: nothing in the column is wider than it, which would
+            make the whole project chat scroll sideways (a code block scrolls in its own box) */}
+        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[760px] flex-col gap-3 px-6 py-6 wrap-anywhere">
           {chat.length === 0 ? (
             <div className="my-auto flex flex-col items-center gap-2 py-16 text-center" data-testid="project-chat-empty">
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
