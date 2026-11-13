@@ -11,36 +11,49 @@
  * 4. Add icon to SETTINGS_ICONS in components/icons/SettingsIcons.tsx
  */
 
-import type { ComponentType } from 'react'
+import { createElement, lazy, Suspense, type ComponentType } from 'react'
 import type { SettingsSubpage } from '../../../shared/settings-registry'
 
-import AppSettingsPage from './AppSettingsPage'
-import AiSettingsPage from './AiSettingsPage'
-import AppearanceSettingsPage from './AppearanceSettingsPage'
-import InputSettingsPage from './InputSettingsPage'
-import EditorSettingsPage from './EditorSettingsPage'
-import ExtensionsSettingsPage from './ExtensionsSettingsPage'
-import BrowserSettingsPage from './BrowserSettingsPage'
-import WorkspaceSettingsPage from './WorkspaceSettingsPage'
-import PermissionsSettingsPage from './PermissionsSettingsPage'
-import LabelsSettingsPage from './LabelsSettingsPage'
-import PluginsSettingsPage from './PluginsSettingsPage'
-import SkillsSettingsPage from './SkillsSettingsPage'
-import SlashCommandsSettingsPage from './SlashCommandsSettingsPage'
-import ModesSettingsPage from './ModesSettingsPage'
-import HooksSettingsPage from './HooksSettingsPage'
-import DirectorySettingsPage from './DirectorySettingsPage'
-import McpServersSettingsPage from './McpServersSettingsPage'
-import McpMarketplacePage from './McpMarketplacePage'
-import SkillsMarketplacePage from './SkillsMarketplacePage'
-import ShortcutsPage from './ShortcutsPage'
-import PreferencesPage from './PreferencesPage'
-import EnterpriseSettingsPage from './EnterpriseSettingsPage'
-import OutputSettingsPage from './OutputSettingsPage'
-import AccountSettingsPage from './AccountSettingsPage'
-import MemorySettingsPage from './MemorySettingsPage'
-import ThreadsSettingsPage from './ThreadsSettingsPage'
-import OfficeSettingsPage from './OfficeSettingsPage'
+/**
+ * Each page is its own chunk, loaded when it is first opened, so the settings pages
+ * (about 400 KB) stay out of the app's startup code (apps/electron/quality/budgets.json).
+ */
+function lazyPage(load: () => Promise<{ default: ComponentType }>): ComponentType {
+  const Page = lazy(load)
+  function LazySettingsPage() {
+    return createElement(Suspense, { fallback: createElement('div', { className: 'flex-1', 'data-settings-page-loading': '' }) }, createElement(Page))
+  }
+  return LazySettingsPage
+}
+
+const AppSettingsPage = lazyPage(() => import('./AppSettingsPage'))
+const AiSettingsPage = lazyPage(() => import('./AiSettingsPage'))
+const AppearanceSettingsPage = lazyPage(() => import('./AppearanceSettingsPage'))
+const InputSettingsPage = lazyPage(() => import('./InputSettingsPage'))
+const EditorSettingsPage = lazyPage(() => import('./EditorSettingsPage'))
+const ExtensionsSettingsPage = lazyPage(() => import('./ExtensionsSettingsPage'))
+const BrowserSettingsPage = lazyPage(() => import('./BrowserSettingsPage'))
+const WorkspaceSettingsPage = lazyPage(() => import('./WorkspaceSettingsPage'))
+const PermissionsSettingsPage = lazyPage(() => import('./PermissionsSettingsPage'))
+const LabelsSettingsPage = lazyPage(() => import('./LabelsSettingsPage'))
+const PluginsSettingsPage = lazyPage(() => import('./PluginsSettingsPage'))
+const SkillsSettingsPage = lazyPage(() => import('./SkillsSettingsPage'))
+const SlashCommandsSettingsPage = lazyPage(() => import('./SlashCommandsSettingsPage'))
+const ModesSettingsPage = lazyPage(() => import('./ModesSettingsPage'))
+const HooksSettingsPage = lazyPage(() => import('./HooksSettingsPage'))
+const DirectorySettingsPage = lazyPage(() => import('./DirectorySettingsPage'))
+const McpServersSettingsPage = lazyPage(() => import('./McpServersSettingsPage'))
+const McpMarketplacePage = lazyPage(() => import('./McpMarketplacePage'))
+const SkillsMarketplacePage = lazyPage(() => import('./SkillsMarketplacePage'))
+const ShortcutsPage = lazyPage(() => import('./ShortcutsPage'))
+const PreferencesPage = lazyPage(() => import('./PreferencesPage'))
+const EnterpriseSettingsPage = lazyPage(() => import('./EnterpriseSettingsPage'))
+const OutputSettingsPage = lazyPage(() => import('./OutputSettingsPage'))
+const AccountSettingsPage = lazyPage(() => import('./AccountSettingsPage'))
+const MemorySettingsPage = lazyPage(() => import('./MemorySettingsPage'))
+const ThreadsSettingsPage = lazyPage(() => import('./ThreadsSettingsPage'))
+const OfficeSettingsPage = lazyPage(() => import('./OfficeSettingsPage'))
+
 
 /**
  * Map of settings subpage IDs to their page components.

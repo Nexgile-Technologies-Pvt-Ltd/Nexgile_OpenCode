@@ -13,7 +13,7 @@
  * A scripted fake model drives the agent's `computer_use` calls against a tiny desktop app
  * (fixtures/computer-use-target.cjs) whose text field reports what was typed into it.
  *
- * Platforms: Linux needs xdotool (without it the desktop part is skipped). Windows uses Win32 input. macOS requires the
+ * Platforms: Linux needs xdotool and xprop (x11-utils; without them the desktop part is skipped). Windows uses Win32 input. macOS requires the
  * user to grant Accessibility and Screen Recording, which CI runners cannot do, so there the
  * desktop part runs only with NEXGILE_E2E_COMPUTER_USE=1 on a prepared machine.
  */
@@ -38,8 +38,8 @@ const TARGET_SCRIPT = fileURLToPath(new URL('./fixtures/computer-use-target.cjs'
 
 function canDriveDesktop(): { ok: boolean; reason: string } {
   if (process.platform === 'linux') {
-    const ok = spawnSync('xdotool', ['version']).status === 0
-    return { ok, reason: 'xdotool is not installed' }
+    const ok = spawnSync('xdotool', ['version']).status === 0 && spawnSync('xprop', ['-version']).status === 0
+    return { ok, reason: 'xdotool or xprop (x11-utils) is not installed' }
   }
   if (process.platform === 'darwin') {
     return { ok: process.env.NEXGILE_E2E_COMPUTER_USE === '1', reason: 'macOS needs Accessibility and Screen Recording granted (set NEXGILE_E2E_COMPUTER_USE=1 on a prepared machine)' }

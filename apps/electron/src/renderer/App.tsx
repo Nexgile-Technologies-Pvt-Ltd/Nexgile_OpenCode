@@ -13,7 +13,7 @@ import { useEventProcessor } from './event-processor'
 import type { AgentEvent, Effect } from './event-processor'
 import { AppShell } from '@/components/app-shell/AppShell'
 import type { AppShellContextType } from '@/context/AppShellContext'
-import { OnboardingWizard, ReauthScreen } from '@/components/onboarding'
+import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
@@ -28,6 +28,9 @@ import { useSession } from '@/hooks/useSession'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/contexts/NavigationContext'
 import { navigate, routes } from './lib/navigate'
+
+// The onboarding wizard is only needed before setup, so it loads on demand.
+const OnboardingWizard = React.lazy(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
@@ -2209,6 +2212,7 @@ export default function App() {
       <DismissibleLayerProvider>
         <ModalProvider>
           <WindowCloseHandler />
+          <React.Suspense fallback={<div className="h-full w-full bg-background" data-onboarding-loading="" />}>
           <OnboardingWizard
             state={onboarding.state}
             onContinue={onboarding.handleContinue}
@@ -2228,6 +2232,7 @@ export default function App() {
             onRecheckGitBash={onboarding.handleRecheckGitBash}
             onClearError={onboarding.handleClearError}
           />
+          </React.Suspense>
         </ModalProvider>
       </DismissibleLayerProvider>
     )

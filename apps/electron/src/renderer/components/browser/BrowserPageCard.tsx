@@ -92,7 +92,7 @@ export function BrowserPageCard(props: BrowserPageCardProps) {
       role="region"
       aria-label={label}
       data-browser-page-card={card.type}
-      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-subtle bg-background-elevated px-3 py-2.5 text-[13px] shadow-sm"
+      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-subtle bg-background-elevated px-3 py-2.5 text-[13px] shadow-elev-1"
     >
       {card.type === 'dialog' && <DialogCard key={card.id} {...props} card={card} />}
       {card.type === 'print' && <PrintCard key={card.id} {...props} card={card} />}

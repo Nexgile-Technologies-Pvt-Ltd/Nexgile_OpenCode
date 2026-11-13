@@ -2,10 +2,6 @@
 
 Labels are additive tags that can be applied to sessions. Unlike statuses (which are exclusive — one per session), labels are multi-select (many per session). They support hierarchical organization via nested JSON trees.
 
-> **CLI-first workflow (recommended):** Use `craft-agent label ...` commands instead of editing JSON directly.
-> - `craft-agent label --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
-
 ## Storage Locations
 
 - Config: `~/.nexgile/workspaces/{id}/labels/config.json`
@@ -140,19 +136,30 @@ Values are inferred from the raw string at parse time:
 
 ## Adding Labels
 
-Prefer `craft-agent` commands:
+Add an entry to the `labels` array of `labels/config.json` (a child goes in its parent's `children`):
 
-```bash
-craft-agent label create --name "Bug" --color "destructive"
-craft-agent label create --name "Priority" --color "accent" --value-type number
-craft-agent label create --name "Due Date" --color "info" --value-type date
-craft-agent label create --name "Docs" --color "info" --value-type link
-craft-agent label create --name "Project" --color "foreground/60"
-craft-agent label create --name "Alpha" --color "info" --parent-id project
-craft-agent label create --name "Beta" --color "success" --parent-id project
+```json
+{
+  "version": 1,
+  "labels": [
+    { "id": "bug", "name": "Bug", "color": "destructive" },
+    { "id": "priority", "name": "Priority", "color": "accent", "valueType": "number" },
+    { "id": "due-date", "name": "Due Date", "color": "info", "valueType": "date" },
+    { "id": "docs", "name": "Docs", "color": "info", "valueType": "link" },
+    {
+      "id": "project",
+      "name": "Project",
+      "color": "foreground/60",
+      "children": [
+        { "id": "alpha", "name": "Alpha", "color": "info" },
+        { "id": "beta", "name": "Beta", "color": "success" }
+      ]
+    }
+  ]
+}
 ```
 
-Use direct JSON edits only for bulk/manual operations where CLI is not sufficient.
+Keep every existing label when you edit the file: it is the whole list.
 
 ## Color Conventions
 
@@ -292,7 +299,6 @@ A semantic rule is a yes/no question instead of a regex. The decision model (Jev
 - **Exactly one kind per rule**: a rule carries either `pattern` or `semantic`, never both (validation rejects hybrids).
 - **Automations**: a semantic match fires `LabelAdd` automations like any other label change. That is why the default threshold is high — lower it only for labels that trigger nothing important.
 - **Privacy**: the message (code blocks stripped, cut to 8k characters) is sent to the configured decision provider; every call is recorded in `~/.nexgile/logs/decisions.jsonl` without the text.
-- **CLI**: `craft-agent label auto-rule-add <id> --semantic "Is …?" [--threshold 0.9] [--value "…"]`
 
 ### Full Example
 

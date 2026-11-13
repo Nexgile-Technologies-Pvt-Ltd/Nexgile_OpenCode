@@ -74,7 +74,8 @@ test('KR-113: only approved variables expand in MCP config, and the user and age
   // Agent: with the source on in a chat, its context names the reference, and source_test says it
   await window.getByRole('button', { name: 'Choose Sources' }).click()
   await window.getByText('Env check', { exact: true }).click()
-  await window.getByRole('textbox', { name: 'Search sources...' }).press('Escape')
+  // Escape closes the list right after a click on a source, wherever focus is
+  await window.keyboard.press('Escape')
   await expect(window.getByRole('textbox', { name: 'Search sources...' })).toBeHidden()
   await sendMessage(window, 'please test the envcheck source')
   // (the chat shows the first 400 characters of the tool result; the model got all of it)

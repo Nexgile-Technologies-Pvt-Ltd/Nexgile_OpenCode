@@ -11,11 +11,19 @@ mock.module('electron', () => {
       return true
     }
 
+    private clickListeners: Array<() => void> = []
+
+    // Like Electron's EventEmitter: every 'click' listener runs (the app adds its own to
+    // forget the notification, besides the one that routes the click)
     on(event: string, cb: () => void): void {
       if (event === 'click') {
-        clickHandler = cb
+        this.clickListeners.push(cb)
+        const listeners = this.clickListeners
+        clickHandler = () => { for (const listener of listeners) listener() }
       }
     }
+
+    close(): void {}
 
     show(): void {}
   }

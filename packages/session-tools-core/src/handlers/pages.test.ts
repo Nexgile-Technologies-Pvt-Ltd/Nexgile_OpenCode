@@ -117,6 +117,15 @@ describe('pages handlers', () => {
     expect(calls[0]).toEqual({ method: 'updatePage', args: ['build-health', { projectId: null }] });
   });
 
+  it('update_page rejects arguments it does not take instead of reporting success', async () => {
+    const { ctx, calls } = createCtx();
+    const result = await handleUpdatePage(ctx, { slug: 'build-health', html: '<p>hi</p>' } as never);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('"html"');
+    expect(result.content[0].text).toContain('content');
+    expect(calls).toHaveLength(0);
+  });
+
   it('write_page_data separates slug from the patch and returns the summary', async () => {
     const { ctx, calls } = createCtx();
     const result = await handleWritePageData(ctx, {

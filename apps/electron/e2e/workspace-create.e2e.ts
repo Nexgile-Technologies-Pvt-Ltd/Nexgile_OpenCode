@@ -1,0 +1,42 @@
+/**
+ * Add Workspace > Create new: the default location is the app's own workspaces folder,
+ * which follows NEXGILE_CONFIG_DIR (the e2e profile sets it), not ~/.nexgile/workspaces.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from './support/fixtures'
+import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { setUpCustomEndpoint } from './support/custom-endpoint'
+
+let llm: FakeLlmServer
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({ reply: 'unused', model: 'fake-model' })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+test('Create new puts the workspace in the configured workspaces folder', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl)
+
+  await window.getByRole('button', { name: 'Select Workspace' }).first().click()
+  await window.getByRole('menuitem', { name: 'Add Workspace…' }).click()
+  await window.getByRole('button', { name: /^Create new/ }).click()
+  await window.getByPlaceholder(/.+/).first().fill('Second WS')
+
+  const expected = join(profile.configDir, 'workspaces', 'second-ws')
+  // The default location shows where the workspace goes
+  await expect(window.getByText(expected, { exact: true })).toBeVisible()
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+
+  await expect.poll(() => {
+    const config = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8'))
+    const root = (config.workspaces as Array<{ name: string; rootPath: string }>).find(w => w.name === 'Second WS')?.rootPath
+    // The data root is the folder itself or its .nexgile folder
+    return root === expected || root === join(expected, '.nexgile')
+  }).toBe(true)
+  expect(pageErrors).toEqual([])
+})

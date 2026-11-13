@@ -2029,7 +2029,7 @@ export function shouldAllowToolInMode(
             ``,
             `Allowed paths in Explore mode:`,
             ...[plansHint, dataHint].filter(Boolean).map(p => `• ${p}`),
-            `• Or ask the user to switch to Ask or Auto mode (${config.shortcutHint}) to enable writes anywhere`
+            `• Or ask the user to switch to Ask, Guarded or Execute mode (${config.shortcutHint}) to enable writes anywhere`
           );
           return {
             allowed: false,
@@ -2104,7 +2104,7 @@ export function shouldAllowToolInMode(
           ``,
           `Allowed paths in Explore mode:`,
           ...[plansHint, dataHint].filter(Boolean).map(p => `• ${p}`),
-          `• Or ask the user to switch to Ask or Auto mode (${config.shortcutHint}) to enable writes anywhere`
+          `• Or ask the user to switch to Ask, Guarded or Execute mode (${config.shortcutHint}) to enable writes anywhere`
         );
         return {
           allowed: false,

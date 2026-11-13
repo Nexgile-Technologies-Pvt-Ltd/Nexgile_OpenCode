@@ -93,6 +93,14 @@ describe('getModelShortName', () => {
     expect(getModelShortName('deepseek-r1')).toBe('Deepseek r1');
   });
 
+  it('joins only consecutive numbers with dots, other parts with spaces', () => {
+    expect(getModelShortName('fake-model-small')).toBe('Fake model small');
+    expect(getModelShortName('llama-3.1-70b-instruct')).toBe('Llama 3.1 70b instruct');
+    expect(getModelShortName('qwen2.5-coder-32b-instruct')).toBe('Qwen2.5 coder 32b instruct');
+    expect(getModelShortName('mistral-large-latest')).toBe('Mistral large latest');
+    expect(getModelDisplayName('llama-3.1-70b-instruct')).toBe('Llama 3.1 70b instruct');
+  });
+
   it('strips date suffix for unknown claude models', () => {
     expect(getModelShortName('claude-sonnet-3-5-20241022')).toBe('Sonnet 3.5');
   });

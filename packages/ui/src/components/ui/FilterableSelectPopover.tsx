@@ -85,6 +85,9 @@ export function FilterableSelectPopover<T>({
     })
   }, [anchorRef, minWidth, maxWidth])
 
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  onOpenChangeRef.current = onOpenChange
+
   React.useEffect(() => {
     if (!open) return
 
@@ -99,12 +102,22 @@ export function FilterableSelectPopover<T>({
     const onViewportChange = () => updatePosition()
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('scroll', onViewportChange, true)
+    // Escape closes the popover wherever focus is (after a click on an item focus is on that
+    // item, not the search box), and goes no further: it doesn't also stop the agent.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onOpenChangeRef.current(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
 
     return () => {
       cancelAnimationFrame(raf)
       clearTimeout(timeout)
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [open, updatePosition])
 
@@ -123,6 +136,8 @@ export function FilterableSelectPopover<T>({
   const handleToggle = React.useCallback((item: T) => {
     onToggle(item)
     if (closeOnSelect) onOpenChange(false)
+    // Keep the keyboard in the list: arrows, Enter and Escape work from the search box
+    else inputRef.current?.focus()
   }, [onToggle, closeOnSelect, onOpenChange])
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

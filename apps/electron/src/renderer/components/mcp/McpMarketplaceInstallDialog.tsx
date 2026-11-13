@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@nexgile/ui'
+import { Spinner, usePlatform } from '@nexgile/ui'
 import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
 import type { McpInstallInfo, McpInstallScope, McpInstallSummary } from '@nexgile/shared/catalog/types'
@@ -47,6 +47,8 @@ interface McpMarketplaceInstallDialogProps {
 
 export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, registryId, entryId, sourceName, onClose, onInstalled }: McpMarketplaceInstallDialogProps) {
   const { t } = useTranslation()
+  const { onOpenFileExternal, onOpenFile } = usePlatform()
+  const openInEditor = onOpenFileExternal ?? onOpenFile
   const [info, setInfo] = React.useState<McpInstallInfo | null | undefined>(undefined)
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [scope, setScope] = React.useState<McpInstallScope>('global')
@@ -260,7 +262,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
           <div role="alert" className="flex flex-wrap items-center gap-2 text-label text-destructive">
             <span className="min-w-0 flex-1">{error}</span>
             {configPath && (
-              <Button variant="ghost" size="sm" onClick={() => void window.electronAPI.openFile(configPath)}>
+              <Button variant="ghost" size="sm" onClick={() => openInEditor?.(configPath)}>
                 {t('mcpMarketplace.install.openConfiguration')}
               </Button>
             )}

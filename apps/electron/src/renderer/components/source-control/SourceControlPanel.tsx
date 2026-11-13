@@ -201,7 +201,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     <div
       role="region"
       aria-label={t('sourceControl.title')}
-      className="flex h-full w-[340px] min-w-[300px] shrink-0 flex-col border-l border-subtle bg-background"
+      // Beside the transcript; under it when the chat page is too narrow for both (ChatPage)
+      className="flex h-full w-[340px] min-w-[300px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:h-2/5 @max-[719px]/chatpage:min-h-[180px] @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-t"
     >
       {/* Header */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-2">
