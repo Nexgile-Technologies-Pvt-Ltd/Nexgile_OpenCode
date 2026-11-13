@@ -566,6 +566,12 @@ test('DeepSeek writes requirements in Spec mode, asks at spec_checkpoint, and wr
   await setPermission(window, 'Execute')
   await pickMode(window, 'Spec')
   await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small: one requirement with two acceptance criteria.')
+  // New spec workflow is Ask (the default): DeepSeek recommends a workflow and asks, as the Coding Agent's Spec mode does
+  const workflowQuestion = window.locator('[data-user-question="followup"]').filter({ visible: true })
+  await expect(workflowQuestion).toBeVisible({ timeout: 180_000 })
+  await expect(workflowQuestion.getByRole('button', { name: /Requirements-First/ })).toBeVisible()
+  expect(existsSync(join(project, '.nexgile', 'specs'))).toBe(false)
+  await workflowQuestion.getByRole('button', { name: /Requirements-First/ }).click()
   const requirementsCard = window.locator('[data-spec-checkpoint="requirements"]').filter({ visible: true })
   await expect(requirementsCard).toBeVisible({ timeout: 300_000 })
   const name = await requirementsCard.getAttribute('data-spec-checkpoint-name')
@@ -1076,5 +1082,119 @@ test('DeepSeek: a background sub-task does the work while it waits with attempt_
   await expect.poll(() => proxy.requests.some(r => isAgentRequest(r) && JSON.stringify(r.body?.messages ?? []).includes('BACKGROUND SUB-AGENT RESULT: Subtask')), { timeout: 240_000 }).toBe(true)
   await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 240_000 })
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-background.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('New spec workflow setting: Spec mode turns name it and a new spec follows it', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  llm = await startFakeLlmServer({ reply: 'Spec reply.' })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'Modes')
+  const setting = window.getByTestId('spec-workflow-setting')
+  await expect(setting).toHaveAttribute('data-value', 'ask')
+  await expect(setting.getByRole('radio')).toHaveCount(4)
+  await setting.getByText('Design first', { exact: true }).click()
+  await expect(setting).toHaveAttribute('data-value', 'design-first')
+  await window.screenshot({ path: test.info().outputPath('mode-parity-spec-workflow-setting.png') })
+  await closeSettings(window)
+  expect(JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).specDefaultWorkflow).toBe('design-first')
+
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Spec')
+  await sendPrompt(window, 'A word counter for text files SPEC_WF')
+  await expect.poll(() => llm!.requests.some(r => isAgentRequest(r) && JSON.stringify(r.body.messages ?? []).includes('SPEC_WF')), { timeout: 60_000 }).toBe(true)
+  const turn = JSON.stringify(llm.requests.find(r => isAgentRequest(r) && JSON.stringify(r.body.messages ?? []).includes('SPEC_WF'))!.body.messages)
+  expect(turn).toContain("# Spec Workflow\\nDefault spec workflow: Design-First, from the user's settings. Use it for a new feature spec when the user's message names no workflow; a defect is still a Bugfix spec.")
+  expect(turn).toContain('flow=\\"design-first\\"')
+  const specs = readdirSync(join(project, '.nexgile', 'specs'))
+  expect(specs).toHaveLength(1)
+  expect(JSON.parse(readFileSync(join(project, '.nexgile', 'specs', specs[0]!, 'workflow.json'), 'utf-8')).flow).toBe('design-first')
+
+  // Back to Ask: no block, and the next spec asks as before
+  await openSettingsPage(window, 'Modes')
+  await window.getByTestId('spec-workflow-setting').getByText('Ask', { exact: true }).click()
+  await expect(window.getByTestId('spec-workflow-setting')).toHaveAttribute('data-value', 'ask')
+  await closeSettings(window)
+  const before = llm.requests.length
+  await sendPrompt(window, 'And another line SPEC_WF_2')
+  await expect.poll(() => llm!.requests.slice(before).some(r => isAgentRequest(r) && lastUserText(r.body).includes('SPEC_WF_2')), { timeout: 60_000 }).toBe(true)
+  expect(JSON.stringify(llm.requests.slice(before).find(r => isAgentRequest(r) && lastUserText(r.body).includes('SPEC_WF_2'))!.body.messages.at(-1))).not.toContain('# Spec Workflow')
+  expect(pageErrors).toEqual([])
+})
+
+test('DeepSeek: with the Design first setting, Spec mode writes the design first and brings it to its checkpoint', async ({ launch, profile }) => {
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
+  test.setTimeout(600_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const proxy = await startRealModelProxy({ apiKey: apiKey! })
+  llm = proxy
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
+  await openSettingsPage(window, 'Modes')
+  await window.getByTestId('spec-workflow-setting').getByText('Design first', { exact: true }).click()
+  await expect(window.getByTestId('spec-workflow-setting')).toHaveAttribute('data-value', 'design-first')
+  await closeSettings(window)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Spec')
+  await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small.')
+  const designCard = window.locator('[data-spec-checkpoint="design"]').filter({ visible: true })
+  await expect(designCard).toBeVisible({ timeout: 300_000 })
+  const name = await designCard.getAttribute('data-spec-checkpoint-name')
+  const specDir = join(project, '.nexgile', 'specs', name!)
+  expect(JSON.parse(readFileSync(join(specDir, 'workflow.json'), 'utf-8')).flow).toBe('design-first')
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8').length).toBeGreaterThan(50)
+  // It did not ask which workflow to use
+  expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__ask_followup_question' && /workflow/i.test(JSON.stringify(c.arguments)))).toEqual([])
+  await expect(window.locator('[data-spec-checkpoint="requirements"]')).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-spec-design-first.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('New spec workflow Ask: Spec mode asks which workflow, and the spec is created for the one picked', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const asked = { tool: '' }
+  llm = await startFakeLlmServer({
+    reply: 'Spec reply.',
+    respond: (body) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = body.messages ?? []
+      const last = messages.at(-1)
+      const text = (m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? ''))
+      if (last?.role === 'tool' && text(last).includes('<spec_request')) {
+        asked.tool = text(last)
+        return { content: 'I will write the spec now.' }
+      }
+      if (last?.role === 'user' && text(last).includes('ASK_WF') && JSON.stringify(messages).includes('workflow=\\"ask\\"')) {
+        return { toolCalls: [{ name: 'mcp__session__ask_followup_question', arguments: { question: 'Quick fits this small change. Which workflow?', approval: null, follow_up: [{ text: 'Quick', mode: null }, { text: 'Requirements-First', mode: null }, { text: 'Design-First', mode: null }, { text: 'Bugfix', mode: null }] } }] }
+      }
+      return undefined
+    },
+  })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await pickMode(window, 'Spec')
+  await sendPrompt(window, 'A word counter for text files ASK_WF')
+  const card = window.locator('[data-user-question="followup"]').filter({ visible: true })
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  // Nothing is created before the answer
+  expect(existsSync(join(project, '.nexgile', 'specs'))).toBe(false)
+  const first = llm.requests.find(r => isAgentRequest(r) && lastUserText(r.body).includes('ASK_WF'))!
+  expect(JSON.stringify(first.body.messages)).toContain('Recommend one in one sentence and ask with ask_followup_question, suggesting the workflows with your recommendation first')
+  await card.getByRole('button', { name: 'Quick' }).click()
+  await expect.poll(() => asked.tool, { timeout: 60_000 }).toContain('<spec_request type="feature" flow="quick"')
+  const specs = readdirSync(join(project, '.nexgile', 'specs'))
+  expect(specs).toHaveLength(1)
+  expect(JSON.parse(readFileSync(join(project, '.nexgile', 'specs', specs[0]!, 'workflow.json'), 'utf-8')).flow).toBe('quick')
+  await expect(window.getByText('I will write the spec now.').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await window.screenshot({ path: test.info().outputPath('mode-parity-spec-workflow-ask.png') })
   expect(pageErrors).toEqual([])
 })

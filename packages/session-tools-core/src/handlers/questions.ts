@@ -156,7 +156,8 @@ export async function handleAskFollowupQuestion(ctx: SessionToolContext, args: A
     // Stamped only when exactly true, as in the Coding Agent
     ...(args.approval === true ? { approval: true } : {}),
   });
-  if (answer.action === 'unanswered') return successResponse(UNWATCHED_FOLLOWUP_ANSWER);
+  const note = answer.note ? `\n\n${answer.note}` : '';
+  if (answer.action === 'unanswered') return successResponse(UNWATCHED_FOLLOWUP_ANSWER + note);
   // A follow-up question has no dismiss: the user answers it, or stops the turn
   if (answer.action !== 'answer') return successResponse(STOPPED_TEXT);
   let text = formatUserMessage(answer.text ?? '');
@@ -169,7 +170,7 @@ export async function handleAskFollowupQuestion(ctx: SessionToolContext, args: A
       text += `\n\nThe answer named the "${answer.mode}" mode, but the chat could not switch to it: ${switched.error}`;
     }
   }
-  return successResponse(text);
+  return successResponse(text + note);
 }
 
 export async function handleAskQuestions(ctx: SessionToolContext, args: AskQuestionsArgs): Promise<ToolResult> {

@@ -73,6 +73,7 @@ export interface StoredConfig {
   hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off
   alwaysAllowModeSwitch?: boolean;  // Settings → Permissions → Always allow mode switch (Coding Agent `alwaysAllowModeSwitch`): switch_mode never asks. Default: off
   alwaysAllowSubtasks?: boolean;  // Settings → Permissions → Always allow sub-tasks (Coding Agent `alwaysAllowSubtasks`): new_task and new_parallel_tasks never ask. Default: off
+  specDefaultWorkflow?: 'ask' | 'requirements-first' | 'design-first' | 'quick';  // Settings → Modes → New spec workflow (Coding Agent `specDefaultWorkflow`). Unset: ask
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk

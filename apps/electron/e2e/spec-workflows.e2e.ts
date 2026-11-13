@@ -277,6 +277,8 @@ test('Requirements-First: design.md is locked until the user approves requiremen
     return undefined
   }
 
+  // Settings → Modes → New spec workflow: Requirements first (with Ask, the default, the agent asks first)
+  await window.evaluate(() => window.electronAPI.setSpecDefaultWorkflow('requirements-first'))
   await chooseAgent(window, /^Spec/)
   await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'spec')
   await useExecuteMode(window)

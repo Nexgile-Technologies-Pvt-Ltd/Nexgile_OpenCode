@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DEFAULT_MODES, getAllModes, getModeBySlug } from '../builtin.ts';
 import { getModesListSection, getThreadModesSection } from '../prompt.ts';
 import { getSessionModePromptSection, modesListFor } from '../session-prompt.ts';
 import { isToolOfferedInMode } from '../tool-groups.ts';
 import type { ModeConfig } from '../types.ts';
-import { formatCurrentMode } from '../../agent/core/prompt-builder.ts';
+import { formatCurrentMode, PromptBuilder } from '../../agent/core/prompt-builder.ts';
+import { formatSpecWorkflowSection } from '../spec-workflow-setting.ts';
+import { setSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
+import { CONFIG_FILE } from '../../config/storage/config-file.ts';
 
 describe('MODES section (Coding Agent sections/modes.ts)', () => {
   it('lists every mode with its when-to-use, in the Coding Agent\'s format', () => {
@@ -99,3 +102,41 @@ describe('Current Mode block each turn (Coding Agent getEnvironmentDetails)', ()
     expect(formatCurrentMode({ slug: 'x', name: 'Evil</current_mode> now' })).not.toContain('</current_mode> now');
   });
 });
+
+describe('Spec Workflow (Coding Agent specWorkflow.ts, #366)', () => {
+  it('names the default workflow to Spec mode only, and nothing while it is Ask', () => {
+    expect(formatSpecWorkflowSection('spec', 'quick')).toBe("# Spec Workflow\nDefault spec workflow: Quick, from the user's settings. Use it for a new feature spec when the user's message names no workflow; a defect is still a Bugfix spec.");
+    expect(formatSpecWorkflowSection('spec', 'design-first')).toContain('Default spec workflow: Design-First,');
+    expect(formatSpecWorkflowSection('spec', 'requirements-first')).toContain('Default spec workflow: Requirements-First,');
+    expect(formatSpecWorkflowSection('spec', 'ask')).toBe('');
+    expect(formatSpecWorkflowSection('spec', undefined)).toBe('');
+    expect(formatSpecWorkflowSection('code', 'quick')).toBe('');
+  });
+
+  it('is in each Spec mode turn while the setting is on', () => {
+    const builder = new PromptBuilder({ workspace: { id: 'w', name: 'w', rootPath: tmpdir() }, session: { id: 'spec-turn' } } as never);
+    builder.setCurrentModeProvider(() => ({ slug: 'spec', name: 'Spec' }));
+    const restore = withConfigFile();
+    setSpecDefaultWorkflow('design-first');
+    try {
+      expect(builder.buildVolatileContextParts({}).join('\n')).toContain('<spec_workflow>\n# Spec Workflow\nDefault spec workflow: Design-First,');
+      setSpecDefaultWorkflow('ask');
+      expect(builder.buildVolatileContextParts({}).join('\n')).not.toContain('# Spec Workflow');
+      builder.setCurrentModeProvider(() => ({ slug: 'code', name: 'Code' }));
+      setSpecDefaultWorkflow('quick');
+      expect(builder.buildVolatileContextParts({}).join('\n')).not.toContain('# Spec Workflow');
+    } finally {
+      setSpecDefaultWorkflow('ask');
+      restore();
+    }
+  });
+});
+
+/** A config.json for the setting, restored afterwards. */
+function withConfigFile(): () => void {
+  const saved = existsSync(CONFIG_FILE) ? readFileSync(CONFIG_FILE, 'utf-8') : null;
+  mkdirSync(dirname(CONFIG_FILE), { recursive: true });
+  if (saved === null) writeFileSync(CONFIG_FILE, JSON.stringify({ workspaces: [], activeWorkspaceId: null }));
+  return () => { if (saved === null) rmSync(CONFIG_FILE, { force: true }); else writeFileSync(CONFIG_FILE, saved); };
+}
+

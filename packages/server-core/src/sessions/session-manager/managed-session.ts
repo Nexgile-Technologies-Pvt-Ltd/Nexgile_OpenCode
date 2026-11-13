@@ -223,6 +223,10 @@ export interface ManagedSession {
   // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
   specRequestName?: string
   specRequestType?: import('@nexgile/shared/specs').SpecType
+  /** The workflow of the spec the request started (Requirements-First when unset) */
+  specRequestFlow?: 'requirements-first' | 'design-first' | 'quick'
+  /** Spec mode asked which workflow a new spec follows: the request waits for the answer (Coding Agent "Ask") */
+  specWorkflowChoice?: { message: string }
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind)
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id

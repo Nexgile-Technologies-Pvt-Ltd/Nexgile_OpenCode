@@ -563,6 +563,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS,
   RPC_CHANNELS.settings.SET_DELEGATION_AUTO_APPROVALS,
+  RPC_CHANNELS.settings.GET_SPEC_DEFAULT_WORKFLOW,
+  RPC_CHANNELS.settings.SET_SPEC_DEFAULT_WORKFLOW,
 
   // decisions — the decision layer's settings and keys live on the server whose sessions ask the
   // model (it can reuse that server's LLM connections); the Laya probe tests what that server reaches

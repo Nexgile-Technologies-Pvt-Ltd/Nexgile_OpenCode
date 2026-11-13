@@ -1580,6 +1580,9 @@ export interface ElectronAPI {
   /** Always allow mode switch / Always allow sub-tasks (Settings → Permissions), both off by default */
   getDelegationAutoApprovals(): Promise<{ modeSwitch: boolean; subtasks: boolean }>
   setDelegationAutoApprovals(update: { modeSwitch?: boolean; subtasks?: boolean }): Promise<void>
+  /** New spec workflow (Settings → Modes; the Coding Agent's specDefaultWorkflow, default "ask") */
+  getSpecDefaultWorkflow(): Promise<'ask' | 'requirements-first' | 'design-first' | 'quick'>
+  setSpecDefaultWorkflow(workflow: 'ask' | 'requirements-first' | 'design-first' | 'quick'): Promise<void>
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>
 
   // Projects (workspace-scoped)
