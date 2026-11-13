@@ -164,6 +164,8 @@ export interface AppShellContextType {
   sessionListSearchQuery?: string
   /** Whether search mode is active (prevents focus stealing to chat input even with empty query) */
   isSearchModeActive?: boolean
+  /** Show the model's words between its steps as paragraphs (a project thread's chat). */
+  showTurnCommentary?: boolean
   /** Callback to update session list search query */
   setSessionListSearchQuery?: (query: string) => void
   /** Ref to ChatDisplay for navigation between matches */

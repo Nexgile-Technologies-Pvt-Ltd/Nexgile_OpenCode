@@ -18,7 +18,7 @@ import {
   buildSelectionEntryTransition,
 } from '../annotations/island-motion'
 import { TurnCardActionsMenu } from './TurnCardActionsMenu'
-import { computeLastChildSet, groupActivitiesByParent, deriveTurnPhase, shouldShowThinkingIndicator, type AssistantTurn } from './turn-utils'
+import { computeLastChildSet, groupActivitiesByParent, deriveTurnPhase, shouldShowThinkingIndicator, splitWorkByCommentary, type AssistantTurn } from './turn-utils'
 import { extractAnnotationSelectedText } from './follow-up-helpers'
 import {
   formatAnnotationFollowUpTooltipText,
@@ -220,6 +220,12 @@ export interface TurnCardProps {
   displayMode?: 'informative' | 'detailed'
   /** Animate response appearance (for playground demos) */
   animateResponse?: boolean
+  /**
+   * Show the model's own words between its steps as paragraphs, with the steps before and after
+   * each in collapsed runs of their own (as Claude shows a turn), instead of folding them into one
+   * work log. A project thread's chat turns it on.
+   */
+  showCommentary?: boolean
   /** Compact-footer layout. Used by EditPopover (popover embedding) and ChatPage in
    *  auto-compact / WebUI mobile. Hides Copy / Markdown / Branch actions; keeps the
    *  Accept Plan dropdown when a plan is the last response. */
@@ -1618,6 +1624,7 @@ export const TurnCard = React.memo(function TurnCard({
   sessionFolderPath,
   displayMode = 'detailed',
   animateResponse = false,
+  showCommentary = false,
   compactMode = false,
   onBranch,
   onAddAnnotation,
@@ -1751,6 +1758,16 @@ export const TurnCard = React.memo(function TurnCard({
     [sortedActivities, hasTaskSubagents]
   )
 
+  // With commentary shown: the model's words between runs of steps (null: one work log, as before).
+  // Subagent work keeps the single grouped log, since its rows interleave with the parent's.
+  const workParts = useMemo(() => {
+    if (!showCommentary || hasTaskSubagents) return null
+    const parts = splitWorkByCommentary(sortedActivities, response?.messageId)
+    return parts.some(part => part.kind === 'text') ? parts : null
+  }, [showCommentary, hasTaskSubagents, sortedActivities, response?.messageId])
+  // Which runs of steps are open (by run), when commentary splits the work
+  const [openParts, setOpenParts] = useState<Set<string>>(() => new Set())
+
   // Don't render if nothing to show and turn is complete
   if (activities.length === 0 && !response && isComplete) {
     return null
@@ -1828,8 +1845,59 @@ export const TurnCard = React.memo(function TurnCard({
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`)
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
+      {/* With commentary shown: the model's words, and its steps in runs between them */}
+      {workParts && workParts.map((part, index) => {
+        const isLast = index === workParts.length - 1
+        if (part.kind === 'text') {
+          return (
+            <React.Fragment key={part.key}>
+              <div className={cn(ANSWER_PROSE, 'select-text')} data-turn-commentary="true">
+                <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
+                  {part.activity.content ?? ''}
+                </Markdown>
+              </div>
+              {isLast && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
+            </React.Fragment>
+          )
+        }
+        const lastSteps = !workParts.slice(index + 1).some(p => p.kind === 'steps')
+        return (
+          <WorkLog
+            key={part.key}
+            activityCount={part.activities.length}
+            preview={getWorkLogPreview(part.activities, isLast ? intent : undefined, isLast && isStreaming, !!response, isComplete || !isLast)}
+            failedCount={countFailedActivities(part.activities)}
+            isExpanded={openParts.has(part.key)}
+            onToggle={() => setOpenParts(prev => {
+              const next = new Set(prev)
+              if (next.has(part.key)) next.delete(part.key)
+              else next.add(part.key)
+              return next
+            })}
+            actionsMenu={lastSteps ? (renderActionsMenu ? renderActionsMenu() : (
+              <TurnCardActionsMenu
+                onOpenDetails={onOpenDetails}
+                onOpenMultiFileDiff={onOpenMultiFileDiff}
+                hasEditOrWriteActivities={hasEditOrWriteActivities}
+              />
+            )) : undefined}
+            activities={part.activities}
+            groupedActivities={null}
+            lastChildSet={computeLastChildSet(part.activities)}
+            expandedActivityGroups={expandedActivityGroups}
+            onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
+            onOpenActivityDetails={onOpenActivityDetails}
+            sessionFolderPath={sessionFolderPath}
+            displayMode={displayMode}
+            thinkingLabel={isLast ? thinkingLabel : undefined}
+            todos={lastSteps ? todos : undefined}
+            animateInserts={hasMounted.current}
+          />
+        )
+      })}
+
       {/* Activity Section - excluded from search highlighting (matches ripgrep behavior) */}
-      {hasActivities && (
+      {hasActivities && !workParts && (
         <WorkLog
           activityCount={activities.length}
           preview={workLogPreview}
@@ -1970,6 +2038,7 @@ export const TurnCard = React.memo(function TurnCard({
 
   // Re-render if displayMode changed
   if (prev.displayMode !== next.displayMode) return false
+  if (prev.showCommentary !== next.showCommentary) return false
 
   // Re-render if compactMode changed (affects ResponseCard footer rendering)
   if (prev.compactMode !== next.compactMode) return false
