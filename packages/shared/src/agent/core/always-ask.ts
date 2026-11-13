@@ -23,8 +23,9 @@
  * offered, and earlier "Always Allow" answers or allow rules do not skip it).
  */
 
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
@@ -133,7 +134,35 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (name === 'permissions.json') return 'permission rules (permissions.json)';
     if (name === 'automations.json') return 'hook configuration (automations.json)';
   }
+  // A workspace's own config.json sets the default permission mode of every new chat, so an
+  // agent must not change it unasked (it could raise its own future permission level).
+  if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx)) return 'workspace configuration (config.json)';
   return null;
+}
+
+/** Root folders of the workspaces the app knows (config.json `workspaces[].rootPath`), read on each call. */
+function registeredWorkspaceRoots(configDir: string): string[] {
+  try {
+    const raw = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')) as { workspaces?: Array<{ rootPath?: unknown }> };
+    return (raw.workspaces ?? [])
+      .map(w => w?.rootPath)
+      .filter((p): p is string => typeof p === 'string' && p.length > 0)
+      .map(p => resolve(expandHome(p)));
+  } catch {
+    return [];
+  }
+}
+
+/** Whether `absolutePath` is the config.json at the root of a workspace (this session's, a registered one, or one under `<config>/workspaces`). */
+function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext): boolean {
+  const dir = resolve(dirname(absolutePath));
+  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => resolve(p));
+  if (roots.includes(dir)) return true;
+  // <config>/workspaces/<id>/config.json or <config>/workspaces/<id>/.nexgile/config.json
+  const workspacesDir = resolve(configDir, 'workspaces');
+  if (!isInside(workspacesDir, absolutePath)) return false;
+  const rel = segments(relative(workspacesDir, absolutePath));
+  return rel.length === 2 || (rel.length === 3 && rel[1] === '.nexgile');
 }
 
 function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {

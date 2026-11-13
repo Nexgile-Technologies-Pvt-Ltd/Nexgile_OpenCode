@@ -43,22 +43,26 @@ import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelecti
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
 import { extractLabelId } from '@nexgile/shared/labels'
 import type { SessionStatusId } from '@/config/session-status-config'
-import { SourceInfoPage, ChatPage } from '@/pages'
+import ChatPage from '@/pages/ChatPage'
+import SourceInfoPage from '@/pages/SourceInfoPage'
 import SkillInfoPage from '@/pages/SkillInfoPage'
 import HookInfoPage from '@/pages/HookInfoPage'
 import SpecInfoPage from '@/pages/SpecInfoPage'
 import SteeringInfoPage from '@/pages/SteeringInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
-import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
 import { ProjectsHome } from '@/components/projects/ProjectsHome'
-import { KanbanBoardContainer } from './kanban/KanbanBoardContainer'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
+
+// The board view and an automation's details load on demand, outside the startup bundle.
+const KanbanBoardContainer = React.lazy(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
+const AutomationInfoPage = React.lazy(() => import('../automations/AutomationInfoPage').then(m => ({ default: m.AutomationInfoPage })))
+const lazyFallback = <div className="flex-1" data-panel-loading="" />
 
 export interface MainContentPanelProps {
   /** Whether both sidebar and navigator are hidden (focus mode / CMD+.) */
@@ -388,6 +392,7 @@ export function MainContentPanel({
       if (automation) {
         return wrapWithStoplight(
           <Panel variant="grow" className={className}>
+            <React.Suspense fallback={lazyFallback}>
             <AutomationInfoPage
               automation={automation}
               executions={executions}
@@ -398,6 +403,7 @@ export function MainContentPanel({
               onDelete={onDeleteAutomation ? () => onDeleteAutomation(automation.id) : undefined}
               onReplay={onReplayAutomation}
             />
+            </React.Suspense>
           </Panel>
         )
       }
@@ -477,7 +483,9 @@ export function MainContentPanel({
     if (navState.viewMode === 'board') {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
-          <KanbanBoardContainer />
+          <React.Suspense fallback={lazyFallback}>
+            <KanbanBoardContainer />
+          </React.Suspense>
         </Panel>
       )
     }

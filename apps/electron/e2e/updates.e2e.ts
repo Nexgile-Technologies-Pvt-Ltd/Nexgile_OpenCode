@@ -152,7 +152,11 @@ async function recordUpdaterHosts(app: ElectronApplication): Promise<void> {
     ;(globalThis as { __updaterHosts?: string[] }).__updaterHosts = seen
     for (const s of [session.fromPartition('electron-updater', { cache: false }), session.defaultSession]) {
       s.webRequest.onBeforeRequest((details, callback) => {
-        try { seen.push(new URL(details.url).host) } catch { /* ignore */ }
+        // Network requests only: the app's own files (lazy-loaded screens) are not hosts
+        try {
+          const url = new URL(details.url)
+          if (url.protocol === 'http:' || url.protocol === 'https:') seen.push(url.host)
+        } catch { /* ignore */ }
         callback({})
       })
     }

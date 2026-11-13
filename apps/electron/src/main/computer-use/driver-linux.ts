@@ -132,6 +132,11 @@ export class LinuxComputerUseDriver implements ComputerUseDriver {
     if (!(await hasProgram(XDOTOOL, ['version']))) {
       return 'Computer use on Linux needs xdotool. Ask the user to install it (for example `sudo apt install xdotool`), then try again.'
     }
+    // Without xprop every app is named by its process (all Electron apps would be "electron",
+    // so an allowed app could not be told from another), and xwininfo gives exact window bounds
+    if (!(await this.xprop())) {
+      return 'Computer use on Linux needs xprop and xwininfo (the x11-utils package) to tell apps apart. Ask the user to install it (for example `sudo apt install x11-utils`), then try again.'
+    }
     return null
   }
 

@@ -8,7 +8,7 @@ expected result, and the test that checks it. The per-epic files below hold the 
 - Unit and integration tests: `bun run test` (about 8,300 tests).
 - End-to-end tests drive the real app: `bun run electron:build`, then on Linux
   `xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e` (146 tests, ~30 min).
-  Linux also needs `bubblewrap socat xdotool gnome-keyring libsecret-tools dbus-x11` and
+  Linux also needs `bubblewrap socat xdotool x11-utils gnome-keyring libsecret-tools dbus-x11` and
   `bunx playwright install chromium` (CI installs them, see `.github/workflows/test.yml`).
 - Type checks: `bun run typecheck:all`. Lint: `bun run lint` (0 errors). Translations: `bun run lint:i18n:sorted && bun run lint:i18n:parity`.
 

@@ -23,7 +23,7 @@ interface AddWorkspaceStep_CreateNewProps {
  *
  * Fields:
  * - Workspace name (required)
- * - Location: Default (~/.nexgile/workspaces/) or Custom
+ * - Location: Default (the app's workspaces folder, under NEXGILE_CONFIG_DIR when set) or Custom
  */
 export function AddWorkspaceStep_CreateNew({
   onBack,
@@ -34,21 +34,17 @@ export function AddWorkspaceStep_CreateNew({
   const [name, setName] = useState('')
   const [locationOption, setLocationOption] = useState<LocationOption>('default')
   const [customPath, setCustomPath] = useState<string | null>(null)
-  const [homeDir, setHomeDir] = useState('')
+  // Where the default location puts this slug: the app's own workspaces folder, which
+  // follows NEXGILE_CONFIG_DIR (the main process answers with the path it would check).
+  const [defaultPath, setDefaultPath] = useState<{ slug: string; path: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isValidating, setIsValidating] = useState(false)
 
-  // Get home directory on mount
-  useEffect(() => {
-    window.electronAPI.getHomeDir().then(setHomeDir)
-  }, [])
-
   const slug = slugify(name)
-  const defaultBasePath = homeDir ? `${homeDir}/.nexgile/workspaces` : null
   const finalPath = locationOption === 'default'
-    ? (defaultBasePath && slug ? `${defaultBasePath}/${slug}` : null)
+    ? (slug && defaultPath?.slug === slug ? defaultPath.path : null)
     : customPath && slug
-      ? `${customPath}/${slug}`
+      ? joinFolder(customPath, slug)
       : null
 
   // Validate slug uniqueness when name changes
@@ -62,6 +58,7 @@ export function AddWorkspaceStep_CreateNew({
       setIsValidating(true)
       try {
         const result = await window.electronAPI.checkWorkspaceSlug(slug)
+        setDefaultPath({ slug, path: result.path })
         if (result.exists) {
           setError(`A workspace named "${slug}" already exists`)
         } else {
@@ -153,7 +150,7 @@ export function AddWorkspaceStep_CreateNew({
             onChange={() => setLocationOption('default')}
             disabled={isCreating}
             title={t("workspace.defaultLocation")}
-            subtitle={t("workspace.underDefaultFolder")}
+            subtitle={locationOption === 'default' && finalPath ? finalPath : t("workspace.underDefaultFolder")}
           />
 
           {/* Custom location option */}
@@ -196,4 +193,10 @@ export function AddWorkspaceStep_CreateNew({
       />
     </AddWorkspaceContainer>
   )
+}
+
+/** A folder inside `parent`, with the separator `parent` already uses (backslashes on Windows). */
+export function joinFolder(parent: string, child: string): string {
+  const sep = parent.includes('\\') && !parent.includes('/') ? '\\' : '/'
+  return parent.endsWith(sep) ? `${parent}${child}` : `${parent}${sep}${child}`
 }

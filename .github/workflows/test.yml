@@ -69,13 +69,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # What the Linux e2e tests need besides the display: bubblewrap and socat (sandbox.e2e.ts),
-      # xdotool (computer-use.e2e.ts), a test keyring on D-Bus (credentials-keychain.e2e.ts).
+      # xdotool and x11-utils (computer-use.e2e.ts: xprop names apps, xwininfo gives window bounds), a test keyring on D-Bus (credentials-keychain.e2e.ts).
       # Without them those tests skip or fail, so CI would not cover issues #10, #11 and #73.
       - name: Install virtual display and test tools (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb bubblewrap socat xdotool gnome-keyring libsecret-tools dbus-x11
+          sudo apt-get install -y xvfb bubblewrap socat xdotool x11-utils gnome-keyring libsecret-tools dbus-x11
           # Ubuntu 24.04 runners forbid unprivileged user namespaces, which bubblewrap needs
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 

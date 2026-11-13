@@ -399,14 +399,17 @@ export default function AppearanceSettingsPage() {
                           <button
                             type="button"
                             className="-m-1 inline-grid shrink-0 cursor-pointer place-items-center rounded-sm p-1 transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant"
-                            aria-label={t("settings.appearance.workspaceAvatarColor")}
                           >
-                            <WorkspaceAvatar
-                              workspaceId={workspace.id}
-                              workspaceName={workspace.name}
-                              src={workspaceIconMap.get(workspace.id)}
-                              className="size-4 rounded-xs"
-                            />
+                            {/* The button's name is the hidden text; the avatar's letter is only its picture */}
+                            <span className="sr-only">{`${t("settings.appearance.workspaceAvatarColor")}: ${workspace.name}`}</span>
+                            <span aria-hidden="true" className="contents">
+                              <WorkspaceAvatar
+                                workspaceId={workspace.id}
+                                workspaceName={workspace.name}
+                                src={workspaceIconMap.get(workspace.id)}
+                                className="size-4 rounded-xs"
+                              />
+                            </span>
                           </button>
                         }
                       />
