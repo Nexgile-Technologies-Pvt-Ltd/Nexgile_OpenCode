@@ -44,7 +44,7 @@ export interface StoredConfig {
   updateHoldVersion?: string;  // Release not to auto-update back to after the user installed an earlier version
   updateChannel?: 'stable' | 'beta';  // Update channel the user chose (an organization's managed setting wins, issue #79)
   // Input settings
-  autoCapitalisation?: boolean;  // Auto-capitalize first letter when typing (default: true)
+  autoCapitalisation?: boolean;  // Auto-capitalize first letter when typing (default: false: a coding chat keeps commands such as "git status" as typed)
   sendMessageKey?: 'enter' | 'cmd-enter';  // Key to send messages (default: 'enter')
   spellCheck?: boolean;  // Enable spell check in input (default: false)
   // Power settings
@@ -160,7 +160,7 @@ export const FALLBACK_CONFIG_DEFAULTS: ConfigDefaults = {
   defaults: {
     notificationsEnabled: true,
     colorTheme: 'default',
-    autoCapitalisation: true,
+    autoCapitalisation: false,
     sendMessageKey: 'enter',
     spellCheck: false,
     keepAwakeWhileRunning: false,

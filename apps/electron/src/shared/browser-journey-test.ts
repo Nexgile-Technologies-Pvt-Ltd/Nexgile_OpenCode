@@ -191,7 +191,7 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   const origin = start ? originOf(start.url) : undefined
   const named = identities(steps, input.accounts ?? [])
   const variables: string[] = []
-  const use = (variable: string) => { if (!variables.includes(variable)) variables.push(variable) }
+  const noteVariable = (variable: string) => { if (!variables.includes(variable)) variables.push(variable) }
   let lastAccount = 'USER'
   let needsTotp = false
   const body: string[] = []
@@ -215,18 +215,18 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
         if (identity) {
           lastAccount = identity.account
           const variable = `E2E_${identity.account}_${identity.field}`
-          use(variable)
+          noteVariable(variable)
           body.push(`await ${locatorOf(step.target)}.fill(process.env.${variable}!)`)
         } else if (step.secret) {
           const otp = OTP_FIELD.test(`${step.target.name} ${step.target.selector ?? ''}`)
           if (otp) {
             const variable = `E2E_${lastAccount}_OTP_KEY`
-            use(variable)
+            noteVariable(variable)
             needsTotp = true
             body.push(`await ${locatorOf(step.target)}.fill(totp(process.env.${variable}!))`)
           } else {
             const variable = `E2E_${lastAccount}_PASSWORD`
-            use(variable)
+            noteVariable(variable)
             body.push(`await ${locatorOf(step.target)}.fill(process.env.${variable}!)`)
           }
         } else {

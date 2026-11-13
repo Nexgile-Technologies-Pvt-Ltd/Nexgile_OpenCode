@@ -1033,6 +1033,21 @@ function reachesPage(command: string | string[]): boolean {
   return names.some(name => !!name && !NO_PAGE_COMMANDS.has(name.toLowerCase()));
 }
 
+/**
+ * The command names a `browser_tool` call runs, lower-cased, in order: the first word of each
+ * batch part, or the array's first element (array mode). For the mode and permission checks.
+ */
+export function browserCommandNames(command: unknown): string[] {
+  if (Array.isArray(command)) return command.length > 0 ? [String(command[0]).trim().toLowerCase()] : [];
+  if (typeof command !== 'string' || !command.trim()) return [];
+  try {
+    return splitBatchCommands(command.trim()).map(part => (tokenizeCommand(part.trim())[0] ?? '').toLowerCase()).filter(Boolean);
+  } catch {
+    // An unclosed quote: the call fails to parse anyway; its first word still names a command
+    return [command.trim().split(/\s+/)[0]!.toLowerCase()];
+  }
+}
+
 function isHelpCommand(command: string | string[]): boolean {
   const first = (Array.isArray(command) ? command[0] : command.trim().split(/\s+/)[0])?.toLowerCase();
   return !first || first === '--help' || first === '-h' || first === 'help';

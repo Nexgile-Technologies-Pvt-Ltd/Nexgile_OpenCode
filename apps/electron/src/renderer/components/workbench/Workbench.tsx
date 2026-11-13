@@ -21,7 +21,7 @@ import { editorPositionAtom, toggleEditorPositionAtom } from '@/atoms/layout'
 import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
-import { ChatPage } from '@/pages'
+import ChatPage from '@/pages/ChatPage'
 import { getSessionTitle } from '@/utils/session'
 import {
   activateTab,

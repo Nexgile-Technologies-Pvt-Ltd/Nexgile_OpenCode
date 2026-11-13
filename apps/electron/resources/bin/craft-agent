@@ -1,4 +1,8 @@
 #!/bin/sh
 ENTRY="${NEXGILE_COMMANDS_ENTRY:-$NEXGILE_CLI_ENTRY}"
+if [ -z "$ENTRY" ] || [ ! -f "$ENTRY" ]; then
+  echo "craft-agent is not available in this build of Nexgile Code. Edit the configuration files the bundled docs describe (labels/config.json, automations.json, sources/<slug>/config.json, skills/<slug>/SKILL.md) and check them with the config_validate tool." >&2
+  exit 127
+fi
 export NEXGILE_CLI_JSON_ONLY="${NEXGILE_CLI_JSON_ONLY:-1}"
 exec "${NEXGILE_BUN:-bun}" run "$ENTRY" "$@"

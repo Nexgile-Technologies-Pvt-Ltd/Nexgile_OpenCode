@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useAtomValue, useSetAtom } from "jotai"
-import * as Icons from "lucide-react"
+import { AppWindow, Bug, Download, ExternalLink, FolderOpen, HelpCircle, Keyboard, LogOut, ScrollText, Settings } from "lucide-react"
+import { getMenuIcon } from "./menu-icons"
 import { isMac } from "@/lib/platform"
 import { actions, useActionLabel, useActionRegistry, type ActionId } from "@/actions"
 import {
@@ -65,8 +66,7 @@ const roleHandlers: Record<string, () => void> = {
 }
 
 function getIcon(name: string): React.ComponentType<{ className?: string }> | null {
-  const IconComponent = Icons[name as keyof typeof Icons] as React.ComponentType<{ className?: string }> | undefined
-  return IconComponent ?? null
+  return getMenuIcon(name)
 }
 
 function renderSubmenuItem(
@@ -85,7 +85,7 @@ function renderSubmenuItem(
       <StyledDropdownMenuItem key={item.id} onClick={() => window.electronAPI.openUrl(item.url)}>
         {Icon && <Icon className="h-3.5 w-3.5" />}
         {t(item.labelKey)}
-        <Icons.ExternalLink className="h-3 w-3 ml-auto text-tertiary" />
+        <ExternalLink className="h-3 w-3 ml-auto text-tertiary" />
       </StyledDropdownMenuItem>
     )
   }
@@ -227,7 +227,7 @@ export function DesktopAppMenu({
         </StyledDropdownMenuItem>
         {onNewWindow && (
           <StyledDropdownMenuItem onClick={onNewWindow}>
-            <Icons.AppWindow className="h-3.5 w-3.5" />
+            <AppWindow className="h-3.5 w-3.5" />
             {t(ROOT_MENU.newWindow.labelKey)}
             {newWindowHotkey && <DropdownMenuShortcut className="pl-6">{newWindowHotkey}</DropdownMenuShortcut>}
           </StyledDropdownMenuItem>
@@ -243,12 +243,12 @@ export function DesktopAppMenu({
 
         <DropdownMenuSub>
           <StyledDropdownMenuSubTrigger>
-            <Icons.Settings className="h-3.5 w-3.5" />
+            <Settings className="h-3.5 w-3.5" />
             {t("sidebar.settings")}
           </StyledDropdownMenuSubTrigger>
           <StyledDropdownMenuSubContent>
             <StyledDropdownMenuItem onClick={onOpenSettings}>
-              <Icons.Settings className="h-3.5 w-3.5" />
+              <Settings className="h-3.5 w-3.5" />
               {t("menu.settings")}
               {settingsHotkey && <DropdownMenuShortcut className="pl-6">{settingsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
@@ -270,7 +270,7 @@ export function DesktopAppMenu({
 
         <DropdownMenuSub>
           <StyledDropdownMenuSubTrigger>
-            <Icons.HelpCircle className="h-3.5 w-3.5" />
+            <HelpCircle className="h-3.5 w-3.5" />
             {t("menu.help")}
           </StyledDropdownMenuSubTrigger>
           <StyledDropdownMenuSubContent>
@@ -287,26 +287,26 @@ export function DesktopAppMenu({
               )
             })}
             <StyledDropdownMenuItem onClick={onOpenKeyboardShortcuts}>
-              <Icons.Keyboard className="h-3.5 w-3.5" />
+              <Keyboard className="h-3.5 w-3.5" />
               {t(ROOT_MENU.keyboardShortcuts.labelKey)}
               {keyboardShortcutsHotkey && <DropdownMenuShortcut className="pl-6">{keyboardShortcutsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuSeparator />
             <StyledDropdownMenuItem onClick={() => onOpenSettingsSubpage('output')}>
-              <Icons.ScrollText className="h-3.5 w-3.5" />
+              <ScrollText className="h-3.5 w-3.5" />
               {t("menu.output")}
               {outputHotkey && <DropdownMenuShortcut className="pl-6">{outputHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuItem onClick={() => { window.electronAPI.openLogsFolder().catch(err => console.error('[AppMenu] Open logs folder failed:', err)) }}>
-              <Icons.FolderOpen className="h-3.5 w-3.5" />
+              <FolderOpen className="h-3.5 w-3.5" />
               {t("menu.openLogsFolder")}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuItem onClick={handleExportLogs}>
-              <Icons.Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" />
               {t("menu.exportLogs")}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
-              <Icons.Bug className="h-3.5 w-3.5" />
+              <Bug className="h-3.5 w-3.5" />
               {t("menu.toggleDevTools")}
               <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
             </StyledDropdownMenuItem>
@@ -318,7 +318,7 @@ export function DesktopAppMenu({
         <StyledDropdownMenuSeparator />
 
         <StyledDropdownMenuItem onClick={() => window.electronAPI.menuQuit()}>
-          <Icons.LogOut className="h-3.5 w-3.5" />
+          <LogOut className="h-3.5 w-3.5" />
           {t(ROOT_MENU.quit.labelKey)}
           {quitHotkey && <DropdownMenuShortcut className="pl-6">{quitHotkey}</DropdownMenuShortcut>}
         </StyledDropdownMenuItem>

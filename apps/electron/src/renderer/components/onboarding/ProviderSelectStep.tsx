@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react"
+import { useContext, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { Check, ChevronDown, ExternalLink, Key, Monitor } from "lucide-react"
@@ -78,6 +78,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   const { t } = useTranslation()
   const [selection, setSelection] = useState<Selection | null>(null)
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const validating = status === 'validating'
   // Inside Settings (Add Connection under the list) the first-run lede says nothing new
@@ -144,6 +145,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
           <div className="text-label font-medium text-foreground" id="api-provider-label">{t("onboarding.providerForm.provider")}</div>
           <DropdownMenu open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
             <DropdownMenuTrigger
+              ref={triggerRef}
               disabled={validating}
               // Named by its label and what it shows ("API Provider DeepSeek"), so the visible text is in its name
               aria-labelledby="api-provider-label api-provider-value"
@@ -159,6 +161,9 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent
               align="start"
+              // A press on the list's own button is the button's to handle: the list that is still
+              // closing (Escape, then a quick click) must not close the one that press opens again
+              onPointerDownOutside={(e) => { if (triggerRef.current?.contains(e.target as Node)) e.preventDefault() }}
               className="z-floating-menu w-[var(--radix-dropdown-menu-trigger-width)] max-h-[min(440px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
             >
               <div className="mb-1 border-b border-subtle px-1 pb-1.5">

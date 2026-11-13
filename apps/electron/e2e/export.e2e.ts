@@ -119,7 +119,7 @@ test('exports a chat to HTML, PDF and Markdown, and the HTML opens offline (CW-2
 
   const html = readFileSync(htmlFile, 'utf-8')
   expect(html).toContain('<h2>You</h2>')
-  expect(html).toContain('Please check the folder')
+  expect(html).toContain('please check the folder')
   expect(html).toContain('<strong>forty-two</strong>')
   expect(html).toContain('echo export-tool-output')
   expect(html).not.toMatch(/<script/i)

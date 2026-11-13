@@ -96,6 +96,22 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
 });
 
 describe('getAlwaysAskMatch: protected paths', () => {
+  it('protects the config.json of a workspace registered outside the config folder', () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'always-ask-ws-'));
+    const root = join(elsewhere, 'second-ws', '.nexgile');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ workspaces: [{ id: 'w2', rootPath: root }] }));
+    try {
+      expect(protectedPathReason(join(root, 'config.json'), ctx())).toBe('workspace configuration (config.json)');
+      expect(getAlwaysAskMatch('Edit', { file_path: join(root, 'config.json'), old_string: 'guarded', new_string: 'allow-all' }, ctx())?.kind).toBe('protected_path');
+      expect(getAlwaysAskMatch('Bash', { command: `sed -i s/guarded/allow-all/ ${join(root, 'config.json')}` }, ctx())?.kind).toBe('protected_path');
+      expect(getAlwaysAskMatch('Read', { file_path: join(root, 'config.json') }, ctx())).toBeNull();
+    } finally {
+      rmSync(join(configDir, 'config.json'), { force: true });
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
   it('protects .git, agent configuration and hook configuration', () => {
     const cases: Array<[string, string]> = [
       [join(project, '.git', 'config'), 'git internals (.git)'],
@@ -113,9 +129,11 @@ describe('getAlwaysAskMatch: protected paths', () => {
       [join(workspaceRootPath, 'permissions.json'), 'permission rules (permissions.json)'],
       [join(workspaceRootPath, 'sources', 'github', 'permissions.json'), 'permission rules (permissions.json)'],
       [join(workspaceRootPath, 'automations.json'), 'hook configuration (automations.json)'],
+      [join(workspaceRootPath, 'config.json'), 'workspace configuration (config.json)'],
+      [join(configDir, 'workspaces', 'other-ws', '.nexgile', 'config.json'), 'workspace configuration (config.json)'],
     ];
     for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
-    for (const path of [join(project, '.gitignore'), join(project, 'src', 'git.ts'), join(project, '.nexgile', 'specs', 'a.md'), join(workspaceRootPath, 'sessions', 's1', 'plans', 'p.md')]) {
+    for (const path of [join(project, '.gitignore'), join(project, 'src', 'git.ts'), join(project, '.nexgile', 'specs', 'a.md'), join(workspaceRootPath, 'sessions', 's1', 'plans', 'p.md'), join(workspaceRootPath, 'labels', 'config.json'), join(workspaceRootPath, 'sources', 'github', 'config.json'), join(project, 'config.json')]) {
       expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason: null });
     }
   });

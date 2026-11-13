@@ -168,6 +168,9 @@ One file per scope:
   fires FileChanged for the files a FileChanged hook names in `matcher.subjects`.
 - **Snapshot:** a session reads its hooks once, when it starts; edits apply to
   the next session. Revoking trust in a folder stops its project hooks at once.
+  A project hook you approve while a chat in that folder is open (Review hooks →
+  Approve) runs in that chat from then on; a hook that is not approved, or changed
+  since it was, never does.
 
 ### Action types
 

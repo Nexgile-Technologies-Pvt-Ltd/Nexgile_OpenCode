@@ -417,18 +417,31 @@ export function getModelDisplayName(modelId: string): string {
   const model = getModelById(modelId);
   if (model) return model.name;
   // Fallback: normalize deprecated/Bedrock-native IDs, then strip prefix and date suffix
-  // e.g., "claude-opus-4-5-20251101" → "Opus 4.8"
+  // e.g., "claude-sonnet-3-5-20241022" → "Sonnet 3.5"
+  return humanizeModelId(modelId);
+}
+
+/**
+ * A readable name for a model id the registry doesn't know: the `claude-` prefix and a date
+ * suffix go, the first word is capitalized, consecutive numbers join with dots and other parts
+ * with spaces ("claude-sonnet-3-5" → "Sonnet 3.5", "llama-3.1-70b-instruct" → "Llama 3.1 70b instruct").
+ */
+function humanizeModelId(modelId: string): string {
   const normalized = bedrockToBareId(normalizeDeprecatedModelId(modelId));
-  const stripped = normalized
-    .replace('claude-', '')
-    .replace(/-\d{8}$/, '');  // Remove date suffix
-  // Split on dashes, capitalize first part, join version parts with dots
+  const stripped = normalized.replace('claude-', '').replace(/-\d{8}$/, '');
   const parts = stripped.split('-');
   const first = parts[0];
   if (!first) return modelId;
+  let rest = '';
+  let previousNumeric = false;
+  for (const part of parts.slice(1)) {
+    if (!part) continue;
+    const numeric = /^\d+$/.test(part);
+    rest += rest === '' ? part : (numeric && previousNumeric ? `.${part}` : ` ${part}`);
+    previousNumeric = numeric;
+  }
   const name = first.charAt(0).toUpperCase() + first.slice(1);
-  const version = parts.slice(1).join('.');
-  return version ? `${name} ${version}` : name;
+  return rest ? `${name} ${rest}` : name;
 }
 
 /**
@@ -443,14 +456,7 @@ export function getModelShortName(modelId: string): string {
     return modelId.split('/').pop() || modelId;
   }
   // Fallback: normalize deprecated/Bedrock-native IDs, then humanize (same logic as getModelDisplayName)
-  const normalized = bedrockToBareId(normalizeDeprecatedModelId(modelId));
-  const stripped = normalized.replace('claude-', '').replace(/-\d{8}$/, '');
-  const parts = stripped.split('-');
-  const first = parts[0];
-  if (!first) return modelId;
-  const name = first.charAt(0).toUpperCase() + first.slice(1);
-  const version = parts.slice(1).join('.');
-  return version ? `${name} ${version}` : name;
+  return humanizeModelId(modelId);
 }
 
 /**

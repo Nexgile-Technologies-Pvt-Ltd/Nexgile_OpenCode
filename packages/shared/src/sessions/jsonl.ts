@@ -257,12 +257,13 @@ function extractLastFinalMessageId(messages: StoredMessage[]): string | undefine
 }
 
 /**
- * Extract preview from first user message.
+ * Extract preview from the first user message the person can see.
  * Sanitizes by stripping special blocks and normalizing whitespace.
  * Returns first 150 chars.
  */
 function extractPreview(messages: StoredMessage[]): string | undefined {
-  const firstUserMessage = messages.find(m => m.type === 'user');
+  // A hidden message (a thread's brief, a background nudge) reaches the model only: never the preview
+  const firstUserMessage = messages.find(m => m.type === 'user' && !m.hidden);
   if (!firstUserMessage?.content) return undefined;
 
   // Sanitize: strip special blocks, tags, and bracket mentions, normalize whitespace

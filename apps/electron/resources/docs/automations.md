@@ -2,10 +2,6 @@
 
 This guide explains how to configure automations in Nexgile Code to automate workflows based on events.
 
-> **CLI-first workflow (recommended):** Use `craft-agent automation ...` commands instead of editing JSON directly.
-> - `craft-agent automation --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
-
 ## What Are Automations?
 
 Automations allow you to trigger actions automatically when specific events occur in Nexgile Code. You can:
@@ -21,23 +17,6 @@ Automations are configured in `automations.json` at the root of your workspace:
 
 ```
 ~/.nexgile/workspaces/{workspaceId}/automations.json
-```
-
-## Recommended CLI Commands
-
-```bash
-craft-agent automation list
-craft-agent automation get <id>
-craft-agent automation create --event LabelAdd --matcher "^urgent$" --prompt "..."
-craft-agent automation update <id> --json '{...}'
-craft-agent automation enable <id>
-craft-agent automation disable <id>
-craft-agent automation duplicate <id>
-craft-agent automation history [<id>] --limit 20
-craft-agent automation last-executed <id>
-craft-agent automation test <id> --match "..."
-craft-agent automation lint
-craft-agent automation validate
 ```
 
 ## Basic Structure
@@ -802,7 +781,7 @@ A single automation can have both prompt and webhook actions. They execute in or
             "method": "POST",
             "headers": {
               "Authorization": "Bearer ${NEXGILE_WH_API_TOKEN}",
-              "X-Source": "craft-agent"
+              "X-Source": "nexgile-code"
             },
             "body": {
               "event": "${NEXGILE_EVENT}",
@@ -822,8 +801,7 @@ A single automation can have both prompt and webhook actions. They execute in or
 
 Automations are validated when:
 1. The workspace is loaded
-2. You change automations with the `craft-agent automation` CLI (a direct Write/Edit of `automations.json` is redirected to the CLI, which validates before writing)
-3. You run `config_validate` with target `automations` or `all`
+2. You run `config_validate` with target `automations` or `all` (do this after every edit of `automations.json`)
 
 **An invalid automation only stops itself.** When the file is loaded, each automation is checked on its own: one that fails (an unknown action type such as the removed `command`, a bad cron or regex, an unknown event) is skipped and the others keep running. The Automations screen marks it **Not running** and its page says why; agent-event automations get the same mark, because they never run. If `automations.json` isn't valid JSON, nothing new can load: the last loaded automations keep running and the screen shows the parse error.
 

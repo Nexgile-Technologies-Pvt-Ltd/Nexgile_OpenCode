@@ -11,7 +11,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { pickMode, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { startSiteServer, type SiteServer } from './support/site-server'
 
@@ -76,7 +76,9 @@ test('a session becomes a phone and a tablet with its sign-in kept, emulates dar
 
   const { app, window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Check the device page on a phone')
+  await pickMode(window, 'tester')
+  // An instruction: a question's turn asks before running JavaScript in the page (smart intent detection)
+  await sendMessage(window, 'Test the device page on a phone')
   await expect.poll(() => llm!.toolResult(13), { timeout: 120_000 }).toBeDefined()
 
   // A phone: coarse pointer, the Android user agent in requests and in the page, 412 px, touch
@@ -184,6 +186,7 @@ test('the agent taps, types, drags and mouse-clicks where it aims on a phone, an
 
   const { window } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Tap the page on a phone')
   await expect.poll(() => llm!.toolResult(10), { timeout: 120_000 }).toBeDefined()
 
@@ -230,6 +233,7 @@ test("the agent's first click lands while the Browser panel opens around the pag
 
   const { window } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await pickMode(window, 'tester')
   await sendMessage(window, 'Click the page')
   await expect.poll(() => llm!.toolResult(5), { timeout: 120_000 }).toBeDefined()
 

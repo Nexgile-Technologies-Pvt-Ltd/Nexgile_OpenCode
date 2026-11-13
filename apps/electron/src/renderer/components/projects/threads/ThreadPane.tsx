@@ -615,7 +615,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
     void run()
   }, [runNow, run])
 
-  const useChange = async () => {
+  const applyChange = async () => {
     try {
       await window.electronAPI.threads.useInsightsChange(workspaceId, projectSlug, thread.id)
     } catch (err) {
@@ -685,7 +685,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
               {insights.usedAt ? (
                 <div className="text-success" role="status" data-testid="thread-insights-used">{t('threads.insights.used')}</div>
               ) : (
-                <Button size="sm" onClick={() => void useChange()} title={t('threads.insights.useChangeHint')} data-testid="thread-insights-use">
+                <Button size="sm" onClick={() => void applyChange()} title={t('threads.insights.useChangeHint')} data-testid="thread-insights-use">
                   {t('threads.insights.useChange')}
                 </Button>
               )}

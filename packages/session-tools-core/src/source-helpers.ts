@@ -8,6 +8,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import type { SourceConfig } from './types.ts';
 
 /** Strip UTF-8 BOM that breaks JSON.parse */
@@ -148,8 +149,20 @@ export function listSkillSlugs(workspaceRootPath: string): string[] {
 // ============================================================
 
 /**
- * Read the session's workingDirectory from the persisted session.jsonl header.
- * Returns undefined if the session file doesn't exist, can't be parsed,
+ * A path as the session header stores it, made absolute: the app keeps paths under the home folder
+ * as `~/…` (shared `toPortablePath`), so `~/AppData/…` has to become `<home>/AppData/…` before it is
+ * used (skill_validate looked for `~\AppData\…\.nexgile\skills\…` and found nothing).
+ */
+export function expandStoredPath(path: unknown, home: string = homedir()): string | undefined {
+  if (typeof path !== 'string' || !path) return undefined;
+  if (path === '~') return home;
+  if (path.startsWith('~/') || path.startsWith('~\\')) return join(home, path.slice(2));
+  return path;
+}
+
+/**
+ * Read the session's workingDirectory from the persisted session.jsonl header (absolute: a
+ * `~/…` path is expanded). Returns undefined if the session file doesn't exist, can't be parsed,
  * or has no workingDirectory set. Never throws.
  */
 export function resolveSessionWorkingDirectory(
@@ -166,7 +179,7 @@ export function resolveSessionWorkingDirectory(
       const bytesRead = readSync(fd, buffer, 0, 8192, 0);
       const firstLine = buffer.toString('utf-8', 0, bytesRead).split('\n')[0] ?? '';
       const header = JSON.parse(firstLine);
-      return header.workingDirectory || undefined;
+      return expandStoredPath(header.workingDirectory) || undefined;
     } finally {
       closeSync(fd);
     }

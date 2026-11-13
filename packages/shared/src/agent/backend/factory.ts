@@ -37,6 +37,7 @@ import {
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
+import { probeLocalEndpoint } from './endpoint-probe.ts';
 import { assertAllowedInEdition } from '../../config/taa.ts';
 import type { ModelFetchResult } from '../../config/model-fetcher.ts';
 // Model resolution utilities
@@ -745,6 +746,10 @@ export async function testBackendConnection(args: {
       resolvedModel: testModel,
       capabilities: BACKEND_CAPABILITIES[args.provider],
     };
+
+    // A local server that isn't running: say so at once, naming the address
+    const unreachable = await probeLocalEndpoint(testBaseUrl);
+    if (unreachable) return { success: false, error: unreachable };
 
     const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
     if (driver.testConnection) {

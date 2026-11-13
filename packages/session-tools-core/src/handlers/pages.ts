@@ -101,6 +101,9 @@ export async function handleCreatePage(
 // update_page
 // ============================================================
 
+/** The fields update_page can change (UpdatePageSchema, besides `slug`). */
+const UPDATE_PAGE_FIELDS: ReadonlySet<string> = new Set(['name', 'description', 'kind', 'projectId', 'content', 'refresh']);
+
 export interface UpdatePageArgs extends UpdatePageToolPatch {
   slug: string;
 }
@@ -113,7 +116,14 @@ export async function handleUpdatePage(
   if (!args.slug?.trim()) return errorResponse('slug is required.');
 
   const { slug, ...patch } = args;
-  const hasChanges = Object.keys(patch).some(key => (patch as Record<string, unknown>)[key] !== undefined);
+  // An argument this tool doesn't take (e.g. `html` for `content`) would otherwise be dropped
+  // silently and the call reported as a success.
+  // (Metadata the agent adds to every call, such as `_intent`, is not an argument.)
+  const unknown = Object.keys(patch).filter(key => !key.startsWith('_') && !UPDATE_PAGE_FIELDS.has(key));
+  if (unknown.length > 0) {
+    return errorResponse(`Unknown argument${unknown.length > 1 ? 's' : ''} ${unknown.map(k => `"${k}"`).join(', ')}. update_page takes slug and any of: ${[...UPDATE_PAGE_FIELDS].join(', ')} (the page's HTML goes in content).`);
+  }
+  const hasChanges = Object.keys(patch).some(key => UPDATE_PAGE_FIELDS.has(key) && (patch as Record<string, unknown>)[key] !== undefined);
   if (!hasChanges) {
     return errorResponse('Nothing to update — provide at least one of name, description, kind, projectId, content, refresh.');
   }

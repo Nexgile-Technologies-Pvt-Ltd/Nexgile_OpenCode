@@ -259,6 +259,8 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await run(window, '/feedback')
   const feedback = window.getByRole('dialog').filter({ hasText: 'Send feedback' })
   await expect(feedback).toBeVisible()
+  // Escape reaches the dialog once it has the focus; pressed before that, the chat's box takes it
+  await expect(feedback.getByRole('textbox', { name: 'Your feedback' })).toBeFocused()
   await shot(window, '10-feedback')
   await window.keyboard.press('Escape')
   await expect(feedback).toHaveCount(0)

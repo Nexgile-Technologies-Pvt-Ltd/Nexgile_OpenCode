@@ -21,6 +21,7 @@
  * Browser-safe: no Node dependencies.
  */
 
+import { modeAllowsBrowser } from './browser-modes.ts';
 import { parseMcpToolName } from '../agent/tool-categories.ts';
 import { COORDINATOR_MODE_SLUG, EXPLORE_MODE_SLUG, isPlanningModeSlug } from './builtin.ts';
 import { SPEC_MODE_SLUG } from './prompts/spec-constants.ts';
@@ -320,7 +321,8 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
     // tools, and the browser only when it lists `playwright`
     const slug = sourceSlugOfTool(toolName);
     if (slug && !isMcpServerAllowedInMode(mode, slug, serverNames?.(slug))) return false;
-    if (!slug && isBrowserAppTool(toolName) && !modeAllowsBrowserTools(mode)) return false;
+    // and no browser in the modes that neither test nor build UI (Coding Agent `BROWSERLESS_MODES`)
+    if (!slug && isBrowserAppTool(toolName) && (!modeAllowsBrowserTools(mode) || !modeAllowsBrowser(mode.slug))) return false;
   }
   if (mode.tools && !toolInModeList(toolName, mode.tools)) return false;
   return true;

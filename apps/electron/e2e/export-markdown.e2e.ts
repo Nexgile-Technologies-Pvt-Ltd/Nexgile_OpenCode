@@ -73,9 +73,10 @@ test('exports a chat, with its tool calls, to a Markdown file from the session m
   const markdown = readFileSync(target, 'utf-8')
   // Title, then each speaker with what they said
   expect(markdown).toMatch(/^# .+\n/)
-  expect(markdown).toContain('## You\n\nSummarize the project')
+  // Messages are exported as typed (auto-capitalisation is off by default)
+  expect(markdown).toContain('## You\n\nsummarize the project')
   expect(markdown).toContain(`## Nexgile Code\n\n${REPLY}`)
-  expect(markdown).toContain('Please list the folder')
+  expect(markdown).toContain('please list the folder')
   // The tool call, with its input and output
   expect(markdown).toContain('<details>')
   expect(markdown).toContain('echo exported-tool-output')

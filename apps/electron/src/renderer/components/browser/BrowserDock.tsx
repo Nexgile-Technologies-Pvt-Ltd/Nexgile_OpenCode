@@ -646,10 +646,11 @@ export function BrowserDock({ sessionId, onClose, side = 'right' }: BrowserDockP
           : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-x-0 @max-[719px]/chatpage:border-b',
       )}
     >
-      {/* Tab row: wraps in a narrow panel, so no button is cut off; the tabs give way first (down to
-          96px, their names shortened) so the buttons stay on one row as long as they fit */}
+      {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),
+          then the row wraps in a very narrow panel, so no button is cut off. The tabs take the room
+          left before the gap after them does, so a name is not shortened while there is room for it */}
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit grow-[999] basis-24 items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 max-w-fit flex-[999_1_120px] items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon

@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { pickMode, sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
 import { startSiteServer, type SiteServer } from './support/site-server'
 
@@ -87,7 +87,9 @@ test('route answers with a 500 and the session shows Mocked; accessibility, offl
 
   const { window } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
-  await sendMessage(window, 'Check the items page in the browser')
+  await pickMode(window, 'tester')
+  // An instruction: a question's turn asks before running JavaScript in the page (smart intent detection)
+  await sendMessage(window, 'Test the items page in the browser')
 
   // While the route is in place: the session bar shows Mocked, with what is mocked in its hint
   await atMocked.promise

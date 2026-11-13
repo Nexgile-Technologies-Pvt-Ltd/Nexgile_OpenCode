@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
 import { getDateLocale } from "@nexgile/shared/i18n"
 import { useAction } from "@/actions"
-import { Inbox, Archive } from "lucide-react"
+import { Inbox, Archive, Flag } from "lucide-react"
 
 import { getSessionStatus } from "@/utils/session"
 import * as storage from "@/lib/local-storage"
@@ -830,6 +830,17 @@ export function SessionList({
   // --- Empty state (non-search) — render before EntityList ---
   // Don't show empty state when there are collapsed groups with content
   if (flatRows.length === 0 && rowData.groups.length === 0 && !searchActive) {
+    if (currentFilter?.kind === 'flagged') {
+      return (
+        <EntityListEmptyScreen
+          icon={<Flag />}
+          title={t("session.noPinnedSessions")}
+          description={t("session.noPinnedSessionsDesc")}
+          className="h-full"
+        />
+      )
+    }
+
     if (currentFilter?.kind === 'archived') {
       return (
         <EntityListEmptyScreen

@@ -202,7 +202,8 @@ test('the agent asks the user to record a test: Done saves it in e2e/ and the ag
 
   const { app, window, pageErrors } = await launch()
   await trustFolder(window, project)
-  await sendMessage(window, 'Show me how you sign in, I want it as a test')
+  // An instruction: a question's turn asks before each browser step outside a testing mode (smart intent detection)
+  await sendMessage(window, 'Record how you sign in as a test')
 
   const banner = window.locator('[data-browser-takeover]')
   if (!(await banner.isVisible({ timeout: 30_000 }).catch(() => false))) {
