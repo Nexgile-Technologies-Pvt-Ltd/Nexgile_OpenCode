@@ -15,7 +15,8 @@
  */
 
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
-import { BUGFIX_AGENT_ID, QUICK_SPEC_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
+import { BUGFIX_AGENT_ID, QUICK_SPEC_AGENT_ID, SPEC_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
+import { getSpecDefaultWorkflow } from '@nexgile/shared/config/storage'
 import { specAgentIdForMode } from '@nexgile/shared/modes'
 import { NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
@@ -68,13 +69,29 @@ export function sessionProjectRoot(managed: Pick<ManagedSession, 'workspace' | '
   return resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
 }
 
+/** A workflow the request names in so many words ("design-first", "requirements first", "quick spec"), or undefined. */
+export function namedSpecWorkflow(message: string): 'requirements-first' | 'design-first' | 'quick' | undefined {
+  if (/\bdesign[- ]first\b/i.test(message)) return 'design-first'
+  if (/\brequirements[- ]first\b/i.test(message)) return 'requirements-first'
+  if (/\bquick[- ]spec\b/i.test(message)) return 'quick'
+  return undefined
+}
+
 /** The turn context that tells the Spec agent which spec this request starts and what to write. */
-export function formatSpecRequestContext(name: string, type: SpecType, specDir: string, quick = false): string {
+export function formatSpecRequestContext(name: string, type: SpecType, specDir: string, quick = false, designFirst = false): string {
   if (quick) {
     return [
       `<spec_request type="feature" flow="quick" name="${escapeAttr(name)}" path="${escapeAttr(specDir)}">`,
       `The user's message above starts a new Quick Spec. Its folder was created with starter documents at the path above (requirements.md, design.md, tasks.md); replace their placeholders.`,
       `Write all three in one pass, without stopping for approval (a Quick Spec has no approval gates): requirements.md with EARS acceptance criteria, then design.md, then tasks.md. Then summarise the spec.`,
+      `</spec_request>`,
+    ].join('\n')
+  }
+  if (designFirst && type === 'feature') {
+    return [
+      `<spec_request type="feature" flow="design-first" name="${escapeAttr(name)}" path="${escapeAttr(specDir)}">`,
+      `The user's message above starts a new Design-First feature spec. Its folder was created with starter documents at the path above (design.md, requirements.md, tasks.md); replace their placeholders.`,
+      `Write design.md first, from the user's request and what you find in the project. Then summarise it and ask the user to review it before you write requirements.md, derived from the design.`,
       `</spec_request>`,
     ].join('\n')
   }
@@ -88,6 +105,72 @@ export function formatSpecRequestContext(name: string, type: SpecType, specDir: 
     `${firstStep}, from the user's request and what you find in the project. Then summarise it and ask the user to review it before you write design.md.`,
     `</spec_request>`,
   ].join('\n')
+}
+
+type StartFlow = 'requirements-first' | 'design-first' | 'quick'
+
+/**
+ * Spec mode's first message when neither it nor Settings → Modes → New spec workflow names a
+ * workflow (the Coding Agent's "Ask"): the agent recommends one and asks; the spec is created for
+ * the workflow picked (`settleSpecWorkflowChoice`).
+ */
+export const SPEC_WORKFLOW_QUESTION_CONTEXT = [
+  '<spec_request type="feature" workflow="ask">',
+  "The user's message above starts a new spec, and neither it nor the user's settings name a workflow. Recommend one in one sentence and ask with ask_followup_question, suggesting the workflows with your recommendation first, each suggestion exactly one of: Requirements-First, Design-First, Quick, Bugfix. Write nothing before the answer: the app then creates the spec's folder for the workflow picked and tells you where it is and what to write first.",
+  '</spec_request>',
+].join('\n')
+
+/** The workflow an answer names (a picked suggestion or words), or undefined. */
+export function workflowFromAnswer(text: string): StartFlow | 'bugfix' | undefined {
+  if (/\bbug ?fix\b/i.test(text)) return 'bugfix'
+  if (/\bdesign[- ]first\b/i.test(text)) return 'design-first'
+  if (/\brequirements[- ]first\b/i.test(text)) return 'requirements-first'
+  if (/\bquick\b/i.test(text)) return 'quick'
+  return undefined
+}
+
+/** Create the spec a request starts, bind it to the session, and return its turn context. */
+function startSpec(
+  this: SessionManager,
+  managed: ManagedSession,
+  projectRoot: string,
+  message: string,
+  type: SpecType,
+  flow: StartFlow,
+): string | null {
+  const request = plainRequestText(message)
+  if (!request) return null
+  try {
+    const name = nextAvailableSpecName(projectRoot, specNameFromRequest(message))
+    const spec = createSpec(projectRoot, name, type, {
+      description: request.length > SPEC_DESCRIPTION_CHARS ? `${request.slice(0, SPEC_DESCRIPTION_CHARS - 1)}…` : request,
+      sessionId: managed.id,
+      ...(type === 'feature' && flow !== 'requirements-first' ? { flow } : {}),
+    })
+    managed.specRequestName = spec.name
+    managed.specRequestType = type
+    managed.specRequestFlow = flow
+    sessionLog.info(`Session ${managed.id}: spec request created ${type} spec "${spec.name}" (${type === 'bugfix' ? 'bugfix' : flow}) in ${spec.path}`)
+    this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
+    return formatSpecRequestContext(spec.name, type, spec.path, type === 'feature' && flow === 'quick', type === 'feature' && flow === 'design-first')
+  } catch (error) {
+    sessionLog.warn(`Session ${managed.id}: could not create the spec for the request:`, error)
+    return null
+  }
+}
+
+/**
+ * The answer to Spec mode's workflow question (or, when it asked in words, the user's next
+ * message): create the spec for the workflow it names, Requirements-First when it names none,
+ * and return what the agent is told. Undefined when the session waits for no such answer.
+ */
+export function settleSpecWorkflowChoice(this: SessionManager, managed: ManagedSession, answer: string | undefined): string | undefined {
+  const pending = managed.specWorkflowChoice
+  if (!pending) return undefined
+  managed.specWorkflowChoice = undefined
+  const picked = workflowFromAnswer(answer ?? '')
+  const context = startSpec.call(this, managed, sessionProjectRoot(managed), pending.message, picked === 'bugfix' ? 'bugfix' : 'feature', picked && picked !== 'bugfix' ? picked : 'requirements-first')
+  return context ?? undefined
 }
 
 /**
@@ -105,43 +188,40 @@ export function prepareSpecRequest(
   if (!specAgentId || options?.hidden) return null
 
   const projectRoot = sessionProjectRoot(managed)
-  // The Bug Fix agent always starts a bugfix spec (E5-5); the Spec agent asks Feature or Bug
-  const type: SpecType = specAgentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
-  // The Quick Spec agent writes a feature spec in one pass, without gates (E5-6)
-  const quick = specAgentId === QUICK_SPEC_AGENT_ID
+  const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
 
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
   if (managed.specRequestName) {
-    const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
     if (visibleUserMessages > 1) return prepareSpecWorkflowTurn.call(this, managed, message, projectRoot)
     if (!specExists(projectRoot, managed.specRequestName)) return null
-    return formatSpecRequestContext(managed.specRequestName, managed.specRequestType ?? type, getSpecDir(projectRoot, managed.specRequestName), quick)
+    const type = managed.specRequestType ?? 'feature'
+    const flow = managed.specRequestFlow ?? 'requirements-first'
+    return formatSpecRequestContext(managed.specRequestName, type, getSpecDir(projectRoot, managed.specRequestName), type === 'feature' && flow === 'quick', type === 'feature' && flow === 'design-first')
+  }
+  // Spec mode asked which workflow: a retry asks again; the user's next message is the answer
+  if (managed.specWorkflowChoice) {
+    if (visibleUserMessages <= 1) return SPEC_WORKFLOW_QUESTION_CONTEXT
+    return settleSpecWorkflowChoice.call(this, managed, message) ?? null
   }
 
   // Only the first message, and not when it works on an existing spec ("+" / Review prompts)
-  const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
   if (visibleUserMessages !== 1 || parseSpecMentions(message).length > 0) {
     return prepareSpecWorkflowTurn.call(this, managed, message, projectRoot)
   }
-  const request = plainRequestText(message)
-  if (!request) return null
+  if (!plainRequestText(message)) return null
 
-  try {
-    const name = nextAvailableSpecName(projectRoot, specNameFromRequest(message))
-    const spec = createSpec(projectRoot, name, type, {
-      description: request.length > SPEC_DESCRIPTION_CHARS ? `${request.slice(0, SPEC_DESCRIPTION_CHARS - 1)}…` : request,
-      sessionId: managed.id,
-      ...(quick ? { flow: 'quick' as const } : {}),
-    })
-    managed.specRequestName = spec.name
-    managed.specRequestType = type
-    sessionLog.info(`Session ${managed.id}: spec request created ${type} spec "${spec.name}" in ${spec.path}`)
-    this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
-    return formatSpecRequestContext(spec.name, type, spec.path, quick)
-  } catch (error) {
-    sessionLog.warn(`Session ${managed.id}: could not create the spec for the request:`, error)
-    return null
-  }
+  // The Bug Fix agent always starts a bugfix spec (E5-5); the Spec agent asks Feature or Bug
+  const type: SpecType = specAgentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
+  // The Quick Spec agent writes a feature spec in one pass, without gates (E5-6)
+  if (specAgentId === QUICK_SPEC_AGENT_ID) return startSpec.call(this, managed, projectRoot, message, type, 'quick')
+  if (specAgentId !== SPEC_AGENT_ID || type === 'bugfix') return startSpec.call(this, managed, projectRoot, message, type, 'requirements-first')
+  // Spec mode: a workflow the message names, else Settings → Modes → New spec workflow (Coding
+  // Agent `specDefaultWorkflow`), else it asks
+  const workflow = namedSpecWorkflow(message) ?? getSpecDefaultWorkflow()
+  if (workflow !== 'ask') return startSpec.call(this, managed, projectRoot, message, type, workflow)
+  managed.specWorkflowChoice = { message }
+  sessionLog.info(`Session ${managed.id}: spec request waits for the workflow to be picked`)
+  return SPEC_WORKFLOW_QUESTION_CONTEXT
 }
 
 /** Whether the agent's last reply asked the user to review or approve something. */

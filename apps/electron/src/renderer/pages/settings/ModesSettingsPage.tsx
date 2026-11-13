@@ -48,6 +48,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SettingsPage, SettingsSection } from '@/components/settings'
+import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
@@ -623,6 +624,8 @@ export default function ModesSettingsPage() {
           />
         </p>
       </SettingsSection>
+
+      <SpecWorkflowSettings />
 
       {/* Create New Mode */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

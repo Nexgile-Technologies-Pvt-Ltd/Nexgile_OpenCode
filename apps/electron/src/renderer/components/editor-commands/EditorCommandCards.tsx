@@ -235,7 +235,9 @@ export function MemoryCard({ ctx, command }: { ctx: EditorCardContext; command: 
                 <div className="whitespace-pre-wrap break-words text-label">{row.entry.content || row.entry.title}</div>
                 <div className="truncate text-label-sm text-tertiary">{[t(`settings.memory.types.${row.entry.type}`), row.scopeLabel].join(' · ')}</div>
               </div>
-              {row.entry.scope === 'project' && (
+              {/* Edit opens the file that holds the memory: a project's MEMORY.md, or preferences.json for
+                  account memory (which had no Edit, so `/memory edit <name>` could not edit it) */}
+              {row.path && (
                 <Button size="sm" variant="ghost" onClick={() => { openFileInWorkbench(row.path); ctx.close() }}>{t('editorCommands.memory.edit')}</Button>
               )}
               <Button size="sm" variant={command.action === 'forget' ? 'danger-solid' : 'danger'} onClick={() => void forget(row)}>{t('editorCommands.memory.forget')}</Button>

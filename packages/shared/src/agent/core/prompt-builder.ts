@@ -15,6 +15,10 @@
 import { isLocalMcpEnabled } from '../../workspaces/storage.ts';
 import { formatPreferencesForPrompt } from '../../config/preferences.ts';
 import { formatSessionState } from '../mode-manager.ts';
+import { formatSpecWorkflowSection } from '../../modes/spec-workflow-setting.ts';
+import { TESTER_MODE_SLUG, testAccountsSection } from '../../modes/test-accounts-section.ts';
+import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
+import { getSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
 import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
 import { getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
 import {
@@ -139,6 +143,19 @@ export class PromptBuilder {
     // The mode this turn runs in, and its model (the Coding Agent's per-turn "# Current Mode")
     const currentMode = this.currentModeProvider?.();
     if (currentMode) parts.push(formatCurrentMode(currentMode));
+    // Spec mode's default workflow from the settings (the Coding Agent's per-turn "# Spec Workflow")
+    const specWorkflow = currentMode ? formatSpecWorkflowSection(currentMode.slug, getSpecDefaultWorkflow()) : '';
+    if (specWorkflow) parts.push(`<spec_workflow>\n${specWorkflow}\n</spec_workflow>`);
+    // Tester mode: the project's test accounts by the names it types (the Coding Agent's per-turn "# Test Accounts")
+    if (currentMode?.slug === TESTER_MODE_SLUG) {
+      try {
+        const folder = resolveNexgileProjectRoot({ workspaceRootPath: this.workspaceRootPath, workingDirectory: this.config.session?.workingDirectory });
+        const accounts = testAccountsSection(folder);
+        if (accounts) parts.push(`<test_accounts>\n${accounts}\n</test_accounts>`);
+      } catch {
+        // The accounts list is an enhancement; never fail a turn over it
+      }
+    }
 
     // Source state if provided
     if (sourceStateBlock) {

@@ -109,6 +109,8 @@ export {
   getIntentDetectionEnabled,
   setIntentDetectionEnabled,
   getDelegationAutoApprovals,
+  getSpecDefaultWorkflow,
+  setSpecDefaultWorkflow,
   setDelegationAutoApprovals,
   getRtkEnabled,
   getRtkExcludeCommands,

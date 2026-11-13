@@ -603,6 +603,23 @@ export function setSubagentModel(model: SubagentModel | null): void {
 }
 
 /**
+ * Settings → Modes → New spec workflow (the Coding Agent's `specDefaultWorkflow`, default "ask"):
+ * the workflow a new feature spec follows when the request names none. Read on every turn.
+ */
+export function getSpecDefaultWorkflow(): 'ask' | 'requirements-first' | 'design-first' | 'quick' {
+  const value = loadStoredConfig()?.specDefaultWorkflow;
+  return value === 'requirements-first' || value === 'design-first' || value === 'quick' ? value : 'ask';
+}
+
+export function setSpecDefaultWorkflow(workflow: 'ask' | 'requirements-first' | 'design-first' | 'quick'): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the spec workflow setting: config.json is not initialized');
+  if (workflow === 'ask') delete config.specDefaultWorkflow;
+  else config.specDefaultWorkflow = workflow;
+  saveConfig(config);
+}
+
+/**
  * Whether smart intent detection is on (default: true). When on, a message the app reads as
  * a question (`agent/intent.ts`) is answered without changes: in Execute or Guarded mode any
  * change in that turn asks first, and the agent is told to answer rather than act.

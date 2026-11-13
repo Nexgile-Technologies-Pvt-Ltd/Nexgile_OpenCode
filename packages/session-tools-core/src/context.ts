@@ -1790,6 +1790,8 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  note?: string;
 }
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
