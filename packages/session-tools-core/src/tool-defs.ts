@@ -23,7 +23,7 @@ import { handleSkillValidate } from './handlers/skill-validate.ts';
 import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
-import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
+import { handlePlanExit, handleSpecCheckpoint, handleSwitchMode } from './handlers/modes.ts';
 import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questions.ts';
 import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
@@ -170,6 +170,12 @@ export const RunJourneysSchema = z.object({
 
 export const PlanExitSchema = z.object({
   path: z.string().describe('Absolute path of the Markdown plan file you wrote (in plansFolderPath)'),
+});
+
+/** `spec_checkpoint`, as the Coding Agent's (native-tools/spec_checkpoint.ts). */
+export const SpecCheckpointSchema = z.object({
+  spec: z.string().describe("The spec's name: its folder under .nexgile/specs/ (lower-case letters, digits and hyphens, such as shopping-cart)."),
+  phase: z.enum(['requirements', 'bugfix', 'design', 'tasks']).describe('The phase document to review: requirements (requirements.md), bugfix (bugfix.md), design (design.md) or tasks (tasks.md).'),
 });
 
 export const ConfigValidateSchema = z.object({
@@ -885,7 +891,17 @@ The result is wrapped in <untrusted_scanner_output>: scanner messages can quote 
 
   plan_exit: `End a planning turn (Plan mode only).
 
-Write the complete plan to a Markdown file first (in plansFolderPath), then call this tool with that path. It checks the file exists, shows the plan to the user and asks them whether to implement it here (the session switches to Code), keep refining it, or start fresh in a new session. End your reply after calling it; do not ask in chat whether the plan is finished.`,
+Calling this tool ENDS your planning turn and hands control back to the user. It does not implement anything and it does not switch modes on its own: it shows the user the plan and asks whether to implement it here (the chat switches to Code), keep planning, or start a new session from it, and then acts on their answer. If they keep planning, their feedback and any comments on the plan come back to you: revise the same file and call this tool again. A plan the user chose to keep planning on is refused until the file has changed.
+
+Before you call it, the plan must already be WRITTEN TO DISK as a Markdown file (in plansFolderPath). This tool verifies the file exists; if it does not, it returns an error telling you to write the file first. End your reply after calling it. Do not ask the user in chat whether to finalise or keep refining: this tool asks that question for you.`,
+
+  spec_checkpoint: `Hand a finished phase of a spec to the user for review, and wait for their decision.
+
+Call it after you write or revise one phase document of a spec in .nexgile/specs/<spec>/: requirements.md (or bugfix.md), design.md or tasks.md. It checks the document on disk (it must exist, be changed in this task, and pass the spec linter), shows it to the user on a card in the chat (with Open, to read it), and blocks until they answer: go on to the next phase, analyze the requirements, run the tasks, or keep refining with their comments. Do what the result tells you next.
+
+If the document has linter errors (an unknown criterion in _Requirements:_, an unknown task in _Depends:_, a dependency cycle, a duplicate ID, a malformed task line), you get an error listing them and no review: fix them and call this tool again.
+
+Call it once per phase, after that phase's file is written. In a Quick spec, call it once, for tasks, after all three files are written. Do not ask the user in chat whether to continue: this tool asks.`,
 
   config_validate: `Validate Nexgile Code configuration files.
 
@@ -1409,6 +1425,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // so Explore blocks it and Ask asks.
   { name: 'run_journeys', description: TOOL_DESCRIPTIONS.run_journeys, inputSchema: RunJourneysSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRunJourneys },
   { name: 'plan_exit', description: TOOL_DESCRIPTIONS.plan_exit, inputSchema: PlanExitSchema, executionMode: 'registry', safeMode: 'allow', handler: handlePlanExit },
+  // Spec mode only (the mode filter): hands a phase document to the user and waits for the answer
+  { name: 'spec_checkpoint', description: TOOL_DESCRIPTIONS.spec_checkpoint, inputSchema: SpecCheckpointSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSpecCheckpoint },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
   { name: 'plugin_validate', description: TOOL_DESCRIPTIONS.plugin_validate, inputSchema: PluginValidateSchema, executionMode: 'registry', safeMode: 'block', handler: handlePluginValidate },
@@ -1527,6 +1545,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // Rerun the journeys a web app's checks are saved as (BRW-09)
   run_journeys: 'always',
   plan_exit: 'always',
+  spec_checkpoint: 'always',
   list_background_tasks: 'always',
   // Dev servers in named terminals: core to building and checking web apps
   dev_server: 'always',

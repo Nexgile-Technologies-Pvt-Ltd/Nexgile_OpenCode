@@ -1,0 +1,152 @@
+import type { SpecCriterionKind } from "./schema.ts"
+import { plainText } from "./lines.ts"
+
+/**
+ * EARS checks for one criterion (Mavin et al., "Easy Approach to Requirements
+ * Syntax", RE'09). Both spellings pass:
+ *
+ * - Kiro's: `WHEN a user submits invalid data THE SYSTEM SHALL show errors`
+ * - Mavin's: `When mute is selected, the laptop shall suppress all audio output`
+ *
+ * The generic form is "While <pre-condition>, when <trigger>, the <system>
+ * shall <response>", and the clauses are always in that order. Unwanted
+ * behaviour is "If <trigger>, then the <system> shall <response>".
+ *
+ * Bugfix items follow Kiro's forms: Current `WHEN … THEN THE SYSTEM <wrong
+ * behaviour>` (no SHALL: it describes the defect), Expected `… SHALL …`,
+ * Unchanged `… SHALL CONTINUE TO …`.
+ */
+
+export interface EarsFinding {
+	code: "EARS001" | "EARS002" | "EARS003" | "EARS004" | "EARS005" | "EARS006"
+	message: string
+}
+
+/** Words that cannot be tested. `appropriate` and the rest are matched as whole words. */
+export const EARS_VAGUE_TERMS = [
+	"fast",
+	"quickly",
+	"user-friendly",
+	"intuitive",
+	"robust",
+	"appropriate",
+	"etc.",
+	"and/or",
+	"as needed",
+] as const
+
+const VAGUE_PATTERNS: [string, RegExp][] = [
+	["fast", /(?<![\w-])fast(?![\w-])/i],
+	["quickly", /(?<![\w-])quickly(?![\w-])/i],
+	["user-friendly", /(?<![\w-])user-friendly(?![\w-])/i],
+	["intuitive", /(?<![\w-])intuitive(?:ly)?(?![\w-])/i],
+	["robust", /(?<![\w-])robust(?:ly)?(?![\w-])/i],
+	["appropriate", /(?<![\w-])appropriate(?:ly)?(?![\w-])/i],
+	["etc.", /(?<![\w-])etc\b\.?/i],
+	["and/or", /(?<![\w-])and\/or(?![\w-])/i],
+	["as needed", /(?<![\w-])as needed(?![\w-])/i],
+]
+
+interface Word {
+	lower: string
+	/** Written in capitals, as Kiro writes its keywords. */
+	upper: boolean
+	/** Comes right after a comma or starts the sentence. */
+	opensClause: boolean
+}
+
+function wordsOf(text: string): Word[] {
+	const words: Word[] = []
+	const pattern = /[A-Za-z][A-Za-z'-]*/g
+	let previousEnd = 0
+	for (const match of text.matchAll(pattern)) {
+		const between = text.slice(previousEnd, match.index)
+		words.push({
+			lower: match[0].toLowerCase(),
+			upper: match[0].length > 1 && match[0] === match[0].toUpperCase(),
+			opensClause: words.length === 0 || /[,;:]/.test(between),
+		})
+		previousEnd = match.index! + match[0].length
+	}
+	return words
+}
+
+const CONDITIONS = new Set(["while", "when", "if"])
+
+/** EARS findings for one criterion's text. */
+export function lintEars(raw: string, kind: SpecCriterionKind): EarsFinding[] {
+	const findings: EarsFinding[] = []
+	const text = plainText(raw)
+	const words = wordsOf(text)
+	const indexes = (word: string) => words.flatMap((w, i) => (w.lower === word ? [i] : []))
+	const shalls = indexes("shall")
+	const firstShall = shalls[0] ?? -1
+	const isCurrent = kind === "current"
+
+	if (!isCurrent && shalls.length === 0) {
+		findings.push({
+			code: "EARS001",
+			message:
+				kind === "unchanged"
+					? "Unchanged behaviour needs SHALL CONTINUE TO: WHEN <condition> THEN THE SYSTEM SHALL CONTINUE TO <existing behaviour>."
+					: "No SHALL: write the requirement as <condition> THE SYSTEM SHALL <response>.",
+		})
+	}
+	if (shalls.length > 1) {
+		findings.push({
+			code: "EARS002",
+			message: `${shalls.length} SHALLs in one criterion: split it so each criterion states one response.`,
+		})
+	}
+
+	// IF opens an unwanted-behaviour clause: at the start, after a comma, or in capitals.
+	const ifIndex = words.findIndex((w) => w.lower === "if" && (w.opensClause || w.upper))
+	if (ifIndex !== -1 && (firstShall === -1 || ifIndex < firstShall)) {
+		const thenAfter = words.some((w, i) => i > ifIndex && w.lower === "then")
+		if (!thenAfter) {
+			findings.push({
+				code: "EARS003",
+				message: "IF without THEN: write IF <trigger> THEN THE SYSTEM SHALL <response>.",
+			})
+		}
+	}
+
+	if (!isCurrent && firstShall !== -1) {
+		const problems: string[] = []
+		const conditionAfter = words.find((w, i) => i > firstShall && CONDITIONS.has(w.lower))
+		if (conditionAfter) problems.push(`the ${conditionAfter.lower.toUpperCase()} clause comes after SHALL`)
+		const whileIndex = words.findIndex((w) => w.lower === "while")
+		const triggerIndex = words.findIndex((w) => w.lower === "when" || w.lower === "if")
+		if (whileIndex !== -1 && triggerIndex !== -1 && triggerIndex < whileIndex && whileIndex < firstShall) {
+			problems.push("WHILE comes after WHEN/IF")
+		}
+		const before = words[firstShall - 1]
+		if (!before || ["then", "when", "if", "while", "where"].includes(before.lower)) {
+			problems.push("nothing names the system before SHALL")
+		}
+		if (firstShall === words.length - 1) problems.push("no response after SHALL")
+		if (problems.length) {
+			findings.push({
+				code: "EARS004",
+				message: `Clause order is While → When/If → the system → SHALL → response, but ${problems.join(" and ")}.`,
+			})
+		}
+	}
+
+	const vague = VAGUE_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([term]) => term)
+	if (vague.length) {
+		findings.push({
+			code: "EARS005",
+			message: `Vague ${vague.length === 1 ? "term" : "terms"}: ${vague.join(", ")}. Say what can be measured or checked instead.`,
+		})
+	}
+
+	if (kind === "unchanged" && shalls.length > 0 && !/\bshall\s+continue\s+to\b/i.test(text)) {
+		findings.push({
+			code: "EARS006",
+			message:
+				"Unchanged behaviour should say SHALL CONTINUE TO, so it reads as behaviour the fix must keep: WHEN <condition> THEN THE SYSTEM SHALL CONTINUE TO <existing behaviour>.",
+		})
+	}
+	return findings
+}

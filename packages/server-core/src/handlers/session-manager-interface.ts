@@ -291,7 +291,7 @@ export interface ISessionManager {
    * Lets callers other than the plan card (e.g. automations) produce the same
    * server-side effect as the desktop accept button.
    */
-  choosePlanExit(sessionId: string, messageId: string, choice: 'implement' | 'refine' | 'fresh'): void
+  choosePlanExit(sessionId: string, messageId: string, choice: 'implement' | 'refine' | 'fresh', review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> }): void
   acceptPlan(sessionId: string, planPath?: string): Promise<void>
 
   // ---------------------------------------------------------------------------

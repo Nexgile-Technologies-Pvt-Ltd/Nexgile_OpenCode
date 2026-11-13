@@ -429,10 +429,12 @@ export interface Message {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;  // Path to the plan markdown file
-  /** The plan came from plan_exit (Plan mode, MSH-02): its card offers Implement here / Keep refining / Start fresh */
+  /** The plan came from plan_exit (Plan mode, MSH-02): its card offers Proceed / Review / Start a new session */
   planExit?: boolean;
   /** The user's answer to a plan_exit card */
   planDecision?: 'implement' | 'refine' | 'fresh';
+  /** What the user wrote with that answer: overall feedback and comments on plan text (Coding Agent plan review) */
+  planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> };
   /** An Agent Stop hook asking the user before it runs (role 'info'; E7-5). */
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
@@ -524,6 +526,7 @@ export interface StoredMessage {
   planPath?: string;
   planExit?: boolean;
   planDecision?: 'implement' | 'refine' | 'fresh';
+  planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> };
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;

@@ -19,6 +19,7 @@ import type {
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
+import type { SpecCheckpointCard } from '../specs/checkpoint'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
@@ -718,7 +719,7 @@ export type SessionCommand =
   /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
   | { type: 'setAgent'; agentId: string | null }
   | { type: 'setMode'; modeSlug: string }
-  | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh' }
+  | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh'; review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> } }
   | { type: 'setSupervised'; enabled: boolean }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
@@ -848,7 +849,7 @@ export type { SharedAuthRequest as AuthRequest }
  * Agent), as the chat shows it. A suggestion that names a mode carries the mode's display name.
  */
 export type UserQuestionRequest = { requestId: string; sessionId: string } & (
-  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean }
+  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean; spec?: SpecCheckpointCard }
   | { kind: 'questions'; questions: Array<{ header: string; question: string; options: Array<{ label: string; description: string }>; multiple?: boolean; default?: string }> }
 )
 

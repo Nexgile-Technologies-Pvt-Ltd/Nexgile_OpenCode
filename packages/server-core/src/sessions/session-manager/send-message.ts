@@ -38,6 +38,7 @@ import {
   canSteerTextPayload,
 } from './turn-helpers'
 import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
+import { answerPlanWithReply } from './plan-execution'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
@@ -669,6 +670,9 @@ export async function sendMessage(
       // Spec agent: the first message is the spec request (creates the spec folder)
       const specRequest = this.prepareSpecRequest(managed, message, options)
       if (specRequest) turnContext.push(specRequest)
+      // A reply typed while a plan_exit plan waits answers it: keep planning (Coding Agent free text)
+      const planReply = answerPlanWithReply.call(this, managed, options)
+      if (planReply) turnContext.push(planReply)
     }
 
     const messageBackendContext = resolveBackendContext({

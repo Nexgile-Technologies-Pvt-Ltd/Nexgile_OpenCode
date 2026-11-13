@@ -47,6 +47,7 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
         return { answer: s.answer, ...(s.mode ? { mode: s.mode } : {}), ...(mode ? { modeName: mode.name } : {}) }
       }),
       ...(question.approval === true ? { approval: true } : {}),
+      ...(question.spec ? { spec: question.spec } : {}),
     }
   } else {
     request = { requestId, sessionId: managed.id, kind: 'questions', questions: question.questions }

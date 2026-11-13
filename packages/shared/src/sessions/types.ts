@@ -24,6 +24,21 @@ import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthSt
  * 2. Add it to SessionConfig interface below
  * 3. Done - serialization is automatic
  */
+/**
+ * A spec document the user approved at a `spec_checkpoint` (Spec mode), as they approved it:
+ * a change to it later goes back through its checkpoint before any other one.
+ */
+export interface SpecReviewRecord {
+  spec: string;
+  phase: 'requirements' | 'bugfix' | 'design' | 'tasks';
+  /** As the checkpoint names it: `.nexgile/specs/<name>/<file>` */
+  relative: string;
+  /** When the user last answered a checkpoint of it (ms) */
+  answeredAt: number;
+  /** The document as they approved it (sha256; tasks.md without its status marks) */
+  fingerprint?: string;
+}
+
 export const SESSION_PERSISTENT_FIELDS = [
   // Identity
   'id', 'workspaceRootPath', 'sdkSessionId', 'sdkCwd',
@@ -56,6 +71,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
   'prMonitors',
+  // Spec mode: the spec documents the user approved at a spec_checkpoint, as they approved them
+  'specReviews',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -203,6 +220,8 @@ export interface SessionConfig {
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
   prMonitors?: Record<string, PrMonitorState>;
+  /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
+  specReviews?: Record<string, SpecReviewRecord>;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -367,6 +386,8 @@ export interface SessionHeader {
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
   prMonitors?: Record<string, PrMonitorState>;
+  /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
+  specReviews?: Record<string, SpecReviewRecord>;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -502,6 +523,8 @@ export interface SessionMetadata {
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
   prMonitors?: Record<string, PrMonitorState>;
+  /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
+  specReviews?: Record<string, SpecReviewRecord>;
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */
