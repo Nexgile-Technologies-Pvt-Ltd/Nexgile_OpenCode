@@ -1,0 +1,151 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { toolMetadataStore } from '../interceptor-common.ts';
+
+type Interceptor = typeof import('../unified-network-interceptor.ts');
+let mod: Interceptor;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+async function run(processor: TransformStream<Uint8Array, Uint8Array>, chunks: string[]): Promise<string> {
+  const input = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  const reader = input.pipeThrough(processor).getReader();
+  let out = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (value) out += decoder.decode(value, { stream: true });
+  }
+  return out + decoder.decode();
+}
+
+/** The `data:` payloads of an SSE text, parsed */
+function events(out: string): any[] {
+  return out.split('\n')
+    .filter(line => line.startsWith('data: ') && line.slice(6).trim() !== '[DONE]')
+    .map(line => JSON.parse(line.slice(6)));
+}
+
+const data = (payload: unknown) => `data: ${JSON.stringify(payload)}\n\n`;
+
+// The request DeepSeek answered: Pi's bash tool, with the app's metadata fields first
+const chatRequest = {
+  tools: [
+    {
+      type: 'function',
+      function: {
+        name: 'bash',
+        parameters: { type: 'object', properties: { _displayName: {}, _intent: {}, command: {}, timeout: {} }, required: ['_displayName', '_intent', 'command'] },
+      },
+    },
+    {
+      type: 'function',
+      function: { name: 'mcp__db__get', parameters: { type: 'object', properties: { _displayName: {}, _intent: {}, _id: {}, id: {} } } },
+    },
+  ],
+};
+
+describe('a tool argument written with the metadata underscore (`_command`)', () => {
+  let sessionDir: string;
+
+  beforeAll(async () => {
+    process.env.NEXGILE_INTERCEPTOR_DISABLE_AUTO_INSTALL = '1';
+    mod = await import('../unified-network-interceptor.ts');
+  });
+  afterAll(() => {
+    delete process.env.NEXGILE_INTERCEPTOR_DISABLE_AUTO_INSTALL;
+  });
+  beforeEach(() => {
+    sessionDir = mkdtempSync(join(tmpdir(), 'interceptor-underscore-'));
+    toolMetadataStore.setSessionDir(sessionDir);
+  });
+  afterEach(() => {
+    toolMetadataStore._clearForTesting();
+    rmSync(sessionDir, { recursive: true, force: true });
+  });
+
+  it('reads the tool property names of all three request shapes', () => {
+    expect([...mod.toolPropertyNamesOf(chatRequest).get('bash')!]).toEqual(['_displayName', '_intent', 'command', 'timeout']);
+    const anthropic = mod.toolPropertyNamesOf({ tools: [{ name: 'Bash', input_schema: { properties: { command: {} } } }] });
+    expect([...anthropic.get('Bash')!]).toEqual(['command']);
+    const responses = mod.toolPropertyNamesOf({ tools: [{ type: 'function', name: 'shell', parameters: { properties: { cmd: {} } } }] });
+    expect([...responses.get('shell')!]).toEqual(['cmd']);
+    expect(mod.toolPropertyNamesOf({}).size).toBe(0);
+    expect(mod.toolPropertyNamesOf(null).size).toBe(0);
+  });
+
+  it('puts `_x` back as `x` only when the tool has `x`, has no `_x`, and the input has no `x`', () => {
+    const props = mod.toolPropertyNamesOf(chatRequest);
+    const input: Record<string, unknown> = { _command: 'npm audit --json', timeout: 120 };
+    mod.restoreUnderscoredArgs(input, props.get('bash'));
+    expect(input).toEqual({ command: 'npm audit --json', timeout: 120 });
+
+    // The tool's own `_id` stays, and an `x` the input has is never overwritten
+    const db: Record<string, unknown> = { _id: 'a1' };
+    mod.restoreUnderscoredArgs(db, props.get('mcp__db__get'));
+    expect(db).toEqual({ _id: 'a1' });
+    const both: Record<string, unknown> = { command: 'ls', _command: 'rm -rf x' };
+    mod.restoreUnderscoredArgs(both, props.get('bash'));
+    expect(both).toEqual({ command: 'ls', _command: 'rm -rf x' });
+
+    // A field the tool does not have, or an unknown tool, is left as it is
+    const other: Record<string, unknown> = { _cwd: '/tmp' };
+    mod.restoreUnderscoredArgs(other, props.get('bash'));
+    mod.restoreUnderscoredArgs(other, props.get('nope'));
+    expect(other).toEqual({ _cwd: '/tmp' });
+  });
+
+  it('Chat Completions (DeepSeek): the bash call reaches the tool with `command`', async () => {
+    const args = JSON.stringify({ _displayName: 'Audit', _intent: 'Run the audit', _command: 'npm audit --json', timeout: 120 });
+    const sse = [
+      data({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'bash', arguments: args.slice(0, 30) } }] } }] }),
+      data({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: args.slice(30) } }] } }] }),
+      data({ choices: [{ index: 0, finish_reason: 'tool_calls', delta: {} }] }),
+      'data: [DONE]\n\n',
+    ];
+    const out = await run(mod.createOpenAiSseStrippingStream(mod.toolPropertyNamesOf(chatRequest)), sse);
+    const call = events(out).flatMap(e => e.choices?.[0]?.delta?.tool_calls ?? [])[0];
+    expect(JSON.parse(call.function.arguments)).toEqual({ command: 'npm audit --json', timeout: 120 });
+
+    // Without the request's tools nothing is renamed (as before)
+    const plain = await run(mod.createOpenAiSseStrippingStream(), sse);
+    const unchanged = events(plain).flatMap(e => e.choices?.[0]?.delta?.tool_calls ?? [])[0];
+    expect(JSON.parse(unchanged.function.arguments)).toEqual({ _command: 'npm audit --json', timeout: 120 });
+  });
+
+  it('Anthropic: the restored input is what the tool gets', async () => {
+    const tools = mod.toolPropertyNamesOf({ tools: [{ name: 'Bash', input_schema: { properties: { _displayName: {}, _intent: {}, command: {} } } }] });
+    const sse = [
+      'event: content_block_start\n',
+      data({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'Bash' } }),
+      'event: content_block_delta\n',
+      data({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ _intent: 'List', _displayName: 'Ls', _command: 'ls' }) } }),
+      'event: content_block_stop\n',
+      data({ type: 'content_block_stop', index: 0 }),
+    ];
+    const out = await run(mod.createAnthropicSseStrippingStream(tools), sse);
+    const delta = events(out).find(e => e.type === 'content_block_delta');
+    expect(JSON.parse(delta.delta.partial_json)).toEqual({ command: 'ls' });
+  });
+
+  it('Responses: both argument events are restored, the name taken from the call that started', async () => {
+    const tools = mod.toolPropertyNamesOf({ tools: [{ type: 'function', name: 'shell', parameters: { properties: { _displayName: {}, _intent: {}, cmd: {} } } }] });
+    const args = JSON.stringify({ _intent: 'Run', _displayName: 'Run', _cmd: 'npm test' });
+    const sse = [
+      data({ type: 'response.output_item.added', item: { type: 'function_call', call_id: 'c1', name: 'shell', arguments: '' } }),
+      data({ type: 'response.function_call_arguments.done', call_id: 'c1', arguments: args }),
+      data({ type: 'response.output_item.done', item: { type: 'function_call', call_id: 'c1', name: 'shell', arguments: args } }),
+    ];
+    const out = events(await run(mod.createOpenAiResponsesSseStrippingStream(tools), sse));
+    expect(JSON.parse(out.find(e => e.type === 'response.function_call_arguments.done').arguments)).toEqual({ cmd: 'npm test' });
+    expect(JSON.parse(out.find(e => e.type === 'response.output_item.done').item.arguments)).toEqual({ cmd: 'npm test' });
+  });
+});

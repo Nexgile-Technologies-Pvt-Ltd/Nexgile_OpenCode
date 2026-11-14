@@ -186,7 +186,13 @@ interface RuntimeConfigUpdateMessage {
 
 /** Messages from main process (stdin) */
 /** A main-process tool result; `images` are optional image blocks for the model. */
-type ProxyToolExecResult = { content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> };
+type ProxyToolExecResult = {
+  content: string;
+  isError: boolean;
+  images?: Array<{ data: string; mimeType: string }>;
+  /** The agent stops after this tool batch (an accepted attempt_completion: the turn's answer is given) */
+  terminate?: boolean;
+};
 
 type InboundMessage =
   | InitMessage
@@ -1083,6 +1089,7 @@ function proxyToolResult(result: ProxyToolExecResult): AgentToolResult<undefined
     ],
     details: undefined,
     ...(result.isError ? { isError: true } : {}),
+    ...(result.terminate ? { terminate: true } : {}),
   };
 }
 

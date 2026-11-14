@@ -112,7 +112,8 @@ interface ApiAdapter {
   shouldIntercept(url: string): boolean;
   addMetadataToTools(body: Record<string, unknown>): Record<string, unknown>;
   injectMetadataIntoHistory(body: Record<string, unknown>): Record<string, unknown>;
-  createSseProcessor(): TransformStream<Uint8Array, Uint8Array>;
+  /** `tools`: the request's tool property names, so a misnamed `_x` argument can be put back as `x` */
+  createSseProcessor(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array>;
   /** Whether SSE processing strips metadata (Anthropic) or passes through (OpenAI) */
   stripsSseMetadata: boolean;
   /** Optional request modifications (e.g., fast mode headers) */
@@ -225,6 +226,48 @@ function captureMetadataFromInput(toolId: string, toolName: string, parsed: Reco
     return true;
   }
   return false;
+}
+
+/** Each tool's input property names, by tool name, from the request's tool schemas */
+export type ToolPropertyNames = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * The input property names of the request's tools, in any of the three shapes: Anthropic
+ * (`{name, input_schema}`), Chat Completions (`{type: 'function', function: {name, parameters}}`)
+ * and Responses (`{type: 'function', name, parameters}`).
+ */
+export function toolPropertyNamesOf(body: unknown): ToolPropertyNames {
+  const names = new Map<string, Set<string>>();
+  const tools = (body as { tools?: unknown } | null)?.tools;
+  if (!Array.isArray(tools)) return names;
+  for (const tool of tools as Array<Record<string, any>>) {
+    const name = tool?.function?.name ?? tool?.name;
+    const schema = tool?.function?.parameters ?? tool?.input_schema ?? tool?.parameters;
+    const properties = schema?.properties;
+    if (typeof name === 'string' && properties && typeof properties === 'object') {
+      names.set(name, new Set(Object.keys(properties)));
+    }
+  }
+  return names;
+}
+
+/**
+ * Every tool schema starts with `_displayName` and `_intent`, and a model can carry the underscore on
+ * to the tool's own fields: DeepSeek wrote `{"_command": "npm audit --json"}`, and the call failed
+ * with "must have required properties command" (8 times in one Security scan). After the metadata is
+ * taken out, `_x` becomes `x` when the tool's schema has `x` and no `_x` and the input has no `x`,
+ * so a tool whose own field starts with an underscore (`_id`) keeps it.
+ */
+export function restoreUnderscoredArgs(input: Record<string, unknown>, properties: ReadonlySet<string> | undefined): void {
+  if (!properties) return;
+  for (const key of Object.keys(input)) {
+    if (!key.startsWith('_') || properties.has(key)) continue;
+    const plain = key.slice(1);
+    if (!plain || !properties.has(plain) || plain in input) continue;
+    input[plain] = input[key];
+    delete input[key];
+    debugLog(`[SSE] Restored tool argument "${key}" to "${plain}"`);
+  }
 }
 
 /**
@@ -495,7 +538,7 @@ const SSE_DATA_RE = /^data:\s*(.+)$/;
  * buffers tool_use input deltas, extracts _intent/_displayName into the metadata
  * store, and re-emits clean events without those fields.
  */
-export function createAnthropicSseStrippingStream(): TransformStream<Uint8Array, Uint8Array> {
+export function createAnthropicSseStrippingStream(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -575,6 +618,7 @@ export function createAnthropicSseStrippingStream(): TransformStream<Uint8Array,
       captureMetadataFromInput(block.id, block.name, parsed);
       delete parsed._intent;
       delete parsed._displayName;
+      restoreUnderscoredArgs(parsed, tools?.get(block.name));
 
       const cleanJson = JSON.stringify(parsed);
 
@@ -781,8 +825,8 @@ const anthropicAdapter: ApiAdapter = {
     return body;
   },
 
-  createSseProcessor(): TransformStream<Uint8Array, Uint8Array> {
-    return createAnthropicSseStrippingStream();
+  createSseProcessor(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
+    return createAnthropicSseStrippingStream(tools);
   },
 
   stripsSseMetadata: true,
@@ -855,7 +899,7 @@ interface TrackedToolCall {
  * - All upstream tool_call chunks are suppressed; the consolidated events
  *   are emitted just before the original `[DONE]` / `finish_reason` event.
  */
-export function createOpenAiSseStrippingStream(): TransformStream<Uint8Array, Uint8Array> {
+export function createOpenAiSseStrippingStream(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -924,6 +968,7 @@ export function createOpenAiSseStrippingStream(): TransformStream<Uint8Array, Ui
         captureMetadataFromInput(tc.id, tc.name, merged);
         delete merged._intent;
         delete merged._displayName;
+        restoreUnderscoredArgs(merged, tools?.get(tc.name));
         outArgs = JSON.stringify(merged);
       }
 
@@ -1275,8 +1320,8 @@ const openAiAdapter: ApiAdapter = {
     validateOpenAiChatBody(body);
   },
 
-  createSseProcessor(): TransformStream<Uint8Array, Uint8Array> {
-    return createOpenAiSseStrippingStream();
+  createSseProcessor(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
+    return createOpenAiSseStrippingStream(tools);
   },
 
   stripsSseMetadata: true,
@@ -1290,10 +1335,12 @@ const openAiAdapter: ApiAdapter = {
  * - response.function_call_arguments.done
  * - response.output_item.done (item.type === 'function_call')
  */
-export function createOpenAiResponsesSseStrippingStream(): TransformStream<Uint8Array, Uint8Array> {
+export function createOpenAiResponsesSseStrippingStream(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let lineBuffer = '';
+  /** Tool name per call: `function_call_arguments.done` carries only the call id */
+  const toolNameByCall = new Map<string, string>();
 
   function emitSseLine(dataStr: string, controller: TransformStreamDefaultController<Uint8Array>): void {
     if (DEBUG_SSE_RAW) debugLog(`[SSE RAW OUT openai-responses] ${dataStr.slice(0, 4000)}`);
@@ -1316,6 +1363,12 @@ export function createOpenAiResponsesSseStrippingStream(): TransformStream<Uint8
     }
 
     const eventType = data.type;
+    if (eventType === 'response.output_item.added') {
+      const added = data.item as { type?: string; call_id?: string; name?: string } | undefined;
+      if (added?.type === 'function_call' && typeof added.call_id === 'string' && typeof added.name === 'string') {
+        toolNameByCall.set(added.call_id, added.name);
+      }
+    }
     if (eventType === 'response.function_call_arguments.done') {
       const callId = typeof data.call_id === 'string' ? data.call_id : undefined;
       const argsStr = typeof data.arguments === 'string' ? data.arguments : undefined;
@@ -1325,6 +1378,8 @@ export function createOpenAiResponsesSseStrippingStream(): TransformStream<Uint8
           captureMetadataFromInput(callId, 'response:function_call', parsed);
           delete parsed._intent;
           delete parsed._displayName;
+          const toolName = toolNameByCall.get(callId);
+          if (toolName) restoreUnderscoredArgs(parsed, tools?.get(toolName));
           data.arguments = JSON.stringify(parsed);
         } catch {
           // pass through unchanged
@@ -1351,6 +1406,7 @@ export function createOpenAiResponsesSseStrippingStream(): TransformStream<Uint8
             captureMetadataFromInput(toolId, toolName, parsed);
             delete parsed._intent;
             delete parsed._displayName;
+            restoreUnderscoredArgs(parsed, tools?.get(toolName));
             item.arguments = JSON.stringify(parsed);
           } catch {
             // pass through unchanged
@@ -1493,8 +1549,8 @@ const openAiResponsesAdapter: ApiAdapter = {
     validateOpenAiResponsesBody(body);
   },
 
-  createSseProcessor(): TransformStream<Uint8Array, Uint8Array> {
-    return createOpenAiResponsesSseStrippingStream();
+  createSseProcessor(tools?: ToolPropertyNames): TransformStream<Uint8Array, Uint8Array> {
+    return createOpenAiResponsesSseStrippingStream(tools);
   },
 
   stripsSseMetadata: true,
@@ -2241,7 +2297,7 @@ async function interceptedFetch(
         const contentType = response.headers.get('content-type') ?? '';
         if (contentType.includes('text/event-stream') && response.body) {
           debugLog(`[${adapter.name}] Creating SSE processor (${adapter.stripsSseMetadata ? 'strip' : 'capture'})`);
-          const processor = adapter.createSseProcessor();
+          const processor = adapter.createSseProcessor(toolPropertyNamesOf(parsed));
           const processedBody = response.body.pipeThrough(processor);
           const processedResponse = new Response(processedBody, {
             status: response.status,

@@ -30,6 +30,7 @@ import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
+import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -438,6 +439,16 @@ function askSupervisedReview(agent: PiAgent, prompt: SupervisedReviewPrompt): Pr
 }
 
 /**
+ * Whether a tool's result ends the agent's turn: an accepted `attempt_completion` (its result is the
+ * chat's answer). The Coding Agent's loop ends there; Pi's went on, and DeepSeek wrote the answer a
+ * second time after "End your reply now" (a Security scan's report, then a summary of it). Pi stops
+ * after the tool batch when every result in it says `terminate`.
+ */
+export function endsTurn(toolName: string, result: { content: string; isError: boolean }): boolean {
+  return /(?:^|__)attempt_completion$/.test(toolName) && !result.isError && result.content === TASK_COMPLETED_ACK;
+}
+
+/**
  * Handle a tool_execute_request from the subprocess.
  * Routes proxy tool calls (MCP, API, session) to the appropriate handler.
  *
@@ -471,7 +482,7 @@ export async function handleToolExecuteRequest(
     this.send({
       type: 'tool_execute_response',
       requestId: request.requestId,
-      result,
+      result: endsTurn(request.toolName, result) ? { ...result, terminate: true } : result,
     });
   } catch (error) {
     this.send({
