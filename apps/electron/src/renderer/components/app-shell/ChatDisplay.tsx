@@ -65,6 +65,7 @@ import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/m
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
 import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
+import { OPEN_TASK_OUTPUT_EVENT } from "@/atoms/session-details"
 import type { BackgroundTask } from "@/atoms/sessions"
 import type { BackgroundTaskOutput } from "@nexgile/shared/protocol"
 import { agentDocument } from "./BackgroundTaskChip"
@@ -1046,6 +1047,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleOpenTaskOutput = useCallback((task: BackgroundTask, output: BackgroundTaskOutput) => {
     setOverlayState({ type: 'task-output', title: task.intent?.trim() || task.id, output })
   }, [])
+
+  // A background task's output asked for from the session details panel (beside the chat)
+  React.useEffect(() => {
+    const sessionIdHere = session?.id
+    if (!sessionIdHere) return
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId: string; task: BackgroundTask; output: BackgroundTaskOutput }>).detail
+      if (detail?.sessionId === sessionIdHere) handleOpenTaskOutput(detail.task, detail.output)
+    }
+    window.addEventListener(OPEN_TASK_OUTPUT_EVENT, handler)
+    return () => window.removeEventListener(OPEN_TASK_OUTPUT_EVENT, handler)
+  }, [session?.id, handleOpenTaskOutput])
 
   // Pop-out handler - opens message in overlay (read-only markdown)
   const handlePopOut = useCallback((message: Message) => {

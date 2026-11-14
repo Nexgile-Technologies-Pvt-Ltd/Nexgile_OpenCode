@@ -1,9 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, FileCode } from 'lucide-react'
+import { ChevronRight, Code, FileText } from 'lucide-react'
 import { cn } from '../../../lib/utils'
 import type { TurnFileChange } from './work-log-summary'
 import { SIZE_CONFIG } from './turn-classes'
+
+// Code files show </> and other files a page, as in Claude Code
+const CODE_FILE = /\.(c|cc|cpp|cs|css|go|h|html?|java|jsx?|json|kt|mjs|cjs|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|ya?ml|xml)$/i
 
 /** Files listed before "See all" folds the rest in */
 export const TURN_CHANGES_SHOWN = 5
@@ -61,7 +64,9 @@ export function TurnChangesCard({ files, onOpenChanges, action }: TurnChangesCar
       {shown.map(file => {
         const content = (
           <>
-            <FileCode aria-hidden className={cn(SIZE_CONFIG.iconSize, 'shrink-0 text-tertiary')} />
+            {CODE_FILE.test(file.name)
+              ? <Code aria-hidden className={cn(SIZE_CONFIG.iconSize, 'shrink-0 text-tertiary')} />
+              : <FileText aria-hidden className={cn(SIZE_CONFIG.iconSize, 'shrink-0 text-tertiary')} />}
             <span className="min-w-0 flex-1 truncate text-foreground">{file.name}</span>
             <DiffStats additions={file.additions} deletions={file.deletions} />
           </>

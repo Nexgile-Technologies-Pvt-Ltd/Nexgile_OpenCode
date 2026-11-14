@@ -15,6 +15,9 @@ import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
+import { SessionDetailsPanel } from '@/components/app-shell/session-details/SessionDetailsPanel'
+import { PlanPanel } from '@/components/app-shell/session-details/PlanPanel'
+import { sessionDetailsOpenAtom } from '@/atoms/session-details'
 import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
@@ -120,6 +123,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   // `/btw` side questions (MSH-09), beside the transcript
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
+
+  // The session details panel (as in Claude Code): one choice for every chat, open by default;
+  // it gives way to the browser, side question and Source Control panes
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
+  const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
     [onSendMessage, sessionId],
@@ -695,6 +703,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} />
       )}
+      {/* The session details panel: folder, context, background tasks, outputs, plan */}
+      {sessionDetailsOpen && (
+        <SessionDetailsPanel
+          sessionId={sessionId}
+          workingDirectory={workingDirectory && workingDirectory !== session?.sessionFolderPath ? workingDirectory : undefined}
+          onOpenFile={handleOpenFile}
+        />
+      )}
+      {/* The agent's plan in a column of its own, as in Claude Code (wide chat pages; closes with ×) */}
+      {!isCompactMode && !sidePaneOpen && <PlanPanel sessionId={sessionId} />}
       {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
       {sourceControlOpen && (
         <SourceControlPanel

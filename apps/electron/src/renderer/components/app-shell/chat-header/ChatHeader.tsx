@@ -11,12 +11,13 @@
  */
 
 import * as React from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
 import { sourceControlDockSessionsAtom } from '@/atoms/source-control-dock'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Info, MoreHorizontal, Pencil } from 'lucide-react'
+import { ChevronRight, Info, List, MoreHorizontal, Pencil } from 'lucide-react'
+import { sessionDetailsOpenAtom } from '@/atoms/session-details'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
@@ -142,6 +143,8 @@ export const ChatHeader = React.memo(function ChatHeader({
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
   const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId)
+  // The session details panel (as in Claude Code): its toggle sits with the chat's buttons
+  const [sessionDetailsOpen, setSessionDetailsOpen] = useAtom(sessionDetailsOpenAtom)
   // A pane docked beside the transcript (browser, side question, source control) starts under the title row
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
 
@@ -347,6 +350,15 @@ export const ChatHeader = React.memo(function ChatHeader({
         />
       )}
       {item && !compact && <ChatExportMenu item={item} />}
+      {item && !compact && (
+        <PanelHeaderCenterButton
+          icon={<List className="h-4 w-4" />}
+          tooltip={t('sessionDetails.toggle')}
+          aria-pressed={sessionDetailsOpen}
+          data-state={sessionDetailsOpen ? 'open' : 'closed'}
+          onClick={() => setSessionDetailsOpen(open => !open)}
+        />
+      )}
       {item && !compact && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
