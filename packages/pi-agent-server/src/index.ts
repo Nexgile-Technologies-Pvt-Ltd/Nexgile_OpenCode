@@ -71,6 +71,7 @@ import { resolvePiModel, isDeniedMiniModelId } from './model-resolution.ts';
 import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
 import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
+import { withBashCommandAlias } from './bash-command-alias.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
@@ -1063,11 +1064,11 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     return result;
   };
 
-  return {
+  return withBashCommandAlias({
     ...tool,
     parameters,
     execute: wrappedExecute,
-  };
+  });
 }
 
 // ============================================================

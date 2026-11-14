@@ -12,6 +12,7 @@ import { type Session, type UnreadSummary, RPC_CHANNELS } from '@nexgile/shared/
 import { sessionRuntimeHooks } from './runtime'
 import { managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
 
 export function listWorkspaces(this: SessionManager): Workspace[] {
   return getWorkspaces()
@@ -64,7 +65,7 @@ export function getSessions(this: SessionManager, workspaceId?: string): Session
   }
 
   return sessions
-    .map(m => managedToSession(m))
+    .map(m => ({ ...managedToSession(m), ...pendingSessionInputs.call(this, m.id) }))
     .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
 }
 
@@ -136,7 +137,24 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
   // Lazy-load messages from disk if not yet loaded
   await this.ensureMessagesLoaded(m)
 
-  return managedToSession(m, { messages: m.messages })
+  return { ...managedToSession(m, { messages: m.messages }), ...pendingSessionInputs.call(this, m.id) }
+}
+
+/** Live requests, not transcript guesses: an answered or stopped request cannot be restored. */
+export function pendingSessionInputs(this: SessionManager, sessionId: string): Pick<Session, 'pendingPermissions' | 'pendingUserQuestions'> {
+  const pendingPermissions = [...this.pendingPermissionRequests.values()]
+    .filter(p => p.sessionId === sessionId && p.request)
+    .map(p => p.request!)
+  for (const [requestId, p] of this.pendingComputerUsePrompts) {
+    if (p.sessionId !== sessionId) continue
+    pendingPermissions.push({ requestId, sessionId, toolName: 'computer_use', type: COMPUTER_USE_PERMISSION_TYPE,
+      appName: p.appName, description: p.description, canRemember: p.appName !== ENTIRE_SCREEN_APP })
+  }
+  return {
+    pendingPermissions,
+    pendingUserQuestions: [...this.pendingUserQuestions.values()]
+      .filter(p => p.sessionId === sessionId).map(p => p.request),
+  }
 }
 
 /**

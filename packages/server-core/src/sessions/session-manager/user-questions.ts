@@ -47,7 +47,9 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
         const mode = s.mode ? getModeBySlug(s.mode, modes) : undefined
         return { answer: s.answer, ...(s.mode ? { mode: s.mode } : {}), ...(mode ? { modeName: mode.name } : {}) }
       }),
-      ...(question.approval === true ? { approval: true } : {}),
+      // Orchestrator decisions must wait for the person even if the model omits
+      // approval (or sends null/false). Other modes retain their existing policy.
+      ...(question.approval === true || managed.modeSlug === 'orchestrator' ? { approval: true } : {}),
       ...(question.spec ? { spec: question.spec } : {}),
     }
   } else {
@@ -66,7 +68,7 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
         resolve(answer)
       },
     })
-    if (unwatched) {
+    if (unwatched && !(request.kind === 'followup' && request.approval === true && managed.modeSlug === 'orchestrator')) {
       timer = setTimeout(() => {
         sessionLog.info(`[questions] ${requestId} unanswered in a chat nobody watches`)
         this.pendingUserQuestions.get(requestId)?.resolve({ action: 'unanswered' })

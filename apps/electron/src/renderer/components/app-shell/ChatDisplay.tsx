@@ -99,6 +99,7 @@ import {
   NoRenderableMessages,
   TranscriptLoadError,
   TranscriptSkeleton,
+  WaitingChildApprovals,
 } from "./chat-display/TranscriptStates"
 
 // ============================================================================
@@ -2134,6 +2135,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           </div>
 
           {/* === INPUT CONTAINER: FreeForm or Structured Input === */}
+          {session.modeSlug === 'orchestrator' && <WaitingChildApprovals sessionId={session.id} />}
           <ChatInputZone
             compactMode={compactMode}
             permissionMode={permissionMode}

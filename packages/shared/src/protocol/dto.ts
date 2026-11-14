@@ -51,6 +51,9 @@ export type BuiltInStatusId = 'todo' | 'in-progress' | 'needs-review' | 'done' |
  * Extends core Session with messages array and processing state.
  */
 export interface Session {
+  /** Live input snapshots for renderer reload/reconnect recovery; never persisted as approvals. */
+  pendingPermissions?: PermissionRequest[]
+  pendingUserQuestions?: UserQuestionRequest[]
   id: string
   workspaceId: string
   workspaceName: string

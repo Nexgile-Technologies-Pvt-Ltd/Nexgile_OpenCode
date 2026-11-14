@@ -2248,7 +2248,7 @@ export function FreeFormInput({
         {detachedToolbar && <div className="flex shrink-0 items-end pb-[11px]">{attachButton}</div>}
         {/* Text and ancillary content share one scroll region. Keeping actions
             outside it reserves their measured flex height, even with many chips. */}
-        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain", detachedToolbar && "min-w-0 flex-1")} data-composer-content>
+        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain scrollbar-hide", detachedToolbar && "min-w-0 flex-1")} data-composer-content>
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}

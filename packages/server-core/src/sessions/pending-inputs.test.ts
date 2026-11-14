@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test'
+import { pendingSessionInputs } from './session-manager/queries'
+import { SessionManager, createManagedSession } from './SessionManager'
+import { ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
+
+test('live snapshots retain full approval details and exclude other sessions, unready and resolved prompts', () => {
+  const prompt = { sessionId: 'child', requestId: 'one', toolName: 'Write', description: 'Write source', canRemember: false,
+    alwaysAsk: 'protected_path', risks: [{ label: 'Protected file' }], reviewFiles: ['source.js'] }
+  const host = {
+    pendingPermissionRequests: new Map([
+      ['one', { sessionId: 'child', request: prompt }],
+      ['other', { sessionId: 'other', request: { ...prompt, sessionId: 'other' } }],
+      ['unready', { sessionId: 'child' }],
+    ]),
+    pendingComputerUsePrompts: new Map(), pendingUserQuestions: new Map(),
+  } as unknown as SessionManager
+  expect(pendingSessionInputs.call(host, 'child').pendingPermissions).toEqual([prompt])
+  host.pendingPermissionRequests.delete('one')
+  expect(pendingSessionInputs.call(host, 'child').pendingPermissions).toEqual([])
+})
+
+test('questions and computer-use approvals survive renderer reload without changing remember policy', () => {
+  const request = { requestId: 'q', sessionId: 'parent', kind: 'followup', question: 'Proceed?', suggestions: [], approval: true }
+  const host = {
+    pendingPermissionRequests: new Map(),
+    pendingComputerUsePrompts: new Map([
+      ['screen', { sessionId: 'parent', appName: ENTIRE_SCREEN_APP, description: 'View screen' }],
+      ['app', { sessionId: 'other', appName: 'Editor', description: 'Use editor' }],
+    ]),
+    pendingUserQuestions: new Map([['q', { sessionId: 'parent', request }]]),
+  } as unknown as SessionManager
+  const snapshot = pendingSessionInputs.call(host, 'parent')
+  expect(snapshot.pendingUserQuestions).toEqual([request])
+  expect(snapshot.pendingPermissions).toHaveLength(1)
+  expect(snapshot.pendingPermissions![0]).toMatchObject({ requestId: 'screen', canRemember: false })
+  host.pendingUserQuestions.clear()
+  expect(pendingSessionInputs.call(host, 'parent').pendingUserQuestions).toEqual([])
+})
+
+for (const keepAlive of [false, true]) {
+  test(`Stop drops hard-aborted requests but preserves live background requests (keepAlive=${keepAlive})`, async () => {
+    const sm = new SessionManager()
+    const m = createManagedSession({ id: 'child' }, { id: 'ws', name: 'Test', rootPath: process.cwd(), createdAt: 1 }, { messagesLoaded: true })
+    m.isProcessing = true
+    m.agent = {
+      stopTurn: () => { if (keepAlive) m.isProcessing = false; return keepAlive },
+      forceAbort: () => { m.isProcessing = false },
+    } as typeof m.agent
+    sm.sessions.set(m.id, m)
+    sm.pendingPermissionRequests.set('one', { sessionId: m.id })
+    sm.pendingPermissionRequests.set('other', { sessionId: 'other' })
+    await sm.cancelProcessing(m.id)
+    expect(sm.pendingPermissionRequests.has('one')).toBe(keepAlive)
+    expect(sm.pendingPermissionRequests.has('other')).toBe(true)
+  })
+}
