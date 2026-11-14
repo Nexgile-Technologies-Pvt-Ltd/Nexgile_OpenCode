@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, MessageSquareText } from 'lucide-react'
+import { Check, ChevronRight, MessageSquareText } from 'lucide-react'
 import { cn } from '../../../lib/utils'
 import { Spinner } from '../../ui/LoadingIndicator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip'
@@ -14,9 +14,9 @@ import {
   computeEditWriteDiffStats,
   formatToolDisplay,
   formatToolInput,
-  getActivityFileName,
   stripMarkdown,
 } from './tool-display'
+import { describeStep, type StepLabel } from './work-log-summary'
 import {
   CHIP_NEUTRAL,
   ROW_ICON_SLOT,
@@ -159,14 +159,12 @@ export function ActivityRow({
   }
   const displayedName = isMcpOrApiTool ? sourceName : fullDisplayName
 
-  const intentOrDescription = activity.intent || (activity.toolInput?.description as string | undefined)
   const inputSummary = formatToolInput(activity.toolInput, activity.toolName, sessionFolderPath)
   const diffStats = computeEditWriteDiffStats(activity.toolName, activity.toolInput)
   const isComplete = activity.status === 'completed' || activity.status === 'error'
   const isError = activity.status === 'error'
   const isBackgrounded = activity.status === 'backgrounded'
   const showFileFacts = !isMcpOrApiTool && !isBackgrounded
-  const fileName = showFileFacts ? getActivityFileName(activity, !!diffStats) : undefined
 
   // For backgrounded tasks, show task/shell ID and elapsed time
   const backgroundInfo = isBackgrounded
@@ -177,13 +175,14 @@ export function ActivityRow({
         : null
     : null
 
-  // Object: intent (plain) · tool slug · input summary (mono). Informative mode keeps intent only.
-  const objectParts: Array<{ key: string; text: string; mono?: boolean }> = []
-  if (!isBackgrounded) {
-    if (intentOrDescription) objectParts.push({ key: 'intent', text: intentOrDescription })
-    if (displayMode === 'detailed' && isMcpOrApiTool && toolSlug) objectParts.push({ key: 'slug', text: toolSlug })
-    if (displayMode === 'detailed' && inputSummary) objectParts.push({ key: 'input', text: inputSummary, mono: true })
-  }
+  // One line per step, as Claude Code lists them: "Read math.js", "Edited math.js", a command's
+  // description; the file or target it names in the foreground colour. A source's tool keeps
+  // its source's name (and, in detailed mode, its tool and input after it).
+  const label: StepLabel = isMcpOrApiTool ? { text: activity.intent || displayedName } : describeStep(activity)
+  const targetAt = label.target ? label.text.indexOf(label.target) : -1
+  const extras = displayMode === 'detailed' && isMcpOrApiTool && !isBackgrounded
+    ? [activity.intent ? displayedName : undefined, toolSlug, inputSummary].filter(Boolean).join('  ')
+    : ''
 
   const llmModel = isMcpOrApiTool && activity.toolName === 'mcp__session__call_llm' && activity.toolInput?.model
     ? String(activity.toolInput.model)
@@ -193,28 +192,33 @@ export function ActivityRow({
   const screenshotPath = activity.status === 'completed' && activity.toolName && isComputerUseToolName(activity.toolName)
     ? extractComputerUseScreenshotPath(activity.content)
     : null
+  const opensDetails = !!onOpenDetails && isComplete
 
   const row = (
     <RowShell
       depth={depth}
-      onClick={onOpenDetails && isComplete ? onOpenDetails : undefined}
+      onClick={opensDetails ? onOpenDetails : undefined}
       wrapperClassName={className}
       wrapperStyle={style}
     >
-      <span className={ROW_ICON_SLOT}>
-        <ToolIcon toolName={activity.toolName} customIcon={toolDisplay.icon} />
-      </span>
-      <span className={cn('max-w-[60%] shrink-0 truncate', isError && 'text-destructive')}>{displayedName}</span>
-      {llmModel && <span className={CHIP_NEUTRAL}>{llmModel}</span>}
-      {fileName && <span className="min-w-0 max-w-[40%] shrink-0 truncate font-mono text-mono-ui text-secondary">{fileName}</span>}
-      {objectParts.length > 0 ? (
-        <span className="min-w-0 flex-1 truncate text-tertiary">
-          {objectParts.map((part, i) => (
-            <span key={part.key} className={cn(i > 0 && 'ml-2', part.mono && 'font-mono text-mono-ui')}>
-              {part.text}
-            </span>
-          ))}
+      {/* A source's own icon says which service it is; built-in tools need none */}
+      {isMcpOrApiTool && toolDisplay.icon && (
+        <span className={ROW_ICON_SLOT}>
+          <ToolIcon toolName={activity.toolName} customIcon={toolDisplay.icon} />
         </span>
+      )}
+      <span className={cn('min-w-0 shrink truncate', isError && 'text-destructive')}>
+        {targetAt >= 0 && label.target ? (
+          <>
+            {label.text.slice(0, targetAt)}
+            <span className={cn('font-medium', isError ? 'text-destructive' : 'text-foreground')}>{label.target}</span>
+            {label.text.slice(targetAt + label.target.length)}
+          </>
+        ) : label.text}
+      </span>
+      {llmModel && <span className={CHIP_NEUTRAL}>{llmModel}</span>}
+      {extras ? (
+        <span className="min-w-0 flex-1 truncate font-mono text-mono-ui text-tertiary">{extras}</span>
       ) : (
         <span className="flex-1" />
       )}
@@ -237,7 +241,9 @@ export function ActivityRow({
             </TooltipContent>
           </Tooltip>
         )}
-        <ResultGlyph status={activity.status} />
+        {/* Only what needs a mark: still running, or failed. A tick on every row was noise. */}
+        {activity.status !== 'completed' && <ResultGlyph status={activity.status} />}
+        {opensDetails && <ChevronRight aria-hidden className={cn(SIZE_CONFIG.iconSize, 'shrink-0')} />}
       </span>
     </RowShell>
   )

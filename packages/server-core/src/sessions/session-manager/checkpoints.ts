@@ -87,8 +87,13 @@ function assertIdle(managed: ManagedSession, action: string): void {
 }
 
 /** The last prompt the user wrote: the one whose turn Revert undoes. */
+/**
+ * The prompt that started the latest turn. A message steered into a running turn (`steered`)
+ * started none and has no checkpoint: it used to count as the latest prompt, so the turn it was
+ * sent into lost its Revert ("The latest turn has no checkpoint to revert").
+ */
 function latestVisiblePrompt(messages: Message[]): Message | undefined {
-  return messages.findLast(m => m.role === 'user' && !m.hidden)
+  return messages.findLast(m => m.role === 'user' && !m.hidden && !m.steered)
 }
 
 /** Ids of the user messages from `messages` that have a checkpoint, in transcript order. */
@@ -104,6 +109,8 @@ async function checkpointTurnsInOrder(sessionPath: string, messages: Message[]):
  */
 export async function beginTurnCheckpoint(this: SessionManager, managed: ManagedSession, userMessage: Message, hidden: boolean): Promise<void> {
   const sessionPath = sessionFolder(managed)
+  // A steer the turn never took is replayed as a prompt of its own: it starts this turn
+  if (userMessage.steered) delete userMessage.steered
   try {
     if (hidden) {
       const active = getActiveCheckpointTurn(managed.id)

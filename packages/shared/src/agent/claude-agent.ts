@@ -507,7 +507,7 @@ export class ClaudeAgent extends BaseAgent {
       && (connection.authType === 'oauth' || connection.authType === 'api_key');
   }
 
-  respondToPermission(requestId: string, allowed: boolean, alwaysAllow: boolean = false): void {
+  respondToPermission(requestId: string, allowed: boolean, alwaysAllow: boolean = false): string[] {
     return lifecycle.respondToPermission.call(this, requestId, allowed, alwaysAllow)
   }
 

@@ -205,6 +205,8 @@ export async function sendMessage(
     if (steered) {
       (managed.turnSteers ??= []).push(message)
       onSteerIntoTurn(managed, message)
+      // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
+      userMessage.steered = true
     }
     sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, queueLengthBefore: managed.messageQueue.length })
 

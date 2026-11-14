@@ -126,9 +126,15 @@ export function respondToPermission(
 
     sessionLog.info(`Permission response for ${requestId}: allowed=${allowed}, alwaysAllow=${alwaysAllow}`)
     agentTelemetry().toolDecision(telemetryContext(managed), requestMeta?.toolName, allowed ? 'accept' : 'reject', alwaysAllow ? 'user_always' : 'user')
-    managed.agent.respondToPermission(requestId, allowed, alwaysAllow)
+    const alsoApproved = managed.agent.respondToPermission(requestId, allowed, alwaysAllow)
     // THR-22: wherever it was answered, every window drops its card.
     this.sendEvent({ type: 'permission_answered', sessionId, requestId }, managed.workspace.id)
+    // "Always Allow" also approved the other waiting prompts it covers: their cards close too
+    for (const approvedId of Array.isArray(alsoApproved) ? alsoApproved : []) {
+      this.pendingPermissionRequests.delete(approvedId)
+      sessionLog.info(`Permission ${approvedId} approved by the Always Allow of ${requestId}`)
+      this.sendEvent({ type: 'permission_answered', sessionId, requestId: approvedId }, managed.workspace.id)
+    }
     return true
   } else {
     sessionLog.warn(`Cannot respond to permission - no agent for session ${sessionId}`)

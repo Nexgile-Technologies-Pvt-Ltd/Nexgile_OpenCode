@@ -392,6 +392,8 @@ export function handleInterrupted(
       text: event.queuedMessages.join('\n\n'),
     })
   }
+  // The person's Stop: what they queued with Ctrl+Enter (kept in the app) goes back into the box too
+  if (isUserInitiated) effects.push({ type: 'stopped_by_user' })
 
   return {
     state: {

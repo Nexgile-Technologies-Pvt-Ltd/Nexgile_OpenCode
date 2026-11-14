@@ -15,6 +15,7 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import { getCredentialManager } from '../../credentials/index.ts'
 import { debug } from '../../utils/debug.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { approveCoveredPermissions } from '../core/permission-manager.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -95,21 +96,25 @@ export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
  * Respond to a pending permission request.
  * Uses permissionManager for whitelisting.
  */
-export function respondToPermission(this: ClaudeAgent, requestId: string, allowed: boolean, alwaysAllow: boolean = false): void {
+export function respondToPermission(this: ClaudeAgent, requestId: string, allowed: boolean, alwaysAllow: boolean = false): string[] {
   this.debug(`respondToPermission: ${requestId}, allowed=${allowed}, alwaysAllow=${alwaysAllow}, pending=${this.pendingPermissions.has(requestId)}`);
   const pending = this.pendingPermissions.get(requestId);
-  if (pending) {
-    this.debug(`Resolving permission promise for ${requestId}`);
-
-    // "Always Allow": remember exactly what the permission check computed (see permission-remember.ts).
-    if (alwaysAllow && allowed && pending.remember) {
-      this.permissionManager.remember(pending.remember);
-      this.debug(`Remembered ${JSON.stringify(pending.remember)} for this session`);
-    }
-
-    pending.resolve(allowed);
-    this.pendingPermissions.delete(requestId);
-  } else {
+  if (!pending) {
     this.debug(`No pending permission found for ${requestId}`);
+    return [];
   }
+  this.debug(`Resolving permission promise for ${requestId}`);
+  pending.resolve(allowed);
+  this.pendingPermissions.delete(requestId);
+
+  // "Always Allow": remember exactly what the permission check computed (see permission-remember.ts),
+  // and approve the other waiting prompts it covers
+  if (alwaysAllow && allowed && pending.remember) {
+    this.permissionManager.remember(pending.remember);
+    this.debug(`Remembered ${JSON.stringify(pending.remember)} for this session`);
+    const alsoApproved = approveCoveredPermissions(this.pendingPermissions, this.permissionManager);
+    if (alsoApproved.length > 0) this.debug(`Always Allow also approved ${alsoApproved.join(', ')}`);
+    return alsoApproved;
+  }
+  return [];
 }

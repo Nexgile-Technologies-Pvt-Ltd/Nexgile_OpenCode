@@ -392,6 +392,11 @@ export interface Message {
   isPending?: boolean;
   // Queued: user message that is waiting to be processed (sent during ongoing response)
   isQueued?: boolean;
+  /**
+   * A message sent while a turn ran and steered into it (answered within that turn). It starts
+   * no turn and has no checkpoint: the turn's Undo stays with the prompt that started it.
+   */
+  steered?: boolean;
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -568,6 +573,8 @@ export interface StoredMessage {
   authWorkspace?: string;
   // Queued: user message that is waiting to be processed (persisted for recovery)
   isQueued?: boolean;
+  /** Sent while a turn ran and steered into it: part of that turn, not a prompt of its own */
+  steered?: boolean;
 }
 
 /**

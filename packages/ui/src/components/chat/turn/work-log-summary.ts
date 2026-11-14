@@ -240,6 +240,96 @@ export function describeActivityNow(activity: ActivityItem): string {
   return name ? i18n.t('turnCard.now.using', { tool: name }) : i18n.t('turnCard.now.working')
 }
 
+/** A file a turn changed, for the changes card under its answer */
+export interface TurnFileChange {
+  /** The path the tool was given */
+  path: string
+  name: string
+  additions: number
+  deletions: number
+  /** Only edited (never written whole): the card says "Edited" when every file was */
+  edited: boolean
+}
+
+/**
+ * The files a turn changed with the lines added and removed in each, largest change first, as
+ * Claude Code's "Edited 2 files" card lists them. Failed edits changed nothing and are left out.
+ */
+export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
+  const byPath = new Map<string, TurnFileChange>()
+  for (const activity of activities) {
+    if (activity.type !== 'tool' || activity.status === 'error' || activity.error) continue
+    const kind = stepKind(activity.toolName)
+    if (kind !== 'edit' && kind !== 'write') continue
+    const path = filePathOf(activity)
+    if (!path) continue
+    const key = normalizePath(path)
+    const entry = byPath.get(key) ?? { path, name: baseName(path), additions: 0, deletions: 0, edited: true }
+    const stats = computeEditWriteDiffStats(activity.toolName, activity.toolInput)
+    entry.additions += stats?.additions ?? 0
+    entry.deletions += stats?.deletions ?? 0
+    if (kind === 'write') entry.edited = false
+    byPath.set(key, entry)
+  }
+  return [...byPath.values()].sort((a, b) => (b.additions + b.deletions) - (a.additions + a.deletions))
+}
+
+/** One step's words for its row, with the part it works on (a file, a pattern…) to emphasize */
+export interface StepLabel {
+  text: string
+  /** Where `target` sits in `text` is found by search: it is the value the words name */
+  target?: string
+}
+
+/**
+ * One step in words for its row in the expanded work log, as Claude Code lists them: "Read
+ * math.js", "Edited math.js", a command's own description; present tense while it runs
+ * ("Reading math.js"). The row used to repeat a step up to four times (tool name, file, intent,
+ * input).
+ */
+export function describeStep(activity: ActivityItem): StepLabel {
+  if (activity.status === 'running') {
+    const now = describeActivityNow(activity)
+    const target = stepTarget(activity)
+    return { text: now, ...(target && now.includes(target) && !text(activity.toolInput?.description) ? { target } : {}) }
+  }
+  const kind = stepKind(activity.toolName)
+  const target = stepTarget(activity)
+  const description = text(activity.toolInput?.description)
+  let words: string | undefined
+  let named = target
+  if (target) {
+    switch (kind) {
+      case 'read': words = i18n.t('turnCard.summary.readFile', { file: target }); break
+      case 'edit': words = i18n.t('turnCard.summary.editedFile', { file: target }); break
+      case 'write': words = i18n.t('turnCard.summary.wroteFile', { file: target }); break
+      case 'command':
+        if (description) { words = description; named = undefined }
+        else words = i18n.t('turnCard.summary.ranCommandNamed', { command: target })
+        break
+      case 'search': words = i18n.t('turnCard.summary.searchedFor', { pattern: target }); break
+      case 'list': words = i18n.t('turnCard.summary.listedFolder', { folder: target }); break
+      case 'webSearch': words = i18n.t('turnCard.summary.searchedWebFor', { query: target }); break
+      case 'fetch': words = i18n.t('turnCard.summary.fetchedPage', { page: target }); break
+      case 'subtask': words = target; named = undefined; break
+    }
+  }
+  if (!words) {
+    named = undefined
+    if (kind === 'todo') words = i18n.t('turnCard.summary.updatedTodos')
+    else if (kind === 'command') words = i18n.t('turnCard.summary.ranCommand')
+    else if (kind === 'subtask') words = i18n.t('turnCard.summary.ranSubtask')
+    else if (activity.intent) words = activity.intent
+    else {
+      const name = activity.displayName ?? (activity.toolName ? getToolDisplayName(activity.toolName) : '')
+      words = name ? i18n.t('turnCard.summary.usedTool', { tool: name }) : i18n.t('turnCard.now.working')
+    }
+  }
+  // Sentence case, unless the words start with the value they name ("math.js gelesen")
+  const leadsWithValue = !!named && words.startsWith(named)
+  return { text: leadsWithValue ? words : sentenceCase(words), ...(named ? { target: named } : {}) }
+}
+
 /**
  * The step the live line describes, in a turn that is still going: the latest one running, else
  * the latest one (the agent is thinking after it). As in Claude Code, which keeps "Reading

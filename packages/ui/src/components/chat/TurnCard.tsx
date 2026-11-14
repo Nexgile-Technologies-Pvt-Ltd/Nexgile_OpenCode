@@ -69,7 +69,10 @@ import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
-import { countFailedActivities, summarizeWorkLog } from './turn/work-log-summary'
+import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
+import { TurnChangesCard } from './turn/TurnChangesCard'
+import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
+import { answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -196,8 +199,10 @@ export interface TurnCardProps {
   onOpenDetails?: () => void
   /** Callback to open individual activity details in Monaco */
   onOpenActivityDetails?: (activity: ActivityItem) => void
-  /** Callback to open all edits/writes in multi-file diff view */
-  onOpenMultiFileDiff?: () => void
+  /** Callback to open all edits/writes in multi-file diff view (at this file, when given) */
+  onOpenMultiFileDiff?: (focusPath?: string) => void
+  /** Undo for the turn's file changes, shown on its changes card (the latest turn only) */
+  changesAction?: React.ReactNode
   /** Whether this turn has any Edit or Write activities */
   hasEditOrWriteActivities?: boolean
   /** TodoWrite tool state - shown at bottom of turn */
@@ -462,6 +467,8 @@ export interface ResponseCardProps {
   openAnnotationRequest?: OpenAnnotationRequest | null
   /** Annotation interaction mode (viewer uses tooltip-only to suppress the island) */
   annotationInteractionMode?: AnnotationInteractionMode
+  /** Shown between the answer and its footer (the turn's changed files, as in Claude Code) */
+  beforeFooter?: React.ReactNode
 }
 
 function clearAnnotationMarks(root: HTMLElement): void {
@@ -666,6 +673,7 @@ export function ResponseCard({
   hasActiveFollowUpAnnotations = false,
   openAnnotationRequest,
   annotationInteractionMode = 'interactive',
+  beforeFooter,
 }: ResponseCardProps) {
   const { t } = useTranslation()
   // Blocks fade in only once the card is on screen: a card that mounts mid-stream (session
@@ -1552,6 +1560,7 @@ export function ResponseCard({
       ) : (
         <div className="group/answer flex min-w-0 flex-col gap-2">
           {body}
+          {isSettled && beforeFooter}
           {footer}
         </div>
       )}
@@ -1613,6 +1622,7 @@ export const TurnCard = React.memo(function TurnCard({
   onOpenDetails,
   onOpenActivityDetails,
   onOpenMultiFileDiff,
+  changesAction,
   hasEditOrWriteActivities,
   todos,
   renderActionsMenu,
@@ -1762,7 +1772,7 @@ export const TurnCard = React.memo(function TurnCard({
   const workParts = useMemo(() => {
     if (!showCommentary || hasTaskSubagents) return null
     const parts = splitWorkByCommentary(sortedActivities, response?.messageId)
-    return parts.some(part => part.kind === 'text') ? parts : null
+    return parts.some(part => part.kind !== 'steps') ? parts : null
   }, [showCommentary, hasTaskSubagents, sortedActivities, response?.messageId])
   // Which runs of steps are open (by run), when commentary splits the work
   const [openParts, setOpenParts] = useState<Set<string>>(() => new Set())
@@ -1806,8 +1816,9 @@ export const TurnCard = React.memo(function TurnCard({
     ? (isBuffering ? t('turnCard.preparingResponse') : t('chat.processing.thinking'))
     : undefined
 
-  const renderResponse = (resp: ResponseContent) => (
+  const renderResponse = (resp: ResponseContent, beforeFooter?: React.ReactNode) => (
     <ResponseCard
+      beforeFooter={beforeFooter}
       text={resp.text}
       isStreaming={resp.isStreaming}
       streamStartTime={resp.streamStartTime}
@@ -1834,9 +1845,12 @@ export const TurnCard = React.memo(function TurnCard({
     />
   )
 
-  // Only edits that ran changed files, so only they have something to review.
-  const hasSuccessfulFileEdits = activities.some(a =>
-    (a.toolName === 'Edit' || a.toolName === 'Write') && a.status !== 'error' && !a.error)
+  // The files the finished turn changed: a card under its answer, as in Claude Code ("Edited 2
+  // files", Undo, a row per file, See all). It replaced a "Review changes" button above the answer.
+  const fileChanges = isComplete ? turnFileChanges(activities) : []
+  const changesCard = fileChanges.length > 0 ? (
+    <TurnChangesCard files={fileChanges} onOpenChanges={onOpenMultiFileDiff} action={changesAction} />
+  ) : null
 
   // UI Designer's preview files, each with a Preview button once the turn is done (MSH-03)
   const previewFiles = isComplete && onOpenUiPreview ? uiPreviewFiles(activities) : []
@@ -1847,6 +1861,9 @@ export const TurnCard = React.memo(function TurnCard({
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         const isLast = index === workParts.length - 1
+        if (part.kind === 'question') {
+          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
+        }
         if (part.kind === 'text') {
           return (
             <React.Fragment key={part.key}>
@@ -1923,19 +1940,8 @@ export const TurnCard = React.memo(function TurnCard({
         />
       )}
 
-      {/* Review the turn's file changes: Accept / Reject per hunk and per file (#34) */}
-      {hasActivities && hasEditOrWriteActivities && onOpenMultiFileDiff && isComplete && hasSuccessfulFileEdits && (
-        <div className="flex">
-          <button
-            type="button"
-            onClick={onOpenMultiFileDiff}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
-          >
-            <FileDiff className="w-3.5 h-3.5" />
-            {t('chat.reviewFileChanges')}
-          </button>
-        </div>
-      )}
+      {/* No answer to hold it: the changes card goes under the steps (See all reviews them, #34) */}
+      {changesCard && !(response && !isBuffering) && changesCard}
 
       {/* Standalone thinking indicator - when no activities but still working */}
       {!hasActivities && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
@@ -1987,14 +1993,14 @@ export const TurnCard = React.memo(function TurnCard({
               transition={TWEEN.base}
               className="select-text"
             >
-              {renderResponse(response)}
+              {renderResponse(response, changesCard)}
             </motion.div>
           )}
         </AnimatePresence>
       )}
       {/* Non-animated version for regular app use */}
       {!animateResponse && response && !isBuffering && (
-        <div className="select-text">{renderResponse(response)}</div>
+        <div className="select-text">{renderResponse(response, changesCard)}</div>
       )}
 
       {previewFiles.length > 0 && (
@@ -2028,6 +2034,8 @@ export const TurnCard = React.memo(function TurnCard({
 
   // Re-render if expansion state changed
   if (prev.isExpanded !== next.isExpanded) return false
+  // The changes card's Undo comes and goes (latest turn only)
+  if (!!prev.changesAction !== !!next.changesAction) return false
   if (prev.expandedActivityGroups !== next.expandedActivityGroups) return false
 
   // Re-render if isLastResponse changed (for Accept Plan button visibility)

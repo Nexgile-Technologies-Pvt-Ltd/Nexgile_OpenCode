@@ -26,12 +26,18 @@ export const SIZE_CONFIG = {
 } as const
 
 /**
- * One row of the work log: 28px, 13px label, secondary text. Rows sit in a flex wrapper; the
- * hover fill bleeds 6px past the text edge (-ml-1.5 + flex-1) so icons stay on the column of
- * the summary chevron.
+ * One row of the work log: 28px, 13px label, secondary text, inside the bordered list
+ * (`WORK_LOG_CARD`), so the hover fill spans the box's width.
  */
 export const WORK_LOG_ROW =
-  'flex min-h-7 in-data-compact:min-h-9 min-w-0 flex-1 -ml-1.5 items-center gap-2 rounded-sm px-1.5 py-0.5 text-left text-label text-secondary'
+  'flex min-h-7 in-data-compact:min-h-9 min-w-0 flex-1 items-center gap-2 px-3 py-0.5 text-left text-label text-secondary'
+
+/**
+ * The expanded work log, as Claude Code draws it: one bordered box, a hairline between steps.
+ * Add `overflow-hidden` (or the scroll classes when it scrolls) where it is used.
+ */
+export const WORK_LOG_CARD =
+  'my-1 flex min-w-0 flex-col rounded-lg border border-default divide-y divide-separator'
 
 /** Wrapper of one row: hosts the depth indent and the insert animation. */
 export const WORK_LOG_ROW_WRAPPER = 'flex min-w-0'

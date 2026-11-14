@@ -322,6 +322,12 @@ export class PermissionManager {
     }
   }
 
+  /** Whether "Always Allow" answers already given cover what this prompt would remember */
+  covers(entry: PermissionRemember): boolean {
+    if (entry.kind === 'domains') return entry.domains.length > 0 && entry.domains.every(domain => this.isDomainWhitelisted(domain));
+    return this.isCommandWhitelisted(entry.key) && (entry.alsoKeys ?? []).every(key => this.isCommandWhitelisted(key));
+  }
+
   /**
    * Check if a domain has been whitelisted for network commands.
    */
@@ -359,4 +365,25 @@ export class PermissionManager {
   getWhitelistedDomains(): Set<string> {
     return new Set(this.alwaysAllowedDomains);
   }
+}
+
+/**
+ * After an "Always Allow": approve the other prompts still waiting whose remembered entry it now
+ * covers, as Claude Code does (several tool calls at once ask at once, and allowing one kind for
+ * the session answers the rest). Prompts that remember nothing (always-ask deletions and protected
+ * paths, admin approvals, Guarded checks) keep waiting. Returns the request ids it approved, so
+ * the host can close their cards.
+ */
+export function approveCoveredPermissions<T extends { resolve: (allowed: boolean) => void; remember?: PermissionRemember }>(
+  pending: Map<string, T>,
+  manager: Pick<PermissionManager, 'covers'>,
+): string[] {
+  const approved: string[] = [];
+  for (const [requestId, entry] of pending) {
+    if (!entry.remember || !manager.covers(entry.remember)) continue;
+    pending.delete(requestId);
+    entry.resolve(true);
+    approved.push(requestId);
+  }
+  return approved;
 }

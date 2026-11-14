@@ -5,7 +5,7 @@
 // Turn utilities (pure functions, no React)
 export * from './turn-utils'
 export * from './follow-up-helpers'
-export { currentActivity, describeActivityNow, summarizeWorkLog, type WorkLogSummary } from './turn/work-log-summary'
+export { currentActivity, describeActivityNow, summarizeWorkLog, turnFileChanges, type TurnFileChange, type WorkLogSummary } from './turn/work-log-summary'
 
 // Components
 export { TurnCard, ResponseCard, SIZE_CONFIG, ActivityStatusIcon, type TurnCardProps, type ResponseCardProps, type ActivityItem, type ActivityStatus, type ResponseContent, type TodoItem } from './TurnCard'

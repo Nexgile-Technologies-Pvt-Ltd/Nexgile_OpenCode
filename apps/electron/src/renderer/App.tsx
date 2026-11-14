@@ -68,6 +68,7 @@ import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
+import { queuedMessagesAtom, takeAllQueuedText, takeQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
@@ -399,6 +400,8 @@ export default function App() {
   const [menuNewChatTrigger, setMenuNewChatTrigger] = useState(0)
   // Permission requests per session (queue to handle multiple concurrent requests)
   const [pendingPermissions, setPendingPermissions] = useState<Map<string, PermissionRequest[]>>(new Map())
+  // Set below, once the send handler exists: sends a message queued with Ctrl+Enter
+  const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -874,6 +877,23 @@ export default function App() {
     const handoffEventTypes = new Set(['complete', 'error', 'interrupted', 'typed_error', 'session_status_changed', 'session_metadata_changed', 'session_flagged', 'session_unflagged', 'name_changed', 'labels_changed', 'project_id_changed', 'title_generated', 'async_operation'])
 
     // Helper to handle side effects (same logic for both paths)
+    // Put text back into a chat's message box, after what is typed there (its draft, and the
+    // box itself when it is on screen)
+    const restoreToInput = (sessionId: string, text: string) => {
+      const existingDraft = sessionDraftsRef.current.get(sessionId)
+      const existingText = coerceInputText(existingDraft?.text)
+      const restoredText = coerceInputText(text)
+      const restored = existingText
+        ? `${existingText}\n\n${restoredText}`
+        : restoredText
+      handleInputChange(sessionId, restored)
+      // handleInputChange updates the ref but ChatPage has local state.
+      // Dispatch a custom event so ChatPage re-reads the draft.
+      window.dispatchEvent(new CustomEvent('craft:restore-input', {
+        detail: { sessionId, text: restored },
+      }))
+    }
+
     const handleEffects = (effects: Effect[], sessionId: string, eventType: string) => {
       for (const effect of effects) {
         switch (effect.type) {
@@ -962,19 +982,19 @@ export default function App() {
           }
           case 'restore_input': {
             // Queued messages were removed from chat on abort — restore their text to the input field.
-            // Append to existing draft (user may have started typing) rather than overwrite.
-            const existingDraft = sessionDraftsRef.current.get(sessionId)
-            const existingText = coerceInputText(existingDraft?.text)
-            const restoredText = coerceInputText(effect.text)
-            const restored = existingText
-              ? `${existingText}\n\n${restoredText}`
-              : restoredText
-            handleInputChange(sessionId, restored)
-            // handleInputChange updates the ref but ChatPage has local state.
-            // Dispatch a custom event so ChatPage re-reads the draft.
-            window.dispatchEvent(new CustomEvent('craft:restore-input', {
-              detail: { sessionId, text: restored },
-            }))
+            restoreToInput(sessionId, effect.text)
+            break
+          }
+          case 'stopped_by_user': {
+            // Stop: messages queued with Ctrl+Enter go back into the box instead of being sent
+            const taken = takeAllQueuedText(store.get(queuedMessagesAtom), sessionId)
+            if (taken.text || taken.attachments.length > 0) {
+              store.set(queuedMessagesAtom, taken.state)
+              if (taken.text) restoreToInput(sessionId, taken.text)
+              if (taken.attachments.length > 0) {
+                window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { sessionId, attachments: taken.attachments } }))
+              }
+            }
             break
           }
           case 'toast_error': {
@@ -986,6 +1006,16 @@ export default function App() {
             void refreshSessionFromServer(effect.sessionId)
             break
           }
+        }
+      }
+
+      // The turn completed: the next message queued with Ctrl+Enter goes now, as in Claude Code
+      if (eventType === 'complete') {
+        const next = takeQueuedMessage(store.get(queuedMessagesAtom), sessionId)
+        if (next.message) {
+          const queued = next.message
+          store.set(queuedMessagesAtom, next.state)
+          setTimeout(() => { void sendQueuedMessageRef.current?.(sessionId, queued) }, 0)
         }
       }
 
@@ -1592,6 +1622,10 @@ export default function App() {
       }))
     }
   }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
+  // Sends a message queued with Ctrl+Enter once its chat's turn completes (the event handler above
+  // is set up once, so it reaches the current send through this ref)
+  sendQueuedMessageRef.current = (sessionId: string, message: QueuedMessage) =>
+    handleSendMessage(sessionId, message.text, message.attachments, message.skills)
 
   /**
    * Unified handler for all session option changes.

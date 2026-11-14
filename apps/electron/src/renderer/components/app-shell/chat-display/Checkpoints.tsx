@@ -167,10 +167,12 @@ interface RevertTurnActionProps {
   sessionId: string
   checkpoint: SessionCheckpoint
   disabled?: boolean
+  /** `button`: just "Undo", for the turn's changes card (as in Claude Code); `line`: the count and Revert */
+  variant?: 'line' | 'button'
 }
 
 /** Revert action at the end of the latest turn: undoes that turn's file changes, keeps the conversation. */
-export function RevertTurnAction({ sessionId, checkpoint, disabled }: RevertTurnActionProps) {
+export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'line' }: RevertTurnActionProps) {
   const { t } = useTranslation()
   const [reverting, setReverting] = React.useState(false)
   const count = checkpoint.files.length
@@ -189,6 +191,23 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled }: RevertTurn
     } finally {
       setReverting(false)
     }
+  }
+
+  if (variant === 'button') {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-mr-2 shrink-0"
+        aria-label={t("chat.checkpoint.revertAria")}
+        title={t("chat.checkpoint.revertTooltip")}
+        disabled={disabled || reverting}
+        onClick={handleRevert}
+      >
+        <Undo2 aria-hidden />
+        {t("chat.checkpoint.undo")}
+      </Button>
+    )
   }
 
   return (

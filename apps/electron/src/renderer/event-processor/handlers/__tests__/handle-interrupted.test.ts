@@ -39,8 +39,10 @@ describe('handleInterrupted (#616)', () => {
       // info message appended
       expect(ids).toContain('info-1')
       // restore_input effect emitted with combined text
+      // and stopped_by_user: messages queued with Ctrl+Enter (kept in the app) go back too
       expect(next.effects).toEqual([
         { type: 'restore_input', text: 'queued one\n\nqueued two' },
+        { type: 'stopped_by_user' },
       ])
       // isProcessing cleared
       expect(next.state.session.isProcessing).toBe(false)
@@ -57,7 +59,7 @@ describe('handleInterrupted (#616)', () => {
       }
 
       const next = handleInterrupted(state, event)
-      expect(next.effects).toEqual([])
+      expect(next.effects).toEqual([{ type: 'stopped_by_user' }])
       expect(next.state.session.messages.map(m => m.id)).toContain('info-1')
     })
   })

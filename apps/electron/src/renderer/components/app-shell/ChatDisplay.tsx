@@ -34,6 +34,7 @@ import {
   RunCommandProvider,
   currentActivity,
   describeActivityNow,
+  turnFileChanges,
 } from "@nexgile/ui"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -1530,13 +1531,25 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!latestCheckpoint || latestCheckpoint.revertedAt || latestCheckpoint.files.length === 0) return -1
     const promptIndex = turns.findIndex(t => t.type === 'user' && (t.message.serverId ?? t.message.id) === latestCheckpoint.messageId)
     if (promptIndex === -1) return -1
-    let index = -1
+    let last = -1
+    let lastWithChanges = -1
     for (let i = promptIndex + 1; i < turns.length; i++) {
-      if (turns[i]!.type === 'user') return -1
-      if (turns[i]!.type === 'assistant') index = i
+      const turn = turns[i]!
+      // A later prompt has its own checkpoint. A message sent while the turn ran (steered into
+      // it) has none: it is part of this turn, and used to hide its Undo.
+      if (turn.type === 'user') {
+        if (checkpoints.has(turn.message.serverId ?? turn.message.id)) return -1
+        continue
+      }
+      if (turn.type === 'assistant') {
+        last = i
+        if (turnFileChanges(turn.activities).length > 0) lastWithChanges = i
+      }
     }
-    return index
-  }, [latestCheckpoint, turns])
+    // On the changes card of the turn's last part that edited files (a steered message splits the
+    // turn in parts), else the line under its last part
+    return lastWithChanges !== -1 ? lastWithChanges : last
+  }, [latestCheckpoint, checkpoints, turns])
 
   const assistantTurnIndexByMessageId = useMemo(() => {
     const map = new Map<string, number>()
@@ -1852,6 +1865,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
                     // Assistant turns - render with TurnCard (buffered streaming)
                     const assistantUiKey = getAssistantTurnUiKey(turn, index)
+                    // Undo of the latest turn's file changes (on its changes card)
+                    const canRevertTurn = index === revertTurnIndex && !!latestCheckpoint && !session.isProcessing && !compactMode
                     return (
                       <TurnFrame
                         key={turnKey}
@@ -2046,20 +2061,30 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         hasEditOrWriteActivities={turn.activities.some(a =>
                           a.toolName === 'Edit' || a.toolName === 'Write'
                         )}
-                        onOpenMultiFileDiff={() => {
+                        onOpenMultiFileDiff={(focusPath?: string) => {
                           const changes = collectFileChangesFromActivities(turn.activities)
                           if (changes.length > 0) {
+                            // From a file's row on the changes card: open at that file
+                            const focused = focusPath
+                              ? changes.find(change => change.filePath === focusPath)
+                                ?? changes.find(change => change.filePath.replace(/\\/g, '/') === focusPath.replace(/\\/g, '/'))
+                              : undefined
                             setOverlayState({
                               type: 'multi-diff',
                               changes,
                               consolidated: true, // Consolidated mode - group by file
+                              ...(focused ? { focusedChangeId: focused.id } : {}),
                               reviewToolCallIds: collectReviewToolCallIds(turn.activities),
                             })
                           }
                         }}
+                        changesAction={canRevertTurn ? (
+                          <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} variant="button" />
+                        ) : undefined}
                       />
-                      {index === revertTurnIndex && latestCheckpoint && !session.isProcessing && !compactMode && (
-                        <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint} />
+                      {/* Files changed without an edit the turn shows (a command): no changes card to hold Undo */}
+                      {canRevertTurn && turnFileChanges(turn.activities).length === 0 && (
+                        <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} />
                       )}
                       </TurnFrame>
                     )

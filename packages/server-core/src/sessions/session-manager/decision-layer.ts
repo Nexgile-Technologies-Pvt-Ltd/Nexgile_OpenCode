@@ -237,6 +237,7 @@ export async function steerQueuedIfDecided(
     ;(managed.turnSteers ??= []).push(payload.message)
     onSteerIntoTurn(managed, payload.message)
     userMessage.isQueued = false
+    userMessage.steered = true
     sessionLog.info('mid-stream send steered after decision', { sessionId: managed.id, messageId: payload.messageId })
     this.sendEvent({
       type: 'user_message',

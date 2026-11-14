@@ -11,6 +11,7 @@ import { senderNoticeText, storedToMessage } from '@nexgile/core'
 
 export { storedToMessage }
 import type { ActivityItem, ActivityStatus, ActivityType, ResponseContent, TodoItem } from './TurnCard'
+import { answeredQuestions } from './turn/answered-questions'
 
 // Re-export ActivityItem for consumers
 export type { ActivityItem }
@@ -1042,6 +1043,8 @@ export function isLastTurnStreaming(turns: Turn[]): boolean {
 export type WorkPart =
   | { kind: 'steps'; key: string; activities: ActivityItem[] }
   | { kind: 'text'; key: string; activity: ActivityItem }
+  /** A question the person answered: a card of its own, not a step (`answeredQuestions`) */
+  | { kind: 'question'; key: string; activity: ActivityItem }
 
 /**
  * A turn's activities (time-sorted, no plans) split at the model's own words between its steps, as
@@ -1059,6 +1062,12 @@ export function splitWorkByCommentary(activities: readonly ActivityItem[], respo
     run = []
   }
   for (const activity of activities) {
+    // An answered question shows where it was asked, as a card (as in Claude Code)
+    if (answeredQuestions(activity)) {
+      flush()
+      parts.push({ kind: 'question', key: `question:${activity.id}`, activity })
+      continue
+    }
     const words = activity.type === 'intermediate' && !activity.parentId && !!activity.content?.trim()
     if (!words) {
       // An empty commentary still streaming is the "Thinking..." row of the run

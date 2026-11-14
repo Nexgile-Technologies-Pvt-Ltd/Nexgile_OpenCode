@@ -10,7 +10,7 @@ import { ActivityGroupRow } from './ActivityGroupRow'
 import { ActivityRow } from './ActivityRow'
 import { ThinkingRow } from './ThinkingRow'
 import { TodoList } from './TodoList'
-import { CHIP_DESTRUCTIVE, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_BODY } from './turn-classes'
+import { CHIP_DESTRUCTIVE, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_CARD } from './turn-classes'
 import { useRowReveal } from './use-row-reveal'
 import type { WorkLogSummary } from './work-log-summary'
 
@@ -48,14 +48,6 @@ export function WorkLogHeader({
         aria-expanded={isExpanded}
         className="flex min-h-7 in-data-compact:min-h-9 min-w-0 flex-1 -ml-1.5 items-center gap-2 rounded-md py-0.5 pl-1.5 pr-2 text-left text-label text-secondary transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant active:bg-fill-pressed"
       >
-        <motion.span
-          initial={false}
-          animate={{ rotate: isExpanded ? 90 : 0 }}
-          transition={SPRING.snap}
-          className="flex size-3.5 shrink-0 items-center justify-center text-tertiary"
-        >
-          <ChevronRight aria-hidden className="size-3.5" />
-        </motion.span>
         <span className="min-w-0 truncate">{summary.text}</span>
         {(summary.additions > 0 || summary.deletions > 0) && (
           <span className="shrink-0 whitespace-nowrap text-label-sm tabular-nums">
@@ -64,6 +56,15 @@ export function WorkLogHeader({
             {summary.deletions > 0 && <span className="text-destructive">−{summary.deletions}</span>}
           </span>
         )}
+        {/* After the words, as in Claude Code: › closed, ⌄ open */}
+        <motion.span
+          initial={false}
+          animate={{ rotate: isExpanded ? 90 : 0 }}
+          transition={SPRING.snap}
+          className="flex size-3.5 shrink-0 items-center justify-center text-tertiary"
+        >
+          <ChevronRight aria-hidden className="size-3.5" />
+        </motion.span>
         <span aria-hidden className="flex-1" />
         {failedCount > 0 && (
           <span className={CHIP_DESTRUCTIVE}>{t('turnCard.failedCount', { count: failedCount })}</span>
@@ -121,7 +122,7 @@ function WorkLogRows({
   return (
     <div
       ref={listRef}
-      className={cn(WORK_LOG_BODY, 'my-0.5', isScrollable && 'overflow-y-auto scrollbar-hover')}
+      className={cn(WORK_LOG_CARD, isScrollable ? 'overflow-y-auto scrollbar-hover' : 'overflow-hidden')}
       style={isScrollable ? { maxHeight: SIZE_CONFIG.maxVisibleActivities * SIZE_CONFIG.activityRowHeight } : undefined}
     >
       {groupedActivities
@@ -160,7 +161,10 @@ function WorkLogRows({
               {...rowReveal(index)}
             />
           ))}
-      {thinkingLabel && <ThinkingRow label={thinkingLabel} {...rowReveal(items.length)} />}
+      {thinkingLabel && (() => {
+        const reveal = rowReveal(items.length)
+        return <ThinkingRow label={thinkingLabel} className={cn('px-3', reveal?.className)} style={reveal?.style} />
+      })()}
     </div>
   )
 }

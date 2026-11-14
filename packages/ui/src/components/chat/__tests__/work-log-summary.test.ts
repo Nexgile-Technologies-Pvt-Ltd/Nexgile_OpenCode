@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ActivityItem } from '../TurnCard'
-import { currentActivity, describeActivityNow, summarizeWorkLog } from '../turn/work-log-summary'
+import { currentActivity, describeActivityNow, describeStep, summarizeWorkLog, turnFileChanges } from '../turn/work-log-summary'
 import { computeEditWriteDiffStats } from '../turn/tool-display'
 
 beforeAll(() => {
@@ -72,6 +72,62 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     } finally {
       await i18n.changeLanguage('en')
     }
+  })
+})
+
+// A row repeated a step up to four times: "Add modulo test · math.test.js · Add test for modulo ·
+// test/math.test.js". Claude Code lists "Edited math.test.js".
+describe('describeStep: one line per step', () => {
+  it('says what a finished step did and which file it named', () => {
+    expect(describeStep(step('Read', { file_path: '/p/src/math.js' }, { intent: 'Read current file' }))).toEqual({ text: 'Read math.js', target: 'math.js' })
+    expect(describeStep(step('Edit', { file_path: '/p/test/math.test.js' }))).toEqual({ text: 'Edited math.test.js', target: 'math.test.js' })
+    expect(describeStep(step('write', { file_path: '/p/package.json' }))).toEqual({ text: 'Wrote package.json', target: 'package.json' })
+    expect(describeStep(step('Grep', { pattern: 'clearDone' }))).toEqual({ text: 'Searched for clearDone', target: 'clearDone' })
+  })
+
+  it("is a command's own description, else the command", () => {
+    expect(describeStep(step('Bash', { command: 'npm test', description: 'verify modulo and existing tests pass' }))).toEqual({ text: 'Verify modulo and existing tests pass' })
+    expect(describeStep(step('Bash', { command: 'npm test' }))).toEqual({ text: 'Ran npm test', target: 'npm test' })
+  })
+
+  it('is in the present tense while the step runs', () => {
+    expect(describeStep(step('Edit', { file_path: '/p/a.js' }, { status: 'running' }))).toEqual({ text: 'Editing a.js', target: 'a.js' })
+  })
+
+  it('falls back to the intent, then the tool, for other tools', () => {
+    expect(describeStep(step('TodoWrite', {})).text).toBe('Updated the to-do list')
+    expect(describeStep(step('set_session_labels', {}, { intent: 'label this chat' })).text).toBe('Label this chat')
+  })
+
+  it('keeps a file name that leads the sentence as it is (German)', async () => {
+    await i18n.changeLanguage('de')
+    try {
+      expect(describeStep(step('Read', { file_path: '/p/math.js' }))).toEqual({ text: 'math.js gelesen', target: 'math.js' })
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+  })
+})
+
+// The changes card under the answer ("Edited 2 files", a row per file), as in Claude Code
+describe('turnFileChanges', () => {
+  it('lists each changed file once, largest change first, and leaves out failed edits', () => {
+    const files = turnFileChanges([
+      step('Edit', { file_path: '/p/src/math.js', old_string: 'a', new_string: 'b' }),
+      step('Read', { file_path: '/p/src/math.js' }),
+      step('Edit', { file_path: '/p/test/math.test.js', old_string: 'a', new_string: 'a\nb\nc\nd' }),
+      step('Edit', { file_path: '/p/src/math.js', old_string: 'c', new_string: 'd' }),
+      step('Edit', { file_path: '/p/broken.js', old_string: 'x', new_string: 'y' }, { status: 'error', error: 'no match' }),
+    ])
+    expect(files.map(f => f.name)).toEqual(['math.test.js', 'math.js'])
+    expect(files.every(f => f.edited)).toBe(true)
+    const one = computeEditWriteDiffStats('Edit', { old_string: 'a', new_string: 'b' })!
+    expect(files[1]!.additions).toBe(2 * one.additions)
+  })
+
+  it('marks a file written whole as not only edited ("Changed", not "Edited")', () => {
+    const [file] = turnFileChanges([step('Write', { file_path: '/p/README.md', content: '# Hi\n' })])
+    expect(file!.edited).toBe(false)
   })
 })
 

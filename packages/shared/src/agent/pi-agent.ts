@@ -510,7 +510,7 @@ export class PiAgent extends BaseAgent {
     return chat.chatImpl.call(this, messageParam, attachments, options)
   }
 
-  respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): void {
+  respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): string[] {
     return control.respondToPermission.call(this, requestId, allowed, alwaysAllow)
   }
 

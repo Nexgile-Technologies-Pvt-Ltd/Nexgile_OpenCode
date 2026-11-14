@@ -65,6 +65,9 @@ import { specsAtom } from '@/atoms/specs'
 import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
+import { isMac } from '@/lib/platform'
+import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
+import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
@@ -1673,6 +1676,76 @@ export function FreeFormInput({
     onStop?.(silent)
   }
 
+  // Messages queued with Ctrl+Enter for after the running turn (as in Claude Code): kept per chat
+  // outside the box, sent by the turn's `complete` (App), put back in the box by a Stop
+  const queuedState = useAtomValue(queuedMessagesAtom)
+  const setQueuedState = useSetAtom(queuedMessagesAtom)
+  const queuedMessages = sessionId ? queuedState[sessionId] ?? [] : []
+
+  const clearComposer = React.useCallback(() => {
+    setInput('')
+    setAttachments([])
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    onInputChange?.('')
+    onAttachmentsChange?.([])
+    prevInputValueRef.current = ''
+    requestAnimationFrame(() => richInputRef.current?.focus())
+  }, [onInputChange, onAttachmentsChange, richInputRef])
+
+  /** Ctrl+Enter while the agent works: hold the message until the turn completes */
+  const queueMessage = React.useCallback((): boolean => {
+    const text = input.trim()
+    if (!sessionId || (!text && attachments.length === 0) || disabled || disableSend) return false
+    // Commands act at once (they open cards or run before the agent): send them as Enter does
+    if (text.startsWith('/')) return submitMessage()
+    const sizeProblem = checkAttachmentSizes(attachments, maxMessageBytesRef.current)
+    if (sizeProblem) {
+      showAttachmentSizeProblem(sizeProblem)
+      return false
+    }
+    const mentions = parseMentions(text, skills.map(s => s.slug), sources.map(s => s.config.slug))
+    const item: QueuedMessage = {
+      id: `queued-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      text,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      ...(mentions.skills.length > 0 ? { skills: mentions.skills } : {}),
+    }
+    setQueuedState(state => enqueueMessage(state, sessionId, item))
+    clearComposer()
+    return true
+  }, [input, attachments, sessionId, disabled, disableSend, submitMessage, showAttachmentSizeProblem, skills, sources, setQueuedState, clearComposer])
+
+  const handleQueuedSendNow = React.useCallback((item: QueuedMessage) => {
+    if (!sessionId) return
+    setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
+    onSubmit(item.text, item.attachments, item.skills)
+  }, [sessionId, setQueuedState, onSubmit])
+
+  const handleQueuedEdit = React.useCallback((item: QueuedMessage) => {
+    if (!sessionId) return
+    setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
+    const current = inputRef.current.trimEnd()
+    const text = current ? `${current}\n\n${item.text}` : item.text
+    setInput(text)
+    syncToParent(text)
+    if (item.attachments?.length) setAttachments(prev => [...prev, ...item.attachments!])
+    requestAnimationFrame(() => richInputRef.current?.focus())
+  }, [sessionId, setQueuedState, syncToParent, richInputRef])
+
+  const handleQueuedRemove = React.useCallback((item: QueuedMessage) => {
+    if (sessionId) setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
+  }, [sessionId, setQueuedState])
+
+  // While the agent works the box says what Enter does now, as Claude Code's does
+  const queueKeyLabel = sendMessageKey === 'enter'
+    ? (isMac ? '⌘Enter' : 'Ctrl+Enter')
+    : (isMac ? '⌘⇧Enter' : 'Ctrl+Shift+Enter')
+  const workingPlaceholder = isProcessing && sessionId && !compactMode && isFocusedPanel
+    ? (sendMessageKey === 'enter'
+      ? t('chatInput.placeholder.whileWorking', { queue: queueKeyLabel })
+      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : 'Ctrl+Enter', queue: queueKeyLabel }))
+    : undefined
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // During IME composition, ESC should cancel composition, not trigger app/menu ESC behavior.
     if (e.key === 'Escape' && e.nativeEvent.isComposing) {
@@ -1766,16 +1839,19 @@ export function FreeFormInput({
         e.preventDefault()
         submitMessage()
       }
-      // Also allow Cmd/Ctrl+Enter to send (power user shortcut)
+      // Cmd/Ctrl+Enter sends too; while the agent works it queues the message for after the turn
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
         e.preventDefault()
-        submitMessage()
+        if (isProcessing && sessionId) queueMessage()
+        else submitMessage()
       }
     } else {
-      // cmd-enter mode: ⌘/Ctrl+Enter sends, plain Enter adds newline
+      // cmd-enter mode: ⌘/Ctrl+Enter sends, plain Enter adds newline; with Shift while the agent
+      // works, it queues
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
         e.preventDefault()
-        submitMessage()
+        if (e.shiftKey && isProcessing && sessionId) queueMessage()
+        else submitMessage()
       }
       // Plain Enter is allowed to pass through (adds newline)
     }
@@ -2191,6 +2267,9 @@ export function FreeFormInput({
           />
         )}
 
+        {/* Messages queued with Ctrl+Enter for after the running turn */}
+        <QueuedMessages items={queuedMessages} onSendNow={handleQueuedSendNow} onEdit={handleQueuedEdit} onRemove={handleQueuedRemove} />
+
         {/* Attachment Preview */}
         <AttachmentPreview
           attachments={attachments}
@@ -2230,7 +2309,7 @@ export function FreeFormInput({
             setIsFocused(false)
             onFocusChange?.(false)
           }}
-          placeholder={effectivePlaceholder}
+          placeholder={workingPlaceholder ?? effectivePlaceholder}
           disabled={disabled}
           skills={skills}
           sources={sources}

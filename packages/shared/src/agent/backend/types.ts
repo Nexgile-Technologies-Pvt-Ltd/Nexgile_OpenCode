@@ -728,8 +728,9 @@ export interface AgentBackend {
    * @param requestId - Permission request ID
    * @param allowed - Whether permission was granted
    * @param alwaysAllow - Whether to remember this permission for session
+   * @returns The other waiting requests an "Always Allow" also approved (their cards can close)
    */
-  respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): void;
+  respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): string[] | void;
 
   // ============================================================
   // Callbacks (set by facade after construction)

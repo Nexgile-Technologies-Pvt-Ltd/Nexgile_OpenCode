@@ -53,6 +53,8 @@ export {
   currentActivity,
   describeActivityNow,
   summarizeWorkLog,
+  turnFileChanges,
+  type TurnFileChange,
   type WorkLogSummary,
   type SessionViewerProps,
   type SessionViewerMode,

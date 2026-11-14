@@ -680,6 +680,8 @@ export type Effect =
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'restore_input'; text: string }
+  /** The person pressed Stop: messages queued for after the turn go back into the box */
+  | { type: 'stopped_by_user' }
   /** THR-12: the server put messages back (Undo rewind): read the session again. */
   | { type: 'refresh_session'; sessionId: string }
   | { type: 'toast_error'; message: string }

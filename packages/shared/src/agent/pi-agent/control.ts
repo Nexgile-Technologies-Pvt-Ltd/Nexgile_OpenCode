@@ -8,6 +8,7 @@
 import type { BackendRuntimeUpdate } from '../backend/types.ts'
 import { AbortReason, type RedirectMetadata } from '../backend/types.ts'
 import { midTurnMessagesText } from '../core/mid-turn-messages.ts'
+import { approveCoveredPermissions } from '../core/permission-manager.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { unregisterSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import type { PiAgent } from '../pi-agent.ts'
@@ -20,16 +21,18 @@ import type { PiAgent } from '../pi-agent.ts'
  * Respond to a pending permission request.
  * Permission checking now happens in the main process, so this resolves locally.
  */
-export function respondToPermission(this: PiAgent, requestId: string, allowed: boolean, alwaysAllow?: boolean): void {
+export function respondToPermission(this: PiAgent, requestId: string, allowed: boolean, alwaysAllow?: boolean): string[] {
   const pending = this.pendingPermissions.get(requestId);
-  if (pending) {
-    this.pendingPermissions.delete(requestId);
-    // "Always Allow": remember exactly what the permission check computed (see permission-remember.ts).
-    if (alwaysAllow && allowed && pending.remember) {
-      this.permissionManager.remember(pending.remember);
-    }
-    pending.resolve(allowed);
+  if (!pending) return [];
+  this.pendingPermissions.delete(requestId);
+  pending.resolve(allowed);
+  // "Always Allow": remember exactly what the permission check computed (see permission-remember.ts),
+  // and approve the other waiting prompts it covers
+  if (alwaysAllow && allowed && pending.remember) {
+    this.permissionManager.remember(pending.remember);
+    return approveCoveredPermissions(this.pendingPermissions, this.permissionManager);
   }
+  return [];
 }
 
 // ============================================================

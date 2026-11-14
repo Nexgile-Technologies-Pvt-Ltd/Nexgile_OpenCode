@@ -96,6 +96,29 @@ describe('session checkpoints', () => {
     expect(latest?.revertedAt).toBeGreaterThan(0)
   })
 
+  // "How much time will it take?" sent while a turn ran was steered into it: as the latest visible
+  // message it hid that turn's Undo, and Revert failed with "no checkpoint to revert".
+  it('keeps the Undo with the prompt when a message was steered into its turn', async () => {
+    const managed = await session('steered')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    managed.messages.push({ id: 'steer-1', role: 'user', content: 'How much time will it take?', timestamp: Date.now(), steered: true } as never)
+
+    const latest = (await sm.listSessionCheckpoints(managed.id)).find(c => c.isLatest)
+    expect(latest?.messageId).toBe(userIds(managed)[1])
+    await sm.revertLatestTurn(managed.id)
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+  })
+
+  it('treats a steer the turn never took, replayed as a prompt, as a prompt again', async () => {
+    const managed = await session('replayed')
+    const message = { id: 'replayed-1', role: 'user', content: 'hello', timestamp: Date.now(), steered: true }
+    managed.messages.push(message as never)
+    await sm.beginTurnCheckpoint(managed as never, message as never, false)
+    expect(message.steered).toBeUndefined()
+    expect((await sm.listSessionCheckpoints(managed.id)).find(c => c.isLatest)?.messageId).toBe('replayed-1')
+  })
+
   it('restores files and conversation to before a prompt, cutting the backend context at the last reply (KR-107)', async () => {
     const managed = await session('restore')
     await sm.sendMessage(managed.id, 'write a.txt one')

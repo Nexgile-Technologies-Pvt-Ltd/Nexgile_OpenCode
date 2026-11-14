@@ -1,0 +1,57 @@
+/**
+ * Messages queued for after the running turn (Ctrl+Enter while the agent works), as in Claude
+ * Code: they wait in a chip above the message box, not in the chat, each with Send now, Edit and
+ * Remove; the next one is sent when the turn completes, and a Stop puts them back in the box.
+ *
+ * Kept here (not in the message box) because the box of a chat that is not on screen is not
+ * mounted: the turn's `complete` event (App) sends the next one wherever the person is.
+ * Enter still steers a message into the running turn.
+ */
+import { atom } from 'jotai'
+import type { FileAttachment } from '../../shared/types'
+
+export interface QueuedMessage {
+  id: string
+  text: string
+  attachments?: FileAttachment[]
+  /** Skills the text mentions (`@skill`), as the send passes them */
+  skills?: string[]
+}
+
+/** Queued messages per session, oldest first */
+export const queuedMessagesAtom = atom<Record<string, QueuedMessage[]>>({})
+
+/** The state with `message` added to the end of the session's queue */
+export function enqueueMessage(state: Record<string, QueuedMessage[]>, sessionId: string, message: QueuedMessage): Record<string, QueuedMessage[]> {
+  return { ...state, [sessionId]: [...(state[sessionId] ?? []), message] }
+}
+
+/** The state without the queued message `id` (unchanged when it is not there) */
+export function withoutQueuedMessage(state: Record<string, QueuedMessage[]>, sessionId: string, id: string): Record<string, QueuedMessage[]> {
+  const queue = state[sessionId]
+  if (!queue?.some(m => m.id === id)) return state
+  const rest = queue.filter(m => m.id !== id)
+  const next = { ...state }
+  if (rest.length === 0) delete next[sessionId]
+  else next[sessionId] = rest
+  return next
+}
+
+/** The session's oldest queued message and the state without it (to send it now) */
+export function takeQueuedMessage(state: Record<string, QueuedMessage[]>, sessionId: string): { message?: QueuedMessage; state: Record<string, QueuedMessage[]> } {
+  const message = state[sessionId]?.[0]
+  return message ? { message, state: withoutQueuedMessage(state, sessionId, message.id) } : { state }
+}
+
+/** All of the session's queued messages as one text (a Stop puts them back in the box) and the state without them */
+export function takeAllQueuedText(state: Record<string, QueuedMessage[]>, sessionId: string): { text: string; attachments: FileAttachment[]; state: Record<string, QueuedMessage[]> } {
+  const queue = state[sessionId] ?? []
+  if (queue.length === 0) return { text: '', attachments: [], state }
+  const next = { ...state }
+  delete next[sessionId]
+  return {
+    text: queue.map(m => m.text).filter(Boolean).join('\n\n'),
+    attachments: queue.flatMap(m => m.attachments ?? []),
+    state: next,
+  }
+}
