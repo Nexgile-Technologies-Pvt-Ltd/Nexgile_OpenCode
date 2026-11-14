@@ -952,15 +952,18 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       const emitPrompt = (risks?: PermissionRisk[] | null) => {
+        const pending = this.pendingPermissionRequests.get(request.requestId)
+        const displayedRequest = {
+          ...request,
+          ...brokerMetadata,
+          ...(risks && risks.length > 0 ? { risks } : {}),
+          sessionId: managed.id,
+        }
+        if (pending) pending.request = displayedRequest
         this.sendEvent({
           type: 'permission_request',
           sessionId: managed.id,
-          request: {
-            ...request,
-            ...brokerMetadata,
-            ...(risks && risks.length > 0 ? { risks } : {}),
-            sessionId: managed.id,
-          }
+          request: displayedRequest,
         }, managed.workspace.id)
       }
 

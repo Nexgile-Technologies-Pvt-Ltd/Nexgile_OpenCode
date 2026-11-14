@@ -400,6 +400,12 @@ export async function handlePreToolUseRequest(
       const allowed = await permissionPromise;
       this.pendingPermissions.delete(permRequestId);
 
+      // Stop also settles permission promises, but it is not a user denial.
+      // Use this call's captured signal, not a subsequent turn's controller.
+      if (turnSignal.aborted) {
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'The turn was stopped before permission was answered. The tool was not run.' });
+        return;
+      }
       if (!allowed) {
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: this.takeHookPermissionDenial(permRequestId) ?? 'Permission denied by user.' });
         return;

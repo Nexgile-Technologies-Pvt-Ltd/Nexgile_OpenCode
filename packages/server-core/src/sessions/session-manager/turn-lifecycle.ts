@@ -84,8 +84,13 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
 
   // Stop the turn, keeping background agents alive where the backend can (Claude keep-alive);
   // otherwise hard-abort.
-  if (managed.agent && !managed.agent.stopTurn?.()) {
-    managed.agent.forceAbort(AbortReason.UserStop)
+  const keptAlive = managed.agent?.stopTurn?.() === true
+  if (!keptAlive) {
+    managed.agent?.forceAbort(AbortReason.UserStop)
+    // A hard stop settles the agent's waits. Drop their host-side snapshots as well,
+    // so a reload cannot offer approvals for tools that no longer exist.
+    // Keep-alive backends can still have live background-agent requests.
+    this.clearPendingPermissionRequestsForSession(sessionId)
   }
 
   // Only show "Response interrupted" message when user explicitly clicked Stop

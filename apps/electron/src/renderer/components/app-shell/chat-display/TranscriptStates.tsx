@@ -10,6 +10,32 @@ import { useOptionalAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
 import { getSessionTitle } from "@/utils/session"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
+import { waitingDescendants } from "@/lib/waiting-descendants"
+
+/** Keep delegated permission requests discoverable while the parent waits. */
+export function WaitingChildApprovals({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation()
+  const shell = useOptionalAppShellContext()
+  const metas = useAtomValue(sessionMetaMapAtom)
+  const pendingPermissions = shell?.pendingPermissions
+  const waiting = React.useMemo(() => pendingPermissions
+    ? waitingDescendants(sessionId, metas, pendingPermissions)
+    : [], [sessionId, metas, pendingPermissions])
+  if (!waiting.length) return null
+  return (
+    <div role="status" className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-2">
+      {waiting.map(meta => (
+        <button key={meta.id} type="button"
+          onClick={() => navigate(routes.view.allSessions(meta.id))}
+          className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-label hover:bg-fill-hover">
+          <CircleAlert aria-hidden className="size-4 shrink-0 text-info-text" />
+          <span className="shrink-0">{t('chat.waiting')}</span>
+          <span className="truncate">{getSessionTitle(meta)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /**
  * Transcript placeholder while messages lazy-load: the shape of a short exchange (bubble,

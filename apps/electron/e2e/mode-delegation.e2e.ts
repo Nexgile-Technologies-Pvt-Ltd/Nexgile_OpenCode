@@ -25,8 +25,61 @@ import {
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
 
 let llm: FakeLlmServer | undefined
+
+test('completion reports appear once in parent and reminded child, with closing notes retained after reload', async ({ launch }) => {
+  test.setTimeout(240_000)
+  llm = await startFakeLlmServer({ reply: 'Ready.', respond: body => {
+    if (!body.tools?.length) return undefined
+    const last = body.messages?.at(-1)
+    if (last?.role === 'tool') {
+      const result = toolResultTexts({ messages: [last] }).join('\n')
+      if (result.includes('Your result goes back to the chat that delegated')) return { content: 'CHILD_CLOSING_NOTE The inspection is finished.' }
+      if (result.includes('Your result is shown to the user')) return { content: 'PARENT_CLOSING_NOTE The delegated inspection is finished.' }
+      if (result.includes('Subtask ') && result.includes('CHILD_CANONICAL_REPORT')) return call('mcp__session__attempt_completion', { result: 'PARENT_CANONICAL_REPORT Inspection complete. Files changed: none.' })
+      return undefined
+    }
+    const text = lastUserText(body)
+    if (text.includes(ATTEMPT_COMPLETION_NUDGE)) return call('mcp__session__attempt_completion', { result: 'CHILD_CANONICAL_REPORT Inspection complete. Files changed: none.' })
+    if (text.includes('CHILD_SINGLE_REPORT')) return { content: 'CHILD_EARLY_NOTE The inspection is finished.' }
+    if (text.includes('COMPLETION_DISPLAY_CHECK')) return call('mcp__session__new_task', { mode: 'code', message: 'CHILD_SINGLE_REPORT Report an inspection without running tools or changing files.' })
+    return undefined
+  } })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'orchestrator')
+  await sendPrompt(window, 'COMPLETION_DISPLAY_CHECK Delegate a report-only inspection. Do not change files.')
+  const answer = window.locator('[data-search-root="response"]')
+  await expect(answer.filter({ hasText: 'PARENT_CANONICAL_REPORT' })).toHaveCount(1, { timeout: 90_000 })
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  await expect(answer.filter({ hasText: 'PARENT_CLOSING_NOTE' })).toHaveCount(0)
+  const sessions = await window.evaluate(async () => window.electronAPI.getSessions())
+  const child = sessions.find(s => s.parentSessionId && s.modeSlug === 'code')!
+  expect(child).toBeTruthy()
+  const parentId = child.parentSessionId!
+  const parentRow = window.locator(`[data-session-id="${parentId}"]`).first()
+  const expand = parentRow.getByRole('button', { name: /^Show \d+ sub-session/ })
+  if (await expand.count()) await expand.click()
+  await window.locator(`[data-session-id="${child.id}"]`).first().click()
+  await expect(answer.filter({ hasText: 'CHILD_CANONICAL_REPORT' })).toHaveCount(1)
+  await expect(answer.filter({ hasText: /CHILD_EARLY_NOTE|CHILD_CLOSING_NOTE/ })).toHaveCount(0)
+  await window.reload()
+  await expect(answer.filter({ hasText: 'CHILD_CANONICAL_REPORT' })).toHaveCount(1)
+  await expect(answer.filter({ hasText: /CHILD_EARLY_NOTE|CHILD_CLOSING_NOTE/ })).toHaveCount(0)
+  // The surrounding messages are still available in the expandable work log.
+  await window.getByRole('button', { name: /\d+ steps?/ }).first().click()
+  // Work-log row labels strip Markdown punctuation (including underscores).
+  await expect(window.getByRole('button', { name: 'CHILDEARLYNOTE The inspection is finished.', exact: true })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'CHILDCLOSINGNOTE The inspection is finished.', exact: true })).toBeVisible()
+  await window.locator(`[data-session-id="${parentId}"]`).first().click()
+  await expect(answer.filter({ hasText: 'PARENT_CANONICAL_REPORT' })).toHaveCount(1)
+  await expect(answer.filter({ hasText: 'PARENT_CLOSING_NOTE' })).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('single-completion-report.png') })
+  expect(pageErrors).toEqual([])
+})
 
 test.afterEach(async () => {
   await llm?.close()
@@ -204,5 +257,156 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
   await expect(window.getByText('Shipped: the change is committed on a feature branch.').first()).toBeVisible({ timeout: 60_000 })
   await expect(window.locator('[data-history-mode="shipper"]').first()).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('msh07-orchestrator-shipped.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('Orchestrator enforces a model question with approval null in Execute', async ({ launch }) => {
+  test.setTimeout(180_000)
+  llm = await startFakeLlmServer({ reply: 'Ready.', respond: body => {
+    if (!body.tools?.length) return undefined
+    const last = body.messages?.at(-1)
+    if (last?.role === 'tool') return { content: 'USER_ANSWER_RECEIVED' }
+    if (lastUserText(body).includes('ORCH_CLARIFY')) return call('mcp__session__ask_followup_question', {
+      question: 'What should be improved?', follow_up: [{ text: 'Cancel this check', mode: null }], approval: null,
+    })
+    return undefined
+  } })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'orchestrator')
+  await sendPrompt(window, 'ORCH_CLARIFY Make it better.')
+  const question = visible(window.locator('[data-user-question="followup"]'))
+  await expect(question).toHaveAttribute('data-user-question-approval', 'true')
+  await window.reload()
+  await expect(question).toHaveAttribute('data-user-question-approval', 'true', { timeout: 30_000 })
+  await window.waitForTimeout(1500)
+  expect(llm.requests.some(r => toolResultTexts(r.body).some(t => t.includes('<user_message>')))).toBe(false)
+  await window.screenshot({ path: test.info().outputPath('orchestrator-enforced-approval.png') })
+  await question.getByRole('button', { name: 'Cancel this check', exact: true }).click()
+  await expect(window.getByText('USER_ANSWER_RECEIVED', { exact: true })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('Orchestrator exposes a waiting child and a Bash alias still requires approval', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  llm = await startFakeLlmServer({ reply: 'Ready.', respond: body => {
+    if (!body.tools?.length) return undefined
+    const last = body.messages?.at(-1)
+    if (last?.role === 'tool') {
+      const results = toolResultTexts({ messages: [last] }).join('\n')
+      if (results.includes('CHILD_ALIAS_OK')) return call('mcp__session__attempt_completion', { result: 'CHILD_VERIFIED\nFiles changed: none' })
+      if (results.includes('CHILD_VERIFIED')) return { content: 'PARENT_VERIFIED' }
+      return { content: `Unexpected result: ${results}` }
+    }
+    const text = lastUserText(body)
+    if (text.includes('ORCH_CHILD_APPROVAL')) return call('mcp__session__new_task', {
+      mode: 'code', message: 'CHILD_ALIAS_CHECK Run the supplied read-only smoke check; do not change any file.',
+    })
+    if (text.includes('CHILD_ALIAS_CHECK')) return call('bash', {
+      _command: 'node -e "console.log(\'CHILD_ALIAS_OK\')"', timeout: 30,
+    })
+    return undefined
+  } })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [slug] = readdirSync(workspacesDir)
+  const configPath = join(workspacesDir, slug!, '.nexgile', 'config.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  config.defaults = { ...config.defaults, workingDirectory: project }
+  writeFileSync(configPath, JSON.stringify(config))
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await window.getByRole('button', { name: 'Trust folder' }).click()
+  await setPermission(window, 'Ask')
+  await pickMode(window, 'orchestrator')
+  await sendPrompt(window, 'ORCH_CHILD_APPROVAL Verify delegation without edits.')
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  const waiting = window.getByRole('status').getByRole('button', { name: /Waiting.*Code: CHILD_ALIAS_CHECK/ })
+  await expect(waiting).toBeVisible({ timeout: 90_000 })
+  await window.reload()
+  await expect(waiting).toBeVisible({ timeout: 30_000 })
+  // Parent remains open, and the child has not executed before the person answers.
+  await expect(window.locator('[data-chat-header-mode="orchestrator"]')).toBeVisible()
+  expect(llm.requests.some(r => toolResultTexts(r.body).some(t => t.includes('CHILD_ALIAS_OK')))).toBe(false)
+  const parent = window.locator('[data-session-id]').filter({ has: window.locator('[data-history-mode="orchestrator"]') }).first()
+  const parentId = await parent.getAttribute('data-session-id')
+  await window.screenshot({ path: test.info().outputPath('orchestrator-child-waiting.png') })
+  await waiting.click()
+  await expect(visible(window.getByText('Permission required'))).toBeVisible()
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await expect.poll(() => llm!.requests.some(r => toolResultTexts(r.body).some(t => t.includes('CHILD_ALIAS_OK'))), { timeout: 60_000 }).toBe(true)
+  await window.locator(`[data-session-id="${parentId}"]`).first().click()
+  await expect(window.getByText('PARENT_VERIFIED', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(waiting).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('orchestrator-child-completed.png') })
+  expect(pageErrors).toEqual([])
+})
+
+
+test('parallel child approvals survive the first answer and reload, then finish the parent', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  llm = await startFakeLlmServer({ reply: 'Ready.', respond: body => {
+    if (!body.tools?.length) return undefined
+    if (body.messages?.at(-1)?.role === 'tool') {
+      const results = toolResultTexts(body).join('\n')
+      const latest = toolResultTexts({ messages: [body.messages.at(-1)] }).join('\n')
+      if (latest.includes('PARALLEL_CHILD_DONE')) return { content: 'PARALLEL_PARENT_DONE' }
+      if (/PARALLEL_[AB]/.test(latest) && results.includes('PARALLEL_A') && results.includes('PARALLEL_B')) return call('mcp__session__attempt_completion', { result: 'PARALLEL_CHILD_DONE\nFiles changed: none' })
+      return { content: `Unexpected result: ${results}` }
+    }
+    const text = lastUserText(body)
+    if (text.includes('PARALLEL_PARENT_CHECK')) return call('mcp__session__new_task', { mode: 'code', message: 'PARALLEL_CHILD_CHECK Run two read-only commands.' })
+    if (text.includes('PARALLEL_CHILD_CHECK')) return { toolCalls: ['PARALLEL_A', 'PARALLEL_B'].map(marker => ({ name: 'bash', arguments: { command: `node -e "console.log('${marker}')"`, timeout: 30 } })) }
+    return undefined
+  } })
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [slug] = readdirSync(workspacesDir)
+  const configPath = join(workspacesDir, slug!, '.nexgile', 'config.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  config.defaults = { ...config.defaults, workingDirectory: project }
+  writeFileSync(configPath, JSON.stringify(config))
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await window.getByRole('button', { name: 'Trust folder' }).click()
+  await setPermission(window, 'Ask')
+  await pickMode(window, 'orchestrator')
+  await sendPrompt(window, 'PARALLEL_PARENT_CHECK')
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  const waiting = window.getByRole('status').getByRole('button', { name: /Waiting.*Code: PARALLEL_CHILD_CHECK/ })
+  await expect(waiting).toBeVisible({ timeout: 90_000 })
+  const parent = window.locator('[data-session-id]').filter({ has: window.locator('[data-history-mode="orchestrator"]') }).first()
+  const parentId = await parent.getAttribute('data-session-id')
+  await waiting.click()
+  await expect.poll(async () => {
+    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+  }).toBe(2)
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await expect(visible(window.getByText('Permission required'))).toBeVisible()
+  await expect.poll(async () => {
+    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+  }).toBe(1)
+  await window.reload()
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 30_000 })
+  await window.screenshot({ path: test.info().outputPath('parallel-second-approval-after-reload.png') })
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await window.locator(`[data-session-id="${parentId}"]`).first().click()
+  await expect(window.getByText('PARALLEL_PARENT_DONE', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  // Stopping a second run withdraws its asks, including after a fresh renderer starts.
+  await sendPrompt(window, 'PARALLEL_PARENT_CHECK again')
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await expect(waiting).toBeVisible({ timeout: 90_000 })
+  await visible(window.getByRole('button', { name: 'Stop response' })).click()
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  await window.reload()
+  await expect(waiting).toHaveCount(0)
+  await expect.poll(async () => window.evaluate(async () =>
+    (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).length)).toBe(0)
   expect(pageErrors).toEqual([])
 })

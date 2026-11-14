@@ -154,6 +154,8 @@ export class SessionManager implements ISessionManager {
   pendingCredentialResolvers: Map<string, (response: import('@nexgile/shared/protocol').CredentialResponse) => void> = new Map()
   // Permission request metadata tracking (keyed by requestId)
   pendingPermissionRequests: Map<string, {
+    /** Full displayed prompt, populated only once it is ready to show. */
+    request?: import('@nexgile/shared/protocol').PermissionRequest
     sessionId: string
     type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
     commandHash?: string

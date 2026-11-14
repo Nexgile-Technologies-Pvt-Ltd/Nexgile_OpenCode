@@ -7,6 +7,7 @@
 
 import type { Message, StoredMessage, MessageRole } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
+import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
 import { senderNoticeText, storedToMessage } from '@nexgile/core'
 
 export { storedToMessage }
@@ -380,6 +381,26 @@ const HIDDEN_SENDERS: ReadonlySet<string> = new Set(['coordinator', 'thread', 'a
  * means final response.
  */
 export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOptions = {}): Turn[] {
+  const chronologicalMessages = [...messages].sort((a, b) => a.timestamp - b.timestamp)
+  const messageById = new Map(messages.map(message => [message.id, message]))
+  // A completion reminder continues the child's unfinished report. Only fold its earlier
+  // response into the work log once the child actually submits an accepted completion.
+  // Other hidden wake-ups and real user messages must retain their own turn boundaries.
+  const remindedResponses = new Set<string>()
+  let remindedResponse: Message | undefined
+  for (let index = 0; index < chronologicalMessages.length; index++) {
+    const message = chronologicalMessages[index]!
+    if (message.role === 'user' || message.role === 'error' || message.role === 'info' || message.role === 'warning' || message.role === 'auth-request') {
+      remindedResponse = undefined
+      if (message.hidden && !message.shownAs && message.content === ATTEMPT_COMPLETION_NUDGE) {
+        const previous = chronologicalMessages[index - 1]
+        if (previous?.role === 'assistant' && !previous.parentToolUseId) remindedResponse = previous
+      }
+    } else if (remindedResponse && message.role === 'tool' && completedTaskResult([messageToActivity(message)])) {
+      remindedResponses.add(remindedResponse.id)
+      remindedResponse = undefined
+    }
+  }
   // Drop hidden messages before grouping. These are system-generated nudges that
   // must reach the model (they drive a turn) but must never render as a bubble —
   // e.g. the WS2 background-task-completion nudge that wakes an idle session. The
@@ -387,13 +408,13 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
   // A hidden message with `shownAs` (a project thread's brief) shows as the person's words it was
   // started for. Messages a project's coordinator, another thread or the app sent a thread are the
   // model's to read, not the person's: the chat does not show them.
-  const visibleMessages = messages.flatMap(m => {
+  const visibleMessages = chronologicalMessages.flatMap(m => {
     if (m.hidden) return m.shownAs?.trim() ? [{ ...m, hidden: undefined, content: m.shownAs }] : []
-    return m.sender && HIDDEN_SENDERS.has(m.sender) ? [] : [m]
+    return m.sender && HIDDEN_SENDERS.has(m.sender) ? [] : [remindedResponses.has(m.id) ? { ...m, isIntermediate: true } : m]
   })
   // Sort by timestamp for correct chronological order
   // This ensures correct turn grouping even if messages are added out of order during streaming
-  const sortedMessages = [...visibleMessages].sort((a, b) => a.timestamp - b.timestamp)
+  const sortedMessages = visibleMessages
 
   const turns: Turn[] = []
   let currentTurn: AssistantTurn | null = null
@@ -429,16 +450,46 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         currentTurn.isComplete = true
       }
 
-      // attempt_completion's accepted result is the turn's answer (the Coding Agent's completion
-      // row): shown as the response, with anything the agent wrote after it below
+      // An accepted completion is the single answer. Preserve surrounding prose as work-log
+      // notes instead of concatenating paraphrased summaries or silently discarding new details.
       const completion = completedTaskResult(currentTurn.activities)
       if (completion) {
-        const after = currentTurn.response?.text?.trim()
+        const completionIndex = currentTurn.activities.findIndex(activity => activity.id === completion.id)
+        const before = currentTurn.activities[completionIndex - 1]
+        if (before?.type === 'intermediate' && !before.parentId) {
+          before.isCompletionNote = true
+          before.messageId = before.id
+          before.annotations = messageById.get(before.id)?.annotations
+        }
+        // Streaming text is initially classified as intermediate until text_complete arrives.
+        // Keep those closing words in details too, so a second answer does not flash inline.
+        for (const activity of currentTurn.activities.slice(completionIndex + 1)) {
+          if (activity.type === 'intermediate' && !activity.parentId) {
+            activity.isCompletionNote = true
+            activity.messageId = activity.id
+            activity.annotations = messageById.get(activity.id)?.annotations
+          }
+        }
+        const after = currentTurn.response
+        if (after?.text.trim() && after.messageId !== completion.id) {
+          const source = after.messageId ? messageById.get(after.messageId) : undefined
+          currentTurn.activities.push({
+            id: after.messageId ?? `${completion.id}:closing-note`,
+            messageId: after.messageId,
+            type: 'intermediate',
+            status: after.isStreaming ? 'running' : 'completed',
+            content: after.text,
+            annotations: after.annotations,
+            timestamp: source?.timestamp ?? currentTurn.activities[completionIndex]!.timestamp,
+            depth: 0,
+            isCompletionNote: true,
+          })
+        }
         currentTurn.response = {
-          text: after && !completion.result.includes(after) ? `${completion.result}\n\n${after}` : completion.result,
+          text: completion.result,
           isStreaming: false,
-          messageId: currentTurn.response?.messageId ?? completion.id,
-          annotations: currentTurn.response?.annotations,
+          messageId: completion.id,
+          annotations: messageById.get(completion.id)?.annotations,
         }
       }
 
@@ -696,6 +747,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
           content: message.content,
           timestamp: message.timestamp,
           parentId: message.parentToolUseId,
+          ...(remindedResponses.has(message.id) ? { isCompletionNote: true, messageId: message.id, annotations: message.annotations } : {}),
         }
         // Calculate depth for intermediate messages too
         if (intermediateActivity.parentId) {
@@ -1069,7 +1121,7 @@ export function splitWorkByCommentary(activities: readonly ActivityItem[], respo
       parts.push({ kind: 'question', key: `question:${activity.id}`, activity })
       continue
     }
-    const words = activity.type === 'intermediate' && !activity.parentId && !!activity.content?.trim()
+    const words = activity.type === 'intermediate' && !activity.parentId && !activity.isCompletionNote && !!activity.content?.trim()
     if (!words) {
       // An empty commentary still streaming is the "Thinking..." row of the run
       if (activity.type === 'intermediate' && !activity.parentId && !activity.content?.trim() && activity.status !== 'running') continue

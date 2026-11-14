@@ -115,6 +115,8 @@ export interface ActivityItem {
   messageId?: string
   /** Optional persisted annotations (used by plan activities) */
   annotations?: AnnotationV1[]
+  /** Completion-adjacent prose stays in the work log, not as another visible answer. */
+  isCompletionNote?: boolean
   /** Plan activities from plan_exit (MSH-02): the card offers Proceed / Review / Start a new session */
   planExit?: boolean
   /** The answer to a plan_exit card */

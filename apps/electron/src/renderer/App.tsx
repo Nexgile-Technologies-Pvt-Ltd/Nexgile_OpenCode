@@ -4,7 +4,7 @@ import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
-import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
+import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
 import { defaultSessionOptions, mergeSessionOptions } from './hooks/useSessionOptions'
@@ -36,6 +36,7 @@ import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
 import { coerceInputText } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
+import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
 import { extractWorkspaceSlugFromPath } from '@nexgile/shared/utils/workspace-slug'
 import { DEFAULT_THINKING_LEVEL } from '@nexgile/shared/agent/thinking-levels'
@@ -399,7 +400,7 @@ export default function App() {
 
   const [menuNewChatTrigger, setMenuNewChatTrigger] = useState(0)
   // Permission requests per session (queue to handle multiple concurrent requests)
-  const [pendingPermissions, setPendingPermissions] = useState<Map<string, PermissionRequest[]>>(new Map())
+  const { pendingPermissions, setPendingPermissions, removePermission } = usePendingInputs(appState === 'ready', windowWorkspaceId)
   // Set below, once the send handler exists: sends a message queued with Ctrl+Enter
   const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
   // Credential requests per session (queue to handle multiple concurrent requests)
@@ -898,13 +899,6 @@ export default function App() {
       for (const effect of effects) {
         switch (effect.type) {
           case 'permission_request': {
-            setPendingPermissions(prevPerms => {
-              const next = new Map(prevPerms)
-              const existingQueue = next.get(sessionId) || []
-              next.set(sessionId, [...existingQueue, effect.request])
-              return next
-            })
-
             // Native notification for approval-required pauses (same gating as completion notifications)
             const notifySession = store.get(sessionAtomFamily(sessionId))
             if (notifySession && !notifySession.hidden) {
@@ -917,8 +911,7 @@ export default function App() {
             break
           }
           case 'permission_answered': {
-            // THR-22: answered elsewhere (a thread's Overview row or pane): drop its card.
-            setPendingPermissions(prevPerms => withoutRequest(prevPerms, sessionId, effect.requestId))
+            // usePendingInputs handles closures from every window and the local RPC response.
             break
           }
           case 'permission_mode_changed': {
@@ -1021,14 +1014,6 @@ export default function App() {
 
       // Clear pending permissions and credentials on complete
       if (eventType === 'complete') {
-        setPendingPermissions(prevPerms => {
-          if (prevPerms.has(sessionId)) {
-            const next = new Map(prevPerms)
-            next.delete(sessionId)
-            return next
-          }
-          return prevPerms
-        })
         setPendingCredentials(prevCreds => {
           if (prevCreds.has(sessionId)) {
             const next = new Map(prevCreds)
@@ -1819,11 +1804,9 @@ export default function App() {
     options?: import('../shared/types').PermissionResponseOptions,
   ) => {
     await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
-    // Drop the card that was answered, by its id — answered or failed (agent/session gone), so
-    // the UI is not stuck on it. The server's `permission_answered` may already have dropped it;
-    // removing "the first card" here then removed the NEXT one, which nobody could answer.
-    setPendingPermissions(prev => withoutRequest(prev, sessionId, requestId))
-  }, [])
+    // The broadcast may already have removed this request. Never shift the next queued ask.
+    removePermission(sessionId, requestId)
+  }, [removePermission])
 
   const handleRespondToCredential = useCallback(async (sessionId: string, requestId: string, response: CredentialResponse) => {
     await window.electronAPI.respondToCredential(sessionId, requestId, response)

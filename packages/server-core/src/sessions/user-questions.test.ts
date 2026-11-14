@@ -138,6 +138,28 @@ describe('questions to the user in a session', () => {
     expect((await pending).content[0]!.text).toBe('<user_message>\nYes\n</user_message>')
   })
 
+  it.each([undefined, null, false, true])('Orchestrator enforces approval when the model sends %s', async (approval) => {
+    const { sm, events, ctx } = setUp({ modeSlug: 'orchestrator', hidden: true })
+    sm.unwatchedQuestionWaitMs = 10
+    let settled = false
+    const result = handleAskFollowupQuestion(ctx, { question: 'What should improve?', follow_up: [{ text: 'Cancel' }], approval })
+      .then(r => { settled = true; return r })
+    const request = await shown(events)
+    expect(request.approval).toBe(true)
+    await new Promise(r => setTimeout(r, 35))
+    expect(settled).toBe(false)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Cancel' })
+    expect((await result).content[0]!.text).toContain('<user_message>\nCancel\n</user_message>')
+  })
+
+  it('an enforced Orchestrator approval can still be stopped', async () => {
+    const { sm, events, ctx } = setUp({ modeSlug: 'orchestrator' })
+    const result = handleAskFollowupQuestion(ctx, { question: 'Proceed?', follow_up: [{ text: 'Yes' }], approval: null })
+    await shown(events)
+    sm.cancelPendingUserQuestions('s1')
+    expect((await result).content[0]!.text).toContain('stopped the turn')
+  })
+
   it('missing parameters get the Coding Agent\'s error', async () => {
     const { ctx } = setUp()
     const result = await handleAskFollowupQuestion(ctx, { question: 'Q?' })
