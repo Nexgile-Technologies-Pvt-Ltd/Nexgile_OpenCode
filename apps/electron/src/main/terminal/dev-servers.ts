@@ -87,6 +87,16 @@ export function profileCommand(
   return { file: invocation.file, args: invocation.args, env: extra }
 }
 
+/** A readable name for the shell a dev server's command runs in, from its executable */
+export function shellLabel(file: string): string {
+  const base = (file.split(/[\\/]/).pop() ?? file).toLowerCase().replace(/\.exe$/, '')
+  if (base === 'powershell') return 'Windows PowerShell'
+  if (base === 'pwsh') return 'PowerShell'
+  if (base === 'cmd') return 'Command Prompt (cmd.exe)'
+  if (base === 'wsl') return 'WSL (bash)'
+  return base
+}
+
 export function toDevServerInfo(summary: TerminalSummary): DevServerInfo {
   return {
     id: summary.terminalId,
@@ -185,7 +195,13 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
       const started = manager.startTask(sessionId, command, cwd, spawn)
       await manager.waitForOutputToSettle(started.terminalId, options.settle)
       const output = await outputOf(started, START_OUTPUT_LINES)
-      return { server: output?.server ?? toDevServerInfo(started), reused: false, output }
+      return {
+        server: output?.server ?? toDevServerInfo(started),
+        reused: false,
+        output,
+        // The sandbox runs its own POSIX shell; otherwise it is the user's terminal shell
+        ...(spawn.sandboxed ? {} : { shell: shellLabel(spawn.file) }),
+      }
     },
 
     async list(sessionId: string): Promise<DevServerInfo[]> {

@@ -62,6 +62,9 @@ const PROTECTED_PUSH_MODE_SLUGS = new Set(['shipper']);
 /** Input fields that hold a shell command. */
 const COMMAND_FIELDS = ['command'] as const;
 
+/** The shell tools (Claude's Bash and PowerShell, Pi's bash), lower-cased */
+const SHELL_TOOL_NAMES = new Set(['bash', 'powershell']);
+
 /** Input fields that name the file an edit tool changes. */
 const EDIT_PATH_FIELDS = ['file_path', 'path', 'notebook_path'] as const;
 
@@ -157,7 +160,9 @@ export function evaluateModeToolUse(
       }
     }
   }
-  if (cls === 'command' && modeRunsOneCommandPerCall(mode)) {
+  // The rule is about the shell tools (the modes' `execute_command`): a dev server started with
+  // `dev_server` may need `$env:PORT=3100; npm start` in PowerShell
+  if (cls === 'command' && SHELL_TOOL_NAMES.has(toolName.toLowerCase()) && modeRunsOneCommandPerCall(mode)) {
     for (const field of COMMAND_FIELDS) {
       const command = input[field];
       if (typeof command !== 'string') continue;

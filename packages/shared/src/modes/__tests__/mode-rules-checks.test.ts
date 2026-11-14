@@ -34,6 +34,14 @@ describe('one command per call', () => {
     }
   })
 
+  it('is about the shell tools: a dev server may be started with a variable set first', () => {
+    const testgen = mode('testgen')
+    const start = { action: 'start', command: '$env:PORT=3100; npm start' }
+    expect(evaluateModeToolUse(testgen, 'mcp__session__dev_server', start)).toEqual({ type: 'allow' })
+    expect(evaluateModeToolUse(testgen, 'PowerShell', { command: '$env:PORT=3100; npm start' }).type).toBe('block')
+    expect(evaluateModeToolUse(testgen, 'bash', { command: 'npm test && npm run lint' }).type).toBe('block')
+  })
+
   it('leaves Code mode alone', () => {
     expect(evaluateModeToolUse(resolveSessionMode('code'), 'Bash', { command: 'npm install && npm test' })).toEqual({ type: 'allow' })
   })

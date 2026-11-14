@@ -73,6 +73,12 @@ export interface DevServerStartResult {
   reused: boolean;
   /** Output after start-up settled (a few seconds at most) */
   output: DevServerOutput | null;
+  /**
+   * The shell that runs the command ("Windows PowerShell", "zsh"…), for a new start outside the
+   * sandbox. It is the user's terminal shell, not the Bash tool's: on Windows an agent wrote
+   * `PORT=3100 node src/server.js` and PowerShell refused it.
+   */
+  shell?: string;
 }
 
 /** The desktop app's dev servers, for every session. */

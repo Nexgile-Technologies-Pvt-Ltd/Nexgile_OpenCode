@@ -251,6 +251,22 @@ export function toolPropertyNamesOf(body: unknown): ToolPropertyNames {
   return names;
 }
 
+/** The prefix Pi registers the app's session tools under (`mcp__session__dev_server`) */
+const SESSION_TOOL_PREFIX = 'mcp__session__';
+
+/**
+ * The tool a call means. DeepSeek called the app's `dev_server` by its bare name and Pi answered
+ * "Tool dev_server not found" (the agent then started the server from a shell script instead). A
+ * name that is no tool of the request becomes `mcp__session__<name>` when the request has that tool.
+ */
+export function resolveToolCallName(name: string, tools: ToolPropertyNames | undefined): string {
+  if (!tools || tools.size === 0 || tools.has(name) || name.startsWith(SESSION_TOOL_PREFIX)) return name;
+  const prefixed = `${SESSION_TOOL_PREFIX}${name}`;
+  if (!tools.has(prefixed)) return name;
+  debugLog(`[SSE] Tool call "${name}" resolved to "${prefixed}"`);
+  return prefixed;
+}
+
 /**
  * Every tool schema starts with `_displayName` and `_intent`, and a model can carry the underscore on
  * to the tool's own fields: DeepSeek wrote `{"_command": "npm audit --json"}`, and the call failed
@@ -562,12 +578,18 @@ export function createAnthropicSseStrippingStream(tools?: ToolPropertyNames): Tr
       const contentBlock = data.content_block as { type?: string; id?: string; name?: string } | undefined;
       if (contentBlock?.type === 'tool_use' && contentBlock.id && contentBlock.name != null) {
         const index = data.index as number;
+        const name = resolveToolCallName(contentBlock.name, tools);
         trackedBlocks.set(index, {
           id: contentBlock.id,
-          name: contentBlock.name,
+          name,
           index,
           bufferedJson: '',
         });
+        if (name !== contentBlock.name) {
+          contentBlock.name = name;
+          emitSseEvent(eventType, JSON.stringify(data), controller);
+          return;
+        }
       }
       emitSseEvent(eventType, dataStr, controller);
       return;
@@ -968,7 +990,7 @@ export function createOpenAiSseStrippingStream(tools?: ToolPropertyNames): Trans
         captureMetadataFromInput(tc.id, tc.name, merged);
         delete merged._intent;
         delete merged._displayName;
-        restoreUnderscoredArgs(merged, tools?.get(tc.name));
+        restoreUnderscoredArgs(merged, tools?.get(resolveToolCallName(tc.name, tools)));
         outArgs = JSON.stringify(merged);
       }
 
@@ -983,7 +1005,7 @@ export function createOpenAiSseStrippingStream(tools?: ToolPropertyNames): Trans
               index: tc.toolIndex,
               id: tc.id,
               type: tc.type,
-              function: { name: tc.name, arguments: outArgs },
+              function: { name: resolveToolCallName(tc.name, tools), arguments: outArgs },
             }],
           },
         }],
@@ -1366,7 +1388,13 @@ export function createOpenAiResponsesSseStrippingStream(tools?: ToolPropertyName
     if (eventType === 'response.output_item.added') {
       const added = data.item as { type?: string; call_id?: string; name?: string } | undefined;
       if (added?.type === 'function_call' && typeof added.call_id === 'string' && typeof added.name === 'string') {
-        toolNameByCall.set(added.call_id, added.name);
+        const name = resolveToolCallName(added.name, tools);
+        toolNameByCall.set(added.call_id, name);
+        if (name !== added.name) {
+          added.name = name;
+          emitSseLine(JSON.stringify(data), controller);
+          return;
+        }
       }
     }
     if (eventType === 'response.function_call_arguments.done') {
@@ -1399,6 +1427,7 @@ export function createOpenAiResponsesSseStrippingStream(tools?: ToolPropertyName
 
       if (item?.type === 'function_call' && typeof item.arguments === 'string') {
         const toolId = typeof item.call_id === 'string' ? item.call_id : undefined;
+        if (typeof item.name === 'string') item.name = resolveToolCallName(item.name, tools);
         const toolName = typeof item.name === 'string' ? item.name : 'response:function_call';
         if (toolId) {
           try {

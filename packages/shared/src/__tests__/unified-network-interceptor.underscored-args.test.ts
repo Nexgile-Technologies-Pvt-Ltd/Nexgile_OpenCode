@@ -136,6 +136,50 @@ describe('a tool argument written with the metadata underscore (`_command`)', ()
     expect(JSON.parse(delta.delta.partial_json)).toEqual({ command: 'ls' });
   });
 
+  // DeepSeek called `dev_server` and Pi answered "Tool dev_server not found": Pi registers the
+  // app's tools as `mcp__session__<name>`
+  it('a bare app tool name is the session tool, only when no tool has that name', () => {
+    const tools = mod.toolPropertyNamesOf({ tools: [
+      { type: 'function', function: { name: 'mcp__session__dev_server', parameters: { properties: { action: {} } } } },
+      { type: 'function', function: { name: 'read', parameters: { properties: { path: {} } } } },
+      { type: 'function', function: { name: 'mcp__session__read', parameters: { properties: { x: {} } } } },
+    ] });
+    expect(mod.resolveToolCallName('dev_server', tools)).toBe('mcp__session__dev_server');
+    expect(mod.resolveToolCallName('mcp__session__dev_server', tools)).toBe('mcp__session__dev_server');
+    // A real tool of that name wins, and an unknown name stays for Pi to report
+    expect(mod.resolveToolCallName('read', tools)).toBe('read');
+    expect(mod.resolveToolCallName('nope', tools)).toBe('nope');
+    expect(mod.resolveToolCallName('dev_server', undefined)).toBe('dev_server');
+  });
+
+  it('the bare name is corrected in each stream', async () => {
+    const request = { tools: [{ type: 'function', function: { name: 'mcp__session__dev_server', parameters: { properties: { _displayName: {}, _intent: {}, action: {}, command: {} } } } }] };
+    const tools = mod.toolPropertyNamesOf(request);
+    const args = JSON.stringify({ _intent: 'Start', _displayName: 'Start', action: 'start', command: 'npm start' });
+
+    const chat = await run(mod.createOpenAiSseStrippingStream(tools), [
+      data({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'dev_server', arguments: args } }] } }] }),
+      data({ choices: [{ index: 0, finish_reason: 'tool_calls', delta: {} }] }),
+      'data: [DONE]\n\n',
+    ]);
+    const call = events(chat).flatMap(e => e.choices?.[0]?.delta?.tool_calls ?? [])[0];
+    expect(call.function.name).toBe('mcp__session__dev_server');
+    expect(JSON.parse(call.function.arguments)).toEqual({ action: 'start', command: 'npm start' });
+
+    const anthropic = await run(mod.createAnthropicSseStrippingStream(mod.toolPropertyNamesOf({ tools: [{ name: 'mcp__session__dev_server', input_schema: { properties: { action: {} } } }] })), [
+      'event: content_block_start\n',
+      data({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'dev_server' } }),
+    ]);
+    expect(events(anthropic)[0].content_block.name).toBe('mcp__session__dev_server');
+
+    const responsesTools = mod.toolPropertyNamesOf({ tools: [{ type: 'function', name: 'mcp__session__dev_server', parameters: { properties: { action: {} } } }] });
+    const responses = events(await run(mod.createOpenAiResponsesSseStrippingStream(responsesTools), [
+      data({ type: 'response.output_item.added', item: { type: 'function_call', call_id: 'c1', name: 'dev_server', arguments: '' } }),
+      data({ type: 'response.output_item.done', item: { type: 'function_call', call_id: 'c1', name: 'dev_server', arguments: '{"action":"list"}' } }),
+    ]));
+    expect(responses.map(e => e.item.name)).toEqual(['mcp__session__dev_server', 'mcp__session__dev_server']);
+  });
+
   it('Responses: both argument events are restored, the name taken from the call that started', async () => {
     const tools = mod.toolPropertyNamesOf({ tools: [{ type: 'function', name: 'shell', parameters: { properties: { _displayName: {}, _intent: {}, cmd: {} } } }] });
     const args = JSON.stringify({ _intent: 'Run', _displayName: 'Run', _cmd: 'npm test' });

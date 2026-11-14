@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../terminal/terminal-manager'
 import type { WrappedSpawn } from '@nexgile/shared/sandbox'
 import type { TerminalProfile } from '@nexgile/shared/terminal/profiles'
-import { commandShell, createDevServerHost, profileCommand } from '../terminal/dev-servers'
+import { commandShell, createDevServerHost, profileCommand, shellLabel } from '../terminal/dev-servers'
 
 class FakePty implements PtyProcess {
   static nextPid = 5000
@@ -118,6 +118,8 @@ describe('createDevServerHost', () => {
       expect(result.reused).toBe(false)
       expect(result.server).toMatchObject({ sessionId: 's1', name: 'Nexgile: npm run dev', command: 'npm run dev', cwd: work, running: true, sandboxed: false })
       expect(result.output?.text).toBe('started npm run dev')
+      // The agent is told which shell runs it (not the Bash tool's)
+      expect(result.shell).toBe(shellLabel(spawned[0]!.file))
       expect(spawned[0]!.file).toBe('/bin/bash')
       expect(spawned[0]!.args).toEqual(['-c', 'npm run dev'])
       expect(spawned[0]!.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined()
@@ -125,6 +127,14 @@ describe('createDevServerHost', () => {
     } finally {
       cleanup()
     }
+  })
+
+  // An agent on Windows wrote `PORT=3100 node src/server.js` and PowerShell refused it
+  it('names the shell a command runs in', () => {
+    expect(shellLabel('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')).toBe('Windows PowerShell')
+    expect(shellLabel('C:\\Program Files\\PowerShell\\7\\pwsh.exe')).toBe('PowerShell')
+    expect(shellLabel('C:\\Windows\\system32\\cmd.exe')).toBe('Command Prompt (cmd.exe)')
+    expect(shellLabel('/bin/zsh')).toBe('zsh')
   })
 
   it('reuses the terminal of a command that is already running in the same folder', async () => {
@@ -156,6 +166,8 @@ describe('createDevServerHost', () => {
       expect(spawned[0]!.args).toEqual(['--die-with-parent', '--', 'bash', '-c', 'npm start'])
       expect(spawned[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', PATH: '/usr/bin' })
       expect(result.server.sandboxed).toBe(true)
+      // The sandbox's own shell is not named after its wrapper
+      expect(result.shell).toBeUndefined()
     } finally {
       cleanup()
     }

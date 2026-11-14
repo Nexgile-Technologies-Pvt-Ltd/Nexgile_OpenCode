@@ -102,6 +102,19 @@ describe('runDevServerTool', () => {
     expect(result.text).toContain('"output" with id "s1:task:1"')
   })
 
+  it('names the shell that runs the command, so the agent writes it in that syntax', async () => {
+    const started = server()
+    const fns: DevServerFns = {
+      ...fakeFns([]).fns,
+      async start() { return { server: started, reused: false, output: null, shell: 'Windows PowerShell' } },
+    }
+    const result = await runDevServerTool({ input: { action: 'start', command: 'npm run dev' }, fns })
+    expect(result.text).toContain("The terminal's shell is Windows PowerShell: write dev_server commands in its syntax")
+    // Without a shell (the sandbox, a reused terminal) nothing is said
+    const plain = await runDevServerTool({ input: { action: 'start', command: 'npm run dev' }, fns: fakeFns([]).fns })
+    expect(plain.text).not.toContain("terminal's shell")
+  })
+
   it('says when it reused a running terminal', async () => {
     const { fns } = fakeFns([], { reused: true })
     const result = await runDevServerTool({ input: { action: 'start', command: 'npm run dev' }, fns })

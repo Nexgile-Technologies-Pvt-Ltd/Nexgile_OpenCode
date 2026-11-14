@@ -101,7 +101,7 @@ export async function runDevServerTool(options: {
         const { server } = result;
         const head = result.reused
           ? `"${server.name}" is already running (${server.id}, in ${server.cwd}): reused its terminal, nothing new was started.`
-          : `Started "${server.name}" (${server.id}) in ${server.cwd}${server.sandboxed ? ' in the session sandbox' : ''}. It runs in a terminal in the session's terminal panel, where the user can watch and stop it.`;
+          : `Started "${server.name}" (${server.id}) in ${server.cwd}${server.sandboxed ? ' in the session sandbox' : ''}. It runs in a terminal in the session's terminal panel, where the user can watch and stop it.${result.shell ? ` The terminal's shell is ${result.shell}: write dev_server commands in its syntax (it is not the Bash tool's shell).` : ''}`;
         const state = server.running ? '' : `\nIt has already exited (code ${server.exitCode ?? 'unknown'}).`;
         const output = result.output ? `\n\nOutput so far:\n${fence(result.output.text)}` : '';
         return {

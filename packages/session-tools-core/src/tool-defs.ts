@@ -1195,7 +1195,8 @@ Templates use Mustache syntax — the tool handles rendering and writes the outp
 - \`list\` shows the session's dev servers with their id, status and folder.
 - \`output\` with \`id\` (or \`command\`) returns recent output: check it after a change to see rebuild errors.
 - \`stop\` with \`id\` (or \`command\`) ends it. Stop servers you no longer need.
-- Starting runs the command like Bash does: the same permission rules and sandbox apply.`,
+- Starting is checked like a Bash command: the same permission rules and sandbox apply.
+- The command runs in the user's terminal shell, not the Bash tool's (on Windows usually Windows PowerShell; \`start\` names it). Write it in that shell's syntax: to set a variable, PowerShell takes \`$env:PORT=3100; npm start\` where bash takes \`PORT=3100 npm start\`.`,
 
   computer_use: `Operate desktop apps on the user's computer by screen: take screenshots, move and click the mouse, scroll, drag, type and press keys.
 
