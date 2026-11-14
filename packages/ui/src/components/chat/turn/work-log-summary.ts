@@ -1,18 +1,22 @@
 /**
- * Text for the collapsed work log row. Same sources as before (intent, running tools, latest
- * commentary, task description); the error count moved out of the text into a failure chip.
+ * Text for the work log, as Claude Code words it:
+ *
+ * - the collapsed row says what the steps did, in the past tense, with the lines they changed:
+ *   "Read 2 files, edited math.js, ran a command +27 −2". It used to say "4 steps · " and the
+ *   FIRST step's intent, so a turn that was writing a file (or waiting to) still read "Check
+ *   current contents".
+ * - the live line says what the agent is doing now: "Reading math.js", "Editing math.test.js",
+ *   or a command's own description.
+ *
+ * The error count is a separate chip on the row (`countFailedActivities`).
  */
 import i18n from 'i18next'
+import { normalizePath } from '@nexgile/core/utils'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import type { ActivityItem } from '../TurnCard'
-import { getToolDisplayName } from './tool-display'
+import { computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
 
-export interface WorkLogPreview {
-  /** Preview text after the step count, or undefined for the plain "N steps completed" summary */
-  text?: string
-}
-
-/** Activities whose status is `error` — shown as a "N failed" chip on the collapsed row. */
+/** Activities with status `error` — shown as a "N failed" chip on the collapsed row. */
 export function countFailedActivities(activities: ActivityItem[]): number {
   let failed = 0
   for (const activity of activities) {
@@ -21,60 +25,234 @@ export function countFailedActivities(activities: ActivityItem[]): number {
   return failed
 }
 
-/** Get the preview text for the collapsed state */
-export function getWorkLogPreview(
-  activities: ActivityItem[],
-  intent?: string,
-  isStreaming?: boolean,
-  hasResponse?: boolean,
-  isComplete?: boolean
-): WorkLogPreview {
-  // If we have an explicit intent, use it
-  if (intent) return { text: intent }
+/** What kind of step a tool call is, for the summary and the live line */
+export type StepKind = 'read' | 'edit' | 'write' | 'command' | 'search' | 'list' | 'webSearch' | 'fetch' | 'subtask' | 'todo' | 'other'
 
-  // Find the most relevant activity intent
-  const activityWithIntent = activities.find(a => a.intent)
-  if (activityWithIntent?.intent) return { text: activityWithIntent.intent }
+const KIND_BY_TOOL: Record<string, StepKind> = {
+  read: 'read', notebookread: 'read',
+  edit: 'edit', multiedit: 'edit', notebookedit: 'edit',
+  write: 'write',
+  bash: 'command', powershell: 'command',
+  grep: 'search', glob: 'search', find: 'search',
+  ls: 'list',
+  websearch: 'webSearch', web_search: 'webSearch',
+  webfetch: 'fetch', web_fetch: 'fetch',
+  new_task: 'subtask', new_parallel_tasks: 'subtask',
+  todowrite: 'todo', update_todo_list: 'todo',
+}
 
-  // Check if we're in responding state
-  if (isStreaming && hasResponse) return { text: i18n.t('turnCard.responding') }
+/** The kind of a tool call by its name (any case: the Pi backend's tools are lowercase) */
+export function stepKind(toolName: string | undefined): StepKind {
+  if (!toolName) return 'other'
+  if (isParentTaskTool(toolName)) return 'subtask'
+  return KIND_BY_TOOL[toolName.toLowerCase()] ?? 'other'
+}
 
-  // Find running Task tools and show their description
-  const runningTask = activities.find(a => isParentTaskTool(a.toolName ?? '') && a.status === 'running')
-  if (runningTask?.toolInput?.description) {
-    return { text: runningTask.toolInput.description as string }
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined
+
+/** A file's name, from a path in any form */
+function baseName(path: string): string {
+  const parts = normalizePath(path).split('/').filter(Boolean)
+  return parts[parts.length - 1] ?? path
+}
+
+/** The file a read / edit / write works on (its full path, to tell files apart) */
+function filePathOf(activity: ActivityItem): string | undefined {
+  const input = activity.toolInput
+  if (!input) return undefined
+  const path = text(input.file_path) ?? text(input.notebook_path) ?? text(input.path)
+  if (path) return path
+  const first = Array.isArray(input.changes) ? (input.changes[0] as { path?: unknown } | undefined) : undefined
+  return text(first?.path)
+}
+
+/** A long value cut to fit one line */
+function short(value: string, max = 60): string {
+  const line = value.replace(/\s+/g, ' ')
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+/** The host of a URL, or the URL itself */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url
+  } catch {
+    return url
   }
+}
 
-  // While still streaming, show the latest intermediate message content
-  // This gives visibility into what the LLM is "thinking"
-  if (isStreaming && !isComplete) {
-    const latestIntermediate = [...activities]
-      .reverse()
-      .find(a => a.type === 'intermediate' && a.content)
-    if (latestIntermediate?.content) {
-      return { text: latestIntermediate.content }
+/** What a step works on, as shown in the summary and the live line (a file name, pattern, …) */
+export function stepTarget(activity: ActivityItem): string | undefined {
+  const input = activity.toolInput ?? {}
+  switch (stepKind(activity.toolName)) {
+    case 'read':
+    case 'edit':
+    case 'write': {
+      const path = filePathOf(activity)
+      return path ? baseName(path) : undefined
+    }
+    case 'list': {
+      const path = text(input.path)
+      return path ? baseName(path) : undefined
+    }
+    case 'search': {
+      const pattern = text(input.pattern) ?? text(input.query)
+      return pattern ? short(pattern, 40) : undefined
+    }
+    case 'webSearch': {
+      const query = text(input.query)
+      return query ? short(query, 50) : undefined
+    }
+    case 'fetch': {
+      const url = text(input.url)
+      return url ? hostOf(url) : undefined
+    }
+    case 'command':
+      return text(input.description) ?? (text(input.command) ? short(text(input.command)!) : undefined)
+    case 'subtask':
+      return text(input.description) ?? text(input.title)
+    default:
+      return undefined
+  }
+}
+
+/** The collapsed row of a run of steps: what they did, and the lines they added and removed */
+export interface WorkLogSummary {
+  text: string
+  additions: number
+  deletions: number
+}
+
+/** Sentence case: the first letter in upper case (no change where a script has none) */
+function sentenceCase(value: string): string {
+  return value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value
+}
+
+/**
+ * The steps of a turn in words, kinds in the order they first ran: "Read 2 files, edited
+ * math.js, ran a command". One file is named; a lone command is its own description. Only the
+ * turn's own steps count (a sub-task's steps nest under it).
+ */
+export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
+  const steps = activities.filter(a => a.type === 'tool' && !a.parentId)
+  let additions = 0
+  let deletions = 0
+  const groups = new Map<StepKind, { calls: number; targets: Set<string>; first: ActivityItem }>()
+  for (const step of steps) {
+    const kind = stepKind(step.toolName)
+    const group = groups.get(kind) ?? { calls: 0, targets: new Set<string>(), first: step }
+    group.calls++
+    const key = kind === 'read' || kind === 'edit' || kind === 'write' ? filePathOf(step) : stepTarget(step)
+    if (key) group.targets.add(key)
+    groups.set(kind, group)
+    if ((kind === 'edit' || kind === 'write') && step.status !== 'error' && !step.error) {
+      const stats = computeEditWriteDiffStats(step.toolName, step.toolInput)
+      if (stats) {
+        additions += stats.additions
+        deletions += stats.deletions
+      }
     }
   }
 
-  // Show running tool names
-  const runningTools = activities.filter(a => a.status === 'running' && a.toolName)
-  if (runningTools.length > 0) {
-    const toolNames = runningTools
-      .map(a => getToolDisplayName(a.toolName!))
-      .slice(0, 3) // Max 3 names
-    return { text: `${toolNames.join(', ')}...` }
+  if (groups.size === 0) {
+    return { text: i18n.t('turnCard.stepCount', { count: activities.length }), additions, deletions }
   }
 
-  // When complete, show first Task's description if available
-  const firstTask = activities.find(a => isParentTaskTool(a.toolName ?? ''))
-  if (firstTask?.toolInput?.description) {
-    return { text: firstTask.toolInput.description as string }
+  const parts: string[] = []
+  // The value the first part names (a file, a pattern…): where a language puts it first
+  // ("math.js gelesen"), sentence case must not turn it into "Math.js"
+  let firstValue: string | undefined
+  for (const [kind, group] of groups) {
+    const target = stepTarget(group.first)
+    if (parts.length === 0) firstValue = target
+    // Files count once however often they were touched; other steps count each call
+    const files = group.targets.size || group.calls
+    switch (kind) {
+      case 'read':
+        parts.push(files === 1 && target ? i18n.t('turnCard.summary.readFile', { file: target }) : i18n.t('turnCard.summary.readFiles', { count: files }))
+        break
+      case 'edit':
+        parts.push(files === 1 && target ? i18n.t('turnCard.summary.editedFile', { file: target }) : i18n.t('turnCard.summary.editedFiles', { count: files }))
+        break
+      case 'write':
+        parts.push(files === 1 && target ? i18n.t('turnCard.summary.wroteFile', { file: target }) : i18n.t('turnCard.summary.wroteFiles', { count: files }))
+        break
+      case 'command':
+        // The turn's only step: its description says it best ("Run the tests")
+        if (steps.length === 1 && text(group.first.toolInput?.description)) parts.push(sentenceCase(text(group.first.toolInput?.description)!))
+        else parts.push(group.calls === 1 ? i18n.t('turnCard.summary.ranCommand') : i18n.t('turnCard.summary.ranCommands', { count: group.calls }))
+        break
+      case 'search':
+        parts.push(group.calls === 1 && target ? i18n.t('turnCard.summary.searchedFor', { pattern: target }) : i18n.t('turnCard.summary.searches', { count: group.calls }))
+        break
+      case 'list':
+        parts.push(group.calls === 1 && target ? i18n.t('turnCard.summary.listedFolder', { folder: target }) : i18n.t('turnCard.summary.listedFolders', { count: group.calls }))
+        break
+      case 'webSearch':
+        parts.push(group.calls === 1 && target ? i18n.t('turnCard.summary.searchedWebFor', { query: target }) : i18n.t('turnCard.summary.webSearches', { count: group.calls }))
+        break
+      case 'fetch':
+        parts.push(group.calls === 1 && target ? i18n.t('turnCard.summary.fetchedPage', { page: target }) : i18n.t('turnCard.summary.fetchedPages', { count: group.calls }))
+        break
+      case 'subtask':
+        parts.push(group.calls === 1 ? i18n.t('turnCard.summary.ranSubtask') : i18n.t('turnCard.summary.ranSubtasks', { count: group.calls }))
+        break
+      case 'todo':
+        parts.push(i18n.t('turnCard.summary.updatedTodos'))
+        break
+      default: {
+        const name = group.first.displayName ?? (group.first.toolName ? getToolDisplayName(group.first.toolName) : undefined)
+        parts.push(group.calls === 1 && name ? i18n.t('turnCard.summary.usedTool', { tool: name }) : i18n.t('turnCard.summary.usedTools', { count: group.calls }))
+      }
+    }
   }
+  const joined = parts.join(i18n.t('turnCard.summary.separator'))
+  const leadsWithValue = !!firstValue && joined.startsWith(firstValue)
+  return { text: leadsWithValue ? joined : sentenceCase(joined), additions, deletions }
+}
 
-  // When complete, the step count carries the summary ("N steps completed")
-  if (isComplete || (!isStreaming && activities.length > 0)) {
-    return {}
+/**
+ * What a running step is doing, for the live line: "Reading math.js", "Editing math.test.js",
+ * a command's own description ("Run the tests"). Falls back to the step's intent.
+ */
+export function describeActivityNow(activity: ActivityItem): string {
+  const target = stepTarget(activity)
+  const kind = stepKind(activity.toolName)
+  if (target) {
+    switch (kind) {
+      case 'read': return i18n.t('turnCard.now.reading', { file: target })
+      case 'edit': return i18n.t('turnCard.now.editing', { file: target })
+      case 'write': return i18n.t('turnCard.now.writing', { file: target })
+      case 'command':
+        return text(activity.toolInput?.description) ? sentenceCase(target) : i18n.t('turnCard.now.running', { command: target })
+      case 'search': return i18n.t('turnCard.now.searching', { pattern: target })
+      case 'list': return i18n.t('turnCard.now.listing', { folder: target })
+      case 'webSearch': return i18n.t('turnCard.now.searchingWeb', { query: target })
+      case 'fetch': return i18n.t('turnCard.now.fetching', { page: target })
+      case 'subtask': return sentenceCase(target)
+    }
   }
+  if (kind === 'todo') return i18n.t('turnCard.now.todo')
+  if (activity.intent) return sentenceCase(activity.intent)
+  if (kind === 'subtask') return i18n.t('turnCard.now.subtask')
+  const name = activity.displayName ?? (activity.toolName ? getToolDisplayName(activity.toolName) : '')
+  return name ? i18n.t('turnCard.now.using', { tool: name }) : i18n.t('turnCard.now.working')
+}
 
-  return { text: i18n.t('turnCard.starting') }
+/**
+ * The step the live line describes, in a turn that is still going: the latest one running, else
+ * the latest one (the agent is thinking after it). As in Claude Code, which keeps "Reading
+ * math.js" up while the model works out its next step: reads and edits finish in milliseconds,
+ * so "running" alone left the line with only the timer.
+ */
+export function currentActivity(activities: ActivityItem[]): ActivityItem | undefined {
+  let running: ActivityItem | undefined
+  let latest: ActivityItem | undefined
+  for (const activity of activities) {
+    if (activity.type !== 'tool') continue
+    if (!latest || activity.timestamp >= latest.timestamp) latest = activity
+    if (activity.status === 'running' && (!running || activity.timestamp >= running.timestamp)) running = activity
+  }
+  return running ?? latest
 }

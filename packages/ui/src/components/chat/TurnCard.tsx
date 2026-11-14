@@ -69,7 +69,7 @@ import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
-import { countFailedActivities, getWorkLogPreview } from './turn/work-log-summary'
+import { countFailedActivities, summarizeWorkLog } from './turn/work-log-summary'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -1712,11 +1712,10 @@ export const TurnCard = React.memo(function TurnCard({
   )
 
 
-  // Summary of the collapsed work log (text swaps in place — no per-update animation)
-  const workLogPreview = useMemo(
-    () => getWorkLogPreview(activities, intent, isStreaming, !!response, isComplete),
-    [activities, intent, isStreaming, response, isComplete]
-  )
+  // Summary of the collapsed work log, what its steps did (text swaps in place — no per-update
+  // animation). Not the turn's `intent`: that is its first step's, so a turn writing files read
+  // "Check current contents".
+  const workLogSummary = useMemo(() => summarizeWorkLog(activities), [activities])
   const failedCount = useMemo(() => countFailedActivities(activities), [activities])
 
   // Sort activities by timestamp for correct chronological order
@@ -1864,8 +1863,7 @@ export const TurnCard = React.memo(function TurnCard({
         return (
           <WorkLog
             key={part.key}
-            activityCount={part.activities.length}
-            preview={getWorkLogPreview(part.activities, isLast ? intent : undefined, isLast && isStreaming, !!response, isComplete || !isLast)}
+            summary={summarizeWorkLog(part.activities)}
             failedCount={countFailedActivities(part.activities)}
             isExpanded={openParts.has(part.key)}
             onToggle={() => setOpenParts(prev => {
@@ -1899,8 +1897,7 @@ export const TurnCard = React.memo(function TurnCard({
       {/* Activity Section - excluded from search highlighting (matches ripgrep behavior) */}
       {hasActivities && !workParts && (
         <WorkLog
-          activityCount={activities.length}
-          preview={workLogPreview}
+          summary={workLogSummary}
           failedCount={failedCount}
           isExpanded={isExpanded}
           onToggle={toggleExpanded}

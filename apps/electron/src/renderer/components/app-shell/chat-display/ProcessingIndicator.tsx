@@ -1,65 +1,9 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import { CircleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
-
-/**
- * Processing status messages - cycles through these randomly
- * Inspired by Claude Code's playful status messages
- */
-export const PROCESSING_MESSAGE_KEYS = [
-  'chat.processing.thinking',
-  'chat.processing.pondering',
-  'chat.processing.contemplating',
-  'chat.processing.reasoning',
-  'chat.processing.processing',
-  'chat.processing.computing',
-  'chat.processing.considering',
-  'chat.processing.reflecting',
-  'chat.processing.deliberating',
-  'chat.processing.cogitating',
-  'chat.processing.ruminating',
-  'chat.processing.musing',
-  'chat.processing.workingOnIt',
-  'chat.processing.onIt',
-  'chat.processing.crunching',
-  'chat.processing.brewing',
-  'chat.processing.connectingDots',
-  'chat.processing.mullingItOver',
-  'chat.processing.deepInThought',
-  'chat.processing.hmm',
-  'chat.processing.letMeSee',
-  'chat.processing.oneMoment',
-  'chat.processing.holdOn',
-  'chat.processing.bearWithMe',
-  'chat.processing.justASec',
-  'chat.processing.hangTight',
-  'chat.processing.gettingThere',
-  'chat.processing.almost',
-  'chat.processing.working',
-  'chat.processing.busyBusy',
-  'chat.processing.whirring',
-  'chat.processing.churning',
-  'chat.processing.percolating',
-  'chat.processing.simmering',
-  'chat.processing.cooking',
-  'chat.processing.baking',
-  'chat.processing.stirring',
-  'chat.processing.spinningUp',
-  'chat.processing.warmingUp',
-  'chat.processing.revving',
-  'chat.processing.buzzing',
-  'chat.processing.humming',
-  'chat.processing.ticking',
-  'chat.processing.clicking',
-  'chat.processing.whizzing',
-  'chat.processing.zooming',
-  'chat.processing.zipping',
-  'chat.processing.chugging',
-  'chat.processing.trucking',
-  'chat.processing.rolling',
-]
 
 /**
  * Format elapsed time: "45s" under a minute, "1:02" for 1+ minutes
@@ -71,11 +15,18 @@ export function formatElapsed(seconds: number): string {
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
 }
 
+/** What the run is waiting on from the person: an approval card, or a question / form */
+export type ProcessingWaitingFor = 'approval' | 'input'
+
 interface ProcessingIndicatorProps {
   /** Start timestamp (persists across remounts) */
   startTime?: number
-  /** Override cycling messages with explicit status (e.g., "Compacting...") */
+  /** Explicit status from the agent (e.g., "Compacting...") */
   statusMessage?: string
+  /** What the agent is doing now ("Reading math.js", a command's description) */
+  activityLabel?: string
+  /** The run is blocked on the person: shown instead of what it is doing */
+  waitingFor?: ProcessingWaitingFor
 }
 
 /**
@@ -83,13 +34,15 @@ interface ProcessingIndicatorProps {
  * with the working spinner on the work log's icon column, the status label in secondary and
  * the elapsed time in tertiary tabular figures. A new label fades in (150ms) in place — no
  * crossfade that waits for the old one to leave.
+ *
+ * As in Claude Code it says what is happening: what the agent is doing now ("Editing
+ * math.test.js"), or — in the app's amber (info) colour — that it waits for an approval or an answer.
+ * It used to cycle random words ("Hmm...", "Cooking..."), which read the same while the run
+ * sat on an approval card for half an hour.
  */
-export function ProcessingIndicator({ startTime, statusMessage }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, activityLabel, waitingFor }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
-  const [messageIndex, setMessageIndex] = React.useState(() =>
-    Math.floor(Math.random() * PROCESSING_MESSAGE_KEYS.length)
-  )
 
   // Update elapsed time every second using provided startTime
   React.useEffect(() => {
@@ -103,24 +56,28 @@ export function ProcessingIndicator({ startTime, statusMessage }: ProcessingIndi
     return () => clearInterval(interval)
   }, [startTime])
 
-  // Cycle through messages every 10 seconds (only when not showing status)
-  React.useEffect(() => {
-    if (statusMessage) return  // Don't cycle when showing status
-    const interval = setInterval(() => {
-      setMessageIndex(prev => {
-        // Pick a random different message
-        let next = Math.floor(Math.random() * PROCESSING_MESSAGE_KEYS.length)
-        while (next === prev && PROCESSING_MESSAGE_KEYS.length > 1) {
-          next = Math.floor(Math.random() * PROCESSING_MESSAGE_KEYS.length)
-        }
-        return next
-      })
-    }, 10000)
-    return () => clearInterval(interval)
-  }, [statusMessage])
+  if (waitingFor) {
+    const label = waitingFor === 'approval' ? t('turnCard.waiting.approval') : t('turnCard.waiting.input')
+    return (
+      <div className="flex min-h-7 min-w-0 items-center gap-2 text-label" role="status">
+        <span className="flex size-4 shrink-0 items-center justify-center text-info">
+          <CircleAlert className="size-3.5" aria-hidden />
+        </span>
+        <motion.span
+          key={label}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={TWEEN.fast}
+          className="min-w-0 truncate rounded-md bg-info-tint px-1.5 py-0.5 font-medium text-info"
+        >
+          {label}
+        </motion.span>
+      </div>
+    )
+  }
 
-  // Use status message if provided, otherwise cycle through default messages
-  const displayMessage = statusMessage || t(PROCESSING_MESSAGE_KEYS[messageIndex])
+  // The agent's own status first (compacting…), then what it is doing; thinking shows the timer only
+  const displayMessage = statusMessage || activityLabel
 
   return (
     <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary">
@@ -128,15 +85,17 @@ export function ProcessingIndicator({ startTime, statusMessage }: ProcessingIndi
       <span className="flex size-4 shrink-0 items-center justify-center">
         <Spinner className="text-caption text-accent" />
       </span>
-      <motion.span
-        key={displayMessage}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={TWEEN.fast}
-        className="min-w-0 truncate"
-      >
-        {displayMessage}
-      </motion.span>
+      {displayMessage && (
+        <motion.span
+          key={displayMessage}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={TWEEN.fast}
+          className="min-w-0 truncate"
+        >
+          {displayMessage}
+        </motion.span>
+      )}
       {elapsed >= 1 && (
         <span className="shrink-0 text-label-sm tabular-nums text-tertiary">
           {formatElapsed(elapsed)}

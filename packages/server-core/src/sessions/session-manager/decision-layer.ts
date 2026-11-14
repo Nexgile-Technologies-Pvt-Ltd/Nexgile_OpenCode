@@ -229,7 +229,7 @@ export async function steerQueuedIfDecided(
     if (index === -1 || this.sessions.get(managed.id) !== managed || !managed.isProcessing
       || managed.processingGeneration !== generation || !agent?.canSteerNow?.()) return
     managed.messageQueue.splice(index, 1)
-    if (!agent.redirect(payload.message, { messageId: payload.messageId })) {
+    if (!agent.redirect(payload.message, { messageId: payload.messageId, ...(payload.options?.sender ? { sender: payload.options.sender } : {}) })) {
       managed.messageQueue.splice(index, 0, payload)  // canSteerNow promised otherwise; keep it queued
       return
     }

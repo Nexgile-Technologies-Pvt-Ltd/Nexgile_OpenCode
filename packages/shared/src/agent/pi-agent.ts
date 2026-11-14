@@ -17,7 +17,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { Interface as ReadlineInterface } from 'node:readline'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../utils/files.ts'
-import type { BackendConfig, BackendRuntimeUpdate, ChatOptions, SdkMcpServerConfig } from './backend/types.ts'
+import type { BackendConfig, BackendRuntimeUpdate, ChatOptions, RedirectMetadata, SdkMcpServerConfig } from './backend/types.ts'
 import { AbortReason } from './backend/types.ts'
 import type { ThinkingLevel } from './thinking-levels.ts'
 import { getModelById } from '../config/models.ts'
@@ -593,8 +593,8 @@ export class PiAgent extends BaseAgent {
     return this._isProcessing && !!this.subprocess && !this.isCompactionInFlight();
   }
 
-  override redirect(message: string): boolean {
-    return control.redirect.call(this, message)
+  override redirect(message: string, metadata?: RedirectMetadata): boolean {
+    return control.redirect.call(this, message, metadata)
   }
 
   /**

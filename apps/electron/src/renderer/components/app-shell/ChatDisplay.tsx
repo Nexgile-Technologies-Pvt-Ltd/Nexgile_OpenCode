@@ -32,6 +32,8 @@ import {
   type FileChange,
   type DiffViewerSettings,
   RunCommandProvider,
+  currentActivity,
+  describeActivityNow,
 } from "@nexgile/ui"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -1868,7 +1870,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         intent={turn.intent}
                         isStreaming={turn.isStreaming}
                         isComplete={turn.isComplete}
-                        showCommentary={appShellContext?.showTurnCommentary}
+                        showCommentary={appShellContext?.showTurnCommentary ?? true}
                         isExpanded={expandedTurns.has(assistantUiKey)}
                         onExpandedChange={(expanded) => toggleTurn(assistantUiKey, expanded)}
                         expandedActivityGroups={expandedActivityGroups}
@@ -2069,10 +2071,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                 {session.isProcessing && (() => {
                   // Find the last user message timestamp for accurate elapsed time
                   const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user')
+                  // What it is doing now (the current turn's latest step), or what it waits on from
+                  // you. Only the turn under way: before its first step the last turn is the
+                  // person's message, and an earlier turn's step would be stale.
+                  const lastTurn = allTurns[allTurns.length - 1]
+                  const running = lastTurn?.type === 'assistant' ? currentActivity(lastTurn.activities) : undefined
+                  const waitingFor = pendingPermission
+                    ? 'approval' as const
+                    : pendingUserQuestion || pendingElicitation || pendingCredential ? 'input' as const : undefined
                   return (
                     <ProcessingIndicator
                       startTime={lastUserMsg?.timestamp}
                       statusMessage={session.currentStatus?.message}
+                      activityLabel={running ? describeActivityNow(running) : undefined}
+                      waitingFor={waitingFor}
                     />
                   )
                 })()}

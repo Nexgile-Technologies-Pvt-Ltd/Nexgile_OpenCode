@@ -234,19 +234,25 @@ function TurnModelRouteNote({ route }: { route: NonNullable<Message['modelRoute'
  * This wrapper skips re-renders for messages that haven't changed,
  * significantly improving performance for long conversations.
  */
-export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
+export function messageBubblePropsEqual(prev: Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode'>, next: Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode'>): boolean {
   // Always re-render streaming messages (content is changing)
   if (prev.message.isStreaming || next.message.isStreaming) {
     return false
   }
-  // Skip re-render if key props unchanged
+  // Skip re-render if key props unchanged. The queued / pending marks count: a message sent
+  // mid-run kept its "Queued" chip for good, because its accept (and the turn's end) changed
+  // only these and the bubble never re-rendered.
   return (
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
     prev.message.intent === next.message.intent &&
     prev.message.modelRoute === next.message.modelRoute &&
+    prev.message.isQueued === next.message.isQueued &&
+    prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode
   )
-})
+}
+
+export const MemoizedMessageBubble = React.memo(MessageBubble, messageBubblePropsEqual)

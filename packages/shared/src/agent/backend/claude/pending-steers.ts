@@ -2,6 +2,7 @@ import type { SyncHookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
 import type { SdkAutomationCallback } from '../../../automations/types.ts';
 import type { AgentEvent } from '@nexgile/core/types';
 import type { PendingSteer } from '../types.ts';
+import { midTurnMessagesText } from '../../core/mid-turn-messages.ts';
 
 /** Turn-scoped FIFO. Only an emitting hook may consume accepted messages. */
 export class PendingSteers {
@@ -59,10 +60,8 @@ export class PendingSteers {
         hookSpecificOutput: {
           ...existing,
           hookEventName: 'PreToolUse' as const,
-          additionalContext: [existing?.additionalContext,
-            'The user sent the following messages while you were working. Address them in order:',
-            ...batch.map((steer, index) => `Message ${index + 1}:\n${steer.message}`),
-          ].filter(Boolean).join('\n\n'),
+          // Answer them and carry on, as Claude Code does (`midTurnMessagesText`)
+          additionalContext: [existing?.additionalContext, midTurnMessagesText(batch)].filter(Boolean).join('\n\n'),
         },
       };
     };

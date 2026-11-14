@@ -12,12 +12,11 @@ import { ThinkingRow } from './ThinkingRow'
 import { TodoList } from './TodoList'
 import { CHIP_DESTRUCTIVE, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_BODY } from './turn-classes'
 import { useRowReveal } from './use-row-reveal'
-import type { WorkLogPreview } from './work-log-summary'
+import type { WorkLogSummary } from './work-log-summary'
 
 export interface WorkLogHeaderProps {
-  /** Number of activities in the turn (the former step-count pill, now the summary lead) */
-  activityCount: number
-  preview: WorkLogPreview
+  /** What the steps did ("Read 2 files, edited math.js, ran a command") and the lines they changed */
+  summary: WorkLogSummary
   /** Activities with status `error`: shown as a destructive "N failed" chip */
   failedCount: number
   isExpanded: boolean
@@ -28,21 +27,18 @@ export interface WorkLogHeaderProps {
 
 /**
  * The collapsed work log (spec §7.4 "Work log"): a quiet 28px row — chevron that rotates on
- * the snap spring, "N steps · preview" summary, failure chip — with the ⋯ menu beside it
- * (a sibling, not nested in the toggle).
+ * the snap spring, what the steps did with the lines they changed ("Read 2 files, edited
+ * math.js +27 −2", as in Claude Code), failure chip — with the ⋯ menu beside it (a sibling,
+ * not nested in the toggle).
  */
 export function WorkLogHeader({
-  activityCount,
-  preview,
+  summary,
   failedCount,
   isExpanded,
   onToggle,
   actionsMenu,
 }: WorkLogHeaderProps) {
   const { t } = useTranslation()
-  const lead = preview.text === undefined
-    ? t('turnCard.stepsCompletedCount', { count: activityCount })
-    : t('turnCard.stepCount', { count: activityCount })
 
   return (
     <div className="group/wl flex min-w-0 items-center gap-1">
@@ -60,15 +56,15 @@ export function WorkLogHeader({
         >
           <ChevronRight aria-hidden className="size-3.5" />
         </motion.span>
-        <span className="min-w-0 flex-1 truncate">
-          <span className="font-medium text-foreground">{lead}</span>
-          {preview.text && (
-            <>
-              <span aria-hidden className="text-tertiary"> · </span>
-              {preview.text}
-            </>
-          )}
-        </span>
+        <span className="min-w-0 truncate">{summary.text}</span>
+        {(summary.additions > 0 || summary.deletions > 0) && (
+          <span className="shrink-0 whitespace-nowrap text-label-sm tabular-nums">
+            {summary.additions > 0 && <span className="text-success">+{summary.additions}</span>}
+            {summary.additions > 0 && summary.deletions > 0 && ' '}
+            {summary.deletions > 0 && <span className="text-destructive">−{summary.deletions}</span>}
+          </span>
+        )}
+        <span aria-hidden className="flex-1" />
         {failedCount > 0 && (
           <span className={CHIP_DESTRUCTIVE}>{t('turnCard.failedCount', { count: failedCount })}</span>
         )}
@@ -176,12 +172,11 @@ function WorkLogRows({
  * Excluded from transcript search (matches ripgrep behavior).
  */
 export function WorkLog({ todos, ...props }: WorkLogProps) {
-  const { activityCount, preview, failedCount, isExpanded, onToggle, actionsMenu, ...rowProps } = props
+  const { summary, failedCount, isExpanded, onToggle, actionsMenu, ...rowProps } = props
   return (
     <div className="group min-w-0 select-none" data-search-exclude="true">
       <WorkLogHeader
-        activityCount={activityCount}
-        preview={preview}
+        summary={summary}
         failedCount={failedCount}
         isExpanded={isExpanded}
         onToggle={onToggle}

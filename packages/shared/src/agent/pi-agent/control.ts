@@ -6,7 +6,8 @@
  */
 
 import type { BackendRuntimeUpdate } from '../backend/types.ts'
-import { AbortReason } from '../backend/types.ts'
+import { AbortReason, type RedirectMetadata } from '../backend/types.ts'
+import { midTurnMessagesText } from '../core/mid-turn-messages.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { unregisterSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import type { PiAgent } from '../pi-agent.ts'
@@ -128,7 +129,7 @@ export function forceAbort(this: PiAgent, reason: AbortReason): void {
   this.send({ type: 'abort' });
 }
 
-export function redirect(this: PiAgent, message: string): boolean {
+export function redirect(this: PiAgent, message: string, metadata?: RedirectMetadata): boolean {
   if (this.isCompactionInFlight()) {
     // A manual /compact owns this turn: no agent loop is running to consume a
     // steer, so it would vanish (OSS #1058). Refuse without aborting the
@@ -142,7 +143,8 @@ export function redirect(this: PiAgent, message: string): boolean {
     return false;
   }
   this.debug(`Steering mid-stream: "${message.slice(0, 100)}"`);
-  this.send({ type: 'steer', message });
+  // Worded so the agent answers it and carries on with its task, as Claude Code does
+  this.send({ type: 'steer', message: midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}) }]) });
   return true;
 }
 

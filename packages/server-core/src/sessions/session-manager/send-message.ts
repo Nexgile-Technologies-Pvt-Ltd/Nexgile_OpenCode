@@ -196,7 +196,7 @@ export async function sendMessage(
     const compactionInFlight = agent?.isCompactionInFlight?.() === true
     const attemptedSteer = shouldAttemptMidStreamSteer(behavior, textOnly, agent)
     const steered = attemptedSteer && agent
-      ? agent.redirect(message, { messageId: userMessage.id })
+      ? agent.redirect(message, { messageId: userMessage.id, ...(options?.sender ? { sender: options.sender } : {}) })
       : false
     const payload: ManagedSession['messageQueue'][number] = { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId }
     if (steered && agent?.takePendingSteers) {

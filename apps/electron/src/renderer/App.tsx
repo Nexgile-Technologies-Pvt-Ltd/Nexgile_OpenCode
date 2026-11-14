@@ -67,6 +67,7 @@ import {
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
+import { withoutRequest } from '@/lib/pending-requests'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
@@ -897,15 +898,7 @@ export default function App() {
           }
           case 'permission_answered': {
             // THR-22: answered elsewhere (a thread's Overview row or pane): drop its card.
-            setPendingPermissions(prevPerms => {
-              const queue = prevPerms.get(sessionId)
-              if (!queue?.some(request => request.requestId === effect.requestId)) return prevPerms
-              const next = new Map(prevPerms)
-              const rest = queue.filter(request => request.requestId !== effect.requestId)
-              if (rest.length === 0) next.delete(sessionId)
-              else next.set(sessionId, rest)
-              return next
-            })
+            setPendingPermissions(prevPerms => withoutRequest(prevPerms, sessionId, effect.requestId))
             break
           }
           case 'permission_mode_changed': {
@@ -1791,71 +1784,17 @@ export default function App() {
     alwaysAllow: boolean,
     options?: import('../shared/types').PermissionResponseOptions,
   ) => {
-    const success = await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
-
-    if (success) {
-      // Remove only the first permission from the queue (the one we just responded to)
-      setPendingPermissions(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1) // Remove first item
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-      // Note: No need to force session refresh - per-session atoms update automatically
-    } else {
-      // Response failed (agent/session gone) - clear the permission anyway
-      // to avoid UI being stuck with stale permission
-      setPendingPermissions(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1)
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-    }
+    await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
+    // Drop the card that was answered, by its id — answered or failed (agent/session gone), so
+    // the UI is not stuck on it. The server's `permission_answered` may already have dropped it;
+    // removing "the first card" here then removed the NEXT one, which nobody could answer.
+    setPendingPermissions(prev => withoutRequest(prev, sessionId, requestId))
   }, [])
 
   const handleRespondToCredential = useCallback(async (sessionId: string, requestId: string, response: CredentialResponse) => {
-    const success = await window.electronAPI.respondToCredential(sessionId, requestId, response)
-
-    if (success) {
-      // Remove only the first credential from the queue (the one we just responded to)
-      setPendingCredentials(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1) // Remove first item
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-      // Note: No need to force session refresh - per-session atoms update automatically
-    } else {
-      // Response failed (agent/session gone) - clear the credential anyway
-      // to avoid UI being stuck with stale credential request
-      setPendingCredentials(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1)
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-    }
+    await window.electronAPI.respondToCredential(sessionId, requestId, response)
+    // Drop the answered request by its id, answered or failed (agent/session gone)
+    setPendingCredentials(prev => withoutRequest(prev, sessionId, requestId))
   }, [])
 
   // Centralized link interceptor: classifies file types and decides whether to

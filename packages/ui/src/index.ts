@@ -49,6 +49,11 @@ export {
   mapToolEventToActivity,
   SIZE_CONFIG,
   ActivityStatusIcon,
+  // The work log's words: the step summary and the live line's current action
+  currentActivity,
+  describeActivityNow,
+  summarizeWorkLog,
+  type WorkLogSummary,
   type SessionViewerProps,
   type SessionViewerMode,
   type TurnCardProps,

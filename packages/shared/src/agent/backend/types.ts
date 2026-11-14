@@ -385,6 +385,8 @@ export type SdkMcpServerConfig =
 /** Identity is optional for callers using the legacy text-only redirect path. */
 export interface RedirectMetadata {
   messageId?: string;
+  /** Who sent it when not the person (coordinator, GitHub, the app): words the model's note */
+  sender?: NonNullable<import('@nexgile/core/types').Message['sender']>;
 }
 
 export interface PendingSteer extends RedirectMetadata {
