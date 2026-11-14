@@ -16,3 +16,4 @@ export * from './delegation.ts';
 export * from './browser-modes.ts';
 export * from './delegated-agent.ts';
 export * from './spec-workflow-setting.ts';
+export * from './output-blocks.ts';

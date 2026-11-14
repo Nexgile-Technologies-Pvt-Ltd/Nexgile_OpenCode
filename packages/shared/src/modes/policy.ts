@@ -19,6 +19,7 @@ import {
   type McpServerNamesLookup,
 } from './tool-groups.ts';
 import { getGroupName, getGroupOptions, type ModeConfig } from './types.ts';
+import { collectShellCommands } from '../agent/core/shell-commands.ts';
 
 const sessionModes = new Map<string, ModeConfig>();
 
@@ -85,6 +86,21 @@ function matches(pattern: string, path: string): boolean {
   }
 }
 
+/**
+ * Modes whose instructions run one command per call (Refactor, Test Gen, Doc Gen, Dep Upgrade,
+ * DevOps, the issue and PR modes…): "with no `&&`, `||`, `;` or `|`". Models chained them anyway
+ * (`node --version; echo "---"; node --test | tail`), so the check refuses a chained line and the
+ * agent runs each command on its own. Read from the mode's own text, so a copy of one keeps it.
+ */
+export function modeRunsOneCommandPerCall(mode: Pick<ModeConfig, 'roleDefinition' | 'customInstructions'>): boolean {
+  return /\bone command per\b/i.test(`${mode.roleDefinition}\n${mode.customInstructions ?? ''}`);
+}
+
+/** The refusal of a chained command line in such a mode */
+export function oneCommandPerCallReason(mode: Pick<ModeConfig, 'name'>, count: number): string {
+  return `${mode.name} mode runs one command per call, and this line runs ${count} (joined with &&, ||, ; or |). Run each command in its own call, exactly as written in your instructions. Commands already run in the project folder, so a leading "cd <folder> &&" is not needed; to keep only part of a long output, run the command on its own and read the part you need.`;
+}
+
 /** The Coding Agent's FileRestrictionError message. */
 export function fileRestrictionMessage(
   modeName: string,
@@ -138,6 +154,16 @@ export function evaluateModeToolUse(
           type: 'block',
           reason: `${mode.name} mode never pushes to main, master or develop, never force-pushes and never deletes a remote branch: this command was refused because ${reason}. Push the feature branch instead (create one with git checkout -b if you are on a protected branch).`,
         };
+      }
+    }
+  }
+  if (cls === 'command' && modeRunsOneCommandPerCall(mode)) {
+    for (const field of COMMAND_FIELDS) {
+      const command = input[field];
+      if (typeof command !== 'string') continue;
+      const count = collectShellCommands(command).length;
+      if (count > 1) {
+        return { type: 'block', reason: oneCommandPerCallReason(mode, count) };
       }
     }
   }

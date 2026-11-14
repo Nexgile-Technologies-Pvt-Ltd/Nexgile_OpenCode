@@ -17,6 +17,7 @@ import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
+import { findUnprintedOutput } from './output-check'
 
 /**
  * Centralized setter for session processing state.
@@ -396,6 +397,32 @@ export async function onProcessingStopped(
         sessionLog.error(`Mode continuation failed for ${sessionId}:`, err)
       })
     }, 100)
+    return
+  }
+
+  // 8. Doc Gen's output rule: the documents the request wrote may show output only a command of
+  // the request printed. Once per request, the agent gets a note listing the blocks none printed.
+  if (reason === 'complete' && managed.messageQueue.length === 0 && !managed.hidden) {
+    const check = await findUnprintedOutput(managed).catch(err => {
+      sessionLog.warn(`Output check failed for ${sessionId}:`, err)
+      return null
+    })
+    if (check) {
+      managed.outputCheckPromptId = check.promptId
+      if (check.note) {
+        const note = check.note
+        const messageCountAtSchedule = managed.messages.length
+        sessionLog.info(`Output check for ${sessionId}: sending the agent its unprinted output blocks`)
+        setTimeout(() => {
+          const current = this.sessions.get(sessionId)
+          // A message the user sent meanwhile goes first
+          if (!current || current.isProcessing || current.messages.length > messageCountAtSchedule) return
+          this.sendMessage(sessionId, note, undefined, undefined, { hidden: true }).catch(err => {
+            sessionLog.error(`Output check note failed for ${sessionId}:`, err)
+          })
+        }, 100)
+      }
+    }
   }
 }
 

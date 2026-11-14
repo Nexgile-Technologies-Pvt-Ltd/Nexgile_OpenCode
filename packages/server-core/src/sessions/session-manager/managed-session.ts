@@ -217,6 +217,8 @@ export interface ManagedSession {
    * reach the model only with a new message. Not persisted.
    */
   pendingModeContinuation?: { slug: string; name: string }
+  /** The prompt whose documents Doc Gen's output check already looked at (once per request) */
+  outputCheckPromptId?: string
   // The plan file the user chose to keep planning on, as it was then (Coding Agent `planKeptAt`):
   // plan_exit refuses it again until it changed. In memory only.
   planKeptAt?: { path: string; fingerprint: string }
