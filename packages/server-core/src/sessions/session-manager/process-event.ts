@@ -14,6 +14,7 @@ import {
 } from '@nexgile/shared/sessions'
 import { loadAllSources } from '@nexgile/shared/sources'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
+import { toolCallChangeStats } from '@nexgile/shared/review'
 import { redactBrowserPasswordFills } from '@nexgile/shared/agent'
 import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
@@ -357,11 +358,18 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? redactBrowserPasswordFills(existingToolMsg.toolName || toolName, existingToolMsg.toolInput, event.result)
         : undefined
 
+      // A Write (or MultiEdit) that changed an existing file: the lines it really added and removed,
+      // from the file's baseline (the transcript otherwise counts every written line as added)
+      const toolDiffStats = existingToolMsg && !inferredError && !wasAlreadyComplete
+        ? await toolCallChangeStats(getSessionStoragePath(managed.workspace.rootPath, sessionId), event.toolUseId, existingToolMsg.toolName || toolName, existingToolMsg.toolInput).catch(() => null)
+        : null
+
       if (existingToolMsg) {
         // Keep lightweight status text in `content` and store full payload in `toolResult` only.
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
+        if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput
         // If message doesn't have parent set, use event's parentToolUseId
         if (!existingToolMsg.parentToolUseId && event.parentToolUseId) {
@@ -411,6 +419,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           isError: inferredError,
           timestamp: toolResultTimestamp,
           ...(redactedToolInput ? { toolInput: redactedToolInput } : {}),
+          ...(toolDiffStats ? { toolDiffStats } : {}),
         }, workspaceId)
       }
 

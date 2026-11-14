@@ -122,6 +122,8 @@ export interface ActivityItem {
   /** The feedback and comments sent with that answer */
   planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
+  /** Lines a Write / MultiEdit really added and removed, from the file's baseline (`activityDiffStats`) */
+  diffStats?: { additions: number; deletions: number }
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
   timestamp: number
   error?: string

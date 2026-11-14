@@ -245,6 +245,7 @@ function messageToActivity(message: Message, existingActivities: ActivityItem[] 
     content: message.toolResult || message.content,
     intent: message.toolIntent,
     displayName: message.toolDisplayName,  // LLM-generated human-friendly name
+    ...(message.toolDiffStats ? { diffStats: message.toolDiffStats } : {}),
     toolDisplayMeta: message.toolDisplayMeta,  // Embedded metadata with base64 icon for viewer
     timestamp: message.timestamp,
     error: message.isError ? stripErrorTags(message.toolResult || message.content) : undefined,

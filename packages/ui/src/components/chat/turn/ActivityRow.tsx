@@ -11,7 +11,7 @@ import { ComputerUseScreenshot } from './ComputerUseScreenshot'
 import { SkillCommandsRanRow } from './SkillCommandsRanRow'
 import { extractComputerUseScreenshotPath, isComputerUseToolName } from '@nexgile/shared/computer-use/types'
 import {
-  computeEditWriteDiffStats,
+  activityDiffStats,
   formatToolDisplay,
   formatToolInput,
   stripMarkdown,
@@ -160,7 +160,7 @@ export function ActivityRow({
   const displayedName = isMcpOrApiTool ? sourceName : fullDisplayName
 
   const inputSummary = formatToolInput(activity.toolInput, activity.toolName, sessionFolderPath)
-  const diffStats = computeEditWriteDiffStats(activity.toolName, activity.toolInput)
+  const diffStats = activityDiffStats(activity)
   const isComplete = activity.status === 'completed' || activity.status === 'error'
   const isError = activity.status === 'error'
   const isBackgrounded = activity.status === 'backgrounded'

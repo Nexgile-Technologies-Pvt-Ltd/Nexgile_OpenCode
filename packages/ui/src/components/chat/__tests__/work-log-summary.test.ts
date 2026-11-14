@@ -59,6 +59,14 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     expect(summary.text).toBe('Listed src, wrote package.json, ran a sub-task')
   })
 
+  // A Write that rewrote an existing file counted every line as added ("orders.js +49");
+  // the server now measures it against the file's baseline
+  it('uses the counts measured against the file as it was before', () => {
+    const rewrite = step('Write', { file_path: '/p/orders.js', content: 'a\nb\nc\n' }, { diffStats: { additions: 12, deletions: 9 } })
+    expect(summarizeWorkLog([rewrite])).toMatchObject({ text: 'Wrote orders.js', additions: 12, deletions: 9 })
+    expect(turnFileChanges([rewrite])[0]).toMatchObject({ additions: 12, deletions: 9 })
+  })
+
   it('does not count failed edits as changed lines', () => {
     const summary = summarizeWorkLog([step('Edit', { file_path: '/p/a.js', old_string: 'x', new_string: 'y' }, { status: 'error', error: 'no match' })])
     expect(summary.additions).toBe(0)

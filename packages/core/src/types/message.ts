@@ -397,6 +397,11 @@ export interface Message {
    * no turn and has no checkpoint: the turn's Undo stays with the prompt that started it.
    */
   steered?: boolean;
+  /**
+   * Lines a Write / MultiEdit call really added and removed, from the file's baseline before the
+   * call (a rewrite of an existing file sends only the new text, which counted every line as added)
+   */
+  toolDiffStats?: { additions: number; deletions: number };
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -575,6 +580,8 @@ export interface StoredMessage {
   isQueued?: boolean;
   /** Sent while a turn ran and steered into it: part of that turn, not a prompt of its own */
   steered?: boolean;
+  /** Lines a Write / MultiEdit call really added and removed (from its baseline) */
+  toolDiffStats?: { additions: number; deletions: number };
 }
 
 /**

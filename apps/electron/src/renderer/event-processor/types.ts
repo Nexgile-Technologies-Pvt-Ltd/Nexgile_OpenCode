@@ -97,6 +97,8 @@ export interface ToolResultEvent {
   timestamp?: number
   /** Replaces the input from tool_start (a browser_tool password fill, redacted once its result is known) */
   toolInput?: Record<string, unknown>
+  /** Lines a Write / MultiEdit really added and removed (from the file's baseline) */
+  toolDiffStats?: { additions: number; deletions: number }
 }
 
 /**

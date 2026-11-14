@@ -14,7 +14,7 @@ import i18n from 'i18next'
 import { normalizePath } from '@nexgile/core/utils'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import type { ActivityItem } from '../TurnCard'
-import { computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
+import { activityDiffStats, getToolDisplayName } from './tool-display'
 
 /** Activities with status `error` — shown as a "N failed" chip on the collapsed row. */
 export function countFailedActivities(activities: ActivityItem[]): number {
@@ -147,7 +147,7 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
     if (key) group.targets.add(key)
     groups.set(kind, group)
     if ((kind === 'edit' || kind === 'write') && step.status !== 'error' && !step.error) {
-      const stats = computeEditWriteDiffStats(step.toolName, step.toolInput)
+      const stats = activityDiffStats(step)
       if (stats) {
         additions += stats.additions
         deletions += stats.deletions
@@ -265,7 +265,7 @@ export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
     if (!path) continue
     const key = normalizePath(path)
     const entry = byPath.get(key) ?? { path, name: baseName(path), additions: 0, deletions: 0, edited: true }
-    const stats = computeEditWriteDiffStats(activity.toolName, activity.toolInput)
+    const stats = activityDiffStats(activity)
     entry.additions += stats?.additions ?? 0
     entry.deletions += stats?.deletions ?? 0
     if (kind === 'write') entry.edited = false

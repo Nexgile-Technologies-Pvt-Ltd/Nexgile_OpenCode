@@ -104,6 +104,7 @@ export function handleToolResult(
       isError: effectiveIsError,
       errorCode: isPersistedOutput ? 'response_too_large' : undefined,
       ...(event.toolInput ? { toolInput: event.toolInput } : {}),
+      ...(event.toolDiffStats ? { toolDiffStats: event.toolDiffStats } : {}),
     })
 
     // Safety net: when a parent Task completes, auto-complete any still-pending child tools.

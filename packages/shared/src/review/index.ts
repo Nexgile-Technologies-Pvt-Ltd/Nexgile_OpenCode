@@ -5,3 +5,4 @@
 export * from './line-diff.ts'
 export * from './file-baselines.ts'
 export * from './turn-review.ts'
+export * from './change-stats.ts'

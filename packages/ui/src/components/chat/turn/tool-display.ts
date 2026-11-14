@@ -40,6 +40,14 @@ export function stripMarkdown(text: string): string {
 }
 
 /**
+ * The lines a step added and removed: what the server measured against the file's baseline
+ * (a Write that rewrote an existing file), else what its input shows (`computeEditWriteDiffStats`).
+ */
+export function activityDiffStats(activity: Pick<ActivityItem, 'toolName' | 'toolInput' | 'diffStats'>): { additions: number; deletions: number } | null {
+  return activity.diffStats ?? computeEditWriteDiffStats(activity.toolName, activity.toolInput)
+}
+
+/**
  * Compute diff stats for Edit/Write tool inputs.
  * Uses @pierre/diffs for accurate line-by-line diff calculation.
  *
