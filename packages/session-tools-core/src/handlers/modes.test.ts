@@ -18,6 +18,8 @@ describe('switch_mode (MSH-02)', () => {
     expect(calls).toEqual(['code']);
     expect(text(result)).toContain('Switched to Code mode because: the user asked for a change');
     expect(text(result)).toContain('end this reply now');
+    // The app carries on by itself: a "please send your next message" left the person waiting on nothing
+    expect(text(result)).toContain('Do not ask the user to send anything');
   });
 
   it('reports a refusal (a hidden mode) as an error', async () => {

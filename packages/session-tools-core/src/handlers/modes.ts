@@ -36,7 +36,7 @@ export async function handleSwitchMode(ctx: SessionToolContext, args: SwitchMode
     if (!result.ok) return errorResponse(result.error);
     if (result.unchanged) return successResponse(`Already in ${result.name} mode.`);
     return successResponse(
-      `Switched to ${result.name} mode${args.reason ? ` because: ${args.reason.trim()}` : ''}. Its role, tools and instructions take effect with the next message: end this reply now, and the app continues the task in ${result.name} mode.`,
+      `Switched to ${result.name} mode${args.reason ? ` because: ${args.reason.trim()}` : ''}. Its role, tools and instructions take effect with the next message: end this reply now, and the app continues the task in ${result.name} mode on its own. Do not ask the user to send anything; say in one short sentence that you switched and why.`,
     );
   } catch (error) {
     return errorResponse(`Failed to switch mode: ${error instanceof Error ? error.message : String(error)}`);

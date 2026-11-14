@@ -165,7 +165,7 @@ export async function handleAskFollowupQuestion(ctx: SessionToolContext, args: A
   if (answer.mode && ctx.switchMode) {
     const switched = await ctx.switchMode(answer.mode).catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : String(error) }));
     if (switched.ok && !switched.unchanged) {
-      text += `\n\nThe user's answer switched this chat to ${switched.name} mode. Its role, tools and instructions take effect with the next message: end this reply now, and the app continues the task in ${switched.name} mode.`;
+      text += `\n\nThe user's answer switched this chat to ${switched.name} mode. Its role, tools and instructions take effect with the next message: end this reply now, and the app continues the task in ${switched.name} mode on its own. Do not ask the user to send anything.`;
     } else if (!switched.ok) {
       text += `\n\nThe answer named the "${answer.mode}" mode, but the chat could not switch to it: ${switched.error}`;
     }
