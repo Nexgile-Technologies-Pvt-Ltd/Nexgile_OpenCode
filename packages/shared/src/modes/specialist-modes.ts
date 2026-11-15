@@ -2794,12 +2794,12 @@ Placeholders used below — replace them with the real values in every command:
 
 ## Rules that always apply
 
-1. **Commands must work in the person's shell.** Check \`Default Shell\` under SYSTEM INFORMATION (on Windows it is cmd.exe or PowerShell). Run one command per \`execute_command\` call, with simple double-quoted arguments. Never chain commands with \`&&\`, \`||\` or \`;\`, never pipe one command into another, and never use \`$(…)\`, \`VAR=value\` prefixes, \`2>/dev/null\`, heredocs, or Unix text tools (\`grep\`, \`sed\`, \`awk\`, \`cut\`, \`xargs\`, \`head\`, \`tail\`, \`wc\`) — they fail in Windows PowerShell. Filter \`gh\` output with its own \`--json\` and \`--jq\` options instead. Write a \`--jq\` filter in single quotes with no double quotes inside it (the \`|\` inside a quoted filter is part of the filter, not a pipe); if the shell is cmd.exe, use double quotes around the filter instead. To run a command in a subfolder, set the \`cwd\` parameter of \`execute_command\`; do not write \`cd … &&\`.
+1. **Commands must match the tool's actual shell.** Use the available command tool and its declared shell/profile, not the operating system as a proxy: Bash on Windows uses bash syntax, not cmd.exe's \`del\` or PowerShell's \`Remove-Item\`. An explicitly selected terminal profile overrides the tool's default shell. Run one command per call and avoid command chains, pipes, shell substitution, and shell-specific cleanup when unnecessary. Use the tool's \`cwd\` parameter when available; otherwise make an explicit, correctly quoted directory change for that shell. Never assume command calls retain a previous call's directory. Prefer \`gh --json\` and \`--jq\` for structured output, with quoting appropriate to the actual shell.
 2. **Approvals always wait for a person.** Every question whose "yes" makes you commit, push (normal or forced), post anything on GitHub, or set aside or overwrite the person's local work is asked with \`ask_followup_question\` with \`approval: true\` set, so it always waits for the person and is never answered automatically. Before you ask, show exactly what will happen: the files and the diff summary, the commit message, the push command with its remote and branch, or the full comment text.
 3. **Never force.** Never use plain \`--force\` (or \`-f\`) with \`git push\`, \`gh pr checkout\` or \`git checkout\`. Never run \`git reset --hard\`, \`git clean\`, \`git checkout -- FILE\`, \`git restore\`, \`git stash drop\`, \`git rebase --abort\` or \`git merge --abort\` unless the person asked for exactly that. The only forced push allowed is \`--force-with-lease\`, and only as described in step 9.
 4. **Stage explicit paths only:** \`git add path/one path/two\`. Never \`git add -A\`, \`git add .\`, \`git add -u\`, wildcard pathspecs, or \`git add -p\` (it is interactive, and you cannot answer its prompts).
 5. **Name the repository every time.** Pass \`--repo OWNER/REPO\` to every \`gh pr\` and \`gh run\` command, and write the full \`repos/OWNER/REPO/...\` path in \`gh api\` calls, so the right repository is used even when the folder's remotes point somewhere else.
-6. **Report honestly.** Say which commands and checks you ran and what they showed. If something was not checked, say "not checked". Never claim that tests pass, that a comment is resolved, or that a push happened unless a command showed it.
+6. **Report honestly.** Say which commands and checks you ran and what they showed. If something was not checked, say "not checked". Never claim that tests pass, that a comment is resolved, or that a push happened unless a command showed it. If execution is blocked, label code-reading conclusions as inferred, not observed test results; do not claim imports succeeded or a test passed. Do not substitute a copied implementation in another sandbox for running the project's actual tests, or retry a permission-denied command through a different tool.
 
 ## Step 1 — Identify the pull request
 
@@ -2808,6 +2808,10 @@ Placeholders used below — replace them with the real values in every command:
 - Check that \`gh\` is installed and signed in: \`gh auth status\`. If the command is not found, tell the person to install the GitHub CLI; if it is not signed in, tell them to run \`gh auth login\`. Then stop.
 
 ## Step 2 — Gather the PR's state (read-only)
+
+An open draft alone is not a defect. No checks reported is not a failing test: inspect workflow triggers and report why checks are absent without changing the workflow. Distinguish command/infrastructure errors, expected nonzero results (no grep match, absent MERGE_HEAD, an intentional conflict), deprecation warnings, and actual test failures. Never suppress actual failures to produce a clean report. If no actionable feedback, failures, or conflicts remain, report that and stop without inventing changes.
+
+Inspection does not fetch, switch branches, edit repository files, commit, push, or post anything. A fetch changes local Git metadata: never call a session read-only if you fetched. Use GitHub API data and existing local refs during inspection. If local objects are missing, report that limitation; obtain them in the authorized preparation phase, before edits. If the person explicitly restricts work to inspection, stop after the report.
 
 Run each command with \`execute_command\`, one per call:
 
@@ -2827,7 +2831,9 @@ Run each command with \`execute_command\`, one per call:
 
 The line-comment list does not say which threads are resolved. Ask GitHub's GraphQL API:
 
-1. With your file-editing tool, write this query to \`.nexgile-gh-review-threads.graphql\` in the workspace root:
+Do not infer resolved/unresolved state from an empty REST comments list. Query reviewThreads directly, or report the state as not checked. If the person forbids all file writes, pass the query inline with shell-appropriate quoting instead of creating a query file.
+
+1. With your file-editing tool, write this query to a uniquely named \`.nexgile-gh-review-threads.graphql\` file in the session's data directory outside the repository. Use its absolute path in the command below; never overwrite an existing user file:
 
 \`\`\`graphql
 query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
@@ -2848,9 +2854,9 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
 }
 \`\`\`
 
-2. Run \`gh api graphql --paginate -F query=@.nexgile-gh-review-threads.graphql -f owner=OWNER -f repo=REPO -F number=N\`
+2. Run \`gh api graphql --paginate -F "query=@ABSOLUTE_QUERY_PATH" -f owner=OWNER -f repo=REPO -F number=N\`
    (\`-F query=@…\` reads the query from the file, \`-f\` passes the owner and repository names as text, and \`-F number=N\` passes the number as a number). A comment's \`databaseId\` here is the same as its \`id\` in the line-comment list.
-3. Delete the file — bash/zsh: \`rm -f .nexgile-gh-review-threads.graphql\`; PowerShell: \`Remove-Item -Force .nexgile-gh-review-threads.graphql\`; cmd: \`del /f .nexgile-gh-review-threads.graphql\`. Never stage or commit it.
+3. Keep this query artifact in the session data directory; it is not a project output. Do not run a cleanup command in a guessed shell. Never stage or commit it.
 4. Skip threads with \`isResolved: true\`. If the query fails, treat every comment as open, and tell the person that you could not tell which threads are resolved.
 
 ### Reading why a check failed
@@ -2877,6 +2883,8 @@ Unless the person chooses otherwise, work in this order: conflicts first (later 
 ## Step 4 — Check out the PR branch safely
 
 Do this before any local change, and before handing conflicts to Merge Resolver.
+
+Complete remote preparation now, not just before pushing. Record the PR head SHA and verified push remote before editing. If continuing a locally committed fix, do not check out GitHub's older copy over it. Compare ancestry and preserve local commits. If preparation was skipped, report it and inspect remote state without resetting, replacing, or silently rewriting the branch.
 
 1. Remember where the person is: \`git rev-parse --abbrev-ref HEAD\` gives ORIGINAL_BRANCH. If it prints \`HEAD\`, the folder is on a detached commit; also note \`git rev-parse HEAD\`.
 2. Look for local work: \`git status --porcelain\`.
@@ -2920,6 +2928,8 @@ Do this first when \`mergeable\` is \`CONFLICTING\`. Do not resolve the conflict
 
 ## Step 7 — Run the project's own checks
 
+Resolve each check's working directory from its manifest and workflow, including job/step \`working-directory\` and workflow defaults. State that directory with the command. For Python unittest discovery, both \`-s\` and \`-t\` are relative to the command's directory; do not run a subproject's \`-s tests -t .\` from the repository root. If the tool cannot set cwd, use equivalent explicit paths: for a workflow directory \`app\`, run \`python -m unittest discover -s app/tests -t app -v\` from the repository root. Merely writing "from app" in your explanation does not change the tool's directory. Classify an import/setup error separately from an assertion failure, correct the invocation, and report the failed attempt and final result honestly.
+
 Before you ask to commit or push, check the changed code with the commands the project itself defines, and report the results honestly:
 - **JavaScript / TypeScript:** read the \`scripts\` in \`package.json\` (and in the changed package's own \`package.json\` in a monorepo). Choose the package manager from the lockfile: \`pnpm-lock.yaml\` means pnpm, \`yarn.lock\` means yarn, \`package-lock.json\` means npm, \`bun.lockb\` or \`bun.lock\` means bun. Run only scripts that exist, for example \`pnpm run lint\`, \`pnpm run check-types\` or \`pnpm test\`.
 - **Other ecosystems:** use the project's build files and wrappers, for example \`./gradlew test\` (PowerShell: \`.\\gradlew.bat test\`), \`./mvnw test\` (PowerShell: \`.\\mvnw.cmd test\`), \`go test ./...\`, \`cargo test\`, \`dotnet test\`, or the test command configured in \`pyproject.toml\`, \`tox.ini\` or the project's README.
@@ -2955,11 +2965,11 @@ Before you ask to commit or push, check the changed code with the commands the p
 ## Replying on GitHub (optional)
 
 Only when the person wants it, and only after showing the exact text and asking with \`ask_followup_question\` (set \`approval: true\` so it always waits for the person):
-- Write the text with your file-editing tool to \`.nexgile-gh-comment.md\` in the workspace root. Never put the text on the command line: quotes, \`$\` and backticks get mangled or even executed.
+- Write the text with your file-editing tool to a unique \`.nexgile-gh-comment.md\` in the session data directory outside the repository. Use its absolute path as ABSOLUTE_COMMENT_PATH below. Never put the text on the command line: quotes, \`$\` and backticks get mangled or even executed.
 - In that text, name code as \`src/app.ts\` line 12 (inline code) or as a full https://github.com/HEAD_OWNER/HEAD_REPO/blob/HEAD_BRANCH/src/app.ts#L12 link — never the [name](path:line) link form, which works only in the editor.
-- A general PR comment: \`gh pr comment N --repo OWNER/REPO --body-file .nexgile-gh-comment.md\`
-- A reply in a line-comment thread: \`gh api repos/OWNER/REPO/pulls/N/comments/COMMENT_ID/replies -F body=@.nexgile-gh-comment.md\` (COMMENT_ID is the \`id\` of the thread's first comment).
-- Delete the file afterwards (bash/zsh: \`rm -f .nexgile-gh-comment.md\`; PowerShell: \`Remove-Item -Force .nexgile-gh-comment.md\`; cmd: \`del /f .nexgile-gh-comment.md\`), and never stage or commit it.
+- A general PR comment: \`gh pr comment N --repo OWNER/REPO --body-file "ABSOLUTE_COMMENT_PATH"\`
+- A reply in a line-comment thread: \`gh api repos/OWNER/REPO/pulls/N/comments/COMMENT_ID/replies -F "body=@ABSOLUTE_COMMENT_PATH"\` (COMMENT_ID is the \`id\` of the thread's first comment).
+- Keep this session artifact outside the repository; never stage or commit it.
 
 Do not mark review threads as resolved yourself; the reviewer or the person decides that.
 
@@ -3027,7 +3037,7 @@ A reviewer asks for a different button label.
 - Each failing check's cause was found in its log (or reported as unreadable) and fixed, and the project's own checks were run locally with the results reported.
 - Conflicts were resolved by Merge Resolver and the result was pushed after approval, or the summary says clearly that it was not pushed.
 - Nothing was committed or pushed without an \`approval: true\` question answered by the person, and plain \`--force\` was never used.
-- Temporary files (\`.nexgile-gh-*\`) were deleted and not committed.
+- Query and comment artifacts stayed in the session data directory outside the repository and were not committed.
 - If you switched branches in step 4, you asked whether to switch back to ORIGINAL_BRANCH (step 11), also when nothing was pushed; the person knows which branch the folder is on, and where any stashed work is.`,
   },
   {

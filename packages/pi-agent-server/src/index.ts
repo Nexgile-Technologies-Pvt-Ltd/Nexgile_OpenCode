@@ -20,6 +20,7 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { createPortableFindTool } from './tools/find.ts';
 
 // Pi SDK
 import {
@@ -172,6 +173,7 @@ interface InitMessage {
   modelSettings?: ProfileModelSettings;
   /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
   shellProfile?: TerminalProfile;
+  ripgrepPath?: string;
 }
 
 interface RuntimeConfigUpdateMessage {
@@ -708,8 +710,10 @@ async function ensureSession(): Promise<AgentSession> {
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),
-    // Pi's find, with path patterns (`**/*.ts`) run as written on Windows (windows-find.ts)
-    createFindTool(cwd),
+    // Keep the local ripgrep search and upstream's Windows fd fallback.
+    initConfig.ripgrepPath
+      ? createPortableFindTool(cwd, initConfig.ripgrepPath)
+      : createFindTool(cwd),
     createLsToolDefinition(cwd),
     // The Coding Agent's to-do list (Claude has TodoWrite); every mode keeps it
     createUpdateTodoListTool(),

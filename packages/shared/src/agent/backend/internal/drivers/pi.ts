@@ -224,6 +224,7 @@ export const piDriver: ProviderDriver = {
   buildRuntime: ({ context, providerOptions, resolvedPaths }) => ({
     paths: {
       piServer: resolvedPaths.piServerPath,
+      ripgrep: resolvedPaths.ripgrepPath,
       interceptor: resolvedPaths.interceptorBundlePath,
       node: resolvedPaths.nodeRuntimePath,
     },

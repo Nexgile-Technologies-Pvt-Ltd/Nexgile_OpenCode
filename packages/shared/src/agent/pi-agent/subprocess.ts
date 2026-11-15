@@ -260,6 +260,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,
+    ripgrepPath: runtime.paths?.ripgrep,
     // Branch params for Pi SDK session fork
     branchFromSdkSessionId: this.config.session?.branchFromSdkSessionId,
     branchFromSessionPath: this.config.session?.branchFromSessionPath,

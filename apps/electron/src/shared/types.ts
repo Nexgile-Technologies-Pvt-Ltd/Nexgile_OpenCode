@@ -512,6 +512,7 @@ export interface ElectronAPI {
   onUnreadSummaryChanged(callback: (summary: UnreadSummary) => void): () => void
 
   // File operations
+  fileExists(path: string): Promise<boolean>
   readFile(path: string): Promise<string>
   /** Read a file as binary data (Uint8Array) */
   readFileBinary(path: string): Promise<Uint8Array>

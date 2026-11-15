@@ -19,6 +19,7 @@ import { getContextDisplay } from '../input/context-display'
 import { formatElapsed } from '../chat-display/ProcessingIndicator'
 import { latestPlan, sessionOutputFiles, type OutputFile } from './session-details-data'
 import { PlanList } from './PlanPanel'
+import { availableOutputs } from './output-availability'
 
 export interface SessionDetailsPanelProps {
   sessionId: string
@@ -62,7 +63,24 @@ export function SessionDetailsPanel({ sessionId, workingDirectory, onOpenFile }:
   const elapsedOf = useElapsed(tasks)
 
   const messages = session?.messages
-  const outputs = React.useMemo(() => sessionOutputFiles(messages ?? [], workingDirectory), [messages, workingDirectory])
+  const candidates = React.useMemo(() => sessionOutputFiles(messages ?? [], workingDirectory), [messages, workingDirectory])
+  const candidatesKey = JSON.stringify(candidates)
+  const [visibleOutputs, setVisibleOutputs] = React.useState<{ sessionId: string; files: OutputFile[] }>({ sessionId, files: [] })
+  const outputs = visibleOutputs.sessionId === sessionId ? visibleOutputs.files : []
+  React.useEffect(() => {
+    let cancelled = false
+    let request = 0
+    const refresh = async () => {
+      const version = ++request
+      const files = await availableOutputs(JSON.parse(candidatesKey), path => window.electronAPI.fileExists(path))
+      if (!cancelled && version === request) setVisibleOutputs({ sessionId, files })
+    }
+    void refresh()
+    // Commands can remove files without an Edit event; also catch changes made outside the app.
+    const timer = setInterval(() => { void refresh() }, 10000)
+    window.addEventListener('focus', refresh)
+    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [sessionId, candidatesKey, messages?.length, session?.isProcessing])
   const plan = React.useMemo(() => latestPlan(messages ?? []), [messages])
   const context = getContextDisplay({
     isCompacting: session?.currentStatus?.statusType === 'compacting',

@@ -13,6 +13,7 @@ import type { CredentialManager } from '../../../credentials/manager.ts';
 import type { ResolvedBackendRuntimePaths } from './runtime-resolver.ts';
 
 export interface BackendRuntimePaths {
+  ripgrep?: string;
   interceptor?: string;
   node?: string;
   piServer?: string;

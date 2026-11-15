@@ -66,6 +66,13 @@ export function computeEditWriteDiffStats(
   if (!toolInput) return null
 
   if (toolName === 'Edit') {
+    // Pi sends every replacement in edits[]; the flat fields mirror only the first.
+    if (Array.isArray(toolInput.edits) && toolInput.edits.length > 0) {
+      return toolInput.edits.reduce((total, edit) => {
+        const stats = computeEditWriteDiffStats('Edit', { old_string: edit.oldText, new_string: edit.newText })
+        return { additions: total.additions + (stats?.additions ?? 0), deletions: total.deletions + (stats?.deletions ?? 0) }
+      }, { additions: 0, deletions: 0 })
+    }
     // Check for Codex format: { changes: Array<{ path, kind, diff }> }
     if (toolInput.changes && Array.isArray(toolInput.changes)) {
       let totalAdditions = 0
