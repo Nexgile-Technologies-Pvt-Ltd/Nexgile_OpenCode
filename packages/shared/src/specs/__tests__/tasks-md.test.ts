@@ -76,6 +76,41 @@ describe('dependencies and waves', () => {
     expect(computeWaves(p, ['3.2', '5'])).toEqual([['3.2'], ['5']]);
   });
 
+  // Quick Spec wrote each task's _Requirements_ and _Depends_ under the task, after its sub-tasks;
+  // they went to the last sub-task, and the plan ran 2.1 and 3.1 in wave 1 beside task 1
+  it("reads a parent's metadata written after its sub-tasks as the parent's", () => {
+    const p = parseTasksMd(`# Implementation Plan
+
+- [ ] 1. Extend addTodo with an optional due date
+  - [ ] 1.1 Add the normaliseDueDate helper
+  - [ ] 1.2 Add the dueDate field
+  - _Requirements: 1.1, 1.2_
+
+- [ ] 2. Implement listOverdue(now)
+  - [ ] 2.1 Write listOverdue
+  - [ ] 2.2 Export listOverdue
+  - _Requirements: 2.1_
+  - _Depends: 1_
+
+- [ ] 3. Add tests
+  - [ ] 3.1 Due-date cases
+  - [ ] 3.2 listOverdue cases
+  - _Depends: 2_
+`);
+    expect(p.byId.get('2')!.dependsOn).toEqual(['1']);
+    expect(p.byId.get('2.2')!.dependsOn).toEqual([]);
+    expect(p.byId.get('1')!.requirements).toEqual(['1.1', '1.2']);
+    expect(p.byId.get('1.2')!.requirements).toEqual([]);
+    expect(computeWaves(p)).toEqual([['1.1', '1.2'], ['2.1', '2.2'], ['3.1', '3.2']]);
+    // A sub-task of an optional task is optional, so "Run all Tasks" leaves both out
+    const optional = parseTasksMd('- [ ] 1. Code\n- [ ]* 2. Update the README\n  - [ ] 2.1 Document the new function\n');
+    expect(optional.byId.get('2.1')!.optional).toBe(true);
+    expect(selectRunnableTasks(optional).map((t) => t.id)).toEqual(['1']);
+    expect(tasksProgress(optional)).toMatchObject({ total: 1, optional: 1 });
+    // A line indented under no task still goes with the task before it
+    expect(parseTasksMd('- [ ] 1. A\n- _Requirements: 1.1_\n- [ ] 2. B\n').byId.get('1')!.requirements).toEqual(['1.1']);
+  });
+
   it('reports unknown refs and cycles', () => {
     const p = parseTasksMd('- [ ] 1. A\n  - _Depends: 2_\n- [ ] 2. B\n  - _Depends: 1, 9_\n');
     const msgs = checkTaskDependencies(p).map((x) => x.message);

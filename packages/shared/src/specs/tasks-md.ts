@@ -154,6 +154,9 @@ export function parseTasksMd(markdown: string): ParsedTasksMd {
       if (parent) {
         task.parentId = parent.id;
         parent.childIds.push(task.id);
+        // A sub-task of an optional task is optional too: Quick Spec's "- [ ]* 4. Update the
+        // README" had "- [ ] 4.1 …", which "Run all Tasks" counted and ran as required
+        if (parent.optional) task.optional = true;
       }
       tasks.push(task);
       byId.set(task.id, task);
@@ -169,16 +172,23 @@ export function parseTasksMd(markdown: string): ParsedTasksMd {
       stack.length = 0;
       continue;
     }
+    // A detail or metadata line belongs to the innermost task it is indented under, as the spec
+    // grammar reads it (grammar/spec/tasks.ts): `  - _Depends: 1_` after sub-tasks 2.1 and 2.2 is
+    // task 2's. Given to the last sub-task, it ran 2.1 beside task 1 (Quick Spec's plan put 2.1
+    // and 3.1 in wave 1, editing the same file as 1.1). A line under no task keeps to the one before.
+    const lineIndent = indentWidth(/^\s*/.exec(raw)![0]);
+    while (stack.length && stack[stack.length - 1]!.indent >= lineIndent) stack.pop();
+    const owner = stack[stack.length - 1] ?? current;
     const meta = META_RE.exec(raw);
     if (meta) {
       const key = meta[1]!.toLowerCase();
       const values = splitList(meta[2] ?? '');
-      if (key.startsWith('req')) current.requirements.push(...values);
-      else if (key.startsWith('dep')) current.dependsOn.push(...values.map(normalizeRef));
-      else current.files.push(...values);
+      if (key.startsWith('req')) owner.requirements.push(...values);
+      else if (key.startsWith('dep')) owner.dependsOn.push(...values.map(normalizeRef));
+      else owner.files.push(...values);
       continue;
     }
-    current.details.push(raw.trim().replace(/^[-*+]\s+/, ''));
+    owner.details.push(raw.trim().replace(/^[-*+]\s+/, ''));
   }
 
   return { tasks, byId, hasExplicitDeps: tasks.some((t) => t.dependsOn.length > 0) };

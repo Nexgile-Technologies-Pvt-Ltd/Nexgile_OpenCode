@@ -22,6 +22,7 @@ import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplat
 import { approvePhase, buildDesignTemplate, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type DesignLevel, type SpecWorkflowState } from './flows.ts';
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
 import { parsePropertiesDoc, PROPERTIES_FILE_NAME } from './property-tests.ts';
+import { parseTasksMd, tasksProgress } from './tasks-md.ts';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -63,23 +64,13 @@ export function getSpecDir(projectRoot: string, name: string): string {
   return dir;
 }
 
-/** Count done / total checkbox items (`- [ ]`, `- [x]`, also `*` bullets) in tasks.md. */
+/**
+ * Done / total of the tasks that run (required leaves), as the Tasks tab and "Run all Tasks"
+ * count them (`tasksProgress`). Counting every checkbox, parents included, showed "Tasks 0/10"
+ * over a plan of "7 tasks to do".
+ */
 function countTaskProgress(markdown: string): SpecTaskProgress {
-  let done = 0;
-  let total = 0;
-  let inFence = false;
-  for (const line of markdown.split(/\r?\n/)) {
-    if (/^\s*(```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    // `[ ]` to do, `[~]` queued, `[-]` in progress (a running spec task, E5-7), `[x]` done
-    const match = /^\s*[-*+]\s+\[([ xX~-])\]\s/.exec(line);
-    if (!match) continue;
-    total++;
-    if (match[1] === 'x' || match[1] === 'X') done++;
-  }
+  const { done, total } = tasksProgress(parseTasksMd(markdown));
   return { done, total };
 }
 

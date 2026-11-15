@@ -143,7 +143,8 @@ export function parseTasks(text: string): SpecTasksFile {
 				id,
 				title: (task[6] ?? "").trim(),
 				state: STATE_OF_CHAR[task[3]!]!,
-				optional: task[4] === "*",
+				// A sub-task of an optional task is optional too (as tasks-md.ts reads it)
+				optional: task[4] === "*" || parent?.optional === true,
 				line: line.number,
 				endLine: line.number,
 				indent,

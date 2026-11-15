@@ -117,7 +117,8 @@ describe('listSpecs / loadSpec', () => {
     const specs = listSpecs(root);
     expect(specs.map(s => s.name)).toEqual(['alpha', 'zeta']);
     expect(specs[0]!.type).toBe('bugfix');
-    expect(specs[1]!.taskProgress).toEqual({ done: 3, total: 4 });
+    // The tasks that run (required leaves): 1.1 done, 1.2 to do, 2 done; parent 1 is not one
+    expect(specs[1]!.taskProgress).toEqual({ done: 2, total: 3 });
     expect(specs[1]!.updatedAt).toBeGreaterThan(0);
   });
 
