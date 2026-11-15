@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { MessageSquarePlus } from 'lucide-react'
 import { Markdown } from '../markdown'
 import type { AnnotationV1 } from '@nexgile/core'
 import { type IslandTransitionConfig } from '../ui'
@@ -58,6 +59,9 @@ export interface AnnotatableMarkdownDocumentProps {
   islandZIndex?: React.CSSProperties['zIndex']
   openAnnotationRequest?: ExternalOpenAnnotationRequest | null
   isStreaming?: boolean
+  commentMode?: boolean
+  /** Non-modal docks need the comment editor above the shell's stacking contexts. */
+  annotationPortal?: boolean
 }
 
 export function AnnotatableMarkdownDocument({
@@ -74,6 +78,8 @@ export function AnnotatableMarkdownDocument({
   islandZIndex = 'var(--z-island, 400)',
   openAnnotationRequest,
   isStreaming = false,
+  commentMode = false,
+  annotationPortal,
 }: AnnotatableMarkdownDocumentProps) {
   const canAnnotate = canAnnotateMessage({
     hasAddAnnotationHandler: !!onAddAnnotation,
@@ -123,6 +129,8 @@ export function AnnotatableMarkdownDocument({
   })
 
   const contentLayerRef = React.useRef<HTMLDivElement>(null)
+  const [hoveredBlock, setHoveredBlock] = React.useState<{ element: HTMLElement; top: number } | null>(null)
+  React.useEffect(() => { setHoveredBlock(null) }, [content])
   const lastPointerRef = React.useRef<PointerSnapshot | null>(null)
   const dragStartPointerRef = React.useRef<PointerSnapshot | null>(null)
   const selectionStartedInContentRef = React.useRef(false)
@@ -619,6 +627,7 @@ export function AnnotatableMarkdownDocument({
 
   const selectionMenu = (
     <AnnotationIslandMenu
+      commentMode={commentMode}
       anchor={selectionMenuRenderAnchor}
       sourceKey={selectionMenuRenderSourceKey}
       replayNonce={selectionMenuShowNonce}
@@ -637,15 +646,22 @@ export function AnnotatableMarkdownDocument({
       transitionConfig={selectionMenuTransitionConfig}
       onExitComplete={handleSelectionMenuExitComplete}
       zIndex={islandZIndex}
-      usePortal={shouldRenderAnnotationIslandInPortal('fullscreen')}
+      usePortal={annotationPortal ?? shouldRenderAnnotationIslandInPortal('fullscreen')}
     />
   )
 
   return (
-    <>
+    <div className="relative" onMouseLeave={() => setHoveredBlock(null)}>
       <div
         ref={contentLayerRef}
-        className="relative"
+        className={commentMode ? 'relative pr-8' : 'relative'}
+        onMouseMove={commentMode && canAnnotate ? event => {
+          const root = contentLayerRef.current
+          const target = event.target instanceof Element ? event.target.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, pre, td, th') : null
+          if (!root || !target || !root.contains(target) || target.closest('[data-ca-annotation-overlay]')) return
+          const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
+          setHoveredBlock(current => current?.element === target && current.top === top ? current : { element: target, top })
+        } : undefined}
         onMouseDown={handleSelectionPointerDown}
         onMouseUp={handleTextSelection}
       >
@@ -654,6 +670,7 @@ export function AnnotatableMarkdownDocument({
         </Markdown>
 
         <AnnotationOverlayLayer
+          commentMode={commentMode}
           rects={annotationOverlay.rects}
           chips={annotationOverlay.chips}
           annotations={renderedAnnotations}
@@ -663,7 +680,33 @@ export function AnnotatableMarkdownDocument({
           }}
         />
       </div>
+      {commentMode && canAnnotate && hoveredBlock && !isSelectionMenuVisible && (
+        <button type="button" aria-label="Comment this line" title="Comment this line"
+          className="absolute right-0 z-[3] flex size-7 items-center justify-center rounded border border-subtle bg-background text-foreground hover:bg-foreground/10"
+          style={{ top: hoveredBlock.top }}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => {
+            const root = contentLayerRef.current
+            const block = hoveredBlock.element
+            if (!root || !root.contains(block)) return
+            const range = document.createRange()
+            range.selectNodeContents(block)
+            const nestedList = block.tagName === 'LI' ? block.querySelector('ul, ol') : null
+            if (nestedList) range.setEndBefore(nestedList)
+            const start = resolveNodeOffset(root, range.startContainer, range.startOffset)
+            const end = resolveNodeOffset(root, range.endContainer, range.endOffset)
+            const selectedText = range.toString()
+            if (start == null || end == null || end <= start || !selectedText.trim()) return
+            const rect = block.getBoundingClientRect()
+            const text = getCanonicalText(root)
+            openFromSelection({ start, end, selectedText, prefix: text.slice(Math.max(0, start - ANNOTATION_PREFIX_SUFFIX_WINDOW), start), suffix: text.slice(end, end + ANNOTATION_PREFIX_SUFFIX_WINDOW), anchorX: rect.right, anchorY: rect.top - 8 })
+            openFollowUpFromSelection()
+            triggerSelectionMenuEntryReplay()
+          }}>
+          <MessageSquarePlus className="size-4" />
+        </button>
+      )}
       {selectionMenu}
-    </>
+    </div>
   )
 }

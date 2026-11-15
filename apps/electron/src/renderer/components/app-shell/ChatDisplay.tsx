@@ -1087,6 +1087,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     for (const message of session.messages) {
       if (message.role !== 'assistant' && message.role !== 'plan') continue
+      if (message.role === 'plan' && message.planExit) continue
       if (!message.annotations?.length) continue
 
       for (const annotation of message.annotations) {
@@ -1528,7 +1529,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   totalTurnCountRef.current = allTurns.length
 
   // Reverse pagination: only render last N turns for fast initial render
-  const startIndex = Math.max(0, allTurns.length - visibleTurnCount)
+  const activePlanIndex = allTurns.findIndex(turn => turn.type === 'assistant'
+    && turn.activities.some(activity => activity.type === 'plan' && activity.isLatestPlan
+      && activity.planExit && (!activity.planDecision || activity.planDecision === 'refine')))
+  const startIndex = Math.min(Math.max(0, allTurns.length - visibleTurnCount),
+    activePlanIndex >= 0 ? activePlanIndex : allTurns.length)
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
 

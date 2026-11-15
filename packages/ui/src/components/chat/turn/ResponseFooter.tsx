@@ -99,7 +99,18 @@ export function ResponseFooter({
         onClick={onCopy}
         className="turn-action-btn select-none"
       />
-      {onPopOut && (
+      {variant === 'plan' && onViewFullscreen && (
+        <button
+          type="button"
+          data-plan-preview
+          onClick={onViewFullscreen}
+          className="motion-press state-overlay inline-flex h-control items-center gap-1.5 rounded-md px-2 text-label text-secondary focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <FileText aria-hidden className="size-3.5" />
+          {t('overlay.preview')}
+        </button>
+      )}
+      {variant !== 'plan' && onPopOut && (
         <TurnIconButton
           aria-label={t('turnCard.viewAsMarkdown')}
           tooltip
@@ -108,7 +119,7 @@ export function ResponseFooter({
           className="turn-action-btn select-none"
         />
       )}
-      {onViewFullscreen && (
+      {variant !== 'plan' && onViewFullscreen && (
         <TurnIconButton
           aria-label={t('common.viewFullscreen')}
           tooltip

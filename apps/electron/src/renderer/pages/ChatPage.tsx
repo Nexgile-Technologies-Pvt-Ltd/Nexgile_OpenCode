@@ -11,7 +11,8 @@ import { EditorCommandHost } from '@/components/editor-commands/EditorCommandHos
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, X } from 'lucide-react'
+import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -113,6 +114,73 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     [toggleBrowserDock, sessionId],
   )
 
+  const session = useSessionData(sessionId)
+  const [planPreview, setPlanPreview] = React.useState<{ sessionId: string; messageId: string } | null>(null)
+  const [planPreviewContainer, setPlanPreviewContainer] = React.useState<HTMLDivElement | null>(null)
+  const selectedPlan = planPreview?.sessionId === sessionId && !browserDockOpen
+    ? session?.messages.find(message => message.id === planPreview.messageId)
+    : undefined
+  // Follow revisions of this file, without jumping to a different plan in the session.
+  const previewPlan = selectedPlan?.planPath
+    ? session?.messages.findLast(message => message.role === 'plan' && message.planPath === selectedPlan.planPath)
+    : selectedPlan
+  const planPreviewMessageId = previewPlan?.id ?? null
+  const planPreviewPath = previewPlan?.planPath
+  const [livePlan, setLivePlan] = React.useState<{ messageId: string; content?: string; error?: string } | null>(null)
+  React.useEffect(() => {
+    if (!planPreviewMessageId || !planPreviewPath) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      try {
+        const content = await window.electronAPI.readFile(planPreviewPath)
+        if (!cancelled) setLivePlan(previous =>
+          previous?.messageId === planPreviewMessageId && previous.content === content && !previous.error
+            ? previous
+            : { messageId: planPreviewMessageId, content },
+        )
+      } catch {
+        if (!cancelled) setLivePlan(previous => ({
+          messageId: planPreviewMessageId,
+          content: previous?.messageId === planPreviewMessageId ? previous.content : undefined,
+          error: 'The plan file could not be read. Showing the last available version; retrying automatically.',
+        }))
+      } finally {
+        // Poll only the open plan; no overlapping reads or global file watcher to steal.
+        if (!cancelled) timer = setTimeout(refresh, 1500)
+      }
+    }
+    void refresh()
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [planPreviewMessageId, planPreviewPath, previewPlan?.content])
+  const closePlanPreview = React.useCallback(() => setPlanPreview(null), [])
+  const [planEditBusy, setPlanEditBusy] = React.useState(false)
+  const editPlanPreview = React.useCallback(async (messageId: string, action: 'apply' | 'undo' | 'cancel' | 'status', quote?: string, instruction?: string, annotationId?: string) => {
+    const editing = action === 'apply' || action === 'undo'
+    if (editing) setPlanEditBusy(true)
+    try { return await window.electronAPI.sessionCommand(sessionId, { type: 'planPreviewEdit', messageId, action, quote, instruction, annotationId }) }
+    finally { if (editing) setPlanEditBusy(false) }
+  }, [sessionId])
+  const openPlanPreview = React.useCallback((messageId: string) => {
+    closeBrowserDock()
+    setPlanPreview({ sessionId, messageId })
+  }, [closeBrowserDock, sessionId])
+  const previewMessages = React.useRef(session?.messages)
+  previewMessages.current = session?.messages
+  React.useEffect(() => {
+    if (browserDockOpen) setPlanPreview(null)
+  }, [browserDockOpen])
+  const planPreviewHost = React.useMemo(() => ({
+    container: planPreviewContainer,
+    messageId: planPreviewMessageId,
+    content: livePlan?.messageId === planPreviewMessageId ? livePlan.content : undefined,
+    error: livePlan?.messageId === planPreviewMessageId ? livePlan.error : undefined,
+    open: openPlanPreview,
+    close: closePlanPreview,
+    edit: editPlanPreview,
+    busy: planEditBusy,
+  }), [planPreviewContainer, planPreviewMessageId, livePlan, openPlanPreview, closePlanPreview, editPlanPreview, planEditBusy])
+
   // The session's Source Control pane, beside the transcript (desktop only)
   const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId) && !isCompactMode
   const toggleSourceControl = useSetAtom(toggleSourceControlDockAtom)
@@ -126,7 +194,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   // The session details panel (as in Claude Code): one choice for every chat, open by default;
   // it gives way to the browser, side question and Source Control panes
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId
   const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
@@ -148,12 +216,18 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setPermissionMode,
   } = useSessionOptionsFor(sessionId)
 
-  // Use per-session atom for isolated updates
-  const session = useSessionData(sessionId)
-
   // Track if messages are loaded for this session (for lazy loading)
   const loadedSessions = useAtomValue(loadedSessionsAtom)
   const messagesLoaded = loadedSessions.has(sessionId)
+  React.useEffect(() => {
+    if (!messagesLoaded) return
+    const knownPlans = new Set(previewMessages.current?.filter(message => message.role === 'plan').map(message => message.id))
+    return window.electronAPI.onSessionEvent(event => {
+      if (event.type !== 'plan_submitted' || event.sessionId !== sessionId || knownPlans.has(event.message.id)) return
+      knownPlans.add(event.message.id)
+      if (!event.message.planDecision && event.message.planPath && /\.(md|markdown|mdx)$/i.test(event.message.planPath)) openPlanPreview(event.message.id)
+    })
+  }, [sessionId, messagesLoaded, openPlanPreview])
 
   // Check if session exists in metadata (for loading state detection)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
@@ -596,6 +670,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }
 
   return (
+    <PlanPreviewDockContext.Provider value={planPreviewHost}>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -629,14 +704,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* Too narrow for the transcript and the browser or Source Control side by side (a thread's
           pane, or the editor open beside the chat): the browser goes above the transcript and Source
           Control below it, instead of squeezing the transcript to nothing. */}
-      <div className={cn("flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen) && "@max-[719px]/chatpage:flex-col")}>
+      <div className={cn("flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId) && "@max-[719px]/chatpage:flex-col")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
           and the terminal's least (120px) */}
       <div className={cn(
         "flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
-        ((browserDockOpen && !browserDockExpanded) || sourceControlOpen) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
+        ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
         {topBesideBrowser && transcriptTop}
         <ChatDisplay
@@ -713,6 +788,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       {/* The agent's plan in a column of its own, as in Claude Code (wide chat pages; closes with ×) */}
       {!isCompactMode && !sidePaneOpen && <PlanPanel sessionId={sessionId} />}
+      {planPreviewMessageId && (
+        <section aria-label={`${t('turnCard.plan')} ${t('overlay.preview')}`} data-plan-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-subtle px-3">
+            <span className="text-label font-medium">{t('turnCard.plan')} · {t('overlay.preview')}</span>
+            <button type="button" aria-label={t('common.close')} onClick={closePlanPreview} className="rounded p-1.5 text-secondary hover:bg-fill-hover">
+              <X aria-hidden className="size-4" />
+            </button>
+          </div>
+          <div ref={setPlanPreviewContainer} className="flex min-h-0 flex-1 flex-col" />
+        </section>
+      )}
       {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
       {sourceControlOpen && (
         <SourceControlPanel
@@ -727,6 +813,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </PlanPreviewDockContext.Provider>
   )
 })
 

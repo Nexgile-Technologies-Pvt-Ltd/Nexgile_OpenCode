@@ -374,6 +374,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid plan choice: ${String(command.choice)}`)
         }
         return sessionManager.choosePlanExit(sessionId, command.messageId, command.choice, command.review)
+      case 'planPreviewEdit':
+        return sessionManager.editPlanPreview(sessionId, command)
       case 'setSupervised':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)

@@ -893,6 +893,10 @@ export class SessionManager implements ISessionManager {
     return planExecution.choosePlanExit.call(this, sessionId, messageId, choice, review)
   }
 
+  editPlanPreview(sessionId: string, request: Extract<import('@nexgile/shared/protocol').SessionCommand, { type: 'planPreviewEdit' }>): Promise<import('@nexgile/shared/protocol').PlanPreviewEditResult> {
+    return planExecution.editPlanPreview.call(this, sessionId, request)
+  }
+
   acceptPlan(sessionId: string, _planPath?: string): Promise<void> {
     return planExecution.acceptPlan.call(this, sessionId, _planPath)
   }

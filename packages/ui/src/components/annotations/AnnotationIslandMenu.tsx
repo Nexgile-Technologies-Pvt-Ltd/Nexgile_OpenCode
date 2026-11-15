@@ -37,6 +37,7 @@ export interface AnnotationIslandMenuProps {
   onExitComplete?: () => void
   zIndex?: React.CSSProperties['zIndex']
   overlayZIndex?: React.CSSProperties['zIndex']
+  commentMode?: boolean
 }
 
 export function AnnotationIslandMenu({
@@ -61,6 +62,7 @@ export function AnnotationIslandMenu({
   zIndex = 'var(--z-island, 400)',
   overlayZIndex,
   usePortal = true,
+  commentMode = false,
 }: AnnotationIslandMenuProps) {
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
@@ -84,6 +86,9 @@ export function AnnotationIslandMenu({
 
   if (!anchor) return null
 
+  const planEditor = commentMode && activeView === 'confirm-follow-up' && typeof window !== 'undefined'
+  const maxInputHeight = planEditor ? Math.min(320, Math.max(56, window.innerHeight - 160)) : 320
+
   const menuNode = (
     <div
       ref={menuRef}
@@ -92,8 +97,10 @@ export function AnnotationIslandMenu({
       style={{
         zIndex,
         left: anchorX,
-        top: Math.max(36, anchor.y),
-        transform: 'translate(-50%, -100%)',
+        top: planEditor
+          ? Math.max(12, Math.min(anchor.y, window.innerHeight - maxInputHeight - 112))
+          : Math.max(36, anchor.y),
+        transform: planEditor ? 'translateX(-50%)' : 'translate(-50%, -100%)',
       }}
     >
       <Island
@@ -124,7 +131,7 @@ export function AnnotationIslandMenu({
               )}
             >
               <CornerDownRight className="h-3.5 w-3.5" />
-              <span>{t('chat.followUp')}</span>
+              <span>{t(commentMode ? 'markdownReview.comment' : 'chat.followUp')}</span>
             </button>
           </div>
         </IslandContentView>
@@ -139,10 +146,10 @@ export function AnnotationIslandMenu({
           onSubmit={onSubmit}
           onSubmitAndSend={onSubmitAndSend}
           onDelete={onDelete}
-          title={t('chat.followUp')}
+          title={t(commentMode ? 'markdownReview.comment' : 'chat.followUp')}
           submitLabel={t('common.save')}
-          placeholder={t('chat.annotationPlaceholder')}
-          maxInputHeight={320}
+          placeholder={t(commentMode ? 'markdownReview.commentPlaceholder' : 'chat.annotationPlaceholder')}
+          maxInputHeight={maxInputHeight}
           sendMessageKey={sendMessageKey}
           lockScroll
           blockOutsideInteraction

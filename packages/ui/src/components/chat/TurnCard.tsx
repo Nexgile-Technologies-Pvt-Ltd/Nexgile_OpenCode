@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
@@ -64,7 +65,7 @@ import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel
 import { DocumentFormattedMarkdownOverlay } from '../overlay'
 import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
-import { PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
+import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
@@ -77,6 +78,18 @@ import { answeredQuestions } from './turn/answered-questions'
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
 export { SIZE_CONFIG } from './turn/turn-classes'
+
+/** The desktop chat supplies the same side-panel area used by its browser. */
+export const PlanPreviewDockContext = React.createContext<{
+  container: HTMLElement | null
+  messageId: string | null
+  content?: string
+  error?: string
+  open: (messageId: string) => void
+  close: () => void
+  busy?: boolean
+  edit: (messageId: string, action: 'apply' | 'undo' | 'cancel' | 'status', quote?: string, instruction?: string, annotationId?: string) => Promise<import('@nexgile/shared/protocol').PlanPreviewEditResult>
+} | null>(null)
 export { ActivityStatusIcon } from './turn/ActivityIcons'
 
 // ============================================================================
@@ -119,6 +132,8 @@ export interface ActivityItem {
   isCompletionNote?: boolean
   /** Plan activities from plan_exit (MSH-02): the card offers Proceed / Review / Start a new session */
   planExit?: boolean
+  /** Latest plan remains actionable when its original card precedes revision turns. */
+  isLatestPlan?: boolean
   /** The answer to a plan_exit card */
   planDecision?: PlanExitChoice
   /** The feedback and comments sent with that answer */
@@ -690,8 +705,20 @@ export function ResponseCard({
   const { copied, copy } = useCopyToClipboard()
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const planPreviewDock = React.useContext(PlanPreviewDockContext)
+  const isDockPreviewOpen = variant === 'plan' && !!messageId && planPreviewDock?.messageId === messageId
+  const isPreviewOpen = isFullscreen || isDockPreviewOpen
+  const previewText = isDockPreviewOpen ? (planPreviewDock?.content ?? text) : text
+  const previewChanged = isDockPreviewOpen && (previewText !== text || !!planPreviewDock?.error)
   // plan_exit Review box (open under the plan)
   const [planReviewOpen, setPlanReviewOpen] = useState(false)
+  const [planFeedback, setPlanFeedback] = useState('')
+  useEffect(() => {
+    if (!planDecision) return
+    setIsFullscreen(false)
+    setPlanReviewOpen(false)
+    setPlanFeedback('')
+  }, [planDecision])
   // Comments on this plan not sent yet: the plan review's comments (select text, add a note)
   const planComments = useMemo<PlanExitComment[]>(() => {
     if (variant !== 'plan' || !planExit) return []
@@ -703,6 +730,11 @@ export function ResponseCard({
     }
     return comments
   }, [variant, planExit, annotations, text])
+  const documentComments = useMemo<PlanExitComment[]>(() => (annotations ?? []).flatMap(annotation => {
+    const comment = getAnnotationNoteText(annotation)
+    if (!comment) return []
+    return [{ id: annotation.id, comment, quote: typeof annotation.meta?.planPreviewQuote === 'string' ? annotation.meta.planPreviewQuote : extractAnnotationSelectedText(annotation, text), applied: !!annotation.meta?.planPreviewAppliedAt }]
+  }), [annotations, text])
   // Pending text selection waiting for explicit follow-up action
   const interaction = useAnnotationInteractionController()
   const {
@@ -1455,24 +1487,32 @@ export function ResponseCard({
   const planExitFooter = isPlan && planExit ? (
     planDecision ? <PlanExitDecision decision={planDecision} review={planReview} /> : (
       <PlanExitChoices
+        busy={planPreviewDock?.busy}
         active={isLastResponse}
-        comments={planComments}
+        comments={planPreviewDock ? documentComments.filter(comment => !comment.applied) : planComments}
+        feedback={planFeedback}
         reviewOpen={planReviewOpen}
-        onToggleReview={() => setPlanReviewOpen(open => !open)}
+        onToggleReview={() => {
+          if (planPreviewDock && messageId) {
+            planPreviewDock.open(messageId)
+            setPlanReviewOpen(open => isDockPreviewOpen ? !open : true)
+          } else setPlanReviewOpen(open => !open)
+        }}
         onChoose={onPlanExitChoice}
       />
     )
   ) : undefined
   // Below the plan: the Review box while it is open, the words sent once answered
-  const planExitBelow = isPlan && planExit ? (
+  const planExitBelow = isPlan && planExit && !planPreviewDock ? (
     planDecision ? <PlanExitReviewEcho review={planReview} />
       : planExitActive && planReviewOpen ? (
         <PlanExitReviewPanel
           comments={planComments}
-          onSubmit={async review => {
-            await onPlanExitChoice!('refine', review)
-            setPlanReviewOpen(false)
-          }}
+          feedback={planFeedback}
+          onFeedbackChange={setPlanFeedback}
+          onRemoveComment={onRemoveAnnotation && messageId ? id => onRemoveAnnotation(messageId, id) : undefined}
+          commentHint={isPreviewOpen ? t('markdownReview.commentLabel') : undefined}
+          onSubmit={review => onPlanExitChoice!('refine', review)}
         />
       ) : null
   ) : null
@@ -1509,9 +1549,13 @@ export function ResponseCard({
       copied={copied}
       onCopy={handleCopy}
       onPopOut={onPopOut}
-      onViewFullscreen={() => setIsFullscreen(true)}
+      onViewFullscreen={() => {
+        if (planExitActive && !planPreviewDock) setPlanReviewOpen(true)
+        if (isPlan && messageId && planPreviewDock) planPreviewDock.open(messageId)
+        else setIsFullscreen(true)
+      }}
       onBranch={onBranch}
-      trailing={planExitFooter ?? (canAcceptPlan ? (
+      trailing={(isDockPreviewOpen ? undefined : planExitFooter) ?? (canAcceptPlan ? (
         <div
           className={cn(
             'transition-[opacity,visibility] duration-fast ease-out',
@@ -1533,7 +1577,7 @@ export function ResponseCard({
   // Uses a bottom-sheet drawer to match the CompactPermissionModeSelector
   // / CompactModelSelector pattern. Guarded by isLastResponse so older
   // plans don't render an empty strip with a hidden-but-focusable button.
-  const compactFooter = isSettled && compactMode && planExitFooter ? (
+  const compactFooter = isSettled && compactMode && planExitFooter && !isDockPreviewOpen ? (
     <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">{planExitFooter}</div>
   ) : isSettled && compactMode && canAcceptPlan && isLastResponse ? (
     <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">
@@ -1544,6 +1588,55 @@ export function ResponseCard({
         acceptOptionLabel={acceptOptionLabel}
       />
     </div>
+  ) : null
+
+  const preview = isSettled ? (
+    <DocumentFormattedMarkdownOverlay
+      content={previewText}
+      isOpen={isPreviewOpen}
+      inline={isDockPreviewOpen}
+      onClose={() => isDockPreviewOpen ? planPreviewDock?.close() : setIsFullscreen(false)}
+      variant={isPlan ? 'plan' : undefined}
+      reviewPanel={isPlan && planExit ? (
+        <>
+          {planPreviewDock && messageId ? (
+            <>
+              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? 'Refreshing the plan…'}</p>}
+              <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
+                open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
+                toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
+                comments={documentComments} externalBusy={planPreviewDock.busy}
+                onFeedbackChange={setPlanFeedback}
+                onEdit={(action, entry) => planPreviewDock.edit(messageId, action, entry?.quote, entry?.instruction, entry?.id)}
+                onRemoveComment={onRemoveAnnotation ? id => onRemoveAnnotation(messageId, id) : undefined} /></div>
+            </>
+          ) : previewChanged ? (
+            <p role="status" className="px-4 pb-3 text-label-sm text-secondary">
+              {planPreviewDock?.error ?? 'The plan has changed. Review controls will return when the updated plan is presented.'}
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap justify-end gap-2 px-3 pb-3">{planExitFooter}</div>
+              {planExitBelow}
+            </>
+          )}
+        </>
+      ) : undefined}
+      onOpenUrl={onOpenUrl}
+      onOpenFile={onOpenFile}
+      sessionId={sessionId}
+      messageId={messageId}
+      annotations={annotations}
+      onAddAnnotation={previewChanged || planPreviewDock?.busy ? undefined : onAddAnnotation && ((id, annotation) => {
+        onAddAnnotation(id, annotation)
+        if (isPlan && planExit && planPreviewDock) setPlanReviewOpen(true)
+      })}
+      onRemoveAnnotation={onRemoveAnnotation}
+      onUpdateAnnotation={onUpdateAnnotation}
+      sendMessageKey={sendMessageKey}
+      openAnnotationRequest={openAnnotationRequest}
+      isStreaming={isStreaming}
+    />
   ) : null
 
   return (
@@ -1559,7 +1652,7 @@ export function ResponseCard({
           {body}
           {footer}
           {compactFooter}
-          {planExitBelow}
+          {!isPreviewOpen && planExitBelow}
         </div>
       ) : (
         <div className="group/answer flex min-w-0 flex-col gap-2">
@@ -1569,26 +1662,9 @@ export function ResponseCard({
         </div>
       )}
 
-      {/* Fullscreen overlay for reading/annotating response and plan content. */}
-      {isSettled && (
-        <DocumentFormattedMarkdownOverlay
-          content={text}
-          isOpen={isFullscreen}
-          onClose={() => setIsFullscreen(false)}
-          variant={isPlan ? 'plan' : undefined}
-          onOpenUrl={onOpenUrl}
-          onOpenFile={onOpenFile}
-          sessionId={sessionId}
-          messageId={messageId}
-          annotations={annotations}
-          onAddAnnotation={onAddAnnotation}
-          onRemoveAnnotation={onRemoveAnnotation}
-          onUpdateAnnotation={onUpdateAnnotation}
-          sendMessageKey={sendMessageKey}
-          openAnnotationRequest={openAnnotationRequest}
-          isStreaming={isStreaming}
-        />
-      )}
+      {isDockPreviewOpen
+        ? planPreviewDock?.container && createPortal(preview, planPreviewDock.container)
+        : preview}
       {selectionMenu}
     </RunCommandProvider>
   )
@@ -1952,7 +2028,7 @@ export const TurnCard = React.memo(function TurnCard({
 
       {/* Plan Activities - rendered as full ResponseCards, time-sorted with other activities */}
       {planActivities.map((planActivity, index) => (
-        <div key={planActivity.id} className="select-text">
+        <div key={planActivity.id} className="select-text" data-plan-card={planActivity.id}>
           <ResponseCard
             text={planActivity.content || ''}
             isStreaming={false}
@@ -1975,7 +2051,7 @@ export const TurnCard = React.memo(function TurnCard({
             onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
               ? (choice, review) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice, review)
               : undefined}
-            isLastResponse={isLastResponse && index === planActivities.length - 1}
+            isLastResponse={planActivity.isLatestPlan ?? (isLastResponse && index === planActivities.length - 1)}
             compactMode={compactMode}
             onBranch={onBranch ? (options?: { newPanel?: boolean }) => onBranch(planActivity.messageId ?? planActivity.id, options) : undefined}
             sendMessageKey={sendMessageKey}

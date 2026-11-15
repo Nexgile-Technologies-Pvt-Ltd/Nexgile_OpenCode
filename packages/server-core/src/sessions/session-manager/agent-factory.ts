@@ -53,7 +53,7 @@ import { toolMetadataStore } from '@nexgile/shared/interceptor'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
-import { isPlanUnchangedSinceKept } from './plan-execution'
+import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-execution'
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
@@ -1297,6 +1297,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       completeTaskFn: (result) => completeTopLevelTask.call(this, managed, result),
       // plan_exit refuses a plan kept for planning and unchanged since (Coding Agent `planKeptAt`)
       planUnchangedSinceKeptFn: (planPath) => isPlanUnchangedSinceKept(managed, planPath),
+      checkPlanReviewToolUseFn: (toolName, input) => checkPlanReviewToolUse(managed, toolName, input),
       // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes
       delegation: {
         newTask: (task) => delegateNewTask.call(this, managed.id, task),
