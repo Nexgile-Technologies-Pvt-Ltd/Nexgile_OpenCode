@@ -14,6 +14,8 @@
  * current document and tells the agent which one to write next.
  */
 
+import { statSync } from 'fs'
+import { join } from 'path'
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { BUGFIX_AGENT_ID, QUICK_SPEC_AGENT_ID, SPEC_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
 import { getSpecDefaultWorkflow } from '@nexgile/shared/config/storage'
@@ -252,26 +254,86 @@ export function prepareSpecWorkflowTurn(
       return null
     }
     if (!isApprovalReply(message) || !lastReplyAskedForReview(managed)) return null
-    const spec = findSpecForSession(projectRoot, managed.id)
-    const workflow = spec?.workflow
-    if (!spec || !workflow || !isGatedFlow(workflow.flow)) return null
-    const phase = currentPhase(workflow)
-    if (!phase) return null
-    const approved = approveSpecPhase(projectRoot, spec.name, phase)
-    sessionLog.info(`Session ${managed.id}: the user approved ${SPEC_DOC_FILE_NAMES[phase]} of spec "${spec.name}" in chat`)
-    this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
-    const next = currentPhase(approved)
-    const specDir = `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`
-    return [
-      `<spec_gate spec="${escapeAttr(spec.name)}" approved="${SPEC_DOC_FILE_NAMES[phase]}"${next ? ` next="${SPEC_DOC_FILE_NAMES[next]}"` : ''}>`,
-      `The user's message approves ${SPEC_DOC_FILE_NAMES[phase]}; the approval is recorded in the spec's workflow.json.`,
-      next
-        ? buildPhasePrompt({ specName: spec.name, specDir, state: approved }, next)
-        : `Every document of the spec is approved. Do not start implementing tasks unless the user asks.`,
-      `</spec_gate>`,
-    ].join('\n')
+    return approveCurrentSpecPhase.call(this, managed, projectRoot, 'message')
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: spec workflow update failed:`, error)
     return null
+  }
+}
+
+/**
+ * Approve the document under review of the spec the session writes (a gated flow), and return
+ * the turn context that names the next document; null when there is none to approve.
+ */
+function approveCurrentSpecPhase(
+  this: SessionManager,
+  managed: ManagedSession,
+  projectRoot: string,
+  by: 'message' | 'answer',
+): string | null {
+  const spec = findSpecForSession(projectRoot, managed.id)
+  const workflow = spec?.workflow
+  if (!spec || !workflow || !isGatedFlow(workflow.flow)) return null
+  const phase = currentPhase(workflow)
+  if (!phase) return null
+  // An answer approves only a document written since the workflow last changed: not a starter
+  // document, and not the next one after the user pressed Approve on the page ("Done, I approved it")
+  if (by === 'answer' && !writtenSinceWorkflowChanged(getSpecDir(projectRoot, spec.name), SPEC_DOC_FILE_NAMES[phase])) return null
+  const approved = approveSpecPhase(projectRoot, spec.name, phase)
+  sessionLog.info(`Session ${managed.id}: the user approved ${SPEC_DOC_FILE_NAMES[phase]} of spec "${spec.name}" in chat (${by})`)
+  this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
+  const next = currentPhase(approved)
+  const specDir = `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`
+  return [
+    `<spec_gate spec="${escapeAttr(spec.name)}" approved="${SPEC_DOC_FILE_NAMES[phase]}"${next ? ` next="${SPEC_DOC_FILE_NAMES[next]}"` : ''}>`,
+    `The user's ${by} approves ${SPEC_DOC_FILE_NAMES[phase]}; the approval is recorded in the spec's workflow.json.`,
+    next
+      ? buildPhasePrompt({ specName: spec.name, specDir, state: approved }, next)
+      : `Every document of the spec is approved. Do not start implementing tasks unless the user asks.`,
+    `</spec_gate>`,
+  ].join('\n')
+}
+
+/** Whether a spec document changed after the spec's workflow.json (written after the starter documents, and on every approval). */
+function writtenSinceWorkflowChanged(specDir: string, fileName: string): boolean {
+  try {
+    return statSync(join(specDir, fileName)).mtimeMs > statSync(join(specDir, 'workflow.json')).mtimeMs
+  } catch {
+    return false
+  }
+}
+
+/** A question that asks the user to review a spec document or to let the agent go on to the next one. */
+const ASKS_FOR_REVIEW_RE = /\b(?:review|approv\w*|look(?:s)? (?:right|good|correct|ok)|correct|proceed|go ahead|move on|next (?:document|step|phase)|(?:requirements|bugfix|design|tasks)\.md)\b/i
+/** An offered answer that agrees ("Yes, the analysis is correct — write design.md"). */
+const AFFIRMATIVE_SUGGESTION_RE = /^(?:yes|yep|yeah|ok|okay|sure|correct|done)\b/i
+/** Words of a reservation, as in a chat reply ("but", "change", "instead"…), and their plurals. */
+const RESERVATION_RE = /\b(?:not|don't|dont|do not|no|but|changes?|instead|however|wait|unless|fix(?:es)?|adjust\w*|edit\w*)\b|\?/i
+
+/**
+ * The user's answer to the agent's own question about the document under review: it approves
+ * the document as a chat reply would. Bug Fix mode asked "Does the bug analysis look correct?
+ * Shall I proceed to write design.md?"; the answer "Yes, the analysis is correct — write
+ * design.md" came back to the agent as a tool result, the gate stayed shut, and the agent went
+ * looking through the app's folders for a way to approve. An approval in the user's own words
+ * counts ("approved, go ahead"); a suggestion the agent offered counts when it agrees ("Yes, …")
+ * with no reservation. Spec mode's checkpoint cards approve on their own and are not read here.
+ */
+export function settleSpecApprovalAnswer(
+  this: SessionManager,
+  managed: ManagedSession,
+  question: { question: string; suggestions: ReadonlyArray<{ answer: string }> },
+  text: string,
+): string | undefined {
+  try {
+    const isSpecSession = !!specAgentIdForMode(managed.modeSlug) || isSpecWritingAgentId(managed.agentId)
+    if (!isSpecSession || !ASKS_FOR_REVIEW_RE.test(question.question)) return undefined
+    const picked = question.suggestions.some(s => s.answer === text)
+    const agrees = isApprovalReply(text) || (picked && AFFIRMATIVE_SUGGESTION_RE.test(text.trim()) && !RESERVATION_RE.test(text))
+    if (!agrees) return undefined
+    return approveCurrentSpecPhase.call(this, managed, sessionProjectRoot(managed), 'answer') ?? undefined
+  } catch (error) {
+    sessionLog.warn(`Session ${managed.id}: spec approval from an answer failed:`, error)
+    return undefined
   }
 }

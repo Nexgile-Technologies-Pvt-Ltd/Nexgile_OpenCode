@@ -66,7 +66,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
-import { settleSpecWorkflowChoice } from './spec-request'
+import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, waitForBackgroundSubtasks } from './delegation'
 import { teamToolCallbacksFor } from './agent-teams'
 import { branchStartTotals } from '../turn-usage'
@@ -1287,6 +1287,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // Spec mode's workflow question (Coding Agent "Ask"): the spec is created for the workflow picked
         if (question.kind === 'followup' && managed.specWorkflowChoice && (answer.action === 'answer' || answer.action === 'unanswered')) {
           const note = settleSpecWorkflowChoice.call(this, managed, answer.action === 'answer' ? answer.text : undefined)
+          if (note) return { ...answer, note }
+        }
+        // An answer that approves the spec document the question asked about records the approval,
+        // as a chat reply does (Spec mode's checkpoint cards approve on their own)
+        if (question.kind === 'followup' && !question.spec && answer.action === 'answer' && answer.text) {
+          const note = settleSpecApprovalAnswer.call(this, managed, question, answer.text)
           if (note) return { ...answer, note }
         }
         return answer

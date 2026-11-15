@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
-import { createSpec } from '@nexgile/shared/specs'
+import { approveSpecPhase, createSpec } from '@nexgile/shared/specs'
 import { setSpecDefaultWorkflow } from '@nexgile/shared/config/storage'
 import { CONFIG_FILE } from '@nexgile/shared/config/storage/config-file'
-import { formatSpecRequestContext, prepareSpecRequest, settleSpecWorkflowChoice, SPEC_WORKFLOW_QUESTION_CONTEXT, specNameFromRequest } from './session-manager/spec-request.ts'
+import { formatSpecRequestContext, prepareSpecRequest, settleSpecApprovalAnswer, settleSpecWorkflowChoice, SPEC_WORKFLOW_QUESTION_CONTEXT, specNameFromRequest } from './session-manager/spec-request.ts'
 
 const dirs: string[] = []
 function tmp(): string {
@@ -152,6 +152,57 @@ describe('spec workflow turns (E5-2: approval gates)', () => {
     expect(run('yes')).toBeNull()
     const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor', 'workflow.json'), 'utf-8'))
     expect(state.approvals).toEqual({})
+  })
+
+  // Bug Fix asked "Does the bug analysis look correct? Shall I proceed to write design.md?"; the
+  // answer came back as a tool result, the gate stayed shut, and the agent went looking for a way in
+  describe("an answer to the agent's own review question", () => {
+    const question = {
+      question: 'Does the bug analysis look correct? Shall I proceed to write design.md?',
+      suggestions: [{ answer: 'Yes, the analysis is correct — write design.md' }, { answer: 'Adjust something first (tell me what)' }],
+    }
+    function bugfixSpec() {
+      const s = setup(undefined, 1)
+      s.managed.modeSlug = 'bugfix'
+      s.run('Free shipping is not applied at 50 dollars')
+      const dir = join(s.workspaceRoot, '.nexgile', 'specs', 'free-shipping-is-not-applied-at')
+      // The agent writes bugfix.md after the spec was created
+      const written = (file: string) => { writeFileSync(join(dir, file), '# filled in\n'); const later = new Date(Date.now() + 5000); utimesSync(join(dir, file), later, later) }
+      const approvals = () => JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8')).approvals
+      const answer = (text: string, q = question) => settleSpecApprovalAnswer.call({ eventSink: () => {} } as never, s.managed as never, q, text)
+      return { ...s, dir, written, approvals, answer }
+    }
+
+    it('approves the document, as a chat reply would, and names the next one', () => {
+      const spec = bugfixSpec()
+      spec.written('bugfix.md')
+      const note = spec.answer('Yes, the analysis is correct — write design.md')
+      expect(note).toContain('<spec_gate spec="free-shipping-is-not-applied-at" approved="bugfix.md" next="design.md">')
+      expect(note).toContain("The user's answer approves bugfix.md")
+      expect(spec.approvals().bugfix).toBeDefined()
+      // The user's own words count too
+      const other = bugfixSpec()
+      other.written('bugfix.md')
+      expect(other.answer('Approved, go ahead')).toContain('approved="bugfix.md"')
+    })
+
+    it('is no approval with a reservation, an unrelated question, or nothing written to approve', () => {
+      const spec = bugfixSpec()
+      spec.written('bugfix.md')
+      expect(spec.answer('Adjust something first (tell me what)')).toBeUndefined()
+      expect(spec.answer('Yes, add a test for the weight too')).toBeUndefined() // typed, not offered
+      expect(spec.answer('Yes, use integer cents', { question: 'Should the fix keep money in integer cents?', suggestions: [{ answer: 'Yes, use integer cents' }] })).toBeUndefined()
+      expect(spec.answer('Yes, but fix the root cause section', { ...question, suggestions: [{ answer: 'Yes, but fix the root cause section' }] })).toBeUndefined()
+      expect(spec.approvals()).toEqual({})
+      // Approved on the page, then "I approved it": design.md is still the starter, so it stays unapproved
+      approveSpecPhase(spec.workspaceRoot, 'free-shipping-is-not-applied-at', 'bugfix')
+      expect(spec.answer('Done — I clicked Approve, proceed to design.md')).toBeUndefined()
+      expect(Object.keys(spec.approvals())).toEqual(['bugfix'])
+      // Not a spec-writing session
+      const code = setup(undefined, 1)
+      code.managed.modeSlug = 'code'
+      expect(settleSpecApprovalAnswer.call({ eventSink: () => {} } as never, code.managed as never, question, 'Yes, the analysis is correct — write design.md')).toBeUndefined()
+    })
   })
 
   it('binds an existing spec mentioned in a spec-writing session', () => {
