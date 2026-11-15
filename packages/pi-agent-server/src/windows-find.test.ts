@@ -48,6 +48,9 @@ describe.skipIf(!fdHere)('find on Windows', () => {
   writeFileSync(join(root, 'package.json'), '{}');
   writeFileSync(join(root, 'src', 'server.js'), '');
   writeFileSync(join(root, 'src', 'lib', 'store.js'), '');
+  mkdirSync(join(root, '.git', 'refs'), { recursive: true });
+  writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  writeFileSync(join(root, '.env'), 'X=1\n');
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const text = (result: { content: Array<{ type: string; text?: string }> }) => result.content.map(part => part.text ?? '').join('');
@@ -61,7 +64,13 @@ describe.skipIf(!fdHere)('find on Windows', () => {
     expect((await run(createFindTool(root), 'src/lib/*.js'))).toBe('src/lib/store.js');
   });
 
-  it("still answers a file-name pattern with Pi's own tool", async () => {
+  // DevOps mode's `*` listed 55 entries of .git among a small project's 68 results
+  it('leaves .git out, and still lists hidden files such as .env', async () => {
+    expect(await run(createFindToolDefinition(root), '*')).toContain('.git/HEAD');
+    const found = (await run(createFindTool(root), '*')).split('\n');
+    expect(found.some(path => path.startsWith('.git'))).toBe(false);
+    expect(found).toContain('.env');
+    expect(found).toContain('src/lib/store.js');
     expect(await run(createFindTool(root), 'package.json')).toBe('package.json');
   });
 });

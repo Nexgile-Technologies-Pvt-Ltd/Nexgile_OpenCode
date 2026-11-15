@@ -5,9 +5,11 @@
  * pattern to fd ("fd matches full paths using native separators on Windows"). That turns `**`
  * into two plain wildcards, so `**\/*`, `src/**\/*.js` and every other recursive pattern matched
  * nothing: Code Architect's first look at a project got "No files found matching pattern".
- * fd matches `/` against Windows paths as written, so on Windows such a pattern goes to fd here,
- * unchanged, with the flags Pi uses. Other patterns, and any call before fd is on this machine
- * (Pi downloads it on first use), stay with Pi's own tool.
+ * fd matches `/` against Windows paths as written, so on Windows a search goes to fd here,
+ * unchanged, with the flags Pi uses, and leaves out `.git` and `node_modules` as Pi asks of a
+ * host's search (its own fd call lists `.git`: 55 of a small repository's 68 results for `*`, and
+ * enough in a large one to fill the 1000-result cap before the source files). A call before fd is
+ * on this machine (Pi downloads it on first use) stays with Pi's own tool.
  */
 
 import { spawn } from 'node:child_process';
@@ -85,15 +87,14 @@ export function fdFindOperations(fdPath: string, exists: (path: string) => boole
 
 type FindTool = ReturnType<typeof createFindToolDefinition>;
 
-/** Pi's find tool, with path patterns run by fd as written on Windows */
+/** Pi's find tool, its searches run by fd here on Windows (patterns as written, no .git) */
 export function createFindTool(cwd: string, platform: NodeJS.Platform = process.platform): FindTool {
   const pi = createFindToolDefinition(cwd);
   if (platform !== 'win32') return pi;
   return {
     ...pi,
     execute: (toolCallId, params, signal, onUpdate, ctx) => {
-      const pattern: unknown = params.pattern;
-      const fdPath = typeof pattern === 'string' && pattern.includes('/') ? locateFd() : null;
+      const fdPath = locateFd();
       const tool = fdPath ? createFindToolDefinition(cwd, { operations: fdFindOperations(fdPath) }) : pi;
       return tool.execute(toolCallId, params, signal, onUpdate, ctx);
     },
