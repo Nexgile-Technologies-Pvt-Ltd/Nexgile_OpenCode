@@ -12,6 +12,8 @@
  */
 
 import { ListTodo } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Markdown } from '../markdown'
 import type { AnnotationV1 } from '@nexgile/core'
 import type { ExternalOpenAnnotationRequest } from '../annotations/use-annotation-interaction-controller'
@@ -56,6 +58,10 @@ export interface DocumentFormattedMarkdownOverlayProps {
   isStreaming?: boolean
   /** Optional external request to open a specific annotation */
   openAnnotationRequest?: ExternalOpenAnnotationRequest | null
+  /** Plan review controls shown beside the formatted document. */
+  reviewPanel?: ReactNode
+  /** Render inside the chat's side panel, without a modal or fullscreen layer. */
+  inline?: boolean
 }
 
 export function DocumentFormattedMarkdownOverlay({
@@ -77,21 +83,16 @@ export function DocumentFormattedMarkdownOverlay({
   sendMessageKey = 'enter',
   isStreaming = false,
   openAnnotationRequest,
+  reviewPanel,
+  inline = false,
 }: DocumentFormattedMarkdownOverlayProps) {
-  return (
-    <FullscreenOverlayBase
-      isOpen={isOpen}
-      onClose={onClose}
-      filePath={filePath}
-      typeBadge={typeBadge}
-      copyContent={content}
-      error={error ? { label: 'Write Failed', message: error } : undefined}
-    >
-      {/* Content wrapper — min-h-full for vertical centering within FullscreenOverlayBase's scroll container.
-          Scrolling and gradient fade mask are handled by FullscreenOverlayBase. */}
-      <div className="min-h-full flex flex-col justify-center px-6 py-16">
+  const { t } = useTranslation()
+  const document = (
+      <div className={inline ? 'flex min-h-0 flex-1 flex-col' : 'min-h-full flex flex-col justify-center px-6 py-16'}>
         {/* Content card - my-auto centers vertically when content is small, flows naturally when large */}
-        <div className="bg-background rounded-[16px] shadow-strong w-full max-w-[960px] h-fit mx-auto my-auto">
+        <div className={inline ? 'flex min-h-0 flex-1 flex-col' : reviewPanel ? 'w-full max-w-[1320px] mx-auto my-auto grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : 'w-full max-w-[960px] mx-auto my-auto'}>
+        {inline && reviewPanel && <aside aria-label={t('markdownReview.commentsRegion')} className="relative z-floating-menu shrink-0 border-b border-subtle bg-background" data-plan-preview-review>{reviewPanel}</aside>}
+        <div className={inline ? 'min-h-0 min-w-0 flex-1 overflow-auto bg-background' : 'bg-background rounded-[16px] shadow-strong min-w-0 w-full h-fit'}>
           {/* Plan header (variant="plan" only) */}
           {variant === 'plan' && (
             <div className="px-4 py-2 border-b border-border/30 flex items-center gap-2 bg-success/5 rounded-t-[16px]">
@@ -101,10 +102,12 @@ export function DocumentFormattedMarkdownOverlay({
           )}
 
           {/* Content area */}
-          <div className="px-10 pt-8 pb-8">
+          <div className={inline ? 'p-4' : 'px-10 pt-8 pb-8'}>
             <div className="text-sm">
               {messageId && onAddAnnotation ? (
                 <AnnotatableMarkdownDocument
+                  commentMode={variant === 'plan'}
+                  annotationPortal={inline}
                   content={content}
                   sessionId={sessionId}
                   messageId={messageId}
@@ -132,7 +135,27 @@ export function DocumentFormattedMarkdownOverlay({
             </div>
           </div>
         </div>
+        {!inline && reviewPanel && (
+          <aside aria-label={t('markdownReview.commentsRegion')} className="min-w-0 rounded-[16px] bg-background shadow-strong lg:sticky lg:top-16" data-plan-preview-review>
+            <div className="px-4 py-3 text-label font-medium">{t('markdownReview.commentsHeading')}</div>
+            {reviewPanel}
+          </aside>
+        )}
+        </div>
       </div>
+  )
+  if (inline) return isOpen ? document : null
+  return (
+    <FullscreenOverlayBase
+      isOpen={isOpen}
+      onClose={onClose}
+      accessibleTitle={t('overlay.preview')}
+      filePath={filePath}
+      typeBadge={typeBadge}
+      copyContent={content}
+      error={error ? { label: 'Write Failed', message: error } : undefined}
+    >
+      {document}
     </FullscreenOverlayBase>
   )
 }

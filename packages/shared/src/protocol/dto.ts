@@ -712,6 +712,12 @@ export interface SendMessageOptions {
 // Session commands (consolidated operations)
 // ---------------------------------------------------------------------------
 
+export interface PlanPreviewEditResult {
+  canUndo: boolean
+  busy: boolean
+  replacement?: string
+}
+
 export type SessionCommand =
   | { type: 'flag' }
   | { type: 'unflag' }
@@ -730,6 +736,7 @@ export type SessionCommand =
   | { type: 'setAgent'; agentId: string | null }
   | { type: 'setMode'; modeSlug: string }
   | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh'; review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> } }
+  | { type: 'planPreviewEdit'; messageId: string; action: 'apply' | 'undo' | 'cancel' | 'status'; quote?: string; instruction?: string; annotationId?: string }
   | { type: 'setSupervised'; enabled: boolean }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }

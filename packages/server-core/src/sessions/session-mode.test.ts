@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { answerPlanWithReply, isPlanUnchangedSinceKept } from './session-manager/plan-execution.ts'
+import { answerPlanWithReply, checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './session-manager/plan-execution.ts'
+import { planKeepPlanningText } from '@nexgile/shared/modes/plan-review'
 
 // MSH-01: every session has a mode, stored on the session, separate from its permission level.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-modes', createdAt: Date.now() }
@@ -34,6 +35,291 @@ function stubSendMessage(sm: SessionManager) {
 }
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+describe('direct plan preview edits', () => {
+  const passage = 'Convert **React** into a task tracker. **Add**, *complete*, and [delete](https://example.test) tasks in `localStorage`.'
+  const quote = 'Convert React into a task tracker. Add, complete, and delete tasks in localStorage.'
+  const original = '# Plan\r\n\r\n' + passage + '\r\n\r\n## Decisions\r\nKeep every decision.\r\n'
+  const replacement = 'Manage tasks in `localStorage`.'
+  function setup(answer = JSON.stringify({ find: passage, replace: replacement })) {
+    const dir = mkdtempSync(join(tmpdir(), 'preview-direct-'))
+    const path = join(dir, 'plan.md')
+    writeFileSync(path, original)
+    const result = managerWith({ id: 'direct-' + dir, modeSlug: 'plan', workingDirectory: dir })
+    const queries: unknown[] = []
+    result.managed.agent = { queryLlm: async (request: unknown) => { queries.push(request); return { text: answer } } } as never
+    result.managed.messages.push({ id: 'plan', role: 'plan', content: original, planPath: path, planExit: true, timestamp: 1,
+      annotations: [{ id: 'comment', schemaVersion: 1, createdAt: 1, intent: 'comment', body: [{ type: 'note', text: 'Make it shorter', format: 'plain' }], target: { source: { sessionId: result.managed.id, messageId: 'plan' }, selectors: [{ type: 'text-quote', exact: quote, prefix: '', suffix: '' }] } }],
+    })
+    const sent = stubSendMessage(result.sm)
+    const apply = () => result.sm.editPlanPreview(result.managed.id, { type: 'planPreviewEdit', action: 'apply', messageId: 'plan', quote, instruction: 'Make it shorter', annotationId: 'comment' })
+    return { ...result, path, queries, sent, apply }
+  }
+
+  it('uses one completion for bold, emphasis, links and code, updates the same message, and preserves surrounding bytes', async () => {
+    const { apply, path, managed, queries, sent, events, persisted } = setup()
+    expect(await apply()).toMatchObject({ canUndo: true, busy: false, replacement })
+    expect(readFileSync(path, 'utf8')).toBe(original.replace(passage, replacement))
+    expect(managed.messages).toHaveLength(3)
+    expect(managed.messages.filter(message => message.role === 'plan')).toHaveLength(1)
+    expect(managed.messages[1]).toMatchObject({ role: 'user', content: `Review of the plan in ${path}. Revise the plan by these comments, then present it again.\n\n> ${quote}\nMake it shorter` })
+    expect(events).toContainEqual(expect.objectContaining({ type: 'user_message', message: managed.messages[1], status: 'accepted' }))
+    expect(events.at(-1)).toMatchObject({ type: 'complete', sessionId: managed.id })
+    expect(managed.messages[2]).toMatchObject({ role: 'assistant' })
+    expect(managed.messages[2]!.content).toContain(`> ${replacement}`)
+    expect(managed.messages[2]!.content).toContain('All text outside the selected passage is unchanged.')
+    expect(persisted).toContain(managed.id)
+    expect(managed.messages[0]!.content).toBe(original.replace(passage, replacement))
+    expect(managed.messages[0]!.annotations?.[0]?.meta?.planPreviewAppliedAt).toBeNumber()
+    expect(queries).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(managed.isProcessing).toBeFalsy()
+  })
+
+  it('reopens an applied comment against the updated passage, including when the instruction is reused', async () => {
+    const state = setup()
+    await state.apply()
+    let previous = replacement
+    for (const next of ['Manage saved tasks in `localStorage`.', 'Manage and filter saved tasks in `localStorage`.']) {
+      const applied = state.managed.messages[0]!.annotations![0]!
+      const instruction = 'Elaborate this'
+      state.sm.updateMessageAnnotation(state.managed.id, 'plan', 'comment', {
+        body: [{ type: 'note', text: instruction, format: 'plain' }],
+        meta: { ...applied.meta, followUp: { text: instruction, updatedAt: Date.now() } },
+      })
+      const pending = state.managed.messages[0]!.annotations![0]!
+      expect(pending.meta?.planPreviewAppliedAt).toBeUndefined()
+      expect(pending.meta?.planPreviewQuote).toBeUndefined()
+      expect(pending.meta?.followUp).toBeUndefined()
+      expect(pending.target.selectors).toEqual(applied.target.selectors)
+      expect(applied.meta?.planPreviewAppliedAt).toBeNumber()
+      expect(state.events.at(-1)).toMatchObject({ type: 'message_annotations_updated', annotations: [pending] })
+      expect(state.persisted.at(-1)).toBe(state.managed.id)
+      const selection = pending.target.selectors.find(selector => selector.type === 'text-quote')!
+      expect(selection.type).toBe('text-quote')
+      const quote = selection.type === 'text-quote' ? selection.exact : ''
+      expect(quote).toBe(previous.replaceAll('`', ''))
+      state.managed.agent = { queryLlm: async () => ({ text: JSON.stringify({ find: previous, replace: next }) }) } as never
+      await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', action: 'apply', messageId: 'plan', annotationId: 'comment', quote, instruction })
+      expect(readFileSync(state.path, 'utf8')).toBe(original.replace(passage, next))
+      expect(state.managed.messages.filter(message => message.role === 'plan')).toHaveLength(1)
+      expect(state.managed.messages[0]!.annotations).toHaveLength(1)
+      expect(state.managed.messages[0]!.annotations![0]!.meta?.planPreviewAppliedAt).toBeNumber()
+      previous = next
+    }
+  })
+
+  it('keeps applied state for unrelated annotation updates and non-plan comments', async () => {
+    const state = setup()
+    await state.apply()
+    const meta = structuredClone(state.managed.messages[0]!.annotations![0]!.meta)
+    state.sm.updateMessageAnnotation(state.managed.id, 'plan', 'comment', { style: { color: 'blue' } })
+    expect(state.managed.messages[0]!.annotations![0]!.meta).toEqual(meta)
+    state.managed.messages[0]!.role = 'assistant'
+    state.sm.updateMessageAnnotation(state.managed.id, 'plan', 'comment', { body: [{ type: 'note', text: 'A changed chat comment', format: 'plain' }] })
+    expect(state.managed.messages[0]!.annotations![0]!.meta).toEqual(meta)
+  })
+
+  it('rejects a whole-document rewrite for a selected-text comment without retrying the model', async () => {
+    const { apply, path, queries } = setup(JSON.stringify({ find: original, replace: '# Short plan' }))
+    await expect(apply()).rejects.toThrow('only the selected passage')
+    expect(readFileSync(path, 'utf8')).toBe(original)
+    expect(queries).toHaveLength(1)
+  })
+
+  it('matches a current selection across line breaks beside inline code and formatting', async () => {
+    for (const passage of ['Save to `localStorage`\nafter every round.', 'Use **bold**\nand *emphasis*\nwith [links](https://example.test).', 'First line.  \nSecond line.']) {
+      const state = setup(JSON.stringify({ find: passage, replace: 'A shorter passage.' }))
+      const content = `# Plan\n\n${passage}\n\n## Keep\nUnrelated details.\n`
+      state.managed.messages[0]!.content = content
+      writeFileSync(state.path, content)
+      const quote = passage.startsWith('Save') ? 'Save to localStorage after every round.'
+        : passage.startsWith('Use') ? 'Use bold and emphasis with links.' : 'First line. Second line.'
+      await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', action: 'apply', messageId: 'plan', quote, instruction: 'Make it shorter' })
+      expect(readFileSync(state.path, 'utf8')).toBe(content.replace(passage, 'A shorter passage.'))
+      expect(state.managed.messages.filter(message => message.role === 'plan')).toHaveLength(1)
+    }
+  })
+
+  it('returns a malformed-response error without changing the file or marking the comment applied', async () => {
+    const { apply, path, managed } = setup('not JSON')
+    await expect(apply()).rejects.toThrow('valid edit')
+    expect(readFileSync(path, 'utf8')).toBe(original)
+    expect(managed.messages[0]!.annotations?.[0]?.meta?.planPreviewAppliedAt).toBeUndefined()
+    expect(managed.messages).toHaveLength(2)
+  })
+
+  it('rejects ambiguous selections before making a request', async () => {
+    const state = setup()
+    const repeated = original + '\r\n' + passage
+    state.managed.messages[0]!.content = repeated
+    writeFileSync(state.path, repeated)
+    await expect(state.apply()).rejects.toThrow('appears more than once')
+    expect(state.queries).toHaveLength(0)
+  })
+
+  it('refuses a stale preview and preserves external writes made during a completion', async () => {
+    const state = setup()
+    writeFileSync(state.path, original + 'External change')
+    await expect(state.apply()).rejects.toThrow('changed outside')
+    expect(state.queries).toHaveLength(0)
+    writeFileSync(state.path, original)
+    state.managed.agent = { queryLlm: async () => { writeFileSync(state.path, original + 'External change'); return { text: JSON.stringify({ find: passage, replace: replacement }) } } } as never
+    await expect(state.apply()).rejects.toThrow('Nothing was overwritten')
+    expect(readFileSync(state.path, 'utf8')).toBe(original + 'External change')
+  })
+
+  it('undoes only the latest preview edit and keeps comments added afterwards', async () => {
+    const state = setup()
+    await state.apply()
+    state.managed.messages[0]!.annotations!.push({ ...state.managed.messages[0]!.annotations![0]!, id: 'new-comment' })
+    expect(await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'undo' })).toEqual({ canUndo: false, busy: false })
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
+    expect(state.managed.messages[0]!.annotations?.[0]?.meta?.planPreviewAppliedAt).toBeUndefined()
+    expect(state.managed.messages[0]!.annotations?.some(annotation => annotation.id === 'new-comment')).toBe(true)
+    await state.apply()
+    writeFileSync(state.path, original + 'External')
+    await expect(state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'undo' })).rejects.toThrow()
+    expect(readFileSync(state.path, 'utf8')).toBe(original + 'External')
+  })
+
+  it('cancels an in-flight completion, blocks duplicate edits and Proceed, and never writes a late response', async () => {
+    const state = setup()
+    let finish!: (value: { text: string }) => void
+    state.managed.agent = { queryLlm: () => new Promise(resolve => { finish = resolve }) } as never
+    const first = state.apply()
+    const rejected = first.catch(error => error)
+    await flush()
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
+    expect(state.managed.messages.at(-1)?.content).toContain(`> ${quote}\nMake it shorter`)
+    expect(state.events).toContainEqual(expect.objectContaining({ type: 'user_message' }))
+    expect(state.events.some(event => (event as { type: string }).type === 'plan_submitted')).toBe(false)
+    await expect(state.apply()).rejects.toThrow('Another edit')
+    expect(() => state.sm.choosePlanExit(state.managed.id, 'plan', 'implement')).toThrow('Wait for the preview edit')
+    await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'cancel' })
+    expect((await rejected).message).toContain('cancelled')
+    finish({ text: JSON.stringify({ find: passage, replace: replacement }) })
+    await flush()
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
+    expect(await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'status' })).toEqual({ canUndo: false, busy: false })
+    state.managed.agent = { queryLlm: async () => ({ text: JSON.stringify({ find: passage, replace: replacement }) }) } as never
+    await state.apply()
+    expect(state.managed.messages.filter(message => message.role === 'user')).toHaveLength(1)
+  })
+
+  it('permits explicit overall feedback but rejects missing messages and edits while the agent is working', async () => {
+    const state = setup(JSON.stringify({ find: original, replace: '# A revised plan\r\n' }))
+    await expect(state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'other', action: 'apply', instruction: 'Rewrite' })).rejects.toThrow('no editable')
+    await expect(state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'apply', quote: 1 as never, instruction: 'Rewrite' })).rejects.toThrow('Invalid selected passage')
+    await expect(state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'apply', annotationId: 'comment', instruction: 'Rewrite' })).rejects.toThrow('unapplied comment')
+    state.managed.isProcessing = true
+    await expect(state.apply()).rejects.toThrow('agent is working')
+    state.managed.isProcessing = false
+    await state.sm.editPlanPreview(state.managed.id, { type: 'planPreviewEdit', messageId: 'plan', action: 'apply', quote: '', instruction: 'Rewrite the whole plan' })
+    expect(readFileSync(state.path, 'utf8')).toBe('# A revised plan\r\n')
+    expect(state.managed.messages.find(message => message.role === 'user')?.content).toContain('Rewrite the whole plan')
+  })
+})
+
+describe('selected-text plan review write boundary', () => {
+  const original = '# Plan\n\nShow each saved entry with name, email and timestamp.\n\n## Validation\n\nKeep all validation rules.\n'
+  const quote = 'Show each saved entry with name, email and timestamp.'
+  const setup = (content = original, quotes = [quote], feedback = '') => {
+    const dir = mkdtempSync(join(tmpdir(), 'plan-review-scope-'))
+    const path = join(dir, 'plan.md')
+    writeFileSync(path, content)
+    const { managed } = managerWith({ id: 'scoped-review', modeSlug: 'plan', workingDirectory: dir })
+    const review = { feedback, comments: quotes.map(quote => ({ quote, comment: 'Make it shorter' })) }
+    managed.messages.push({ id: 'plan', role: 'plan', content, timestamp: 1, planPath: path, planExit: true, planDecision: 'refine', planReview: review })
+    managed.messages.push({ id: 'review', role: 'user', content: planKeepPlanningText(path, review), timestamp: 2, hidden: true })
+    return { managed, path, check: (name: string, input: Record<string, unknown>) => checkPlanReviewToolUse(managed, name, input) }
+  }
+
+  it('allows shortening the selected passage and rejects shortening the whole plan', () => {
+    const { check, path } = setup()
+    expect(check('Write', { file_path: path, content: original.replace(quote, 'Show saved entries.') })).toBeNull()
+    expect(check('Write', { file_path: path, content: '# Short plan\nShow entries.\n' })).toContain('limited to the selected passages')
+    expect(readFileSync(path, 'utf-8')).toBe(original)
+  })
+
+  it('checks every Edit replacement, including Pi edits arrays and replace_all', () => {
+    const { check, path } = setup()
+    expect(check('Edit', { file_path: path, old_string: quote, new_string: 'Show entries.' })).toBeNull()
+    expect(check('Edit', { path, edits: [{ oldText: quote, newText: 'Show entries.' }, { oldText: 'Keep all validation rules.', newText: 'Skip validation.' }] })).toContain('limited to the selected passages')
+    expect(check('Edit', { path, old_string: 'Validation', new_string: 'Nothing', replace_all: true })).toContain('limited to the selected passages')
+    expect(check('Edit', { path, old_string: 'missing', new_string: 'new' })).toContain('exact, unique')
+  })
+
+  it('preserves unselected text between multiple selected passages', () => {
+    const { check, path } = setup(original, [quote, 'Keep all validation rules.'])
+    expect(check('Write', { path, content: original.replace(quote, 'Show entries.').replace('Keep all validation rules.', 'Keep validation.') })).toBeNull()
+    expect(check('Write', { path, content: original.replace('## Validation', '## Different section') })).toContain('limited to the selected passages')
+  })
+
+  it('handles whitespace in source selections, rejects ambiguous selections, and preserves Markdown delimiters', () => {
+    const formatted = '# Plan\r\n\r\n**Show saved\r\nentries.**\r\n\r\nKeep validation.\r\n'
+    const { check, path } = setup(formatted, ['Show saved entries.'])
+    expect(check('Write', { path, content: formatted.replace('Show saved\r\nentries.', 'Show entries.') })).toBeNull()
+    expect(check('Write', { path, content: '# Plan\nShow entries.\n' })).toContain('limited to the selected passages')
+    const ambiguous = setup('Repeat\n\nRepeat\n', ['Repeat'])
+    expect(ambiguous.check('Write', { path: ambiguous.path, content: 'Short\n' })).toContain('cannot be located uniquely')
+  })
+
+  it('expands a rendered paragraph containing inline code without changing adjacent sections', () => {
+    const paragraph = 'A single-page expense tracker. Add an expense (amount, category, date, optional note), view\r\nsaved expenses and the total spent. Persists in `localStorage`; no backend.'
+    const content = '# Personal Expense Tracker — Plan\r\n\r\n' + paragraph + '\r\n\r\n## Decisions\r\n\r\nKeep these decisions.\r\n'
+    const selection = paragraph.replace(/`/g, '').replace(/\s+/g, ' ')
+    const expanded = paragraph + ' Show a clear form, saved expense list, and running total. Restore saved expenses on reload.'
+    const { check, path } = setup(content, [selection])
+    expect(check('Write', { path, content: content.replace(paragraph, expanded) })).toBeNull()
+    expect(check('Edit', { path, old_string: paragraph, new_string: expanded })).toBeNull()
+    expect(check('Write', { path, content: content.replace(paragraph, expanded).replace('Keep these decisions.', 'Changed decisions.') })).toContain('limited to the selected passages')
+    expect(readFileSync(path, 'utf-8')).toBe(content)
+  })
+
+  it('preserves code delimiters for inner selections and rejects duplicate rendered passages', () => {
+    const content = '# Plan\n\nStore in ``localStorage`` and keep validation.\n'
+    const inner = setup(content, ['localStorage'])
+    expect(inner.check('Write', { path: inner.path, content: content.replace('localStorage', 'sessionStorage') })).toBeNull()
+    expect(inner.check('Write', { path: inner.path, content: content.replace('``localStorage``', 'sessionStorage') })).toContain('limited to the selected passages')
+    const duplicate = setup('Store in `localStorage`.\n\nStore in localStorage.\n', ['Store in localStorage.'])
+    expect(duplicate.check('Write', { path: duplicate.path, content: 'Changed' })).toContain('cannot be located uniquely')
+  })
+
+  it('refuses stale or unreadable files without overwriting external changes', () => {
+    const { check, path } = setup()
+    writeFileSync(path, original.replace('Keep all validation rules.', 'An external edit.'))
+    expect(check('Write', { path, content: original.replace(quote, 'Show entries.') })).toContain('changed outside the selected passages')
+    expect(readFileSync(path, 'utf-8')).toContain('An external edit.')
+    unlinkSync(path)
+    expect(check('Write', { path, content: original })).toContain('could not be read')
+  })
+
+  it('blocks alternate files, shells, delegation and connector writes but allows reading and asking questions', () => {
+    const { check, path } = setup()
+    expect(check('Write', { path: path + '.other.md', content: 'new' })).toContain('limited to the selected passages')
+    expect(check('mcp__files__write', { path, content: original })).toContain('limited to the selected passages')
+    expect(check('mcp__files__plan_exit', {})).toContain('limited to the selected passages')
+    for (const name of ['Bash', 'mcp__files__write', 'mcp__session__new_task', 'mcp__session__switch_mode', 'MultiEdit']) {
+      expect(check(name, {})).toContain('limited to the selected passages')
+    }
+    for (const name of ['Read', 'mcp__session__ask_followup_question', 'mcp__session__plan_exit']) expect(check(name, {})).toBeNull()
+  })
+
+  it('allows explicit overall feedback and does not restrict later user turns', () => {
+    const overall = setup(original, [quote], 'Shorten the whole plan')
+    expect(overall.check('Write', { path: overall.path, content: '# Short plan' })).toBeNull()
+    const { check, managed, path } = setup()
+    managed.messages.push({ id: 'next', role: 'user', content: 'Now change the whole plan', timestamp: 3 })
+    expect(check('Write', { path, content: '# Short plan' })).toBeNull()
+  })
+
+  it('keeps the restriction on in-flight calls after a revised plan is presented', () => {
+    const { check, managed, path } = setup()
+    managed.messages.push({ id: 'revised', role: 'plan', content: original, timestamp: 3, planPath: path, planExit: true })
+    expect(check('Write', { path, content: '# Short plan' })).toContain('limited to the selected passages')
+  })
+})
 
 describe('session mode (MSH-01)', () => {
   it('opens sessions saved before modes existed in Code', () => {

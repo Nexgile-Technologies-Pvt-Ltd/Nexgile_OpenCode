@@ -1036,7 +1036,11 @@ export function handlePlanSubmitted(
   const index = session.messages.findIndex(m => m.id === event.message.id)
   if (index !== -1) {
     const messages = session.messages.slice()
-    messages[index] = { ...messages[index]!, ...event.message }
+    messages[index] = {
+      ...messages[index]!, ...event.message,
+      planDecision: event.message.planDecision,
+      planReview: event.message.planReview,
+    }
     return { state: { session: { ...session, messages }, streaming }, effects: [] }
   }
 

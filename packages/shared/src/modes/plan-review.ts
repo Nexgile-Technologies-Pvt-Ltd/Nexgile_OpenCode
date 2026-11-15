@@ -17,7 +17,7 @@
 
 /** One comment on a selected excerpt of the plan (Coding Agent `PlanReviewComment`). */
 export interface PlanReviewComment {
-  /** The selected plan text, normalised (`normalizePlanExcerpt`) */
+  /** The full selected plan text, with whitespace normalized. */
   quote: string;
   comment: string;
 }
@@ -54,7 +54,9 @@ export function cleanPlanReviewComments(comments: unknown): PlanReviewComment[] 
   for (const entry of Array.isArray(comments) ? comments : []) {
     const candidate = entry as Partial<PlanReviewComment> | null;
     const comment = typeof candidate?.comment === 'string' ? candidate.comment.trim() : '';
-    const quote = typeof candidate?.quote === 'string' ? normalizePlanExcerpt(candidate.quote) : '';
+    // Keep the entire selection for the agent. A display-length excerpt can point at only
+    // the start of a paragraph and lose the scope of the requested change.
+    const quote = typeof candidate?.quote === 'string' ? candidate.quote.replace(/\s+/g, ' ').trim() : '';
     // An excerpt alone is kept: highlighting a line and sending it is a way of pointing at it
     if (comment || quote) cleaned.push({ quote, comment });
   }
@@ -110,9 +112,12 @@ export function planImplementText(displayPath: string, review: PlanReview): stri
 /** What the agent reads after Review, or a bare "keep planning" (Coding Agent `keepPlanning`). */
 export function planKeepPlanningText(displayPath: string, review: PlanReview): string {
   const told = !!review.feedback || review.comments.length > 0;
+  const selectionGuidance = review.comments.some(entry => entry.quote && entry.comment)
+    ? ' Each comment under "On" applies only to its quoted passage. For example, "make it shorter" means shorten that passage, not the whole plan. Preserve all unrelated sections and their detail. Wider changes require overall feedback or a comment on the whole plan without a quote. If a quoted passage cannot be located unambiguously, ask for clarification instead of rewriting the plan.'
+    : '';
   return withUserWords(
     told
-      ? `Plan saved at ${displayPath}. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.`
+      ? `Plan saved at ${displayPath}. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.${selectionGuidance}`
       : `Plan saved at ${displayPath}. The user chose to keep planning but did not say what to change. Ask them what to change with ask_followup_question; do not guess. Do not implement yet, and do not call plan_exit again until the plan file has changed.`,
     review,
   );

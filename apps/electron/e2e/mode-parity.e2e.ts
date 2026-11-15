@@ -17,7 +17,7 @@
  * The first test runs against the fake model and reads what the agent was offered and told from the
  * recorded requests. The second runs DeepSeek (only with DEEPSEEK_API_KEY) through a recording proxy.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -356,23 +356,34 @@ test('DeepSeek: its switch_mode waits for the person in Guarded', async ({ launc
   expect(pageErrors).toEqual([])
 })
 
-test('plan review: comments and feedback (Review), an unchanged plan refused, a typed reply, Start a new session', async ({ launch, profile }) => {
+test('plan review: direct comments and feedback, a typed reply, Start a new session', async ({ launch, profile }) => {
   test.setTimeout(420_000)
   const project = join(profile.home, 'project')
   mkdirSync(project, { recursive: true })
   const planFile = join(project, 'login-plan.md')
   llm = await startFakeLlmServer({
     reply: 'Mode reply.',
-    respond: toolCallsOnPrompt({
-      PLAN_V1: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n2. Add the tests\n' } }],
+    respond: body => {
+      const text = lastUserText(body)
+      if (text.startsWith('<plan_preview_edit>')) {
+        const edit = JSON.parse(text.replace('<plan_preview_edit>', '').replace('</plan_preview_edit>', ''))
+        return { content: JSON.stringify(edit.selection
+          ? { find: 'Add the tests', replace: 'Add the tests with bun test' }
+          : { find: edit.markdown, replace: edit.markdown.replace('Add the form', 'Add the email field\n2. Add the submit button') }) }
+      }
+      return toolCallsOnPrompt({
+      PLAN_V1: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n2. Add the tests\n\n| Field | Required |\n| --- | --- |\n| Email | Yes |\n\n```ts\nconst valid = true\n```\n' } }],
       PLAN_V2: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n2. Add the tests with bun test\n' } }],
       PLAN_V3: [{ name: 'write', arguments: { path: 'login-plan.md', content: '# Login plan\n\n1. Add the form\n' } }],
       PLAN_EXIT: [{ name: 'mcp__session__plan_exit', arguments: { path: planFile } }],
-      // After Review the agent calls plan_exit again without changing the file
-      'Revise that file as the user asks below': [{ name: 'mcp__session__plan_exit', arguments: { path: planFile } }],
-    }),
+      })(body)
+    },
   })
   const { window, pageErrors } = await launch()
+  const consoleErrors: string[] = []
+  const failedRequests: string[] = []
+  window.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  window.on('requestfailed', request => failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`))
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
@@ -389,36 +400,95 @@ test('plan review: comments and feedback (Review), an unchanged plan refused, a 
   await toolTurnDone('done PLAN_EXIT')
   await expect(planCards).toHaveCount(1, { timeout: 60_000 })
 
-  // A comment on selected plan text (Follow-up), then Review with overall feedback
-  await window.getByRole('listitem').filter({ hasText: /^Add the tests$/ }).click({ clickCount: 3 })
-  await window.getByRole('button', { name: 'Follow-up' }).click()
-  await window.getByPlaceholder('Add comments the agent should consider in the next turn…').fill('Use bun test')
+  // Preview uses the right-side dock, leaving the chat usable without a modal.
+  const preview = window.locator('[data-plan-preview-dock]')
+  await expect(preview).toBeVisible({ timeout: 60_000 })
+  const reviewCard = preview.locator('[data-plan-review-card]')
+  await expect(reviewCard).toBeHidden()
+  const headingBeforeReview = await preview.getByRole('heading', { name: 'Login plan', exact: true }).boundingBox()
+  const toolbarBounds = await preview.locator('[data-plan-preview-toolbar]').boundingBox()
+  expect(toolbarBounds!.y + toolbarBounds!.height).toBeLessThan(headingBeforeReview!.y)
+  await expect(preview.locator('[data-plan-preview-undo]')).toBeVisible()
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await expect(reviewCard).toBeVisible()
+  const reviewBounds = await reviewCard.boundingBox()
+  expect(reviewBounds!.width).toBeLessThanOrEqual(362)
+  expect(reviewBounds!.height).toBeLessThanOrEqual(362)
+  expect((await preview.getByRole('heading', { name: 'Login plan', exact: true }).boundingBox())!.y).toBe(headingBeforeReview!.y)
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await expect(reviewCard).toBeHidden()
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await preview.locator('[data-plan-exit-feedback]').press('Escape')
+  await expect(reviewCard).toBeHidden()
+  await expect(preview).toBeVisible()
+  await expect(window.getByRole('dialog')).toHaveCount(0)
+  const composer = window.locator('[contenteditable="true"]').first()
+  await expect(composer).toBeVisible()
+  await expect(composer).toBeEditable()
+  const chatBounds = await composer.boundingBox()
+  const previewBounds = await preview.boundingBox()
+  expect(previewBounds!.x).toBeGreaterThanOrEqual(chatBounds!.x + chatBounds!.width)
+  await expect(preview.getByRole('heading', { name: 'Login plan', exact: true })).toBeVisible()
+  await expect(preview.getByRole('table')).toContainText('Email')
+  await expect(preview.locator('pre')).toContainText('const valid = true')
+  await expect(preview.getByRole('complementary', { name: 'Review comments' })).toBeVisible()
+  await preview.getByRole('listitem').filter({ hasText: /^Add the tests$/ }).hover()
+  await preview.getByRole('button', { name: 'Comment this line', exact: true }).click()
+  await window.getByPlaceholder('Add a comment…').fill('Elaborate only this passage, preserving every other section. '.repeat(12))
+  await expect(window.locator('[data-ca-annotation-island="true"]').getByText('Comment', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(window.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 })
+  await window.getByPlaceholder('Add a comment…').fill('Use bun test')
   await window.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(window.locator('[data-plan-exit-choice="refine"] [data-plan-exit-comment-count="1"]')).toBeVisible()
-  await window.locator('[data-plan-exit-choice="refine"]').click()
-  const panel = window.locator('[data-plan-exit-review]')
+  await expect(preview.locator('[data-plan-exit-choice="refine"] [data-plan-exit-comment-count="1"]')).toBeVisible()
+  const panel = preview.locator('[data-plan-exit-review]')
   await expect(panel.locator('[data-plan-exit-comment]')).toHaveCount(1)
   await expect(panel).toContainText('Use bun test')
-  await expect(panel).toContainText('1 comment will be sent.')
+  await expect(panel).toContainText('1 comment waiting')
   await panel.locator('[data-plan-exit-feedback]').fill('Smaller steps')
+  // Closing and reopening the preview keeps saved comments and the feedback draft.
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(preview).toHaveCount(0)
+  await window.locator('[data-plan-preview]').click()
+  await expect(panel.locator('[data-plan-exit-feedback]')).toHaveValue('Smaller steps')
+  await expect(panel).toContainText('Use bun test')
+  // Removing a second comment must not remove the first or send a request to the agent.
+  const beforeComment = llm.requests.length
+  await preview.getByRole('button', { name: 'Close review', exact: true }).click()
+  await preview.getByRole('listitem').filter({ hasText: /^Add the form$/ }).click({ clickCount: 3 })
+  // Exercise keyboard activation too; the first comment above uses a pointer click.
+  await window.getByRole('button', { name: 'Comment', exact: true }).press('Enter')
+  await window.getByPlaceholder('Add a comment…').fill('Temporary comment')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(panel.locator('[data-plan-exit-comment]')).toHaveCount(2)
+  await panel.getByRole('button', { name: 'Delete comment 2' }).click()
+  await expect(panel.locator('[data-plan-exit-comment]')).toHaveCount(1)
+  expect(llm.requests.length).toBe(beforeComment)
   await window.screenshot({ path: test.info().outputPath('mode-parity-plan-review.png') })
+  const desktopSize = await window.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  await window.setViewportSize({ width: 780, height: 800 })
+  await panel.locator('[data-plan-exit-submit]').scrollIntoViewIfNeeded()
+  await expect(panel.locator('[data-plan-exit-submit]')).toBeVisible()
+  expect(await preview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await window.screenshot({ path: test.info().outputPath('mode-parity-plan-review-narrow.png') })
+  await window.setViewportSize(desktopSize)
   let from = llm.requests.length
   await panel.locator('[data-plan-exit-submit]').click()
-  await expect(window.locator('[data-plan-exit-decision="refine"]').first()).toHaveText('Changes requested: 1 comment')
-  await expect(window.locator('[data-plan-exit-echo]').first()).toContainText('Smaller steps')
-  await expect(window.locator('[data-plan-exit-echo]').first()).toContainText('Use bun test')
-  const reviewTurn = await agentRequest('Revise that file as the user asks below', from)
-  const reviewText = lastUserText(reviewTurn.body)
-  expect(reviewText).toContain(`Plan saved at ${planFile}. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.`)
-  expect(reviewText).toContain('<user_message>\nSmaller steps\n</user_message>')
-  expect(reviewText).toContain('<plan_comments>\n1. On "Add the tests":\n<user_message>\nUse bun test\n</user_message>\n</plan_comments>')
-  // The same file unchanged: plan_exit refuses it and asks the user nothing
-  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('The plan file has not changed since the user last chose to keep planning'))), { timeout: 60_000 }).toBe(true)
-  await expect(planCards).toHaveCount(0)
-  // The comment was sent: it no longer waits
+  await expect(panel.locator('[data-plan-exit-submit]')).toBeHidden()
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await expect(panel).toContainText('Changes applied to this plan.', { timeout: 60_000 })
+  await expect(panel.locator('[data-plan-comment-applied]')).toHaveCount(1)
+  await expect(panel.locator('[data-plan-exit-feedback]')).toHaveValue('')
+  expect(readFileSync(planFile, 'utf8')).toContain('Add the email field')
+  expect(readFileSync(planFile, 'utf8')).toContain('Add the tests with bun test')
+  const edits = llm.requests.slice(from).filter(request => lastUserText(request.body).startsWith('<plan_preview_edit>'))
+  expect(edits).toHaveLength(2)
+  expect(edits.every(request => !request.body.tools?.length)).toBe(true)
+  expect(llm.requests.slice(from).some(request => lastUserText(request.body).includes('Revise that file as the user asks below'))).toBe(false)
   await expect(window.locator('[data-plan-exit-comment-count]')).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(preview).toHaveCount(0)
 
-  // Revised: a new plan card; a reply typed in the chat keeps planning, with guidance
+  // Revised in the same card; a reply typed in the chat keeps planning, with guidance
   await toolTurnDone('revise PLAN_V2')
   await toolTurnDone('done PLAN_EXIT')
   await expect(planCards).toHaveCount(1, { timeout: 60_000 })
@@ -426,20 +496,201 @@ test('plan review: comments and feedback (Review), an unchanged plan refused, a 
   await sendPrompt(window, 'Make it shorter please')
   const replyTurn = await agentRequest('Make it shorter please', from)
   expect(lastUserText(replyTurn.body)).toContain('The user answered in their own words instead of choosing an option.')
-  await expect(window.locator('[data-plan-exit-decision="refine"]').nth(1)).toHaveText('Kept planning')
+  await expect(window.locator('[data-plan-exit-decision="refine"]')).toHaveText('Kept planning')
   await expect(planCards).toHaveCount(0)
+
+  // A direct edit also recovers an older review's decision without reloading the chat.
+  await window.locator('[data-plan-preview]').click()
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await preview.locator('[data-plan-exit-feedback]').fill('Smaller steps')
+  await preview.locator('[data-plan-exit-submit]').click()
+  await expect(preview).toContainText('Changes applied to this plan.', { timeout: 60_000 })
+  await expect(preview.locator('[data-plan-exit-choice="implement"]')).toBeVisible()
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(planCards).toHaveCount(1)
 
   // Start a new session: a Code session whose first message points at the plan file
   await toolTurnDone('shorter PLAN_V3')
   await toolTurnDone('done PLAN_EXIT')
   await expect(planCards).toHaveCount(1, { timeout: 60_000 })
+  await window.locator('[data-plan-preview]').last().click()
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await preview.locator('[data-plan-exit-feedback]').fill('Keep the implementation minimal')
   from = llm.requests.length
-  await window.locator('[data-plan-exit-choice="fresh"]').click()
+  await preview.locator('[data-plan-exit-choice="fresh"]').click()
   const freshTurn = await agentRequest('Read this file first and treat it as the source of truth for implementation.', from)
   expect(lastUserText(freshTurn.body)).toContain(`Plan file: ${planFile}\nRead this file first and treat it as the source of truth for implementation.`)
+  expect(lastUserText(freshTurn.body)).toContain('Keep the implementation minimal')
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
   expect(offeredTools(freshTurn)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
   expect(pageErrors).toEqual([])
+  expect(consoleErrors).toEqual([])
+  expect(failedRequests).toEqual([])
+})
+
+test('plan preview follows file changes and repeated selected-section reviews in the same dock', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const project = join(profile.home, 'project')
+  mkdirSync(project, { recursive: true })
+  const planFile = join(project, 'preview-plan.md')
+  const unrelated = '\n\n## Validation\n\nReject invalid email addresses. Keep all validation rules and regression tests.\n'
+  const passage = 'Show **each saved entry** with name, email, message and a formatted timestamp. Persist in `localStorage`;\nno backend.'
+  const original = '# Feedback plan\n\n## Saved entries\n\n' + passage + unrelated
+  const shortened = '# Feedback plan\n\n## Saved entries\n\nShow saved feedback details.' + unrelated
+  const expanded = '# Feedback plan\n\n## Saved entries\n\nShow saved feedback details in cards with name, email, message and timestamp.' + unrelated
+  writeFileSync(planFile, original)
+  let revision = 0
+  let releaseEdit: (() => void) | undefined
+  const fallback = toolCallsOnPrompt({
+    PREVIEW_EXIT: [{ name: 'mcp__session__plan_exit', arguments: { path: planFile } }],
+  })
+  llm = await startFakeLlmServer({
+    reply: 'Ready.',
+    respond: body => {
+      const text = lastUserText(body)
+      if (text.startsWith('<plan_preview_edit>')) {
+        revision++
+        return { ...(revision === 3 ? { holdUntil: new Promise<void>(resolve => { releaseEdit = resolve }) } : {}), content: JSON.stringify(revision === 1
+          ? { find: original, replace: '# Short plan\nShow entries.\n' }
+          : revision === 2
+            ? { find: passage, replace: 'Show saved feedback details.' }
+            : { find: 'Show saved feedback details.', replace: 'Show saved feedback details in cards with name, email, message and timestamp.' }) }
+      }
+      return fallback(body)
+    },
+  })
+  const { window, pageErrors } = await launch()
+  const consoleErrors: string[] = []
+  const failedRequests: string[] = []
+  window.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  window.on('requestfailed', request => failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`))
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Plan')
+  await sendPrompt(window, 'Show PREVIEW_EXIT')
+  await expect(window.locator('[data-plan-preview]')).toHaveCount(1, { timeout: 60_000 })
+  const card = window.locator('[data-plan-card]')
+  await expect(card).toHaveCount(1)
+  const originalCardId = await card.getAttribute('data-plan-card')
+  const preview = window.locator('[data-plan-preview-dock]')
+  await expect(preview).toContainText('Show each saved entry')
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+
+  // External changes refresh the existing panel, without a new response or reopening.
+  writeFileSync(planFile, original.replace('Show **each saved entry**', 'Display each saved entry'))
+  await expect(preview).toContainText('Display each saved entry')
+  await expect(preview.locator('[data-plan-exit-submit]')).toBeHidden()
+  writeFileSync(planFile, original)
+  await expect(preview.locator('[data-plan-exit-submit]')).toBeVisible()
+  // A temporarily missing file leaves the last readable content visible, then recovers.
+  renameSync(planFile, `${planFile}.temporarily-missing`)
+  await expect(preview.getByRole('status')).toContainText('could not be read')
+  await expect(preview).toContainText('Show each saved entry')
+  renameSync(`${planFile}.temporarily-missing`, planFile)
+  await expect(preview.locator('[data-plan-exit-submit]')).toBeVisible()
+
+  for (const [selection, comment, expected] of [
+    ['Show each saved entry with name, email, message and a formatted timestamp. Persist in localStorage; no backend.', 'Make it shorter', shortened],
+    ['Show saved feedback details.', 'Elaborate this with the fields to display', expanded],
+  ]) {
+    const from = llm.requests.length
+    await preview.getByRole('button', { name: 'Close review', exact: true }).click()
+    await preview.getByText(selection, { exact: true }).hover()
+    await preview.getByRole('button', { name: 'Comment this line', exact: true }).click()
+    await window.getByPlaceholder('Add a comment…').fill(comment)
+    await window.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(preview.locator('[data-plan-exit-comment]').last()).toContainText(comment)
+    if (expected === expanded) {
+      await expect(preview.getByText('Changes applied to this plan.', { exact: true })).toHaveCount(0)
+      await preview.locator('[data-plan-comment-history] summary').click()
+      await expect(preview.locator('[data-plan-exit-submit]')).toBeInViewport({ ratio: 1 })
+      await preview.locator('[data-plan-comment-history] summary').click()
+    }
+    await expect(preview.locator('[data-plan-exit-submit]')).toBeInViewport({ ratio: 1 })
+    await preview.locator('[data-plan-exit-submit]').click()
+    await expect(preview.locator('[data-plan-exit-submit]')).toBeHidden()
+    await preview.locator('[data-plan-exit-choice="refine"]').click()
+    if (expected === shortened) {
+      await expect(preview.getByRole('alert')).toContainText('only the selected passage')
+      expect(readFileSync(planFile, 'utf8')).toBe(original)
+      expect(llm.requests.slice(from).filter(request => lastUserText(request.body).startsWith('<plan_preview_edit>'))).toHaveLength(1)
+      await preview.getByRole('button', { name: 'Retry comment' }).click()
+    } else {
+      await expect(preview).toContainText('Updating the selected passage')
+      await expect(preview.locator('[data-plan-exit-choice="implement"]')).toBeDisabled()
+      await expect.poll(() => revision).toBe(3)
+      // A preview edit may exceed the ordinary 30-second RPC deadline.
+      await new Promise(resolve => setTimeout(resolve, 35_000))
+      await expect(preview.getByRole('button', { name: 'Cancel edit' })).toBeVisible()
+      await expect(preview.getByRole('button', { name: 'Retry comment' })).toHaveCount(0)
+      await expect(window.getByText(`Review of the plan in ${planFile}. Revise the plan by these comments, then present it again.`, { exact: false })).toHaveCount(2)
+      expect(readFileSync(planFile, 'utf8')).toBe(shortened)
+      await preview.getByRole('button', { name: 'Cancel edit' }).click()
+      await expect(preview.getByRole('alert')).toContainText('cancelled')
+      expect(readFileSync(planFile, 'utf8')).toBe(shortened)
+      releaseEdit?.()
+      await preview.getByRole('button', { name: 'Retry comment' }).click()
+    }
+    await expect.poll(() => readFileSync(planFile, 'utf-8'), { timeout: 60_000 }).toBe(expected)
+    expect(readdirSync(project).filter(file => file.endsWith('.md'))).toEqual(['preview-plan.md'])
+    await expect(preview.locator('[data-plan-exit-submit]')).toBeVisible({ timeout: 60_000 })
+    await expect(preview.locator('[data-plan-comment-applied]')).toHaveCount(expected === shortened ? 1 : 2)
+    const history = preview.locator('[data-plan-comment-history]')
+    await expect(history).not.toHaveAttribute('open', '')
+    await expect(history.locator('[data-plan-comment-applied]').first()).toBeHidden()
+    await history.locator('summary').click()
+    await expect(history.locator('[data-plan-comment-applied]').first()).toBeVisible()
+    await expect(preview.locator('[data-plan-exit-feedback]')).toBeVisible()
+    await history.locator('summary').click()
+    const requests = llm.requests.slice(from).filter(request => lastUserText(request.body).startsWith('<plan_preview_edit>'))
+    expect(requests).toHaveLength(2)
+    expect(requests.every(request => !request.body.tools?.length)).toBe(true)
+    expect(JSON.parse(lastUserText(requests[0]!.body).replace('<plan_preview_edit>', '').replace('</plan_preview_edit>', '')).selection.replace(/\s+/g, ' ')).toBe(selection)
+    await expect(card).toHaveCount(1)
+    await expect(card).toHaveAttribute('data-plan-card', originalCardId!)
+    await expect(window.getByText('All text outside the selected passage is unchanged.', { exact: true }).first()).toBeVisible()
+    await expect(window.getByText(`Review of the plan in ${planFile}. Revise the plan by these comments, then present it again.`, { exact: false }).first()).toBeVisible()
+    await expect(card).toContainText(expected === shortened ? 'Show saved feedback details.' : 'Show saved feedback details in cards')
+    await expect(window.locator('[data-plan-preview]')).toHaveCount(1)
+    await expect(preview).toContainText(expected === shortened ? 'Show saved feedback details.' : 'Show saved feedback details in cards')
+    await expect(preview).toContainText('Reject invalid email addresses. Keep all validation rules and regression tests.')
+    await expect(window.getByRole('dialog')).toHaveCount(0)
+  }
+  await preview.getByRole('button', { name: 'Close review', exact: true }).click()
+  await preview.getByRole('button', { name: 'View comment', exact: true }).first().click()
+  await expect(window.locator('[data-ca-annotation-island="true"]')).toContainText(/Make it shorter|Elaborate this with the fields to display/)
+  await window.getByRole('button', { name: 'Edit', exact: true }).click()
+  await window.getByPlaceholder('Add a comment…').fill('Elaborate only this passage, preserving every other section. '.repeat(12))
+  await expect(window.locator('[data-ca-annotation-island="true"]').getByText('Comment', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect.poll(async () => (await window.locator('[data-ca-annotation-island="true"]').boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  await expect(window.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 })
+  await window.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await window.keyboard.press('Escape')
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await window.screenshot({ path: test.info().outputPath('plan-preview-live-revisions.png') })
+  await preview.locator('[data-plan-preview-undo]').click()
+  await expect.poll(() => readFileSync(planFile, 'utf8')).toBe(shortened)
+  await expect(preview.locator('[data-plan-comment-applied]')).toHaveCount(1)
+  await preview.locator('[data-plan-exit-submit]').click()
+  await expect.poll(() => readFileSync(planFile, 'utf8')).toBe(expanded)
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await preview.locator('[data-plan-exit-feedback]').fill('Remember this feedback draft')
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
+  await window.locator('[data-plan-preview]').first().click()
+  await expect(preview).toContainText('Show saved feedback details in cards')
+  await window.reload()
+  await expect(card).toHaveCount(1)
+  await expect(card).toHaveAttribute('data-plan-card', originalCardId!)
+  await expect(card).toContainText('Show saved feedback details in cards')
+  await window.locator('[data-plan-preview]').click()
+  await expect(preview).toContainText('Show saved feedback details in cards')
+  await preview.locator('[data-plan-exit-choice="refine"]').click()
+  await expect(preview.locator('[data-plan-exit-submit]')).toBeVisible()
+  await expect(preview.locator('[data-plan-exit-feedback]')).toHaveValue('Remember this feedback draft')
+  expect(pageErrors).toEqual([])
+  expect(consoleErrors).toEqual([])
+  expect(failedRequests).toEqual([])
 })
 
 test('DeepSeek revises its plan from a Review, then implements it on Proceed', async ({ launch, profile }) => {
@@ -458,19 +709,19 @@ test('DeepSeek revises its plan from a Review, then implements it on Proceed', a
   await sendPrompt(window, 'Plan a tiny script hello.sh that prints "hello". Keep the plan to two short steps, write it to hello-plan.md in the working folder, then call plan_exit with that path.')
   const proceed = window.locator('[data-plan-exit-choice="implement"]')
   await expect(proceed).toHaveCount(1, { timeout: 180_000 })
-  await window.locator('[data-plan-exit-choice="refine"]').click()
+  await window.locator('[data-plan-preview-dock] [data-plan-exit-choice="refine"]').click()
   await window.locator('[data-plan-exit-feedback]').fill('Add a step: the script also prints the current date with the date command.')
   await window.locator('[data-plan-exit-submit]').click()
-  await expect(window.locator('[data-plan-exit-decision="refine"]')).toHaveText('Changes requested')
-  // DeepSeek revises the file and shows the plan again
-  await expect(proceed).toHaveCount(1, { timeout: 240_000 })
+  await expect(window.locator('[data-plan-preview-dock]')).toContainText('Changes applied to this plan.', { timeout: 120_000 })
+  await window.locator('[data-plan-preview-dock]').getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(proceed).toHaveCount(1)
   const plans = readdirSync(project).filter(f => f.endsWith('.md'))
   expect(plans.some(f => /date/i.test(readFileSync(join(project, f), 'utf-8')))).toBe(true)
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-plan-review.png') })
   await proceed.click()
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
   await expect.poll(() => existsSync(join(project, 'hello.sh')), { timeout: 240_000 }).toBe(true)
-  expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__plan_exit').length).toBeGreaterThanOrEqual(2)
+  expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__plan_exit').length).toBe(1)
   expect(pageErrors).toEqual([])
 })
 

@@ -162,6 +162,14 @@ export function updateMessageAnnotation(
     updatedAt: Date.now(),
   }
 
+  // Saving an applied plan comment starts a fresh review of its current selection.
+  if (message.role === 'plan' && patch.body && current.meta?.planPreviewAppliedAt) {
+    updated.meta = { ...updated.meta }
+    delete updated.meta.planPreviewAppliedAt
+    delete updated.meta.planPreviewQuote
+    delete updated.meta.followUp
+  }
+
   const updatedBytes = Buffer.byteLength(JSON.stringify(updated), 'utf8')
   if (updatedBytes > MAX_ANNOTATION_JSON_BYTES) {
     sessionLog.warn(`Cannot update annotation: payload too large (${updatedBytes} bytes > ${MAX_ANNOTATION_JSON_BYTES}) for annotation ${annotationId} on message ${messageId}`)

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { MessageSquare } from 'lucide-react'
 import type { AnnotationV1 } from '@nexgile/core'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip'
 import { cn } from '../../lib/utils'
@@ -14,6 +15,7 @@ export interface AnnotationOverlayLayerProps {
   getTooltipText?: (annotation: AnnotationV1, index: number) => string
   /** Whether clicking a chip should open the annotation island/details view. */
   allowChipOpen?: boolean
+  commentMode?: boolean
   onChipOpen: (params: { annotationId: string; index: number; anchorX: number; anchorY: number; mode: 'view' }) => void
 }
 
@@ -23,6 +25,7 @@ export function AnnotationOverlayLayer({
   annotations,
   getTooltipText,
   allowChipOpen = true,
+  commentMode = false,
   onChipOpen,
 }: AnnotationOverlayLayerProps) {
   const annotationMap = React.useMemo(() => {
@@ -61,7 +64,7 @@ export function AnnotationOverlayLayer({
         const interaction = getAnnotationChipInteraction(chipAnnotation)
         const tooltipText = chipAnnotation && getTooltipText ? getTooltipText(chipAnnotation, chip.index) : ''
 
-        const canOpenChip = allowChipOpen && interaction.clickable
+        const canOpenChip = allowChipOpen && (commentMode || interaction.clickable)
 
         const chipButton = (
           <button
@@ -69,6 +72,7 @@ export function AnnotationOverlayLayer({
             data-ca-annotation-id={chip.id}
             data-ca-annotation-index={String(chip.index)}
             aria-disabled={!canOpenChip}
+            aria-label={commentMode ? 'View comment' : undefined}
             onClick={canOpenChip ? (event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               onChipOpen({
@@ -84,8 +88,8 @@ export function AnnotationOverlayLayer({
               left: chip.left,
               top: chip.top,
               transform: 'translate(-2px, -8px)',
-              minWidth: '16px',
-              height: '15px',
+              minWidth: commentMode ? '24px' : '16px',
+              height: commentMode ? '24px' : '15px',
               padding: '0 3px',
               borderRadius: '4px',
               fontSize: '10px',
@@ -97,7 +101,7 @@ export function AnnotationOverlayLayer({
               ...chipVisual.style,
             }}
           >
-            {chip.sentFollowUp ? 'i' : chip.index}
+            {commentMode ? <MessageSquare className="mx-auto size-3.5" /> : chip.sentFollowUp ? 'i' : chip.index}
           </button>
         )
 

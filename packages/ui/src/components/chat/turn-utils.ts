@@ -415,6 +415,16 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
   // Sort by timestamp for correct chronological order
   // This ensures correct turn grouping even if messages are added out of order during streaming
   const sortedMessages = visibleMessages
+  // Keep one card per plan file, in its original position, with the latest review state.
+  const plansByPath = new Map<string, { firstId: string; latest: Message }>()
+  let latestPlanId: string | undefined
+  for (const message of sortedMessages) {
+    if (message.role !== 'plan') continue
+    latestPlanId = message.id
+    if (!message.planPath) continue
+    const existing = plansByPath.get(message.planPath)
+    plansByPath.set(message.planPath, { firstId: existing?.firstId ?? message.id, latest: message })
+  }
 
   const turns: Turn[] = []
   let currentTurn: AssistantTurn | null = null
@@ -663,6 +673,16 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     // Plan messages are added as activities to be time-sorted with tool calls
     // This ensures SubmitPlan tool appears before the plan content chronologically
     if (message.role === 'plan') {
+      const revisions = message.planPath ? plansByPath.get(message.planPath) : undefined
+      if (revisions && revisions.firstId !== message.id) {
+        if (currentTurn) {
+          currentTurn.isStreaming = false
+          currentTurn.isComplete = true
+          flushCurrentTurn()
+        }
+        continue
+      }
+      const plan = revisions?.latest ?? message
       if (!currentTurn) {
         // Edge case: plan without preceding activities
         currentTurn = {
@@ -681,11 +701,12 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         id: message.id,
         type: 'plan' as ActivityType,
         status: 'completed',
-        content: message.content,
-        messageId: message.id,
-        annotations: message.annotations,
+        content: plan.content,
+        messageId: plan.id,
+        annotations: plan.annotations,
+        isLatestPlan: plan.id === latestPlanId,
         displayName: 'Plan',
-        ...(message.planExit ? { planExit: true, planDecision: message.planDecision, ...(message.planReview ? { planReview: message.planReview } : {}) } : {}),
+        ...(plan.planExit ? { planExit: true, planDecision: plan.planDecision, ...(plan.planReview ? { planReview: plan.planReview } : {}) } : {}),
         timestamp: message.timestamp,
       })
       currentTurn.isStreaming = false

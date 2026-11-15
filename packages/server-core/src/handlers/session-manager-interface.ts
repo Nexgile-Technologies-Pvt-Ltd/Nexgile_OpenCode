@@ -292,6 +292,7 @@ export interface ISessionManager {
    * server-side effect as the desktop accept button.
    */
   choosePlanExit(sessionId: string, messageId: string, choice: 'implement' | 'refine' | 'fresh', review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> }): void
+  editPlanPreview(sessionId: string, request: Extract<import('@nexgile/shared/protocol').SessionCommand, { type: 'planPreviewEdit' }>): Promise<import('@nexgile/shared/protocol').PlanPreviewEditResult>
   acceptPlan(sessionId: string, planPath?: string): Promise<void>
 
   // ---------------------------------------------------------------------------

@@ -101,6 +101,8 @@ export interface SessionScopedToolCallbacks {
   completeTaskFn?: (result: string) => Promise<{ message: string }>;
   /** plan_exit: the plan the user chose to keep planning on, unchanged since (Coding Agent `planKeptAt`). */
   planUnchangedSinceKeptFn?: (planPath: string) => boolean;
+  /** Selected-text plan reviews may change only their quoted passages. */
+  checkPlanReviewToolUseFn?: (toolName: string, input: Record<string, unknown>) => string | null;
   /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
   delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
   /** Agent Teams' `team_message` / `team_tasks` (Coding Agent): the team registry, for this session. */

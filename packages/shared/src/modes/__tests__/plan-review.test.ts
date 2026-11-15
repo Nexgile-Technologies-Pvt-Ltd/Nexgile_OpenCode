@@ -36,12 +36,27 @@ describe('plan review (MSH-02)', () => {
   it('tells the agent to implement, or to revise, with the user words after', () => {
     const review = { feedback: 'Keep it small', comments: [{ quote: 'Step 2', comment: 'Split it' }] };
     expect(planImplementText('plans/a.md', { feedback: '', comments: [] })).toBe('Plan saved at plans/a.md. You are now in Code mode. Implement the plan in that file.');
-    expect(planKeepPlanningText('plans/a.md', review)).toBe(
+    expect(planKeepPlanningText('plans/a.md', review)).toContain(
       'Plan saved at plans/a.md. Revise that file as the user asks below. Do not implement yet. When the revised plan is saved, call plan_exit again.'
-      + '\n\n<user_message>\nKeep it small\n</user_message>'
+    );
+    expect(planKeepPlanningText('plans/a.md', review)).toContain(
+      '<user_message>\nKeep it small\n</user_message>'
       + '\n\n<plan_comments>\n1. On "Step 2":\n<user_message>\nSplit it\n</user_message>\n</plan_comments>',
     );
     expect(planKeepPlanningText('plans/a.md', { feedback: '', comments: [] })).toContain('did not say what to change');
+  });
+
+  it('scopes shortening to the selected passage and preserves selections beyond the display limit', () => {
+    const quote = 'A detailed requirement. '.repeat(30).trim();
+    const review = cleanPlanReview({ feedback: '', comments: [{ quote, comment: 'Make it shorter' }] });
+    expect(review.comments[0]!.quote).toBe(quote);
+    const prompt = planKeepPlanningText('plans/a.md', review);
+    expect(prompt).toContain(`On "${quote}":`);
+    expect(prompt).toContain('only to its quoted passage');
+    expect(prompt).toContain('Preserve all unrelated sections and their detail');
+    expect(prompt).toContain('ask for clarification');
+    expect(planKeepPlanningText('plans/a.md', { feedback: 'Shorten the entire plan', comments: [] }))
+      .not.toContain('only to its quoted passage');
   });
 
   it('starts a new session from a reference to the plan, then the review', () => {

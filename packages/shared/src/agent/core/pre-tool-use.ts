@@ -1120,6 +1120,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ============================================================
   // 3b. SPEC APPROVAL GATES (E5-2): no spec document past an unapproved phase
   // ============================================================
+  const planReviewRefusal = getSessionScopedToolCallbacks(sessionId)?.checkPlanReviewToolUseFn?.(
+    toolName, expandToolPaths(toolName, input).input,
+  );
+  if (planReviewRefusal) return { type: 'block', reason: planReviewRefusal };
   const specGate = checkSpecWriteGate(toolName, input, workingDirectory || workspaceRootPath);
   if (specGate.blocked) {
     onDebug?.(`Spec gate: blocking ${toolName} — ${specGate.reason}`);
