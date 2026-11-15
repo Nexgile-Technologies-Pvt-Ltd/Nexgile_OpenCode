@@ -717,16 +717,14 @@ export class PiEventAdapter extends BaseEventAdapter {
       }
 
       case 'tool_execution_update': {
-        // Accumulate partial output for streaming tool results
+        // Each update is the whole output so far (Pi's bash sends a snapshot of its buffer, not the
+        // new text), so keep the latest. Appending them stored `npm test`'s output four times over.
         const partialResult = event.partialResult;
         if (partialResult && typeof partialResult === 'object') {
           const content = (partialResult as { content?: Array<{ type: string; text?: string }> }).content;
           if (Array.isArray(content)) {
-            for (const part of content) {
-              if (part.type === 'text' && part.text) {
-                this.accumulateOutput(event.toolCallId, part.text);
-              }
-            }
+            const text = content.filter(part => part.type === 'text' && part.text).map(part => part.text!).join('\n');
+            if (text) this.replaceOutput(event.toolCallId, text);
           }
         }
         break;
@@ -740,17 +738,18 @@ export class PiEventAdapter extends BaseEventAdapter {
         // Check for block reason
         const blockReason = this.consumeBlockReason(toolCallId, resolvedToolName);
 
-        // Use accumulated output from partial results if available
-        const accumulatedOutput = this.consumeOutput(toolCallId);
+        // The latest partial output, for a tool whose final result has no text
+        const latestOutput = this.consumeOutput(toolCallId);
 
         const isError = event.isError;
         let result: string;
 
-        if (accumulatedOutput) {
-          result = accumulatedOutput;
-        } else if (blockReason) {
+        if (blockReason) {
           result = blockReason;
+        } else if (latestOutput && !this.hasResultText(event.result)) {
+          result = latestOutput;
         } else {
+          // What the model got: the exit code, a truncation note, or the excerpt a large result became
           result = this.extractToolResult(event.result, isError);
         }
 
@@ -981,6 +980,12 @@ export class PiEventAdapter extends BaseEventAdapter {
   ): Record<string, unknown> {
     // update_todo_list sends a markdown checklist; the transcript's to-do list reads TodoWrite's array
     if (toolName === 'TodoWrite') return checklistInputAsTodoWrite(args);
+    // Pi's bash also takes `_command` (pi-agent-server bash-command-alias.ts, which runs it as
+    // `command`); stored as sent, the step showed "Ran a command" with no command to read
+    if (toolName === 'Bash' && typeof args._command === 'string' && !('command' in args)) {
+      const { _command, ...rest } = args;
+      return { ...rest, command: _command };
+    }
     if (toolName === 'Edit') {
       const normalized = { ...args };
       if ('path' in normalized && !('file_path' in normalized)) {
@@ -1073,6 +1078,13 @@ export class PiEventAdapter extends BaseEventAdapter {
   /**
    * Extract a string result from Pi tool execution result.
    */
+  /** A final tool result with text of its own (a string, or text blocks in `content`) */
+  private hasResultText(result: unknown): boolean {
+    if (typeof result === 'string') return result.length > 0;
+    const content = (result as { content?: Array<{ type: string; text?: string }> } | null)?.content;
+    return Array.isArray(content) && content.some(part => part.type === 'text' && !!part.text);
+  }
+
   private extractToolResult(result: unknown, isError: boolean): string {
     if (!result) {
       return isError ? 'Tool execution failed' : 'Success';

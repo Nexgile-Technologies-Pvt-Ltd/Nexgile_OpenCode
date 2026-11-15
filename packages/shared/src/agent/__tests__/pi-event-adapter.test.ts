@@ -917,36 +917,88 @@ describe('PiEventAdapter', () => {
       });
     });
 
-    it('should accumulate partial output from tool_execution_update', () => {
+    // Pi's bash sends the whole output so far with each update; appending them stored `npm test`'s
+    // header four times, and the final result (with the exit code) was dropped
+    it('keeps the final result, not the partial snapshots one after another', () => {
       collect(adapter.adaptEvent({ type: 'turn_start' } as any));
       collect(adapter.adaptEvent({
         type: 'tool_execution_start',
         toolCallId: 'call_1',
         toolName: 'bash',
-        args: {},
+        args: { command: 'npm outdated' },
       } as any));
 
-      // Partial updates
-      collect(adapter.adaptEvent({
-        type: 'tool_execution_update',
-        toolCallId: 'call_1',
-        partialResult: { content: [{ type: 'text', text: 'line 1\n' }] },
-      } as any));
-      collect(adapter.adaptEvent({
-        type: 'tool_execution_update',
-        toolCallId: 'call_1',
-        partialResult: { content: [{ type: 'text', text: 'line 2\n' }] },
-      } as any));
+      for (const text of ['Package Current\n', 'Package Current\nchalk 4.1.2\n']) {
+        collect(adapter.adaptEvent({
+          type: 'tool_execution_update',
+          toolCallId: 'call_1',
+          partialResult: { content: [{ type: 'text', text }] },
+        } as any));
+      }
 
-      // End — should use accumulated output
       const events = collect(adapter.adaptEvent({
         type: 'tool_execution_end',
         toolCallId: 'call_1',
-        result: 'ignored because accumulated',
+        result: { content: [{ type: 'text', text: 'Package Current\nchalk 4.1.2\n\n\nCommand exited with code 1' }] },
+        isError: true,
+      } as any));
+
+      expect(events[0].result).toBe('Package Current\nchalk 4.1.2\n\n\nCommand exited with code 1');
+    });
+
+    it('falls back to the latest partial output when the final result has no text', () => {
+      collect(adapter.adaptEvent({ type: 'turn_start' } as any));
+      collect(adapter.adaptEvent({
+        type: 'tool_execution_start',
+        toolCallId: 'call_1',
+        toolName: 'bash',
+        args: { command: 'npm test' },
+      } as any));
+      for (const text of ['line 1\n', 'line 1\nline 2\n']) {
+        collect(adapter.adaptEvent({
+          type: 'tool_execution_update',
+          toolCallId: 'call_1',
+          partialResult: { content: [{ type: 'text', text }] },
+        } as any));
+      }
+
+      const events = collect(adapter.adaptEvent({
+        type: 'tool_execution_end',
+        toolCallId: 'call_1',
+        result: { content: [] },
         isError: false,
       } as any));
 
       expect(events[0].result).toBe('line 1\nline 2\n');
+    });
+
+    // DeepSeek wrote `{"_command": "npm test"}`, which Pi's bash runs as `command`; the step read "Ran a command"
+    it('stores a bash `_command` as its command', () => {
+      collect(adapter.adaptEvent({ type: 'turn_start' } as any));
+      const events = collect(adapter.adaptEvent({
+        type: 'tool_execution_start',
+        toolCallId: 'call_1',
+        toolName: 'bash',
+        args: { _command: 'npm ls lodash' },
+      } as any));
+      expect(events[0].input).toEqual({ command: 'npm ls lodash' });
+
+      const read = collect(adapter.adaptEvent({
+        type: 'tool_execution_start',
+        toolCallId: 'call_2',
+        toolName: 'bash',
+        args: { _command: 'cat /path/to/file.ts' },
+      } as any));
+      expect(read[0].toolName).toBe('Read');
+
+      // A tool's own underscored field is left alone, and so is a call that has both
+      const both = collect(adapter.adaptEvent({
+        type: 'tool_execution_start',
+        toolCallId: 'call_3',
+        toolName: 'bash',
+        args: { command: 'npm test', _command: 'npm test' },
+      } as any));
+      expect(both[0].input).toEqual({ command: 'npm test', _command: 'npm test' });
     });
 
     it('should use description as intent for bash tools', () => {

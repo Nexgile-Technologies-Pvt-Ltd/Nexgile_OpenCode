@@ -140,6 +140,11 @@ export abstract class BaseEventAdapter {
     this.commandOutput.set(id, current + delta);
   }
 
+  /** Set a tool call's output to the latest snapshot (for updates that carry the whole output so far). */
+  protected replaceOutput(id: string, output: string): void {
+    this.commandOutput.set(id, output);
+  }
+
   /**
    * Consume and delete accumulated command output for a tool call.
    */
