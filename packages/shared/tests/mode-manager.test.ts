@@ -76,6 +76,7 @@ const TEST_MODE_CONFIG = {
 
     // Git read-only (supports flags like -C before subcommand)
     { regex: /^git\s+((-[A-Za-z]|--[a-z][-a-z]*)(\s+[^\s-][^\s]*)?\s+)*(status|log|diff|show|branch|tag|remote|stash\s+list|describe|rev-parse|config\s+--get|config\s+-l|ls-files|ls-tree|shortlog|blame|annotate|reflog|cherry|whatchanged|ls-remote|history)\b/, source: '^git\\s+((-[A-Za-z]|--[a-z][-a-z]*)(\\s+[^\\s-][^\\s]*)?\\s+)*(status|log|diff|show|branch|tag|remote|stash\\s+list|describe|rev-parse|config\\s+--get|config\\s+-l|ls-files|ls-tree|shortlog|blame|annotate|reflog|cherry|whatchanged|ls-remote|history)\\b', comment: 'Git read-only operations' },
+    { regex: /^git\s+((-[A-Za-z]|--[a-z][-a-z]*)(\s+[^\s-][^\s]*)?\s+)*grep\b/, source: '^git\\s+((-[A-Za-z]|--[a-z][-a-z]*)(\\s+[^\\s-][^\\s]*)?\\s+)*grep\\b', comment: 'Git grep' },
 
     // GitHub CLI read
     { regex: /^gh\s+(pr|issue|repo|release|run|workflow|gist|project)\s+(view|list|status|diff|checks|comments)\b/, source: '^gh\\s+(pr|issue|repo|release|run|workflow|gist|project)\\s+(view|list|status|diff|checks|comments)\\b', comment: 'GitHub CLI read operations' },
@@ -427,6 +428,12 @@ describe('isReadOnlyBashCommand (full integration)', () => {
       'git tag -l',
       'git ls-files',
       'git ls-tree HEAD',
+      // Code Reviewer reads a branch it has not checked out with git grep (6 prompts in a review)
+      'git grep -n -e "^" feature/discounts-export -- src/export.js',
+      'git grep -n "applyDiscount" origin/main -- src/invoice.js',
+      'git -c color.ui=never log --oneline',
+      'git -C sub status',
+      'git diff -O order.txt',
       'npm list',
       'npm ls --depth=0',
       'npm view react version',
@@ -622,6 +629,17 @@ describe('isReadOnlyBashCommand (full integration)', () => {
       'sort -uo sorted.txt input.txt',
       'sort --output=sorted.txt input.txt',
       'sort --compress-program=sh input.txt',
+      // git: a configuration override runs a program, --output writes a file, grep -O opens a program
+      'git -c diff.external=sh diff',
+      "git -c 'core.pager=sh -c id' log",
+      'git -ccore.pager=sh log',
+      'git --config-env=core.pager=EVIL log',
+      'git --exec-path=/tmp/evil log',
+      'git diff --output=out.txt',
+      'git log -p --output /tmp/x.txt',
+      'git grep -O"notepad" TODO',
+      'git grep -nOvim TODO',
+      'git grep --open-files-in-pager=vim TODO',
       // gh api: non-GET methods and implicit POSTs
       'gh api -X DELETE repos/o/r/git/refs/heads/main',
       'gh api -XDELETE repos/o/r/git/refs/heads/main',

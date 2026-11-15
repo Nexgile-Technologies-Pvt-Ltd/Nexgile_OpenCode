@@ -16,6 +16,14 @@ describe('one command per call', () => {
     for (const slug of ['refactor', 'testgen', 'docgen', 'security', 'devops', 'tester', 'dev']) {
       expect(modeRunsOneCommandPerCall(mode(slug))).toBe(true)
     }
+    // Worded with the tool's name: "one per `execute_command` call", "one `git` or `gh` command per…"
+    for (const slug of ['code-reviewer', 'docs-extractor', 'issue-investigator']) {
+      expect(modeRunsOneCommandPerCall(mode(slug))).toBe(true)
+    }
+    // Code Reviewer ran `git ls-files | head -50`, though its rules say no pipes
+    const piped = evaluateModeToolUse(mode('code-reviewer'), 'Bash', { command: 'git ls-files | head -50' })
+    expect(piped.type === 'block' && piped.reason).toContain('Code Reviewer mode runs one command per call')
+    expect(evaluateModeToolUse(mode('code-reviewer'), 'Bash', { command: 'git diff --staged --stat' })).toEqual({ type: 'allow' })
     for (const slug of ['code', 'chat', 'debug', 'plan']) {
       expect(modeRunsOneCommandPerCall(resolveSessionMode(slug))).toBe(false)
     }

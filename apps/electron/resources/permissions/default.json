@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-10",
+  "version": "2026-11-15",
   "allowedBashPatterns": [
     {
       "pattern": "^ls\\b",
@@ -148,6 +148,10 @@
     {
       "pattern": "^git\\s+((-[A-Za-z]|--[a-z][-a-z]*)(\\s+[^\\s-][^\\s]*)?\\s+)*(status|log|diff|show|branch|tag|remote|stash\\s+list|describe|rev-parse|config\\s+--get|config\\s+-l|ls-files|ls-tree|shortlog|blame|annotate|reflog|cherry|whatchanged|ls-remote|history)\\b",
       "comment": "Git read-only operations (supports flags like -C, --no-pager before subcommand)"
+    },
+    {
+      "pattern": "^git\\s+((-[A-Za-z]|--[a-z][-a-z]*)(\\s+[^\\s-][^\\s]*)?\\s+)*grep\\b",
+      "comment": "Git grep: searches the files, or a branch or commit, without changing anything (-O, which opens a program, still asks)"
     },
     {
       "pattern": "^gh\\s+(pr|issue|repo|release|run|workflow|gist|project)\\s+(view|list|status|diff|checks|comments)\\b",

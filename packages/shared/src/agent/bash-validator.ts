@@ -294,6 +294,48 @@ function getDangerousSortReason(commandParts: string[]): string | null {
   return null;
 }
 
+/** git's options before the subcommand that take the next argument as their value. */
+const GIT_GLOBAL_VALUE_OPTIONS = new Set(['-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--list-cmds']);
+/** Configuration a read-only git command may override: settings that only change how output looks. */
+const GIT_OUTPUT_ONLY_SETTING = /^(color\.[\w.-]+|core\.quotepath|i18n\.[\w.-]+)=/i;
+
+/**
+ * git runs programs and writes files through options the read-only list cannot see. A
+ * configuration override before the subcommand runs what it names (`-c diff.external=…`,
+ * `-c core.pager=…`, `--config-env`, `--exec-path=`); `--output` writes the diff or log to a
+ * file; `git grep -O` / `--open-files-in-pager` opens the matches in the program it names.
+ * Overrides that only change the look of the output (`-c color.ui=never`) stay read-only.
+ */
+function getDangerousGitReason(commandParts: string[]): string | null {
+  const args = commandParts.slice(1);
+  let subcommand: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    const name = arg.split('=', 1)[0]!;
+    if (subcommand === undefined) {
+      if (!arg.startsWith('-')) {
+        subcommand = arg;
+        continue;
+      }
+      if (arg === '-c' || (arg.startsWith('-c') && !arg.startsWith('--'))) {
+        const setting = arg === '-c' ? (args[++i] ?? '') : arg.slice(2);
+        if (!GIT_OUTPUT_ONLY_SETTING.test(setting)) return `git -c ${setting} overrides git configuration, which can run a program`;
+        continue;
+      }
+      if (name === '--config-env') return 'git --config-env overrides git configuration, which can run a program';
+      if (name === '--exec-path' && arg.includes('=')) return 'git --exec-path= runs git programs from another folder';
+      if (GIT_GLOBAL_VALUE_OPTIONS.has(arg)) i++;
+      continue;
+    }
+    if (arg === '--') break;
+    if (name === '--output') return `git ${subcommand} --output writes to a file`;
+    if (subcommand === 'grep' && (name === '--open-files-in-pager' || /^-[^-]*O/.test(arg))) {
+      return 'git grep -O opens the matching files in a program';
+    }
+  }
+  return null;
+}
+
 /** `gh api` long options that take a value (`--name value` or `--name=value`). */
 const GH_API_VALUE_OPTIONS = new Set(['cache', 'field', 'header', 'hostname', 'input', 'jq', 'method', 'preview', 'raw-field', 'template']);
 /** `gh api` short options that take a value (`-X value` or `-Xvalue`), by long name. */
@@ -380,6 +422,7 @@ const ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = {
   sort: getDangerousSortReason,
   gsort: getDangerousSortReason,
   gh: getDangerousGhReason,
+  git: getDangerousGitReason,
 };
 
 // ============================================================

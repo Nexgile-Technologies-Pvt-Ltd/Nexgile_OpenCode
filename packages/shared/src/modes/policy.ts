@@ -98,10 +98,14 @@ function matches(pattern: string, path: string): boolean {
  * Modes whose instructions run one command per call (Refactor, Test Gen, Doc Gen, Dep Upgrade,
  * DevOps, the issue and PR modes…): "with no `&&`, `||`, `;` or `|`". Models chained them anyway
  * (`node --version; echo "---"; node --test | tail`), so the check refuses a chained line and the
- * agent runs each command on its own. Read from the mode's own text, so a copy of one keeps it.
+ * agent runs each command on its own. Read from the mode's own text, so a copy of one keeps it:
+ * "one command per call", and the wordings that name the tool ("one per `execute_command` call" in
+ * Code Reviewer and Docs Extractor, "one `git` or `gh` command per `execute_command` call" in Issue
+ * Investigator), which went unchecked: Code Reviewer ran `git ls-files | head -50`.
  */
 export function modeRunsOneCommandPerCall(mode: Pick<ModeConfig, 'roleDefinition' | 'customInstructions'>): boolean {
-  return /\bone command per\b/i.test(`${mode.roleDefinition}\n${mode.customInstructions ?? ''}`);
+  const text = `${mode.roleDefinition}\n${mode.customInstructions ?? ''}`;
+  return /\bone command per\b/i.test(text) || /\bone\b[^.\n]{0,40}?\bper `?execute_command\b/i.test(text);
 }
 
 /** The refusal of a chained command line in such a mode */
