@@ -61,6 +61,18 @@ export function locateFirst(candidates: readonly string[], fallback: string, exi
   return fallback;
 }
 
+/**
+ * The shipped files the modes' prompts point at (the spec audit script, the Mermaid runtime),
+ * where they are on this machine. Reading them is in every session's scope: Code Architect copies
+ * the runtime into the project, and in a dev or per-user install it lies in the home folder.
+ */
+export function shippedModeFiles(exists: (path: string) => boolean = existsSync): string[] {
+  return [
+    locateFirst(specAuditScriptCandidates(), '', exists),
+    locateFirst(mermaidScriptCandidates(), '', exists),
+  ].filter(Boolean);
+}
+
 /** `text` with every `placeholder` replaced; `replacement` is only called when there is one. */
 function replaceAll(text: string, placeholder: string, replacement: () => string): string {
   // split/join rather than replace: a path may hold `$&` and the like

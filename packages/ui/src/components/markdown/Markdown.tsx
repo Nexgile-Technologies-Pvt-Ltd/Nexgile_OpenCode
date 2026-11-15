@@ -117,6 +117,14 @@ interface CollapsibleContext {
  * @param hideFirstMermaidExpand - Whether to hide the expand button on the first
  *   mermaid block when the message starts with a mermaid fence. Defaults to true.
  */
+/**
+ * Inline code in a table cell breaks only where it has to. Inline code wraps anywhere so a long
+ * token never widens a paragraph, but in a table that lets the column shrink to a letter or two:
+ * a summary's File column of `agent_generated/architecture/diagrams/ARCH-001-….mmd` paths was
+ * 47px wide, one or two letters a line. The table scrolls sideways instead.
+ */
+const TABLE_INLINE_CODE = '[&_.inline-code]:wrap-break-word'
+
 function stableHash(input: string): string {
   let hash = 2166136261
   for (let i = 0; i < input.length; i += 1) {
@@ -395,7 +403,7 @@ function createComponents(
       // Clean tables
       table: ({ children }) => (
         <div className="my-3 overflow-x-auto">
-          <table className="min-w-full text-label-lg">{children}</table>
+          <table className={cn('min-w-full text-label-lg', TABLE_INLINE_CODE)}>{children}</table>
         </div>
       ),
       thead: ({ children }) => <thead className="border-b">{children}</thead>,
@@ -522,7 +530,7 @@ function createComponents(
     // Beautiful tables
     table: ({ children }) => (
       <div className="my-4 overflow-x-auto rounded-md border">
-        <table className="min-w-full divide-y divide-border">{children}</table>
+        <table className={cn('min-w-full divide-y divide-border', TABLE_INLINE_CODE)}>{children}</table>
       </div>
     ),
     thead: ({ children }) => <thead className="bg-fill-hover">{children}</thead>,

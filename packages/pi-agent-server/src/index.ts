@@ -32,7 +32,6 @@ import {
   createEditToolDefinition,
   createWriteToolDefinition,
   createGrepToolDefinition,
-  createFindToolDefinition,
   createLsToolDefinition,
   createToolSearchExtension,
   type BashOperations,
@@ -72,6 +71,7 @@ import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
 import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import { withBashCommandAlias } from './bash-command-alias.ts';
+import { createFindTool } from './windows-find.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
@@ -708,7 +708,8 @@ async function ensureSession(): Promise<AgentSession> {
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),
-    createFindToolDefinition(cwd),
+    // Pi's find, with path patterns (`**/*.ts`) run as written on Windows (windows-find.ts)
+    createFindTool(cwd),
     createLsToolDefinition(cwd),
     // The Coding Agent's to-do list (Claude has TodoWrite); every mode keeps it
     createUpdateTodoListTool(),

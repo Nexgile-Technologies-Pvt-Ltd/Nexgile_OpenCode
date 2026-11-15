@@ -7,8 +7,9 @@
  *   added to it (multi-root, E2-10),
  * - the trusted folders (Settings → Permissions → Trusted folders),
  * - the app's own folders: the workspace (session files, plans, data) and the
- *   config folder, plus the system temp folder, and for reads ~/.agents/skills
- *   and the app docs (~/.nexgile/docs).
+ *   config folder, plus the system temp folder, and for reads ~/.agents/skills,
+ *   the app docs (~/.nexgile/docs) and the files the app ships for its modes
+ *   (the Mermaid runtime, the spec audit script).
  *
  * Outside them:
  * - a write (file tools, shell redirects and path arguments of commands that are
@@ -28,6 +29,7 @@ import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
+import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
 
@@ -123,7 +125,9 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   if (!isPathInside(home, target)) return true;
   // Shared skills, and the app docs the system prompt points to (~/.nexgile/docs)
   const readable = [resolve(homedir(), '.agents', 'skills'), resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs')];
-  return readable.some(folder => isPathInside(normalizeFolderPath(folder), target));
+  if (readable.some(folder => isPathInside(normalizeFolderPath(folder), target))) return true;
+  // The files the app ships for its modes to use (the Mermaid runtime Code Architect copies)
+  return shippedModeFiles().some(file => normalizeFolderPath(file) === target);
 }
 
 /** Paths a shell line touches: redirect targets (writes) and path-like arguments. Exported for tests. */
@@ -151,15 +155,39 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     // An interpreter's inline code or a shell script string is not a path
     if (/^(sh|bash|zsh|dash|eval|python3?|node|bun|deno|ruby|perl|php)$/.test(name) && argv.some(a => a === '-c' || a === '-e')) continue;
     const readOnly = READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'));
-    for (const word of argv.slice(1)) {
+    const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
+    for (const [index, word] of argv.slice(1).entries()) {
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
-      const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3) : word;
+      const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
+        : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length) : word;
       if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
       const abs = shellWordToPath(candidate, base, platform);
-      if (abs) found.push({ path: abs, access: readOnly ? 'read' : 'write' });
+      // `cp` reads what it copies and writes only its destination
+      const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) ? 'read' : 'write';
+      if (abs) found.push({ path: abs, access });
     }
   }
   return found;
+}
+
+/**
+ * Which of `cp`'s arguments is its destination: the folder `-t` / `--target-directory` names, else
+ * the last operand; undefined when there is no second operand. Code Architect's
+ * `cp "<app>/mermaid.min.js" "agent_generated/…"` asked as "Writes outside the connected folders
+ * (…mermaid.min.js)": every path a command named counted as written.
+ */
+function copyDestination(args: string[]): number | undefined {
+  const operands: number[] = [];
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (options && arg === '--') { options = false; continue; }
+    if (options && arg.startsWith('--target-directory=')) return i;
+    if (options && (arg === '--target-directory' || /^-[A-Za-z]*t$/.test(arg))) return i + 1 < args.length ? i + 1 : undefined;
+    if (options && arg.startsWith('-') && arg !== '-') continue;
+    operands.push(i);
+  }
+  return operands.length >= 2 ? operands[operands.length - 1] : undefined;
 }
 
 /** The folder `cd <dir>` / `pushd <dir>` moves to, or null for any other command (and for `cd -`, `cd $X`). */

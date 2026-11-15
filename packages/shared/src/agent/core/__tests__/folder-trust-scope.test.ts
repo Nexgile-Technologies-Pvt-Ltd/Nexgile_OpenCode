@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   addTrustedFolder,
   getTrustedFoldersPath,
@@ -16,6 +16,8 @@ import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
 import { getFolderScopeViolation } from '../folder-scope.ts';
+import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
+import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
 import { protectedPathReason } from '../always-ask.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
@@ -69,6 +71,8 @@ afterEach(() => {
   else process.env.TMPDIR = originalTmp;
   rmSync(configDir, { recursive: true, force: true });
   rmSync(base, { recursive: true, force: true });
+  // On Windows the project is in the real home folder (HOME does not move homedir() there)
+  rmSync(project, { recursive: true, force: true });
 });
 
 function input(toolName: string, toolInput: Record<string, unknown>, mode: PermissionMode, manager?: PermissionManager): PreToolUseInput {
@@ -168,13 +172,50 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Read', { file_path: '/etc/hosts' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Grep', { pattern: 'x', path: homeOutside }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
     expect(getFolderScopeViolation('Bash', { command: `echo hi > ${systemOutside}/x.txt` }, ctx)).toMatchObject({ access: 'write' });
-    expect(getFolderScopeViolation('Bash', { command: `cp ${homeOutside}/secret.txt ./` }, ctx)).toMatchObject({ access: 'write' });
+    expect(getFolderScopeViolation('Bash', { command: `cp ${homeOutside}/secret.txt ./` }, ctx)).toMatchObject({ access: 'read' });
     expect(getFolderScopeViolation('Bash', { command: `cat ${homeOutside}/notes.txt` }, ctx)).toMatchObject({ access: 'read' });
     expect(getFolderScopeViolation('Bash', { command: 'npm test && cat src/a.ts > out.txt 2>/dev/null' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Bash', { command: 'git commit -m "fix src/a.ts"' }, ctx)).toBeNull();
     // The app docs the system prompt points to stay readable, even with another config folder
     expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile/docs/permissions.md' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile', 'credentials.enc') }, ctx)).not.toBeNull();
+  });
+
+  // `cp a b` counted every path as written: copying a file in made it a write outside the folders
+  it('cp reads what it copies and writes only its destination', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const outside = resolve(systemOutside);
+    expect(getFolderScopeViolation('Bash', { command: `cp "${join(homeOutside, 'secret.txt')}" ./` }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
+    expect(getFolderScopeViolation('Bash', { command: `cp src/a.ts "${join(outside, 'a.ts')}"` }, ctx)).toMatchObject({ access: 'write', folder: outside });
+    expect(getFolderScopeViolation('Bash', { command: `cp -t "${outside}" src/a.ts src/b.ts` }, ctx)).toMatchObject({ access: 'write', paths: [outside] });
+    expect(getFolderScopeViolation('Bash', { command: `cp -r --target-directory="${outside}" src` }, ctx)).toMatchObject({ access: 'write' });
+    expect(getFolderScopeViolation('Bash', { command: 'cp src/a.ts src/b.ts' }, ctx)).toBeNull();
+    // mv still moves its sources away
+    expect(getFolderScopeViolation('Bash', { command: `mv "${join(outside, 'a.txt')}" ./` }, ctx)).toMatchObject({ access: 'write' });
+  });
+
+  // Code Architect's instructions copy the shipped Mermaid runtime into the project; in a dev or
+  // per-user install it lies in the home folder, and the copy asked "Writes outside the connected folders"
+  it('lets a mode copy the files the app ships for it, and nothing beside them', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    // An install in the home folder, outside the connected folders (on Windows the real home:
+    // HOME does not move homedir() there, so it is removed afterwards)
+    const app = mkdtempSync(join(homedir(), 'nexgile-app-'));
+    mkdirSync(join(app, 'resources', 'vendor'), { recursive: true });
+    const runtime = join(app, 'resources', 'vendor', 'mermaid.min.js');
+    writeFileSync(runtime, '/* mermaid */');
+    setBundledAssetsRoot(app);
+    try {
+      expect(shippedModeFiles().map(file => resolve(file))).toContain(resolve(runtime));
+      expect(getFolderScopeViolation('Bash', { command: `cp "${runtime}" "agent_generated/architecture/diagrams/mermaid.min.js"` }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Read', { file_path: runtime }, ctx)).toBeNull();
+      const neighbour = join(app, 'resources', 'vendor', 'other.js');
+      expect(getFolderScopeViolation('Read', { file_path: neighbour }, ctx)).toMatchObject({ access: 'read' });
+      expect(getFolderScopeViolation('Bash', { command: `cp "${neighbour}" ./x.js` }, ctx)).toMatchObject({ access: 'read' });
+    } finally {
+      setBundledAssetsRoot('');
+      rmSync(app, { recursive: true, force: true });
+    }
   });
 
   it('asks in every mode that can ask, including Execute; Explore blocks', async () => {
