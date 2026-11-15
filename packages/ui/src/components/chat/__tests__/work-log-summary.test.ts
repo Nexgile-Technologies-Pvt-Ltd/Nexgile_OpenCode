@@ -137,6 +137,39 @@ describe('turnFileChanges', () => {
     const [file] = turnFileChanges([step('Write', { file_path: '/p/README.md', content: '# Hi\n' })])
     expect(file!.edited).toBe(false)
   })
+
+  // UI Designer wrote its preview and fixed it twice: "+705 −9" for a new file of 693 lines
+  it('counts a file the turn created as it ended up, its edits replayed on the written text', () => {
+    const written = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
+    const [file] = turnFileChanges([
+      step('Write', { file_path: '/p/ui/preview.html', content: written }),
+      // Pi's edit: two replacements, one of them removing a line
+      step('Edit', { file_path: '/p/ui/preview.html', edits: [{ oldText: 'line 2\n', newText: 'line two\n' }, { oldText: 'line 4\nline 5\n', newText: 'line 4-5\n' }], old_string: 'line 2\n', new_string: 'line two\n' }),
+      step('Edit', { file_path: '/p/ui/preview.html', old_string: 'line 9', new_string: 'line nine' }),
+    ])
+    expect(file).toMatchObject({ additions: 9, deletions: 0, edited: false })
+  })
+
+  it('adds up the steps when an edit cannot be replayed, or the file was there before', () => {
+    const created = [
+      step('Write', { file_path: '/p/a.txt', content: 'a\nb\n' }),
+      step('Edit', { file_path: '/p/a.txt', old_string: 'not there', new_string: 'x' }),
+    ]
+    const summed = computeEditWriteDiffStats('Write', { content: 'a\nb\n' })!.additions + computeEditWriteDiffStats('Edit', { old_string: 'not there', new_string: 'x' })!.additions
+    expect(turnFileChanges(created)[0]!.additions).toBe(summed)
+    // A rewrite measured against the file as it was, then an edit: not a new file
+    const rewritten = [
+      step('Write', { file_path: '/p/b.txt', content: 'a\nb\n' }, { diffStats: { additions: 2, deletions: 5 } }),
+      step('Edit', { file_path: '/p/b.txt', old_string: 'a', new_string: 'c' }),
+    ]
+    expect(turnFileChanges(rewritten)[0]).toMatchObject({ deletions: 5 + computeEditWriteDiffStats('Edit', { old_string: 'a', new_string: 'c' })!.deletions })
+  })
+
+  it("counts every replacement of a Pi edit, not only the first", () => {
+    const first = computeEditWriteDiffStats('Edit', { old_string: 'a', new_string: 'b' })!
+    const pi = computeEditWriteDiffStats('Edit', { edits: [{ oldText: 'a', newText: 'b' }, { oldText: 'c', newText: 'd' }, { oldText: 'e', newText: 'f' }], old_string: 'a', new_string: 'b' })!
+    expect(pi).toEqual({ additions: 3 * first.additions, deletions: 3 * first.deletions })
+  })
 })
 
 describe('the live line: what the agent is doing now', () => {

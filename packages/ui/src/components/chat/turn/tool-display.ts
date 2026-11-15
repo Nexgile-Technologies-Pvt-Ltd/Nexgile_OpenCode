@@ -83,6 +83,26 @@ export function computeEditWriteDiffStats(
       return { additions: totalAdditions, deletions: totalDeletions }
     }
 
+    // Pi format: { edits: [{ oldText, newText }] }. Its event adapter copies only the first pair
+    // into old_string / new_string, so a step with four edits counted one of them.
+    if (Array.isArray(toolInput.edits) && toolInput.edits.length > 0) {
+      let totalAdditions = 0
+      let totalDeletions = 0
+      for (const edit of toolInput.edits as Array<{ oldText?: unknown; newText?: unknown }>) {
+        const oldText = typeof edit?.oldText === 'string' ? edit.oldText : ''
+        const newText = typeof edit?.newText === 'string' ? edit.newText : ''
+        if (!oldText && !newText) continue
+        const stats = getDiffStats(parseDiffFromFile(
+          { name: 'file', contents: oldText, lang: 'text' },
+          { name: 'file', contents: newText, lang: 'text' },
+        ))
+        totalAdditions += stats.additions
+        totalDeletions += stats.deletions
+      }
+      if (totalAdditions === 0 && totalDeletions === 0) return null
+      return { additions: totalAdditions, deletions: totalDeletions }
+    }
+
     // Claude Code format: { file_path, old_string, new_string }
     const oldString = (toolInput.old_string as string) ?? ''
     const newString = (toolInput.new_string as string) ?? ''

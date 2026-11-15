@@ -851,6 +851,7 @@ export async function executeBrowserToolCommand(args: {
   /** Read the page's address when the result has a screenshot (BRW-15: is it the app running here?). */
   pageUrlWithImage?: boolean;
 }): Promise<BrowserCommandResult> {
+  args = { ...args, command: normalizeBrowserCommand(args.command) };
   const name = normalizeBrowserSessionName(args.browserSession);
   if (!isValidBrowserSessionName(name)) {
     throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
@@ -1034,10 +1035,32 @@ function reachesPage(command: string | string[]): boolean {
 }
 
 /**
+ * A `browser_tool` command as the runtime takes it. A JSON array sent as a string
+ * (`"[\"evaluate\", \"document.title\"]"`) is array mode: told to "use array mode" after an
+ * unclosed quote, DeepSeek wrote the array that way, and four page checks of one turn failed to
+ * parse. No browser command starts with `[`, so a string that is a JSON array of strings is one.
+ */
+export function normalizeBrowserCommand(command: unknown): string | string[] {
+  if (Array.isArray(command)) return command.map(String);
+  if (typeof command !== 'string') return '';
+  const trimmed = command.trim();
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(part => typeof part === 'string')) return parsed;
+    } catch {
+      // Not JSON: read as a command line, which reports what is wrong with it
+    }
+  }
+  return command;
+}
+
+/**
  * The command names a `browser_tool` call runs, lower-cased, in order: the first word of each
  * batch part, or the array's first element (array mode). For the mode and permission checks.
  */
-export function browserCommandNames(command: unknown): string[] {
+export function browserCommandNames(input: unknown): string[] {
+  const command = normalizeBrowserCommand(input);
   if (Array.isArray(command)) return command.length > 0 ? [String(command[0]).trim().toLowerCase()] : [];
   if (typeof command !== 'string' || !command.trim()) return [];
   try {

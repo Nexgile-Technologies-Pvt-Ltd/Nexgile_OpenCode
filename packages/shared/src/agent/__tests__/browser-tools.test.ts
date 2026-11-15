@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBrowserTools, type BrowserPaneFns } from '../browser-tools'
+import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime'
 
 // ============================================================================
 // Mock BrowserPaneFns
@@ -1134,6 +1135,27 @@ describe('createBrowserTools', () => {
 
       expect(evaluatedExpression).toBe("document.title + ';' + location.href")
       expect(result.content[0].text).toContain('ok')
+    })
+
+    // Told to "use array mode" after an unclosed quote, DeepSeek sent the array as a JSON string:
+    // four page checks of one turn failed "Parse error: unclosed quote"
+    it('takes an array sent as a JSON string as array mode', async () => {
+      let evaluatedExpression = ''
+      mockFns.evaluate = async (expression) => {
+        evaluatedExpression = expression
+        return 7
+      }
+      const result = await executeTool(tools, 'browser_tool', {
+        command: '["evaluate", "document.querySelectorAll(\\"tbody tr\\").length"]',
+      })
+      expect(evaluatedExpression).toBe('document.querySelectorAll("tbody tr").length')
+      expect(result.content[0].text).toContain('7')
+      expect(normalizeBrowserCommand('["fill", "input[type=search]", "zzz"]')).toEqual(['fill', 'input[type=search]', 'zzz'])
+      expect(browserCommandNames('["click-at", "350", "200"]')).toEqual(['click-at'])
+      // Anything else stays a command line
+      expect(normalizeBrowserCommand('click @e3')).toBe('click @e3')
+      expect(normalizeBrowserCommand('[not json')).toBe('[not json')
+      expect(normalizeBrowserCommand('[1, 2]')).toBe('[1, 2]')
     })
 
     it('lists browser windows via windows command without release hint', async () => {

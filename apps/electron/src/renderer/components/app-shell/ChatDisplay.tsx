@@ -1007,8 +1007,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, t])
 
-  // UI Designer's preview files (MSH-03): the Preview button under a turn opens the file rendered.
-  // The overlay's sandbox runs no scripts, so the preview shows its default state.
+  // UI Designer's preview files (MSH-03): the Preview button under a turn opens the file rendered,
+  // with its script running in the page's own origin and no network (`allowScripts`): the script
+  // fills its tables and drives its toggles; without it an invoices screen showed an empty table.
   const [uiPreview, setUiPreview] = useState<{ path: string; html: string } | null>(null)
   const handleOpenUiPreview = useCallback(async (path: string) => {
     const isAbsolute = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
@@ -2228,6 +2229,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           html={uiPreview.html}
           title={uiPreview.path.split(/[\\/]/).pop()}
           theme={isDark ? 'dark' : 'light'}
+          allowScripts
         />
       )}
 

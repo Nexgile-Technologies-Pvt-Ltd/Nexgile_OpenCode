@@ -14,7 +14,7 @@ import i18n from 'i18next'
 import { normalizePath } from '@nexgile/core/utils'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import type { ActivityItem } from '../TurnCard'
-import { activityDiffStats, getToolDisplayName } from './tool-display'
+import { activityDiffStats, computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
 
 /** Activities with status `error` — shown as a "N failed" chip on the collapsed row. */
 export function countFailedActivities(activities: ActivityItem[]): number {
@@ -251,12 +251,44 @@ export interface TurnFileChange {
   edited: boolean
 }
 
+/** A step's edits as text replacements (Pi's `edits[]`, else `old_string` / `new_string`), or null */
+function textReplacements(input: Record<string, unknown> | undefined): Array<{ from: string; to: string; all: boolean }> | null {
+  if (!input) return null
+  if (Array.isArray(input.edits) && input.edits.length > 0) {
+    const pairs = (input.edits as Array<{ oldText?: unknown; newText?: unknown }>).map(edit =>
+      typeof edit?.oldText === 'string' && typeof edit.newText === 'string' ? { from: edit.oldText, to: edit.newText, all: false } : null)
+    return pairs.every(pair => pair !== null) ? pairs as Array<{ from: string; to: string; all: boolean }> : null
+  }
+  if (typeof input.old_string === 'string' && typeof input.new_string === 'string') {
+    return [{ from: input.old_string, to: input.new_string, all: input.replace_all === true }]
+  }
+  return null
+}
+
+/** `content` after a step's edits, or null when one of them does not match it exactly */
+function replayEdit(content: string, input: Record<string, unknown> | undefined): string | null {
+  const pairs = textReplacements(input)
+  if (!pairs) return null
+  let next = content
+  for (const { from, to, all } of pairs) {
+    if (!from || !next.includes(from)) return null
+    next = all ? next.split(from).join(to) : next.replace(from, () => to)
+  }
+  return next
+}
+
 /**
  * The files a turn changed with the lines added and removed in each, largest change first, as
  * Claude Code's "Edited 2 files" card lists them. Failed edits changed nothing and are left out.
+ * A file the turn created (written first, with no count measured against an earlier version) is
+ * counted as it ended up: UI Designer's preview, written and then fixed twice, read "+705 −9" for
+ * a new file of 693 lines. Its edits are replayed on the written text; when one does not match
+ * exactly, the steps' counts are added up instead.
  */
 export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
   const byPath = new Map<string, TurnFileChange>()
+  /** The text of each file the turn created, as its steps left it (null: could not follow) */
+  const created = new Map<string, string | null>()
   for (const activity of activities) {
     if (activity.type !== 'tool' || activity.status === 'error' || activity.error) continue
     const kind = stepKind(activity.toolName)
@@ -264,12 +296,27 @@ export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
     const path = filePathOf(activity)
     if (!path) continue
     const key = normalizePath(path)
+    const content = typeof activity.toolInput?.content === 'string' ? activity.toolInput.content : null
+    if (!byPath.has(key)) {
+      // The turn's first step on the file: a Write with nothing measured against an earlier version
+      if (kind === 'write' && !activity.diffStats && content !== null) created.set(key, content)
+    } else if (created.has(key)) {
+      // A created file written again is that text; an edit changes the text the turn left
+      const current = created.get(key) ?? null
+      created.set(key, kind === 'write' ? content : current === null ? null : replayEdit(current, activity.toolInput))
+    }
     const entry = byPath.get(key) ?? { path, name: baseName(path), additions: 0, deletions: 0, edited: true }
     const stats = activityDiffStats(activity)
     entry.additions += stats?.additions ?? 0
     entry.deletions += stats?.deletions ?? 0
     if (kind === 'write') entry.edited = false
     byPath.set(key, entry)
+  }
+  for (const [key, content] of created) {
+    const entry = byPath.get(key)
+    if (!entry || content == null) continue
+    entry.additions = computeEditWriteDiffStats('Write', { content })?.additions ?? 0
+    entry.deletions = 0
   }
   return [...byPath.values()].sort((a, b) => (b.additions + b.deletions) - (a.additions + a.deletions))
 }

@@ -87,7 +87,7 @@ import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
 import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-modes.ts';
-import { browserCommandNames } from '../browser-tool-runtime.ts';
+import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
@@ -1413,7 +1413,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       getSessionMode(sessionId).slug,
       toolName,
       browserCommandNames(input.command),
-      Array.isArray(input.command) ? input.command.map(String).join(' ') : String(input.command ?? ''),
+      ((command) => Array.isArray(command) ? command.join(' ') : command)(normalizeBrowserCommand(input.command)),
       key => permissionManager.isCommandWhitelisted(key),
     );
     if (browserPrompt && agentToolDecision.type !== 'auto_allow') {

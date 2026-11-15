@@ -2,12 +2,13 @@
  * HTMLPreviewOverlay - Fullscreen overlay for viewing rendered HTML content.
  *
  * Uses PreviewOverlay as the base for consistent modal/fullscreen behavior.
- * Renders HTML in a sandboxed iframe (no script execution).
+ * Renders HTML in a sandboxed iframe: no script execution, unless `allowScripts` (then in the
+ * page's own origin, see html-preview-frame.ts).
  * Links open in the system browser via Electron's will-navigate handler.
  *
  * Supports multiple items with arrow navigation in the header.
  * The iframe auto-sizes to its content height by reading contentDocument.scrollHeight
- * on load (possible because allow-same-origin is set).
+ * on load (possible because allow-same-origin is set), or from the size the scripted page reports.
  */
 
 import * as React from 'react'
@@ -16,21 +17,7 @@ import { Globe } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
 import { ItemNavigator } from './ItemNavigator'
-
-/**
- * Inject `<base target="_top">` so link clicks navigate the top frame,
- * which Electron's will-navigate handler intercepts → system browser.
- */
-function injectBaseTarget(html: string): string {
-  if (/<base\s/i.test(html)) return html
-  if (/<head[^>]*>/i.test(html)) {
-    return html.replace(/(<head[^>]*>)/i, '$1<base target="_top">')
-  }
-  if (/<html[^>]*>/i.test(html)) {
-    return html.replace(/(<html[^>]*>)/i, '$1<head><base target="_top"></head>')
-  }
-  return `<head><base target="_top"></head>${html}`
-}
+import { htmlPreviewSandbox, prepareHtmlPreview, readHtmlPreviewSize } from './html-preview-frame'
 
 interface PreviewItem {
   src: string
@@ -56,6 +43,11 @@ export interface HTMLPreviewOverlayProps {
   title?: string
   /** Theme mode for dark/light styling */
   theme?: 'light' | 'dark'
+  /**
+   * Run the page's scripts, in its own origin with no network (UI Designer's previews, whose
+   * script fills the screen and drives its tabs and toggles). Off by default.
+   */
+  allowScripts?: boolean
 }
 
 export function HTMLPreviewOverlay({
@@ -68,6 +60,7 @@ export function HTMLPreviewOverlay({
   initialIndex = 0,
   title,
   theme,
+  allowScripts = false,
 }: HTMLPreviewOverlayProps) {
   // Normalize: single html prop → single item, or use items array
   const { t } = useTranslation()
@@ -131,14 +124,26 @@ export function HTMLPreviewOverlay({
 
   // Preprocess active HTML
   const processedHtml = React.useMemo(
-    () => activeContent ? injectBaseTarget(activeContent) : null,
-    [activeContent]
+    () => activeContent ? prepareHtmlPreview(activeContent, allowScripts) : null,
+    [activeContent, allowScripts]
   )
+
+  // A scripted page reports its size (the app cannot read a page of another origin)
+  React.useEffect(() => {
+    if (!allowScripts || !isOpen) return
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return
+      const size = readHtmlPreviewSize(event.data)
+      if (size) setContentSize(size)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [allowScripts, isOpen])
 
   // Read iframe content dimensions after it loads
   const handleLoad = React.useCallback(() => {
     const iframe = iframeRef.current
-    if (!iframe) return
+    if (!iframe || allowScripts) return
     try {
       const doc = iframe.contentDocument
       if (!doc?.body) return
@@ -153,13 +158,14 @@ export function HTMLPreviewOverlay({
     } catch {
       // Cross-origin access denied
     }
-  }, [])
+  }, [allowScripts])
 
   const iframeHeight = contentSize
     ? `${contentSize.height}px`
     : 'calc(100vh - 200px)'
 
-  const measured = contentSize !== null
+  // A scripted page shows at once: if its size report never comes, it keeps the default height
+  const measured = contentSize !== null || allowScripts
 
   // Header actions: item navigation + copy button
   const headerActions = (
@@ -201,7 +207,7 @@ export function HTMLPreviewOverlay({
           >
             <iframe
               ref={iframeRef}
-              sandbox="allow-same-origin allow-top-navigation-by-user-activation"
+              sandbox={htmlPreviewSandbox(allowScripts)}
               srcDoc={processedHtml}
               onLoad={handleLoad}
               title={activeItem?.label || title || 'HTML Preview'}
