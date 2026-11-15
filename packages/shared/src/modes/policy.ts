@@ -48,6 +48,11 @@ export interface ModeToolCheckContext {
   projectRoot?: string;
   /** The names of a source's MCP server besides its slug, for `allowedMcpServers` (MCP-10). */
   mcpServerNames?: McpServerNamesLookup;
+  /**
+   * The call is the shell command a `dev_server` start runs (the pipeline judges it as Bash):
+   * it is not held to one command per call.
+   */
+  devServerStart?: boolean;
 }
 
 /** The servers a mode is limited to, for a refusal ("playwright, github"). */
@@ -161,8 +166,10 @@ export function evaluateModeToolUse(
     }
   }
   // The rule is about the shell tools (the modes' `execute_command`): a dev server started with
-  // `dev_server` may need `$env:PORT=3100; npm start` in PowerShell
-  if (cls === 'command' && SHELL_TOOL_NAMES.has(toolName.toLowerCase()) && modeRunsOneCommandPerCall(mode)) {
+  // `dev_server` may need `$env:PORT=3100; npm start` in PowerShell. The pipeline judges a start as
+  // the Bash call it runs, so it says so (`devServerStart`); API Tester's start with a data file
+  // set first was refused "runs 4" and told to run each command in its own call.
+  if (cls === 'command' && SHELL_TOOL_NAMES.has(toolName.toLowerCase()) && !ctx.devServerStart && modeRunsOneCommandPerCall(mode)) {
     for (const field of COMMAND_FIELDS) {
       const command = input[field];
       if (typeof command !== 'string') continue;

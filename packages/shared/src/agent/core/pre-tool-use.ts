@@ -716,6 +716,8 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
+  /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
+  devServerStart?: boolean;
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -842,7 +844,7 @@ function ruleCallDetail(toolName: string, input: Record<string, unknown>): strin
 function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
   const command = devServerStartCommand(ctx.input);
   if (command === null || !command.trim()) return { type: 'allow' };
-  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` } });
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` }, devServerStart: true });
   switch (shell.type) {
     case 'allow':
     case 'block':
@@ -1011,6 +1013,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     plansFolderPath,
     projectRoot: resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory }),
     mcpServerNames: (slug) => mcpServerNamesOf(workspaceRootPath, slug),
+    devServerStart: ctx.devServerStart,
   });
   if (modeDecision.type === 'block') {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);

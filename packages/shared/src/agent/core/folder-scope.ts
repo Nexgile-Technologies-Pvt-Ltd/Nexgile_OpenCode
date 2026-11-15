@@ -7,7 +7,8 @@
  *   added to it (multi-root, E2-10),
  * - the trusted folders (Settings → Permissions → Trusted folders),
  * - the app's own folders: the workspace (session files, plans, data) and the
- *   config folder, plus the system temp folder, and for reads ~/.agents/skills,
+ *   config folder, plus the system temp folder (on Windows in its short and long names,
+ *   and the user's temp folder `%LOCALAPPDATA%\Temp`), and for reads ~/.agents/skills,
  *   the app docs (~/.nexgile/docs) and the files the app ships for its modes
  *   (the Mermaid runtime, the spec audit script).
  *
@@ -24,6 +25,7 @@
  * which covers that folder for the rest of the session.
  */
 
+import { realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
@@ -97,6 +99,36 @@ export function shellWordToPath(word: string, base: string, platform: NodeJS.Pla
   return pathApi.isAbsolute(expanded) ? pathApi.resolve(expanded) : pathApi.resolve(base, expanded);
 }
 
+function longPathName(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The system temp folder, in each form a path to it takes on Windows. TEMP often holds the 8.3
+ * short name (`C:\Users\ADMINI~1\AppData\Local\Temp\2`) where a path the agent writes has the long
+ * one (`C:\Users\Administrator\…`), and a Remote Desktop session's temp is a numbered folder in
+ * the user's temp folder (`%LOCALAPPDATA%\Temp`), which the agent may pick itself: API Tester's
+ * disposable data file there asked "Writes outside the connected folders" in Execute. The parent
+ * counts only when it is a temp folder, so TEMP=D:\2 does not bring in D:\. Exported for tests.
+ */
+export function tempFolders(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  temp: string = tmpdir(),
+  longName: (path: string) => string = longPathName,
+): string[] {
+  if (platform !== 'win32') return [temp];
+  const folders = [temp];
+  const parent = win32.dirname(temp);
+  if (/^\d+$/.test(win32.basename(temp)) && /^te?mp$/i.test(win32.basename(parent))) folders.push(parent);
+  if (env.LOCALAPPDATA) folders.push(win32.join(env.LOCALAPPDATA, 'Temp'));
+  return [...folders, ...folders.map(longName)];
+}
+
 /** The connected folders of a session, normalized. */
 export function connectedFolders(ctx: FolderScopeContext): string[] {
   const folders = [
@@ -106,7 +138,7 @@ export function connectedFolders(ctx: FolderScopeContext): string[] {
     ctx.plansFolderPath,
     ctx.dataFolderPath,
     resolveConfigDir(),
-    tmpdir(),
+    ...tempFolders(),
     ...listTrustedFolders().map(f => f.path),
   ].filter((p): p is string => !!p);
   return [...new Set(folders.map(normalizeFolderPath))];

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -15,7 +15,7 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
-import { getFolderScopeViolation } from '../folder-scope.ts';
+import { getFolderScopeViolation, tempFolders } from '../folder-scope.ts';
 import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
@@ -181,6 +181,29 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile', 'credentials.enc') }, ctx)).not.toBeNull();
   });
 
+  // API Tester wrote its disposable data file to %LOCALAPPDATA%\Temp, by its long name, where TEMP was
+  // C:\Users\ADMINI~1\AppData\Local\Temp\2: "Writes outside the connected folders" in Execute
+  it('the temp folder counts in its short and long names, and the user temp folder on Windows', () => {
+    const long = (path: string) => path.replace('ADMINI~1', 'Administrator');
+    const env = { LOCALAPPDATA: 'C:\\Users\\Administrator\\AppData\\Local' };
+    const forms = tempFolders('win32', env, 'C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\2', long);
+    expect(forms).toContain('C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\2');
+    expect(forms).toContain('C:\\Users\\Administrator\\AppData\\Local\\Temp\\2');
+    expect(forms).toContain('C:\\Users\\ADMINI~1\\AppData\\Local\\Temp');
+    expect(forms).toContain('C:\\Users\\Administrator\\AppData\\Local\\Temp');
+    // A numbered TEMP elsewhere does not bring in its parent
+    expect(tempFolders('win32', {}, 'D:\\2', long)).toEqual(['D:\\2', 'D:\\2']);
+    expect(tempFolders('linux', env, '/tmp', long)).toEqual(['/tmp']);
+
+    if (process.platform !== 'win32') return;
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    expect(getFolderScopeViolation('Write', { file_path: join(realpathSync.native(tmpdir()), 'scratch.txt') }, ctx)).toBeNull();
+    if (process.env.LOCALAPPDATA) {
+      expect(getFolderScopeViolation('Write', { file_path: join(process.env.LOCALAPPDATA, 'Temp', 'nx-curl', '.env') }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Write', { file_path: join(process.env.LOCALAPPDATA, 'Programs', 'x.txt') }, ctx)).toMatchObject({ access: 'write' });
+    }
+  });
+
   // `cp a b` counted every path as written: copying a file in made it a write outside the folders
   it('cp reads what it copies and writes only its destination', () => {
     const ctx = { workingDirectory: project, workspaceRootPath };
@@ -267,6 +290,8 @@ describe('multi-root sessions (E2-10)', () => {
     addTrustedFolder(project);
     extra = mkdtempSync(join(homedir(), 'second-'));
   });
+  // In the real home folder on Windows, like the project
+  afterEach(() => rmSync(extra, { recursive: true, force: true }));
 
   async function decideWith(toolName: string, toolInput: Record<string, unknown>, mode: PermissionMode, additionalDirectories?: string[]) {
     const ctx = { ...input(toolName, toolInput, mode), additionalDirectories };
