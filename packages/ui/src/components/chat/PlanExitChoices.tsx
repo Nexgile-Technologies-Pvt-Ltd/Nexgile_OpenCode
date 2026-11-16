@@ -27,7 +27,7 @@ export interface PlanExitComment {
 }
 
 /** Preview edits stay with the document, including errors and retries, rather than starting a chat. */
-export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComment, onFeedbackChange, externalBusy = false, toolbar, open = true, onClose }: {
+export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComment, onFeedbackChange, externalBusy = false, toolbar, open = true, onClose, documentLabel = 'plan' }: {
   storageKey: string
   comments: PlanExitComment[]
   onEdit: (action: 'apply' | 'undo' | 'cancel' | 'status', entry?: { quote: string; instruction: string; id?: string }) => Promise<import('@nexgile/shared/protocol').PlanPreviewEditResult>
@@ -37,6 +37,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
   toolbar?: React.ReactNode
   open?: boolean
   onClose?: () => void
+  documentLabel?: 'plan' | 'document'
 }) {
   const [feedback, setFeedback] = React.useState(() => {
     try { return localStorage.getItem(storageKey) ?? '' } catch { return '' }
@@ -92,7 +93,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
           setErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : String(error) }))
         }
       }
-      setNotice(cancelled.current ? 'Edit cancelled. Unapplied comments are kept.' : failures ? 'Some edits could not be applied. Retry the failed comments below.' : 'Changes applied to this plan.')
+      setNotice(cancelled.current ? 'Edit cancelled. Unapplied comments are kept.' : failures ? 'Some edits could not be applied. Retry the failed comments below.' : `Changes applied to this ${documentLabel}.`)
     } finally {
       setActive(null)
       try {
@@ -127,15 +128,15 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
         }}>Undo edit</button>
       </div>
       <div hidden={!open} className="absolute right-2 top-full z-floating-menu w-[360px] max-w-[calc(100%_-_1rem)] rounded-lg border border-subtle bg-background shadow-modal-small" data-plan-review-card>
-      <div className="flex max-h-[min(360px,50vh)] flex-col gap-2 overflow-hidden p-3" data-plan-exit-review aria-label="Review this plan" role="group">
+      <div className="flex max-h-[min(360px,50vh)] flex-col gap-2 overflow-hidden p-3" data-plan-exit-review aria-label={`Review this ${documentLabel}`} role="group">
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <span className="text-label font-medium">Review this plan</span>
+        <span className="text-label font-medium">Review this {documentLabel}</span>
         {onClose && <button type="button" aria-label="Close review" onClick={onClose} className="rounded p-1 text-secondary"><X aria-hidden className="size-3.5" /></button>}
       </div>
       <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-      {notice && (notice !== 'Changes applied to this plan.' || (!pending.length && !feedback.trim())) && <p role="status" className="m-0 text-label-sm">{notice}</p>}
+      {notice && (notice !== `Changes applied to this ${documentLabel}.` || (!pending.length && !feedback.trim())) && <p role="status" className="m-0 text-label-sm">{notice}</p>}
       {active && <p role="status" className="m-0 text-label-sm">{active === 'feedback' ? 'Applying overall feedback…' : 'Updating the selected passage…'}</p>}
-      <p className="m-0 text-label-sm text-secondary">Select text in the plan, or hover over a paragraph and choose + to comment on it.</p>
+      <p className="m-0 text-label-sm text-secondary">Select text in the {documentLabel}, or hover over a paragraph and choose + to comment on it.</p>
       {applied.length > 0 && <details open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)} className="shrink-0 text-label-sm" data-plan-comment-history>
         <summary className="cursor-pointer text-secondary">Applied comments ({applied.length})</summary>
         <div className="mt-2 max-h-24 space-y-2 overflow-y-auto">
@@ -161,7 +162,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
       </div>
       <label className="text-label-sm" htmlFor={`${storageKey}-feedback`}>Overall feedback (optional)</label>
       <textarea id={`${storageKey}-feedback`} data-plan-exit-feedback aria-label="Overall feedback" rows={2} value={feedback} disabled={locked}
-        placeholder="Anything to change across the whole plan?"
+        placeholder={`Anything to change across the whole ${documentLabel}?`}
         onChange={event => updateFeedback(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !locked) { event.preventDefault(); submit() } }}
         className="min-h-[56px] max-h-28 w-full shrink-0 resize-y rounded-md border border-subtle bg-background px-2.5 py-2 text-label" />

@@ -716,6 +716,9 @@ export interface PlanPreviewEditResult {
   canUndo: boolean
   busy: boolean
   replacement?: string
+  content?: string
+  replacementText?: string
+  restoredComment?: { id: string; quote: string }
 }
 
 export type SessionCommand =
@@ -736,7 +739,7 @@ export type SessionCommand =
   | { type: 'setAgent'; agentId: string | null }
   | { type: 'setMode'; modeSlug: string }
   | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh'; review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> } }
-  | { type: 'planPreviewEdit'; messageId: string; action: 'apply' | 'undo' | 'cancel' | 'status'; quote?: string; instruction?: string; annotationId?: string }
+  | { type: 'planPreviewEdit'; messageId: string; action: 'apply' | 'undo' | 'cancel' | 'status' | 'save'; quote?: string; instruction?: string; annotationId?: string; document?: { filePath: string; content: string; replacement?: string } }
   | { type: 'setSupervised'; enabled: boolean }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }

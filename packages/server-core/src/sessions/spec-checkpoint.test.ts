@@ -45,6 +45,27 @@ function setup(options: { mode?: string; answers?: Array<{ action: string; text?
 }
 
 describe('spec_checkpoint (Coding Agent parity)', () => {
+  it('echoes preview comments in chat while returning them through the checkpoint, without queueing a turn', async () => {
+    const review = { choice: 'keepRefining' as const, feedback: 'Keep the other requirements unchanged.', comments: [{ quote: 'show it in the cart', comment: 'Explain the empty state.' }] }
+    const { sm, managed, write, run } = setup({ answers: [{ action: 'answer', text: encodeSpecCheckpointReply(review) }] })
+    const events: unknown[] = []
+    ;(sm as unknown as { sendEvent: (event: unknown) => void }).sendEvent = event => events.push(event)
+    write('requirements.md', REQUIREMENTS)
+    const result = await run('requirements')
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.text).toContain('<review_comments>')
+    expect(result.text).toContain('Explain the empty state.')
+    expect(managed.messages).toHaveLength(1)
+    expect(managed.messages[0]!.role).toBe('user')
+    expect(managed.messages[0]!.content).toContain('Review of .nexgile/specs/cart/requirements.md')
+    expect(managed.messages[0]!.content).toContain('> show it in the cart')
+    expect(managed.messages[0]!.content).toContain('Explain the empty state.')
+    expect(managed.messages[0]!.content).not.toContain('specCheckpoint')
+    expect(managed.messageQueue).toHaveLength(0)
+    expect(events).toEqual([expect.objectContaining({ type: 'user_message', status: 'accepted', message: managed.messages[0] })])
+  })
+
   it('is refused outside Spec mode', async () => {
     const { run, asked } = setup({ mode: 'code' })
     const result = await run('requirements')

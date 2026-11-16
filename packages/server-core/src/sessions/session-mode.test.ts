@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { answerPlanWithReply, checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './session-manager/plan-execution.ts'
 import { planKeepPlanningText } from '@nexgile/shared/modes/plan-review'
@@ -74,6 +74,57 @@ describe('direct plan preview edits', () => {
     expect(queries).toHaveLength(1)
     expect(sent).toEqual([])
     expect(managed.isProcessing).toBeFalsy()
+  })
+
+  it('edits an ordinary Markdown file twice, echoes in chat, and undoes on the same file without creating a Plan card', async () => {
+    const state = setup()
+    state.managed.messages = []
+    const edit = (action: 'apply' | 'undo', selected = quote) => state.sm.editPlanPreview(state.managed.id, {
+      type: 'planPreviewEdit', messageId: state.path, action, annotationId: 'external-comment', quote: selected,
+      instruction: 'Make it shorter', document: { filePath: state.path, content: readFileSync(state.path, 'utf8') },
+    })
+    expect(await edit('apply')).toMatchObject({ replacementText: 'Manage tasks in localStorage.', content: original.replace(passage, replacement) })
+    state.managed.agent = { queryLlm: async () => ({ text: JSON.stringify({ find: replacement, replace: 'Keep tasks locally.' }) }) } as never
+    expect(await edit('apply', 'Manage tasks in localStorage.')).toMatchObject({ replacementText: 'Keep tasks locally.' })
+    expect(readFileSync(state.path, 'utf8')).toBe(original.replace(passage, 'Keep tasks locally.'))
+    expect(state.managed.messages.filter(message => message.role === 'plan')).toEqual([])
+    expect(state.managed.messages.filter(message => message.role === 'user')).toHaveLength(2)
+    expect(state.managed.messages.at(-1)?.content).toContain('All text outside the selected passage is unchanged.')
+    expect(await edit('undo')).toMatchObject({ content: original.replace(passage, replacement), restoredComment: { id: 'external-comment', quote: 'Manage tasks in localStorage.' } })
+    expect(await edit('undo')).toMatchObject({ content: original, canUndo: false })
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
+  })
+
+  it('saves Markdown source without a model call, refuses stale saves, and supports Undo', async () => {
+    const state = setup()
+    const request = { type: 'planPreviewEdit' as const, action: 'save' as const, messageId: state.path, document: { filePath: state.path, content: original, replacement: '# Edited source\n' } }
+    expect(await state.sm.editPlanPreview(state.managed.id, request)).toMatchObject({ content: '# Edited source\n', canUndo: true })
+    expect(readFileSync(state.path, 'utf8')).toBe('# Edited source\n')
+    await expect(state.sm.editPlanPreview(state.managed.id, request)).rejects.toThrow('file changed')
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { ...request.document, content: '# Edited source\n', replacement: 'x'.repeat(200001) } })).rejects.toThrow('200,000')
+    expect(await state.sm.editPlanPreview(state.managed.id, { ...request, action: 'undo', document: { filePath: state.path, content: '# Edited source\n' } })).toMatchObject({ content: original, canUndo: false })
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
+    expect(state.queries).toEqual([])
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: undefined })).rejects.toThrow('no editable')
+  })
+
+  it('rejects stale, non-Markdown and Spec checkpoint documents before querying the model', async () => {
+    const state = setup()
+    state.managed.messages = []
+    const request = { type: 'planPreviewEdit' as const, action: 'apply' as const, messageId: 'file', quote, instruction: 'Shorten' }
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { filePath: join(parse(state.path).root, 'nexgile-preview-denied.md'), content: original } })).rejects.toThrow('Access denied')
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, quote: '', annotationId: 'missing-selection', document: { filePath: state.path, content: original } })).rejects.toThrow('Select a passage')
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { filePath: state.path, content: original + 'stale' } })).rejects.toThrow('file changed')
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { filePath: state.path + '.js', content: original } })).rejects.toThrow('no editable')
+    const specDir = join(state.managed.workingDirectory!, '.nexgile', 'specs', 'example')
+    mkdirSync(specDir, { recursive: true })
+    const spec = join(specDir, 'requirements.md')
+    writeFileSync(spec, original)
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { filePath: spec, content: original } })).rejects.toThrow('own checkpoint')
+    state.managed.isProcessing = true
+    await expect(state.sm.editPlanPreview(state.managed.id, { ...request, document: { filePath: state.path, content: original } })).rejects.toThrow('agent is working')
+    expect(state.queries).toEqual([])
+    expect(readFileSync(state.path, 'utf8')).toBe(original)
   })
 
   it('reopens an applied comment against the updated passage, including when the instruction is reused', async () => {

@@ -12,7 +12,7 @@ import { generateMessageId } from '../shared/types'
 import { useEventProcessor } from './event-processor'
 import type { AgentEvent, Effect } from './event-processor'
 import { AppShell } from '@/components/app-shell/AppShell'
-import type { AppShellContextType } from '@/context/AppShellContext'
+import { AppShellProvider, type AppShellContextType } from '@/context/AppShellContext'
 import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
@@ -67,6 +67,7 @@ import {
 } from '@/atoms/background-finished'
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
 import { queuedMessagesAtom, takeAllQueuedText, takeQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
@@ -1888,7 +1889,14 @@ export default function App() {
   }, [focusedSessionId, windowWorkspaceId, handleCreateSession, handleSendMessage, t])
   const reviewSendTarget = focusedSessionId ? 'current' : 'new'
 
-  const handleOpenFile = linkInterceptor.handleOpenFile
+  const openFilePreview = linkInterceptor.handleOpenFile
+  const handleOpenFile = useCallback((path: string) => {
+    if (focusedSessionId && isMarkdownReviewPath(path)) {
+      const event = new CustomEvent(OPEN_SPEC_PREVIEW, { cancelable: true, detail: { sessionId: focusedSessionId, filePath: path } })
+      if (!window.dispatchEvent(event)) return Promise.resolve()
+    }
+    return openFilePreview(path)
+  }, [focusedSessionId, openFilePreview])
 
   // Nexgile docs links and Help > Documentation open the bundled page in the preview overlay
   useEffect(() => {
@@ -2266,6 +2274,7 @@ export default function App() {
 
           {/* File preview overlay — rendered by the link interceptor when a previewable file is clicked */}
           {linkInterceptor.previewState && (
+            <AppShellProvider value={appShellContextValue}>
             <FilePreviewRenderer
               state={linkInterceptor.previewState}
               onClose={linkInterceptor.closePreview}
@@ -2275,6 +2284,7 @@ export default function App() {
               onSendReviewMessage={sendReviewMessage}
               reviewSendTarget={reviewSendTarget}
             />
+            </AppShellProvider>
           )}
         </NavigationProvider>
         </TooltipProvider>

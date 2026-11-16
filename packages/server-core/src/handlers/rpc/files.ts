@@ -19,6 +19,7 @@ import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 
 export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.file.EXISTS,
   RPC_CHANNELS.file.READ,
   RPC_CHANNELS.file.READ_DATA_URL,
   RPC_CHANNELS.file.READ_PREVIEW_DATA_URL,
@@ -33,6 +34,16 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): void {
+  server.handle(RPC_CHANNELS.file.EXISTS, async (ctx, path: string) => {
+    const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
+    const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+    try {
+      return (await stat(safePath)).isFile()
+    } catch (error) {
+      if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
+      throw error
+    }
+  })
   // Read a file (with path validation to prevent traversal attacks)
   server.handle(RPC_CHANNELS.file.READ, async (ctx, path: string) => {
     try {

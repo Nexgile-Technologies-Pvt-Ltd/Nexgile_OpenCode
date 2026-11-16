@@ -2044,10 +2044,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             if (isMarkdownReviewPath(written)) {
                               const isAbsolute = written.startsWith('/') || /^[A-Za-z]:[\\/]/.test(written) || written.startsWith('\\\\')
                               const base = session.workingDirectory?.replace(/[\\/]+$/, '')
-                              setOverlayState({
-                                type: 'markdown-review',
-                                filePath: isAbsolute || !base ? written : `${base}/${written}`,
-                              })
+                              onOpenFile?.(isAbsolute || !base ? written : `${base}/${written}`)
                               return
                             }
                           }

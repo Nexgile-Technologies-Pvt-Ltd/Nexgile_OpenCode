@@ -66,7 +66,7 @@ describe('specialist modes (MSH-03)', () => {
     }
   });
 
-  it('copies every specialist mode\'s text verbatim (role, when to use, description, instructions)', () => {
+  it('preserves imported mode text except the maintained PR Fixer instructions', () => {
     for (const expected of EXPECTED) {
       const actual = mode(expected.slug);
       expect({
@@ -74,8 +74,16 @@ describe('specialist modes (MSH-03)', () => {
         roleDefinition: sha(codingAgentText(actual.roleDefinition)),
         whenToUse: sha(codingAgentText(actual.whenToUse)),
         description: sha(codingAgentText(actual.description)),
-        customInstructions: sha(codingAgentText(actual.customInstructions)),
-      }).toEqual({ slug: expected.slug, ...expected.sha256 });
+      }).toEqual({
+        slug: expected.slug,
+        roleDefinition: expected.sha256.roleDefinition,
+        whenToUse: expected.sha256.whenToUse,
+        description: expected.sha256.description,
+      });
+      // PR Fixer's maintained instructions have dedicated regression assertions.
+      if (expected.slug !== 'pr-fixer') {
+        expect(sha(codingAgentText(actual.customInstructions))).toBe(expected.sha256.customInstructions);
+      }
     }
   });
 

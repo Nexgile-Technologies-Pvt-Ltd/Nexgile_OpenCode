@@ -43,21 +43,21 @@ async function run(ops: BashOperations, command: string, options: { timeout?: nu
 }
 
 describe('createProfileShellOperations (#32)', () => {
-  it('runs a Command Prompt profile through the command variable', async () => {
+  it.skipIf(process.platform === 'win32')('runs a Command Prompt profile through the command variable (POSIX shim)', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', fakeCmd), 'linux')
     const result = await run(ops, `echo "it's here" && pwd && exit 3`)
     expect(result.output).toBe(`it's here\n${dir}\n`)
     expect(result.exitCode).toBe(3)
   })
 
-  it('passes the command into WSL with WSLENV, keeping the user\'s WSLENV', async () => {
+  it.skipIf(process.platform === 'win32')('passes the command into WSL with WSLENV, keeping the user\'s WSLENV (POSIX shim)', async () => {
     const ops = createProfileShellOperations(profile('wsl', 'wsl', fakeWsl), 'win32')
     const result = await run(ops, 'echo "$WSLENV"', { env: { ...process.env, WSLENV: 'USERPROFILE/p' } })
     expect(result.output).toBe('USERPROFILE/p:NEXGILE_SHELL_COMMAND\n')
     expect(result.exitCode).toBe(0)
   })
 
-  it('stops the command on timeout and on abort, like Pi\'s own shell', async () => {
+  it.skipIf(process.platform === 'win32')('stops the command on timeout and on abort, like Pi\'s own shell (POSIX shim)', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', fakeCmd), 'linux')
     await expect(run(ops, 'sleep 5', { timeout: 0.2 })).rejects.toThrow('timeout:0.2')
     const controller = new AbortController()
@@ -75,7 +75,7 @@ describe('createProfileShellOperations (#32)', () => {
 describe('createProfileBashOperations', () => {
   const sandboxOff = { wrapShellCommand: async (command: string) => ({ command, env: {}, sandboxed: false }) }
 
-  it('runs POSIX profiles in their own shell', async () => {
+  it.skipIf(process.platform === 'win32')('runs POSIX profiles in their own shell', async () => {
     const ops = createProfileBashOperations(profile('sh', 'posix', '/bin/sh'), sandboxOff, { platform: 'linux' })
     const result = await run(ops, 'echo "$0"')
     expect(result.output).toBe('/bin/sh\n')
@@ -102,6 +102,41 @@ describe('createProfileBashOperations', () => {
     const ops = createProfileBashOperations(profile('pwsh', 'powershell', '/usr/bin/pwsh', 'PowerShell 7'), sandbox, { platform: 'linux', local })
     const result = await run(ops, 'ls')
     expect(result.output).toContain('not PowerShell 7')
+  })
+})
+
+describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', () => {
+  const system = process.env.SystemRoot ?? 'C:\\Windows'
+  it('runs cmd syntax in cmd and keeps the configured working directory', async () => {
+    const ops = createProfileShellOperations(profile('cmd', 'cmd', join(system, 'System32', 'cmd.exe')))
+    const result = await run(ops, 'echo %CD% & exit /b 3')
+    expect(result.output.trim()).toBe(dir)
+    expect(result.exitCode).toBe(3)
+  })
+
+  it('preserves quoted paths, variables, pipes and escaped metacharacters in cmd', async () => {
+    const ops = createProfileShellOperations(profile('cmd', 'cmd', join(system, 'System32', 'cmd.exe')))
+    writeFileSync(join(dir, 'space name.txt'), 'quoted file\r\n')
+    const result = await run(ops, 'type "space name.txt" & echo %PR_FIXER_VALUE% & echo left ^& right', {
+      env: { ...process.env, PR_FIXER_VALUE: 'variable value' },
+    })
+    expect(result.output.trim().split(/\r?\n/).map(line => line.trim())).toEqual(['quoted file', 'variable value', 'left & right'])
+    expect(result.exitCode).toBe(0)
+    expect((await run(ops, 'echo pipe-test | findstr pipe-test')).output.trim()).toBe('pipe-test')
+    writeFileSync(join(dir, 'space name.cmd'), '@echo off\r\necho quoted program\r\n')
+    expect((await run(ops, '"space name.cmd"')).output.trim()).toBe('quoted program')
+  })
+
+  it('runs PowerShell syntax and stops its process on timeout and abort', async () => {
+    const ops = createProfileShellOperations(profile('powershell', 'powershell', join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')))
+    const result = await run(ops, '(Get-Location).Path')
+    expect(result.output.trim()).toBe(dir)
+    expect(result.exitCode).toBe(0)
+    await expect(run(ops, 'Start-Sleep -Seconds 10', { timeout: 0.2 })).rejects.toThrow('timeout:0.2')
+    const controller = new AbortController()
+    const pending = run(ops, 'Start-Sleep -Seconds 10', { signal: controller.signal })
+    setTimeout(() => controller.abort(), 100)
+    await expect(pending).rejects.toThrow('aborted')
   })
 })
 

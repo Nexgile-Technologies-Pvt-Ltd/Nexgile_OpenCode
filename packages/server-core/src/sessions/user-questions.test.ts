@@ -138,6 +138,29 @@ describe('questions to the user in a session', () => {
     expect((await pending).content[0]!.text).toBe('<user_message>\nYes\n</user_message>')
   })
 
+  it.each(['code', 'pr-fixer'])('an omitted approval stays ordinary in %s mode when unwatched', async (modeSlug) => {
+    const { sm, events, ctx } = setUp({ hidden: true, modeSlug })
+    sm.unwatchedQuestionWaitMs = 10
+    const result = handleAskFollowupQuestion(ctx, { question: 'Which file?', follow_up: [{ text: 'a.ts' }] })
+    const request = await shown(events)
+    expect(request.approval).toBeUndefined()
+    expect((await result).content[0]!.text).toStartWith('Nobody answered:')
+  })
+
+  it.each([{ approval: true }, { _approval: true }])('explicit approval fields keep the watched question pending: %j', async (flags) => {
+    const { sm, events, ctx } = setUp({ modeSlug: 'pr-fixer' })
+    sm.unwatchedQuestionWaitMs = 10
+    let settled = false
+    const result = handleAskFollowupQuestion(ctx, { question: 'Proceed?', follow_up: [{ text: 'Wait' }], ...flags })
+      .then(r => { settled = true; return r })
+    const request = await shown(events)
+    expect(request.approval).toBe(true)
+    await new Promise(r => setTimeout(r, 35))
+    expect(settled).toBe(false)
+    sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Wait' })
+    expect((await result).content[0]!.text).toContain('<user_message>\nWait\n</user_message>')
+  })
+
   it.each([undefined, null, false, true])('Orchestrator enforces approval when the model sends %s', async (approval) => {
     const { sm, events, ctx } = setUp({ modeSlug: 'orchestrator', hidden: true })
     sm.unwatchedQuestionWaitMs = 10

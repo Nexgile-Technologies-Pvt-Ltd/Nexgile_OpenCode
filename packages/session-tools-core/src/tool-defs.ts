@@ -105,7 +105,8 @@ export const AskFollowupQuestionSchema = z.object({
     text: z.string().describe('Suggested answer the user can pick'),
     mode: z.string().nullable().describe('Optional mode slug to switch to if this suggestion is chosen (e.g., code, plan)'),
   })).min(1).max(4).describe('Required list of 2-4 suggested responses; each suggestion must be a complete, actionable answer and may include a mode switch. Unless approval is true, the first may be chosen automatically when nobody answers, so make it the safe default; never invent in a suggestion what only the user knows'),
-  approval: z.boolean().nullable().describe('true when the "yes" answer makes you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically; it always waits for the user. null (or false) for any other question.'),
+  approval: z.boolean().nullable().optional().describe('true when the "yes" answer makes you commit, push, open or merge a pull request, create an issue, post a comment, deploy, apply a database migration, or delete data. Such a question is never answered automatically; it always waits for the user. null (or false) for any other question.'),
+  _approval: z.boolean().nullable().optional().describe('Legacy alias for approval. Prefer approval. A true value in either field always waits for the user.'),
 });
 
 /** `ask_questions`, as the Coding Agent's (native-tools/ask_questions.ts). */

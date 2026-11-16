@@ -20,6 +20,7 @@ export interface AskFollowupQuestionArgs {
   question?: string;
   follow_up?: Array<{ text?: string; mode?: string | null }>;
   approval?: boolean | null;
+  _approval?: boolean | null;
 }
 
 export interface AskQuestionsArgs {
@@ -144,6 +145,9 @@ export async function handleAskFollowupQuestion(ctx: SessionToolContext, args: A
   const question = typeof args?.question === 'string' ? args.question : '';
   if (!question) return errorResponse(missingParameterError('question'));
   if (!Array.isArray(args?.follow_up)) return errorResponse(missingParameterError('follow_up'));
+  // Preserve ordinary questions from callers that omit the approval fields.
+  // An explicit true in either supported field still marks an approval.
+  const requiresApproval = args.approval === true || args._approval === true;
   if (!ctx.askUser) return errorResponse('Questions to the user are not available in this context.');
 
   const suggestions: UserQuestionSuggestion[] = args.follow_up
@@ -153,8 +157,7 @@ export async function handleAskFollowupQuestion(ctx: SessionToolContext, args: A
     kind: 'followup',
     question,
     suggestions,
-    // Stamped only when exactly true, as in the Coding Agent
-    ...(args.approval === true ? { approval: true } : {}),
+    ...(requiresApproval ? { approval: true } : {}),
   });
   const note = answer.note ? `\n\n${answer.note}` : '';
   if (answer.action === 'unanswered') return successResponse(UNWATCHED_FOLLOWUP_ANSWER + note);

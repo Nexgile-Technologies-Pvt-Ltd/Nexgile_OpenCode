@@ -12,6 +12,7 @@ import { setPathToClaudeCodeExecutable } from '../../options.ts';
 const IS_DEV_RUNTIME = !!process.env.NEXGILE_DEV_RUNTIME;
 
 export interface ResolvedBackendRuntimePaths {
+  ripgrepPath?: string;
   /**
    * Absolute path to the native `claude` binary (since SDK 0.2.113).
    * In packaged builds this is the per-platform binary copied out of
@@ -236,6 +237,7 @@ export function resolveBackendRuntimePaths(hostRuntime: BackendHostRuntimeContex
   const bundledRuntimePath = hostRuntime.nodeRuntimePath || resolveBundledRuntimePath(hostRuntime);
 
   return {
+    ripgrepPath: resolveRipgrepPath(hostRuntime),
     claudeCliPath: resolveClaudeBinaryPath(hostRuntime),
     interceptorBundlePath: resolveInterceptorBundlePath(hostRuntime),
     piServerPath: resolveServerPath(hostRuntime, 'pi-agent-server'),

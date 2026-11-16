@@ -73,8 +73,8 @@ export function getDiffStats(fileDiff: FileDiffMetadata): { additions: number; d
   let additions = 0
   let deletions = 0
   for (const hunk of fileDiff.hunks) {
-    additions += hunk.additionCount
-    deletions += hunk.deletionCount
+    additions += hunk.additionLines
+    deletions += hunk.deletionLines
   }
   return { additions, deletions }
 }

@@ -803,6 +803,138 @@ test('spec checkpoint: the card, Keep refining with words, an unchanged document
   expect(pageErrors).toEqual([])
 })
 
+test('spec preview: comments answer the matching checkpoint, repeat on the same file, and stay separate across phases', async ({ launch, profile }) => {
+  test.setTimeout(420_000)
+  const project = join(profile.home, 'project')
+  const specDir = join(project, '.nexgile', 'specs', 'cart')
+  mkdirSync(specDir, { recursive: true })
+  llm = await startFakeLlmServer({ reply: 'Review received.', respond: toolCallsOnPrompt({
+    REQUIREMENTS_GATE: [{ name: 'mcp__session__spec_checkpoint', arguments: { spec: 'cart', phase: 'requirements' } }],
+    DESIGN_GATE: [{ name: 'mcp__session__spec_checkpoint', arguments: { spec: 'cart', phase: 'design' } }],
+    TASKS_GATE: [{ name: 'mcp__session__spec_checkpoint', arguments: { spec: 'cart', phase: 'tasks' } }],
+  }) })
+  const { window, pageErrors } = await launch()
+  const consoleErrors: string[] = []
+  const failedRequests: string[] = []
+  window.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  window.on('requestfailed', request => failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`))
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openProjectChat(window, profile, project)
+  await setPermission(window, 'Execute')
+  await pickMode(window, 'Spec')
+  const requirements = join(specDir, 'requirements.md')
+  writeFileSync(requirements, SPEC_REQUIREMENTS)
+  const preview = window.locator('[data-spec-preview-dock]')
+  const review = preview.locator('[data-spec-preview-review-card]')
+  const received = (text: string, from: number) => expect.poll(() => llm!.requests.slice(from).some(request => (request.body?.messages ?? []).some((message: any) => message.role === 'tool' && String(message.content).includes(text))), { timeout: 60_000 }).toBe(true)
+
+  let from = llm.requests.length
+  await sendPrompt(window, '[spec:cart] REQUIREMENTS_GATE')
+  // Open automatically only when the document reaches its review checkpoint.
+  await expect(preview).toBeVisible()
+  await expect(preview.locator('[data-spec-preview-proceed]')).toHaveText('Proceed to design')
+  await expect(preview.getByRole('button', { name: 'Copy Markdown', exact: true })).toBeEnabled()
+  await expect(preview.getByRole('button', { name: 'Download Markdown', exact: true })).toBeEnabled()
+  // The reference reserves source editing for ordinary documents, not checkpoint approvals.
+  await expect(preview.getByRole('button', { name: 'Edit file', exact: true })).toHaveCount(0)
+  await preview.getByText('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart', { exact: true }).hover()
+  await preview.getByRole('button', { name: 'Comment this line', exact: true }).click()
+  await window.getByPlaceholder('Add a comment…').fill('Explain the empty state. '.repeat(20))
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(review).toBeVisible()
+  await expect(preview.locator('[data-spec-preview-proceed]')).toHaveText('Proceed to design (1)')
+  await review.getByRole('textbox', { name: 'Overall feedback' }).fill('Keep everything else unchanged.')
+  await expect(review.locator('[data-spec-preview-submit]')).toBeInViewport({ ratio: 1 })
+  const box = await review.boundingBox()
+  expect(box!.width).toBeLessThanOrEqual(362)
+  expect(box!.height).toBeLessThanOrEqual(362)
+  await window.screenshot({ path: test.info().outputPath('spec-preview-review.png') })
+  await review.locator('[data-spec-preview-submit]').click()
+  await expect(review).toBeHidden()
+  await received('Explain the empty state.', from)
+  await received('<review_comments>', from)
+  await expect(window.locator('[data-spec-checkpoint="requirements"]')).toHaveCount(0)
+  await expect(window.getByText(/Review of \.nexgile\/specs\/cart\/requirements\.md/).first()).toBeVisible()
+  await expect(preview).toBeVisible()
+
+  await expect(preview.locator('[data-spec-preview-review]')).toBeDisabled()
+  await expect(preview.getByRole('button', { name: 'Copy Markdown', exact: true })).toBeEnabled()
+  await expect(preview.locator('[data-spec-preview-proceed]')).toBeVisible()
+  await expect(preview.locator('[data-spec-preview-proceed]')).toBeDisabled()
+
+  // Revise that same file and review it again: no stale Applied state or duplicate file.
+  writeFileSync(requirements, `${SPEC_REQUIREMENTS}3. WHEN the cart is empty THE SYSTEM SHALL display an empty state\n`)
+  await expect(preview).toContainText('WHEN the cart is empty THE SYSTEM SHALL display an empty state')
+  from = llm.requests.length
+  await sendPrompt(window, 'Revised REQUIREMENTS_GATE')
+  await expect(preview.locator('[data-spec-preview-proceed]')).toBeEnabled()
+  await preview.getByRole('button', { name: 'View comment', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Edit', exact: true }).click()
+  await window.getByPlaceholder('Add a comment…').fill('Make the empty-state message shorter.')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(review.locator('[data-spec-preview-history]')).toHaveCount(0)
+  await expect(review.locator('[data-spec-preview-submit]')).toBeEnabled()
+  await expect(review.locator('[data-spec-preview-submit]')).toBeInViewport({ ratio: 1 })
+  await review.locator('[data-spec-preview-submit]').click()
+  await received('Make the empty-state message shorter.', from)
+  // A replaced quote must not fall back to its old offsets and mark the next passage.
+  writeFileSync(requirements, SPEC_REQUIREMENTS.replace('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart', 'WHEN an item is added THE SYSTEM SHALL show it'))
+  await expect(preview).toContainText('WHEN an item is added THE SYSTEM SHALL show it')
+  await expect(preview.getByRole('button', { name: 'View comment', exact: true })).toHaveCount(0)
+  writeFileSync(requirements, `${SPEC_REQUIREMENTS}3. WHEN the cart is empty THE SYSTEM SHALL display No items\n`)
+  await sendPrompt(window, 'Shorter REQUIREMENTS_GATE')
+  await expect(preview.locator('[data-spec-preview-proceed]')).toBeEnabled()
+  await preview.locator('[data-spec-preview-proceed]').click()
+  await received('The user approved requirements.md.', from)
+
+  for (const [phase, source, instruction, proceed] of [
+    ['design', `# Design: Cart\n\n## Overview\n\nA cart.\n\n[Requirements](${requirements.replace(/\\/g, '/')})\n\n## Components\n\nCartStore.\n`, 'Explain CartStore in one sentence.', 'Proceed to tasks'],
+    ['tasks', '# Tasks: Cart\n\n- [ ] 1. Build the cart\n  - _Requirements: 1.1, 1.2, 1.3_\n', 'Add a verification step to the task.', 'Done, run later'],
+  ]) {
+    const path = join(specDir, `${phase}.md`)
+    writeFileSync(path, source!)
+    from = llm.requests.length
+    await sendPrompt(window, `${phase!.toUpperCase()}_GATE`)
+    await expect(preview).toContainText(`cart / ${phase}.md`)
+    await expect(preview.locator('[data-spec-preview-proceed]')).toHaveText(proceed!)
+    if (phase === 'design') {
+      // Reopening an older phase must not answer the currently waiting design checkpoint.
+      await preview.getByRole('link', { name: 'Requirements', exact: true }).click()
+      await expect(preview).toContainText('cart / requirements.md')
+      await expect(preview.locator('[data-spec-preview-review]')).toBeDisabled()
+      await expect(window.locator('[data-spec-checkpoint="design"]').filter({ visible: true })).toBeVisible()
+      await preview.getByRole('button', { name: 'Close', exact: true }).click()
+      await window.locator('[data-spec-checkpoint="design"] [data-spec-checkpoint-open]').filter({ visible: true }).click()
+      await expect(preview).toContainText('cart / design.md')
+      renameSync(path, `${path}.missing`)
+      await expect(preview.getByRole('alert')).toBeVisible()
+      await expect(preview.locator('[data-spec-preview-proceed]')).toBeDisabled()
+      renameSync(`${path}.missing`, path)
+      await expect(preview.locator('[data-spec-preview-proceed]')).toBeEnabled()
+    }
+    await preview.locator('[data-spec-preview-review]').click()
+    await expect(review.locator('[data-spec-preview-comment]')).toHaveCount(0)
+    await expect(review.locator('[data-spec-preview-history]')).toHaveCount(0)
+    await review.getByRole('textbox', { name: 'Overall feedback' }).fill(instruction!)
+    await preview.locator('[data-spec-preview-document]').click({ position: { x: 10, y: 10 } })
+    await expect(review).toBeHidden()
+    await preview.locator('[data-spec-preview-review]').click()
+    await expect(review.getByRole('textbox', { name: 'Overall feedback' })).toHaveValue(instruction!)
+    await review.getByRole('textbox', { name: 'Overall feedback' }).press('Control+Enter')
+    await expect(review).toBeHidden()
+    await received(instruction!, from)
+    writeFileSync(path, `${source}\n${phase === 'design' ? 'CartStore holds the items.' : '- [ ] 2. Verify the cart\n  - _Requirements: 1.1, 1.2, 1.3_'}\n`)
+    await sendPrompt(window, `Revised ${phase!.toUpperCase()}_GATE`)
+    await expect(preview.locator('[data-spec-preview-proceed]')).toBeEnabled()
+    await preview.locator('[data-spec-preview-proceed]').click()
+    await expect(window.locator(`[data-spec-checkpoint="${phase}"]`)).toHaveCount(0)
+  }
+  expect(readdirSync(specDir).filter(name => name.endsWith('.md')).sort()).toEqual(['design.md', 'requirements.md', 'tasks.md'])
+  await test.info().attach('spec-preview-browser-diagnostics', { body: JSON.stringify({ consoleErrors, failedRequests }), contentType: 'application/json' })
+  expect(pageErrors).toEqual([])
+  await window.screenshot({ path: test.info().outputPath('spec-preview-completed.png') })
+})
+
 test('DeepSeek writes requirements in Spec mode, asks at spec_checkpoint, and writes the design after Proceed', async ({ launch, profile }) => {
   const apiKey = process.env.DEEPSEEK_API_KEY
   test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')

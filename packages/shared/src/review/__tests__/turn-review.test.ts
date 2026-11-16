@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { captureFileBaselineForTool, readFileBaseline, resolveToolFilePath } from '../file-baselines.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { applyReviewAction, getTurnReview, ReviewActionError } from '../turn-review.ts'
@@ -41,8 +41,9 @@ const request = (toolCallIds: string[]) => ({ sessionPath: getSessionPath(worksp
 
 describe('file baselines', () => {
   it('resolves relative and absolute tool paths', () => {
-    expect(resolveToolFilePath({ path: 'a/b.txt' }, '/work')).toBe(join('/work', 'a/b.txt'))
-    expect(resolveToolFilePath({ file_path: '/abs/x.ts' }, '/work')).toBe('/abs/x.ts')
+    expect(resolveToolFilePath({ path: 'a/b.txt' }, project)).toBe(join(project, 'a/b.txt'))
+    const absolute = resolve(project, 'x.ts')
+    expect(resolveToolFilePath({ file_path: absolute }, project)).toBe(absolute)
     expect(resolveToolFilePath({ file_path: 'rel.ts' }, undefined)).toBeNull()
     expect(resolveToolFilePath({}, '/work')).toBeNull()
   })

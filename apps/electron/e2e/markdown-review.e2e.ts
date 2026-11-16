@@ -1,15 +1,13 @@
 /**
- * Markdown Review mode (issue #25): a .md file opened from the chat shows in a
- * review mode where the user comments on passages and sends all comments to
- * the agent in one message (KR-22), and can highlight a passage and have the
- * agent change it in place in the file ("Edit with Claude", CW-12).
+ * Global Markdown review reuses Plan's compact review and inline comments:
+ * selected edits update the same file, can be repeated or undone, and appear in chat.
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
 
@@ -41,7 +39,7 @@ async function selectInDocument(window: Page, text: string) {
       const selection = document.getSelection()!
       selection.removeAllRanges()
       selection.addRange(range)
-      article.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+      node.parentElement!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
       return
     }
     throw new Error(`text not found in the review document: ${needle}`)
@@ -77,98 +75,104 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-test('KR-22, CW-12: review a .md file, send all comments in one batch, and have the agent edit a passage in place', async ({ launch, profile }) => {
+test('global Markdown preview: side dock, repeated comments, same-file edits, Undo and retry', async ({ launch, profile }) => {
   const project = join(profile.home, 'project')
   mkdirSync(project, { recursive: true })
   const specPath = join(project, 'spec.md')
   writeFileSync(specPath, SPEC)
-
+  let releaseFirstEdit: (() => void) | undefined
+  let editCount = 0
   llm = await startFakeLlmServer({
-    reply: 'Noted.',
-    model: MODEL,
-    respond: (body): FakeTurn | undefined => {
-      if (!Array.isArray(body?.tools)) return undefined
+    reply: 'Noted.', model: MODEL,
+    respond: body => {
       const prompt = lastUserText(body)
-      // The link as an agent writes it: a Windows path (C:\…) on Windows, a file:// URL elsewhere.
-      // Neither can be a DOM href, so this checks the chat still offers it as a link that opens.
-      if (prompt.includes('SHOW-SPEC')) return { content: `The spec is at [spec.md](${process.platform === 'win32' ? specPath : pathToFileURL(specPath).href}).` }
-      if (prompt.includes('in place. Change only this passage') && prompt.includes('Instruction:')) {
-        if (lastMessageRole(body) === 'tool') return { content: 'Edited the passage.' }
-        return {
-          toolCalls: [{
-            name: 'edit',
-            arguments: {
-              _displayName: 'Edit spec', _intent: 'Edit spec', path: specPath,
-              edits: [{ oldText: 'Show a generic error when sign-in fails.', newText: NEW_ERRORS_TEXT }],
-            },
-          }],
-        }
+      if (prompt.startsWith('<plan_preview_edit>')) {
+        const request = JSON.parse(prompt.replace('<plan_preview_edit>', '').replace('</plan_preview_edit>', ''))
+        return { ...(editCount++ === 0 ? { holdUntil: new Promise<void>(resolve => {
+          releaseFirstEdit = resolve
+          setTimeout(resolve, 30_000).unref()
+        }) } : {}), content: JSON.stringify({
+          find: request.instruction === 'Invalid edit' ? request.markdown : request.selection,
+          replace: request.instruction === 'Shorten again' ? 'Show a sign-in error.' : NEW_ERRORS_TEXT,
+        }) }
       }
+      if (prompt.includes('SHOW-SPEC')) return { content: `The spec is at [spec.md](${process.platform === 'win32' ? specPath : pathToFileURL(specPath).href}).` }
       return undefined
     },
   })
-
   const { window, pageErrors } = await launch()
+  const consoleErrors: string[] = []
+  const failedRequests: string[] = []
+  window.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  window.on('requestfailed', request => failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`))
   await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
   await useExecuteMode(window)
-
-  // The agent points at a spec; opening it from the chat opens Review mode.
   await sendMessage(window, 'SHOW-SPEC please')
-  await window.getByRole('link', { name: 'spec.md' }).first().click()
-  const review = window.getByTestId('markdown-review')
+  await window.getByRole('link', { name: 'spec.md', exact: true }).first().click()
+  const dock = window.locator('[data-markdown-preview-dock]')
+  const review = dock.getByTestId('markdown-review')
+  await expect(dock).toBeVisible()
+  await expect(window.getByRole('dialog')).toHaveCount(0)
   await expect(review.getByRole('heading', { name: 'Sign-in spec' })).toBeVisible()
-  await expect(window.getByRole('article', { name: 'Review of spec.md' })).toBeVisible()
-
-  // Comment on two passages (KR-22).
-  await selectInDocument(window, 'email address')
-  await window.getByRole('button', { name: 'Comment', exact: true }).click()
-  await window.getByRole('textbox', { name: 'Comment on the selected passage' }).fill('Also allow single sign-on.')
-  await window.keyboard.press('Enter')
-  await selectInDocument(window, 'generic error')
-  await window.getByRole('button', { name: 'Comment', exact: true }).click()
-  await window.getByRole('textbox', { name: 'Comment on the selected passage' }).fill('Too vague.')
-  await window.keyboard.press('Enter')
-
-  const comments = window.getByRole('complementary', { name: 'Review comments' })
-  await expect(comments.getByRole('article')).toHaveCount(2)
-  // Both passages are highlighted in the document.
-  expect(await window.evaluate(() => [...(CSS.highlights as unknown as Map<string, Highlight>).values()].reduce((n, h) => n + h.size, 0))).toBe(2)
-
-  // Send all comments to the agent in one message.
-  await comments.getByRole('button', { name: /Send 2 to agent/ }).click()
-  await expect(window.getByRole('status')).toHaveText('Sent 2 comments to the current chat.')
-  await expect(comments.getByRole('article')).toHaveCount(0)
-  await expect.poll(() => llm.requests.filter(r => r.body?.stream === true && lastUserText(r.body).includes('Review comments on `')).length).toBe(1)
-  const batch = lastUserText(llm.requests.find(r => r.body?.stream === true && lastUserText(r.body).includes('Review comments on `'))!.body)
-  expect(batch).toContain(`Review comments on \`${specPath}\` (2 comments):`)
-  expect(batch).toContain('> email address')
-  expect(batch).toContain('Also allow single sign-on.')
-  expect(batch).toContain('> generic error')
-  expect(batch).toContain('Too vague.')
-  // QA 2026-11-10 (F4): a comment batch asks for edits; it must never be tagged a question
-  // (that turn would only propose the change in Guarded or Execute mode).
-  await expect(window.getByText('Noted.').first()).toBeVisible({ timeout: 60_000 })
-  await expect(window.getByText('Question · answered without changes')).toHaveCount(0)
-
-  // Edit with Claude (CW-12): select a passage, describe the change, and the agent rewrites it in the file.
-  await selectInDocument(window, 'Show a generic error when sign-in fails.')
-  await window.getByRole('button', { name: 'Edit with agent' }).click()
-  await window.getByRole('textbox', { name: 'How should the agent change this passage?' }).fill('Say which field was wrong.')
-  await window.keyboard.press('Enter')
-  await expect(window.getByRole('status')).toContainText('Asked the agent to edit the passage')
-
-  await expect.poll(() => readFileSync(specPath, 'utf-8'), { timeout: 90_000 }).toContain(NEW_ERRORS_TEXT)
-  expect(readFileSync(specPath, 'utf-8')).toBe(SPEC.replace('Show a generic error when sign-in fails.', NEW_ERRORS_TEXT))
-  // The open review shows the edited document.
-  await expect(review.getByText(NEW_ERRORS_TEXT)).toBeVisible()
-  await expect(review.getByText('Show a generic error')).toHaveCount(0)
-
+  const addComment = async (quote: string, instruction: string) => {
+    await selectInDocument(window, quote)
+    await window.getByRole('button', { name: 'Comment', exact: true }).click()
+    await window.getByPlaceholder('Add a comment…').fill(instruction)
+    await window.getByRole('button', { name: 'Save', exact: true }).click()
+  }
+  const card = review.locator('[data-plan-review-card]')
+  const submit = card.getByRole('button', { name: 'Submit', exact: true })
+  await addComment('Show a generic error when sign-in fails.', 'Explain the error')
+  expect((await card.boundingBox())!.width).toBeLessThanOrEqual(362)
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(362)
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await submit.click()
+  await expect(card).toBeHidden()
+  await expect.poll(() => !!releaseFirstEdit).toBe(true)
+  await dock.getByRole('button', { name: 'Close', exact: true }).click()
+  await window.getByRole('link', { name: 'spec.md', exact: true }).first().click()
+  await expect(dock).toBeVisible()
+  releaseFirstEdit!()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC.replace('Show a generic error when sign-in fails.', NEW_ERRORS_TEXT))
+  await expect(review.locator('[data-markdown-review-document]')).toContainText(NEW_ERRORS_TEXT)
+  await expect(window.getByText('All text outside the selected passage is unchanged.', { exact: false }).first()).toBeVisible()
+  // Reopen the existing applied comment, rather than creating a new comment on the new text.
+  await review.getByRole('button', { name: 'View comment', exact: true }).click()
+  await window.getByRole('button', { name: 'Edit', exact: true }).click()
+  await window.getByPlaceholder('Add a comment…').fill('Shorten again')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(card).toContainText('1 comment waiting')
+  await expect(submit).toBeEnabled()
+  await submit.click()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC.replace('Show a generic error when sign-in fails.', 'Show a sign-in error.'))
+  await review.getByRole('button', { name: 'Undo edit', exact: true }).click()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC.replace('Show a generic error when sign-in fails.', NEW_ERRORS_TEXT))
+  await review.getByRole('button', { name: /^Review/ }).click()
+  await expect(card).toContainText('1 comment waiting')
+  await card.getByRole('button', { name: 'Delete comment 1' }).click()
+  await review.getByRole('button', { name: 'Close review', exact: true }).click()
+  await addComment('email address', 'Invalid edit')
+  await submit.click()
+  await review.getByRole('button', { name: /^Review/ }).click()
+  await expect(card.getByRole('alert')).toContainText('selected passage')
+  await expect(card.getByRole('button', { name: 'Retry comment' })).toBeVisible()
+  expect(readFileSync(specPath, 'utf8')).toBe(SPEC.replace('Show a generic error when sign-in fails.', NEW_ERRORS_TEXT))
+  await window.setViewportSize({ width: 780, height: 800 })
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await window.screenshot({ path: test.info().outputPath('global-markdown-review.png') })
+  expect(llm.requests.filter(request => lastUserText(request.body).startsWith('<plan_preview_edit>')).every(request => !request.body.tools?.length)).toBe(true)
+  expect(consoleErrors).toEqual([])
+  expect(failedRequests).toEqual([])
   expect(pageErrors).toEqual([])
 })
 
-test('KR-22: a .md tab in the editor switches to Review and sends comments to the focused chat', async ({ launch, profile }) => {
-  llm = await startFakeLlmServer({ reply: 'Noted.' })
-  const { window, pageErrors } = await launch()
+test('global Markdown preview: workbench uses the same review and edits the file in place', async ({ launch, profile }) => {
+  llm = await startFakeLlmServer({ reply: 'Noted.', respond: body => {
+    const prompt = lastUserText(body)
+    if (!prompt.startsWith('<plan_preview_edit>')) return undefined
+    return { content: JSON.stringify({ find: 'a password', replace: 'a passphrase' }) }
+  } })
+  const { app, window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
   await startNewSession(window)
   await sendPrompt(window, 'Hello there')
@@ -183,18 +187,46 @@ test('KR-22: a .md tab in the editor switches to Review and sends comments to th
   await window.getByRole('button', { name: 'Session info' }).click()
   await window.getByText('notes.md', { exact: true }).click()
   await expect(window.getByRole('article', { name: 'Review of notes.md' })).toBeVisible()
+  // Escape dismisses Session info first; the preview has its own Close control.
   await window.keyboard.press('Escape')
-  await expect(window.getByRole('article', { name: 'Review of notes.md' })).toHaveCount(0)
+  const dock = window.locator('[data-markdown-preview-dock]')
+  const headingSizes = await dock.evaluate(element => ['h1', 'h2'].map(tag => parseFloat(getComputedStyle(element.querySelector(tag)!).fontSize)))
+  expect(headingSizes[0]).toBeGreaterThan(headingSizes[1]!)
+  await dock.getByRole('button', { name: 'Copy Markdown', exact: true }).click()
+  expect((await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')).toBe(SPEC)
+  const exported = join(profile.home, 'exported-notes.md')
+  await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog }, exported)
+  await dock.getByRole('button', { name: 'Download Markdown', exact: true }).click()
+  await expect.poll(() => { try { return readFileSync(exported, 'utf8') } catch { return '' } }).toBe(SPEC)
+  await dock.getByRole('button', { name: 'Proceed', exact: true }).click()
+  await expect(dock.getByRole('status')).toContainText('no plan approval')
+  await dock.getByRole('button', { name: 'Edit file', exact: true }).click()
+  const source = dock.getByRole('textbox', { name: 'Markdown source' })
+  await source.fill(SPEC.replace('Sign-in spec', 'Edited heading'))
+  await dock.getByRole('button', { name: 'Save file', exact: true }).click()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC.replace('Sign-in spec', 'Edited heading'))
+  await expect(dock.getByRole('heading', { name: 'Edited heading' })).toBeVisible()
+  await dock.getByRole('button', { name: 'Undo edit', exact: true }).click()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC)
+  await dock.getByRole('button', { name: 'Edit file', exact: true }).click()
+  await source.fill('An unsaved edit')
+  writeFileSync(specPath, SPEC + '\nChanged externally.\n')
+  await dock.getByRole('button', { name: 'Save file', exact: true }).click()
+  await expect(dock.getByRole('alert')).toContainText('file changed')
+  expect(readFileSync(specPath, 'utf8')).toContain('Changed externally.')
+  await dock.getByRole('button', { name: 'Cancel edit' }).click()
+  writeFileSync(specPath, SPEC)
+  await dock.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(dock.getByRole('heading', { name: 'Sign-in spec' })).toBeVisible()
 
   // "Open in Editor" shows the source in the editor, with a Review toggle on the tab.
-  await window.getByText('notes.md', { exact: true }).click({ button: 'right' })
-  await window.getByRole('menuitem', { name: 'Open in Editor' }).click()
-  await window.keyboard.press('Escape')
+  await dock.getByRole('button', { name: 'Open in editor', exact: true }).click()
+  await dock.getByRole('button', { name: 'Close', exact: true }).click()
   const workbench = window.getByTestId('workbench')
   await expect(workbench.getByRole('tab', { name: /notes\.md/ })).toHaveAttribute('aria-selected', 'true')
 
   // The Markdown tab offers Review; turning it on replaces the source editor.
-  const toggle = workbench.getByRole('button', { name: 'Review', exact: true })
+  const toggle = workbench.getByRole('button', { name: 'Review', exact: true }).and(workbench.locator('[aria-pressed]'))
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -204,15 +236,11 @@ test('KR-22: a .md tab in the editor switches to Review and sends comments to th
 
   await selectInDocument(window, 'a password')
   await window.getByRole('button', { name: 'Comment', exact: true }).click()
-  await window.getByRole('textbox', { name: 'Comment on the selected passage' }).fill('Mention the length rule.')
-  await window.keyboard.press('Enter')
-  await review.getByRole('button', { name: /Send 1 to agent/ }).click()
-  await expect(review.getByRole('status')).toHaveText('Sent 1 comment to the current chat.')
-
-  await expect.poll(() => llm.requests.filter(r => r.body?.stream === true && lastUserText(r.body).includes(`Review comments on \`${specPath}\` (1 comment):`)).length).toBe(1)
-  const batch = lastUserText(llm.requests.find(r => r.body?.stream === true && lastUserText(r.body).includes('Review comments on `'))!.body)
-  expect(batch).toContain('> a password')
-  expect(batch).toContain('Mention the length rule.')
+  await window.getByPlaceholder('Add a comment…').fill('Mention the length rule.')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await review.locator('[data-plan-exit-submit]').click()
+  await expect.poll(() => readFileSync(specPath, 'utf8')).toBe(SPEC.replace('a password', 'a passphrase'))
+  await expect(review.getByText('The user signs in with an email address and a passphrase.')).toBeVisible()
 
   // A change on disk shows in the open review.
   writeFileSync(specPath, SPEC.replace('a password', 'a passphrase'))
@@ -222,5 +250,39 @@ test('KR-22: a .md tab in the editor switches to Review and sends comments to th
   await toggle.click()
   await expect(workbench.getByTestId('workbench-code-editor')).toBeVisible()
 
+  expect(pageErrors).toEqual([])
+})
+
+test('global Markdown preview: generated Write output and imported attachment open the same side dock', async ({ launch, profile }) => {
+  const generated = join(profile.home, 'generated.md')
+  const external = join(profile.home, 'external-document.md')
+  writeFileSync(external, '# Imported external document\n\nA paragraph to review.\n')
+  llm = await startFakeLlmServer({ reply: 'Attached document received.', model: MODEL, respond: body => {
+    if (!lastUserText(body).includes('CREATE-DOC')) return undefined
+    if (lastMessageRole(body) === 'tool') return { content: 'The document is ready.' }
+    return { toolCalls: [{ name: 'write', arguments: { path: generated, content: SPEC, _displayName: 'Write generated', _intent: 'Create the test document' } }] }
+  } })
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await useExecuteMode(window)
+  await sendMessage(window, 'CREATE-DOC')
+  await expect.poll(() => { try { return readFileSync(generated, 'utf8') } catch { return '' } }).toBe(SPEC)
+  await expect(window.getByText('The document is ready.', { exact: true }).first()).toBeVisible()
+  await window.getByRole('button', { name: /Wrote generated.md/ }).first().click()
+  const dock = window.locator('[data-markdown-preview-dock]')
+  if (!await dock.count()) await window.getByRole('button', { name: /Wrote generated.md/ }).last().click()
+  await expect(dock.getByRole('heading', { name: 'Sign-in spec' })).toBeVisible()
+  await dock.getByRole('button', { name: 'Close', exact: true }).click()
+  const chooser = window.waitForEvent('filechooser')
+  await window.getByRole('button', { name: 'Attach Files', exact: true }).click()
+  await (await chooser).setFiles(external)
+  await expect(window.getByText('external-document.md', { exact: true }).first()).toBeVisible()
+  await sendMessage(window, 'Keep this imported Markdown for review.')
+  await window.getByText('external-document.md', { exact: true }).first().click()
+  await expect(dock.getByRole('heading', { name: 'Imported external document' })).toBeVisible()
+  await dock.getByText('A paragraph to review.', { exact: true }).hover()
+  await expect(dock.getByRole('button', { name: 'Comment this line', exact: true })).toBeVisible()
+  await expect(dock.getByRole('button', { name: 'Undo edit', exact: true })).toBeVisible()
+  expect(readFileSync(external, 'utf8')).toBe('# Imported external document\n\nA paragraph to review.\n')
   expect(pageErrors).toEqual([])
 })

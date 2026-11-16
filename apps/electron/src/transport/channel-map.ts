@@ -84,6 +84,7 @@ export const CHANNEL_MAP = {
 
   // File operations
   readFile: invoke(RPC_CHANNELS.file.READ),
+  fileExists: invoke(RPC_CHANNELS.file.EXISTS),
   readFileDataUrl: invoke(RPC_CHANNELS.file.READ_DATA_URL),
   readFilePreviewDataUrl: invoke(RPC_CHANNELS.file.READ_PREVIEW_DATA_URL),
   readFileBinary: invoke(RPC_CHANNELS.file.READ_BINARY),

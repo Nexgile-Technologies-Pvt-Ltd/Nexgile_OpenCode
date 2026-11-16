@@ -78,9 +78,15 @@ export function createProfileShellOperations(profile: TerminalProfile, platform:
       const childEnv: NodeJS.ProcessEnv = { ...baseEnv, ...invocation.env };
       if (invocation.wslEnv.length > 0) childEnv.WSLENV = appendWslEnv(baseEnv.WSLENV, invocation.wslEnv);
 
-      const child = spawn(invocation.file, invocation.args, {
+      // Expanding a command from %NEXGILE_SHELL_COMMAND% does not recursively
+      // expand variables inside that command. Pass the original text to cmd's
+      // own parser, with Node's C-runtime argument quoting disabled for cmd.
+      const nativeCmd = platform === 'win32' && profile.family === 'cmd';
+      const args = nativeCmd ? ['/d', '/s', '/c', `"${command}"`] : invocation.args;
+      const child = spawn(invocation.file, args, {
         cwd,
         env: childEnv,
+        ...(nativeCmd ? { windowsVerbatimArguments: true } : {}),
         detached: platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
