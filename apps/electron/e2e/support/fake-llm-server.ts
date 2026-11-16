@@ -4,7 +4,8 @@
  * without a real provider, an API key or network access.
  *
  * It answers `POST <base>/chat/completions` (streaming and non-streaming) with
- * a fixed reply and `GET <base>/models` (one model, or the `models` given), and
+ * a fixed reply, `GET <base>/models` (one model, or the `models` given) and, when
+ * `transcription` is set, `POST <base>/audio/transcriptions` (voice input), and
  * records every request, so a test can check which model each request went to.
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
@@ -15,6 +16,8 @@ export interface RecordedRequest {
   url: string
   headers: IncomingHttpHeaders
   body: any
+  /** The recording of a voice-input request (`POST /audio/transcriptions`). */
+  audio?: Buffer
 }
 
 export interface FakeLlmServer {
@@ -60,6 +63,50 @@ export interface FakeLlmOptions {
    * user's, then with text once the tool result came back (see `lastMessageRole`).
    */
   respond?: FakeResponder
+  /**
+   * Answer `POST /audio/transcriptions` (voice input) with this text, or with what the function
+   * returns for the uploaded audio (e.g. a real local speech-to-text server). Without it the
+   * endpoint is missing (404), as on a server that has none.
+   */
+  transcription?: string | ((upload: TranscriptionUpload) => Promise<string> | string)
+}
+
+/** A voice recording the app sent to `POST /audio/transcriptions` (multipart). */
+export interface TranscriptionUpload {
+  fields: Record<string, string>
+  fileName: string
+  fileType: string
+  audio: Buffer
+}
+
+/** The parts of a `multipart/form-data` body. */
+export function parseMultipart(body: Buffer, contentType: string): TranscriptionUpload {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(contentType)
+  const upload: TranscriptionUpload = { fields: {}, fileName: '', fileType: '', audio: Buffer.alloc(0) }
+  if (!boundary) return upload
+  const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`)
+  let start = body.indexOf(delimiter)
+  while (start !== -1) {
+    const next = body.indexOf(delimiter, start + delimiter.length)
+    if (next === -1) break
+    const part = body.subarray(start + delimiter.length + 2, next - 2) // skip CRLF after the delimiter, before the next
+    const split = part.indexOf('\r\n\r\n')
+    if (split !== -1) {
+      const headers = part.subarray(0, split).toString('utf8')
+      const content = part.subarray(split + 4)
+      const name = /name="([^"]*)"/.exec(headers)?.[1] ?? ''
+      const fileName = /filename="([^"]*)"/.exec(headers)?.[1]
+      if (fileName !== undefined) {
+        upload.fileName = fileName
+        upload.fileType = /content-type:\s*([^\r\n]+)/i.exec(headers)?.[1]?.trim() ?? ''
+        upload.audio = Buffer.from(content)
+      } else {
+        upload.fields[name] = content.toString('utf8')
+      }
+    }
+    start = next
+  }
+  return upload
 }
 
 /** Decides the answer to a streamed chat request; return undefined for the fixed reply. */
@@ -72,14 +119,39 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
   const advertised = options.emptyModelList ? [] : options.models?.length ? options.models : [defaultModel]
 
   const server: Server = createServer((req, res) => {
-    let raw = ''
-    req.on('data', chunk => { raw += chunk })
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => { chunks.push(chunk) })
     req.on('end', () => {
+      const bytes = Buffer.concat(chunks)
+      const raw = bytes.toString('utf8')
+      const path = (req.url ?? '').split('?')[0] ?? ''
+
+      if (req.method === 'POST' && path.endsWith('/audio/transcriptions')) {
+        const upload = parseMultipart(bytes, String(req.headers['content-type'] ?? ''))
+        requests.push({ method: req.method, url: req.url ?? '', headers: req.headers, body: { ...upload.fields, fileName: upload.fileName, fileType: upload.fileType, audioBytes: upload.audio.length }, audio: upload.audio })
+        const answer = options.transcription
+        if (answer === undefined) {
+          res.writeHead(404, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: { message: 'Not found' } }))
+          return
+        }
+        void Promise.resolve(typeof answer === 'function' ? answer(upload) : answer).then(
+          text => {
+            res.writeHead(200, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ text }))
+          },
+          (error: unknown) => {
+            res.writeHead(500, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ error: { message: error instanceof Error ? error.message : String(error) } }))
+          },
+        )
+        return
+      }
+
       let body: any = null
       try { body = raw ? JSON.parse(raw) : null } catch { body = raw }
       requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body })
 
-      const path = (req.url ?? '').split('?')[0] ?? ''
       if (req.method === 'GET' && path.endsWith('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ object: 'list', data: advertised.map(id => ({ id, object: 'model', owned_by: 'e2e' })) }))

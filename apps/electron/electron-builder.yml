@@ -118,6 +118,9 @@ mac:
     # and prompt for permission. Without it the app is silently denied LAN access
     # and never appears in the privacy pane (craft-agents-oss#938).
     NSLocalNetworkUsageDescription: "Nexgile Code uses your local network to reach LAN addresses and devices you ask an agent to access, such as local servers or APIs."
+    # Voice input in the composer: macOS asks once before the app may record (without this
+    # key the request is refused silently and the mic never works)
+    NSMicrophoneUsageDescription: "Nexgile Code uses the microphone when you dictate a message with voice input."
   # One app per build job's arch (arm64 and x64 jobs, see the linux section for why
   # there is no arch list here)
   target:

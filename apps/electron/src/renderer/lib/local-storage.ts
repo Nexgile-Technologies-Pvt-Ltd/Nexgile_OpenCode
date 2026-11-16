@@ -32,6 +32,9 @@ export const KEYS = {
   // Session files panel state
   sessionFilesExpandedFolders: 'session-files-expanded', // Expanded folders in session files tree (keyed by sessionId)
 
+  // Voice input: microphone, spoken language and transcribing connection ({ deviceId, language, engine })
+  voiceInput: 'voice-input',
+
   // Theme
   theme: 'theme',
 

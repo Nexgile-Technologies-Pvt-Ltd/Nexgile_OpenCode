@@ -622,6 +622,9 @@ export const RPC_CHANNELS = {
     SET_SEND_MESSAGE_KEY: 'input:setSendMessageKey',
     GET_SPELL_CHECK: 'input:getSpellCheck',
     SET_SPELL_CHECK: 'input:setSpellCheck',
+    /** Voice input: the connections that can transcribe, and one recording to text. */
+    GET_VOICE_ENGINES: 'input:getVoiceEngines',
+    TRANSCRIBE_VOICE: 'input:transcribeVoice',
   },
   power: {
     GET_KEEP_AWAKE: 'power:getKeepAwake',
