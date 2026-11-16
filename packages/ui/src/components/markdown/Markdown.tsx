@@ -21,6 +21,8 @@ import { MarkdownDesignBlock, MarkdownSlidesBlock } from './MarkdownCanvasBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
+import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
+import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
 import { CollapsibleSection } from './CollapsibleSection'
 import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
@@ -256,7 +258,12 @@ function createComponents(
         </a>
       )
     },
-  }
+    // A spec task's "optional" / "queued" / "in progress" label (remarkSpecTaskMarkers).
+    [SPEC_TASK_TAG_ELEMENT]: (props: Record<string, unknown>) => {
+      const kind = props[SPEC_TASK_TAG_ATTRIBUTE]
+      return isSpecTaskTagKind(kind) ? <SpecTaskTag kind={kind} /> : null
+    },
+  } as Partial<Components>
 
   // Terminal mode: minimal formatting
   if (mode === 'terminal') {
@@ -647,8 +654,8 @@ export function Markdown({
         MARKDOWN_MATH_OPTIONS
       ]
       return collapsible
-        ? [remarkGfm, mathPlugin, remarkCollapsibleSections]
-        : [remarkGfm, mathPlugin]
+        ? [remarkGfm, remarkSpecTaskMarkers, mathPlugin, remarkCollapsibleSections]
+        : [remarkGfm, remarkSpecTaskMarkers, mathPlugin]
     },
     [collapsible]
   )
