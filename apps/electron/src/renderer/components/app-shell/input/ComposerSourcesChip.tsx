@@ -118,7 +118,10 @@ export function ComposerSourcesChip({
                 ? enabledSources.map(s => s.config.name).join(', ')
                 : t("chat.sourcesCount", { count: enabledSources.length })
         }
-        isExpanded={isEmptySession}
+        // Always says what it is ("Sources", or the sources in use), not a bare icon once the chat
+        // has started; its name stays "Choose Sources". A narrow toolbar drops the placeholder.
+        displayLabel={selectedSlugs.length === 0 ? t("chat.sourcesTooltip") : undefined}
+        isExpanded={true}
         hasSelection={selectedSlugs.length > 0}
         showChevron={true}
         isOpen={open}

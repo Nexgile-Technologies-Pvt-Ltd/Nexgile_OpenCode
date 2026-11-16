@@ -6,16 +6,18 @@ import type { PermissionMode } from '@nexgile/shared/agent/modes'
  */
 
 /**
- * Toolbar chip (mockup `.cx-bar .chip-btn`): 28px ghost pill, secondary label, tertiary icon.
+ * Toolbar chip, as Claude Code draws the controls under its composer: a 28px ghost button with
+ * an 8px radius (not a pill), the icon and a word side by side in 13px, the icon in the label's
+ * secondary tone so it reads at a glance; hover fills it.
  * `input-toolbar-btn` is the compact hook in index.css (36px targets ≤ 768px).
  * `motion-press`: hover-in instant, hover-out 100ms, press .97.
  */
 export const COMPOSER_CHIP = [
-  'input-toolbar-btn motion-press inline-flex h-control min-w-0 items-center gap-1.5 rounded-full px-2',
-  'text-label font-medium text-secondary select-none',
+  'input-toolbar-btn motion-press inline-flex h-control min-w-0 items-center gap-1.5 rounded-md px-2',
+  'text-label-sm font-medium text-secondary select-none',
   'hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover data-[state=open]:text-foreground',
   'disabled:pointer-events-none disabled:text-disabled',
-  "[&_svg:not([class*='text-'])]:text-tertiary",
+  "[&_svg:not([class*='text-'])]:text-secondary",
 ].join(' ')
 
 /**

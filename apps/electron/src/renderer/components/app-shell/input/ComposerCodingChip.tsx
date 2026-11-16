@@ -57,8 +57,8 @@ export function ComposerCodingChip({
   }, [enabled])
 
   const label = t('chat.codingMode.label')
-  // A started session that is not in coding mode shows the icon only, to keep its toolbar quiet
-  const showLabel = !compact && (optimistic || !locked)
+  // Always "</> Coding" on desktop, on or off, so the button says what it is (on: accent tint)
+  const showLabel = !compact
   const chipClassName = cn(
     COMPOSER_CHIP,
     'shrink-0',

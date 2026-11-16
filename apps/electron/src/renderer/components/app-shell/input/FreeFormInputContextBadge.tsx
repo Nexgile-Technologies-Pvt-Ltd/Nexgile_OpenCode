@@ -7,8 +7,10 @@ import { COMPOSER_CHIP } from './composer-styles'
 export interface FreeFormInputContextBadgeProps {
   /** Left area - fully customizable (icon, avatar stack, etc.) */
   icon: React.ReactNode
-  /** Label text - shown in expanded state or collapsed with selection */
+  /** Label text - shown in expanded state or collapsed with selection; also the button's name */
   label: string
+  /** Shorter visible text when the name is longer than the toolbar can spare ("Sources" for "Choose Sources") */
+  displayLabel?: string
   /** Whether to show expanded state (icon + label + chevron) vs collapsed */
   isExpanded?: boolean
   /** Whether there's an active selection (affects collapsed state styling and shows label) */
@@ -51,6 +53,7 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
     {
       icon,
       label,
+      displayLabel,
       isExpanded = false,
       hasSelection = false,
       showChevron = false,
@@ -101,12 +104,12 @@ export const FreeFormInputContextBadge = React.forwardRef<HTMLButtonElement, Fre
             // Expanded: simple truncate; a placeholder label (no selection) reads tertiary
             // A placeholder (nothing chosen yet) is the first to go in a tight toolbar: data-badge-placeholder
             <span data-badge-label data-badge-placeholder={hasSelection ? undefined : ''} className={cn('min-w-0 max-w-[120px] shrink truncate', !hasSelection && 'text-tertiary')}>
-              {label}
+              {displayLabel ?? label}
             </span>
           ) : (
             // Preserve a visible truncation affordance instead of fading mid-word.
             <span data-badge-label className="max-w-[140px] min-w-0 shrink truncate">
-              {label}
+              {displayLabel ?? label}
             </span>
           )
         )}

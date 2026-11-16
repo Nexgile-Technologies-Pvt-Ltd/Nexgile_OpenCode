@@ -13,7 +13,7 @@ import {
   Compass,
   Plus,
 } from 'lucide-react'
-import { Icon_Home, consoleSnippetCommand } from '@nexgile/ui'
+import { Icon_Folder, consoleSnippetCommand } from '@nexgile/ui'
 
 import { IconButton } from '@/components/ui/button'
 import {
@@ -2338,14 +2338,14 @@ export function FreeFormInput({
               the chips icon-only (their names stay in tooltips/aria-labels) so the model keeps its
               name. Desktop keeps the three icons (96px) while the row still leaves 11rem for mode ·
               model · context · Send; in a narrower row that floor gives way so Send is never pushed
-              out. A toolbar under 46rem drops the placeholders first ("Choose Sources", "Work in
-              Folder": nothing chosen yet), so the chips that carry a choice keep their names.
+              out. A toolbar under 38rem drops the placeholders first ("Sources", "Work in a
+              folder": nothing chosen yet), so the chips that carry a choice keep their names.
               overflow-hidden is safe — popovers/drawers portal. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? "shrink-0 [&_[data-badge-label]]:hidden"
-              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[46rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
+              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[38rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 
@@ -2581,9 +2581,10 @@ function WorkingDirectoryBadge({
       renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch, extraFolderCount }) => (
         <FreeFormInputContextBadge
           className="min-w-0 overflow-hidden"
-          icon={<Icon_Home className="h-4 w-4" />}
+          // A folder icon and the folder's name (or "Work in a folder"), in every chat
+          icon={<Icon_Folder className="h-4 w-4" />}
           label={`${folderName ?? t('chat.workInFolder')}${extraFolderCount > 0 ? ` +${extraFolderCount}` : ''}`}
-          isExpanded={isEmptySession}
+          isExpanded={true}
           hasSelection={hasFolder}
           showChevron={true}
           isOpen={open}

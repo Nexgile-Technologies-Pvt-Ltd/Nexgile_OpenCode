@@ -85,8 +85,9 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
           aria-label={`${t('mode.permissionMode')}: ${t(`mode.${optimisticMode}`)}`}
           className={cn(
             // Narrow panels: icon only (the mode stays in the aria-label and the tint)
-            'input-toolbar-btn motion-press state-overlay inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-2 @min-[32rem]/panel:pr-2.5',
-            'text-label font-medium select-none',
+            // The same shape and type as the other toolbar chips (COMPOSER_CHIP), in its tone
+            'input-toolbar-btn motion-press state-overlay inline-flex h-control shrink-0 items-center gap-1.5 rounded-md px-2 @min-[32rem]/panel:pr-2.5',
+            'text-label-sm font-medium select-none',
             MODE_CHIP_TONE[shownMode],
           )}
         >
