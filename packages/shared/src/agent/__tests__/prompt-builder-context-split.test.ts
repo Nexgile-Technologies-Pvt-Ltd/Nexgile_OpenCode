@@ -103,4 +103,24 @@ describe('PromptBuilder volatile/stable context split (issue #862)', () => {
     expect(first).toContain('modeChangeUserSignal:')
     expect(second).not.toContain('modeChangeUserSignal:')
   })
+
+  it('refreshes Docs Extractor validation in existing chats without leaking into other modes or cached context', () => {
+    const builder = makeBuilder()
+    let slug = 'docs-extractor'
+    builder.setCurrentModeProvider(() => ({ slug, name: slug }))
+    for (let turn = 0; turn < 2; turn++) {
+      const text = builder.buildVolatileContextParts(OPTS).join('\n')
+      expect(text.match(/<docs_extractor_validation>/g)).toHaveLength(1)
+      expect(text).toContain('parse the exact saved file')
+      expect(text).toContain('actual 1-based line numbers')
+      expect(text).toContain('match it to the cited source')
+      expect(text).toContain('Never append prose after a closed quoted scalar')
+    }
+    expect(builder.buildStableContextParts().join('\n')).not.toContain('<docs_extractor_validation>')
+    for (slug of ['code', 'merge-resolver', 'pr-fixer', 'docgen']) {
+      expect(builder.buildVolatileContextParts(OPTS).join('\n')).not.toContain('<docs_extractor_validation>')
+    }
+    slug = 'docs-extractor'
+    expect(builder.buildVolatileContextParts(OPTS).join('\n')).toContain('<docs_extractor_validation>')
+  })
 })
