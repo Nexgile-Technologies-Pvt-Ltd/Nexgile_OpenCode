@@ -72,6 +72,7 @@ import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
 import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import { withBashCommandAlias } from './bash-command-alias.ts';
+import { withConflictMarkerResult } from './conflict-marker-result.ts';
 import { createFindTool } from './windows-find.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
@@ -951,7 +952,7 @@ function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<a
 }
 
 function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any> {
-  const originalExecute = tool.execute;
+  const originalExecute = withConflictMarkerResult(tool).execute;
   const parameters = allowCraftMetadataProperties(tool.parameters);
 
   const wrappedExecute: ToolDefinition<any, any>['execute'] = async (

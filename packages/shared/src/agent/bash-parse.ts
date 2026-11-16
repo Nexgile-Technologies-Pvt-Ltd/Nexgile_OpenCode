@@ -15,6 +15,7 @@
 
 /// <reference path="./bash-parser.d.ts" />
 import bashParser from 'bash-parser';
+import { isConflictMarkerSearch } from '@nexgile/core/utils';
 
 interface AstNode {
   type?: string;
@@ -130,7 +131,14 @@ function fixWords(node: unknown, source: string, depth: number): void {
 }
 
 function parseAt(command: string, depth: number): unknown {
-  const ast = bashParser(command, { insertLOC: true });
+  // bash-parser crashes on a literal trailing $ inside double quotes. For the
+  // exact standalone marker probe only, use equivalent single quotes while
+  // parsing. Length/locations stay identical; execution and all validators still
+  // receive the original command. Never treat a parse error as permission.
+  const parserInput = isConflictMarkerSearch(command)
+    ? command.replace('"^=======$"', () => "'^=======$'")
+    : command;
+  const ast = bashParser(parserInput, { insertLOC: true });
   fixWords(ast, command, depth);
   return ast;
 }

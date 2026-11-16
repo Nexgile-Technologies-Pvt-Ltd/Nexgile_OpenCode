@@ -68,6 +68,24 @@ describe('PromptBuilder volatile/stable context split (issue #862)', () => {
     expect(stableText).not.toContain('permissionMode:')
   })
 
+  it('refreshes Merge Resolver guidance on every turn and removes it when switching modes', () => {
+    const builder = makeBuilder()
+    let slug = 'merge-resolver'
+    builder.setCurrentModeProvider(() => ({ slug, name: slug }))
+    for (let turn = 0; turn < 2; turn++) {
+      const text = builder.buildVolatileContextParts(OPTS).join('\n')
+      expect(text.match(/<merge_resolver_current_turn>/g)).toHaveLength(1)
+      expect(text).toContain('do not copy commands from earlier assistant turns')
+      expect(text).toContain('only when that status confirms the corresponding operation is active')
+      expect(text).toContain('An explicit request to start a new merge/rebase or inspect a named PR')
+    }
+    expect(builder.buildStableContextParts().join('\n')).not.toContain('<merge_resolver_current_turn>')
+    slug = 'code'
+    expect(builder.buildVolatileContextParts(OPTS).join('\n')).not.toContain('<merge_resolver_current_turn>')
+    slug = 'merge-resolver'
+    expect(builder.buildVolatileContextParts(OPTS).join('\n')).toContain('<merge_resolver_current_turn>')
+  })
+
   it('consumes the one-shot mode-change signal exactly once, only on the volatile path', () => {
     initializeModeState(SESSION_ID, 'safe')
     setPermissionMode(SESSION_ID, 'allow-all', {

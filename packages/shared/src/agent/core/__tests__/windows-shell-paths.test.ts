@@ -53,9 +53,12 @@ describe('shell words keep their backslashes (item 8)', () => {
   });
 
   it('the deletion prompt names the real file', () => {
-    const match = getAlwaysAskMatch('Bash', { command: String.raw`rm "/w/te\test.js"` }, { workingDirectory: '/w', workspaceRootPath: '/ws' });
+    // This API uses the host's path rules; /w is a drive alias on Windows.
+    const target = process.platform === 'win32' ? String.raw`C:\NexgileQA\project\test.js` : String.raw`/w/te\test.js`;
+    const folder = process.platform === 'win32' ? String.raw`C:\NexgileQA\project` : '/w';
+    const match = getAlwaysAskMatch('Bash', { command: `rm "${target}"` }, { workingDirectory: folder, workspaceRootPath: folder });
     expect(match?.kind).toBe('deletion');
-    expect(match?.description).toBe(String.raw`Permanently deletes /w/te\test.js`);
+    expect(match?.description).toBe(`Permanently deletes ${target}`);
     expect(match?.description).not.toContain('\t');
   });
 
@@ -127,9 +130,14 @@ describe('cd follows the folder instead of counting as a write (F6)', () => {
   });
 
   it('a folder outside the home folder is a read, so system folders need no prompt', () => {
-    expect(getFolderScopeViolation('Bash', { command: 'cd /usr/share && ls' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' })).toBeNull();
-    const violation = getFolderScopeViolation('Bash', { command: 'cd /usr/share && echo x > note.txt' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' });
-    expect(violation).toMatchObject({ access: 'write', paths: ['/usr/share/note.txt'] });
+    const windows = process.platform === 'win32';
+    const target = windows ? String.raw`C:\Windows\System32` : '/usr/share';
+    const context = windows
+      ? { workingDirectory: String.raw`C:\Users\qa\project`, workspaceRootPath: String.raw`C:\Users\qa\workspace` }
+      : { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' };
+    expect(getFolderScopeViolation('Bash', { command: `cd "${target}" && ls` }, context)).toBeNull();
+    const violation = getFolderScopeViolation('Bash', { command: `cd "${target}" && echo x > note.txt` }, context);
+    expect(violation).toMatchObject({ access: 'write', paths: [windows ? String.raw`C:\Windows\System32\note.txt` : '/usr/share/note.txt'] });
   });
 });
 
