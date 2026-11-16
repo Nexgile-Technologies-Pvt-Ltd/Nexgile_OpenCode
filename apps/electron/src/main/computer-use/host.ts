@@ -19,6 +19,7 @@ import type {
 import { maskWindowsInBitmap } from '@nexgile/shared/computer-use/screen-geometry'
 import { clipRect, type ComputerUseDriver } from './driver'
 import { parseKeyCombo } from './keys'
+import { ComputerUseCursorOverlay } from './cursor-overlay'
 
 function normalizedApp(name: string): string {
   return name.trim().replace(/\.(app|exe)$/i, '').replace(/[\s_-]+/g, ' ').toLowerCase()
@@ -59,6 +60,7 @@ export class ElectronComputerUseHost implements ComputerUseHost {
   private readonly beforeCapture?: () => Promise<void>
   /** When the agent last sent input: its own events must not count as the user being active. */
   private lastAgentInputAt = 0
+  private readonly cursor = new ComputerUseCursorOverlay()
 
   constructor(options: ElectronComputerUseHostOptions) {
     this.driver = options.driver
@@ -88,6 +90,7 @@ export class ElectronComputerUseHost implements ComputerUseHost {
 
   /** Front to back; minimized windows are left out (they cover nothing and have no real bounds). */
   async stackedWindows(): Promise<ComputerUseStack> {
+    this.cursor.hide()
     const { windows, ordered } = await this.driver.listStackedWindows()
     return { windows: windows.filter(w => !w.minimized).map(w => this.toLogical(w)), ordered }
   }
@@ -130,6 +133,7 @@ export class ElectronComputerUseHost implements ComputerUseHost {
 
   /** The primary display at its logical size (1 image pixel per logical pixel). */
   private async captureLogicalScreen(): Promise<{ image: NativeImage; bounds: ComputerUseRect }> {
+    this.cursor.hide()
     await this.beforeCapture?.().catch(() => {})
     const display = screen.getPrimaryDisplay()
     let image = await this.captureDisplayImage(display)
@@ -192,6 +196,7 @@ export class ElectronComputerUseHost implements ComputerUseHost {
   }
 
   async captureWindow(window: ComputerUseWindow, options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture> {
+    this.cursor.hide()
     const { width, height } = window.bounds
     // A window source shows the window's own pixels even when other windows cover it (needs a compositor).
     const sources = await desktopCapturer.getSources({
@@ -248,10 +253,19 @@ export class ElectronComputerUseHost implements ComputerUseHost {
   // Input
   // ---------------------------------------------------------------------------
 
-  private async input<T>(fn: () => Promise<T>): Promise<T> {
+  private async input<T>(fn: () => Promise<T>, pointer?: { x: number; y: number; follow?: boolean }): Promise<T> {
+    if (pointer) await this.cursor.show(pointer.x, pointer.y, pointer.follow).catch(() => this.cursor.hide())
     this.lastAgentInputAt = Date.now()
     try {
-      return await fn()
+      const result = await fn()
+      if (pointer) {
+        const position = pointer.follow ? screen.getCursorScreenPoint() : pointer
+        await this.cursor.show(position.x, position.y).catch(() => this.cursor.hide())
+      }
+      return result
+    } catch (error) {
+      this.cursor.hide()
+      throw error
     } finally {
       this.lastAgentInputAt = Date.now()
     }
@@ -263,25 +277,25 @@ export class ElectronComputerUseHost implements ComputerUseHost {
     return { x: Math.round(point.x), y: Math.round(point.y) }
   }
 
-  mouseMove(x: number, y: number): Promise<void> {
+  mouseMove(x: number, y: number, options?: { indicate?: boolean }): Promise<void> {
     const p = this.space.pointToDriver({ x, y })
-    return this.input(() => this.driver.mouseMove(p.x, p.y))
+    return this.input(() => this.driver.mouseMove(p.x, p.y), options?.indicate === false ? undefined : { x, y })
   }
 
   click(x: number, y: number, options?: { button?: ComputerUseMouseButton; count?: number }): Promise<void> {
     const p = this.space.pointToDriver({ x, y })
-    return this.input(() => this.driver.click(p.x, p.y, options?.button ?? 'left', Math.max(1, Math.min(3, options?.count ?? 1))))
+    return this.input(() => this.driver.click(p.x, p.y, options?.button ?? 'left', Math.max(1, Math.min(3, options?.count ?? 1))), { x, y })
   }
 
   drag(fromX: number, fromY: number, toX: number, toY: number): Promise<void> {
     const a = this.space.pointToDriver({ x: fromX, y: fromY })
     const b = this.space.pointToDriver({ x: toX, y: toY })
-    return this.input(() => this.driver.drag(a.x, a.y, b.x, b.y))
+    return this.input(() => this.driver.drag(a.x, a.y, b.x, b.y), { x: fromX, y: fromY, follow: true })
   }
 
   scroll(x: number, y: number, direction: ComputerUseScrollDirection, amount: number): Promise<void> {
     const p = this.space.pointToDriver({ x, y })
-    return this.input(() => this.driver.scroll(p.x, p.y, direction, amount))
+    return this.input(() => this.driver.scroll(p.x, p.y, direction, amount), { x, y })
   }
 
   typeText(text: string, options?: { windowId?: string }): Promise<ComputerUseTypeResult | void> {

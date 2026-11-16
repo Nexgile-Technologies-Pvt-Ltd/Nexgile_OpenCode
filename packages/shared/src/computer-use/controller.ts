@@ -579,7 +579,7 @@ export class ComputerUseController {
         }
         // "move" is meant to leave the pointer there (hover menus, tooltips).
         if (previousPointer && pointer && action !== 'move') {
-          await host.mouseMove(previousPointer.x, previousPointer.y).catch(() => {});
+          await host.mouseMove(previousPointer.x, previousPointer.y, { indicate: false }).catch(() => {});
         }
       }
     }

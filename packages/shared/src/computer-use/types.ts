@@ -181,7 +181,7 @@ export interface ComputerUseHost {
   /** The window's own pixels; the image always covers exactly `window.bounds` (off-screen parts black). */
   captureWindow(window: ComputerUseWindow, options?: ComputerUseCaptureOptions): Promise<ComputerUseCapture>;
   pointerPosition(): Promise<{ x: number; y: number }>;
-  mouseMove(x: number, y: number): Promise<void>;
+  mouseMove(x: number, y: number, options?: { indicate?: boolean }): Promise<void>;
   click(x: number, y: number, options?: { button?: ComputerUseMouseButton; count?: number }): Promise<void>;
   drag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>;
   scroll(x: number, y: number, direction: ComputerUseScrollDirection, amount: number): Promise<void>;

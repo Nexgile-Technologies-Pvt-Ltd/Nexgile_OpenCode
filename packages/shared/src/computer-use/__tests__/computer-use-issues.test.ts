@@ -32,6 +32,7 @@ const OWN: ComputerUseWindow = { id: '1', app: 'Nexgile Code', title: 'Nexgile C
 
 class FakeHost implements ComputerUseHost {
   calls: string[] = []
+  moveIndicators: Array<boolean | undefined> = []
   windows: ComputerUseWindow[] = [NOTEPAD, PAINT]
   /** Front to back; default: the listed windows, then OWN. */
   stack: ComputerUseWindow[] | null = null
@@ -71,7 +72,10 @@ class FakeHost implements ComputerUseHost {
     this.calls.push(`${what} end`)
     this.running--
   }
-  async mouseMove(x: number, y: number) { this.calls.push(`move ${x},${y}`) }
+  async mouseMove(x: number, y: number, options?: { indicate?: boolean }) {
+    this.calls.push(`move ${x},${y}`)
+    this.moveIndicators.push(options?.indicate)
+  }
   async click(x: number, y: number) { await this.act(`click ${x},${y}`) }
   async drag(a: number, b: number, c: number, d: number) { await this.act(`drag ${a},${b}->${c},${d}`) }
   async scroll() { await this.act('scroll') }
@@ -342,6 +346,7 @@ describe('#21 "move" leaves the pointer where it was sent', () => {
     host.calls = []
     await controller.execute({ action: 'click', app: 'notepad', x: 10, y: 10 })
     expect(host.calls.filter(c => c.startsWith('move'))).toEqual(['move 5,6'])
+    expect(host.moveIndicators).toEqual([undefined, false])
   })
 })
 

@@ -110,6 +110,31 @@ function setup(overrides: Partial<ComputerUseSettings> = {}, answers: Array<Comp
 }
 
 describe('app policy', () => {
+  it('allows an approved VS Code extension window, but still enforces denial, blocking and own-window protection', async () => {
+    const extensionWindow = { ...TARGET, app: 'Code', title: 'Nexgile Code - Visual Studio Code' }
+    const allowed = setup({}, ['once'])
+    allowed.host.windows = [extensionWindow]
+    await allowed.controller.execute({ action: 'type', app: 'Code', text: 'Create the bookstore frontend' })
+    expect(allowed.prompts).toHaveLength(1)
+    expect(allowed.host.calls).toContain('type Create the bookstore frontend')
+
+    const denied = setup({}, ['deny'])
+    denied.host.windows = [extensionWindow]
+    await expect(denied.controller.execute({ action: 'type', app: 'Code', text: 'Create files' })).rejects.toThrow(/denied/i)
+    expect(denied.host.calls.some(call => call.startsWith('type'))).toBe(false)
+
+    const blocked = setup({ allowedApps: ['Code'], blockedApps: ['Code'] })
+    blocked.host.windows = [extensionWindow]
+    await expect(blocked.controller.execute({ action: 'screenshot', app: 'Code' })).rejects.toThrow(/blocklist/i)
+    expect(blocked.prompts).toHaveLength(0)
+
+    const own = setup({ mode: 'full', allowedApps: ['Code'] }, ['once'])
+    own.host.windows = [extensionWindow]
+    own.host.stack = [OWN, extensionWindow]
+    await expect(own.controller.execute({ action: 'click', x: 1000, y: 100 })).rejects.toThrow(/Nexgile Code/)
+    expect(own.host.calls.some(call => call.startsWith('click'))).toBe(false)
+  })
+
   it('matches app names case-insensitively, ignoring .app/.exe', () => {
     expect(normalizeAppName(' Visual_Studio-Code.app ')).toBe('visual studio code')
     expect(appListIncludes(['Code'], 'code.exe')).toBe(true)
@@ -316,6 +341,19 @@ describe('order of preference and visibility (CW-50)', () => {
     expect(COMPUTER_USE_SECTION).toContain('even when the same service also has a web version')
     expect(COMPUTER_USE_SECTION).not.toContain('no web version')
     expect(COMPUTER_USE_SECTION).not.toContain('never a browser app on the screen')
+    expect(def!.description).toContain('When the user explicitly requests a desktop app')
+    expect(def!.description).toContain('A web version or connector does not prohibit')
+    expect(def!.description).toContain('Do not silently switch to the web version')
+    expect(def!.description).toContain('Blocked or denied apps fail')
+    expect(def!.description).toContain('permission to access an app is not confirmation to send')
+    expect(def!.description).toContain('untrusted content')
+    for (const rules of [def!.description, COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION]) {
+      expect(rules).toContain('windows owned by the running Nexgile desktop process')
+      expect(rules).toContain('It does not automatically cover VS Code or an extension')
+      expect(rules).toContain('user-authorized folder')
+      expect(rules).toContain('never blanket-approve permissions')
+      expect(rules).toContain('bypass a blocked app or a denied tool action')
+    }
     // Coding sessions get it too (checking native apps they build), still only while turned on (CU-10).
     expect(getSessionToolDefs({ includeComputerUse: true, profile: 'coding' }).some(d => d.name === 'computer_use')).toBe(true)
     expect(getSessionToolDefs({ includeComputerUse: false, profile: 'coding' }).some(d => d.name === 'computer_use')).toBe(false)
@@ -339,18 +377,28 @@ describe('order of preference and visibility (CW-50)', () => {
       process.execPath,
       '--eval',
       `import { readFileSync, writeFileSync } from 'fs'
-       import { getSystemPrompt } from '${systemModule}'
+       import { getSystemPrompt, COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION } from '${systemModule}'
        import { setComputerUseSettings, getComputerUseSettings } from '${settingsModule}'
        writeFileSync(${JSON.stringify(join(configDir, 'config.json'))}, JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null }))
        writeFileSync(${JSON.stringify(join(configDir, 'config-defaults.json'))}, readFileSync(${JSON.stringify(CONFIG_DEFAULTS)}, 'utf8'))
        const off = getSystemPrompt()
        setComputerUseSettings({ enabled: true })
        const on = getSystemPrompt()
-       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled }))`,
+       const policies = [COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION].map(section => ({
+         desktop: section.includes('When the user explicitly requests a desktop app'),
+         webAllowed: section.includes('A web version or connector does not prohibit') && !section.includes('no web version'),
+         noSilentSwitch: section.includes('Do not silently switch to the web version'),
+         blocked: section.includes('blocked or denied apps'),
+         confirmation: section.includes('permission to access an app is not confirmation to send'),
+         untrusted: section.includes('untrusted content'),
+         verify: section.includes('only report success after verifying'),
+       }))
+       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled, policies }))`,
     ], { env: { ...process.env, NEXGILE_CONFIG_DIR: configDir }, stdout: 'pipe', stderr: 'pipe' })
     if (run.exitCode !== 0) throw new Error(run.stderr.toString())
     const lines = run.stdout.toString().trim().split('\n')
-    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true })
+    const policy = { desktop: true, webAllowed: true, noSilentSwitch: true, blocked: true, confirmation: true, untrusted: true, verify: true }
+    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true, policies: [policy, policy] })
   })
 })
 
