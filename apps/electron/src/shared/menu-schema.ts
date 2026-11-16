@@ -414,6 +414,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   permissions: 'ShieldCheck',
   labels: 'Tag',
   modes: 'Shapes',
+  agents: 'Bot',
   skills: 'Zap',
   'slash-commands': 'SquareTerminal',
   plugins: 'Puzzle',

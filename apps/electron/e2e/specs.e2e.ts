@@ -26,6 +26,9 @@ test.afterEach(async () => {
 
 /** The agent's turns: streaming chat requests other than title generation (its own short system prompt). */
 const chatRequests = () => llm.requests.filter(r => r.body?.stream === true && !systemPromptText(r.body).startsWith('Reply with ONLY'))
+/** The chat's agent as the composer reports it (there is no agent picker: Settings → Agents) */
+const composerAgent = (window: Page) => window.locator('form[data-composer-agent]').first()
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 /** The `.nexgile/specs/<name>` folder of a spec, wherever the app's project root is in the profile. */
 function findSpecDir(roots: string[], name: string): string | null {
@@ -74,7 +77,7 @@ test('starts a feature spec from the Specs panel "+", lists it, shows its docume
 
   // KR-27: a new session runs as the Spec agent; its first prompt asks it to write the spec
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'spec')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'spec')
   const writeTurn = chatRequests().find(r => lastUserText(r.body).includes('Write the feature spec'))
   expect(writeTurn).toBeDefined()
   expect(systemPromptText(writeTurn!.body)).toContain('<spec_agent>')
@@ -100,34 +103,29 @@ test('starts a feature spec from the Specs panel "+", lists it, shows its docume
   const reviewTurn = chatRequests().slice(before).find(r => lastUserText(r.body).includes('Review and refine the Design document'))!
   expect(systemPromptText(reviewTurn.body)).toContain('<spec_agent>')
   expect(allMessagesText(reviewTurn.body)).toContain('design.md')
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'spec')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'spec')
 
   expect(pageErrors).toEqual([])
 })
 
-test('starts a bug spec from the chat with the Spec agent, then adds it to another chat with #spec', async ({ launch, profile }) => {
+test('starts a bug spec from the chat in Bug Fix mode, then adds it to another chat with #spec', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   const roots = [profile.home, profile.configDir]
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // KR-27 / KR-66: the composer's agent picker lists the built-in agents; Spec asks Feature or Bug
-  const agentButton = window.getByRole('button', { name: /^Agent: / })
-  await expect(agentButton).toHaveAttribute('data-agent', 'default')
-  await agentButton.click()
-  const picker = window.getByRole('listbox', { name: 'Agent' })
-  await expect(picker.getByRole('option', { name: /Default/ })).toBeVisible()
-  await picker.getByRole('option', { name: /^Spec/ }).click()
-  await expect(agentButton).toHaveAttribute('data-agent', 'spec')
-  await window.getByRole('radiogroup', { name: 'Spec type' }).getByRole('radio', { name: /Bug/ }).click()
-  await expect(window.getByRole('radio', { name: /Bug/ })).toHaveAttribute('aria-checked', 'true')
-  await window.keyboard.press('Escape')
+  // The composer has no agent picker: the built-in Bug Fix agent is the Bug Fix mode, picked in the mode chip
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'default')
+  await modeChip(window).click()
+  await window.getByRole('textbox', { name: 'Search modes' }).fill('Bug Fix')
+  await window.keyboard.press('Enter')
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'bugfix')
 
   // The first message is the spec request: the server creates a bugfix spec from it
   await sendPrompt(window, 'Login fails when the password is empty')
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
   const requestTurn = chatRequests().find(r => lastUserText(r.body).includes('Login fails when the password is empty'))
   expect(requestTurn).toBeDefined()
-  expect(systemPromptText(requestTurn!.body)).toContain('<spec_agent>')
+  expect(systemPromptText(requestTurn!.body)).toContain('<mode slug="bugfix" name="Bug Fix">')
   expect(allMessagesText(requestTurn!.body)).toContain('<spec_request type="bugfix"')
 
   // KR-65: a bugfix spec holds bugfix.md (not requirements.md), design.md and tasks.md
@@ -145,7 +143,7 @@ test('starts a bug spec from the chat with the Spec agent, then adds it to anoth
 
   // KR-63: in a new (default agent) chat, `#spec` offers the specs; the chosen one's documents go with the message
   await newChat(window)
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'default')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'default')
   await composer(window).click()
   await window.keyboard.type('#spec')
   await window.getByRole('option', { name: new RegExp(specName) }).click()

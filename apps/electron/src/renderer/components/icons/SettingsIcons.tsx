@@ -8,6 +8,7 @@
 
 import {
   Shapes,
+  Bot,
   Activity,
   BadgeCheck,
   Blocks,
@@ -52,6 +53,7 @@ export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={clas
 export const SlashCommandsIcon = ({ className }: IconProps) => <SquareTerminal className={className} />
 export const SkillsIcon = ({ className }: IconProps) => <Zap className={className} />
 export const ModesIcon = ({ className }: IconProps) => <Shapes className={className} />
+export const AgentsIcon = ({ className }: IconProps) => <Bot className={className} />
 export const HooksSettingsIcon = ({ className }: IconProps) => <Webhook className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
 export const McpMarketplaceIcon = ({ className }: IconProps) => <Server className={className} />
@@ -79,6 +81,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   permissions: PermissionsIcon,
   labels: LabelsIcon,
   modes: ModesIcon,
+  agents: AgentsIcon,
   hooks: HooksSettingsIcon,
   skills: SkillsIcon,
   'slash-commands': SlashCommandsIcon,

@@ -69,11 +69,19 @@ async function useExecuteMode(window: Page): Promise<void> {
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 
-/** Choose an agent in the composer's agent picker. */
-async function chooseAgent(window: Page, name: RegExp): Promise<void> {
-  await window.getByRole('button', { name: /^Agent: / }).click()
-  await window.getByRole('listbox', { name: 'Agent' }).getByRole('option', { name }).click()
-  await window.keyboard.press('Escape')
+const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
+/** The chat's agent as the composer reports it (there is no agent picker: Settings → Agents) */
+const composerAgent = (window: Page) => window.locator('form[data-composer-agent]').first()
+
+/**
+ * Choose a spec-writing mode in the mode chip. The composer has no agent picker: the built-in Spec,
+ * Bug Fix and Quick Spec agents are the modes of the same names, which run the same workflows.
+ */
+async function chooseMode(window: Page, query: string, slug: string): Promise<void> {
+  await modeChip(window).click()
+  await window.getByRole('textbox', { name: 'Search modes' }).fill(query)
+  await window.keyboard.press('Enter')
+  await expect(modeChip(window)).toHaveAttribute('data-mode', slug)
 }
 
 /** The spec folder the server created for this turn (from its <spec_request> context). */
@@ -206,9 +214,8 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
     }
   }
 
-  // KR-27 / KR-71: the Bug Fix agent is a built-in agent of the composer's picker
-  await chooseAgent(window, /Bug Fix/)
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'bugfix')
+  // KR-27 / KR-71: the Bug Fix workflow is the Bug Fix mode of the mode chip
+  await chooseMode(window, 'Bug Fix', 'bugfix')
   await useExecuteMode(window)
   await sendPrompt(window, BUG)
 
@@ -223,7 +230,7 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
   // The agent writes bugfix.md with the four sections
   await expect(transcriptMessage(window, 'I wrote bugfix.md. Please review it.')).toBeVisible({ timeout: 90_000 })
   const firstTurn = chatRequests().find(r => lastUserText(r.body).includes(BUG))!
-  expect(systemPromptText(firstTurn.body)).toContain('<bugfix_agent>')
+  expect(systemPromptText(firstTurn.body)).toContain('<mode slug="bugfix" name="Bug Fix">')
   expect(allMessagesText(firstTurn.body)).toContain('<spec_request type="bugfix"')
   await expect.poll(() => readFileSync(join(specDir, 'bugfix.md'), 'utf-8')).toContain('## Root Cause')
   expect(toolResultTexts(chatRequests().at(-1)!.body).join('\n')).not.toMatch(/blocked/i)
@@ -242,7 +249,7 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
   const panelBugfix = readFileSync(join(panelDir, 'bugfix.md'), 'utf-8')
   expect(panelBugfix).toContain('Searching cafe does not find café')
   expect(panelBugfix).toContain('## Unchanged Behaviour')
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'bugfix')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'bugfix')
   await openSpec(window, 'search-ignores-accents')
   await expect(window.getByTestId('bugfix-check').getByText('0 of 4 sections written')).toBeVisible()
 
@@ -279,8 +286,7 @@ test('Requirements-First: design.md is locked until the user approves requiremen
 
   // Settings → Modes → New spec workflow: Requirements first (with Ask, the default, the agent asks first)
   await window.evaluate(() => window.electronAPI.setSpecDefaultWorkflow('requirements-first'))
-  await chooseAgent(window, /^Spec/)
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'spec')
+  await chooseMode(window, 'Spec', 'spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 
@@ -310,8 +316,9 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   expect(widths.panel).toBeGreaterThan(760)
   expect(widths.bar).toBeGreaterThan(widths.panel - 60)
 
-  // Approving in the chat unlocks design.md, and the agent is told to write it
-  await window.getByRole('button', { name: REPLY, exact: true }).first().click()
+  // Approving in the chat unlocks design.md, and the agent is told to write it (back to the chat:
+  // its sidebar row, titled by the reply, carries its Spec mode badge)
+  await window.getByRole('button', { name: `${REPLY} Spec`, exact: true }).first().click()
   const before = chatRequests().length
   await sendPrompt(window, 'Looks good, go ahead')
   await expect(transcriptMessage(window, 'I wrote design.md. Please review it and approve it.')).toBeVisible({ timeout: 90_000 })
@@ -564,9 +571,8 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
     ] }
   }
 
-  // The Quick Spec agent is a built-in agent of the composer's picker
-  await chooseAgent(window, /Quick Spec/)
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'quick-spec')
+  // The Quick Spec workflow is the Quick Spec mode of the mode chip
+  await chooseMode(window, 'Quick Spec', 'quick-spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 
@@ -574,7 +580,7 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
   const specDir = findSpecDir(roots, 'export-notes-as-pdf')!
   expect(readWorkflow(specDir)).toMatchObject({ flow: 'quick' })
   const firstTurn = chatRequests().find(r => lastUserText(r.body).includes(REQUEST))!
-  expect(systemPromptText(firstTurn.body)).toContain('<quick_spec_agent>')
+  expect(systemPromptText(firstTurn.body)).toContain('<mode slug="quick-spec" name="Quick Spec">')
   expect(allMessagesText(firstTurn.body)).toContain('<spec_request type="feature" flow="quick"')
   expect(toolResultTexts(chatRequests().at(-1)!.body).join('\n')).not.toContain('waiting for the user to approve')
   expect(readFileSync(join(specDir, 'requirements.md'), 'utf-8')).toContain('save the note as a PDF file')
@@ -591,7 +597,7 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
   // The Specs panel "+" offers Quick Spec too, which starts the Quick Spec agent
   const panelDir = await createSpecFromPanel(window, roots, { name: 'Tags', slug: 'tags', description: 'Tag notes', flow: 'Quick Spec' })
   expect(readWorkflow(panelDir)).toMatchObject({ flow: 'quick' })
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'quick-spec')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'quick-spec')
   await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('Write the Quick Spec') && lastUserText(r.body).includes('Tag notes') && systemPromptText(r.body).includes('<quick_spec_agent>')), { timeout: 90_000 }).toBe(true)
 
   expect(pageErrors).toEqual([])

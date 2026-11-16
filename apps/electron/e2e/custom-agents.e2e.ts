@@ -4,8 +4,9 @@
  * KR-123  Agents defined in `.nexgile/agents/*.json|md` (workspace) and
  *         `~/.nexgile/agents` (user) bring their instructions, resources, tools,
  *         permissions, hooks and welcome message to the session.
- * KR-28   The agent picker groups Built-in, User and Workspace agents, a default
- *         for new chats can be set, and "New agent" creates an agent file.
+ * KR-28   Settings → Agents lists the User and Workspace agents, sets the default
+ *         for new chats, and "New agent" creates an agent file. (The composer has
+ *         no agent picker: the built-in spec agents are the modes of the same names.)
  * KR-49   Each custom agent is a `/agent-name` command.
  *
  * The app runs the Pi backend against the fake model; assertions about what the
@@ -24,6 +25,7 @@ import {
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
 const REVIEWER_RULES = 'REVIEWER-INSTRUCTIONS-41a: point out bugs first.'
@@ -73,9 +75,18 @@ async function newChat(window: Page): Promise<void> {
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 }
 
-const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
+/** The chat's agent as the composer reports it (there is no agent picker) */
+const composerAgent = (window: Page) => window.locator('form[data-composer-agent]').first()
+const agentRow = (window: Page, id: string) => window.getByRole('dialog').locator(`[data-agent-row="${id}"]`)
 
-test('custom agents: picker groups, instructions, tools, hooks, /agent-name commands and a default', async ({ launch, profile }) => {
+/** Pick a custom agent for the chat from the `/` menu (its Agents section row). */
+async function pickAgentCommand(window: Page, typed: string, row: string): Promise<void> {
+  await composer(window).click()
+  await window.keyboard.type(typed)
+  await window.getByRole('listbox', { name: 'Slash commands' }).getByRole('option', { name: row, exact: true }).click()
+}
+
+test('custom agents: Settings → Agents, instructions, tools, hooks, /agent-name commands and a default', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
@@ -111,14 +122,13 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
 
-  // An untrusted project's agents are not loaded (issue #15): the picker says so
+  // An untrusted project's agents are not loaded (issue #15): Settings → Agents says so
   await newChat(window)
-  await agentChip(window).click()
-  const picker = window.getByRole('listbox', { name: 'Agent' })
-  await expect(picker.getByRole('group', { name: 'User' }).getByRole('option', { name: /Writer/ })).toBeVisible()
-  await expect(picker.getByRole('group', { name: 'Workspace' })).toHaveCount(0)
-  await expect(window.getByText(/not trusted yet, so its agents are not loaded/)).toBeVisible()
-  await window.keyboard.press('Escape')
+  await openSettingsPage(window, 'Agents')
+  await expect(agentRow(window, 'writer')).toHaveAttribute('data-agent-scope', 'user')
+  await expect(agentRow(window, 'reviewer')).toHaveCount(0)
+  await expect(window.getByRole('dialog').getByText(/not trusted yet, so its agents are not loaded/)).toBeVisible()
+  await closeSettings(window)
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   // MSH-15: the workspace agent's hook came with the project, so it runs once approved
@@ -129,15 +139,16 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   await review.getByRole('button', { name: 'Approve' }).click()
   await expect(hookReview).toBeHidden()
 
-  // KR-28: the picker groups Built-in, User and Workspace agents
-  await agentChip(window).click()
-  await expect(picker.getByRole('group', { name: 'Built-in' }).getByRole('option', { name: /Default/ })).toBeVisible()
-  await expect(picker.getByRole('group', { name: 'User' }).getByRole('option', { name: /Writer/ })).toBeVisible()
-  await expect(picker.getByRole('group', { name: 'Workspace' }).getByRole('option', { name: /Code reviewer/ })).toBeVisible()
+  // KR-28: Settings → Agents lists the User and Workspace agents; new chats start with Default
+  await openSettingsPage(window, 'Agents')
+  await expect(agentRow(window, 'writer')).toHaveAttribute('data-agent-scope', 'user')
+  await expect(agentRow(window, 'reviewer')).toHaveAttribute('data-agent-scope', 'workspace')
+  await expect(window.getByTestId('settings-default-agent')).toHaveAttribute('data-agent', 'default')
+  await closeSettings(window)
 
-  // Selecting an agent: its welcome message and permission mode apply
-  await picker.getByRole('option', { name: /Code reviewer/ }).click()
-  await expect(agentChip(window)).toHaveAttribute('data-agent', 'reviewer')
+  // Selecting an agent from the / menu: its welcome message and permission mode apply
+  await pickAgentCommand(window, '/review', 'Code reviewer /reviewer')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'reviewer')
   await expect(window.locator('[data-agent-welcome="reviewer"]')).toContainText('Name a branch or paste a diff to review.')
   await expect(window.getByRole('button', { name: 'Permissions: Ask' })).toBeVisible({ timeout: 15_000 })
 
@@ -165,7 +176,7 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   await window.keyboard.type('/writ')
   // NAM-02: an agent file is offered as a mode too; the Agents section's row picks the agent
   await window.getByRole('listbox', { name: 'Slash commands' }).getByRole('option', { name: 'Writer /writer', exact: true }).click()
-  await expect(agentChip(window)).toHaveAttribute('data-agent', 'writer')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'writer')
   const beforeWriter = llm.requests.length
   await sendPrompt(window, 'Draft the notes WRITER_TURN')
   const writerTurn = await agentRequest('WRITER_TURN', beforeWriter)
@@ -179,20 +190,23 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   const typed = await agentRequest('TYPED_COMMAND', beforeTyped)
   expect(JSON.stringify(typed.body)).toContain('REVIEWER-INSTRUCTIONS-41a')
   expect(lastUserText(typed.body)).not.toContain('/reviewer')
-  await expect(agentChip(window)).toHaveAttribute('data-agent', 'reviewer')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'reviewer')
 
-  // KR-28: make the Writer the default for new chats
-  await agentChip(window).click()
-  await window.getByRole('button', { name: 'Make Writer the default for new chats' }).click()
+  // KR-28: make the Writer the default for new chats (Settings → Agents)
+  await openSettingsPage(window, 'Agents')
+  const defaultAgent = window.getByTestId('settings-default-agent')
+  await defaultAgent.getByRole('button').first().click()
+  await window.getByRole('button', { name: /^Writer/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(workspaceConfigPath, 'utf-8')).defaults?.agentId).toBe('writer')
-  await window.keyboard.press('Escape')
+  await expect(defaultAgent).toHaveAttribute('data-agent', 'writer')
+  await closeSettings(window)
   await newChat(window)
-  await expect(agentChip(window)).toHaveAttribute('data-agent', 'writer')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'writer')
 
-  // "New agent" writes an agent file from the template and selects it
-  await agentChip(window).click()
-  await window.getByRole('button', { name: 'New agent…' }).click()
-  const dialog = window.getByRole('dialog')
+  // "New agent" (Settings → Agents) writes an agent file from the template and lists it
+  await openSettingsPage(window, 'Agents')
+  await window.getByTestId('settings-new-agent').click()
+  const dialog = window.getByRole('dialog', { name: 'New agent' })
   await dialog.getByRole('textbox', { name: 'Name' }).fill('Docs helper')
   await expect(dialog.getByRole('textbox', { name: 'Command' })).toHaveValue('docs-helper')
   await dialog.getByRole('textbox', { name: 'Description' }).fill('Keeps the docs current')
@@ -204,7 +218,8 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   expect(createdText).toContain('name: "Docs helper"')
   expect(createdText).toContain('DOCS-HELPER-INSTRUCTIONS-3c3')
   expect(createdText).toContain('# tools:')
-  await expect(agentChip(window)).toHaveAttribute('data-agent', 'docs-helper')
+  await expect(agentRow(window, 'docs-helper')).toHaveAttribute('data-agent-scope', 'workspace')
+  await closeSettings(window)
 
   expect(pageErrors).toEqual([])
 })

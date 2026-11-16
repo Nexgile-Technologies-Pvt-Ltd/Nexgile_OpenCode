@@ -31,8 +31,6 @@ import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
 import { isProjectToolOn } from '@nexgile/shared/projects/tools'
-import { NewCustomAgentDialog } from './NewCustomAgentDialog'
-import { RESERVED_AGENT_IDS, type AgentDefinition } from '@nexgile/shared/agents'
 import {
   InlineMentionMenu,
   useInlineMention,
@@ -118,7 +116,6 @@ import {
 import { useModelVisionToggle } from './useModelVisionToggle'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { ComposerCodingChip } from './ComposerCodingChip'
-import { ComposerAgentChip } from './ComposerAgentChip'
 import { ComposerSessionModeChip } from './ComposerSessionModeChip'
 import { useModeText } from './mode-text'
 import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
@@ -992,42 +989,18 @@ export function FreeFormInput({
   }, [permissionMode, onModeChange, modeSlug])
 
   // Handle slash command selection (mode/feature commands)
-  // Custom agents (E9-7): the agent picker's User / Workspace groups and the `/agent-id` commands
+  // Custom agents (E9-7): the `/agent-id` commands (made and managed in Settings → Agents)
   const customAgents = useCustomAgents(onAgentChange ? workspaceId : null, workingDirectory)
-  const [newAgentOpen, setNewAgentOpen] = React.useState(false)
   const customAgentList = React.useMemo(
     () => customAgents.commandAgents.filter(agent => agent.scope !== 'builtin'),
     [customAgents.commandAgents],
   )
-  const pickerAgents = React.useMemo((): AgentDefinition[] => customAgentList.map(agent => ({
-    id: agent.id,
-    name: agent.name,
-    description: agent.description,
-    icon: 'user-cog',
-    builtin: false,
-    group: agent.scope === 'user' ? 'user' : 'workspace',
-    ...(agent.icon ? { emoji: agent.icon } : {}),
-  })), [customAgentList])
   const slashAgents = React.useMemo((): SlashAgentItem[] => (onAgentChange ? customAgentList : []).map(agent => ({
     id: agent.id,
     name: agent.name,
     description: agent.description,
     ...(agent.icon ? { icon: agent.icon } : {}),
   })), [customAgentList, onAgentChange])
-  // Agent files that did not load (a parse error, or an untrusted project folder)
-  const agentIssues = React.useMemo(() => customAgents.listing.issues.map(issue =>
-    `${issue.filePath.split(/[\\/]/).pop()}: ${issue.messages.join('; ')}`), [customAgents.listing.issues])
-  const handleSetDefaultAgent = React.useCallback(async (id: string) => {
-    if (!workspaceId) return
-    try {
-      await window.electronAPI.setDefaultCustomAgent(workspaceId, id)
-      await customAgents.refresh()
-      toast.success(t('agents.picker.defaultSet', { name: customAgentList.find(a => a.id === id)?.name ?? t(`agents.${id}.name`, { defaultValue: id }) }))
-    } catch (error) {
-      toast.error(t('agents.picker.defaultFailed'), { description: error instanceof Error ? error.message : undefined })
-    }
-  }, [workspaceId, customAgents, customAgentList, t])
-
   const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
 
   // The session's MCP prompts (MSH-10), read when the `/` menu opens or `/mcp__` is typed:
@@ -1177,6 +1150,13 @@ export function FreeFormInput({
       .catch(() => {})
     return () => { cancelled = true }
   }, [slashMenuOpen, typingMcpPrompt, sessionId])
+
+  // The `/` menu re-reads the agent folders when it opens (they are read on demand, not watched):
+  // a folder trusted meanwhile, or an agent made in Settings → Agents, is offered at once
+  const refreshCustomAgents = customAgents.refresh
+  React.useEffect(() => {
+    if (slashMenuOpen) void refreshCustomAgents()
+  }, [slashMenuOpen, refreshCustomAgents])
 
   // Handle mention selection (sources, skills, files)
   const handleMentionSelect = React.useCallback((item: MentionItem) => {
@@ -2139,7 +2119,8 @@ export function FreeFormInput({
   )
 
   return (
-    <form onSubmit={handleSubmit}>
+    // The chat's agent as a data attribute: the composer has no agent picker that shows it
+    <form onSubmit={handleSubmit} data-composer-agent={agentId || 'default'}>
       <div
         ref={containerRef}
         className={cn(
@@ -2429,23 +2410,9 @@ export function FreeFormInput({
             />
           )}
 
-          {/* Agent picker — built-in agents, then User and Workspace custom agents (E9-7) */}
-          {onAgentChange && (
-            <ComposerAgentChip
-              agentId={agentId}
-              onAgentChange={onAgentChange}
-              extraAgents={pickerAgents}
-              defaultAgentId={customAgents.listing.defaultAgentId}
-              issues={agentIssues}
-              onOpen={() => { void customAgents.refresh() }}
-              {...(workspaceId ? { onSetDefault: (id: string) => { void handleSetDefaultAgent(id) }, onNewAgent: () => setNewAgentOpen(true) } : {})}
-              specType={specType}
-              onSpecTypeChange={(type) => onSpecTypeChange?.(type)}
-              canChooseSpecType={isEmptySession && !!onSpecTypeChange}
-              compact={compactMode}
-              disabled={disabled}
-            />
-          )}
+          {/* No agent picker here: Spec, Bug Fix and Quick Spec are the modes of the same names (the
+              mode chip, /bugfix, /quick-spec), custom agents are /agent-name commands, and agents are
+              made and the default for new chats chosen in Settings → Agents. */}
           <McpPromptArgumentsDialog
             request={mcpArgsRequest}
             onCancel={() => {
@@ -2460,18 +2427,6 @@ export function FreeFormInput({
               onClose={() => setScheduleDraft(null)}
               workspaceId={workspaceId}
               project={scheduleProject}
-            />
-          )}
-          {onAgentChange && workspaceId && (
-            <NewCustomAgentDialog
-              open={newAgentOpen}
-              onOpenChange={setNewAgentOpen}
-              workspaceId={workspaceId}
-              workingDirectory={workingDirectory}
-              reservedIds={[...RESERVED_AGENT_IDS, ...customAgents.listing.agents.map(a => a.id)]}
-              onCreated={(id) => {
-                void customAgents.refresh().then(() => onAgentChange(id))
-              }}
             />
           )}
           </div>
