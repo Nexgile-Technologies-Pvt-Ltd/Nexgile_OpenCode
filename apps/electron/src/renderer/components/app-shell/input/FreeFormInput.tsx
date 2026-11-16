@@ -2561,13 +2561,19 @@ export function FreeFormInput({
           {/* The session's goal while one is in force (Claude Code's "◎ /goal active"); opens its status */}
           <GoalChip sessionId={sessionId} isProcessing={isProcessing} />
 
-          {/* Context usage meter. Percent text is truthful and may exceed 100%; action requires explicit canCompact. */}
+          {/* Context usage meter, right of the permission chip: a quiet ring that opens the /context card
+              (as Claude Code's), and from 80% the chip with the percent that compacts. Percent text is
+              truthful and may exceed 100%; compacting requires explicit canCompact. */}
           <ContextUsageChip
             display={contextDisplay}
             labels={contextLabels}
             isProcessing={isProcessing}
             showMeter={!compactMode}
             onCompact={() => onSubmit('/compact', [])}
+            onOpenDetails={sessionId ? () => {
+              const command = parseEditorCommand('/context')
+              if (command) dispatchEditorCommand({ sessionId, command })
+            } : undefined}
           />
 
           {/* Send/Stop Button - Always show stop when processing (desktop: in the card) */}
