@@ -404,27 +404,32 @@ export function ComposerModelMenu({
                   <div className={cn(ITEM_DESCRIPTION, thinkingDisabled && 'text-disabled')}>{thinkingDisabled ? t('thinking.notSupported') : t('thinking.extendedDesc')}</div>
                 </div>
               </StyledDropdownMenuSubTrigger>
-              <StyledDropdownMenuSubContent className="min-w-[220px]">
+              {/* A card of its own width beside the menu: descriptions wrap (Extra's is long), so the
+                  card never stretches across the window; the tick sits with the level's name. It keeps
+                  12px clear of the window's 24px status bar instead of running to the window's edge. */}
+              <StyledDropdownMenuSubContent
+                sideOffset={6}
+                collisionPadding={{ top: 12, right: 12, bottom: 36, left: 12 }}
+                className="w-[300px] p-1.5 whitespace-normal"
+              >
                 {availableThinkingLevels.map(({ id, nameKey, descriptionKey }) => {
                   const isSelected = thinkingLevel === id
                   return (
                     <StyledDropdownMenuItem
                       key={id}
                       onSelect={() => onThinkingLevelChange?.(id)}
-                      className="flex cursor-pointer items-center justify-between py-1.5"
+                      className="cursor-pointer items-start gap-3 px-2.5 py-1.5"
                     >
-                      <div className="text-left">
-                        <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+                      <div className="min-w-0 flex-1 text-left">
+                        <div className={cn(ITEM_NAME, 'flex items-center gap-1.5 leading-5', isSelected && 'text-accent')}>
                           {t(nameKey)}
                           {id === recommendedLevel && (
-                            <span data-testid="thinking-level-recommended" className="rounded bg-fill-hover px-1 text-caption font-normal text-tertiary">{t('thinking.recommended')}</span>
+                            <span data-testid="thinking-level-recommended" className="rounded-sm bg-fill-hover px-1.5 text-caption font-normal leading-4 text-tertiary">{t('thinking.recommended')}</span>
                           )}
                         </div>
-                        <div className={ITEM_DESCRIPTION}>{t(descriptionKey)}</div>
+                        <div className="mt-0.5 text-[12px] leading-4 text-tertiary">{t(descriptionKey)}</div>
                       </div>
-                      {isSelected && (
-                        <Check className="ml-3 size-4 shrink-0 text-secondary" />
-                      )}
+                      <Check className={cn('mt-0.5 size-4 shrink-0 text-accent', !isSelected && 'invisible')} aria-hidden="true" />
                     </StyledDropdownMenuItem>
                   )
                 })}
