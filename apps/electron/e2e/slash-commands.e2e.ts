@@ -3,10 +3,11 @@
  *
  * CW-31  Typing `/` lists skills, agents, steering and built-in commands; plugin commands run as
  *        `/plugin:command`.
- * KR-47  The sub-agents run as commands (`/context-gatherer`, `/general-task-execution`).
+ * KR-47  The sub-agents run as commands typed in full (`/context-gatherer`,
+ *        `/general-task-execution`); the menu does not list them.
  * KR-48  Skills run as `/skill-name`.
- *        Custom agents appear as `/agent-name`, and the existing entries (permission modes,
- *        `/compact`) keep working.
+ *        Custom agents appear as `/agent-name`, and `/compact` keeps working. Permission levels
+ *        are not menu entries: the permission chip chooses them.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, transcriptMessage } from './support/setup'
+import { composerForm } from './support/modes'
 
 const REPLY = 'Sure, on it.'
 
@@ -82,7 +84,7 @@ async function runFromMenu(window: Page, filter: string, option: string | RegExp
   return before
 }
 
-test('the / menu lists and runs skills, plugin commands, steering, sub-agents and agents', async ({ launch, profile }) => {
+test('the / menu lists and runs skills, plugin commands, steering and agents; sub-agent commands run typed in full', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const pluginSrc = writePluginFolder(profile.home)
   const { window, pageErrors } = await launch()
@@ -108,8 +110,8 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await window.keyboard.press('Escape')
   await expect(window.getByRole('navigation', { name: 'Settings' })).toBeHidden()
 
-  // CW-31 / MSH-18: `/` lists the commands (skills and plugin commands among them), then permissions,
-  // agents, sub-agents and steering
+  // CW-31 / MSH-18: `/` lists the commands (skills and plugin commands among them), then modes,
+  // agents and steering
   await newChat(window)
   // Project steering and agent settings load once the folder is trusted
   await window.getByRole('button', { name: 'Trust folder' }).click()
@@ -118,12 +120,15 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await window.keyboard.type('/')
   const menu = slashMenu(window)
   await expect(menu).toBeVisible()
-  for (const section of ['Commands', 'Permissions', 'Agents', 'Sub-agents', 'Steering']) {
+  for (const section of ['Commands', 'Modes', 'Agents', 'Steering']) {
     await expect(menu.getByText(section, { exact: true })).toBeVisible()
   }
-  for (const name of ['Writer /writer', 'Context gatherer /context-gatherer', 'General task execution /general-task-execution', 'api-style /api-style', 'Compact Context', 'Explore']) {
+  for (const name of ['Writer /writer', 'api-style /api-style', 'Compact Context']) {
     await expect(menu.getByRole('option', { name, exact: true })).toBeVisible()
   }
+  // No sub-agent commands or permission levels (Permissions and Sub-agents sections are gone)
+  await expect(menu.locator('[data-slash-command^="subagent:"]')).toHaveCount(0)
+  for (const level of ['safe', 'ask', 'guarded', 'allow-all']) await expect(menu.locator(`[data-slash-command="${level}"]`)).toHaveCount(0)
   // Skills and plugin commands are `/name` rows under Commands, with their description and argument hint
   await expect(menu.locator('[data-slash-command="skill:draft-notes"]')).toContainText('/draft-notes')
   await expect(menu.locator('[data-slash-command="skill:draft-notes"]')).toContainText('Draft release notes from merged changes')
@@ -153,7 +158,8 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   expect(JSON.stringify(steering.body)).toContain('API-STYLE-RULES-81c')
   expect(lastUserText(steering.body)).not.toContain('/api-style design')
 
-  // KR-47: the sub-agent commands hand the request to a sub-agent (typed in full here)
+  // KR-47: the sub-agent commands hand the request to a sub-agent (typed in full: the menu does not
+  // offer them)
   await newChat(window)
   before = llm.requests.length
   await clearComposer(window)
@@ -163,7 +169,11 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   expect(lastUserText(gather.body)).toContain('<subagent_command name="context-gatherer" subagent_type="Explore">')
   expect(lastUserText(gather.body)).toContain('Request: how are orders saved? GATHER_TURN')
   await expect(transcriptMessage(window, '/context-gatherer how are orders saved?')).toBeVisible()
-  before = await runFromMenu(window, 'general', /General task execution/, '/general-task-execution', 'rename Foo to Bar TASK_TURN')
+  await newChat(window)
+  before = llm.requests.length
+  await clearComposer(window)
+  await window.keyboard.type('/general-task-execution rename Foo to Bar TASK_TURN')
+  await window.getByRole('button', { name: 'Send message' }).click()
   const task = await agentRequest('TASK_TURN', before)
   expect(lastUserText(task.body)).toContain('subagent_type="general-purpose"')
   expect(lastUserText(task.body)).toContain('Task: rename Foo to Bar TASK_TURN')
@@ -173,12 +183,15 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await clearComposer(window)
   await window.keyboard.type('/writ')
   await slashMenu(window).getByRole('option', { name: 'Writer /writer' }).click()
-  await expect(window.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-agent', 'writer')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-agent', 'writer')
 
-  // The existing entries keep working: a permission mode
+  // Permission levels are not `/` entries: `/explo` offers no Explore, the permission chip sets it
   await clearComposer(window)
   await window.keyboard.type('/explo')
-  await slashMenu(window).getByRole('option', { name: 'Explore', exact: true }).click()
+  await expect(slashMenu(window).getByRole('option', { name: 'Explore', exact: true })).toHaveCount(0)
+  await clearComposer(window)
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Explore —/ }).click()
   await expect(window.getByRole('button', { name: 'Permissions: Explore' })).toBeVisible()
   // …and /compact is still offered
   await clearComposer(window)

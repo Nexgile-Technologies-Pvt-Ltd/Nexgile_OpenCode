@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
+import { pickMode } from './support/modes'
 
 const REPLY = 'Done with this step.'
 
@@ -69,20 +70,14 @@ async function useExecuteMode(window: Page): Promise<void> {
   await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 /** The chat's agent as the composer reports it (there is no agent picker: Settings → Agents) */
 const composerAgent = (window: Page) => window.locator('form[data-composer-agent]').first()
 
 /**
- * Choose a spec-writing mode in the mode chip. The composer has no agent picker: the built-in Spec,
- * Bug Fix and Quick Spec agents are the modes of the same names, which run the same workflows.
+ * Choose a spec-writing mode with `/slug`. The composer has no agent picker or mode button: the
+ * built-in Spec, Bug Fix and Quick Spec agents are the modes of the same names, which run the same workflows.
  */
-async function chooseMode(window: Page, query: string, slug: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('textbox', { name: 'Search modes' }).fill(query)
-  await window.keyboard.press('Enter')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', slug)
-}
+const chooseMode = (window: Page, slug: string) => pickMode(window, slug)
 
 /** The spec folder the server created for this turn (from its <spec_request> context). */
 function specRequestPath(body: any): string | null {
@@ -215,7 +210,7 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
   }
 
   // KR-27 / KR-71: the Bug Fix workflow is the Bug Fix mode of the mode chip
-  await chooseMode(window, 'Bug Fix', 'bugfix')
+  await chooseMode(window, 'bugfix')
   await useExecuteMode(window)
   await sendPrompt(window, BUG)
 
@@ -286,7 +281,7 @@ test('Requirements-First: design.md is locked until the user approves requiremen
 
   // Settings → Modes → New spec workflow: Requirements first (with Ask, the default, the agent asks first)
   await window.evaluate(() => window.electronAPI.setSpecDefaultWorkflow('requirements-first'))
-  await chooseMode(window, 'Spec', 'spec')
+  await chooseMode(window, 'spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 
@@ -572,7 +567,7 @@ test('Quick Spec writes requirements, design and tasks in one pass without appro
   }
 
   // The Quick Spec workflow is the Quick Spec mode of the mode chip
-  await chooseMode(window, 'Quick Spec', 'quick-spec')
+  await chooseMode(window, 'quick-spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
 

@@ -2,14 +2,13 @@
  * MSH-06 (#112): mode files written for the Coding Agent, read as modes.
  *
  * - The Coding Agent README's `.nexgile/agents/security-reviewer.md`, written while the app runs,
- *   shows in the mode picker as "🔍 Security Reviewer" without a restart, with the read and
- *   command groups; editing the file updates the picker; its `rules-<slug>/` folder reaches the
+ *   is listed in the `/` menu's "Modes" as "🔍 Security Reviewer" without a restart, with the read
+ *   and command groups; editing the file updates the list; its `rules-<slug>/` folder reaches the
  *   system prompt.
  * - One of this app's agent files (`tools: [read, shell]`) in the same folder still loads as an agent
- *   (and, since NAM-02, as a mode too).
+ *   (the `/` menu's "Agents") and, since NAM-02, as a mode too.
  * - A `.roomodes` mode is listed and marked as another tool's file in Settings → Modes.
- * - In a folder that is not trusted, a mode's `model:` is ignored with a warning in the picker and
- *   in Settings → Modes.
+ * - In a folder that is not trusted, a mode's `model:` is ignored, with a warning in Settings → Modes.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,6 +18,7 @@ import { lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer,
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { trustFolder } from './support/trust'
+import { composerForm, openSlashMenu, slashMenu, slashModeRow } from './support/modes'
 
 let llm: FakeLlmServer
 
@@ -52,8 +52,22 @@ tools: [read, shell]
 You are a meticulous code reviewer.
 `
 
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
+/** Close the `/` menu opened only to look at it, and empty the composer. */
+async function closeSlashMenu(window: Page): Promise<void> {
+  await window.keyboard.press('Escape')
+  await expect(slashMenu(window)).toHaveCount(0)
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+}
+
+/** The text of a mode's `/` menu row once `/typed` is in the composer ('' when not listed), menu closed after. */
+async function slashModeRowText(window: Page, typed: string, slug: string): Promise<string> {
+  await openSlashMenu(window, typed)
+  const row = slashModeRow(window, slug)
+  const text = (await row.count()) ? (await row.textContent()) ?? '' : ''
+  await closeSlashMenu(window)
+  return text
+}
 
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
@@ -90,23 +104,22 @@ test('MSH-06: agent files, .roomodes and rules folders load as modes, live', asy
   useFolder(folder)
   await startNewSession(window)
 
-  // This app's agent file next to the mode files is still an agent, and (NAM-02) a mode too
-  await agentChip(window).click()
-  await expect(window.locator('[data-agent-option="diff-checker"]')).toContainText('Diff checker')
-  await window.keyboard.press('Escape')
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="debug"]')).toBeVisible()
-  await expect(window.locator('[data-mode-option="diff-checker"]')).toContainText('Diff checker')
-  await expect(window.locator('[data-mode-option="security-reviewer"]')).toHaveCount(0)
-  await window.keyboard.press('Escape')
+  // This app's agent file next to the mode files is still an agent (the `/` menu's "Agents"),
+  // and (NAM-02) a mode too
+  await openSlashMenu(window)
+  await expect(slashMenu(window).locator('[data-slash-command="agent:diff-checker"]')).toContainText('Diff checker')
+  await expect(slashModeRow(window, 'debug')).toBeVisible()
+  await expect(slashModeRow(window, 'diff-checker')).toContainText('Diff checker')
+  await expect(slashModeRow(window, 'security-reviewer')).toHaveCount(0)
+  await closeSlashMenu(window)
 
   // AC: the README example written while the app runs shows up without a restart
   write(join(folder, '.nexgile', 'agents', 'security-reviewer.md'), SECURITY_REVIEWER_MD)
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="security-reviewer"]')).toContainText('🔍 Security Reviewer', { timeout: 15_000 })
-  await expect(window.locator('[data-mode-option="security-reviewer"]')).toContainText('Security-focused independent reviewer')
-  await window.locator('[data-mode-option="security-reviewer"]').click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'security-reviewer')
+  await expect.poll(() => slashModeRowText(window, '/security', 'security-reviewer'), { timeout: 15_000 }).toContain('🔍 Security Reviewer')
+  await openSlashMenu(window, '/security')
+  await expect(slashModeRow(window, 'security-reviewer')).toContainText('Security-focused independent reviewer')
+  await slashModeRow(window, 'security-reviewer').click()
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'security-reviewer')
 
   // Its rules folder is added to the instructions; the body is the mode's custom instructions
   write(join(folder, '.nexgile', 'rules-security-reviewer', '01-scope.md'), 'RULES-FOLDER-58: only look at changed files.')
@@ -119,15 +132,14 @@ test('MSH-06: agent files, .roomodes and rules folders load as modes, live', asy
   expect(system).toContain('RULES-FOLDER-58')
   await expect(window.getByText('Mode reply.').first()).toBeVisible({ timeout: 60_000 })
 
-  // Editing the file updates the picker without a restart
+  // Editing the file updates the list without a restart; the chat stays in the mode
   write(join(folder, '.nexgile', 'agents', 'security-reviewer.md'), SECURITY_REVIEWER_MD.replace('name: 🔍 Security Reviewer', 'name: 🔍 Security Auditor'))
-  await expect(modeChip(window)).toContainText('🔍 Security Auditor', { timeout: 15_000 })
+  await expect.poll(() => slashModeRowText(window, '/security', 'security-reviewer'), { timeout: 15_000 }).toContain('🔍 Security Auditor')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'security-reviewer')
 
   // A Roo Code .roomodes mode is listed too
   write(join(folder, '.roomodes'), JSON.stringify({ customModes: [{ slug: 'roo-translator', name: 'Roo Translator', roleDefinition: 'You translate.', groups: ['read'] }] }))
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="roo-translator"]')).toContainText('Roo Translator', { timeout: 15_000 })
-  await window.keyboard.press('Escape')
+  await expect.poll(() => slashModeRowText(window, '/roo', 'roo-translator'), { timeout: 15_000 }).toContain('Roo Translator')
 
   // Settings → Modes: the groups, and where each mode is read from
   await openSettingsPage(window, 'Modes')
@@ -144,17 +156,17 @@ test('MSH-06: agent files, .roomodes and rules folders load as modes, live', asy
   await window.screenshot({ path: test.info().outputPath('msh06-settings.png') })
   await closeSettings(window)
 
-  // An untrusted folder: its mode loads, but its model is ignored, with a warning
+  // An untrusted folder: its mode loads (the `/` menu lists it), but its model is ignored, with a
+  // warning in Settings → Modes (mode files with problems are listed only there)
   useFolder(untrusted)
   await startNewSession(window)
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="fast-fixer"]')).toContainText('Fast Fixer')
-  await expect(window.locator('[data-mode-issues]')).toContainText('model "other-model" is ignored because this folder is not trusted')
-  await window.screenshot({ path: test.info().outputPath('msh06-picker-untrusted.png') })
-  await window.keyboard.press('Escape')
+  await openSlashMenu(window)
+  await expect(slashModeRow(window, 'fast-fixer')).toContainText('Fast Fixer')
+  await closeSlashMenu(window)
   await openSettingsPage(window, 'Modes')
   await expect(window.getByTestId('modes-folder-untrusted')).toBeVisible()
-  await expect(window.getByTestId('modes-warning').first()).toContainText('model "other-model" is ignored')
+  await expect(window.getByTestId('modes-warning').first()).toContainText('model "other-model" is ignored because this folder is not trusted')
+  await window.screenshot({ path: test.info().outputPath('msh06-settings-untrusted.png') })
   await closeSettings(window)
 
   expect(pageErrors).toEqual([])

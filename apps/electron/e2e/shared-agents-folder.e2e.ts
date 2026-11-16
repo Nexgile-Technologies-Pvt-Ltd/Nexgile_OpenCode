@@ -2,16 +2,17 @@
  * NAM-02 (#198): custom agents and custom modes share `.nexgile/agents`.
  *
  * One folder holds this app's custom agents (Markdown and JSON) and a mode file the Coding Agent
- * wrote. All of them load without a problem: every file is a mode in the mode picker and in
- * Settings → Modes (defined in its agent file), the agent files are agents too, with their
- * OpenCode-only fields, and an agent's instructions reach the model when its mode is chosen.
+ * wrote. All of them load without a problem: every file is a mode in the `/` menu's Modes and in
+ * Settings → Modes (defined in its agent file), the agent files are agents too (the `/` menu's
+ * Agents), with their OpenCode-only fields, and an agent's instructions reach the model when its
+ * mode is chosen.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
+import { openSlashMenu, pickMode, slashMenu, slashModeRow } from './support/modes'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { trustFolder } from './support/trust'
 
@@ -50,9 +51,6 @@ groups:
 You are an independent security reviewer.
 `
 
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-const agentChip = (window: Page) => window.getByRole('button', { name: /^Agent: / })
-
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
   writeFileSync(path, content)
@@ -85,24 +83,24 @@ test('NAM-02: agent files and Coding Agent mode files in one folder all load as 
   writeFileSync(workspaceConfigPath, JSON.stringify(config, null, 2))
   await startNewSession(window)
 
-  // The agent files are agents (the Coding Agent's mode file is not)
-  await agentChip(window).click()
-  await expect(window.locator('[data-agent-option="release-checker"]')).toContainText('Release checker')
-  await expect(window.locator('[data-agent-option="json-helper"]')).toContainText('JSON helper')
-  await expect(window.locator('[data-agent-option="security-reviewer"]')).toHaveCount(0)
-  await window.keyboard.press('Escape')
+  // The agent files are agents in the `/` menu (the Coding Agent's mode file is not)
+  await openSlashMenu(window)
+  const agentRow = (id: string) => slashMenu(window).locator(`[data-slash-command="agent:${id}"]`)
+  await expect(agentRow('release-checker')).toContainText('Release checker')
+  await expect(agentRow('json-helper')).toContainText('JSON helper')
+  await expect(agentRow('security-reviewer')).toHaveCount(0)
 
-  // Every file is a mode, and none has a problem
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="release-checker"]')).toContainText('Release checker')
-  await expect(window.locator('[data-mode-option="release-checker"]')).toContainText('Checks a release branch before it ships')
-  await expect(window.locator('[data-mode-option="json-helper"]')).toContainText('JSON helper')
-  await expect(window.locator('[data-mode-option="security-reviewer"]')).toContainText('Security Reviewer')
-  await expect(window.locator('[data-mode-issues]')).toHaveCount(0)
-  await window.locator('[data-mode-option="security-reviewer"]').scrollIntoViewIfNeeded()
-  await window.screenshot({ path: test.info().outputPath('nam02-mode-picker.png') })
-  await window.locator('[data-mode-option="release-checker"]').click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'release-checker')
+  // Every file is a mode (problems would be listed in Settings → Modes, below)
+  await expect(slashModeRow(window, 'release-checker')).toContainText('Release checker')
+  await expect(slashModeRow(window, 'release-checker')).toContainText('Checks a release branch before it ships')
+  await expect(slashModeRow(window, 'json-helper')).toContainText('JSON helper')
+  await expect(slashModeRow(window, 'security-reviewer')).toContainText('Security Reviewer')
+  await slashModeRow(window, 'security-reviewer').scrollIntoViewIfNeeded()
+  await window.screenshot({ path: test.info().outputPath('nam02-slash-menu.png') })
+  await window.keyboard.press('Escape')
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+  await pickMode(window, 'release-checker')
 
   // The agent's instructions are the mode's
   await sendPrompt(window, 'check release REL_TURN')
@@ -113,6 +111,7 @@ test('NAM-02: agent files and Coding Agent mode files in one folder all load as 
   // Settings → Modes: its groups, and the agent file it is read from
   await openSettingsPage(window, 'Modes')
   await expect(window.getByTestId('modes-warning')).toHaveCount(0)
+  await expect(window.getByRole('dialog', { name: 'Settings' }).getByRole('alert')).toHaveCount(0)
   await window.getByTestId('mode-select-trigger').click()
   await window.getByTestId('mode-search-input').fill('release')
   await window.getByTestId('mode-option-release-checker').click()

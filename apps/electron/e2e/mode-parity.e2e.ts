@@ -34,6 +34,7 @@ import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import type { AppProfile } from './support/app'
+import { composerForm, pickMode } from './support/modes'
 
 let llm: FakeLlmServer | undefined
 
@@ -41,17 +42,6 @@ test.afterEach(async () => {
   await llm?.close()
   llm = undefined
 })
-
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, name: string): Promise<void> {
-  await modeChip(window).click()
-  const listbox = window.getByRole('listbox', { name: 'Mode' })
-  // Spec, not Spec Bootstrap or Spec Sync: by slug when one is the name's
-  const bySlug = listbox.locator(`[data-mode-option="${name.toLowerCase()}"]`)
-  if (await bySlug.count()) await bySlug.click()
-  else await listbox.getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
-}
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
@@ -106,7 +96,7 @@ test('mode prompts: shipped script paths, MODES list, current mode, Pi to-do lis
   await setPermission(window, 'Execute')
 
   // Spec Sync: the audit command names the shipped script, which exists; the MODES list; the current mode
-  await pickMode(window, 'Spec Sync')
+  await pickMode(window, 'spec-sync')
   let from = llm.requests.length
   await sendPrompt(window, 'sync the wiki SPEC_SYNC')
   const specSync = await agentRequest('SPEC_SYNC', from)
@@ -123,7 +113,7 @@ test('mode prompts: shipped script paths, MODES list, current mode, Pi to-do lis
 
   // Code Architect: the Mermaid runtime it copies is the shipped one
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await pickMode(window, 'Code Architect')
+  await pickMode(window, 'code-architect')
   from = llm.requests.length
   await sendPrompt(window, 'map the code ARCHITECT')
   const architect = await agentRequest('ARCHITECT', from)
@@ -137,14 +127,15 @@ test('mode prompts: shipped script paths, MODES list, current mode, Pi to-do lis
   // Debug: update_todo_list's checklist shows as the turn's to-do list
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Debug')
+  await pickMode(window, 'debug')
   from = llm.requests.length
   await sendPrompt(window, 'plan the fix TODO_STEPS')
   const debugTurn = await agentRequest('TODO_STEPS', from)
   const todoTool = (debugTurn.body.tools as any[]).find(t => (t?.function?.name ?? t?.name) === 'update_todo_list')
   expect(todoTool.function.description).toContain('Replace the entire TODO list with an updated checklist reflecting the current state.')
   await expect(window.getByText('Tool result: Todo list updated successfully.').first()).toBeVisible({ timeout: 60_000 })
-  await window.getByRole('button', { name: /^\d+ steps?/ }).last().click()
+  // The turn's step row says what its steps did
+  await window.getByRole('button', { name: 'Updated the to-do list', exact: true }).last().click()
   await expect(window.getByText('Todo list', { exact: true }).first()).toBeVisible()
   await expect(window.getByText('Read the failing test').first()).toBeVisible()
   // The in-progress item shows what is being done (its active form)
@@ -168,7 +159,7 @@ test('DeepSeek in Debug mode keeps a to-do list and knows its mode', async ({ la
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Debug')
+  await pickMode(window, 'debug')
 
   await sendPrompt(window, 'Use your to-do list tool now to record exactly these three steps: "Read README.md" (in progress), "Add a temporary debug log", "Remove the debug log". Do not do the steps. Then reply with one line, MODE=<slug>, where <slug> is the slug of the mode you are in right now as your current mode details name it.')
   await expect.poll(() => proxy.toolCalls().some(call => call.name === 'update_todo_list'), { timeout: 180_000 }).toBe(true)
@@ -205,7 +196,7 @@ test('questions with clickable answers: follow-up (mode switch, approval) and qu
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Ask')
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
 
   // A follow-up question: its suggestions are buttons; the one naming Code switches the chat to Code
   let from = llm.requests.length
@@ -219,7 +210,7 @@ test('questions with clickable answers: follow-up (mode switch, approval) and qu
   await window.screenshot({ path: test.info().outputPath('mode-parity-followup.png') })
   await card.locator('[data-user-question-suggestion="0"]').click()
   await expect(window.getByText(/Tool result: <user_message>/).first()).toBeVisible({ timeout: 60_000 })
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   const continued = await agentRequest('Continue the task in Code mode.', from)
   expect(lastUserText(continued.body)).toContain('This session switched to Code mode')
 
@@ -234,8 +225,8 @@ test('questions with clickable answers: follow-up (mode switch, approval) and qu
   await approval.locator('[data-user-question-own]').fill('Push it as a draft pull request')
   await approval.locator('[data-user-question-send]').click()
   await expect(window.getByText(/Push it as a draft pull request/).nth(0)).toBeVisible({ timeout: 60_000 })
-  const answeredPush = llm.requests.slice(from).find(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('<user_message>\nPush it as a draft pull request\n</user_message>')))
-  expect(answeredPush).toBeTruthy()
+  // (the answered card shows the words at once; the model reads them on its next request)
+  await expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('<user_message>\nPush it as a draft pull request\n</user_message>'))), { timeout: 60_000 }).toBe(true)
 
   // A question set: the default is picked, several extras can be picked; Submit sends them all
   await window.locator('[data-tutorial="new-chat-button"]').click()
@@ -265,7 +256,7 @@ test('DeepSeek asks with clickable answers and goes on with the one picked', asy
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
   await sendPrompt(window, 'I want a greeting. Use your ask_followup_question tool to ask me which language it should be in, suggesting exactly "French" and "German". Then reply with the greeting in the language I pick, and nothing else.')
   const card = window.locator('[data-user-question="followup"]').filter({ visible: true })
   await expect(card).toBeVisible({ timeout: 180_000 })
@@ -295,7 +286,7 @@ test('switch_mode and sub-tasks ask first in Guarded, until "Always allow" is on
   await openProjectChat(window, profile, project)
   // New chats start in Guarded
   await expect(window.getByRole('button', { name: /^Permissions: Guarded/ })).toBeVisible()
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
 
   // 1. switch_mode asks; denied, the chat stays in Chat
   await sendPrompt(window, 'make the change SWITCH_NOW')
@@ -304,7 +295,7 @@ test('switch_mode and sub-tasks ask first in Guarded, until "Always allow" is on
   await window.screenshot({ path: test.info().outputPath('mode-parity-switch-asks.png') })
   await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
   await expect(window.getByText(/^Tool result: /).last()).toBeVisible({ timeout: 60_000 })
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
 
   // 2. new_task asks too (Chat's slug is "ask", as in the Coding Agent)
   await sendPrompt(window, 'hand it off DELEGATE_NOW')
@@ -325,7 +316,7 @@ test('switch_mode and sub-tasks ask first in Guarded, until "Always allow" is on
 
   const from = llm.requests.length
   await sendPrompt(window, 'make the change now SWITCH_NOW')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
   await agentRequest('Continue the task in Code mode.', from)
   await expect(visible(window.getByText('Switch to Code mode: The user asked for a change'))).toHaveCount(0)
   expect(pageErrors).toEqual([])
@@ -342,15 +333,15 @@ test('DeepSeek: its switch_mode waits for the person in Guarded', async ({ launc
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
   await sendPrompt(window, 'Please create a file hello.txt containing "hi". You cannot edit files in this mode, so call your switch_mode tool to switch to Code mode first.')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 180_000 })
   await expect(visible(window.getByText(/Switch to Code mode/))).toBeVisible()
-  // The prompt takes the composer's place (and its mode chip): the header names the mode
+  // The prompt takes the composer's place: the header names the mode
   await expect(window.locator('[data-chat-header-mode="chat"]')).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-switch-asks.png') })
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
   expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__switch_mode')
   await expect.poll(() => existsSync(join(project, 'hello.txt')), { timeout: 180_000 }).toBe(true)
   expect(pageErrors).toEqual([])
@@ -387,7 +378,7 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Plan')
+  await pickMode(window, 'plan')
 
   const toolTurnDone = async (prompt: string) => {
     const from = llm!.requests.length
@@ -521,7 +512,7 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   const freshTurn = await agentRequest('Read this file first and treat it as the source of truth for implementation.', from)
   expect(lastUserText(freshTurn.body)).toContain(`Plan file: ${planFile}\nRead this file first and treat it as the source of truth for implementation.`)
   expect(lastUserText(freshTurn.body)).toContain('Keep the implementation minimal')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   expect(offeredTools(freshTurn)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
   expect(pageErrors).toEqual([])
   expect(consoleErrors).toEqual([])
@@ -567,7 +558,7 @@ test('plan preview follows file changes and repeated selected-section reviews in
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Plan')
+  await pickMode(window, 'plan')
   await sendPrompt(window, 'Show PREVIEW_EXIT')
   await expect(window.locator('[data-plan-preview]')).toHaveCount(1, { timeout: 60_000 })
   const card = window.locator('[data-plan-card]')
@@ -705,7 +696,7 @@ test('DeepSeek revises its plan from a Review, then implements it on Proceed', a
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Plan')
+  await pickMode(window, 'plan')
   await sendPrompt(window, 'Plan a tiny script hello.sh that prints "hello". Keep the plan to two short steps, write it to hello-plan.md in the working folder, then call plan_exit with that path.')
   const proceed = window.locator('[data-plan-exit-choice="implement"]')
   await expect(proceed).toHaveCount(1, { timeout: 180_000 })
@@ -719,7 +710,7 @@ test('DeepSeek revises its plan from a Review, then implements it on Proceed', a
   expect(plans.some(f => /date/i.test(readFileSync(join(project, f), 'utf-8')))).toBe(true)
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-plan-review.png') })
   await proceed.click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
   await expect.poll(() => existsSync(join(project, 'hello.sh')), { timeout: 240_000 }).toBe(true)
   expect(proxy.toolCalls().filter(c => c.name === 'mcp__session__plan_exit').length).toBe(1)
   expect(pageErrors).toEqual([])
@@ -743,7 +734,7 @@ test('spec checkpoint: the card, Keep refining with words, an unchanged document
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   writeFileSync(requirements, SPEC_REQUIREMENTS)
 
   const toolResult = (text: string, from: number) =>
@@ -821,7 +812,7 @@ test('spec preview: comments answer the matching checkpoint, repeat on the same 
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   const requirements = join(specDir, 'requirements.md')
   writeFileSync(requirements, SPEC_REQUIREMENTS)
   const preview = window.locator('[data-spec-preview-dock]')
@@ -947,7 +938,7 @@ test('DeepSeek writes requirements in Spec mode, asks at spec_checkpoint, and wr
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small: one requirement with two acceptance criteria.')
   // New spec workflow is Ask (the default): DeepSeek recommends a workflow and asks, as the Coding Agent's Spec mode does
   const workflowQuestion = window.locator('[data-user-question="followup"]').filter({ visible: true })
@@ -984,24 +975,23 @@ test('attempt_completion in every chat: a closing offer and an unrun command ref
     ANSWER: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'The bug is in parse(): it drops the last line of the file.' } }],
     CLAIM: [{ name: 'mcp__session__attempt_completion', arguments: { result: 'Fixed the parser. `bun test` passed.' } }],
   })
-  llm = await startFakeLlmServer({
-    reply: 'Mode reply.',
-    // After an accepted result the model ends its reply with nothing more, as the tool asks
-    respond: body => {
-      const messages: any[] = body?.messages ?? []
-      const last = messages[messages.length - 1]
-      if (last?.role === 'tool' && String(last.content).includes(COMPLETED_ACK)) return { content: '' }
-      return scripted(body)
-    },
-  })
+  llm = await startFakeLlmServer({ reply: 'Mode reply.', respond: scripted })
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
 
-  const toolResult = (text: string, from: number) =>
-    expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text))), { timeout: 90_000 }).toBe(true)
+  /** Whether a request since `from` carried a tool result with `text` back to the model. */
+  const sentBack = (text: string, from: number) =>
+    llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text)))
+  const toolResult = (text: string, from: number) => expect.poll(() => sentBack(text, from), { timeout: 90_000 }).toBe(true)
+  /** An accepted result ends the turn (Pi stops at the final report): the model never reads the acknowledgement. */
+  const answered = async (answer: string, from: number) => {
+    await expect(window.getByText(answer).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 60_000 })
+    expect(sentBack(COMPLETED_ACK, from)).toBe(false)
+  }
 
   // Chat: an answer ending with an offer is refused, with the agent's words
   let from = llm.requests.length
@@ -1012,22 +1002,20 @@ test('attempt_completion in every chat: a closing offer and an unrun command ref
   // An accepted result is the turn's answer: shown as the response, the tool's acknowledgement is not
   from = llm.requests.length
   await sendPrompt(window, 'Now the ANSWER')
-  await toolResult(COMPLETED_ACK, from)
-  await expect(window.getByText('The bug is in parse(): it drops the last line of the file.').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  await answered('The bug is in parse(): it drops the last line of the file.', from)
   await expect(window.getByText(COMPLETED_ACK).filter({ visible: true })).toHaveCount(0)
   await window.screenshot({ path: test.info().outputPath('mode-parity-attempt-completion.png') })
 
   // Code: a command the result reports as run that never ran is refused once, then taken
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   from = llm.requests.length
   await sendPrompt(window, 'Fix it CLAIM')
   expect(offeredTools(await agentRequest('CLAIM', from))).toContain('mcp__session__attempt_completion')
   await toolResult('Not completed: your result describes these commands as run, but no command in this task ran them:\n- `bun test`', from)
   from = llm.requests.length
   await sendPrompt(window, 'Sure CLAIM')
-  await toolResult(COMPLETED_ACK, from)
-  await expect(window.getByText('Fixed the parser. bun test passed.').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 })
+  await answered('Fixed the parser. bun test passed.', from)
   expect(pageErrors).toEqual([])
 })
 
@@ -1043,7 +1031,7 @@ test('DeepSeek finishes a Chat answer with attempt_completion, shown as its repl
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
   await sendPrompt(window, 'What is 17 times 3? Give your answer with the attempt_completion tool, as one sentence that contains the number, and write nothing else.')
   await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(COMPLETED_ACK))), { timeout: 180_000 }).toBe(true)
   const call = proxy.toolCalls().find(c => c.name === 'mcp__session__attempt_completion')!
@@ -1076,7 +1064,7 @@ test('Stop on a sub-task stops the chain: the Code chat that delegated it stops 
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
 
   const from = llm.requests.length
@@ -1132,7 +1120,7 @@ test('DeepSeek: Stop on its sub-task stops the chat that delegated it', async ({
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Start one sub-task with the new_task tool in code mode, with exactly this message: "Run the shell command `sleep 200` with your bash tool, then report what it printed." Do nothing else yourself, and wait for its result.')
 
@@ -1181,14 +1169,14 @@ test('browser per mode: none in Chat, no click-at-a-point or mocking in Code, Co
     expect.poll(() => llm!.requests.slice(from).some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(text))), { timeout: 90_000 }).toBe(true)
 
   // Chat: no browser at all
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
   let from = llm.requests.length
   await sendPrompt(window, 'Hello there')
   expect(offeredTools(await agentRequest('Hello there', from))).not.toContain('mcp__session__browser_tool')
 
   // Code (Execute): the browser, but not the mouse at a point or request mocking
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   from = llm.requests.length
   await sendPrompt(window, 'Press the canvas AT_POINT')
@@ -1216,7 +1204,7 @@ test('browser per mode: none in Chat, no click-at-a-point or mocking in Code, Co
 
   // Tester (Ask): the mouse at a point is its own, and its steps run unasked
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await pickMode(window, 'Tester')
+  await pickMode(window, 'tester')
   await setPermission(window, 'Ask')
   from = llm.requests.length
   await sendPrompt(window, 'Read the browser guide READ_GUIDE')
@@ -1242,7 +1230,7 @@ test('DeepSeek in Code mode is refused the mouse at a point and told to use a sn
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Call your browser_tool tool exactly once with the command "click-at 10 10" and nothing else, then tell me in one line what the tool answered.')
   await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes('"click-at" (the mouse at a point of the page) is not allowed in Code mode'))), { timeout: 180_000 }).toBe(true)
@@ -1250,7 +1238,7 @@ test('DeepSeek in Code mode is refused the mouse at a point and told to use a sn
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-browser-mode.png') })
   // And Chat has no browser to ask for
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await pickMode(window, 'Chat')
+  await pickMode(window, 'chat')
   const from = proxy.requests.length
   await sendPrompt(window, 'Reply with the single word OK.')
   await expect.poll(() => proxy.requests.slice(from).some(isAgentRequest), { timeout: 120_000 }).toBe(true)
@@ -1317,7 +1305,7 @@ test('sub-task settings: maxTurns stops it with a partial result, skills: are pr
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Delegate the lookup CAPPED_GO')
 
@@ -1366,7 +1354,7 @@ test('DeepSeek: a sub-task in a mode with skills: follows the preloaded skill wi
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Call your new_task tool exactly once with mode "word-helper" and message "Give the team code word from your preloaded skills, using attempt_completion." Then tell me in one line what it answered.')
   await expect.poll(() => proxy.requests.some(r => isAgentRequest(r) && toolResultsOf(r).some(t => /Subtask \S+ completed/.test(t) && t.includes('ZEBRA-4417'))), { timeout: 300_000 }).toBe(true)
@@ -1419,7 +1407,7 @@ test('background sub-task: new_task answers at once, attempt_completion waits fo
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Start the tidy-up BG_GO')
 
@@ -1454,7 +1442,7 @@ test('DeepSeek: a background sub-task does the work while it waits with attempt_
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await setPermission(window, 'Execute')
   await sendPrompt(window, `Start one sub-task with the new_task tool in code mode with background set to true, with exactly this message: "Create the file ${join(project, 'bg.txt')} containing the text BG-OK, then report." Do not create the file yourself. Then call attempt_completion to wait for it, and finish by saying what it did.`)
 
@@ -1486,7 +1474,7 @@ test('New spec workflow setting: Spec mode turns name it and a new spec follows 
   expect(JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).specDefaultWorkflow).toBe('design-first')
 
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   await sendPrompt(window, 'A word counter for text files SPEC_WF')
   await expect.poll(() => llm!.requests.some(r => isAgentRequest(r) && JSON.stringify(r.body.messages ?? []).includes('SPEC_WF')), { timeout: 60_000 }).toBe(true)
   const turn = JSON.stringify(llm.requests.find(r => isAgentRequest(r) && JSON.stringify(r.body.messages ?? []).includes('SPEC_WF'))!.body.messages)
@@ -1524,7 +1512,7 @@ test('DeepSeek: with the Design first setting, Spec mode writes the design first
   await closeSettings(window)
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small.')
   const designCard = window.locator('[data-spec-checkpoint="design"]').filter({ visible: true })
   await expect(designCard).toBeVisible({ timeout: 300_000 })
@@ -1564,7 +1552,7 @@ test('New spec workflow Ask: Spec mode asks which workflow, and the spec is crea
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Spec')
+  await pickMode(window, 'spec')
   await sendPrompt(window, 'A word counter for text files ASK_WF')
   const card = window.locator('[data-user-question="followup"]').filter({ visible: true })
   await expect(card).toBeVisible({ timeout: 60_000 })
@@ -1602,7 +1590,7 @@ test('Tester turns carry the project\'s test accounts by name: none, not approve
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Tester')
+  await pickMode(window, 'tester')
   const turnOf = async (marker: string) => {
     await expect.poll(() => llm!.requests.some(r => isAgentRequest(r) && lastUserText(r.body).includes(marker)), { timeout: 60_000 }).toBe(true)
     return JSON.stringify(llm!.requests.find(r => isAgentRequest(r) && lastUserText(r.body).includes(marker))!.body.messages.at(-1))
@@ -1622,7 +1610,7 @@ test('Tester turns carry the project\'s test accounts by name: none, not approve
   expect(approved).not.toContain('STAGING_PW')
 
   // Not in other modes
-  await pickMode(window, 'Code')
+  await pickMode(window, 'code')
   await sendPrompt(window, 'Check the sign-in page TA_CODE')
   expect(await turnOf('TA_CODE')).not.toContain('# Test Accounts')
   expect(pageErrors).toEqual([])
@@ -1641,7 +1629,7 @@ test('DeepSeek in Tester mode knows the test account names to type without being
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
   await approveAccountsFile(window)
-  await pickMode(window, 'Tester')
+  await pickMode(window, 'tester')
   await sendPrompt(window, 'Without opening the browser or reading any file, tell me exactly what you would type into the password field to sign in to staging as the admin. Reply with that one word only.')
   await expect(window.getByText('STAGING_ADMIN_PASSWORD').filter({ visible: true }).first()).toBeVisible({ timeout: 180_000 })
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-test-accounts.png') })
@@ -1694,7 +1682,7 @@ test('Agent Teams: new_parallel_tasks with team true, team_message and team_task
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Orchestrator')
+  await pickMode(window, 'orchestrator')
   await setPermission(window, 'Execute')
   await sendPrompt(window, 'Build the todo app TEAM_GO')
 
@@ -1739,7 +1727,7 @@ test('DeepSeek: an Agent Team passes a value from one member to the other with t
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, proxy, DEEPSEEK_MODEL)
   await openProjectChat(window, profile, project)
-  await pickMode(window, 'Orchestrator')
+  await pickMode(window, 'orchestrator')
   await setPermission(window, 'Execute')
   await sendPrompt(window, `Run this as an Agent Team: call new_parallel_tasks once with team true and two children in code mode (todos null for both). The child named "writer" must invent a random code word, send it to "reader" with team_message, then create the file ${join(project, 'writer.txt')} containing that word, and finish. The child named "reader" must not invent anything: it waits for the word from "writer" (team_message to writer with wait_for_reply true if it has not arrived), then creates the file ${join(project, 'reader.txt')} containing exactly the word it received, and finishes. When both have reported, finish by saying the word.`)
 

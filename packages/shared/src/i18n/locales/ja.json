@@ -5373,7 +5373,7 @@
   "settings.workspace.advanced": "詳細設定",
   "settings.workspace.atLeast2Modes": "少なくとも2つの権限レベルが必要です",
   "settings.workspace.codingModeDefault": "新しいセッションをコーディングモードで開始",
-  "settings.workspace.codingModeDefaultDesc": "軽量なプロンプトとコーディング用ツールのみ。各セッションは最初のメッセージの前なら切り替えられます。",
+  "settings.workspace.codingModeDefaultDesc": "軽量なプロンプトとコーディング用ツールのみ。ページ、ブラウザー、自動化を除くため、各リクエストが小さくなります。変更後に始めたチャットに適用されます。",
   "settings.workspace.defaultMode": "既定の権限",
   "settings.workspace.defaultModeDesc": "AIができることを制御",
   "settings.workspace.defaultModeManaged": "組織によって設定されています（管理対象設定）。新しいチャットはこの権限で開始します。",

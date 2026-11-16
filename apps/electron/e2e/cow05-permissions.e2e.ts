@@ -1,8 +1,8 @@
 /**
  * COW-05 (#218): the permission control is called Permissions everywhere (composer chip,
- * `/` menu, Settings, skill info page) and its four levels keep OpenCode's labels:
+ * Settings, skill info page) and its four levels keep OpenCode's labels:
  * Explore, Ask to Edit, Guarded, Execute. Shift+Tab still cycles, and a session keeps the
- * level it was given.
+ * level it was given. The `/` menu does not list the levels (the chip and Shift+Tab choose them).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -67,12 +67,14 @@ test('the Permissions control keeps its four level labels on every screen', asyn
     await expect(chip(window)).toHaveAccessibleName(`Permissions: ${level}`)
   }
 
-  // The / menu has a Permissions section with the same names
+  // The / menu has no Permissions section and no level rows
   await input.click()
   await window.keyboard.type('/')
-  const slashMenu = window.getByRole('listbox').last()
-  await expect(slashMenu.getByText('Permissions', { exact: true })).toBeVisible()
-  for (const level of LEVELS) await expect(slashMenu.getByRole('option', { name: new RegExp(`^${level}\\b`) }).first()).toBeVisible()
+  const slashMenu = window.getByRole('listbox', { name: 'Slash commands' })
+  await expect(slashMenu.locator('[data-slash-section="commands"]')).toBeVisible()
+  await expect(slashMenu.locator('[data-slash-section="modes"]')).toHaveCount(0)
+  await expect(slashMenu.getByText('Permissions', { exact: true })).toHaveCount(0)
+  for (const level of ['safe', 'ask', 'guarded', 'allow-all']) await expect(slashMenu.locator(`[data-slash-command="${level}"]`)).toHaveCount(0)
   await screenshot(window, 'slash-menu')
   await window.keyboard.press('Escape')
   await window.keyboard.press('Backspace')

@@ -125,7 +125,10 @@ test('MCP prompts: listed in / under their server, arguments asked for, the prom
   const ids = await menu.locator('[data-slash-command]').evaluateAll(rows => rows.map(row => row.getAttribute('data-slash-command')))
   expect(ids.filter(id => id?.startsWith('mcp:'))).toEqual(['mcp:promptsrv:standup', 'mcp:promptsrv:review'])
   const sectionIds = await menu.locator('[data-slash-section]').evaluateAll(rows => rows.map(row => row.getAttribute('data-slash-section')))
-  expect(sectionIds.indexOf('mcp:promptsrv')).toBe(sectionIds.indexOf('modes') - 1)
+  // After Commands and Modes (the `/` menu no longer has a Permissions section)
+  expect(sectionIds).not.toContain('modes')
+  expect(sectionIds.indexOf('mcp:promptsrv')).toBeGreaterThan(sectionIds.indexOf('commands'))
+  expect(sectionIds.indexOf('mcp:promptsrv')).toBeGreaterThan(sectionIds.indexOf('session-modes'))
   await window.keyboard.type('mcp__promptsrv')
   if (shots) await window.screenshot({ path: join(shots, 'mcp08-slash-menu.png') })
 

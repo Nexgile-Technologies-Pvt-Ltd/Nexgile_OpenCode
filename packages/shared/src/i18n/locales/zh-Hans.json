@@ -5373,7 +5373,7 @@
   "settings.workspace.advanced": "高级",
   "settings.workspace.atLeast2Modes": "至少需要 2 个权限级别",
   "settings.workspace.codingModeDefault": "以编程模式开始新会话",
-  "settings.workspace.codingModeDefaultDesc": "精简提示词，仅提供编程工具。每个会话在发送第一条消息前仍可切换。",
+  "settings.workspace.codingModeDefaultDesc": "精简提示词，仅提供编程工具：不含页面、浏览器和自动化，因此每次请求更小。适用于更改后开始的聊天。",
   "settings.workspace.defaultMode": "默认权限",
   "settings.workspace.defaultModeDesc": "控制 AI 可执行的操作",
   "settings.workspace.defaultModeManaged": "由你的组织设置（托管设置）。新聊天将以此权限开始。",

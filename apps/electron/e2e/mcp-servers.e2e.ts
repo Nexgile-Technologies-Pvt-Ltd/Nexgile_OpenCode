@@ -38,6 +38,7 @@ import { enterWithoutConnection } from './support/setup'
 import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
+import { pickMode } from './support/modes'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 
 const SCREENSHOTS = process.env.MCP04_SCREENSHOTS
@@ -585,13 +586,6 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
   }
 })
 
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, slug: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).locator(`[data-mode-option="${slug}"]`).click()
-}
-
 /**
  * Two stdio servers: `team-db`, and `playwright`, whose slug is not its name because an older,
  * switched-off source already has the slug `playwright`.
@@ -650,7 +644,6 @@ test('MCP-10: a mode limited to playwright is offered only that server\'s tools 
   // Tester (allowedMcpServers: ["playwright"]): only the playwright server's tool
   await startNewSession(window)
   await pickMode(window, 'tester')
-  await expect(modeChip(window)).toContainText('Tester')
   await sendPrompt(window, 'hello TESTER_TURN')
   const testerRequest = await agentRequest('TESTER_TURN')
   expect(sourceTools(offeredTools(testerRequest))).toEqual([playwrightTool])

@@ -1,9 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
+import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
-import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
@@ -17,7 +16,7 @@ import {
 import { Kbd, KbdGroup } from './kbd'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { permissionLevelLabelKey } from '../../lib/permission-labels'
-import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, SUBAGENT_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
+import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
@@ -81,9 +80,6 @@ export interface SlashAgentItem {
   icon?: string
 }
 
-/** Union type for all item types in the slash menu */
-export type SlashItemType = 'command' | 'folder'
-
 export interface SlashCommand {
   id: SlashCommandId
   label: string
@@ -104,22 +100,13 @@ export interface SlashCommand {
   disabled?: boolean
 }
 
-/** Folder item for the slash menu */
-export interface SlashFolderItem {
-  id: string
-  type: 'folder'
-  label: string
-  description: string
-  path: string
-}
-
 /** Section with header for the inline slash menu */
 export interface SlashSection {
   id: string
   label: string
-  items: (SlashCommand | SlashFolderItem)[]
+  items: SlashCommand[]
   /** The items matching a typed filter, best first (default: substring match in list order) */
-  filterItems?: (filter: string) => (SlashCommand | SlashFolderItem)[]
+  filterItems?: (filter: string) => SlashCommand[]
 }
 
 export interface CommandGroup {
@@ -271,23 +258,17 @@ function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[
   return filter ? rankSlashItems(commands, filter) : commands
 }
 
-/** Check if an item is a folder */
-function isFolder(item: SlashCommand | SlashFolderItem): item is SlashFolderItem {
-  return 'type' in item && item.type === 'folder'
-}
-
 /** The name a typed `/name` is compared with: the first word of `match`, else the label, without its `/` */
-function itemName(item: SlashCommand | SlashFolderItem): string {
-  const name = !isFolder(item) && item.match ? item.match.split(/\s+/)[0]! : item.label
+function itemName(item: SlashCommand): string {
+  const name = item.match ? item.match.split(/\s+/)[0]! : item.label
   return name.replace(/^\//, '')
 }
 
 /**
  * What the typed filter is matched against: a command's name (`match`), as the Coding Agent
- * matches on the name only; without one, its label and id; a folder's name and path.
+ * matches on the name only; without one, its label and id.
  */
-function itemTexts(item: SlashCommand | SlashFolderItem): string[] {
-  if (isFolder(item)) return [item.label, item.path]
+function itemTexts(item: SlashCommand): string[] {
   return item.match ? [item.match] : [item.label, item.id]
 }
 
@@ -296,7 +277,7 @@ function itemTexts(item: SlashCommand | SlashFolderItem): string[] {
  * best fuzzy score first; a name typed in full comes before everything, then one that differs from
  * it only in case (the reference's `exactFirst`); equal ones keep the list order.
  */
-export function rankSlashItems<T extends SlashCommand | SlashFolderItem>(items: readonly T[], filter: string): T[] {
+export function rankSlashItems<T extends SlashCommand>(items: readonly T[], filter: string): T[] {
   const lower = filter.toLowerCase()
   return items
     .map((item, index) => {
@@ -333,7 +314,7 @@ export function filterSections(sections: SlashSection[], filter: string): SlashS
 }
 
 /** Flatten sections into a single array of items */
-function flattenSections(sections: SlashSection[]): (SlashCommand | SlashFolderItem)[] {
+function flattenSections(sections: SlashSection[]): SlashCommand[] {
   return sections.flatMap(section => section.items)
 }
 
@@ -532,7 +513,6 @@ export interface InlineSlashCommandProps {
   sections: SlashSection[]
   activeCommands?: SlashCommandId[]
   onSelectCommand: (commandId: SlashCommandId) => void
-  onSelectFolder: (path: string) => void
   filter?: string
   position: { x: number; y: number }
   className?: string
@@ -544,7 +524,6 @@ export function InlineSlashCommand({
   sections,
   activeCommands = [],
   onSelectCommand,
-  onSelectFolder,
   filter = '',
   position,
   className,
@@ -571,15 +550,11 @@ export function InlineSlashCommand({
   }, [selectedIndex])
 
   // Handle item selection
-  const handleSelect = React.useCallback((item: SlashCommand | SlashFolderItem) => {
-    if (!isFolder(item) && item.disabled) return
-    if (isFolder(item)) {
-      onSelectFolder(item.path)
-    } else {
-      onSelectCommand(item.id)
-    }
+  const handleSelect = React.useCallback((item: SlashCommand) => {
+    if (item.disabled) return
+    onSelectCommand(item.id)
     onOpenChange(false)
-  }, [onSelectCommand, onSelectFolder, onOpenChange])
+  }, [onSelectCommand, onOpenChange])
 
   // Keyboard navigation
   // Don't attach listener when no items - allows Enter to propagate to input handler
@@ -666,23 +641,6 @@ export function InlineSlashCommand({
               const itemIndex = currentItemIndex++
               const isSelected = itemIndex === selectedIndex
 
-              if (isFolder(item)) {
-                // Folder item: its name over its path
-                return (
-                  <div
-                    key={`${section.id}-${item.id}`}
-                    data-selected={isSelected}
-                    onClick={() => handleSelect(item)}
-                    onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={cn(SLASH_ROW_STYLE, isSelected && SLASH_ROW_SELECTED)}
-                  >
-                    <span className={SLASH_ICON_TILE}>
-                      <Icon_Folder className={MENU_ICON_SIZE} strokeWidth={1.75} />
-                    </span>
-                    <SlashRowText label={item.label} description={item.description} />
-                  </div>
-                )
-              } else {
                 // Command item
                 const isActive = activeCommands.includes(item.id)
                 return (
@@ -706,7 +664,6 @@ export function InlineSlashCommand({
                     <SlashCommandRowContent command={item} isActive={isActive} />
                   </div>
                 )
-              }
             })}
 
           </React.Fragment>
@@ -738,33 +695,11 @@ export interface SlashCommandInputElement {
   selectionStart: number
 }
 
-/**
- * Format path for display, shortening home directory
- */
-function formatPathForDisplay(path: string, homeDir?: string): string {
-  if (homeDir && path.startsWith(homeDir)) {
-    return '~' + path.slice(homeDir.length)
-  }
-  return path
-}
-
-/**
- * Get folder name from path
- */
-function getFolderName(path: string): string {
-  return path.split('/').pop() || path
-}
-
 export interface UseInlineSlashCommandOptions {
   /** Ref to input element (textarea or RichTextInput handle) */
   inputRef: React.RefObject<SlashCommandInputElement | null>
-  /** Permission modes to offer (defaults to Explore, Ask, Execute) */
-  modes?: readonly PermissionMode[]
   onSelectCommand: (commandId: SlashCommandId) => void
-  onSelectFolder: (path: string) => void
   activeCommands?: SlashCommandId[]
-  recentFolders?: string[]
-  homeDir?: string
   /** The workspace's "Use workflows" setting: offers "Run workflow" (/workflow-run). */
   workflowsEnabled?: boolean
   /** Custom agents offered as `/agent-id` commands (E9-7) */
@@ -773,8 +708,6 @@ export interface UseInlineSlashCommandOptions {
   invocations?: SlashInvocation[]
   /** Steering files offered as `/steering-name` (E8-6) */
   steering?: SlashSteeringItem[]
-  /** Offer the sub-agent commands (`/context-gatherer`, `/general-task-execution`) */
-  subagents?: boolean
   /** Offer the editor commands (`/btw`, `/context`…, MSH-09): only where a session's chat page runs them */
   editorCommands?: boolean
   /** The session's MCP prompts, by source (MSH-10) */
@@ -794,21 +727,16 @@ export interface UseInlineSlashCommandReturn {
   handleSelectCommand: (commandId: SlashCommandId) => string
   /** Where the caret belongs after the last handleSelectCommand (after the typed `/name `) */
   lastSelectCursor: () => number
-  handleSelectFolder: (path: string) => string
 }
 
 /** What the inline `/` menu offers. */
 export interface SlashSectionsInput {
-  modes: readonly PermissionMode[]
   /** The session's modes (MSH-04), offered as `/slug` under "Modes" */
   sessionModes?: readonly SlashModeItem[]
-  recentFolders: string[]
-  homeDir?: string
   workflowsEnabled: boolean
   agents: SlashAgentItem[]
   invocations: SlashInvocation[]
   steering: SlashSteeringItem[]
-  subagents: boolean
   editorCommands?: boolean
   mcpPrompts?: McpPromptGroup[]
 }
@@ -933,18 +861,19 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
 
 /** The chat's own UI commands listed first under Commands, in the Coding Agent's order (`/btw`, `/context`) */
 const LEADING_EDITOR_COMMANDS: readonly string[] = ['btw', 'context']
-/** Listed last under "More commands", as the Coding Agent lists `/memory` */
+/** Listed last under Commands (no "More commands" heading of its own) */
 const TRAILING_EDITOR_COMMANDS: readonly string[] = ['memory']
 
 /**
- * The inline `/` menu's sections (MSH-18), in the Coding Agent's order: Commands (the chat's own
- * `/btw`, `/context` and `/compact`, then the other built-in commands, command files, skills and
- * plugin commands), Modes, More commands (`/memory`) and each MCP server's prompts; then the
- * sections only this app has: Permissions, Agents, Sub-agents, Steering, unused command files and
- * recent folders. Empty sections are left out. Exported for tests.
+ * The inline `/` menu's sections (MSH-18): Commands (the chat's own `/btw`, `/context` and
+ * `/compact`, then the other built-in commands, command files, skills and plugin commands, and
+ * `/memory` last), Modes and each MCP server's prompts; then the sections only this app has:
+ * Agents, Steering and unused command files. There is no "More commands" heading, and permission
+ * levels, sub-agent commands and recent folders are not offered here. Empty sections are left
+ * out. Exported for tests.
  */
 export function buildSlashSections(
-  { modes, sessionModes = [], recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
+  { sessionModes = [], workflowsEnabled, agents, invocations, steering: allSteering, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
@@ -1002,6 +931,8 @@ export function buildSlashSections(
       ...invocations.filter(item => item.kind === 'command').map(item => invocationItem(item, <Puzzle className={MENU_ICON_SIZE} />, 'command')),
       scheduleCommand,
       ...(workflowsEnabled ? [workflowRunCommand] : []),
+      // `/memory` last, so it never moves a row a bare `/` and the arrow keys reached
+      ...editorNamed(TRAILING_EDITOR_COMMANDS),
     ],
   })
 
@@ -1040,23 +971,15 @@ export function buildSlashSections(
     })
   }
 
-  // More commands: `/memory`, last so it never moves a row a bare `/` and the arrow keys reached
-  const trailing = editorNamed(TRAILING_EDITOR_COMMANDS)
-  if (trailing.length > 0) result.push({ id: 'more-commands', label: t('slash.section.moreCommands'), items: trailing })
-
   // MCP prompts, one section per server (MCP-08, as the Coding Agent lists them)
   result.push(...custom.mcp)
 
   // ── Only in this app (after the Coding Agent's sections) ──
+  // The `/` menu lists commands and modes. Permission levels are not in it (the permission chip
+  // and Shift+Tab choose them), nor Kiro's sub-agent commands or recent folders (a folder is
+  // added with @ or the folder chip).
 
-  // Permissions (NAM-01: "Mode" is the agent role; permission levels are "Permissions")
-  result.push({
-    id: 'modes',
-    label: t('slash.section.permissions'),
-    items: permissionModeCommandsFor(modes),
-  })
-
-  // Agents: each custom agent is a `/agent-id` command
+  // Agents: each custom agent is a `/agent-id` command (the only way a chat picks one)
   if (agents.length > 0) {
     result.push({
       id: 'agents',
@@ -1070,23 +993,6 @@ export function buildSlashSections(
         icon: agent.icon
           ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[13px] leading-none')}>{agent.icon}</span>
           : <Bot className={MENU_ICON_SIZE} />,
-      })),
-    })
-  }
-
-  // Sub-agents (KR-47): Kiro's sub-agent commands hand the request to a sub-agent
-  if (subagents) {
-    result.push({
-      id: 'subagents',
-      label: t('slash.section.subagents'),
-      items: SUBAGENT_COMMANDS.map((command): SlashCommand => ({
-        id: `subagent:${command.id}`,
-        label: t(`slash.subagent.${command.id}.name`, { defaultValue: command.name }),
-        description: t(`slash.subagent.${command.id}.description`, { defaultValue: command.description }),
-        hint: `/${command.id}`,
-        match: command.id,
-        icon: command.readOnly ? <Compass className={MENU_ICON_SIZE} /> : <Rocket className={MENU_ICON_SIZE} />,
-        insertText: `/${command.id} `,
       })),
     })
   }
@@ -1111,28 +1017,6 @@ export function buildSlashSections(
   // Command files that are not used, with the reason (MSH-10)
   if (custom.unused) result.push(custom.unused)
 
-  // Recent folders, sorted by folder name
-  if (recentFolders.length > 0) {
-    const sortedFolders = [...recentFolders]
-      .sort((a, b) => {
-        const nameA = getFolderName(a).toLowerCase()
-        const nameB = getFolderName(b).toLowerCase()
-        return nameA.localeCompare(nameB)
-      })
-
-    result.push({
-      id: 'folders',
-      label: t('slash.section.recentFolders'),
-      items: sortedFolders.map(path => ({
-        id: path,
-        type: 'folder' as const,
-        label: getFolderName(path),
-        description: formatPathForDisplay(path, homeDir),
-        path,
-      })),
-    })
-  }
-
   return result
 }
 
@@ -1143,17 +1027,12 @@ const EMPTY_SESSION_MODES: SlashModeItem[] = []
 
 export function useInlineSlashCommand({
   inputRef,
-  modes = DEFAULT_PERMISSION_MODES,
   onSelectCommand,
-  onSelectFolder,
   activeCommands = [],
-  recentFolders = [],
-  homeDir,
   workflowsEnabled = false,
   agents = [],
   invocations = EMPTY_INVOCATIONS,
   steering = EMPTY_STEERING,
-  subagents = true,
   editorCommands = false,
   mcpPrompts = EMPTY_MCP_PROMPTS,
   sessionModes = EMPTY_SESSION_MODES,
@@ -1169,10 +1048,10 @@ export function useInlineSlashCommand({
   // A `/name` is being typed that nothing matched yet (skills and steering load asynchronously)
   const unmatchedSlashRef = React.useRef(false)
 
-  // Build sections from commands and folders
+  // Build sections from commands and modes
   const sections = React.useMemo(
-    () => buildSlashSections({ modes, sessionModes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts }, t),
-    [modes, sessionModes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts, t],
+    () => buildSlashSections({ sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts }, t),
+    [sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
@@ -1249,7 +1128,7 @@ export function useInlineSlashCommand({
     let result = ''
     const insertText = sections
       .flatMap(section => section.items)
-      .find((item): item is SlashCommand => !isFolder(item) && item.id === commandId)?.insertText
+      .find(item => item.id === commandId)?.insertText
     if (slashStart >= 0) {
       const { value: currentValue, cursorPosition } = currentInputRef.current
       const before = currentValue.slice(0, slashStart)
@@ -1270,25 +1149,6 @@ export function useInlineSlashCommand({
     return result
   }, [onSelectCommand, slashStart, sections])
 
-  const handleSelectFolder = React.useCallback((path: string): string => {
-    // Capture values BEFORE any state changes to avoid race conditions
-    // Folder selection directly changes working directory, doesn't insert text
-    let result = ''
-    if (slashStart >= 0) {
-      const { value: currentValue, cursorPosition } = currentInputRef.current
-      const before = currentValue.slice(0, slashStart)
-      const after = currentValue.slice(cursorPosition)
-      // Just remove the /command text, no badge insertion
-      result = (before + after).trim()
-    }
-
-    // Trigger working directory change
-    onSelectFolder(path)
-    setIsOpen(false)
-
-    return result
-  }, [onSelectFolder, slashStart])
-
   const close = React.useCallback(() => {
     setIsOpen(false)
     setFilter('')
@@ -1305,6 +1165,5 @@ export function useInlineSlashCommand({
     activeCommands,
     handleSelectCommand,
     lastSelectCursor: () => selectCursorRef.current,
-    handleSelectFolder,
   }
 }

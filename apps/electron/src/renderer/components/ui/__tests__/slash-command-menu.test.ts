@@ -1,7 +1,7 @@
 /**
- * The composer's `/` menu (E8-6, MSH-18): the Coding Agent's sections first (Commands, Modes,
- * More commands, MCP prompts), then this app's own (Permissions, Agents, Sub-agents, Steering,
- * unused command files, recent folders); fuzzy search with a name typed in full first.
+ * The composer's `/` menu (E8-6, MSH-18): Commands (with `/memory` last) and Modes, MCP prompts,
+ * then this app's own (Agents, Steering, unused command files); no permission levels, sub-agent
+ * commands or recent folders; fuzzy search with a name typed in full first.
  */
 import { beforeAll, describe, expect, it, mock } from 'bun:test'
 import { DEFAULT_PERMISSION_MODES } from '@nexgile/shared/agent/modes'
@@ -28,14 +28,10 @@ const invocations: SlashInvocation[] = [
 ]
 
 const input = (extra: Partial<SlashSectionsInput> = {}): SlashSectionsInput => ({
-  modes: DEFAULT_PERMISSION_MODES,
-  recentFolders: ['/home/me/app'],
-  homeDir: '/home/me',
   workflowsEnabled: false,
   agents: [{ id: 'reviewer', name: 'Reviewer', description: 'Reviews code' }],
   invocations,
   steering: [{ name: 'api-style', description: 'REST conventions' }],
-  subagents: true,
   ...extra,
 })
 
@@ -47,12 +43,18 @@ const ids = (sections: ReturnType<typeof buildSlashSections>, filter: string) =>
 describe('slash menu sections (E8-6, MSH-18)', () => {
   it("lists the Coding Agent's sections first, then this app's own", () => {
     const sections = buildSlashSections(input(), t)
-    expect(sections.map(s => s.id)).toEqual(['commands', 'modes', 'agents', 'subagents', 'steering', 'folders'])
+    expect(sections.map(s => s.id)).toEqual(['commands', 'agents', 'steering'])
     expect(items('commands').map(c => c.id)).toEqual([
       'compact', 'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill',
       'skill:commit', 'command:github-tools:review', 'schedule',
     ])
-    expect(items('modes').length).toBe(DEFAULT_PERMISSION_MODES.length)
+  })
+
+  it('does not offer permission levels, sub-agent commands or recent folders', () => {
+    const all = buildSlashSections(input({ editorCommands: true }), t).flatMap(s => s.items.map(i => String(i.id)))
+    for (const mode of DEFAULT_PERMISSION_MODES) expect(all).not.toContain(mode)
+    expect(all.some(id => id.startsWith('subagent:'))).toBe(false)
+    expect(ids(buildSlashSections(input(), t), 'context-gatherer')).not.toContain('subagent:context-gatherer')
   })
 
   it("puts a subfolder's skills (SKL-06) in a group per folder, headed by the folder, after Commands", () => {
@@ -79,9 +81,8 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     const mcpPrompts = [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize' }] }]
     const sections = buildSlashSections(input({ invocations: [...invocations, ...files], mcpPrompts, editorCommands: true, sessionModes: [{ slug: 'code', name: 'Code' }] }), t)
     expect(sections.map(s => s.label)).toEqual([
-      'slash.section.commands', 'slash.section.modes', 'slash.section.moreCommands', 'slash.section.mcpServer',
-      'slash.section.permissions', 'agents.slashSection', 'slash.section.subagents', 'slash.section.steering',
-      'slash.section.unusedCommands', 'slash.section.recentFolders',
+      'slash.section.commands', 'slash.section.modes', 'slash.section.mcpServer',
+      'agents.slashSection', 'slash.section.steering', 'slash.section.unusedCommands',
     ])
   })
 
@@ -89,7 +90,6 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(items('commands').find(c => c.id === 'skill:commit')).toMatchObject({ label: '/commit', description: 'Write a commit message', insertText: '/commit ', showDescriptionLine: true })
     expect(items('commands').find(c => c.id === 'command:github-tools:review')).toMatchObject({ label: '/github-tools:review', hint: '<pr>', description: 'Review the open PR', insertText: '/github-tools:review ' })
     expect(items('steering')[0]).toMatchObject({ id: 'steering:api-style', insertText: '/api-style ' })
-    expect(items('subagents').map(c => c.insertText)).toEqual(['/context-gatherer ', '/general-task-execution '])
     expect(items('agents')[0]).toMatchObject({ id: 'agent:reviewer', hint: '/reviewer' })
     expect(items('agents')[0]!.insertText).toBeUndefined()
   })
@@ -101,8 +101,8 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
   })
 
   it('leaves out empty sections', () => {
-    const sections = buildSlashSections(input({ agents: [], invocations: [], steering: [], subagents: false, recentFolders: [] }), t)
-    expect(sections.map(s => s.id)).toEqual(['commands', 'modes'])
+    const sections = buildSlashSections(input({ agents: [], invocations: [], steering: [] }), t)
+    expect(sections.map(s => s.id)).toEqual(['commands'])
   })
 
   it('matches names fuzzily (characters in order), not descriptions or the kind prefix of the id', () => {
@@ -110,7 +110,6 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(ids(sections, 'github-tools:')).toEqual(['command:github-tools:review'])
     expect(ids(sections, 'ghrev')).toEqual(['command:github-tools:review'])
     expect(ids(sections, 'commit')).toEqual(['skill:commit'])
-    expect(ids(sections, 'context')).toContain('subagent:context-gatherer')
     expect(ids(sections, 'api-st')).toEqual(['steering:api-style'])
     expect(ids(sections, 'skill')).not.toContain('skill:commit')
   })
@@ -122,7 +121,7 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
       { kind: 'skill', name: 'deploy', label: 'deploy', skillSlug: 'deploy', path: '/s/c/SKILL.md' },
       { kind: 'skill', name: 'do-every-plan', label: 'do-every-plan', skillSlug: 'do-every-plan', path: '/s/d/SKILL.md' },
     ]
-    const sections = buildSlashSections(input({ invocations: own, agents: [], steering: [], subagents: false, recentFolders: [] }), t)
+    const sections = buildSlashSections(input({ invocations: own, agents: [], steering: [] }), t)
     expect(ids(sections, 'deploy')).toEqual(['skill:deploy', 'skill:Deploy', 'skill:deploy-staging'])
     expect(ids(sections, 'Deploy')[0]).toBe('skill:Deploy')
   })
@@ -136,17 +135,16 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(ids(sections, 'api-style')[0]).toBe('steering:api-style')
   })
 
-  // MSH-09 / MSH-18: the chat's /btw and /context first, /compact, the other editor commands; /memory under More commands
-  it('lists /btw, /context and /compact first under Commands and /memory under More commands', () => {
+  // MSH-09 / MSH-18: the chat's /btw and /context first, /compact, the other editor commands; /memory last, also under Commands
+  it('lists /btw, /context and /compact first under Commands and /memory last, with no "More commands" heading', () => {
     const sections = buildSlashSections(input({ editorCommands: true }), t)
     const commands = items('commands', sections)
     expect(commands.map(c => c.id)).toEqual([
       'editor:btw', 'editor:context', 'compact', 'editor:goal', 'editor:batch', 'editor:import', 'editor:spec', 'editor:migrate-to-skills',
       'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill',
-      'skill:commit', 'command:github-tools:review', 'schedule',
+      'skill:commit', 'command:github-tools:review', 'schedule', 'editor:memory',
     ])
-    expect(sections.map(s => s.id).slice(0, 2)).toEqual(['commands', 'more-commands'])
-    expect(items('more-commands', sections).map(c => c.id)).toEqual(['editor:memory'])
+    expect(sections.some(s => s.id === 'more-commands')).toBe(false)
     expect(commands.find(c => c.id === 'editor:btw')).toMatchObject({
       label: '/btw',
       hint: '<question>',
@@ -159,7 +157,6 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(commands.find(c => c.id === 'editor:context')!.hint).toBeUndefined()
     // Not offered where no session's chat page can run them
     expect(items('commands').some(c => c.id.startsWith('editor:'))).toBe(false)
-    expect(buildSlashSections(input(), t).some(s => s.id === 'more-commands')).toBe(false)
   })
 
   it('a steering file named like an editor command does not shadow it', () => {
@@ -193,7 +190,7 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     ]
     const mcpPrompts = [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize', description: 'Summarize a PR', arguments: [{ name: 'pr', required: true }] }] }]
     const sections = buildSlashSections(input({ invocations: [...invocations, ...files], mcpPrompts }), t)
-    expect(sections.map(s => s.id)).toEqual(['commands', 'mcp:gh', 'modes', 'agents', 'subagents', 'unused-commands', 'folders'])
+    expect(sections.map(s => s.id)).toEqual(['commands', 'mcp:gh', 'agents', 'unused-commands'])
     expect(items('commands', sections).find(c => c.id === 'file:deploy-notes')).toMatchObject({ label: '/deploy-notes', hint: '<version>', insertText: '/deploy-notes ', description: 'Release notes · slash.commandFile.origin.nexgile' })
     // A global file replaces the built-in /review; a command file takes a steering file's name
     expect(items('commands', sections).map(c => c.id)).not.toContain('prompt:review')
@@ -209,13 +206,13 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
   })
 
   // MCP-08: a server's prompts come after the Coding Agent's other sections, under its name
-  it("lists every prompt of a server after Commands, Modes and More commands, with a fallback description", () => {
+  it("lists every prompt of a server after Commands and Modes, with a fallback description", () => {
     const mcpPrompts = [
       { sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize', description: 'Summarize a PR', arguments: [{ name: 'pr', required: true }, { name: 'tone' }] }, { name: 'standup' }] },
       { sourceSlug: 'linear', sourceName: 'Linear', prompts: [] },
     ]
     const sections = buildSlashSections(input({ mcpPrompts, editorCommands: true, sessionModes: [{ slug: 'code', name: 'Code' }] }), t)
-    expect(sections.map(s => s.id).slice(0, 4)).toEqual(['commands', 'session-modes', 'more-commands', 'mcp:gh'])
+    expect(sections.map(s => s.id).slice(0, 3)).toEqual(['commands', 'session-modes', 'mcp:gh'])
     expect(sections.find(s => s.id === 'mcp:linear')).toBeUndefined()
     expect(items('mcp:gh', sections).map(item => [item.id, item.label, item.hint, item.description])).toEqual([
       ['mcp:gh:summarize', '/mcp__gh__summarize', '<pr> [tone]', 'Summarize a PR'],
@@ -232,9 +229,9 @@ describe('modes as /slug commands (MSH-04)', () => {
     sessionModes = listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: mode.name, description: mode.description }))
   })
 
-  it('lists the modes under "Modes" as /slug rows, after Commands and before the permissions', () => {
+  it('lists the modes under "Modes" as /slug rows, right after Commands', () => {
     const sections = buildSlashSections(input({ sessionModes }), t)
-    expect(sections.map(s => s.id).slice(0, 3)).toEqual(['commands', 'session-modes', 'modes'])
+    expect(sections.map(s => s.id).slice(0, 3)).toEqual(['commands', 'session-modes', 'agents'])
     const section = sections.find(s => s.id === 'session-modes')!
     expect(section.label).toBe('slash.section.modes')
     expect(items('session-modes', sections)[0]).toMatchObject({ id: 'mode:plan', label: '/plan', hint: 'Plan' })
@@ -281,20 +278,19 @@ describe('section headers follow the app language (BUG-02)', () => {
 
   it('takes every header from a key that every language has', () => {
     const sections = buildSlashSections(fullInput, t)
-    expect(sections.map(s => s.id)).toEqual(['commands', 'session-modes', 'mcp:gh', 'modes', 'agents', 'subagents', 'steering', 'unused-commands', 'folders'])
+    expect(sections.map(s => s.id)).toEqual(['commands', 'session-modes', 'mcp:gh', 'agents', 'steering', 'unused-commands'])
     for (const section of sections) {
       expect(locales.en![section.label]).toBeString()
       expect(locales.de![section.label]).toBeString()
     }
     expect(sections.find(s => s.id === 'commands')!.label).toBe('slash.section.commands')
-    expect(sections.find(s => s.id === 'folders')!.label).toBe('slash.section.recentFolders')
     expect(items('commands', sections).find(c => c.id === 'compact')).toMatchObject({ label: 'slash.compact.label', description: 'slash.compact.description' })
   })
 
   it('shows the headers in the chosen language', () => {
     const headers = (code: string) => buildSlashSections(fullInput, translator(locales[code]!)).map(s => s.label)
-    expect(headers('en')).toEqual(['Commands', 'Modes', 'MCP · GitHub', 'Permissions', 'Agents', 'Sub-agents', 'Steering', 'Commands not used', 'Recent folders'])
-    expect(headers('de')).toEqual(['Befehle', 'Modi', 'MCP · GitHub', 'Berechtigungen', 'Agenten', 'Sub-Agenten', 'Steering', 'Nicht verwendete Befehle', 'Zuletzt verwendete Ordner'])
-    expect(headers('ja')).toEqual(['コマンド', 'モード', 'MCP · GitHub', '権限', 'エージェント', 'サブエージェント', 'ステアリング', '使われていないコマンド', '最近使ったフォルダー'])
+    expect(headers('en')).toEqual(['Commands', 'Modes', 'MCP · GitHub', 'Agents', 'Steering', 'Commands not used'])
+    expect(headers('de')).toEqual(['Befehle', 'Modi', 'MCP · GitHub', 'Agenten', 'Steering', 'Nicht verwendete Befehle'])
+    expect(headers('ja')).toEqual(['コマンド', 'モード', 'MCP · GitHub', 'エージェント', 'ステアリング', '使われていないコマンド'])
   })
 })
