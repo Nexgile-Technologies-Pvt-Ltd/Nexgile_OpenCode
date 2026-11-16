@@ -110,14 +110,17 @@ export function ResponseFooter({
           {t('overlay.preview')}
         </button>
       )}
+      {/* Every reply has the plan's Preview: the reply rendered beside the chat */}
       {variant !== 'plan' && onPopOut && (
-        <TurnIconButton
-          aria-label={t('turnCard.viewAsMarkdown')}
-          tooltip
-          icon={<FileText />}
+        <button
+          type="button"
+          data-response-preview
           onClick={onPopOut}
-          className="turn-action-btn select-none"
-        />
+          className="motion-press state-overlay inline-flex h-control items-center gap-1.5 rounded-md px-2 text-label text-secondary focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <FileText aria-hidden className="size-3.5" />
+          {t('overlay.preview')}
+        </button>
       )}
       {variant !== 'plan' && onViewFullscreen && (
         <TurnIconButton
