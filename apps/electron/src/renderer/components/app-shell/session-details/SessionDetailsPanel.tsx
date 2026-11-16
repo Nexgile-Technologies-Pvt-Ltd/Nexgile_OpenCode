@@ -1,45 +1,30 @@
 /**
- * SessionDetailsPanel — beside the chat, as in Claude Code: the chat's folder, how much of the
- * context it uses (opens the `/context` card), its background tasks with their time, Stop and
- * output, the files it created or changed (Outputs, each opens the file) and its plan (the
- * agent's to-do list). Toggled from the chat header; one choice for every chat.
+ * SessionDetailsPanel — beside the chat, as in Claude Code: the chat's background tasks with their
+ * time, Stop and output and, on a narrow chat page, its plan (the agent's to-do list). Toggled from
+ * the chat header; one choice for every chat. The chat's folder is in the composer's toolbar, its
+ * context is the ring beside the permission chip and the files it changed are in each turn's
+ * changes card, so the panel shows only while it has a task (or a plan) to list.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue, useSetAtom } from 'jotai'
-import { Bot, ChevronRight, Code, FileText, Folder, Square, SquareTerminal, Workflow } from 'lucide-react'
+import { useAtomValue } from 'jotai'
+import { Bot, Square, SquareTerminal, Workflow } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
-import { parseEditorCommand } from '@nexgile/shared/slash-commands'
 import { cn } from '@/lib/utils'
 import { sessionAtomFamily, type BackgroundTask } from '@/atoms/sessions'
-import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
 import { OPEN_TASK_OUTPUT_EVENT } from '@/atoms/session-details'
 import { useBackgroundTasks } from '@/hooks/useBackgroundTasks'
-import { getContextDisplay } from '../input/context-display'
 import { formatElapsed } from '../chat-display/ProcessingIndicator'
-import { latestPlan, sessionOutputFiles, type OutputFile } from './session-details-data'
+import { latestPlan } from './session-details-data'
 import { PlanList } from './PlanPanel'
-import { availableOutputs } from './output-availability'
 
 export interface SessionDetailsPanelProps {
   sessionId: string
-  /** The chat's folder (none: it works in its own data folder) */
-  workingDirectory?: string
-  onOpenFile?: (path: string) => void
 }
 
-// As Claude Code's: plain secondary labels ("Environment", "Outputs"), hairlines between the blocks
+// As Claude Code's: plain secondary labels ("Background tasks", "Plan")
 const SECTION_LABEL = 'px-4 pb-1 pt-3 text-label text-secondary'
-const DIVIDER = 'mx-4 my-2 h-px shrink-0 bg-separator'
 const ROW = 'flex min-h-8 min-w-0 items-center gap-2 px-4 text-left text-label'
-const ROW_BUTTON = 'w-full transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:-outline-offset-2'
-
-const CODE_FILE = /\.(c|cc|cpp|cs|css|go|h|html?|java|jsx?|json|kt|mjs|cjs|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|ya?ml|xml)$/i
-
-function folderName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  return parts[parts.length - 1] ?? path
-}
 
 /** Seconds a task has run: live from its start while it runs, else what it reported */
 function useElapsed(tasks: BackgroundTask[]): (task: BackgroundTask) => number {
@@ -55,44 +40,14 @@ function useElapsed(tasks: BackgroundTask[]): (task: BackgroundTask) => number {
     : task.elapsedSeconds
 }
 
-export function SessionDetailsPanel({ sessionId, workingDirectory, onOpenFile }: SessionDetailsPanelProps) {
+export function SessionDetailsPanel({ sessionId }: SessionDetailsPanelProps) {
   const { t } = useTranslation()
   const session = useAtomValue(sessionAtomFamily(sessionId))
-  const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
   const { tasks, stopTask } = useBackgroundTasks({ sessionId })
   const elapsedOf = useElapsed(tasks)
 
   const messages = session?.messages
-  const candidates = React.useMemo(() => sessionOutputFiles(messages ?? [], workingDirectory), [messages, workingDirectory])
-  const candidatesKey = JSON.stringify(candidates)
-  const [visibleOutputs, setVisibleOutputs] = React.useState<{ sessionId: string; files: OutputFile[] }>({ sessionId, files: [] })
-  const outputs = visibleOutputs.sessionId === sessionId ? visibleOutputs.files : []
-  React.useEffect(() => {
-    let cancelled = false
-    let request = 0
-    const refresh = async () => {
-      const version = ++request
-      const files = await availableOutputs(JSON.parse(candidatesKey), path => window.electronAPI.fileExists(path))
-      if (!cancelled && version === request) setVisibleOutputs({ sessionId, files })
-    }
-    void refresh()
-    // Commands can remove files without an Edit event; also catch changes made outside the app.
-    const timer = setInterval(() => { void refresh() }, 10000)
-    window.addEventListener('focus', refresh)
-    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', refresh) }
-  }, [sessionId, candidatesKey, messages?.length, session?.isProcessing])
   const plan = React.useMemo(() => latestPlan(messages ?? []), [messages])
-  const context = getContextDisplay({
-    isCompacting: session?.currentStatus?.statusType === 'compacting',
-    inputTokens: session?.tokenUsage?.inputTokens,
-    contextWindow: session?.tokenUsage?.contextWindow,
-    contextUsage: session?.tokenUsage?.contextUsage,
-  })
-
-  const openContext = () => {
-    const command = parseEditorCommand('/context')
-    if (command) dispatchEditorCommand({ sessionId, command })
-  }
 
   const showOutput = async (task: BackgroundTask) => {
     try {
@@ -114,46 +69,20 @@ export function SessionDetailsPanel({ sessionId, workingDirectory, onOpenFile }:
     }
   }
 
-  const percent = context.percent
-  const shownPercent = percent === null ? null : Math.min(Math.max(percent, 0), 100)
+  // Nothing to list: no panel (a chat with only a plan shows it on a narrow page; a wide one has the
+  // Plan column)
+  if (tasks.length === 0 && plan.length === 0) return null
+  const planOnly = tasks.length === 0
 
   return (
     <aside
       aria-label={t('sessionDetails.title')}
       data-session-details="true"
-      className="flex h-full w-[280px] shrink-0 select-none flex-col overflow-y-auto border-l border-subtle bg-background pb-4 @max-[959px]/chatpage:hidden"
+      className={cn(
+        'flex h-full w-[280px] shrink-0 select-none flex-col overflow-y-auto border-l border-subtle bg-background pb-4 @max-[959px]/chatpage:hidden',
+        planOnly && '@min-[1060px]/chatpage:hidden',
+      )}
     >
-      {/* Folder (Claude Code's "Environment") */}
-      <div className={SECTION_LABEL}>{t('sessionDetails.folder')}</div>
-      <div className={cn(ROW, !workingDirectory && 'text-tertiary')} title={workingDirectory}>
-        <Folder aria-hidden className="size-4 shrink-0 text-secondary" />
-        <span className="min-w-0 truncate">{workingDirectory ? folderName(workingDirectory) : t('sessionDetails.noFolder')}</span>
-      </div>
-
-      <div className={DIVIDER} />
-
-      {/* Context: how full it is; opens the /context card */}
-      <button type="button" onClick={openContext} className={cn(ROW, ROW_BUTTON)} title={t('sessionDetails.contextTooltip')}>
-        <span className="flex min-w-0 items-center gap-0.5 text-foreground">
-          {t('sessionDetails.context')}
-          <ChevronRight aria-hidden className="size-3.5 text-tertiary" />
-        </span>
-        <span className="flex-1" />
-        {shownPercent !== null && (
-          <>
-            <span className="text-label-sm tabular-nums text-secondary">{percent}%</span>
-            <span aria-hidden className="h-1.5 w-10 overflow-hidden rounded-full bg-fill-hover">
-              <span
-                className={cn('block h-full rounded-full', shownPercent >= 80 ? 'bg-destructive' : 'bg-accent')}
-                style={{ width: `${shownPercent}%` }}
-              />
-            </span>
-          </>
-        )}
-      </button>
-
-      <div className={DIVIDER} />
-
       {tasks.length > 0 && (
         <section aria-label={t('sessionDetails.backgroundTasks')}>
           <div className={SECTION_LABEL}>{t('sessionDetails.backgroundTasks')}</div>
@@ -191,27 +120,6 @@ export function SessionDetailsPanel({ sessionId, workingDirectory, onOpenFile }:
                     )
                 )}
               </div>
-            )
-          })}
-        </section>
-      )}
-
-      {outputs.length > 0 && (
-        <section aria-label={t('sessionDetails.outputs')}>
-          <div className={SECTION_LABEL}>{t('sessionDetails.outputs')}</div>
-          {outputs.map((file: OutputFile) => {
-            const Icon = CODE_FILE.test(file.name) ? Code : FileText
-            return (
-              <button
-                key={file.path}
-                type="button"
-                title={file.path}
-                onClick={() => onOpenFile?.(file.path)}
-                className={cn(ROW, ROW_BUTTON)}
-              >
-                <Icon aria-hidden className="size-4 shrink-0 text-secondary" />
-                <span className="min-w-0 truncate">{file.name}</span>
-              </button>
             )
           })}
         </section>

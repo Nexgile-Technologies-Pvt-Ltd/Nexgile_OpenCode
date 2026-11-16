@@ -816,14 +816,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} />
       )}
-      {/* The session details panel: folder, context, background tasks, outputs, plan */}
-      {sessionDetailsOpen && (
-        <SessionDetailsPanel
-          sessionId={sessionId}
-          workingDirectory={workingDirectory && workingDirectory !== session?.sessionFolderPath ? workingDirectory : undefined}
-          onOpenFile={handleOpenFile}
-        />
-      )}
+      {/* The session details panel: background tasks (and the plan on a narrow page); drawn only while it has one */}
+      {sessionDetailsOpen && <SessionDetailsPanel sessionId={sessionId} />}
       {/* The agent's plan in a column of its own, as in Claude Code (wide chat pages; closes with ×) */}
       {!isCompactMode && !sidePaneOpen && <PlanPanel sessionId={sessionId} />}
       {specPreviewPath && (isSpecPreviewPath(specPreviewPath)

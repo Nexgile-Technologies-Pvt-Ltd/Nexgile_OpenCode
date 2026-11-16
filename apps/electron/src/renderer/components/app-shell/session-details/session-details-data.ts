@@ -1,67 +1,8 @@
 /**
- * What the session details panel lists, read from the chat's messages: the files it created or
- * changed (Outputs) and its latest to-do list (Plan). Pure, so the panel and its tests agree.
+ * The chat's latest to-do list (Plan), read from its messages, for the Plan column and the details
+ * panel. Pure, so they and its tests agree.
  */
 import type { Message } from '../../../../shared/types'
-
-export interface OutputFile {
-  /** The path the tool was given, made absolute against the chat's folder when it was relative */
-  path: string
-  name: string
-  /** It was written whole (a new file, or a rewrite) at least once */
-  written: boolean
-}
-
-const EDIT_TOOLS = new Set(['edit', 'multiedit', 'notebookedit'])
-const WRITE_TOOLS = new Set(['write'])
-
-function fileOf(input: Record<string, unknown> | undefined): string | undefined {
-  if (!input) return undefined
-  for (const key of ['file_path', 'notebook_path', 'path']) {
-    const value = input[key]
-    if (typeof value === 'string' && value.trim()) return value.trim()
-  }
-  const first = Array.isArray(input.changes) ? (input.changes[0] as { path?: unknown } | undefined) : undefined
-  return typeof first?.path === 'string' ? first.path : undefined
-}
-
-function isAbsolute(path: string): boolean {
-  return /^([a-zA-Z]:[\\/]|[\\/]|~)/.test(path)
-}
-
-function baseName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  return parts[parts.length - 1] ?? path
-}
-
-/**
- * The files the chat's own steps created or changed, in the order they were first touched, as
- * Claude Code lists them under Outputs. Failed edits changed nothing and are left out.
- */
-export function sessionOutputFiles(messages: readonly Message[], workingDirectory?: string): OutputFile[] {
-  const files = new Map<string, OutputFile>()
-  for (const message of messages) {
-    if (message.role !== 'tool' || message.isError || !message.toolName) continue
-    const tool = message.toolName.toLowerCase()
-    const written = WRITE_TOOLS.has(tool)
-    if (!written && !EDIT_TOOLS.has(tool)) continue
-    // A call still running may yet fail
-    if (message.toolStatus !== 'completed' && message.toolResult === undefined) continue
-    const raw = fileOf(message.toolInput)
-    if (!raw) continue
-    const path = !isAbsolute(raw) && workingDirectory
-      ? `${workingDirectory.replace(/[\\/]+$/, '')}/${raw.replace(/^\.[\\/]/, '')}`
-      : raw
-    const key = path.replace(/\\/g, '/').toLowerCase()
-    const existing = files.get(key)
-    if (existing) {
-      if (written) existing.written = true
-      continue
-    }
-    files.set(key, { path, name: baseName(path), written })
-  }
-  return [...files.values()]
-}
 
 export interface PlanItem {
   content: string
