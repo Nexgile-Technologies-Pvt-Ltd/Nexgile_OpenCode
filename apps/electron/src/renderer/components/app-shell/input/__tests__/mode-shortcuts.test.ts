@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { getAllModes, listedModes } from '@nexgile/shared/modes'
-import { adjacentModeSlug } from '../ComposerSessionModeChip'
+import { adjacentModeSlug } from '../mode-shortcuts'
 
 describe('Next Mode / Previous Mode (MSH-04)', () => {
   const modes = listedModes(getAllModes([]))

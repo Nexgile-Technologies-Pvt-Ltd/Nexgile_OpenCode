@@ -1,7 +1,7 @@
 /**
  * The Coding Agent's core built-in modes (MSH-02), end to end:
  *
- * - The picker lists Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
+ * - The `/` menu's Modes list Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
  *   Tester, Reviewer, Shipper, then the specialist modes (MSH-03), then this app's Bug Fix and
  *   Quick Spec; Explore, Coordinator and
  *   Greenfield are never listed, and switch_mode refuses them.
@@ -27,7 +27,8 @@ import {
   type FakeLlmServer,
   type RecordedRequest,
 } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
+import { composerForm, openSlashMenu, pickMode, slashMenu, slashModeRow } from './support/modes'
 
 let llm: FakeLlmServer | undefined
 
@@ -40,13 +41,6 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
-}
-
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, name: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
 }
 
 const isAgentRequest = (r: RecordedRequest) => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0
@@ -82,7 +76,7 @@ function offeredTools(request: RecordedRequest): string[] {
   return (request.body.tools as any[]).map(t => t?.function?.name ?? t?.name)
 }
 
-test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', async ({ launch, profile }) => {
+test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', async ({ launch, profile }) => {
   test.setTimeout(420_000)
   const project = join(profile.home, 'project')
   mkdirSync(join(project, 'src'), { recursive: true })
@@ -123,21 +117,24 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // The picker: the eleven core modes in the Coding Agent's order, then its 21 specialist modes
-  // (MSH-03), then Bug Fix and Quick Spec
-  await modeChip(window).click()
-  const options = window.getByRole('listbox', { name: 'Mode' }).locator('[data-mode-option]')
-  await expect(options).toHaveCount(34)
-  const listed = await options.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-mode-option')))
+  // The `/` menu's Modes: the eleven core modes in the Coding Agent's order, then its 21 specialist
+  // modes (MSH-03), then Bug Fix and Quick Spec; the hidden modes are not there
+  await openSlashMenu(window)
+  const rows = slashMenu(window).locator('[data-slash-command^="mode:"]')
+  await expect(rows).toHaveCount(34)
+  const listed = await rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-slash-command')!.slice('mode:'.length)))
   expect(listed.slice(0, 11)).toEqual(['plan', 'spec', 'code', 'chat', 'debug', 'spec-bootstrap', 'spec-sync', 'orchestrator', 'tester', 'reviewer', 'shipper'])
   expect(listed.slice(32)).toEqual(['bugfix', 'quick-spec'])
-  await expect(options.filter({ hasText: 'Shipper' })).toContainText('Stage, commit, and push approved changes to a feature branch')
-  await expect(options.last()).toBeVisible()
+  for (const hidden of ['explore', 'coordinator', 'greenfield']) await expect(slashModeRow(window, hidden)).toHaveCount(0)
+  await expect(slashModeRow(window, 'shipper')).toContainText('Stage, commit, and push approved changes to a feature branch')
+  await expect(rows.last()).toBeVisible()
   await window.keyboard.press('Escape')
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+  await expect(composer(window)).toHaveText('')
 
   // Chat: switch_mode refuses a hidden mode; switching to Code continues the task in Code
-  await pickMode(window, 'Chat')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await pickMode(window, 'chat')
   let from = llm.requests.length
   await sendPrompt(window, 'try SWITCH_HIDDEN')
   const chatTurn = await agentRequest('SWITCH_HIDDEN', from)
@@ -146,13 +143,13 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   const hiddenRefusals = (await toolResults(from, 2)).join('\n')
   expect(hiddenRefusals).toContain('The Coordinator mode ("coordinator") is hidden and cannot be switched to')
   expect(hiddenRefusals).toContain('delegate the question with new_task (mode "explore") instead of switching to it')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
   await expect(window.getByText(/Tool result:/).first()).toBeVisible({ timeout: 60_000 })
 
   from = llm.requests.length
   await sendPrompt(window, 'change it SWITCH_CODE')
   expect((await toolResults(from)).join('\n')).toContain('Switched to Code mode')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   const continued = await agentRequest('Continue the task in Code mode.', from)
   expect(offeredTools(continued)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
   expect(lastUserText(continued.body)).toContain('This session switched to Code mode')
@@ -160,7 +157,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   // Tester (a new session): e2e/login.spec.ts is written, src/app.ts is refused
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Tester')
+  await pickMode(window, 'tester')
   from = llm.requests.length
   await sendPrompt(window, 'save the journey TESTER_WRITES')
   const testerTurn = await agentRequest('TESTER_WRITES', from)
@@ -174,7 +171,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   // Shipper (a new session): no file tools, and a push to main is refused
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Shipper')
+  await pickMode(window, 'shipper')
   from = llm.requests.length
   await sendPrompt(window, 'ship it SHIPPER_PUSH')
   const shipperTurn = await agentRequest('SHIPPER_PUSH', from)
@@ -185,7 +182,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   // Plan (a new session): plan_exit shows the three choices; Proceed switches to Code
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Plan')
+  await pickMode(window, 'plan')
   from = llm.requests.length
   await sendPrompt(window, 'write it PLAN_WRITE')
   await toolResults(from)
@@ -205,7 +202,7 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
 
   from = llm.requests.length
   await window.locator('[data-plan-exit-choice="implement"]').click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   await expect(window.locator('[data-chat-header-mode="code"]')).toHaveText('Code')
   await expect(window.locator('[data-plan-exit-decision="implement"]')).toHaveText('Approved: implementing in Code')
   const implementTurn = await agentRequest(`Plan saved at ${planFile}. You are now in Code mode. Implement the plan in that file.`, from)

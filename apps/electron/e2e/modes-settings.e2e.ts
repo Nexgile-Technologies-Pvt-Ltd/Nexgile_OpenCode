@@ -2,7 +2,7 @@
  * MSH-05 (#111): Settings → Modes.
  *
  * - Create a folder mode (Project in the issue, the chat's folder here): it is written to the
- *   folder's `.nexgilemodes`, is listed in the composer's mode picker, and a message in it
+ *   folder's `.nexgilemodes`, is listed in the `/` menu's "Modes", and a message in it
  *   carries its role definition. A slug or name already in use, or a bad slug, is refused.
  * - Rename it (a taken name is refused); Delete asks first, Cancel keeps it.
  * - Reset to default restores a built-in mode's changed role definition.
@@ -20,6 +20,7 @@ import { startFakeLlmServer, systemPromptText, lastUserText, type FakeLlmServer 
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { trustFolder } from './support/trust'
+import { composerForm, openSlashMenu, slashMenu, slashModeRow } from './support/modes'
 
 let llm: FakeLlmServer
 
@@ -32,7 +33,14 @@ test.afterEach(async () => {
 })
 
 const shots = process.env.MSH05_SCREENSHOTS
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
+
+/** Close the `/` menu opened only to look at it, and empty the composer. */
+async function closeSlashMenu(window: Page): Promise<void> {
+  await window.keyboard.press('Escape')
+  await expect(slashMenu(window)).toHaveCount(0)
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+}
 
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
@@ -115,13 +123,13 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await expect(window.getByTestId('mode-tools-summary')).toHaveText('Read Files, Edit Files, Use MCP')
   if (shots) await window.screenshot({ path: join(shots, 'msh05-custom-mode.png') })
 
-  // AC: the new mode is in the composer's picker, and a message in it carries its role
+  // AC: the new mode is in the `/` menu's "Modes", and a message in it carries its role
   await closeSettings(window)
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="docs-writer"]')).toContainText('Docs Writer')
-  await expect(window.locator('[data-mode-option="docs-writer"]')).toContainText('Write and edit docs')
-  await window.locator('[data-mode-option="docs-writer"]').click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'docs-writer')
+  await openSlashMenu(window, '/docs')
+  await expect(slashModeRow(window, 'docs-writer')).toContainText('Docs Writer')
+  await expect(slashModeRow(window, 'docs-writer')).toContainText('Write and edit docs')
+  await slashModeRow(window, 'docs-writer').click()
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'docs-writer')
   await sendPrompt(window, 'hello DOCS-TURN')
   await expect.poll(() => llm.requests.some(r => Array.isArray(r.body?.tools) && r.body.tools.length > 0 && lastUserText(r.body).includes('DOCS-TURN')), { timeout: 60_000 }).toBe(true)
   const turn = llm.requests.find(r => Array.isArray(r.body?.tools) && r.body.tools.length > 0 && lastUserText(r.body).includes('DOCS-TURN'))!
@@ -228,9 +236,10 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await expect(window.getByTestId('mode-fields')).toHaveAttribute('data-mode', 'docs-writer')
   expect(readFileSync(otherModesFile, 'utf-8')).toContain('slug: docs-writer')
   await closeSettings(window)
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="docs-writer"]')).toContainText('Docs Author')
-  await window.keyboard.press('Escape')
+  // …listed in the `/` menu under its new name (typed text matches the name too)
+  await openSlashMenu(window, '/author')
+  await expect(slashModeRow(window, 'docs-writer')).toContainText('Docs Author')
+  await closeSlashMenu(window)
 
   // A mode limited to an MCP server that is not connected here: "(not connected)"
   writeFileSync(otherModesFile, readFileSync(otherModesFile, 'utf-8').replace('customModes:\n', 'customModes:\n  - slug: mcp-limited\n    name: MCP Limited\n    roleDefinition: You use one server.\n    groups: [read, mcp]\n    allowedMcpServers: [gone-server]\n'))
@@ -252,9 +261,10 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await expect(window.getByTestId('mode-fields')).toHaveAttribute('data-mode', 'code')
   await expect.poll(() => existsSync(helperAgent)).toBe(false)
   await closeSettings(window)
-  await modeChip(window).click()
-  await expect(window.locator('[data-mode-option="helper"]')).toHaveCount(0)
-  await window.keyboard.press('Escape')
+  await openSlashMenu(window)
+  await expect(slashModeRow(window, 'debug')).toBeVisible()
+  await expect(slashModeRow(window, 'helper')).toHaveCount(0)
+  await closeSlashMenu(window)
 
   expect(pageErrors).toEqual([])
 })

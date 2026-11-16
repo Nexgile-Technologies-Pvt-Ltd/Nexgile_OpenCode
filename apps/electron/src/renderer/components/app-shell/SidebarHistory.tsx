@@ -42,8 +42,7 @@ import {
 } from "@/components/ui/styled-dropdown"
 import { ContextMenuProvider, DropdownMenuProvider, useMenuComponents } from "@/components/ui/menu-context"
 import type { SessionMeta } from "@/atoms/sessions"
-import { DEFAULT_MODE_SLUG, normalizeSessionModeSlug } from "@nexgile/shared/modes"
-import { modeNameForSlug } from "./input/mode-text"
+import { normalizeSessionModeSlug } from "@nexgile/shared/modes"
 import type { SessionStatus, SessionStatusId } from "@/config/session-status-config"
 import type { LabelConfig } from "@nexgile/shared/labels"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
@@ -521,7 +520,7 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onViewAll }: Group
 
 /** Shared row chrome: 34px, 14px text, fill on hover / selection, a fading cut for long titles */
 const ROW_CLASS =
-  "group/row relative flex h-[34px] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] text-foreground select-none outline-none " +
+  "relative flex h-[34px] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] text-foreground select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
   "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-focus-ring/40"
 
@@ -592,13 +591,17 @@ function HistorySessionRow({
   return (
     <ContextMenu modal={true}>
       <ContextMenuTrigger asChild>
-        <div className="relative" data-session-id={item.id}>
+        {/* group/row is on the wrapper: the "···" button and the state marks are siblings of the
+            row's button, so hovering anywhere on the row reveals the menu */}
+        <div className="group/row relative" data-session-id={item.id}>
           <button
             type="button"
             {...itemProps}
             onClick={handleClick}
             data-selected={isSelected}
             aria-current={isSelected ? "page" : undefined}
+            // The mode is not shown in the list (the chat header shows it); kept for tests and automation
+            data-history-mode={sessionModeSlug}
             className={cn(ROW_CLASS, "pr-9")}
             style={depth > 0 ? { paddingLeft: 8 + depth * 16 } : undefined}
           >
@@ -614,16 +617,6 @@ function HistorySessionRow({
             >
               {title}
             </span>
-            {/* Mode (MSH-01): named when it is not the default, Code */}
-            {sessionModeSlug !== DEFAULT_MODE_SLUG && (
-              <span
-                className="shrink-0 rounded-sm bg-fill-hover px-1 text-label-sm text-tertiary whitespace-nowrap"
-                data-history-mode={sessionModeSlug}
-                title={t("modes.picker.label")}
-              >
-                {modeNameForSlug(sessionModeSlug)}
-              </span>
-            )}
             {subSessionCount > 0 && (
               <span
                 role="button"

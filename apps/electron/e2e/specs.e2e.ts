@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
+import { pickMode } from './support/modes'
 
 const REPLY = 'I wrote the first spec document.'
 
@@ -28,7 +29,6 @@ test.afterEach(async () => {
 const chatRequests = () => llm.requests.filter(r => r.body?.stream === true && !systemPromptText(r.body).startsWith('Reply with ONLY'))
 /** The chat's agent as the composer reports it (there is no agent picker: Settings → Agents) */
 const composerAgent = (window: Page) => window.locator('form[data-composer-agent]').first()
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 
 /** The `.nexgile/specs/<name>` folder of a spec, wherever the app's project root is in the profile. */
 function findSpecDir(roots: string[], name: string): string | null {
@@ -113,12 +113,9 @@ test('starts a bug spec from the chat in Bug Fix mode, then adds it to another c
   const roots = [profile.home, profile.configDir]
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // The composer has no agent picker: the built-in Bug Fix agent is the Bug Fix mode, picked in the mode chip
+  // The composer has no agent picker: the built-in Bug Fix agent is the Bug Fix mode, picked with /bugfix
   await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'default')
-  await modeChip(window).click()
-  await window.getByRole('textbox', { name: 'Search modes' }).fill('Bug Fix')
-  await window.keyboard.press('Enter')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'bugfix')
+  await pickMode(window, 'bugfix')
 
   // The first message is the spec request: the server creates a bugfix spec from it
   await sendPrompt(window, 'Login fails when the password is empty')

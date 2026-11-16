@@ -5365,7 +5365,7 @@
   "settings.workspace.advanced": "Advanced",
   "settings.workspace.atLeast2Modes": "At least 2 permission levels required",
   "settings.workspace.codingModeDefault": "Start new sessions in Coding mode",
-  "settings.workspace.codingModeDefaultDesc": "A lean prompt and coding tools only. Each session can still switch before its first message.",
+  "settings.workspace.codingModeDefaultDesc": "A lean prompt and coding tools only: pages, browser and automations are left out, so each request is smaller. Applies to chats started after you change it.",
   "settings.workspace.defaultMode": "Default permissions",
   "settings.workspace.defaultModeDesc": "Control what AI can do",
   "settings.workspace.defaultModeManaged": "Set by your organization (managed settings). New chats start with these permissions.",

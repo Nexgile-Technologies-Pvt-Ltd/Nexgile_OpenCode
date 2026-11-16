@@ -12,8 +12,8 @@
  *   Settings, the Threads / Library / Scheduled tasks panel, the coordinator's profile or effort,
  *   Rename, the coordinator's context, Pause, Send feedback, the app's Plugins.
  * - None of those reaches the coordinator.
- * - A thread's pane shows no Mode picker and no `/mode` commands, and the session refuses a
- *   switch.
+ * - A thread's pane shows no `/mode` commands (the only way to switch a mode), and the session
+ *   refuses a switch.
  *
  * Set E2E_SCREENSHOT_DIR to a folder to save screenshots of each step.
  */
@@ -314,7 +314,6 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   const threadChat = window.getByTestId('thread-chat')
   await expect(threadChat).toBeVisible()
   await expect(threadChat.locator('[contenteditable="true"]').first()).toBeVisible()
-  await expect(threadChat.getByRole('button', { name: /^Mode: / })).toHaveCount(0)
   // Its `/` menu has the chat's commands but no modes
   await threadChat.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')

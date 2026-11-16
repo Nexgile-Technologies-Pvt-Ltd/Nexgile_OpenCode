@@ -5365,7 +5365,7 @@
   "settings.workspace.advanced": "Speciális",
   "settings.workspace.atLeast2Modes": "Legalább 2 engedélyszint szükséges",
   "settings.workspace.codingModeDefault": "Új munkamenetek indítása kódolási módban",
-  "settings.workspace.codingModeDefaultDesc": "Karcsú prompt és csak kódolási eszközök. Minden munkamenet az első üzenete előtt továbbra is válthat.",
+  "settings.workspace.codingModeDefaultDesc": "Karcsú prompt és csak kódolási eszközök: oldalak, böngésző és automatizálások nélkül, így minden kérés kisebb. A módosítás után indított csevegésekre vonatkozik.",
   "settings.workspace.defaultMode": "Alapértelmezett engedélyek",
   "settings.workspace.defaultModeDesc": "Az AI lehetőségeinek szabályozása",
   "settings.workspace.defaultModeManaged": "A szervezeted állította be (felügyelt beállítások). Az új csevegések ezekkel az engedélyekkel indulnak.",

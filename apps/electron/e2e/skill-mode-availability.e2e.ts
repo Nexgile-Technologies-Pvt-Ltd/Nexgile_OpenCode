@@ -14,6 +14,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { composerForm, pickMode, slashMenu } from './support/modes'
 
 let llm: FakeLlmServer
 
@@ -40,15 +41,7 @@ function writeSkill(skillsDir: string, slug: string, description: string, extra 
   return file
 }
 
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-const slashMenu = (window: Page) => window.getByRole('listbox', { name: 'Slash commands' })
 const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
-
-async function pickMode(window: Page, slug: string): Promise<void> {
-  await modeChip(window).click()
-  await window.locator(`[data-mode-option="${slug}"]`).click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', slug)
-}
 
 async function openSlash(window: Page): Promise<void> {
   await composer(window).click()
@@ -89,7 +82,7 @@ test('SKL-09: a skill limited to Debug is not offered in Code; Configure Skill M
   writeSkill(join(profile.configDir, 'skills-debug'), 'folder-trace', 'FOLDER-DESC-41: a Debug folder skill.')
 
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
 
   // AC: in Code the Debug-only skill is not offered, in `/` or to the agent
   await openSlash(window)

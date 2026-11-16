@@ -1,7 +1,7 @@
 /**
  * The Coding Agent's 21 specialist modes (MSH-03), end to end:
  *
- * - The picker lists them after the core modes, with the Coding Agent's names.
+ * - The `/` menu's Modes list them after the core modes, with the Coding Agent's names.
  * - UI Designer writes agent_generated/ui-preview/login-screen.html and is refused src/App.tsx;
  *   the turn then shows a Preview button that opens the preview rendered.
  * - Translate's instructions reach the model.
@@ -22,7 +22,8 @@ import {
   type FakeLlmServer,
   type RecordedRequest,
 } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
+import { openSlashMenu, pickMode, slashMenu, slashModeRow } from './support/modes'
 
 let llm: FakeLlmServer | undefined
 
@@ -43,13 +44,6 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
-}
-
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, name: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
 }
 
 /** The first agent request whose last user message contains `text`, after `from`. */
@@ -114,18 +108,20 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // The picker: the 21 specialist modes, by name, right after the eleven core modes
-  await modeChip(window).click()
-  const options = window.getByRole('listbox', { name: 'Mode' }).locator('[data-mode-option]')
-  await expect(options).toHaveCount(34)
-  const names = await options.evaluateAll(nodes => nodes.map(node => node.querySelector('[data-mode-option-name]')?.textContent ?? node.textContent ?? ''))
+  // The `/` menu's Modes: the 21 specialist modes, by name (`/slug Name`), right after the eleven core modes
+  await openSlashMenu(window)
+  const rows = slashMenu(window).locator('[data-slash-command^="mode:"]')
+  await expect(rows).toHaveCount(34)
+  const names = await rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label') ?? ''))
   for (const [index, name] of SPECIALIST_NAMES.entries()) expect(names[11 + index]).toContain(name)
-  await expect(options.filter({ hasText: 'UI Designer' })).toContainText('writes HTML previews of screens and components')
+  await expect(slashModeRow(window, 'ui-designer')).toContainText('writes HTML previews of screens and components')
   await window.keyboard.press('Escape')
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+  await expect(composer(window)).toHaveText('')
 
   // UI Designer: the preview is written, src/App.tsx is refused
-  await pickMode(window, 'UI Designer')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'ui-designer')
+  await pickMode(window, 'ui-designer')
   let from = llm.requests.length
   await sendPrompt(window, 'design the login screen DESIGN_LOGIN')
   const designTurn = await agentRequest('DESIGN_LOGIN', from)
@@ -154,7 +150,7 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   // Translate (a new session): its instructions reach the model
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Translate')
+  await pickMode(window, 'translate')
   from = llm.requests.length
   await sendPrompt(window, 'port it TRANSLATE_TURN')
   const translateTurn = await agentRequest('TRANSLATE_TURN', from)

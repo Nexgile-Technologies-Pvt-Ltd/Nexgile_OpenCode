@@ -27,16 +27,10 @@ export async function sendMessage(window: Page, text: string): Promise<void> {
 }
 
 /**
- * Pick the chat's mode by its slug in the composer's mode picker. The mouse at a point and
- * request mocking are only in the modes that test an app (Tester), as in the Coding Agent.
+ * Pick the chat's mode by its slug, with `/slug` in the composer (support/modes.ts). The mouse at a
+ * point and request mocking are only in the modes that test an app (Tester), as in the Coding Agent.
  */
-export async function pickMode(window: Page, slug: string): Promise<void> {
-  const chip = window.getByRole('button', { name: /^Mode: / })
-  if ((await chip.getAttribute('data-mode')) === slug) return
-  await chip.click()
-  await window.getByRole('listbox', { name: 'Mode' }).locator(`[data-mode-option="${slug}"]`).click()
-  await expect(chip).toHaveAttribute('data-mode', slug)
-}
+export { pickMode } from './modes'
 
 /** Start a new chat (Ctrl/Cmd+N) and wait for its composer. */
 export async function newChat(window: Page): Promise<void> {
