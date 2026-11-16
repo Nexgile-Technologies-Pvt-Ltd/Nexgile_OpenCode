@@ -10,6 +10,7 @@ import {
   decideAppAccess,
   normalizeAppName,
   otherAppNames,
+  protectedAppKind,
   resolveTargetWindow,
   type SessionAppGrants,
 } from './app-policy.ts';
@@ -67,8 +68,23 @@ function describeBounds(w: ComputerUseWindow): string {
   return `${w.bounds.width}x${w.bounds.height} at (${w.bounds.x},${w.bounds.y})`;
 }
 
-function blockedMessage(app: string): string {
+function blockedMessage(app: string, otherNames: readonly string[] = []): string {
+  const kind = protectedAppKind([app, ...otherNames]);
+  if (kind === 'terminal') {
+    return `"${app}" is a terminal app. The agent never uses terminal apps by screen (commands typed there would skip the checks and approvals of the shell tools), so nothing was done. Run commands with your shell tool instead; do not try to work around this.`;
+  }
+  if (kind === 'security-prompt') {
+    return `"${app}" is a security prompt (administrator approval, sign-in, password or privacy permission). The agent never authenticates as an administrator or answers these prompts, so nothing was done. Ask the user to answer it themselves; do not try to work around this.`;
+  }
   return `"${app}" is on the computer use blocklist (Settings > App > Computer use), so it cannot be used. Do not try to work around this; tell the user.`;
+}
+
+/** Why a blocked window cannot be used, for messages that name the window ("which is …"). */
+function blockedReason(window: ComputerUseWindow): string {
+  const kind = protectedAppKind([window.app, ...otherAppNames(window)]);
+  if (kind === 'terminal') return 'a terminal app, which the agent never uses by screen (run commands with your shell tool)';
+  if (kind === 'security-prompt') return 'a security prompt, which only the user answers';
+  return 'on the computer use blocklist';
 }
 
 const OWN_APP_NAME = 'Nexgile Code';
@@ -166,7 +182,7 @@ export class ComputerUseController {
     const access = decideAppAccess(app, settings, this.grants, otherNames);
     if (access === 'allowed') return;
     if (access === 'blocked') {
-      throw new Error(blockedMessage(app));
+      throw new Error(blockedMessage(app, otherNames));
     }
     if (access === 'denied') {
       throw new Error(`The user denied access to "${app}" for this session. Do not use this app; ask the user if you need it.`);
@@ -211,7 +227,7 @@ export class ComputerUseController {
   private hiddenNote(capture: ComputerUseCapture): string {
     if (!capture.hidden || capture.hidden.length === 0) return '';
     const names = [...new Set(capture.hidden.map(w => (w.own ? OWN_APP_NAME : w.app)))];
-    return ` Blacked out in this image: ${names.join(', ')} (Nexgile Code itself, blocked apps and apps the user denied are never shown). Do not try to see or use them.`;
+    return ` Blacked out in this image: ${names.join(', ')} (Nexgile Code itself, terminal apps, security prompts, blocked apps and apps the user denied are never shown). Do not try to see or use them.`;
   }
 
   // ---------------------------------------------------------------------------
@@ -244,7 +260,13 @@ export class ComputerUseController {
     for (const [app, appWindows] of byApp) {
       const access = decideAppAccess(app, settings, this.grants, appWindows.flatMap(w => otherAppNames(w)));
       if (access === 'blocked') {
-        lines.push(`- ${app} [blocked: never use]`);
+        const kind = protectedAppKind([app, ...appWindows.flatMap(w => otherAppNames(w))]);
+        const label = kind === 'terminal'
+          ? 'terminal app: never use, run commands with your shell tool'
+          : kind === 'security-prompt'
+            ? 'security prompt: never use, the user answers it'
+            : 'blocked: never use';
+        lines.push(`- ${app} [${label}]`);
         continue;
       }
       const status = access === 'allowed' ? 'allowed' : access === 'denied' ? 'denied by the user' : 'asks the user first';
@@ -394,7 +416,7 @@ export class ComputerUseController {
       if (window.own) throw new Error(ownWindowMessage(`${where} is covered by a window that`));
       const access = decideAppAccess(window.app, settings, this.grants, otherAppNames(window));
       if (access === 'blocked') {
-        throw new Error(`${where} is covered by a window of ${window.app}, which is on the computer use blocklist, so nothing was done. Do not try to work around this; tell the user.`);
+        throw new Error(`${where} is covered by a window of ${window.app}, which is ${blockedReason(window)}, so nothing was done. Do not try to work around this; tell the user.`);
       }
       if (access === 'denied') {
         throw new Error(`${where} is covered by a window of ${window.app}, which the user denied for this session, so nothing was done.`);

@@ -27,17 +27,17 @@ import {
 } from '../index.ts'
 
 const NOTEPAD: ComputerUseWindow = { id: '100', app: 'notepad', title: 'notes.txt - Notepad', pid: 10, bounds: { x: 100, y: 100, width: 600, height: 400 } }
-const TERMINAL: ComputerUseWindow = { id: '200', app: 'WindowsTerminal', title: 'PowerShell', pid: 20, bounds: { x: 0, y: 0, width: 1280, height: 800 }, focused: true }
+const PAINT: ComputerUseWindow = { id: '200', app: 'mspaint', title: 'Untitled - Paint', pid: 20, bounds: { x: 0, y: 0, width: 1280, height: 800 }, focused: true }
 const OWN: ComputerUseWindow = { id: '1', app: 'Nexgile Code', title: 'Nexgile Code', pid: 1, bounds: { x: 1000, y: 0, width: 280, height: 800 }, own: true }
 
 class FakeHost implements ComputerUseHost {
   calls: string[] = []
-  windows: ComputerUseWindow[] = [NOTEPAD, TERMINAL]
+  windows: ComputerUseWindow[] = [NOTEPAD, PAINT]
   /** Front to back; default: the listed windows, then OWN. */
   stack: ComputerUseWindow[] | null = null
   screen = { x: 0, y: 0, width: 1280, height: 800 }
   displays: Array<{ x: number; y: number; width: number; height: number }> | null = null
-  active: ComputerUseWindow | null = TERMINAL
+  active: ComputerUseWindow | null = PAINT
   pointer = { x: 819.2000122070312, y: 339.20001220703125 }
   /** What typeText answers (a platform that stops when the focus moves). */
   typeResult: ComputerUseTypeResult | void = undefined
@@ -115,16 +115,16 @@ describe('#1 dialogs, menus and the taskbar are checked like app windows', () =>
   it('a click on a blocked app\'s dialog is refused, not asked for the window behind it', async () => {
     const { host, controller, prompts } = setup({ mode: 'full', blockedApps: ['notepad'] })
     const dialog: ComputerUseWindow = { id: '101', app: 'notepad', title: 'Open', pid: 10, bounds: { x: 300, y: 300, width: 300, height: 200 }, ownerId: '100' }
-    host.stack = [dialog, TERMINAL]
+    host.stack = [dialog, PAINT]
     await expect(controller.execute({ action: 'click', x: 350, y: 350 })).rejects.toThrow(/blocklist/)
     expect(prompts).toHaveLength(0)
     expect(inputCalls(host)).toEqual([])
   })
 
   it('a click on the taskbar asks for permission first', async () => {
-    const { host, controller, prompts } = setup({ mode: 'full', allowedApps: ['WindowsTerminal'] }, ['deny'])
+    const { host, controller, prompts } = setup({ mode: 'full', allowedApps: ['mspaint'] }, ['deny'])
     const taskbar: ComputerUseWindow = { id: '300', app: 'Windows taskbar', title: '', pid: 30, bounds: { x: 0, y: 752, width: 1280, height: 48 }, popup: true }
-    host.stack = [taskbar, TERMINAL]
+    host.stack = [taskbar, PAINT]
     await expect(controller.execute({ action: 'click', x: 20, y: 790 })).rejects.toThrow(/denied/)
     expect(prompts.map(p => p.app)).toEqual(['Windows taskbar'])
     expect(inputCalls(host)).toEqual([])
@@ -145,7 +145,7 @@ describe('#2 an app waiting for its dialog: the agent is told, nothing is report
     const { host, controller } = setup({ allowedApps: ['notepad'] })
     const main = { ...NOTEPAD, disabled: true }
     const dialog: ComputerUseWindow = { id: '101', app: 'notepad', title: 'Open', pid: 10, bounds: { x: 200, y: 150, width: 400, height: 300 }, ownerId: '100' }
-    host.windows = [dialog, main, TERMINAL]
+    host.windows = [dialog, main, PAINT]
     const listed = await controller.execute({ action: 'list_apps' })
     expect(listed.text).toContain('window 101 (dialog of window 100)')
     expect(listed.text).toContain('window 100 (waiting for its dialog)')
@@ -160,17 +160,17 @@ describe('#2 an app waiting for its dialog: the agent is told, nothing is report
 describe('#3 typing stops when another window takes the focus, and says so', () => {
   it('passes the target window to the host and reports a partial result as an error', async () => {
     const { host, controller } = setup({ allowedApps: ['notepad'] })
-    host.typeResult = { typed: 393, interruptedBy: 'WindowsTerminal "PowerShell"' }
+    host.typeResult = { typed: 393, interruptedBy: 'mspaint "Untitled - Paint"' }
     const text = 'x'.repeat(1500)
     await expect(controller.execute({ action: 'type', app: 'notepad', text })).rejects.toThrow(
-      'Typed only 393 of 1500 characters in notepad, then stopped: WindowsTerminal "PowerShell" took the keyboard focus.')
+      'Typed only 393 of 1500 characters in notepad, then stopped: mspaint "Untitled - Paint" took the keyboard focus.')
     expect(inputCalls(host)[0]).toBe(`type ${text} @100 start`)
   })
 
   it('a different window of the same app holding the focus stops typing before it starts', async () => {
     const { host, controller } = setup({ allowedApps: ['notepad'] })
     const second = { ...NOTEPAD, id: '102', title: 'other.txt - Notepad', bounds: { ...NOTEPAD.bounds, width: 100 } }
-    host.windows = [NOTEPAD, second, TERMINAL]
+    host.windows = [NOTEPAD, second, PAINT]
     host.focusWindow = async (id: string) => { host.calls.push(`focus ${id}`); host.active = second }
     await expect(controller.execute({ action: 'type', app: 'notepad', window: '100', text: 'hi' })).rejects.toThrow(/its window 102 .* has the keyboard focus/)
     expect(inputCalls(host)).toEqual([])
@@ -213,7 +213,7 @@ describe('#6 a minimized or closed window is never swapped for another', () => {
 
   it('a minimized window is refused with a clear message', async () => {
     const { host, controller } = setup({ allowedApps: ['notepad'] })
-    host.windows = [{ ...NOTEPAD, minimized: true }, TERMINAL]
+    host.windows = [{ ...NOTEPAD, minimized: true }, PAINT]
     await expect(controller.execute({ action: 'type', app: 'notepad', text: 'hi' })).rejects.toThrow(/is minimized/)
     await expect(controller.execute({ action: 'screenshot', app: 'notepad' })).rejects.toThrow(/is minimized/)
     expect(inputCalls(host)).toEqual([])
@@ -249,7 +249,7 @@ describe('#7 the blocklist also matches program and product names', () => {
 
   it('a window whose product name is blocked is refused and blacked out', async () => {
     const { host, controller } = setup({ allowedApps: ['strangename'] })
-    host.windows = [{ ...NOTEPAD, app: 'strangename', product: 'MetaTrader 5' }, TERMINAL]
+    host.windows = [{ ...NOTEPAD, app: 'strangename', product: 'MetaTrader 5' }, PAINT]
     const listed = await controller.execute({ action: 'list_apps' })
     expect(listed.text).toContain('strangename [blocked: never use]')
     await expect(controller.execute({ action: 'type', app: 'strangename', text: 'x' })).rejects.toThrow(/blocklist/)
@@ -275,7 +275,7 @@ describe('#8 Stop or an unanswered card is not a denial', () => {
 describe('#14 a point in the off-screen part of a window is refused', () => {
   it('refuses instead of letting the click land at the screen edge', async () => {
     const { host, controller } = setup({ allowedApps: ['notepad'] })
-    host.windows = [{ ...NOTEPAD, bounds: { x: -200, y: 100, width: 600, height: 400 } }, TERMINAL]
+    host.windows = [{ ...NOTEPAD, bounds: { x: -200, y: 100, width: 600, height: 400 } }, PAINT]
     await expect(controller.execute({ action: 'click', app: 'notepad', x: 54, y: 59 })).rejects.toThrow(/off the screen/)
     expect(inputCalls(host)).toEqual([])
     await controller.execute({ action: 'click', app: 'notepad', x: 300, y: 59 })
@@ -285,7 +285,7 @@ describe('#14 a point in the off-screen part of a window is refused', () => {
   it('a point on a second display is fine', async () => {
     const { host, controller } = setup({ allowedApps: ['notepad'] })
     host.displays = [host.screen, { x: -1920, y: 0, width: 1920, height: 1080 }]
-    host.windows = [{ ...NOTEPAD, bounds: { x: -200, y: 100, width: 600, height: 400 } }, TERMINAL]
+    host.windows = [{ ...NOTEPAD, bounds: { x: -200, y: 100, width: 600, height: 400 } }, PAINT]
     await controller.execute({ action: 'click', app: 'notepad', x: 54, y: 59 })
     expect(inputCalls(host)).toEqual(['click -146,159 start', 'click -146,159 end'])
   })
