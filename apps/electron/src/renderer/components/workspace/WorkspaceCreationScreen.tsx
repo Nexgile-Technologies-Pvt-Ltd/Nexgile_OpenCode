@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { X } from "lucide-react"
 import { motion } from "motion/react"
-import { Dithering } from "@paper-design/shaders-react"
 import { FullscreenOverlayBase } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import { overlayTransitionIn } from "@/lib/animations"
@@ -41,17 +40,6 @@ export function WorkspaceCreationScreen({
   const { t } = useTranslation()
   const [step, setStep] = useState<CreationStep>('choice')
   const [isCreating, setIsCreating] = useState(false)
-  const [dimensions, setDimensions] = useState({ width: 1920, height: 1080 })
-
-  // Track window dimensions for shader
-  useEffect(() => {
-    const updateDimensions = () => {
-      setDimensions({ width: window.innerWidth, height: window.innerHeight })
-    }
-    updateDimensions()
-    window.addEventListener('resize', updateDimensions)
-    return () => window.removeEventListener('resize', updateDimensions)
-  }, [])
 
   // Wrap onClose to prevent closing during creation
   // FullscreenOverlayBase handles ESC key, this wrapper prevents closing when busy
@@ -109,17 +97,6 @@ export function WorkspaceCreationScreen({
     }
   }
 
-  // Get theme colors from CSS variables for the shader
-  const shaderColors = useMemo(() => {
-    if (typeof window === 'undefined') return { back: '#00000000', front: '#684e85' }
-    const root = document.documentElement
-    const isDark = root.classList.contains('dark')
-    // Transparent back, accent-tinted front
-    return isDark
-      ? { back: '#00000000', front: '#9b7bb8' }  // lighter accent for dark mode
-      : { back: '#00000000', front: '#684e85' }  // accent color
-  }, [])
-
   // FullscreenOverlayBase handles portal, traffic lights, and ESC key
   return (
     <FullscreenOverlayBase
@@ -134,26 +111,6 @@ export function WorkspaceCreationScreen({
         transition={overlayTransitionIn}
         className="flex flex-col flex-1"
       >
-        {/* Dithering shader background */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.3 }}
-          transition={overlayTransitionIn}
-          className="absolute inset-0 pointer-events-none"
-        >
-          <Dithering
-            colorBack={shaderColors.back}
-            colorFront={shaderColors.front}
-            shape="swirl"
-            type="8x8"
-            size={2}
-            speed={1}
-            scale={1}
-            width={dimensions.width}
-            height={dimensions.height}
-          />
-        </motion.div>
-
         {/* Header with drag region and close button (left of the window's caption buttons on Windows) */}
         <header
           className="titlebar-drag-region relative h-[50px] shrink-0 flex items-center justify-end px-6"
