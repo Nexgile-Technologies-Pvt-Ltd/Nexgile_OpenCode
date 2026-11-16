@@ -50,6 +50,9 @@ import {
 } from '@nexgile/shared/specs/checkpoint'
 import { approveSpecPhase, createWorkflowState, readWorkflowState, writeWorkflowState, type SpecFlow } from '@nexgile/shared/specs'
 import type { SpecReviewRecord } from '@nexgile/shared/sessions'
+import { generateMessageId } from '@nexgile/shared/protocol'
+import { formatPlanFeedbackEcho } from '@nexgile/shared/modes/plan-review'
+import type { Message } from '@nexgile/core/types'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -351,6 +354,20 @@ export async function runSpecCheckpoint(this: SessionManager, managed: ManagedSe
   if (answer.action !== 'answer') return { ok: true, text: T.unanswered }
 
   const parsed = parseSpecCheckpointAnswer(answer.text, offered)
+  if (parsed.feedback || parsed.comments.length) {
+    // The checkpoint already delivers these words to the model. Echo them in chat without
+    // enqueueing another turn (which would wait behind the very checkpoint being answered).
+    const reviewMessage: Message = {
+      id: generateMessageId(),
+      role: 'user',
+      content: `Review of ${relative}\n\n${specCheckpointAnswerFor(parsed.choice)}\n\n${formatPlanFeedbackEcho(parsed)}`,
+      timestamp: this.monotonic(),
+    }
+    managed.messages.push(reviewMessage)
+    managed.lastMessageRole = 'user'
+    this.persistSession(managed)
+    this.sendEvent({ type: 'user_message', sessionId: managed.id, message: reviewMessage, status: 'accepted' }, managed.workspace.id)
+  }
   const approved = SPEC_CHECKPOINT_APPROVING.has(parsed.choice)
   recordSpecCheckpointAnswer.call(this, managed, absolutePath, { spec: name, phase, relative }, {
     approved,

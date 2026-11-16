@@ -33,9 +33,10 @@ import type { ManagedSession } from './managed-session'
 import { PLAN_APPROVAL_MESSAGE } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { acquireSessionMiniAgent } from './mini-completion'
+import { validateFilePath } from '../../handlers/utils'
 
 const previewEdits = new Map<string, { session: ManagedSession; controller: AbortController }>()
-const previewUndo = new WeakMap<ManagedSession, Map<string, Array<{ before: string; after: string; annotations: Message['annotations']; annotationId?: string }>>>()
+const previewUndo = new WeakMap<ManagedSession, Map<string, Array<{ before: string; after: string; annotations: Message['annotations']; annotationId?: string; quote?: string }>>>()
 
 /** A single document edit, independent of the agent's chat/tool loop. */
 export async function editPlanPreview(
@@ -45,11 +46,19 @@ export async function editPlanPreview(
 ): Promise<import('@nexgile/shared/protocol').PlanPreviewEditResult> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
-  if (!['apply', 'undo', 'cancel', 'status'].includes(request.action) || typeof request.messageId !== 'string') throw new Error('Invalid preview request')
-  const plan = managed.messages.find(message => message.id === request.messageId && message.role === 'plan')
-  if (!plan?.planPath || !/\.(md|markdown|mdx)$/i.test(plan.planPath)) throw new Error('This message has no editable Markdown plan')
-  // Only a file already presented by this session is writable; the client never supplies its path.
-  const file = realpathSync.native(resolvePath(managed.workingDirectory ?? managed.workspace.rootPath, plan.planPath))
+  if (!['apply', 'undo', 'cancel', 'status', 'save'].includes(request.action) || typeof request.messageId !== 'string') throw new Error('Invalid preview request')
+  const document = request.document
+  if (document && (typeof document.filePath !== 'string' || typeof document.content !== 'string' || document.content.length > 200000)) throw new Error('Invalid Markdown document')
+  const plan: Message | undefined = document
+    ? { id: request.messageId, role: 'plan', planPath: document.filePath, content: document.content, timestamp: 0 }
+    : managed.messages.find(message => message.id === request.messageId && message.role === 'plan')
+  if (!plan?.planPath || !/\.(md|markdown|mdx|mdown|mkd)$/i.test(plan.planPath)) throw new Error('This message has no editable Markdown plan')
+  // Plan paths come from the session; ordinary documents use the editor's path validation.
+  const file = document
+    ? realpathSync.native(await validateFilePath(document.filePath, [managed.workspace.rootPath, ...(managed.workingDirectory ? [managed.workingDirectory] : []), ...(managed.additionalDirectories ?? [])]))
+    : realpathSync.native(resolvePath(managed.workingDirectory ?? managed.workspace.rootPath, plan.planPath))
+  if (document && !/\.(md|markdown|mdx|mdown|mkd)$/i.test(file)) throw new Error('Only Markdown documents can be edited in this preview.')
+  if (document && /(?:^|[\\/])\.nexgile[\\/]specs[\\/][^\\/]+[\\/](requirements|bugfix|design|tasks)\.md$/i.test(file)) throw new Error('Review this specification through its own checkpoint.')
   const key = process.platform === 'win32' ? file.toLowerCase() : file
   const history = previewUndo.get(managed)?.get(key) ?? []
   const current = readFileSync(file, 'utf8')
@@ -62,9 +71,10 @@ export async function editPlanPreview(
   }
   if (managed.isProcessing) throw new Error('The agent is working. Stop or finish that turn before editing the preview.')
   if (previewEdits.has(key)) throw new Error('Another edit is still being applied. Wait for it to finish.')
-  if (managed.messages.findLast(message => message.role === 'plan' && message.planPath === plan.planPath)?.id !== plan.id) throw new Error('A newer plan is available. Reopen its preview.')
+  if (!document && managed.messages.findLast(message => message.role === 'plan' && message.planPath === plan.planPath)?.id !== plan.id) throw new Error('A newer plan is available. Reopen its preview.')
   if (current !== plan.content) throw new Error('The file changed outside this preview. Reopen an updated plan before applying comments.')
   const publish = (content: string, annotations: Message['annotations']) => {
+    if (document) return
     plan.content = content
     plan.annotations = annotations
     plan.planDecision = undefined
@@ -80,14 +90,26 @@ export async function editPlanPreview(
     history.pop()
     publish(last.before, plan.annotations?.map(annotation => annotation.id === last.annotationId
       ? last.annotations?.find(original => original.id === annotation.id) ?? annotation : annotation))
-    return { canUndo: history.length > 0, busy: false }
+    return { canUndo: history.length > 0, busy: false, ...(document ? { content: last.before, ...(last.annotationId ? { restoredComment: { id: last.annotationId, quote: last.quote ?? '' } } : {}) } : {}) }
+  }
+  if (request.action === 'save') {
+    if (!document || typeof document.replacement !== 'string' || document.replacement.length > 200000) throw new Error('Provide Markdown source of at most 200,000 characters.')
+    const after = document.replacement
+    if (after === current) return { canUndo, busy: false, content: current }
+    writeFileSync(file, after, 'utf8')
+    history.push({ before: current, after, annotations: undefined })
+    if (history.length > 20) history.shift()
+    if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())
+    previewUndo.get(managed)!.set(key, history)
+    return { canUndo: true, busy: false, content: after }
   }
   if (request.quote !== undefined && typeof request.quote !== 'string') throw new Error('Invalid selected passage')
   const quote = request.quote?.trim() ?? ''
+  if (document && request.annotationId && !quote) throw new Error('Select a passage before applying this comment; nothing was changed.')
   const instruction = typeof request.instruction === 'string' ? request.instruction.trim() : ''
   if (!instruction || instruction.length > 10000 || quote.length > 200000 || current.length > 200000) throw new Error('Provide a comment of at most 10,000 characters on a plan of at most 200,000 characters.')
   const annotation = request.annotationId ? plan.annotations?.find(item => item.id === request.annotationId) : undefined
-  if (request.annotationId && !annotation) throw new Error('This comment no longer exists. Select the passage again.')
+  if (!document && request.annotationId && !annotation) throw new Error('This comment no longer exists. Select the passage again.')
   if (annotation && (!quote || annotation.meta?.planPreviewAppliedAt)) throw new Error('Select a passage for an unapplied comment before editing.')
   const markdown = new Marked({ gfm: true })
   const rendered = (value: string) => parseHtml(markdown.parse(value, { async: false }).replace(/<br\s*\/?>/gi, '\n')).text.replace(/\s+/g, ' ').trim()
@@ -102,7 +124,7 @@ export async function editPlanPreview(
   let mini: Awaited<ReturnType<typeof acquireSessionMiniAgent>> = null
   let abort: (() => void) | undefined
   try {
-    const content = `Review of the plan in ${plan.planPath}. Revise the plan by these comments, then present it again.\n\n${formatPlanFeedbackEcho({ feedback: quote ? '' : instruction, comments: quote ? [{ quote, comment: instruction }] : [] })}`
+    const content = `Review of the ${document ? 'document' : 'plan'} in ${plan.planPath}. Revise the ${document ? 'document' : 'plan'} by these comments, then present it again.\n\n${formatPlanFeedbackEcho({ feedback: quote ? '' : instruction, comments: quote ? [{ quote, comment: instruction }] : [] })}`
     const previous = managed.messages.at(-1)
     // Retrying an unchanged request keeps its existing chat entry.
     if (previous?.role !== 'user' || previous.content !== content) {
@@ -149,7 +171,7 @@ export async function editPlanPreview(
     }))
     const snapshot = structuredClone(plan.annotations)
     writeFileSync(file, after, 'utf8')
-    history.push({ before: current, after, annotations: snapshot, annotationId: request.annotationId })
+    history.push({ before: current, after, annotations: snapshot, annotationId: request.annotationId, quote })
     if (history.length > 20) history.shift()
     if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())
     previewUndo.get(managed)!.set(key, history)
@@ -159,7 +181,7 @@ export async function editPlanPreview(
       role: 'assistant',
       content: quote
         ? `Updated the selected passage in ${plan.planPath}. It now reads:\n\n${replacement.split(/\r?\n/).map(line => `> ${line}`).join('\n')}\n\nAll text outside the selected passage is unchanged.`
-        : `Updated the plan in ${plan.planPath} using your overall feedback. The same preview now shows the revised plan.`,
+        : `Updated the ${document ? 'document' : 'plan'} in ${plan.planPath} using your overall feedback. The same preview now shows the revised ${document ? 'document' : 'plan'}.`,
       timestamp: this.monotonic(),
     }
     managed.messages.push(reply)
@@ -167,7 +189,7 @@ export async function editPlanPreview(
     this.persistSession(managed)
     this.sendEvent({ type: 'text_complete', sessionId, text: reply.content, messageId: reply.id, timestamp: reply.timestamp, isIntermediate: false }, managed.workspace.id)
     this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
-    return { canUndo: true, busy: false, replacement }
+    return { canUndo: true, busy: false, replacement, ...(document ? { content: after, replacementText: rendered(replacement) } : {}) }
   } finally {
     clearTimeout(timer)
     if (abort) controller.signal.removeEventListener('abort', abort)

@@ -1,6 +1,6 @@
 /**
- * Full-window Markdown Review (#25) for a file on disk: what opens when a .md
- * file is opened from the chat (a link, or the agent's Write of a .md file).
+ * Markdown Review for a file on disk: docked beside a chat, with an overlay
+ * fallback when there is no chat panel to host it.
  *
  * Reads the file and re-reads it every second while open, so edits the agent
  * makes (for example after "Edit with agent" or "Send comments") show up.
@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import { useEffect, useState } from 'react'
-import { MessageSquareText } from 'lucide-react'
+import { MessageSquareText, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PreviewOverlay } from '@nexgile/ui'
 import { MarkdownReview, type MarkdownReviewSendTarget } from './MarkdownReview'
@@ -17,6 +17,8 @@ const RELOAD_INTERVAL_MS = 1000
 
 export interface MarkdownReviewOverlayProps {
   filePath: string
+  dock?: boolean
+  sessionId?: string
   /** Content already read by the opener, shown until the first read finishes. */
   initialContent?: string | null
   onClose: () => void
@@ -29,6 +31,8 @@ export interface MarkdownReviewOverlayProps {
 
 export function MarkdownReviewOverlay({
   filePath,
+  dock = false,
+  sessionId,
   initialContent,
   onClose,
   theme,
@@ -62,6 +66,24 @@ export function MarkdownReviewOverlay({
     }
   }, [filePath])
 
+  useEffect(() => {
+    if (!dock) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [dock, onClose])
+
+  if (dock) return <section aria-label="Markdown preview" data-markdown-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-subtle px-3">
+      <span className="truncate text-label font-medium" title={filePath}>{filePath.split(/[\\/]/).pop()} · {t('overlay.preview')}</span>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1.5 text-secondary hover:bg-fill-hover"><X aria-hidden className="size-4" /></button>
+    </div>
+    {error && <p role="alert" className="px-4 py-2 text-label-sm text-destructive">{error}</p>}
+    {content !== null && <MarkdownReview key={filePath} filePath={filePath} content={content} sessionId={sessionId} onSendToAgent={onSendToAgent} sendTarget={sendTarget} onOpenUrl={onOpenUrl} onOpenFile={onOpenFile} />}
+  </section>
+
   return (
     <PreviewOverlay
       isOpen
@@ -78,6 +100,8 @@ export function MarkdownReviewOverlay({
         >
           {content !== null && (
             <MarkdownReview
+              key={filePath}
+              sessionId={sessionId}
               filePath={filePath}
               content={content}
               onSendToAgent={onSendToAgent}

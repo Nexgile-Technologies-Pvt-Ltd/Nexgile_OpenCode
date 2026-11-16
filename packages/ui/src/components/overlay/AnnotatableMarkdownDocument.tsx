@@ -654,7 +654,7 @@ export function AnnotatableMarkdownDocument({
     <div className="relative" onMouseLeave={() => setHoveredBlock(null)}>
       <div
         ref={contentLayerRef}
-        className={commentMode ? 'relative pr-8' : 'relative'}
+        className={commentMode ? 'relative pr-12 [&_h1]:text-[1.65em] [&_h1]:leading-tight [&_h1]:mt-[1.35em] [&_h1]:mb-[0.5em] [&_h2]:text-[1.35em] [&_h2]:leading-tight [&_h2]:mt-[1.35em] [&_h2]:mb-[0.5em] [&_h3]:text-[1.2em] [&_h3]:leading-snug [&_table]:w-auto [&_table]:min-w-[50%] [&_th]:border [&_td]:border [&_th]:border-subtle [&_td]:border-subtle' : 'relative'}
         onMouseMove={commentMode && canAnnotate ? event => {
           const root = contentLayerRef.current
           const target = event.target instanceof Element ? event.target.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, pre, td, th') : null

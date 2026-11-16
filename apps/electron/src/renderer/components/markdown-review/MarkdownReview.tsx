@@ -1,387 +1,231 @@
-/**
- * Markdown Review mode (#25; KR-22, CW-12).
- *
- * Shows a Markdown file rendered, with a comments column. Selecting text in the
- * document offers two actions:
- * - Comment: attach a note to the passage. Comments collect in the column and
- *   are sent to the agent together, in one message ("Send comments").
- * - Edit with agent ("Edit with Claude"): describe a change and the agent
- *   rewrites that passage in the file itself. The document reloads as the file
- *   changes on disk.
- *
- * Commented passages are highlighted with the CSS Custom Highlight API, so the
- * rendered Markdown's DOM is never modified.
- */
-
 import * as React from 'react'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { MessageSquarePlus, Send, Sparkles, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { Markdown } from '@nexgile/ui'
+import { useAtomValue } from 'jotai'
+import { ChevronDown, Copy, Download, FileCode2, Pencil, RefreshCw } from 'lucide-react'
+import type { AnnotationV1 } from '@nexgile/core'
+import { asRecord, extractAnnotationSelectedText, getAnnotationNoteText } from '@nexgile/ui'
+import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/components/overlay/AnnotatableMarkdownDocument'
+import { PlanDocumentReview } from '../../../../../../packages/ui/src/components/chat/PlanExitChoices'
+import { focusedSessionIdAtom } from '@/atoms/panel-stack'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { reviewCommentStore } from '@/lib/markdown-review'
 import { cn } from '@/lib/utils'
-import {
-  buildNormalizedIndex,
-  findAllOccurrences,
-  formatEditPassageMessage,
-  formatReviewCommentsMessage,
-  normalizeText,
-  reviewCommentStore,
-  type NormalizedIndex,
-  type ReviewComment,
-} from '@/lib/markdown-review'
-
-const BLOCK_SELECTOR = 'p,li,h1,h2,h3,h4,h5,h6,pre,blockquote,td,th,tr,table,ul,ol,div,section'
-
-interface DocumentText {
-  nodes: Text[]
-  index: NormalizedIndex
-}
-
-/** The document's text nodes and their whitespace-normalized text. */
-function readDocumentText(root: HTMLElement): DocumentText {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  const nodes: Text[] = []
-  const breaks: boolean[] = []
-  let previousBlock: Element | null = null
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text
-    const block = text.parentElement?.closest(BLOCK_SELECTOR) ?? null
-    breaks.push(nodes.length > 0 && block !== previousBlock)
-    previousBlock = block
-    nodes.push(text)
-  }
-  return { nodes, index: buildNormalizedIndex(nodes.map(n => n.data), breaks) }
-}
-
-/** DOM range of the `occurrence`-th match of `quote` (normalized), or null. */
-function rangeForQuote(doc: DocumentText, quote: string, occurrence: number): Range | null {
-  const needle = normalizeText(quote)
-  const starts = findAllOccurrences(doc.index.text, needle)
-  const start = starts[Math.min(occurrence, starts.length - 1)]
-  if (start === undefined || starts.length === 0) return null
-  const first = doc.index.origins[start]
-  const last = doc.index.origins[start + needle.length - 1]
-  if (!first || !last) return null
-  const range = document.createRange()
-  range.setStart(doc.nodes[first[0]]!, first[1])
-  range.setEnd(doc.nodes[last[0]]!, last[1] + 1)
-  return range
-}
-
-/** Which occurrence of the selected text the selection is (the first at or after its start). */
-function occurrenceOfSelection(doc: DocumentText, quote: string, selection: Range): number {
-  const needle = normalizeText(quote)
-  const starts = findAllOccurrences(doc.index.text, needle)
-  for (let i = 0; i < starts.length; i++) {
-    const origin = doc.index.origins[starts[i]!]
-    if (!origin) continue
-    try {
-      if (selection.comparePoint(doc.nodes[origin[0]]!, origin[1]) >= 0) return i
-    } catch {
-      // node outside the selection's document: ignore
-    }
-  }
-  return 0
-}
-
-function useReviewComments(filePath: string): [ReviewComment[], (next: ReviewComment[]) => void] {
-  const comments = useSyncExternalStore(
-    reviewCommentStore.subscribe,
-    () => reviewCommentStore.get(filePath),
-  )
-  const setComments = useCallback((next: ReviewComment[]) => reviewCommentStore.set(filePath, next), [filePath])
-  return [comments, setComments]
-}
-
-interface PendingSelection {
-  quote: string
-  occurrence: number
-  /** Popover position, relative to the scroll container's content box. */
-  top: number
-  left: number
-}
+import { openFileInWorkbench } from '@/atoms/workbench'
 
 export type MarkdownReviewSendTarget = 'current' | 'new'
-
 export interface MarkdownReviewProps {
   filePath: string
   content: string
-  /** Send a message to the agent. Rejects (or throws) when it could not be sent. */
   onSendToAgent: (message: string) => Promise<void> | void
-  /** Where messages go: the chat in focus, or a new chat started for them. */
   sendTarget: MarkdownReviewSendTarget
+  sessionId?: string
   onOpenUrl?: (url: string) => void
   onOpenFile?: (path: string) => void
   className?: string
 }
 
-export function MarkdownReview({
-  filePath,
-  content,
-  onSendToAgent,
-  sendTarget,
-  onOpenUrl,
-  onOpenFile,
-  className,
-}: MarkdownReviewProps) {
-  const { t } = useTranslation()
-  const [comments, setComments] = useReviewComments(filePath)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const docRef = useRef<HTMLElement>(null)
-  const [pending, setPending] = useState<PendingSelection | null>(null)
-  const [popoverMode, setPopoverMode] = useState<'menu' | 'comment' | 'edit'>('menu')
-  const [draft, setDraft] = useState('')
-  const [status, setStatus] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  const [missing, setMissing] = useState<Set<string>>(new Set())
-  const highlightName = `md-review-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+/** File actions shared by document and Spec previews; checkpoint documents only expose copy/export. */
+export function MarkdownPreviewFileActions({ filePath, content, onRefresh, onEdit, disabled = false, onError }: {
+  filePath: string
+  content: string | null
+  onRefresh?: () => Promise<void>
+  onEdit?: () => void
+  disabled?: boolean
+  onError: (message: string) => void
+}) {
+  const [copied, setCopied] = React.useState(false)
+  const run = async (action: () => Promise<unknown>) => {
+    try { await action() } catch (error) { onError(error instanceof Error ? error.message : String(error)) }
+  }
+  React.useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const buttonClass = 'rounded p-1.5 text-secondary hover:bg-fill-hover disabled:opacity-50'
+  return <>
+    {onRefresh && <button type="button" aria-label="Refresh" title="Refresh" disabled={disabled} className={buttonClass} onClick={() => void run(onRefresh)}><RefreshCw aria-hidden className="size-4" /></button>}
+    {onEdit && <>
+      <button type="button" aria-label="Edit file" title="Edit file" disabled={disabled || content === null} className={buttonClass} onClick={onEdit}><Pencil aria-hidden className="size-4" /></button>
+      <button type="button" aria-label="Open in editor" title="Open in editor" className={buttonClass} onClick={() => openFileInWorkbench(filePath)}><FileCode2 aria-hidden className="size-4" /></button>
+    </>}
+    <button type="button" aria-label={copied ? 'Copied' : 'Copy Markdown'} title={copied ? 'Copied' : 'Copy Markdown'} disabled={content === null} className={buttonClass} onClick={() => void run(async () => { await navigator.clipboard.writeText(content!); setCopied(true) })}><Copy aria-hidden className="size-4" /></button>
+    <button type="button" aria-label="Download Markdown" title="Download Markdown" disabled={content === null} className={buttonClass} onClick={() => void run(() => window.electronAPI.saveTextFile({ defaultFileName: filePath.split(/[\\/]/).pop()!, content: content!, title: 'Export Markdown', filters: [{ name: 'Markdown', extensions: ['md'] }] }))}><Download aria-hidden className="size-4" /></button>
+  </>
+}
 
-  // ── Highlight commented passages (re-done when the document or comments change) ──
-  useLayoutEffect(() => {
-    const root = docRef.current
-    // HighlightRegistry is map-like; the TS lib in use doesn't declare its Map methods.
-    const highlights = (typeof CSS !== 'undefined' ? CSS.highlights : undefined) as unknown as Map<string, Highlight> | undefined
-    if (!root) return
-    const doc = readDocumentText(root)
-    const ranges: Range[] = []
-    const notFound = new Set<string>()
-    for (const comment of comments) {
-      const range = rangeForQuote(doc, comment.quote, comment.occurrence)
-      if (range) ranges.push(range)
-      else notFound.add(comment.id)
-    }
-    setMissing(prev => (prev.size === notFound.size && [...notFound].every(id => prev.has(id)) ? prev : notFound))
-    if (highlights && typeof Highlight !== 'undefined') {
-      if (ranges.length > 0) highlights.set(highlightName, new Highlight(...ranges))
-      else highlights.delete(highlightName)
-    }
-    return () => { highlights?.delete(highlightName) }
-  }, [comments, content, highlightName])
-
-  // ── Selection → popover ──
-  const captureSelection = useCallback(() => {
-    const root = docRef.current
-    const scroller = scrollRef.current
-    const selection = window.getSelection()
-    if (!root || !scroller || !selection || selection.rangeCount === 0 || selection.isCollapsed) return
-    const range = selection.getRangeAt(0)
-    if (!root.contains(range.commonAncestorContainer)) return
-    const quote = normalizeText(selection.toString())
-    if (!quote) return
-    const doc = readDocumentText(root)
-    const occurrence = occurrenceOfSelection(doc, quote, range)
-    const rect = range.getBoundingClientRect()
-    const box = scroller.getBoundingClientRect()
-    setPending({
-      quote,
-      occurrence,
-      top: rect.bottom - box.top + scroller.scrollTop + 6,
-      left: Math.max(8, Math.min(rect.left - box.left + scroller.scrollLeft, box.width - 340)),
-    })
-    setPopoverMode('menu')
-    setDraft('')
-  }, [])
-
-  const closePopover = useCallback(() => {
-    setPending(null)
-    setDraft('')
-    setPopoverMode('menu')
-  }, [])
-
-  // Dismiss on a click outside the popover and the document's selection.
-  useEffect(() => {
-    if (!pending) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (target instanceof Element && target.closest('[data-md-review-popover]')) return
-      closePopover()
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
-  }, [pending, closePopover])
-
-  const send = useCallback(async (message: string, done: string) => {
-    setSending(true)
-    setStatus(null)
+/** Ordinary files reuse Plan's annotation and review controls without its approval actions. */
+export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpenFile, className }: MarkdownReviewProps) {
+  const focusedSessionId = useAtomValue(focusedSessionIdAtom)
+  const { onCreateSession, activeWorkspaceId } = useAppShellContext()
+  const [reviewSession, setReviewSession] = React.useState(sessionId ?? focusedSessionId)
+  const sessionRef = React.useRef(reviewSession)
+  const [text, setText] = React.useState(content)
+  const textRef = React.useRef(text)
+  textRef.current = text
+  React.useEffect(() => { setText(content); textRef.current = content }, [content])
+  const storageKey = 'nexgile:document-review:' + filePath
+  const [annotations, setAnnotationState] = React.useState<AnnotationV1[]>(() => {
     try {
-      await onSendToAgent(message)
-      setStatus(done)
-      return true
-    } catch (error) {
-      setStatus(t('markdownReview.sendFailed', { error: error instanceof Error ? error.message : String(error) }))
-      return false
-    } finally {
-      setSending(false)
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+      if (Array.isArray(saved)) return saved.filter(item => item?.id && Array.isArray(item.body) && Array.isArray(item.target?.selectors))
+    } catch { /* Recover older pending comments below. */ }
+    return reviewCommentStore.get(filePath).map(comment => ({
+      id: comment.id, schemaVersion: 1, createdAt: comment.createdAt, intent: 'comment',
+      body: [{ type: 'note', text: comment.note, format: 'plain' }],
+      target: { source: { messageId: filePath }, selectors: [{ type: 'text-quote', exact: comment.quote, prefix: '', suffix: '' }] },
+    }))
+  })
+  React.useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(annotations)) } catch { /* Keep this draft in memory. */ }
+  }, [annotations, storageKey])
+  const annotationsRef = React.useRef(annotations)
+  annotationsRef.current = annotations
+  const setAnnotations = (update: (current: AnnotationV1[]) => AnnotationV1[]) => {
+    let current = annotationsRef.current
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+      if (Array.isArray(saved)) current = saved
+    } catch { /* Use the in-memory draft. */ }
+    const next = update(current)
+    annotationsRef.current = next
+    // Completion can arrive after this preview unmounts. Persist before notifying a reopened preview.
+    try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* Keep this draft in memory. */ }
+    setAnnotationState(next)
+    window.dispatchEvent(new CustomEvent('nexgile:document-review-updated', { detail: storageKey }))
+  }
+  React.useEffect(() => {
+    const reload = (event: Event) => {
+      if ((event as CustomEvent).detail !== storageKey) return
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+        if (Array.isArray(saved)) { annotationsRef.current = saved; setAnnotationState(saved) }
+      } catch { /* Keep this draft in memory. */ }
     }
-  }, [onSendToAgent, t])
-
-  const submitDraft = useCallback(async () => {
-    if (!pending || !draft.trim()) return
-    if (popoverMode === 'comment') {
-      setComments([...comments, {
-        id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-        quote: pending.quote,
-        occurrence: pending.occurrence,
-        note: draft.trim(),
-        createdAt: Date.now(),
-      }])
-      window.getSelection()?.removeAllRanges()
-      closePopover()
-      return
+    window.addEventListener('nexgile:document-review-updated', reload)
+    return () => window.removeEventListener('nexgile:document-review-updated', reload)
+  }, [storageKey])
+  const [open, setOpen] = React.useState(false)
+  const [sourceEdit, setSourceEdit] = React.useState<{ before: string; draft: string } | null>(null)
+  const [saving, setSaving] = React.useState(false)
+  const [manualRevision, setManualRevision] = React.useState(0)
+  const [fileError, setFileError] = React.useState('')
+  const [fileNotice, setFileNotice] = React.useState('')
+  const [editBusy, setEditBusy] = React.useState(false)
+  const root = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!open) return
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
     }
-    if (popoverMode === 'edit') {
-      const ok = await send(
-        formatEditPassageMessage(filePath, pending.quote, draft),
-        sendTarget === 'new' ? t('markdownReview.editAskedNew') : t('markdownReview.editAskedCurrent'),
-      )
-      if (ok) {
-        window.getSelection()?.removeAllRanges()
-        closePopover()
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [open])
+  const edit: React.ComponentProps<typeof PlanDocumentReview>['onEdit'] = async (action, entry) => {
+    let id = sessionRef.current
+    if (!id) {
+      if (action !== 'apply') return { canUndo: false, busy: false }
+      if (!activeWorkspaceId) throw new Error('Select a workspace before editing this document.')
+      const session = await onCreateSession(activeWorkspaceId)
+      id = session.id
+      sessionRef.current = id
+      setReviewSession(id)
+    }
+    if (action === 'apply') setEditBusy(true)
+    const result = await window.electronAPI.sessionCommand(id, {
+      type: 'planPreviewEdit', messageId: filePath, action, document: { filePath, content: textRef.current },
+      quote: entry?.quote, instruction: entry?.instruction, annotationId: entry?.id,
+    }).catch(error => { setEditBusy(false); throw error })
+    setEditBusy(result.busy)
+    if (result.content !== undefined) { textRef.current = result.content; setText(result.content) }
+    if (action === 'apply' && entry?.id && result.replacementText !== undefined) {
+      setAnnotations(current => current.map(annotation => annotation.id !== entry.id ? annotation : {
+        ...annotation,
+        target: { ...annotation.target, selectors: [{ type: 'text-quote', exact: result.replacementText!, prefix: '', suffix: '' }] },
+        meta: { ...annotation.meta,
+          ...(getAnnotationNoteText(annotation) === entry.instruction ? {
+            planPreviewAppliedAt: Date.now(), planPreviewQuote: entry.quote,
+            followUp: { text: entry.instruction, lastSentText: entry.instruction, lastSentAt: Date.now() },
+          } : { planPreviewAppliedAt: undefined, planPreviewQuote: undefined, followUp: undefined }),
+        },
+      }))
+    }
+    if (result.restoredComment) {
+      const restored = result.restoredComment
+      setAnnotations(current => current.map(annotation => annotation.id !== restored.id ? annotation : {
+        ...annotation,
+        target: { ...annotation.target, selectors: [{ type: 'text-quote', exact: restored.quote, prefix: '', suffix: '' }] },
+        meta: { ...annotation.meta, planPreviewAppliedAt: undefined, planPreviewQuote: undefined, followUp: undefined },
+      }))
+    }
+    return result
+  }
+  const saveSource = async () => {
+    if (!sourceEdit || saving) return
+    setSaving(true)
+    setFileError('')
+    try {
+      let id = sessionRef.current
+      if (!id) {
+        if (!activeWorkspaceId) throw new Error('Select a workspace before editing this document.')
+        const session = await onCreateSession(activeWorkspaceId)
+        id = session.id
+        sessionRef.current = id
+        setReviewSession(id)
       }
-    }
-  }, [pending, draft, popoverMode, comments, setComments, closePopover, send, filePath, sendTarget, t])
-
-  const sendComments = useCallback(async () => {
-    if (comments.length === 0) return
-    const count = comments.length
-    const ok = await send(
-      formatReviewCommentsMessage(filePath, comments),
-      sendTarget === 'new' ? t('markdownReview.sentNew', { count }) : t('markdownReview.sentCurrent', { count }),
-    )
-    if (ok) setComments([])
-  }, [comments, send, filePath, sendTarget, setComments, t])
-
-  const fileName = useMemo(() => filePath.split(/[\\/]/).pop() ?? filePath, [filePath])
-
-  return (
-    <div className={cn('flex h-full min-h-0 w-full', className)} data-testid="markdown-review">
-      <style>{`::highlight(${highlightName}) { background-color: color-mix(in oklab, var(--accent, #f5c400) 28%, transparent); }`}</style>
-      <div ref={scrollRef} className="relative flex-1 min-w-0 overflow-auto">
-        <article
-          ref={docRef}
-          aria-label={t('markdownReview.documentLabel', { name: fileName })}
-          className="px-10 py-8 max-w-[860px] mx-auto text-sm select-text"
-          onMouseUp={() => setTimeout(captureSelection, 0)}
-          onKeyUp={(event) => { if (event.shiftKey) captureSelection() }}
-        >
-          <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
-            {content}
-          </Markdown>
-        </article>
-
-        {pending && (
-          <div
-            data-md-review-popover
-            role="dialog"
-            aria-label={t('markdownReview.selectedPassage')}
-            className="absolute z-10 w-[330px] rounded-[10px] bg-background shadow-strong p-1.5"
-            style={{ top: pending.top, left: pending.left }}
-          >
-            {popoverMode === 'menu' ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] text-[13px] hover:bg-foreground/5"
-                  onClick={() => setPopoverMode('comment')}
-                >
-                  <MessageSquarePlus className="w-3.5 h-3.5" /> {t('markdownReview.comment')}
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] text-[13px] hover:bg-foreground/5"
-                  onClick={() => setPopoverMode('edit')}
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> {t('markdownReview.editWithAgent')}
-                </button>
-              </div>
-            ) : (
-              <form
-                className="flex flex-col gap-1.5"
-                onSubmit={(event) => { event.preventDefault(); void submitDraft() }}
-              >
-                <textarea
-                  autoFocus
-                  rows={3}
-                  value={draft}
-                  aria-label={popoverMode === 'comment' ? t('markdownReview.commentLabel') : t('markdownReview.editLabel')}
-                  placeholder={popoverMode === 'comment' ? t('markdownReview.commentPlaceholder') : t('markdownReview.editPlaceholder')}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault()
-                      void submitDraft()
-                    } else if (event.key === 'Escape') {
-                      event.stopPropagation()
-                      closePopover()
-                    }
-                  }}
-                  className="w-full resize-none rounded-[6px] bg-foreground/[0.03] px-2 py-1.5 text-[13px] outline-none placeholder:text-foreground/40"
-                />
-                <div className="flex items-center justify-end gap-1">
-                  <button type="button" className="h-7 px-2 rounded-[6px] text-[13px] text-foreground/60 hover:bg-foreground/5" onClick={closePopover}>
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!draft.trim() || sending}
-                    className="h-7 px-2.5 rounded-[6px] text-[13px] font-medium bg-foreground text-background disabled:opacity-40"
-                  >
-                    {popoverMode === 'comment' ? t('markdownReview.addComment') : t('markdownReview.askAgentToEdit')}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-      </div>
-
-      <aside aria-label={t('markdownReview.commentsRegion')} className="w-[300px] shrink-0 border-l border-foreground/5 flex flex-col min-h-0 bg-foreground/[0.015]">
-        <div className="flex items-center gap-2 px-4 h-11 shrink-0 border-b border-foreground/5">
-          <span className="text-[13px] font-medium">{t('markdownReview.commentsHeading')}</span>
-          <span className="text-xs text-foreground/50">{comments.length}</span>
-          <span className="flex-1" />
-          <button
-            type="button"
-            disabled={comments.length === 0 || sending}
-            onClick={() => { void sendComments() }}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-[13px] font-medium bg-foreground text-background disabled:opacity-40"
-          >
-            <Send className="w-3.5 h-3.5" />
-            {comments.length > 0 ? t('markdownReview.sendCountToAgent', { count: comments.length }) : t('markdownReview.sendToAgent')}
+      const result = await window.electronAPI.sessionCommand(id, { type: 'planPreviewEdit', messageId: filePath, action: 'save', document: { filePath, content: sourceEdit.before, replacement: sourceEdit.draft } })
+      if (result.content !== undefined) { textRef.current = result.content; setText(result.content) }
+      setSourceEdit(null)
+      setManualRevision(value => value + 1)
+      setFileNotice('Saved to the same Markdown file.')
+    } catch (error) { setFileError(error instanceof Error ? error.message : String(error)) }
+    finally { setSaving(false) }
+  }
+  const comments = annotations.filter(annotation => getAnnotationNoteText(annotation)).map(annotation => ({
+    id: annotation.id,
+    quote: typeof annotation.meta?.planPreviewQuote === 'string' ? annotation.meta.planPreviewQuote : extractAnnotationSelectedText(annotation, text),
+    comment: getAnnotationNoteText(annotation), applied: !!annotation.meta?.planPreviewAppliedAt,
+  }))
+  const pending = comments.filter(comment => !comment.applied).length
+  const previewAnnotations = annotations.map(annotation => ({ ...annotation, target: { ...annotation.target,
+    selectors: annotation.target.selectors.some(selector => selector.type === 'text-quote' && selector.exact)
+      ? annotation.target.selectors.filter(selector => selector.type !== 'text-position') : annotation.target.selectors,
+  } }))
+  return <div data-testid="markdown-review" className={cn('flex h-full min-h-0 w-full flex-col', className)}>
+    <div ref={root} className="relative z-floating-menu shrink-0 border-b border-subtle bg-background">
+      <PlanDocumentReview key={manualRevision} storageKey={storageKey + ':feedback'} documentLabel="document" comments={comments} onEdit={edit} externalBusy={sourceEdit !== null || saving}
+        onRemoveComment={id => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
+        open={open} onClose={() => setOpen(false)} toolbar={
+          <><MarkdownPreviewFileActions filePath={filePath} content={text} disabled={sourceEdit !== null || editBusy} onError={setFileError}
+            onRefresh={async () => { const latest = await window.electronAPI.readFile(filePath); setText(latest); textRef.current = latest; setFileError(''); setFileNotice('Preview refreshed.') }}
+            onEdit={() => { setOpen(false); setFileError(''); setFileNotice(''); setSourceEdit({ before: textRef.current, draft: textRef.current }) }} />
+          <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)} className="flex items-center gap-1 rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent">
+            Review{pending ? ' (' + pending + ')' : ''}<ChevronDown aria-hidden className="size-3.5" />
           </button>
-        </div>
-        <div className="flex-1 min-h-0 overflow-auto px-3 py-3 flex flex-col gap-2">
-          {comments.length === 0 && (
-            <p className="text-xs text-foreground/50 px-1 leading-relaxed">
-              {sendTarget === 'new' ? t('markdownReview.emptyHintNew') : t('markdownReview.emptyHintCurrent')}
-            </p>
-          )}
-          {comments.map((comment, index) => (
-            <div key={comment.id} role="article" aria-label={t('markdownReview.commentN', { n: index + 1 })} className="rounded-[8px] bg-background shadow-minimal px-3 py-2">
-              <div className="flex items-start gap-2">
-                <blockquote className="flex-1 min-w-0 border-l-2 border-accent/60 pl-2 text-xs text-foreground/60 line-clamp-3">
-                  {comment.quote}
-                </blockquote>
-                <button
-                  type="button"
-                  aria-label={t('markdownReview.deleteCommentN', { n: index + 1 })}
-                  className="p-1 rounded hover:bg-foreground/5 text-foreground/40 hover:text-foreground"
-                  onClick={() => setComments(comments.filter(c => c.id !== comment.id))}
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-              <p className="mt-1.5 text-[13px] whitespace-pre-wrap break-words">{comment.note}</p>
-              {missing.has(comment.id) && (
-                <p className="mt-1 text-[11px] text-foreground/40">{t('markdownReview.passageMissing')}</p>
-              )}
-            </div>
-          ))}
-        </div>
-        {status && (
-          <p role="status" className="px-4 py-2.5 text-xs text-foreground/60 border-t border-foreground/5">{status}</p>
-        )}
-      </aside>
+          <button type="button" disabled={sourceEdit !== null || editBusy} onClick={() => setFileNotice('This Markdown file has no plan approval to proceed with. Submit review comments to update the document.')} className="rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent disabled:opacity-50">Proceed</button></>
+        } />
     </div>
-  )
+    {fileError && <p role="alert" className="shrink-0 px-4 py-2 text-label-sm text-destructive">{fileError}</p>}
+    {fileNotice && <p role="status" className="shrink-0 px-4 py-2 text-label-sm">{fileNotice}</p>}
+    {sourceEdit && <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+      <textarea aria-label="Markdown source" autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-subtle bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 's') { event.preventDefault(); void saveSource() }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setSourceEdit(null) }
+      }} />
+      <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">Cancel edit</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? 'Saving…' : 'Save file'}</button></div>
+    </div>}
+    <article aria-label={'Review of ' + filePath.split(/[\\/]/).pop()} className={cn('min-h-0 flex-1 overflow-auto p-6', sourceEdit && 'hidden')} data-markdown-review-document>
+      <AnnotatableMarkdownDocument content={text} messageId={filePath} sessionId={reviewSession ?? undefined}
+        annotations={previewAnnotations} commentMode annotationPortal onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}
+        onAddAnnotation={(_id, annotation) => { setAnnotations(current => [...current, annotation]); setOpen(true) }}
+        onRemoveAnnotation={(_id, id) => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
+        onUpdateAnnotation={(_id, id, patch) => {
+          setAnnotations(current => current.map(annotation => annotation.id !== id ? annotation : {
+            ...annotation, ...patch,
+            ...(patch.body ? { meta: { ...annotation.meta, ...patch.meta, planPreviewAppliedAt: undefined, planPreviewQuote: undefined,
+              followUp: { ...asRecord(patch.meta?.followUp ?? annotation.meta?.followUp), lastSentAt: undefined, lastSentText: undefined, sentAt: undefined, sentText: undefined } } } : {}),
+          }))
+          setOpen(true)
+        }} />
+    </article>
+  </div>
 }
