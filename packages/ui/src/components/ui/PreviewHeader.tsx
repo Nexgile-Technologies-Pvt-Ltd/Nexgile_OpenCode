@@ -150,17 +150,23 @@ export function PreviewHeader({
       {/* Right side - actions + close button. no-drag so actions are clickable in the window drag region. */}
       <div className="flex-1 min-w-[70px] flex items-center gap-2 justify-end" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         {rightActions}
+        {/* Labelled, so it reads as "close this preview" and never as a second copy of the
+            window's own × (Windows' caption buttons sit at the window's corner beside it) */}
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
             className={cn(
-              'p-1.5 rounded-[6px] bg-background shadow-minimal cursor-pointer',
-              'opacity-70 hover:opacity-100 transition-opacity',
+              'ml-1 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 cursor-pointer',
+              'bg-background shadow-minimal text-label-sm font-medium text-foreground',
+              'opacity-80 hover:opacity-100 transition-opacity',
               'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring'
             )}
+            aria-label={t('common.closeEsc')}
             title={t('common.closeEsc')}
           >
-            <X className="w-4 h-4" />
+            <X className="size-3.5" aria-hidden="true" />
+            <span>{t('common.close')}</span>
           </button>
         )}
       </div>
