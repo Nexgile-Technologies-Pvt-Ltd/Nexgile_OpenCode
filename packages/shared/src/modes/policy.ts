@@ -10,6 +10,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { currentGitBranch, protectedPushReason } from './git-push-guard.ts';
+import { docsExtractorWriteProblem } from './docs-extractor-write-check.ts';
 import {
   classifyModeTool,
   isToolOfferedInMode,
@@ -207,6 +208,10 @@ export function evaluateModeToolUse(
       type: 'block',
       reason: fileRestrictionMessage(mode.name, options.fileRegex, options.description, value, toolName, detail),
     };
+  }
+  if (mode.slug === 'docs-extractor') {
+    const reason = docsExtractorWriteProblem(toolName, input, ctx.workingDirectory);
+    if (reason) return { type: 'block', reason };
   }
   return { type: 'allow' };
 }
