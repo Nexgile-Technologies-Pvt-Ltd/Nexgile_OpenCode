@@ -2315,11 +2315,13 @@ export function FreeFormInput({
           sources={sources}
           workspaceId={workspaceSlug}
           // Copy type (15/24; 16/26 in compact so iOS never zooms), placeholder in tertiary.
-          // Narrow panels reserve two lines so a wrapped rotating tip is never clipped.
+          // Desktop: one line at every width; a rotating tip longer than the box ends in "…"
+          // (it used to reserve two lines below 640px, so opening the plan panel made the box grow).
           className={cn(
             detachedToolbar ? 'px-1.5 pt-3.5 pb-3.5' : 'px-3.5 pt-3.5 pb-3.5',
-            compactMode ? 'text-copy-lg min-h-[80px]' : 'text-copy @max-panel-medium/panel:min-h-[76px]',
+            compactMode ? 'text-copy-lg min-h-[80px]' : 'text-copy',
           )}
+          placeholderClassName={compactMode ? undefined : 'truncate'}
           style={{ lineHeight: compactMode ? 'var(--lh-copy-lg)' : 'var(--lh-copy)' }}
           data-tutorial="chat-input"
           spellCheck={spellCheck}

@@ -49,6 +49,8 @@ export interface RichTextInputProps extends Omit<React.HTMLAttributes<HTMLDivEle
   onChange: (value: string) => void
   /** Placeholder text(s) when empty - can be a single string or array for rotation */
   placeholder?: string | string[]
+  /** Classes for the placeholder only (it also gets `className`), e.g. `truncate` to keep a tip on one line */
+  placeholderClassName?: string
   /** Available skills for mention parsing */
   skills?: LoadedSkill[]
   /** Available sources for mention parsing */
@@ -517,6 +519,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       value,
       onChange,
       placeholder,
+      placeholderClassName,
       skills = [],
       sources = [],
       workspaceId,
@@ -827,7 +830,8 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
             intervalMs={5000}
             className={cn(
               'absolute inset-0 text-sm text-tertiary pointer-events-none select-none',
-              className
+              className,
+              placeholderClassName
             )}
           />
         )}
