@@ -2448,11 +2448,11 @@ export function FreeFormInput({
             <div className="flex-1" />
           )}
 
-          {/* Right: mode · model absorb the squeeze — the model label truncates, and in narrow
-              panels the mode chip folds to its icon. Context and Send sit outside this group and
-              never shrink, so Send stays inside the card (craft-agents-oss#798). The 4px inset
-              keeps focus rings visible inside the clipping group. */}
-          <div className={cn("-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1", detachedToolbar && "flex-row-reverse")}>
+          {/* Right: permissions (Execute…) then the model, in every layout; they absorb the squeeze —
+              the model label truncates, and in narrow panels the mode chip folds to its icon. Context
+              and Send sit outside this group and never shrink, so Send stays inside the card
+              (craft-agents-oss#798). The 4px inset keeps focus rings visible inside the clipping group. */}
+          <div className="-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1">
           {compactMode
             ? onPermissionModeChange && (
               <CompactPermissionModeSelector
