@@ -261,6 +261,13 @@ export const RPC_CHANNELS = {
     SET_DEFAULT_TERMINAL_PROFILE: 'settings:setDefaultTerminalProfile',
     GET_NEW_SESSION_MODEL_CHOICE: 'settings:getNewSessionModelChoice',
     SET_NEW_SESSION_MODEL_CHOICE: 'settings:setNewSessionModelChoice',
+    /**
+     * COW-04: the model and effort last picked (the default new chats, coordinators and threads
+     * start on, the effort also per model). `SET_MODEL_CHOICE` saves a pick made in a chip with
+     * no chat of its own (the project chat's coordinator, a thread not started yet).
+     */
+    GET_MODEL_CHOICE: 'settings:getModelChoice',
+    SET_MODEL_CHOICE: 'settings:setModelChoice',
     GET_SUBAGENT_MODEL: 'settings:getSubagentModel',
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',

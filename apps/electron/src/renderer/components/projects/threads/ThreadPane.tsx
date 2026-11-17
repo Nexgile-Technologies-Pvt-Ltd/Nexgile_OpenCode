@@ -26,7 +26,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, ArrowLeft, ArrowUp, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -52,6 +52,8 @@ import { ThreadResumeLine } from './ThreadLifecycle'
 import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { ThreadModelPicker } from './ComposerSelect'
+import { ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
+import { SendButton } from '@/components/app-shell/input/SendButton'
 import { applyOffered, canReviewChanges, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import {
   DropdownMenu,
@@ -108,10 +110,12 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
+  /** The project's threads profile (or New sessions one): what a thread without its own runs on. */
+  threadsConnection?: string
   /** THR-23: the project is paused (the menu offers Resume). */
   pausedAt?: string
   /** THR-23: another window runs the project: this pane is read-only. */
@@ -400,7 +404,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, paus
           </div>
           {!started && (
             <div className="shrink-0 px-3 pt-2 pb-3">
-              <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} />
+              <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} threadsConnection={threadsConnection} readOnly={runningElsewhere} />
             </div>
           )}
         </>
@@ -531,10 +535,10 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
 }
 
 /**
- * The box of a thread that has not started: its words are added to its task. Like the chat's
- * box: the words, then the thread's own profile and effort and Send on a row under them.
+ * The box of a thread that has not started: its words are added to its task. The chat's box
+ * (ComposerCard): the words and Send, the thread's own profile and effort on the row under it.
  */
-function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; readOnly?: boolean }) {
+function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -558,8 +562,22 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { work
   const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t('threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
-      <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
-        <textarea
+      {/* The chat's message box (shared ComposerCard): the words and Send in the card, the
+          thread's profile and effort on the row under it */}
+      <ComposerCard
+        trailing={
+          <SendButton
+            isProcessing={false}
+            disabled={!text.trim() || sending || locked}
+            onStop={() => {}}
+            sendLabel={t('threads.pane.send')}
+            sendTestId="thread-pane-send"
+          />
+        }
+        toolbarEnd={!readOnly ? <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /> : undefined}
+        toolbarTestId="thread-profile"
+      >
+        <ComposerTextarea
           ref={ref}
           value={text}
           disabled={locked}
@@ -572,19 +590,9 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, readOnly }: { work
           }}
           placeholder={placeholder}
           aria-label={t('threads.pane.box', { title: thread.title })}
-          rows={1}
-          className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-label text-foreground outline-none placeholder:text-tertiary disabled:cursor-not-allowed disabled:text-disabled"
           data-testid="thread-pane-input"
         />
-        <div className="flex items-center gap-1 px-1.5 pb-1.5" data-testid="thread-profile">
-          <div className="ml-auto flex min-w-0 items-center gap-0.5">
-            {!readOnly && <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}
-          </div>
-          <Button type="submit" variant="primary" size="icon" className="shrink-0 rounded-full" disabled={!text.trim() || sending || locked} aria-label={t('threads.pane.send')} title={t('threads.pane.send')} data-testid="thread-pane-send">
-            <ArrowUp className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
+      </ComposerCard>
       {sent && <div className="text-label-sm text-tertiary" role="status" data-testid="thread-pane-sent">{t(`threads.pane.sent.${sent}`)}</div>}
     </form>
   )

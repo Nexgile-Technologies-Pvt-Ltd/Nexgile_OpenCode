@@ -28,7 +28,7 @@ import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
-import type { ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
+import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
@@ -307,7 +307,19 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
           leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'environment' })} /> : undefined}
-          toolbar={project && !state.runningElsewhere ? <CoordinatorModelPicker workspaceId={workspaceId} project={project} /> : undefined}
+          // As the chat's row: the chat's model chip, then its context meter
+          toolbar={project && !state.runningElsewhere ? (
+            <CoordinatorModelPicker
+              workspaceId={workspaceId}
+              project={project}
+              sessionId={state.coordinatorSessionId}
+              working={!!state.coordinatorWorking}
+              onOpenContext={onCommand ? () => {
+                const context = parseProjectCommand('/context')
+                if (context) onCommand(context)
+              } : undefined}
+            />
+          ) : undefined}
         />
       </div>
     </div>

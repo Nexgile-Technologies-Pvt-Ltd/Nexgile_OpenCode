@@ -34,6 +34,7 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
 import { getLlmConnection } from '@nexgile/shared/config'
@@ -66,7 +67,9 @@ function rememberedSessionChoice(projectConnection: string | undefined): LastSes
   if (projectConnection && projectConnection !== last.llmConnection) return undefined
   const listed = connection.models?.map(m => typeof m === 'string' ? m : m.id)
   const model = last.model && (isAutoModel(last.model) || !listed?.length || listed.includes(last.model)) ? last.model : undefined
-  return { llmConnection: last.llmConnection, ...(model ? { model } : {}), ...(last.thinkingLevel ? { thinkingLevel: last.thinkingLevel } : {}) }
+  // The effort last picked with that model, else the one last picked (Claude Code's modelSettings, effortLevel)
+  const thinkingLevel = rememberedEffortFor(last, model ?? connection.defaultModel)
+  return { llmConnection: last.llmConnection, ...(model ? { model } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) }
 }
 
 export async function createSession(

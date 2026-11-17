@@ -21,6 +21,19 @@ export const COMPOSER_CHIP = [
 ].join(' ')
 
 /**
+ * The message box (desktop), the same everywhere (FreeFormInput's chat box, ComposerCard's boxes):
+ * one raised card holding "+", the words and Send, with focus as an inset ring. Add a shadow:
+ * `shadow-elev-1` for the box of the panel in use, `shadow-elev-0` otherwise.
+ */
+export const COMPOSER_CARD = 'flex min-h-0 items-stretch gap-1 rounded-2xl border border-subtle bg-raised px-1.5 focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55'
+
+/** "+" and Send in the card: they keep to the words' last line (a 28px button on a 24px line). */
+export const COMPOSER_CARD_EDGE = 'flex shrink-0 items-end pb-[11px]'
+
+/** The box's choices (folder, mode, model, effort) on a row under the card, as the chat's. */
+export const COMPOSER_TOOLBAR_ROW = 'flex items-center gap-1 px-0.5 pt-1.5'
+
+/**
  * Permission-mode chip tones: Explore neutral, Ask "needs you" amber, Guarded success,
  * Execute accent. Text roles are contrast-solved on their own tints.
  */

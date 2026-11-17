@@ -25,8 +25,8 @@ import { withContext1MEntries } from '@config/context-1m'
 import { useExtendedContext } from '@/hooks/useExtendedContext'
 import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
-import type { PickerMode } from './picker-mode'
-import type { ToggleModelVision } from './useModelVisionToggle'
+import { useModelVisionToggle, type ToggleModelVision } from './useModelVisionToggle'
+import type { ModelPickerState } from './useModelPickerState'
 import type { getContextDisplay, getContextDisplayLabels } from './context-display'
 import { COMPOSER_CHIP } from './composer-styles'
 
@@ -35,29 +35,25 @@ const ITEM_NAME = 'text-label font-medium'
 const ITEM_DESCRIPTION = 'text-label-sm text-tertiary'
 
 interface ComposerModelMenuProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  /** What useModelPickerState worked out for `currentModel` on its connection (the host's call) */
+  state: ModelPickerState
+  /** Opened from outside (the project chat's `/model`, `/effort`); absent: it opens on its own */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   connectionUnavailable: boolean
-  llmConnections: LlmConnectionWithStatus[]
-  effectiveConnection: string | undefined
-  effectiveConnectionDetails: LlmConnectionWithStatus | null
-  currentConnectionDetails: LlmConnectionWithStatus | null
-  connectionsByProvider: Array<[string, LlmConnectionWithStatus[]]>
-  connectionDefaultModel: string | null
-  pickerMode: PickerMode
   currentModel: string
-  currentModelDisplayName: string
-  availableModels: Array<ModelDefinition | string>
   isEmptySession: boolean
   onModelChange: (model: string, connection?: string) => void
   onConnectionChange?: (connectionSlug: string) => void
-  onToggleVision: ToggleModelVision
+  /** The host's vision toggle (the chat shares one with its image warning); absent: its own */
+  onToggleVision?: ToggleModelVision
   thinkingLevel: ThinkingLevel
-  thinkingDisabled: boolean
   onThinkingLevelChange?: (level: ThinkingLevel) => void
   contextDisplay: ReturnType<typeof getContextDisplay>
   contextLabels: ReturnType<typeof getContextDisplayLabels>
   isCompacting?: boolean
+  /** The chip's test id (the project chat's chips; the chat's has none) */
+  testId?: string
 }
 
 /** Per-model image-input toggle (pi_compat connections only). */
@@ -119,35 +115,45 @@ function AutoModelItem({ selected, onSelect }: { selected: boolean; onSelect: ()
 }
 
 /**
- * Desktop model picker (mockup "Opus 5.5 ⌄" chip). Moved out of FreeFormInput unchanged in
- * behavior: the four picker modes, vision toggles, thinking level and context footer are the
- * same; only the trigger and menu rows use the toolbar-chip and menu materials.
+ * Desktop model picker (mockup "Opus 5.5 ⌄" chip): the one model chip of the app. The chat's
+ * box (FreeFormInput) and the project chat's (its coordinator, a thread before it starts) render
+ * it with what `useModelPickerState` worked out: the four picker modes, vision toggles, thinking
+ * level and context footer are the same everywhere.
  */
 export function ComposerModelMenu({
-  open,
-  onOpenChange,
+  state,
+  open: openProp,
+  onOpenChange: onOpenChangeProp,
   connectionUnavailable,
-  llmConnections,
-  effectiveConnection,
-  effectiveConnectionDetails,
-  currentConnectionDetails,
-  connectionsByProvider,
-  connectionDefaultModel,
-  pickerMode,
   currentModel,
-  currentModelDisplayName,
-  availableModels,
   isEmptySession,
   onModelChange,
   onConnectionChange,
-  onToggleVision,
+  onToggleVision: onToggleVisionProp,
   thinkingLevel,
-  thinkingDisabled,
   onThinkingLevelChange,
   contextDisplay,
   contextLabels,
   isCompacting,
+  testId,
 }: ComposerModelMenuProps) {
+  const {
+    llmConnections,
+    effectiveConnection,
+    effectiveConnectionDetails,
+    currentConnectionDetails,
+    connectionsByProvider,
+    connectionDefaultModel,
+    pickerMode,
+    currentModelDisplayName,
+    availableModels,
+    thinkingDisabled,
+  } = state
+  const ownVisionToggle = useModelVisionToggle()
+  const onToggleVision = onToggleVisionProp ?? ownVisionToggle
+  const [ownOpen, setOwnOpen] = React.useState(false)
+  const open = openProp ?? ownOpen
+  const onOpenChange = onOpenChangeProp ?? setOwnOpen
   const { t } = useTranslation()
   // Only models the organization allows (managed settings, issue #79)
   const allowedModels = useAllowedModels()
@@ -174,6 +180,7 @@ export function ComposerModelMenu({
                 open && 'bg-fill-hover text-foreground',
                 connectionUnavailable && 'text-destructive hover:text-destructive',
               )}
+              data-testid={testId}
             >
               {connectionUnavailable ? (
                 <>

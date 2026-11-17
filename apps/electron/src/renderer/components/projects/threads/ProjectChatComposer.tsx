@@ -5,17 +5,19 @@
  * `/batch`, `/context`, `/model`, … each runs in the app, only `/batch` reaches the coordinator),
  * then the project's command files (`/name args` runs one: the coordinator reads its text with the
  * message). While the coordinator answers, Send becomes **Stop** (the box empty)
- * and Esc twice stops it, as in a chat (the first says "Press Esc again"); the lower row has its
- * profile and effort.
+ * and Esc twice stops it, as in a chat (the first says "Press Esc again"). It is the chat's box
+ * (ComposerCard): the row under it has the project's folder and the coordinator's profile and effort.
  */
 
 import * as React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react'
+import { FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
+import { SendButton } from '@/components/app-shell/input/SendButton'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
@@ -50,9 +52,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   projectSlug: string
   folder: string | null
   folderTrusted: boolean | null
-  /** Chips in the box's lower row after +, as the chat's folder chip sits (the project's folder). */
+  /** The left of the row under the box, where the chat's folder chip sits (the project's folder). */
   leading?: React.ReactNode
-  /** Choices in the box's lower row, before Send (the coordinator's profile and effort). */
+  /** The right of the row under the box, where the chat's model sits (the coordinator's profile and effort). */
   toolbar?: React.ReactNode
   /** The coordinator is answering: Send becomes Stop while the box is empty, and Esc stops it, as in a chat. */
   working?: boolean
@@ -293,30 +295,57 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </div>
         </div>
       )}
-      {files.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={t('threads.chat.attachedFiles')} data-testid="project-chat-files">
-          {files.map(file => (
-            <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-fill-hover py-0.5 pr-0.5 pl-2 text-label-sm" title={file} data-file={file}>
-              <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-              <span className="min-w-0 truncate">{fileName(file)}</span>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-5"
-                aria-label={t('threads.chat.removeFile', { name: fileName(file) })}
-                onClick={() => setFiles(current => current.filter(f => f !== file))}
-              >
-                <X className="size-3" aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {/* One card like the chat composer's: the message, then attach · choices · Send on a row
-          under it. Longer messages grow upward. */}
-      <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
-        <textarea
+      {/* The chat's message box (shared ComposerCard): "+" · the message · Send in the card, the
+          project's folder and the coordinator's profile and effort on the row under it. While the
+          coordinator answers and the box is empty, Send is Stop. */}
+      <ComposerCard
+        leading={<ComposerAttachButton label={t('threads.chat.attachFiles')} onClick={() => void attach()} disabled={locked} testId="project-chat-attach" />}
+        trailing={
+          <SendButton
+            isProcessing={!!working && !!onStop && !text.trim()}
+            disabled={!text.trim() || sending || locked}
+            onStop={() => onStop?.()}
+            sendLabel={t('threads.chat.send')}
+            stopLabel={t('threads.chat.stop')}
+            stopTitle={t('threads.chat.stopHint')}
+            sendTestId="project-chat-send"
+            stopTestId="project-chat-stop"
+          />
+        }
+        toolbarStart={leading}
+        toolbarEnd={toolbar}
+        toolbarOverlay={working && showEscapeOverlay && (
+          // The chat's "Press Esc again to interrupt", over the row (ToolbarStatusSlot's look)
+          <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-b-xl bg-raised" data-testid="project-chat-escape-hint">
+            <span aria-hidden="true" className="absolute inset-0 bg-info-tint" />
+            <span className="relative flex items-center gap-1.5 text-label font-medium text-info">
+              <Trans i18nKey="toolbar.escapeToInterrupt" components={{ kbd: <Kbd /> }} />
+            </span>
+          </div>
+        )}
+      >
+        {/* Attached files above the message, in the card, as the chat's attachments */}
+        {files.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5 px-1.5 pt-2.5" aria-label={t('threads.chat.attachedFiles')} data-testid="project-chat-files">
+            {files.map(file => (
+              <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-fill-hover py-0.5 pr-0.5 pl-2 text-label-sm" title={file} data-file={file}>
+                <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                <span className="min-w-0 truncate">{fileName(file)}</span>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-5"
+                  aria-label={t('threads.chat.removeFile', { name: fileName(file) })}
+                  onClick={() => setFiles(current => current.filter(f => f !== file))}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ComposerTextarea
           ref={inputRef}
           value={text}
           onChange={(event) => change(event.target.value, event.target.selectionStart ?? event.target.value.length)}
@@ -325,36 +354,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           placeholder={runningElsewhere ? t('threads.windows.placeholder') : paused ? t('threads.pause.placeholder') : t('threads.chat.placeholder')}
           aria-label={t('threads.chat.placeholder')}
           disabled={locked}
-          rows={1}
-          className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-label text-foreground outline-none placeholder:text-tertiary disabled:cursor-not-allowed disabled:text-disabled"
           data-testid="project-chat-input"
         />
-        <div className="relative flex items-center gap-1 px-1.5 pb-1.5">
-          {/* The chat's "Press Esc again to interrupt", over the row. */}
-          {working && showEscapeOverlay && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-b-2xl bg-raised" data-testid="project-chat-escape-hint">
-              <span aria-hidden="true" className="absolute inset-0 bg-info-tint" />
-              <span className="relative flex items-center gap-1.5 text-label font-medium text-info">
-                <Trans i18nKey="toolbar.escapeToInterrupt" components={{ kbd: <Kbd /> }} />
-              </span>
-            </div>
-          )}
-          <Button type="button" size="icon" variant="ghost" className="shrink-0 rounded-full" onClick={() => void attach()} disabled={locked} aria-label={t('threads.chat.attachFiles')} title={t('threads.chat.attachFiles')} data-testid="project-chat-attach">
-            <Plus className="size-4" aria-hidden="true" />
-          </Button>
-          {leading && <div className="flex min-w-0 items-center gap-0.5">{leading}</div>}
-          <div className="ml-auto flex min-w-0 items-center gap-0.5">{toolbar}</div>
-          {working && onStop && !text.trim() ? (
-            <Button type="button" variant="secondary" size="icon" className="shrink-0 rounded-full" onClick={onStop} aria-label={t('threads.chat.stop')} title={t('threads.chat.stopHint')} data-testid="project-chat-stop">
-              <Square className="size-3 fill-current" aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button type="submit" variant="primary" size="icon" className="shrink-0 rounded-full" disabled={!text.trim() || sending || locked} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
-              <ArrowUp className="size-4" aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      </div>
+      </ComposerCard>
       <InlineMentionMenu
         open={mention.isOpen}
         onOpenChange={(open) => { if (!open) mention.close() }}

@@ -10,7 +10,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
-import { rememberSessionChoice } from './session-choice'
+import { rememberModelPick } from './session-choice'
 import { normalizeModeProfiles } from '@nexgile/shared/modes'
 
 export const HANDLED_CHANNELS = [
@@ -49,6 +49,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
   RPC_CHANNELS.settings.GET_NEW_SESSION_MODEL_CHOICE,
   RPC_CHANNELS.settings.SET_NEW_SESSION_MODEL_CHOICE,
+  RPC_CHANNELS.settings.GET_MODEL_CHOICE,
+  RPC_CHANNELS.settings.SET_MODEL_CHOICE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_HOOK_MODEL,
@@ -165,6 +167,33 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     setNewSessionModelChoice(choice)
   })
 
+  // COW-04: the model and effort last picked, which new chats start on (null: none, the defaults stand)
+  server.handle(RPC_CHANNELS.settings.GET_MODEL_CHOICE, async () => {
+    const { getLastSessionChoice } = await import('@nexgile/shared/config/storage')
+    return getLastSessionChoice() ?? null
+  })
+
+  // A pick in a model chip that has no chat of its own (the project chat's, for its coordinator or
+  // a thread that has not started): saved as the default new chats start on, as a chat's pick is
+  // (Claude Code saves a pick as the default). Chats already open keep their own.
+  server.handle(RPC_CHANNELS.settings.SET_MODEL_CHOICE, async (_ctx, choice: { llmConnection?: unknown; model?: unknown; thinkingLevel?: unknown }) => {
+    const { getLlmConnection } = await import('@nexgile/shared/config')
+    const { rememberLastSessionChoice } = await import('@nexgile/shared/config/storage')
+    const llmConnection = typeof choice?.llmConnection === 'string' && choice.llmConnection.trim() ? choice.llmConnection.trim() : undefined
+    const connection = llmConnection ? getLlmConnection(llmConnection) : null
+    if (!llmConnection || !connection) throw new Error(`Unknown AI connection: ${String(choice?.llmConnection)}`)
+    const model = typeof choice?.model === 'string' && choice.model.trim() ? choice.model.trim().slice(0, 200) : undefined
+    const thinkingLevel = choice?.thinkingLevel === undefined ? undefined : normalizeThinkingLevel(choice.thinkingLevel)
+    if (choice?.thinkingLevel !== undefined && !thinkingLevel) throw new Error(`Invalid thinking level: ${String(choice.thinkingLevel)}`)
+    // The effort is kept for its model too (Claude Code's modelSettings)
+    const effortFor = model ?? connection.defaultModel
+    rememberLastSessionChoice({
+      llmConnection,
+      model,
+      ...(thinkingLevel ? { thinkingLevel, ...(effortFor ? { effortFor } : {}) } : {}),
+    })
+  })
+
   // Default model for Claude subagents; null = the session's model.
   server.handle(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL, async () => {
     const { getSubagentModel } = await import('@nexgile/shared/config/storage')
@@ -246,8 +275,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Set session-specific model (and optionally connection)
   server.handle(RPC_CHANNELS.sessions.SET_MODEL, async (_ctx, sessionId: string, workspaceId: string, model: string | null, connection?: string) => {
     await deps.sessionManager.updateSessionModel(sessionId, workspaceId, model, connection)
-    // COW-04: the next new chat starts on it
-    rememberSessionChoice(await deps.sessionManager.getSession(sessionId), 'model')
+    // COW-04: the next new chat starts on it; as Claude Code, the model brings back its last effort
+    rememberModelPick(deps.sessionManager, await deps.sessionManager.getSession(sessionId))
     deps.platform.logger.info(`Session ${sessionId} model updated to: ${model}${connection ? ` (connection: ${connection})` : ''}`)
   })
 

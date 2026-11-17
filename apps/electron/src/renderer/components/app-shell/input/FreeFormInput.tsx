@@ -1,7 +1,4 @@
 import * as React from 'react'
-import { useAllowedModels } from '@/hooks/useManagedSettings'
-import { useExtendedContext } from '@/hooks/useExtendedContext'
-import { isContext1MModelId, withContext1MEntries, withoutContext1M } from '@config/context-1m'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -80,9 +77,8 @@ import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { FolderTrustBanner } from './FolderTrustBanner'
 import { HookReviewBanner } from './HookReviewBanner'
-import { ANTHROPIC_MODELS, getModelDisplayName, getModelContextWindow } from '@config/models'
+import { getModelContextWindow } from '@config/models'
 import {
-  resolveEffectiveConnectionSlug,
   isCompatProvider,
   modelSupportsImages,
 } from '@config/llm-connections'
@@ -90,11 +86,9 @@ import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { CompactWorkingDirectorySelector } from '@/components/ui/CompactWorkingDirectorySelector'
 import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
-import { derivePickerMode } from './picker-mode'
 import type { FileAttachment, LoadedSource, LoadedSkill } from '../../../../shared/types'
 import { isPermissionMode, planExecutionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
-import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
@@ -104,11 +98,9 @@ import { clearPendingFocusForSession, consumePendingFocusForSession } from './fo
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
-import {
-  groupConnectionsByProvider,
-  stripPiPrefixForDisplay,
-} from './model-picker-helpers'
+import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import { useModelVisionToggle } from './useModelVisionToggle'
+import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
@@ -122,6 +114,7 @@ import { FollowUpChips } from './FollowUpChips'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
+import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 import { VoiceInputButton } from './VoiceInputButton'
 
 
@@ -398,116 +391,13 @@ export function FreeFormInput({
     ]
     : [t("chatInput.placeholder.describeTask")], [t, compactMode])
 
-  // Read connection default model, connections, and workspace info from context.
-  // Uses optional variant so playground (no provider) doesn't crash.
   const appShellCtx = useOptionalAppShellContext()
-  const llmConnections = appShellCtx?.llmConnections ?? []
-  const workspaceDefaultConnection = appShellCtx?.workspaceDefaultLlmConnection
-
-  // Derive connectionDefaultModel per-session from the effective connection.
-  // Only non-null for compat providers (custom endpoints with fixed models).
-  // Standard providers (anthropic, pi) → null → normal model picker.
-  const connectionDefaultModel = React.useMemo(() => {
-    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
-    const conn = llmConnections.find(c => c.slug === effectiveSlug)
-    if (!conn) return null
-    if (!isCompatProvider(conn.providerType)) return null
-    // Allow model switching when connection has multiple models
-    if (conn.models && conn.models.length > 1) return null
-    return conn.defaultModel ?? null
-  }, [currentConnection, workspaceDefaultConnection, llmConnections])
-
-  // Decide which of the four picker UIs to render. The `switcher` branch
-  // wins over `locked-single` so users with a single-model pi_compat default
-  // can still reach the connection list on a fresh session (#727).
-  const pickerMode = derivePickerMode({
-    connectionUnavailable,
-    connectionDefaultModel,
-    isEmptySession,
-    connectionCount: llmConnections.length,
-  })
-
-  const allowedModels = useAllowedModels()
-  // The 1M context window entries (COW-04), offered while Extended Context (1M) is on
-  const extendedContext = useExtendedContext()
-  // Compute available models from the effective connection.
-  // All connections have models populated by backfillAllConnectionModels().
-  const availableModels = React.useMemo(() => {
-    // Connection removed — don't fall through to another connection's models
-    if (connectionUnavailable) return []
-
-    // Determine effective connection using the canonical fallback chain
-    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
-    const connection = llmConnections.find(c => c.slug === effectiveSlug)
-
-    if (!connection) {
-      return ANTHROPIC_MODELS // Safety net — shouldn't happen
-    }
-
-    // Only models the organization allows (managed settings, issue #79); each 1M entry after its model (COW-04)
-    return withContext1MEntries(allowedModels.filter(connection.models || ANTHROPIC_MODELS), connection, extendedContext)
-  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable, allowedModels, extendedContext])
-
-  // "Auto" picks the model per request; capability checks (thinking, images, context window) use
-  // the connection's default model, which Auto uses for substantial work.
-  const isAuto = isAutoModel(currentModel)
-  const capabilityModel = React.useMemo(() => {
-    if (!isAuto) return currentModel
-    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
-    const conn = llmConnections.find(c => c.slug === effectiveSlug)
-    const first = availableModels[0]
-    return conn?.defaultModel ?? (first ? (typeof first === 'string' ? first : first.id) : currentModel)
-  }, [isAuto, currentModel, currentConnection, workspaceDefaultConnection, llmConnections, availableModels])
-
-  // Disable thinking selector when the current model explicitly doesn't support it
-  const thinkingDisabled = React.useMemo(() => {
-    const model = availableModels.find(m => typeof m !== 'string' && m.id === capabilityModel)
-    return typeof model !== 'string' && model?.supportsThinking === false
-  }, [availableModels, capabilityModel])
-
-  // Get display name for current model (full name, not short name)
-  const currentModelDisplayName = React.useMemo(() => {
-    if (isAutoModel(currentModel) && !connectionDefaultModel) return t('chat.modelPicker.auto')
-    const modelToDisplay = connectionDefaultModel ?? currentModel
-    const model = availableModels.find(m =>
-      typeof m === 'string' ? m === modelToDisplay : m.id === modelToDisplay
-    )
-    if (!model) {
-      // Fallback: use helper function to format unknown model IDs nicely
-      return stripPiPrefixForDisplay(getModelDisplayName(modelToDisplay))
-    }
-    if (typeof model === 'string') return stripPiPrefixForDisplay(model)
-    // Defensive: partial entries (custom-endpoint user-config or vision-toggle
-    // promotions) may lack `name`. Fall back to the id so the trigger button
-    // never goes blank.
-    const name = model.name ?? stripPiPrefixForDisplay(model.id)
-    // The 1M context entry shows as "Opus 4.8 · 1M" (COW-04)
-    return isContext1MModelId(model.id) ? t('chat.modelPicker.context1MName', { model: getModelDisplayName(withoutContext1M(model.id)) }) : name
-  }, [availableModels, currentModel, connectionDefaultModel, t])
-
-  // Group connections by provider type for hierarchical dropdown.
-  // Each provider (Anthropic, Pi) can have multiple connections (API Key, OAuth, etc.)
-  const connectionsByProvider = React.useMemo(
-    () => groupConnectionsByProvider(llmConnections),
-    [llmConnections],
-  )
-
-  // Find current connection details for display
-  const currentConnectionDetails = React.useMemo(() => {
-    if (!currentConnection) return null
-    return llmConnections.find(c => c.slug === currentConnection) ?? null
-  }, [llmConnections, currentConnection])
-
-  // Effective connection: canonical fallback chain (session → workspace default → global default → first)
-  const effectiveConnection = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
-
-  // Effective connection details (with fallbacks) for model list
-  // Unlike currentConnectionDetails which is null when no explicit connection is set,
-  // this resolves to the actual connection being used (including workspace default)
-  const effectiveConnectionDetails = React.useMemo(() => {
-    if (!effectiveConnection) return null
-    return llmConnections.find(c => c.slug === effectiveConnection) ?? null
-  }, [llmConnections, effectiveConnection])
+  // The model picker's state (the connection's models, picker mode, the model's name): the same
+  // hook as every other model chip (the project chat's coordinator and threads); the model chip
+  // (ComposerModelMenu) takes it whole
+  const modelPicker = useModelPickerState({ currentModel, currentConnection, connectionUnavailable, isEmptySession })
+  // What the box itself needs of it: the image warning and the context window
+  const { availableModels, isAuto, capabilityModel, currentModelDisplayName, effectiveConnectionDetails } = modelPicker
 
 
   // Access sessionStatuses and onSessionStatusChange from context for the # menu state picker
@@ -2205,14 +2095,10 @@ export function FreeFormInput({
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
-            ? cn(
-              'flex min-h-0 items-stretch gap-1 rounded-2xl border border-subtle bg-raised px-1.5',
-              isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0',
-              'focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55',
-            )
+            ? cn(COMPOSER_CARD, isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0')
             : 'contents'}
         >
-        {detachedToolbar && <div className="flex shrink-0 items-end pb-[11px]">{attachButton}</div>}
+        {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{attachButton}</div>}
         {/* Text and ancillary content share one scroll region. Keeping actions
             outside it reserves their measured flex height, even with many chips. */}
         <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain scrollbar-hide", detachedToolbar && "min-w-0 flex-1")} data-composer-content>
@@ -2296,7 +2182,7 @@ export function FreeFormInput({
         )}
 
         </div>
-        {detachedToolbar && <div className="flex shrink-0 items-end pb-[11px]">{sendButton}</div>}
+        {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{sendButton}</div>}
         </div>
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
@@ -2310,7 +2196,7 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
-          <div className={cn("@container/composer-toolbar flex items-center gap-1", detachedToolbar ? "px-0.5 pt-1.5" : "pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
+          <div className={cn("@container/composer-toolbar", detachedToolbar ? COMPOSER_TOOLBAR_ROW : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -2320,18 +2206,20 @@ export function FreeFormInput({
             onChange={handleFileInputChange}
           />
 
-          {/* Left: attach, sources (always icon-only), working folder. Compact, and desktop panels
-              under 32rem, show the chips icon-only (their names stay in tooltips/aria-labels) so the
-              model keeps its name. Desktop keeps the three icons (96px) while the row still leaves
-              11rem for mode · model · context · Send; in a narrower row that floor gives way so Send
-              is never pushed out. A toolbar under 38rem drops the placeholder first ("Work in a
-              folder": nothing chosen yet), so the chips that carry a choice keep their names.
-              overflow-hidden is safe — popovers/drawers portal. */}
+          {/* Left: attach, sources (always icon-only), working folder. Compact, and desktop boxes
+              under 26rem, show the chips icon-only (their names stay in tooltips/aria-labels) so the
+              model keeps its name; side panes (a thread's chat, ~28-32rem) keep the names as the main
+              chat does, a long folder name truncating. Desktop keeps the three icons (96px) while the
+              row still leaves 11rem for mode · model · context · Send; in a narrower row that floor
+              gives way so Send is never pushed out. A toolbar under 28rem drops the placeholder first
+              ("Work in a folder": nothing chosen yet), so the chips that carry a choice keep their
+              names. When the row is short of room the folder's name gives way first (shrink-[10])
+              and the model keeps its name. overflow-hidden is safe — popovers/drawers portal. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? "shrink-0 [&_[data-badge-label]]:hidden"
-              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[38rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
+              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink-[10] overflow-hidden @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 
@@ -2453,25 +2341,16 @@ export function FreeFormInput({
             )
           ) : (
             <ComposerModelMenu
+              state={modelPicker}
               open={modelDropdownOpen}
               onOpenChange={setModelDropdownOpen}
               connectionUnavailable={connectionUnavailable}
-              llmConnections={llmConnections}
-              effectiveConnection={effectiveConnection}
-              effectiveConnectionDetails={effectiveConnectionDetails}
-              currentConnectionDetails={currentConnectionDetails}
-              connectionsByProvider={connectionsByProvider}
-              connectionDefaultModel={connectionDefaultModel}
-              pickerMode={pickerMode}
               currentModel={currentModel}
-              currentModelDisplayName={currentModelDisplayName}
-              availableModels={availableModels}
               isEmptySession={isEmptySession}
               onModelChange={onModelChange}
               onConnectionChange={onConnectionChange}
               onToggleVision={handleToggleModelVision}
               thinkingLevel={thinkingLevel}
-              thinkingDisabled={thinkingDisabled}
               onThinkingLevelChange={onThinkingLevelChange}
               contextDisplay={contextDisplay}
               contextLabels={contextLabels}

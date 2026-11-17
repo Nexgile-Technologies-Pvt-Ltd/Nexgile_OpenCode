@@ -92,7 +92,7 @@ export function GoalChip({ sessionId, isProcessing }: { sessionId?: string; isPr
           )}
         >
           <Target aria-hidden className="size-3.5 shrink-0" />
-          <span className="@max-[32rem]/panel:hidden">{label}</span>
+          <span className="@max-[26rem]/panel:hidden">{label}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" className="max-w-[320px]">

@@ -40,6 +40,7 @@ import type {
   WorkingDirectoryChangedEvent,
   PermissionModeChangedEvent,
   SessionModelChangedEvent,
+  SessionThinkingLevelChangedEvent,
   LLMConnectionChangedEvent,
   UserMessageEvent,
   MessageAnnotationsUpdatedEvent,
@@ -531,6 +532,20 @@ export function handleSessionModelChanged(
       streaming,
     },
     effects: [],
+  }
+}
+
+/**
+ * Handle session_thinking_level_changed: the app's model choice (an effort picked in any chip) set
+ * this chat's effort, so its effort picker follows (the same effect a profile's effort uses).
+ */
+export function handleSessionThinkingLevelChanged(
+  state: SessionState,
+  event: SessionThinkingLevelChangedEvent
+): ProcessResult {
+  return {
+    state: { session: { ...state.session, thinkingLevel: event.thinkingLevel }, streaming: state.streaming },
+    effects: [{ type: 'thinking_level_changed', sessionId: event.sessionId, thinkingLevel: event.thinkingLevel }],
   }
 }
 

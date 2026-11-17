@@ -81,6 +81,7 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { ModelPricing } from '@nexgile/shared/config/models'
+import { getLastSessionChoice } from '@nexgile/shared/config/storage'
 import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type PlannedAttempt, type PlannedThread } from '@nexgile/shared/threads/types'
 import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
@@ -136,7 +137,8 @@ export class ThreadStartRefusal extends Error {}
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
   // is refused; a folder trusted after its chat started becomes that chat's folder.
-  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'cancelProcessing' | 'pendingPermissionAsks' | 'respondToPermission' | 'updateWorkingDirectory'>>
+  // Its model, chosen in the project chat's model chip as a chat's, applies to a running chat too.
+  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'updateSessionModel' | 'cancelProcessing' | 'pendingPermissionAsks' | 'respondToPermission' | 'updateWorkingDirectory'>>
 
 export interface CoordinatorHost {
   sessions: CoordinatorSessions
@@ -801,6 +803,8 @@ export class ProjectCoordinator {
     const { coordinator, threads } = projectThreadSettings(config)
     // "Same as threads": the coordinator's profile defaults to the threads'.
     const connection = coordinator.connection ?? threads.connection
+    // Its model goes with its own profile (its model chip saves both); else the connection's default.
+    const model = coordinator.connection ? coordinator.model : undefined
     const effort = coordinator.effort
     const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
     const existing = recorded ? await this.host.sessions.getSession(recorded) : null
@@ -808,12 +812,17 @@ export class ProjectCoordinator {
     // A chat keeps its connection once it started: another profile takes a fresh coordinator chat.
     if (recorded && existing && (!connection || existing.llmConnection === connection)) {
       if (effort && existing.thinkingLevel !== effort) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
+      if (model && existing.model !== model) {
+        await this.host.sessions.updateSessionModel?.(recorded, workspaceId, model, existing.llmConnection ?? undefined)
+          .catch(error => this.host.log?.warn(`[threads] ${config.slug}: could not set the coordinator's model ${model}: ${error instanceof Error ? error.message : String(error)}`))
+      }
       // Started before the person trusted the folder: it reads the folder from now on.
       if (folder && this.host.isFolderTrusted(folder) && existing.workingDirectory !== folder) {
         this.host.sessions.updateWorkingDirectory?.(recorded, folder)
       }
       return recorded
     }
+    const remembered = connection ? undefined : getLastSessionChoice()
     const session = await this.host.sessions.createSession(workspaceId, {
       name: `${config.name} · Coordinator`,
       hidden: true,
@@ -821,7 +830,10 @@ export class ProjectCoordinator {
       // It stays the coordinator: no mode picker or switch_mode moves it to another mode
       modeLocked: true,
       projectId: config.id,
-      ...(connection ? { llmConnection: connection } : {}),
+      // With no profile of its own or the threads', it starts as a new chat does: on the model last
+      // picked (Claude Code's default; a hidden chat does not take it by itself)
+      ...((connection ?? remembered?.llmConnection) ? { llmConnection: connection ?? remembered?.llmConnection } : {}),
+      ...((model ?? remembered?.model) ? { model: model ?? remembered?.model } : {}),
       ...(effort ? { thinkingLevel: effort } : {}),
       // Coordinator mode reads only (no edit, command or MCP tool), so little it does asks the person;
       // nobody would see a prompt in a hidden chat, and its turn refuses one that comes (a read

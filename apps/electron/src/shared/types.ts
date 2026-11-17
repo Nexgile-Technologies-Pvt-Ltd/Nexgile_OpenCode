@@ -384,6 +384,7 @@ import type {
   StopBackgroundTaskResult,
   LogsInfo,
   ExportLogsResult,
+  ModelChoice,
 } from '@nexgile/shared/protocol'
 import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-logs'
 
@@ -1574,6 +1575,10 @@ export interface ElectronAPI {
   /** COW-04: a new chat starts on the last model and effort chosen ('last'), or always on the defaults */
   getNewSessionModelChoice(): Promise<'last' | 'default'>
   setNewSessionModelChoice(choice: 'last' | 'default'): Promise<void>
+  /** COW-04: the model and effort last picked, which new chats start on (null: none, the defaults stand) */
+  getModelChoice(): Promise<ModelChoice | null>
+  /** Save a pick made in a chip with no chat of its own (the coordinator's, a thread's) as that default */
+  setModelChoice(choice: Pick<ModelChoice, 'llmConnection' | 'model' | 'thinkingLevel'>): Promise<void>
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>

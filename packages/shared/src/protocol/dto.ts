@@ -155,6 +155,21 @@ export interface Session {
   taskDraft?: boolean
 }
 
+/**
+ * The model and effort last picked (COW-04), as Claude Code's default: a pick in any model chip
+ * (a chat's, or the project chat's for its coordinator or a thread) applies to that one and is
+ * saved here; new chats, coordinators and threads start on it. Chats already open keep their own.
+ * A model goes with its connection; the effort is kept per model too (Claude Code's `modelSettings`).
+ */
+export interface ModelChoice {
+  llmConnection?: string
+  model?: string
+  /** The effort last picked: the default for a model with none of its own */
+  thinkingLevel?: ThinkingLevel
+  /** The effort last picked with each model, by model id */
+  efforts?: Record<string, ThinkingLevel>
+}
+
 export interface CreateSessionOptions {
   name?: string
   permissionMode?: PermissionMode
@@ -647,6 +662,8 @@ export type SessionEvent =
   | { type: 'session_unarchived'; sessionId: string }
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
+  /** Its effort changed (the app's model choice, picked in any chip) */
+  | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
   | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
