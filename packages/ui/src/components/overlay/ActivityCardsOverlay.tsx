@@ -135,7 +135,7 @@ export function ActivityCardsOverlay({
 
     if (data.type === 'code') {
       return (
-        <ContentFrame title={card.label} fitContent minWidth={850}>
+        <ContentFrame title={card.label}>
           <ShikiCodeViewer
             code={data.content}
             filePath={data.filePath}

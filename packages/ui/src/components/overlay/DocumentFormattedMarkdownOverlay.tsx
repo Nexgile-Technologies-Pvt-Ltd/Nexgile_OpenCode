@@ -2,7 +2,7 @@
  * DocumentFormattedMarkdownOverlay - Fullscreen view for reading AI responses and plans
  *
  * Renders markdown content in a document-like format with:
- * - Centered content card with max-width
+ * - Content card as wide as the overlay (less its 24px gutters)
  * - Copy button via FullscreenOverlayBase's built-in copyContent prop
  * - Optional "Plan" header variant
  * - Optional filePath badge with dual-trigger menu (Open / Reveal in {file manager})
@@ -94,7 +94,7 @@ export function DocumentFormattedMarkdownOverlay({
   const document = (
       <div className={inline ? 'flex min-h-0 flex-1 flex-col' : 'min-h-full flex flex-col justify-center px-6 py-16'}>
         {/* Content card - my-auto centers vertically when content is small, flows naturally when large */}
-        <div className={inline ? 'flex min-h-0 flex-1 flex-col' : reviewPanel ? 'w-full max-w-[1320px] mx-auto my-auto grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : 'w-full max-w-[960px] mx-auto my-auto'}>
+        <div className={inline ? 'flex min-h-0 flex-1 flex-col' : reviewPanel ? 'w-full my-auto grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : 'w-full my-auto'}>
         {inline && reviewPanel && <aside aria-label={t('markdownReview.commentsRegion')} className="relative z-floating-menu shrink-0 border-b border-subtle bg-background" data-plan-preview-review>{reviewPanel}</aside>}
         <div className={inline ? 'min-h-0 min-w-0 flex-1 overflow-auto bg-background' : 'bg-background rounded-[16px] shadow-strong min-w-0 w-full h-fit'}>
           {/* Plan header (variant="plan" only) */}

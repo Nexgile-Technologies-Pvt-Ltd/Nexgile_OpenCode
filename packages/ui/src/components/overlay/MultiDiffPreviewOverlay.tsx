@@ -391,7 +391,7 @@ export function MultiDiffPreviewOverlay({
         )}
         style={{ opacity: contentVisible || reviewMode ? 1 : 0 }}
       >
-        <div className="m-auto" style={{ width: 'max-content', maxWidth: '100%', minWidth: 'min(850px, 100%)' }}>
+        <div className="m-auto w-full">
           {reviewMode && review ? (
             <TurnReviewView
               controls={review}
