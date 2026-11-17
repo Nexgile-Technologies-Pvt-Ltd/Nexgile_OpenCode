@@ -190,8 +190,11 @@ describe('Pause, Step and Resume (BRW-04)', () => {
     try {
       const b = browser()
       b.press.pause()
-      await expect(executeBrowserToolCommand({ command: 'snapshot', fns: b.fns, sessionId: 's1' }))
-        .rejects.toThrow('has not pressed Step or Resume for 1 minute, so this call did not run')
+      // Let the call settle before `expect(...).rejects`: on Windows Bun 1.4 waits for a pending
+      // promise there without running timers, and this call only ends on its timers (it hung)
+      const waited = executeBrowserToolCommand({ command: 'snapshot', fns: b.fns, sessionId: 's1' })
+      await waited.catch(() => {})
+      await expect(waited).rejects.toThrow('has not pressed Step or Resume for 1 minute, so this call did not run')
       expect(b.pause.waiters).toEqual([])
       expect(b.actions.some(a => a.op === 'unhold')).toBe(true)
       expect(b.calls).toEqual([])
@@ -204,6 +207,7 @@ describe('Pause, Step and Resume (BRW-04)', () => {
     const closing = executeBrowserToolCommand({ command: 'snapshot', fns: c.fns, sessionId: 's1' })
     await tick()
     c.state.exists = false
+    await closing.catch(() => {})
     await expect(closing).rejects.toThrow('closed browser session "main" in the Browser panel while this call waited at Pause')
   })
 

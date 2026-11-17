@@ -17,6 +17,11 @@ import type { BackendConfig } from '../backend/types.ts'
 import type { AgentEvent } from '@nexgile/core/types'
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts'
 import { approveListedProjectHooks } from '../../agent-hooks/sources.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+
+// An agent reads config-defaults.json from the (temporary) config folder: set it up here, not
+// rely on an earlier test file having done it
+ensureConfigDir()
 import { invalidateSkillsCache } from '../../skills/storage.ts'
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts'
 

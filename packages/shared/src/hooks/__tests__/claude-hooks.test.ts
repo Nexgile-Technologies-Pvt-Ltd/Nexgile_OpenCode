@@ -221,7 +221,8 @@ describe('the settings files', () => {
     claudeSettings(root, 'settings.json', { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'guard' }] }] });
     claudeSettings(root, 'settings.local.json', { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'mine' }] }] });
     const { hooks } = loadClaudeSettingsHookSource(root, { projectTrusted: true });
-    expect(hooks.map(h => [h.scope, h.hook.id, h.filePath.replace(root, '<root>').replace(claudeHome, '<claude>')])).toEqual([
+    // Separators as the platform writes them: `/` here whatever the OS
+    expect(hooks.map(h => [h.scope, h.hook.id, h.filePath.replace(root, '<root>').replace(claudeHome, '<claude>').replaceAll('\\', '/')])).toEqual([
       ['global', 'claude-stop-0-0', '<claude>/settings.json'],
       ['project', 'claude-pretooluse-0-0', '<root>/.claude/settings.json'],
       ['project', 'local-claude-pretooluse-0-0', '<root>/.claude/settings.local.json'],
@@ -298,7 +299,8 @@ describe('the stdin document', () => {
     expect(buildClaudeHookDocument('SessionEnd', nexgile({ sessionEnd: { reason: 'other' } }), ctx)).toMatchObject({ reason: 'other' });
     expect(buildClaudeHookDocument('Notification', nexgile({ notification: { reason: 'permission', message: 'Waiting' } }), ctx)).toMatchObject({ notification_type: 'permission_prompt', title: 'Nexgile Code', message: 'Waiting' });
     expect(buildClaudeHookDocument('PostToolUseFailure', nexgile({ tool: { name: 'Bash', arguments: { command: 'false' } }, result: { error: 'exit 1' } }), ctx)).toMatchObject({ tool_name: 'Bash', error: 'exit 1', is_interrupt: false });
-    expect(buildClaudeHookDocument('PostToolUse', nexgile({ tool: { name: 'Write', arguments: { path: 'src/a.ts', content: 'x' } } }), ctx)).toMatchObject({ tool_input: { file_path: '/w/src/a.ts' }, tool_response: {} });
+    // A relative path is joined to the folder the platform's way (`\w\src\a.ts` on Windows)
+    expect(buildClaudeHookDocument('PostToolUse', nexgile({ tool: { name: 'Write', arguments: { path: 'src/a.ts', content: 'x' } } }), ctx)).toMatchObject({ tool_input: { file_path: join('/w', 'src/a.ts') }, tool_response: {} });
     expect(buildClaudeHookDocument('FileChanged', nexgile({ file: { path: '.env', absolutePath: '/w/.env', change: 'change' } }), ctx)).toMatchObject({ file_path: '/w/.env', event: 'change' });
     expect(buildClaudeHookDocument('CwdChanged', nexgile({ cwdChange: { oldCwd: '/a', newCwd: '/b' } }), ctx)).toMatchObject({ old_cwd: '/a', new_cwd: '/b', cwd: '/b' });
   });
@@ -331,7 +333,9 @@ describe('hooks in skills', () => {
   it('run only after the skill is used, and a once hook runs once', async () => {
     const root = tempDir('skill-run-');
     const log = join(root, 'ran.log');
-    skillDir(root, 'notify', `hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: "echo stop >> '${log}'"\n          once: true\n  UserPromptSubmit:\n    - hooks:\n        - type: command\n          command: "echo prompt >> '${log}'"\n`);
+    // `/` in the command: a Windows `\` would be an escape in the YAML string (Git Bash runs it either way)
+    const shellLog = log.replaceAll('\\', '/');
+    skillDir(root, 'notify', `hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: "echo stop >> '${shellLog}'"\n          once: true\n  UserPromptSubmit:\n    - hooks:\n        - type: command\n          command: "echo prompt >> '${shellLog}'"\n`);
     addTrustedFolder(root);
     const [skill] = loadSkillsFromDir(join(root, '.agents', 'skills'), 'project');
     approveListedProjectHooks(root);

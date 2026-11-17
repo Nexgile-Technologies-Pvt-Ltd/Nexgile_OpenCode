@@ -18,7 +18,7 @@ import { homedir } from 'os';
 import { existsSync, realpathSync } from 'fs';
 import { debug } from '../utils/debug.ts';
 import { isReadOnlyMcpToolName } from './mcp-tool-names.ts';
-import { dirname, isAbsolute, relative, resolve } from 'path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { getSessionSafeAllowedToolNames } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { isBrowserToolNameOrAlias } from './browser-tool-names.ts';
@@ -207,42 +207,36 @@ function isWithin(base: string, target: string): boolean {
 }
 
 /**
+ * The real path of an absolute path that may not exist yet: its nearest existing folder resolved
+ * (symlinks, Windows short names such as ADMINI~1), then the missing rest as written.
+ */
+function realPathAllowingMissing(path: string): string {
+  const missing: string[] = [];
+  let current = path;
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) return path;
+    missing.unshift(basename(current));
+    current = parent;
+  }
+  return join(realpathSync.native(current), ...missing);
+}
+
+/**
  * Check whether targetPath is inside baseDir (or exactly equal to it).
  *
  * Uses path.relative semantics to avoid sibling-prefix bypasses and then
- * re-validates using real paths to prevent symlink escapes.
+ * re-validates using real paths to prevent symlink escapes. Either may not exist yet (a new plan in
+ * a plans folder made on first write): each is compared through its nearest existing folder's real
+ * path, so a link on the way still counts where it leads.
  */
 function isPathWithinDirectory(targetPath: string, baseDir: string): boolean {
-  const expandedTarget = expandHome(targetPath);
-  const expandedBase = expandHome(baseDir);
-
-  const resolvedTarget = resolve(expandedTarget);
-  const resolvedBase = resolve(expandedBase);
+  const resolvedTarget = resolve(expandHome(targetPath));
+  const resolvedBase = resolve(expandHome(baseDir));
   if (!isWithin(resolvedBase, resolvedTarget)) {
     return false;
   }
-
-  const realBase = existsSync(resolvedBase) ? realpathSync.native(resolvedBase) : resolvedBase;
-
-  if (existsSync(resolvedTarget)) {
-    const realTarget = realpathSync.native(resolvedTarget);
-    return isWithin(realBase, realTarget);
-  }
-
-  // Target may be a new file path. Validate using nearest existing ancestor
-  // to prevent symlink escapes while still allowing legitimate new files.
-  let current = dirname(resolvedTarget);
-  while (true) {
-    if (existsSync(current)) {
-      const realCurrent = realpathSync.native(current);
-      return isWithin(realBase, realCurrent);
-    }
-    const parent = dirname(current);
-    if (parent === current) {
-      return false;
-    }
-    current = parent;
-  }
+  return isWithin(realPathAllowingMissing(resolvedBase), realPathAllowingMissing(resolvedTarget));
 }
 
 // ============================================================

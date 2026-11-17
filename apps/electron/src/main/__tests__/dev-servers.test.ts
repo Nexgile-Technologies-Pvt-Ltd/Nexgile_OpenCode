@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../terminal/terminal-manager'
@@ -31,6 +31,11 @@ function setup(options: { sandboxed?: boolean; sandboxError?: Error; profile?: T
   const base = mkdtempSync(join(tmpdir(), 'dev-servers-'))
   const work = join(base, 'app')
   mkdirSync(join(work, 'web'), { recursive: true })
+  // The user's $SHELL, as a file on this disk: resolveShell only takes a $SHELL that exists
+  // (/bin/bash does not on a Windows host running these Linux cases)
+  const userShell = join(base, 'bin', 'bash')
+  mkdirSync(join(base, 'bin'))
+  writeFileSync(userShell, '')
   const spawned: FakePty[] = []
   const manager = new TerminalManager({
     spawn: (file, args, opts) => {
@@ -50,7 +55,7 @@ function setup(options: { sandboxed?: boolean; sandboxError?: Error; profile?: T
     resolveCwd: () => work,
     platform: 'linux',
     profile: () => options.profile ?? null,
-    env: { PATH: '/usr/bin', SHELL: '/bin/bash', ELECTRON_RUN_AS_NODE: '1' },
+    env: { PATH: '/usr/bin', SHELL: userShell, ELECTRON_RUN_AS_NODE: '1' },
     settle: { maxMs: 500, quietMs: 30 },
     createSandbox: (sessionId) => ({
       async wrapSpawn(file: string, args: string[], cwd: string): Promise<WrappedSpawn> {
@@ -63,7 +68,7 @@ function setup(options: { sandboxed?: boolean; sandboxError?: Error; profile?: T
       async dispose() { disposed.push(sessionId) },
     }),
   })
-  return { base, work, manager, host, spawned, wrapped, disposed, cleanup: () => { manager.closeAll(); rmSync(base, { recursive: true, force: true }) } }
+  return { base, work, userShell, manager, host, spawned, wrapped, disposed, cleanup: () => { manager.closeAll(); rmSync(base, { recursive: true, force: true }) } }
 }
 
 describe('commandShell', () => {
@@ -112,7 +117,7 @@ describe('createDevServerHost', () => {
   })
 
   it('starts a command in a named terminal and returns its first output', async () => {
-    const { host, spawned, work, cleanup } = setup()
+    const { host, spawned, work, userShell, cleanup } = setup()
     try {
       const result = await host.start('s1', { command: 'npm run dev' })
       expect(result.reused).toBe(false)
@@ -120,7 +125,7 @@ describe('createDevServerHost', () => {
       expect(result.output?.text).toBe('started npm run dev')
       // The agent is told which shell runs it (not the Bash tool's)
       expect(result.shell).toBe(shellLabel(spawned[0]!.file))
-      expect(spawned[0]!.file).toBe('/bin/bash')
+      expect(spawned[0]!.file).toBe(userShell)
       expect(spawned[0]!.args).toEqual(['-c', 'npm run dev'])
       expect(spawned[0]!.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined()
       expect(spawned[0]!.options.env.NEXGILE_SESSION_ID).toBe('s1')

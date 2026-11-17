@@ -1239,6 +1239,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       ctx.rtkContext.path,
       ctx.rtkContext.exclude,
       onDebug,
+      ctx.rtkContext.timeoutMs,
     );
     if (rtkResult.modified) {
       currentInput = rtkResult.input;

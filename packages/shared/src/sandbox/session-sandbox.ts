@@ -13,7 +13,7 @@
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { dirname, join, resolve } from 'path';
+import { dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
@@ -89,6 +89,8 @@ export function resetSandboxBackendDetection(): void {
 
 /** Folders that hold credentials or other apps' secrets: hidden from sandboxed commands. */
 export function sensitivePaths(home: string, platform: NodeJS.Platform, configDir: string = CONFIG_DIR): string[] {
+  // Paths for `platform`, joined by its rules rather than those of the machine running this.
+  const { join } = platform === 'win32' ? win32 : posix;
   const paths = [
     configDir,
     '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.netrc', '.git-credentials', '.npmrc', '.pypirc',

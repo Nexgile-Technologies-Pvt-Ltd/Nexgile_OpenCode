@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { createBackend } from '../backend/factory.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import { mergeSessionScopedToolCallbacks, unregisterSessionScopedToolCallbacks } from '../session-scoped-tool-callback-registry.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+
+// An agent reads config-defaults.json from the (temporary) config folder: set it up here, not
+// rely on an earlier test file having done it
+ensureConfigDir()
 
 const SESSION = 'pin-created-pr-test'
 const PR_URL = 'https://github.com/acme/app/pull/12'

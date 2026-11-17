@@ -166,7 +166,9 @@ describe('headless server smoke test', () => {
     expect(exitCode).not.toBe(0)
   }, TEST_TIMEOUT)
 
-  it('shuts down cleanly on SIGTERM', async () => {
+  // Windows has no signals between processes: kill('SIGTERM') is TerminateProcess, so the
+  // server's SIGTERM handler can never run there (Bun then reports exit code 143).
+  it.skipIf(process.platform === 'win32')('shuts down cleanly on SIGTERM', async () => {
     server = await spawnTestServer()
     const ws = await connectWs(server.url, server.token)
 

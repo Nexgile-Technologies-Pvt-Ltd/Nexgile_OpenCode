@@ -12,7 +12,7 @@
  *   working thread with its reason; `resolve_thread` resolves an idle one, never a working one.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,6 +31,9 @@ import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
 type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
+
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -102,6 +105,8 @@ beforeEach(() => {
   folder = join(dir, 'shop')
   mkdirSync(folder, { recursive: true })
   git(folder, ['init', '-q', '-b', 'main'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  git(folder, ['config', 'core.autocrlf', 'false'])
   writeFileSync(join(folder, 'README.md'), '# Shop\n')
   git(folder, ['add', '.'])
   git(folder, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'])
@@ -120,9 +125,18 @@ beforeEach(() => {
   addTrustedFolder(folder)
 })
 
-afterEach(() => {
+afterEach(async () => {
   removeTrustedFolder(folder)
-  rmSync(dir, { recursive: true, force: true })
+  // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await new Promise(r => setTimeout(r, 100))
+    }
+  }
 })
 
 const record = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(th => th.id === id)!

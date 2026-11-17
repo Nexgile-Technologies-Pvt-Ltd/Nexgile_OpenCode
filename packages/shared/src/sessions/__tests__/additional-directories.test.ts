@@ -34,7 +34,8 @@ describe('session extra folders persistence', () => {
     await saveSession(session)
 
     const header = JSON.parse(readFileSync(getSessionFilePath(workspaceRoot, 'multi-root-1'), 'utf8').split('\n')[0]!)
-    expect(header.additionalDirectories[0]).toBe('~/projects/api')
+    // toPortablePath keeps the native separators after `~/` (`~/projects\api` on Windows)
+    expect(header.additionalDirectories[0].replaceAll('\\', '/')).toBe('~/projects/api')
 
     expect(loadSession(workspaceRoot, 'multi-root-1')?.additionalDirectories).toEqual([inHome, elsewhere])
     expect(listSessions(workspaceRoot).find(s => s.id === 'multi-root-1')?.additionalDirectories).toEqual([inHome, elsewhere])

@@ -10,7 +10,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, copyFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import type { OfficeHost, OfficeInstallResult } from '@nexgile/shared/office'
 import { OFFICE_HOSTS, OFFICE_HOST_LABELS } from '@nexgile/shared/office'
 import { CA_COMMON_NAME } from './certs'
@@ -46,10 +46,11 @@ export function writeOfficeManifests(dir: string, port: number, appVersion?: str
 export function trustCertificateCommand(caPath: string, env: InstallEnv = {}): { file: string; args: string[] } | null {
   const platform = env.platform ?? process.platform
   const home = env.home ?? homedir()
-  if (platform === 'darwin') return { file: 'security', args: ['add-trusted-cert', '-r', 'trustRoot', '-k', join(home, 'Library', 'Keychains', 'login.keychain-db'), caPath] }
+  // macOS and Linux paths whatever the host (the same there; a Windows host would write `\`)
+  if (platform === 'darwin') return { file: 'security', args: ['add-trusted-cert', '-r', 'trustRoot', '-k', posix.join(home, 'Library', 'Keychains', 'login.keychain-db'), caPath] }
   if (platform === 'win32') return { file: 'certutil', args: ['-user', '-addstore', 'Root', caPath] }
   // Linux: Chrome/Chromium and (with policies) Firefox read the user's NSS database.
-  return { file: 'certutil', args: ['-d', `sql:${join(home, '.pki', 'nssdb')}`, '-A', '-t', 'C,,', '-n', CA_COMMON_NAME, '-i', caPath] }
+  return { file: 'certutil', args: ['-d', `sql:${posix.join(home, '.pki', 'nssdb')}`, '-A', '-t', 'C,,', '-n', CA_COMMON_NAME, '-i', caPath] }
 }
 
 function shellQuote(args: string[]): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { debugTypeForPath, resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
 import { parseLaunchConfigs, readLaunchConfigs, stripJsonComments } from '../launch-configs'
 import { pythonCandidates, resolveNodeRuntime, resolvePython, supportsTypeStripping } from '../runtimes'
@@ -30,7 +30,8 @@ describe('launch.json', () => {
     }, '/proj', { PORT: '8080' })
     expect(configs).toEqual([
       { name: 'Server', type: 'node', program: '/proj/src/server.js', args: ['--port', '8080'], cwd: '/proj', env: { MODE: 'dev' }, stopOnEntry: true },
-      { name: 'Rel', type: 'node', program: '/proj/tools/run.mjs', runtimeArgs: ['--trace-warnings'] },
+      // A relative program is resolved against the folder (on Windows '/proj' gains the current drive)
+      { name: 'Rel', type: 'node', program: resolve('/proj', 'tools/run.mjs'), runtimeArgs: ['--trace-warnings'] },
       { name: 'Py', type: 'python', program: '${file}', runtimeExecutable: '/opt/py/bin/python', justMyCode: false },
     ])
   })

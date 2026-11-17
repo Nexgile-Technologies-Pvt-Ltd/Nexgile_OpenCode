@@ -43,6 +43,8 @@ export interface RtkContext {
   enabled: boolean;
   path: string | null;
   exclude: string[];
+  /** Spawn budget (default 200 ms); tests set a larger one for slow stand-in binaries. */
+  timeoutMs?: number;
 }
 
 export function rewriteBashWithRtk(

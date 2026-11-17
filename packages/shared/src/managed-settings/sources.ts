@@ -21,7 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import type { ManagedSettingsSourceKind } from './types.ts';
 
 export const MACOS_POLICY_DOMAIN = 'com.nexgile.code';
@@ -99,9 +99,10 @@ function readJsonPolicy(deps: PolicyReaderDeps, path: string, kind: ManagedSetti
 
 export function macosPolicyPaths(username: string): { machine: string; user: string | null } {
   const file = `${MACOS_POLICY_DOMAIN}.plist`;
+  // macOS paths, joined with `/` whichever machine builds them
   return {
-    machine: join(MACOS_MANAGED_PREFERENCES_DIR, file),
-    user: username && !username.includes('/') ? join(MACOS_MANAGED_PREFERENCES_DIR, username, file) : null,
+    machine: posix.join(MACOS_MANAGED_PREFERENCES_DIR, file),
+    user: username && !username.includes('/') ? posix.join(MACOS_MANAGED_PREFERENCES_DIR, username, file) : null,
   };
 }
 

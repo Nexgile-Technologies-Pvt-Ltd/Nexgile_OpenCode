@@ -32,7 +32,8 @@ describe('collectShellCommands', () => {
     // as "Writes outside the connected folders (/api/todos)").
     expect(names("cd /w && git commit -F - <<'EOF'\nAdd GET /api/todos\n\nrm -rf is not run\nEOF")).toEqual([['cd', '/w'], ['git', 'commit', '-F', '-']]);
     expect(names("python3 - <<'PY'\ncall('POST', '/api/todos')\nPY\nrm -rf build")).toEqual([['python3', '-'], ['rm', '-rf', 'build']]);
-    expect(shellPaths("cd /w && git commit -F - <<'EOF'\nAdd /api/todos\nEOF", '/w')).toEqual([{ path: '/w', access: 'read' }]);
+    // POSIX paths: on Windows, Git Bash reads `/w` as drive W:
+    expect(shellPaths("cd /w && git commit -F - <<'EOF'\nAdd /api/todos\nEOF", '/w', 'linux')).toEqual([{ path: '/w', access: 'read' }]);
     // The redirect of the line still counts.
     expect(collectShellCommands("cat <<EOF > /etc/out.txt\nx\nEOF")[0]?.redirects).toEqual([{ op: '>', target: '/etc/out.txt' }]);
     // A body a shell runs stays a script, so nothing it runs is hidden.
@@ -138,9 +139,11 @@ describe('screenShellCommand', () => {
   });
 
   it('flags changes to the machine outside the project', () => {
+    // A shell line names a Windows home with `/`: unquoted, bash reads `\` as an escape
+    const home = homedir().replaceAll('\\', '/');
     for (const command of ['sudo make install', 'brew install jq', 'apt-get install -y curl', 'npm install -g typescript',
       'cargo install ripgrep', 'systemctl restart nginx', 'echo "export A=1" >> ~/.zshrc', 'cp config.json /etc/app/config.json',
-      `touch ${homedir()}/Desktop/x.txt`, 'mkdir ../sibling-repo/new', 'git config --global user.name x', 'crontab -e']) {
+      `touch ${home}/Desktop/x.txt`, 'mkdir ../sibling-repo/new', 'git config --global user.name x', 'crontab -e']) {
       expect({ command, outside: risks(command).includes('outside_workspace') }).toEqual({ command, outside: true });
     }
     // Temporary files and /dev/null are not "outside"

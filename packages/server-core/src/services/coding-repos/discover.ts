@@ -45,7 +45,9 @@ export async function commonGitDir(dir: string): Promise<string | null> {
   if (!out) return null
   const absolute = resolve(dir, out)
   try {
-    return realpathSync(absolute)
+    // `.native` also expands Windows 8.3 short names and fixes letter case (plain `realpathSync` does
+    // neither), as git does for a worktree's common dir, so one repository is never listed twice
+    return realpathSync.native(absolute)
   } catch {
     return absolute
   }
@@ -77,7 +79,7 @@ export function repoHome(gitDir: string): string {
 
 function realpathOr(dir: string): string {
   try {
-    return realpathSync(dir)
+    return realpathSync.native(dir)
   } catch {
     return resolve(dir)
   }

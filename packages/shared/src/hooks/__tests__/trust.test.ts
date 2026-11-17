@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { approveListedProjectHooks, listApprovableProjectHooks, loadAgentEventHookFiles, loadSessionAgentHooks } from '../../agent-hooks/sources.ts';
@@ -313,22 +313,23 @@ describe('what the review shows and the fingerprint covers', () => {
   });
 
   it('finds the scripts a command runs', () => {
+    // resolve(): on Windows the paths are on the current drive (C:\repo\…)
     const root = '/repo';
-    expect(scriptPathsInCommand('bash scripts/hook.sh --flag', root, root)).toEqual([join(root, 'scripts', 'hook.sh')]);
-    expect(scriptPathsInCommand('$NEXGILE_PROJECT_ROOT/tools/a.py && node b.mjs', root, root)).toEqual([join(root, 'b.mjs'), join(root, 'tools', 'a.py')]);
+    expect(scriptPathsInCommand('bash scripts/hook.sh --flag', root, root)).toEqual([resolve(root, 'scripts', 'hook.sh')]);
+    expect(scriptPathsInCommand('$NEXGILE_PROJECT_ROOT/tools/a.py && node b.mjs', root, root)).toEqual([resolve(root, 'b.mjs'), resolve(root, 'tools', 'a.py')]);
     // Globs, URLs, options and other variables are not files to bind
     expect(scriptPathsInCommand('prettier --write "src/**/*.ts" https://x.dev/a.js $HOME/x.sh', root, root)).toEqual([]);
   });
 
   it('binds programs and the scripts interpreters run, not the files a hook reads or writes', () => {
     const root = '/repo';
-    expect(scriptPathsInCommand('./tools/check --fast', root, root)).toEqual([join(root, 'tools', 'check')]);
-    expect(scriptPathsInCommand('bash scripts/hook', root, root)).toEqual([join(root, 'scripts', 'hook')]);
-    expect(scriptPathsInCommand('FOO=1 python3 -u tools/run', root, root)).toEqual([join(root, 'tools', 'run')]);
+    expect(scriptPathsInCommand('./tools/check --fast', root, root)).toEqual([resolve(root, 'tools', 'check')]);
+    expect(scriptPathsInCommand('bash scripts/hook', root, root)).toEqual([resolve(root, 'scripts', 'hook')]);
+    expect(scriptPathsInCommand('FOO=1 python3 -u tools/run', root, root)).toEqual([resolve(root, 'tools', 'run')]);
     // Output and data files, and inline code, are not
     expect(scriptPathsInCommand('cat data/notes.txt > out/log.txt', root, root)).toEqual([]);
     expect(scriptPathsInCommand('node -e "require(1)" logs/run.jsonl', root, root)).toEqual([]);
-    expect(scriptPathsInCommand('echo hi; ./after', root, root)).toEqual([join(root, 'after')]);
+    expect(scriptPathsInCommand('echo hi; ./after', root, root)).toEqual([resolve(root, 'after')]);
   });
 
   it('binds the agent prompt of an agent hook', () => {

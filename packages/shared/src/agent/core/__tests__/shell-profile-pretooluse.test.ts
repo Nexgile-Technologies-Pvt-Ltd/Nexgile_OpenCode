@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createFakeRtk, FAKE_RTK_SETUP_MS } from './fake-rtk.ts';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { PermissionManager } from '../permission-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
@@ -53,10 +54,9 @@ describe('default terminal profile in the PreToolUse pipeline (#32)', () => {
 
   it('rtk rewrites only for POSIX profiles', () => {
     // A stand-in rtk: `rtk rewrite <command>` prints `rtk <command>`.
-    const rtkPath = join(workspace, 'rtk');
-    writeFileSync(rtkPath, '#!/bin/sh\necho "rtk $2"\n');
-    chmodSync(rtkPath, 0o755);
-    const rtkContext = { enabled: true, path: rtkPath, exclude: [] };
+    const rtkPath = createFakeRtk(workspace);
+    // A stand-in can take longer than rtk's 200 ms budget under test load (a Windows .exe often does)
+    const rtkContext = { enabled: true, path: rtkPath, exclude: [], timeoutMs: 5_000 };
     const posix = check('git status', { rtkContext, shellProfile: { profile: zsh, wrapBash: true, platform: 'linux' } });
     expect(posix.type).toBe('modify');
     expect((posix as unknown as { input: { command: string } }).input.command).toBe(`/bin/zsh -c 'rtk git status'`);
@@ -66,7 +66,7 @@ describe('default terminal profile in the PreToolUse pipeline (#32)', () => {
     expect(command).not.toContain('rtk');
     expect(command).toContain(`MSYS2_ARG_CONV_EXCL='*'`);
     expect(command).toContain('-EncodedCommand');
-  });
+  }, FAKE_RTK_SETUP_MS);
 
   it('is judged on the agent\'s own command: a blocked command stays blocked', () => {
     initializeModeState(SESSION, 'safe');

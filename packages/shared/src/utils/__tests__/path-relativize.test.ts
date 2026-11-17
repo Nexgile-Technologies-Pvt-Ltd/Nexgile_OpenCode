@@ -5,6 +5,12 @@ import {
   formatToolInputPaths,
 } from '../files'
 
+// The rest of a path inside cwd comes from `path.relative`, which joins it with `\` on
+// Windows. These POSIX paths reproduce the macOS reports, so compare that part with `/`.
+const posix = (path: string) => path.replaceAll('\\', '/')
+const posixStrings = (input: Record<string, unknown> | undefined) =>
+  Object.fromEntries(Object.entries(input ?? {}).map(([key, value]) => [key, typeof value === 'string' ? posix(value) : value]))
+
 // ---------------------------------------------------------------------------
 // Regression for OSS #1056: session.jsonl stored tool records with a dot
 // inserted into absolute paths. Two causes: relativizing against a cwd of `/`
@@ -77,12 +83,12 @@ describe('path relativizing inside a real working directory', () => {
   const cwd = '/Users/gyula/project'
 
   test('paths inside cwd become ./ relative', () => {
-    expect(formatSinglePathToRelative('/Users/gyula/project/src/a.ts', cwd)).toBe('./src/a.ts')
-    expect(formatPathsToRelative('/Users/gyula/project/src/a.ts', cwd)).toBe('./src/a.ts')
+    expect(posix(formatSinglePathToRelative('/Users/gyula/project/src/a.ts', cwd))).toBe('./src/a.ts')
+    expect(posix(formatPathsToRelative('/Users/gyula/project/src/a.ts', cwd))).toBe('./src/a.ts')
   })
 
   test('trailing slash on cwd does not change the result', () => {
-    expect(formatSinglePathToRelative('/Users/gyula/project/src/a.ts', cwd + '/')).toBe('./src/a.ts')
+    expect(posix(formatSinglePathToRelative('/Users/gyula/project/src/a.ts', cwd + '/'))).toBe('./src/a.ts')
   })
 
   test('paths outside cwd stay absolute', () => {
@@ -115,7 +121,7 @@ describe('path relativizing inside a real working directory', () => {
 
   test('paths embedded in prose and shell text are relativized individually', () => {
     const text = 'Read /Users/gyula/project/src/a.ts and "/Users/gyula/project/src/b.ts": ok, /Users/gyula/other/c.ts kept'
-    expect(formatPathsToRelative(text, cwd)).toBe(
+    expect(posix(formatPathsToRelative(text, cwd))).toBe(
       'Read ./src/a.ts and "./src/b.ts": ok, /Users/gyula/other/c.ts kept'
     )
     expect(formatPathsToRelative('cat /Users/gyula/project/a.ts:12', cwd)).toBe('cat ./a.ts:12')
@@ -134,7 +140,7 @@ describe('formatToolInputPaths', () => {
       count: 3,
       nested: { path: '/Users/gyula/project/src/a.ts' },
     }
-    expect(formatToolInputPaths(input, cwd)).toEqual({
+    expect(posixStrings(formatToolInputPaths(input, cwd))).toEqual({
       file_path: './src/a.ts',
       command: 'cat ./src/a.ts',
       description: 'no paths here',

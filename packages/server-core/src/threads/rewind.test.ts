@@ -107,6 +107,8 @@ beforeEach(() => {
   sh(repo, ['init', '-q', '-b', 'main'])
   sh(repo, ['config', 'user.email', 'dev@example.com'])
   sh(repo, ['config', 'user.name', 'Dev'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  sh(repo, ['config', 'core.autocrlf', 'false'])
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
   writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
   sh(repo, ['add', '.'])
@@ -131,8 +133,17 @@ beforeEach(() => {
   project = createProject(root, { name: 'Shop', workingDirectory: repo })
 })
 
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // On Windows a git the runner started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 const get = (id: string) => readThreadsIndex(root, project.slug).threads.find(t => t.id === id)!

@@ -190,10 +190,17 @@ export class AgentIgnoreChecker {
     this.snapshot = snapshot;
     this.pathApi = options.pathApi ?? nodePath;
     this.projectRoot = resolveToolPath(snapshot.projectRoot, '', this.pathApi);
-    this.exemptRoots = snapshot.exemptRoots.map((root) => resolveToolPath(root, '', this.pathApi));
-    this.internalPaths = snapshot.internalPaths.map((internal) => resolveToolPath(internal, '', this.pathApi));
     this.longPath = this.pathApi.sep === '\\' ? options.longPath ?? windowsLongPath : null;
     this.projectRoots = [this.projectRoot, ...this.longForms(this.projectRoot)];
+    // Exempt folders in both forms as well: a path is also checked in its long form, and a
+    // workspace under a short-named folder (TEMP is often `C:\Users\ADMINI~1\…`) must stay
+    // exempt then too, or its sessions/ fall under the project's patterns.
+    const withLongForms = (path: string) => {
+      const resolved = resolveToolPath(path, '', this.pathApi);
+      return [resolved, ...this.longForms(resolved)];
+    };
+    this.exemptRoots = snapshot.exemptRoots.flatMap(withLongForms);
+    this.internalPaths = snapshot.internalPaths.flatMap(withLongForms);
     const rules: IgnoreRule[] = [];
     this.globalLabels = new Set();
     for (const source of snapshot.sources) {

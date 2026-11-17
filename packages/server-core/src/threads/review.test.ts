@@ -3,7 +3,7 @@
  * real git repositories.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,6 +14,9 @@ import { ThreadReviewGit } from './review'
 import { ThreadWorktrees } from './worktrees'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 let dir: string
 let repo: string
@@ -28,6 +31,8 @@ function initRepo(): void {
   sh(repo, ['init', '-q', '-b', 'main'])
   sh(repo, ['config', 'user.email', 'dev@example.com'])
   sh(repo, ['config', 'user.name', 'Dev'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  sh(repo, ['config', 'core.autocrlf', 'false'])
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
   writeFileSync(join(repo, 'app.ts'), 'export const a = 1\nexport const b = 2\n')
   writeFileSync(join(repo, 'old.ts'), 'gone soon\n')
@@ -49,7 +54,8 @@ async function worktreeThread(id = 'thr_aaaaaaaa0000'): Promise<ThreadRecord> {
 }
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr11-')))
+  // The long form git gives too (a Windows temp path can be an 8.3 short name, ADMINI~1)
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'thr11-')))
   const base = join(dir, 'home', '.nexgile', 'worktrees')
   const hooksBase = join(dir, 'home', '.nexgile', 'thread-hooks')
   worktrees = new ThreadWorktrees({ base, hooksBase })
@@ -57,8 +63,17 @@ beforeEach(() => {
   initRepo()
 })
 
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 describe('Review changes', () => {

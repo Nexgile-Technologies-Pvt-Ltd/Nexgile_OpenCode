@@ -25,8 +25,10 @@ describe('locating VS Code', () => {
     const mac = vscodeSourceCandidates({ platform: 'darwin', home: '/Users/u', env: {} })
     expect(mac.find(s => s.product === 'code-insiders')?.userDir).toBe('/Users/u/Library/Application Support/Code - Insiders/User')
     const win = vscodeSourceCandidates({ platform: 'win32', home: 'C:\\Users\\u', env: { APPDATA: 'C:\\Users\\u\\AppData\\Roaming' } })
-    expect(win.find(s => s.product === 'code')?.userDir).toContain(join('Roaming', 'Code', 'User'))
-    expect(vscodeSourceCandidates({ platform: 'linux', home: '/h', env: { VSCODE_PORTABLE: '/opt/code/data' } })[0]?.userDir).toBe(join('/opt/code/data', 'user-data', 'User'))
+    // Each platform's own separators, whichever machine runs the test
+    expect(win.find(s => s.product === 'code')?.userDir).toBe('C:\\Users\\u\\AppData\\Roaming\\Code\\User')
+    expect(win.find(s => s.product === 'code')?.extensionsDir).toBe('C:\\Users\\u\\.vscode\\extensions')
+    expect(vscodeSourceCandidates({ platform: 'linux', home: '/h', env: { VSCODE_PORTABLE: '/opt/code/data' } })[0]?.userDir).toBe('/opt/code/data/user-data/User')
   })
 
   it('finds installs with settings, keybindings, extensions and named profiles', () => {

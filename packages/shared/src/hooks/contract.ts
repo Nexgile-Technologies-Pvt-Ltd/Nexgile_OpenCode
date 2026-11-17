@@ -14,7 +14,7 @@
  */
 
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, relative, resolve } from 'node:path';
+import { posix, win32 } from 'node:path';
 import {
   canHookEventBlock,
   FILE_HOOK_EVENTS,
@@ -257,9 +257,14 @@ export function isReservedHookEnvKey(key: string): boolean {
   return RESERVED_ENV_PATTERNS.some(pattern => (typeof pattern === 'string' ? upper === pattern : pattern.test(key) || pattern.test(upper)));
 }
 
-/** PATH without entries a repository controls (relative ones, and folders inside the project). */
-export function scrubHookPath(rawPath: string | undefined, projectRoot: string): string {
+/**
+ * PATH without entries a repository controls (relative ones, and folders inside the project).
+ * Read with the rules of `platform` (its separator and path syntax), not the host's: a Linux PATH
+ * read on Windows was one `;`-less entry, so the project's folders and `./bin` stayed in it.
+ */
+export function scrubHookPath(rawPath: string | undefined, projectRoot: string, platform: NodeJS.Platform = process.platform): string {
   if (!rawPath) return '';
+  const { delimiter, isAbsolute, relative, resolve } = platform === 'win32' ? win32 : posix;
   const root = resolve(projectRoot);
   return rawPath
     .split(delimiter)
@@ -306,7 +311,7 @@ export function buildHookEnvWith(
   const env: Record<string, string> = {};
   const lookup = (key: string) => source[key] ?? source[key.toUpperCase()] ?? Object.entries(source).find(([k]) => k.toUpperCase() === key.toUpperCase())?.[1];
 
-  const path = scrubHookPath(lookup('PATH'), options.projectRoot);
+  const path = scrubHookPath(lookup('PATH'), options.projectRoot, platform);
   if (path) env.PATH = path;
   const home = homedir();
   env.HOME = home;

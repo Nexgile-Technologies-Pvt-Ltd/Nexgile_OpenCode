@@ -143,6 +143,9 @@ export function findAllProjectContextFiles(directory: string): string[] {
       nocase: true,
       ignore: ignorePatterns,
       absolute: false,
+      // `/` on Windows too: the depth sort, the "(root)" label and the selected-path filter
+      // all split on `/` (with `\` every nested file was listed as a root file).
+      posix: true,
     });
 
     if (matches.length === 0) {

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buildHookEnv, escapeHookAgentText, interpretHookAnswer, isReservedHookEnvKey, scrubHookPath, type HookAnswerExtra } from '../contract.ts';
 import { matchesHookModes, matchesHookToolEntry, type HookCommandResult, type HookCommandSpec } from '../engine.ts';
 import type { HookEventName } from '../events.ts';
@@ -170,7 +170,8 @@ describe('JSON answers', () => {
   it('keeps the watched files a hook returns', async () => {
     const s = session([hook('TaskStart')], () => result(0, '{"hookSpecificOutput":{"hookEventName":"TaskStart","watchPaths":[".envrc"]}}'));
     await s.emit('TaskStart', { subject: 'new', fields: { start: { reason: 'new' } } });
-    expect(s.watchedFiles()).toEqual([join(ROOT, '.envrc')]);
+    // resolve(): on Windows the project folder is on the current drive (C:\tmp\…)
+    expect(s.watchedFiles()).toEqual([resolve(ROOT, '.envrc')]);
     s.dispose();
   });
 });
@@ -222,7 +223,8 @@ describe('environment', () => {
   });
 
   it('drops PATH entries inside the project and relative ones', () => {
-    expect(scrubHookPath(['/usr/bin', `${ROOT}/bin`, 'bin', '.', '/opt/bin'].join(':'), ROOT)).toBe('/usr/bin:/opt/bin');
+    expect(scrubHookPath(['/usr/bin', `${ROOT}/bin`, 'bin', '.', '/opt/bin'].join(':'), ROOT, 'linux')).toBe('/usr/bin:/opt/bin');
+    expect(scrubHookPath(['C:\\Windows\\System32', 'C:\\repo\\node_modules\\.bin', 'c:\\REPO', 'bin', '.\\tools', 'D:\\tools'].join(';'), 'C:\\repo', 'win32')).toBe('C:\\Windows\\System32;D:\\tools');
   });
 });
 

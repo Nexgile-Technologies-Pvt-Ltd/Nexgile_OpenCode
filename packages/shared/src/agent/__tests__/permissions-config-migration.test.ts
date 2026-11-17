@@ -5,17 +5,21 @@ import { tmpdir } from 'node:os';
 
 const originalCwd = process.cwd();
 const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
+const dirs: string[] = [];
 
 afterEach(() => {
+  // Back out of the test folder first: Windows cannot delete the working directory
   process.chdir(originalCwd);
   if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
   else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe('ensureDefaultPermissions migration', () => {
   it('merges new bundled defaults into existing installed file and preserves customizations', async () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'permissions-bundle-'));
     const tempConfig = mkdtempSync(join(tmpdir(), 'permissions-config-'));
+    dirs.push(tempRoot, tempConfig);
 
     const bundledDir = join(tempRoot, 'resources', 'permissions');
     mkdirSync(bundledDir, { recursive: true });
@@ -80,8 +84,5 @@ describe('ensureDefaultPermissions migration', () => {
     const blockedCommandHints = merged.blockedCommandHints as Array<{ command: string; reason: string }>;
     expect(blockedCommandHints.some(h => h.command === 'printf')).toBe(true);
     expect(blockedCommandHints.some(h => h.command === 'sed')).toBe(true);
-
-    rmSync(tempRoot, { recursive: true, force: true });
-    rmSync(tempConfig, { recursive: true, force: true });
   });
 });

@@ -63,7 +63,11 @@ class ProcessHost implements DevServerHost {
     if (s.info.running) {
       await new Promise<void>(resolve => {
         s.child.once('exit', () => resolve())
-        s.child.kill('SIGTERM')
+        // On Windows sh runs the app as its own child (no real exec), and killing sh alone leaves
+        // the app running: end the whole tree
+        if (process.platform === 'win32') {
+          try { execFileSync('taskkill', ['/pid', String(s.child.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* already gone */ }
+        } else s.child.kill('SIGTERM')
       })
     }
     return { ...s.info }
@@ -166,7 +170,16 @@ beforeEach(async () => {
 afterEach(async () => {
   await host.stopAll()
   for (const server of blockers.splice(0)) server.close()
-  rmSync(dir, { recursive: true, force: true })
+  // On Windows a process that just ended can hold a file for a moment (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 function newProject(runCommand: string | undefined = RUN_COMMAND) {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
@@ -11,7 +11,9 @@ let fakeCmd: string
 let fakeWsl: string
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'profile-shell-'))
+  // The real (long) path: Windows' temp folder can be an 8.3 short name (C:\Users\ADMINI~1\...),
+  // which PowerShell reports in its long form.
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'profile-shell-')))
   // Stand-ins for cmd.exe and wsl.exe: they check the arguments the profile passes and run the
   // command from the environment variable, as cmd's %VAR% expansion and WSLENV do.
   fakeCmd = join(dir, 'cmd')
@@ -124,7 +126,10 @@ describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', (
     expect(result.exitCode).toBe(0)
     expect((await run(ops, 'echo pipe-test | findstr pipe-test')).output.trim()).toBe('pipe-test')
     writeFileSync(join(dir, 'space name.cmd'), '@echo off\r\necho quoted program\r\n')
-    expect((await run(ops, '"space name.cmd"')).output.trim()).toBe('quoted program')
+    // NoDefaultCurrentDirectoryInExePath (set by some launchers, e.g. Claude Code) stops cmd
+    // finding programs in the working directory; this checks the quoting, so leave it out.
+    const cwdLookupEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'))
+    expect((await run(ops, '"space name.cmd"', { env: cwdLookupEnv })).output.trim()).toBe('quoted program')
   })
 
   it('runs PowerShell syntax and stops its process on timeout and abort', async () => {

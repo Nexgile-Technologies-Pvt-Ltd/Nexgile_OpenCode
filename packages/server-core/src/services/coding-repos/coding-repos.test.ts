@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { cloneRootFor, discoverLocalRepos, findRepoDirs, SCAN_DEPTH, scanRoots } from './discover'
 import { isValidNameWithOwner, parseGhRepoList } from './github'
 import { branchSlug, createWorktree, gitReason, worktreePath,
@@ -16,7 +16,9 @@ const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).trim()
 
 beforeAll(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'coding-repos-')))
+  // The real path as git reports it: on Windows TEMP is often an 8.3 short name (ADMINI~1), which only
+  // `realpathSync.native` expands
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'coding-repos-')))
   workspace = join(base, 'code')
   mkdirSync(workspace)
   // An "upstream" with main + a remote HEAD, so clones get origin/HEAD
@@ -142,9 +144,11 @@ describe('scanRoots', () => {
   })
 
   it('drops roots inside workspace data folders', () => {
-    expect(scanRoots({ workspaceFolder: '/Users/me/Workspace/CraftAgentWS', recentGitDirs: [], skipDirs: ['/Users/me/Workspace/CraftAgentWS'], home })).toEqual([])
-    expect(scanRoots({ workspaceFolder: '/Users/me/ws/sessions', recentGitDirs: [], skipDirs: ['/Users/me/ws'], home })).toEqual([])
-    expect(scanRoots({ workspaceFolder: '/Users/me/ws-other', recentGitDirs: [], skipDirs: ['/Users/me/ws'], home })).toEqual([{ dir: '/Users/me/ws-other', depth: SCAN_DEPTH }])
+    // Host paths: "inside" is checked with the host's separator, as the folders it gets are
+    const at = (path: string) => resolve(path)
+    expect(scanRoots({ workspaceFolder: at('/Users/me/Workspace/CraftAgentWS'), recentGitDirs: [], skipDirs: [at('/Users/me/Workspace/CraftAgentWS')], home })).toEqual([])
+    expect(scanRoots({ workspaceFolder: at('/Users/me/ws/sessions'), recentGitDirs: [], skipDirs: [at('/Users/me/ws')], home })).toEqual([])
+    expect(scanRoots({ workspaceFolder: at('/Users/me/ws-other'), recentGitDirs: [], skipDirs: [at('/Users/me/ws')], home })).toEqual([{ dir: at('/Users/me/ws-other'), depth: SCAN_DEPTH }])
   })
 })
 
@@ -163,9 +167,10 @@ describe('worktree naming', () => {
     expect(branchSlug('feat/My Thing!')).toBe('My-Thing-')
   })
   it('puts plain-clone worktrees next to the clone and bare-layout ones inside the layout, de-duplicated', () => {
-    const taken = new Set(['/code/app-x'])
-    expect(worktreePath('/code/app/.git', 'feat/x', p => taken.has(p))).toBe('/code/app-x-2')
-    expect(worktreePath('/code/layout/.bare', 'feat/x', () => false)).toBe('/code/layout/x')
+    // Host paths: worktree folders are built with the host's path rules
+    const taken = new Set([resolve('/code/app-x')])
+    expect(worktreePath(resolve('/code/app/.git'), 'feat/x', p => taken.has(p))).toBe(resolve('/code/app-x-2'))
+    expect(worktreePath(resolve('/code/layout/.bare'), 'feat/x', () => false)).toBe(resolve('/code/layout/x'))
   })
 })
 

@@ -20,9 +20,9 @@
  */
 
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
-import { collectShellCommands, commandBaseName, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
 type Risk = Exclude<GuardedModeRisk, 'unchecked'>;
 
@@ -94,7 +94,8 @@ const MCP_EXTERNAL = /(?:^|[-_.:])(?:send|post|publish|email|mail|message|reply|
 function isScratchPath(target: string): boolean {
   if (target === '/dev/null' || target === 'NUL' || target === 'nul' || target.startsWith('/dev/std') || target.startsWith('/dev/fd/')) return true;
   const tmp = [tmpdir(), '/tmp', '/private/tmp', '/var/tmp', '/private/var/folders'];
-  return tmp.some(dir => target === dir || target.startsWith(`${dir}/`));
+  // `sep` too: a resolved Windows path goes on with `\`
+  return tmp.some(dir => target === dir || target.startsWith(`${dir}/`) || target.startsWith(`${dir}${sep}`));
 }
 
 function expandHome(path: string): string {
@@ -112,7 +113,10 @@ function isInside(base: string, target: string): boolean {
 /** Absolute path of a shell word that names a file, or null for flags and non-paths. */
 function pathArgument(word: string, workingDirectory: string | undefined): string | null {
   if (!word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(')) return null;
-  const expanded = expandHome(word);
+  // Devices as written: on Windows, resolve() made `2>/dev/null` a write to C:\dev\null
+  if (isDeviceTarget(word)) return word;
+  // Git Bash on Windows: `/c/x` is C:\x and `/tmp` the temp folder, as folder scope reads them
+  const expanded = expandHome(shellPathToNative(word));
   if (isAbsolute(expanded)) return resolve(expanded);
   if (!workingDirectory) return null;
   return resolve(workingDirectory, expanded);

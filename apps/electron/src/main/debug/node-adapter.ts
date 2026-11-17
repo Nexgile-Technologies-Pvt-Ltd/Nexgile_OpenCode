@@ -16,7 +16,7 @@
 
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { realpathSync } from 'node:fs'
-import { basename } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { DapEvent, DapMessage, DapRequest, DapResponse, DapTransport } from './dap-protocol'
 import { connectCdp, type CdpLike } from './cdp-connection'
@@ -77,11 +77,14 @@ export function urlRegexForPath(path: string, platform: NodeJS.Platform = proces
   } catch {
     // Not on disk: its name as given
   }
+  const windows = platform === 'win32'
   const variants = new Set<string>()
   for (const name of real && real !== path ? [path, real] : [path]) {
     variants.add(name)
-    variants.add(pathToFileURL(name).href)
-    if (platform === 'win32') variants.add(name.replace(/\\/g, '/'))
+    // The file URL by the named platform's rules, not the host's. The inspector leaves `~` (as in
+    // ADMINI~1) as it is; Bun's pathToFileURL writes it as %7E, the same URL that would not match.
+    variants.add(pathToFileURL(name, { windows }).href.replace(/%7E/gi, '~'))
+    if (windows) variants.add(name.replace(/\\/g, '/'))
   }
   let source = `^(?:${[...variants].map(escapeRegex).join('|')})$`
   if (platform === 'win32' || platform === 'darwin') {
@@ -92,10 +95,10 @@ export function urlRegexForPath(path: string, platform: NodeJS.Platform = proces
 }
 
 /** A script URL from the inspector as a file path, or null for code with no file (node:internal…) */
-export function scriptUrlToPath(url: string | undefined): string | null {
+export function scriptUrlToPath(url: string | undefined, platform: NodeJS.Platform = process.platform): string | null {
   if (!url) return null
   if (url.startsWith('file://')) {
-    try { return fileURLToPath(url) } catch { return null }
+    try { return fileURLToPath(url, { windows: platform === 'win32' }) } catch { return null }
   }
   if (url.startsWith('/') || /^[A-Za-z]:[\\/]/.test(url)) return url
   return null
@@ -379,9 +382,10 @@ export class NodeDebugAdapter implements DapTransport {
     const frames = this.callFrames ?? []
     const start = typeof args.startFrame === 'number' ? args.startFrame : 0
     const levels = typeof args.levels === 'number' && args.levels > 0 ? args.levels : frames.length
+    const { basename } = this.platform === 'win32' ? win32 : posix
     const stackFrames = frames.slice(start, start + levels).map((frame, i) => {
       const url = this.scripts.get(frame.location.scriptId) ?? frame.url
-      const path = scriptUrlToPath(url)
+      const path = scriptUrlToPath(url, this.platform)
       return {
         id: start + i + 1,
         name: frame.functionName || '(anonymous)',

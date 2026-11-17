@@ -2,7 +2,7 @@
  * BRW-12: an environment's `network` settings, resolved for the browser (and journey reruns).
  */
 import { describe, expect, it } from 'bun:test'
-import { join } from 'node:path'
+import { resolve } from 'node:path'
 import {
   environmentHosts,
   environmentProxyPac,
@@ -55,7 +55,8 @@ describe('resolveEnvironmentNetwork', () => {
       '/projects/shop',
       async () => 'pfx-pass',
     )
-    expect(network.clientCertificates).toEqual([{ origin: 'https://mtls.staging.example.com', pfxPath: join('/projects/shop', 'certs/client.pfx'), passphrase: 'pfx-pass' }])
+    // Resolved against the project folder (`C:\projects\shop\…` on Windows)
+    expect(network.clientCertificates).toEqual([{ origin: 'https://mtls.staging.example.com', pfxPath: resolve('/projects/shop', 'certs/client.pfx'), passphrase: 'pfx-pass' }])
     expect(network.problems[0]).toContain('names no single site')
   })
 

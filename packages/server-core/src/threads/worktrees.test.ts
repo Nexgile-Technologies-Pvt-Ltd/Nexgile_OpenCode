@@ -9,7 +9,7 @@
  * Reopen puts back, Update from base, and Max Worktrees.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,6 +28,11 @@ import { ThreadWorktrees } from './worktrees'
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
   execFileSync('git', args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' }).trim()
 
+/** The setup command runs through the system shell: cmd.exe on Windows, sh elsewhere. */
+const win = process.platform === 'win32'
+// A test here runs git over a hundred times; each run takes ~60ms on Windows, a few ms elsewhere
+if (win) setDefaultTimeout(30_000)
+
 let dir: string
 let repo: string
 let origin: string
@@ -42,6 +47,8 @@ function initRepo(): void {
   sh(repo, ['init', '-q', '-b', 'main'])
   sh(repo, ['config', 'user.email', 'dev@example.com'])
   sh(repo, ['config', 'user.name', 'Dev'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  sh(repo, ['config', 'core.autocrlf', 'false'])
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\n.env\n*.log\n')
   writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
   sh(repo, ['add', '.'])
@@ -58,8 +65,17 @@ beforeEach(() => {
   initRepo()
 })
 
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 describe('names', () => {
@@ -170,14 +186,14 @@ describe('ThreadWorktrees', () => {
   })
 
   it('runs the setup command with a timeout and keeps its output', async () => {
-    const ok = await worktrees.runSetup('echo installing && echo "$GREETING"', repo, { GREETING: 'hello' })
+    const ok = await worktrees.runSetup(win ? 'echo installing && echo %GREETING%' : 'echo installing && echo "$GREETING"', repo, { GREETING: 'hello' })
     expect(ok.state).toBe('done')
     expect(ok.output).toContain('installing')
     expect(ok.output).toContain('hello')
-    const failed = await worktrees.runSetup('echo boom >&2; exit 3', repo, {})
+    const failed = await worktrees.runSetup(win ? 'echo boom 1>&2 & exit 3' : 'echo boom >&2; exit 3', repo, {})
     expect(failed).toMatchObject({ state: 'failed' })
     expect(failed.output).toContain('boom')
-    const slow = await worktrees.runSetup('sleep 5', repo, {}, 200)
+    const slow = await worktrees.runSetup(win ? 'ping -n 6 127.0.0.1 >nul' : 'sleep 5', repo, {}, 200)
     expect(slow.state).toBe('timed_out')
   })
 
@@ -206,7 +222,8 @@ describe('ThreadWorktrees', () => {
     expect(await worktrees.remove({ projectId: 'p', thread: { ...thread, running: true }, why: 'resolved' })).toMatchObject({ kept: { reason: 'working' } })
     expect(await worktrees.remove({ projectId: 'p', thread: { ...thread, pinned: true }, why: 'resolved' })).toMatchObject({ kept: { reason: 'pinned' } })
     writeFileSync(join(place.worktree, '.git-merge-head-probe'), '')
-    sh(place.worktree, ['update-ref', 'MERGE_HEAD', 'HEAD'])
+    // As a merge leaves it: newer git refuses `update-ref MERGE_HEAD`, so the file is written
+    writeFileSync(sh(place.worktree, ['rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD']), `${sh(place.worktree, ['rev-parse', 'HEAD'])}\n`)
     expect(await worktrees.remove({ projectId: 'p', thread, why: 'resolved' })).toMatchObject({ kept: { reason: 'merging' } })
   })
 
@@ -360,7 +377,8 @@ describe('ThreadRunner with worktrees', () => {
 
   it('runs the setup command first; a failed one waits on Retry setup or Start anyway', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
-    updateProject(root, project.slug, { environment: { variables: [], secretNames: [], setupCommand: 'test -f ready.txt && echo "port $PORT"' } })
+    const setupCommand = win ? 'if exist ready.txt (echo port %PORT%) else (exit 1)' : 'test -f ready.txt && echo "port $PORT"'
+    updateProject(root, project.slug, { environment: { variables: [], secretNames: [], setupCommand } })
     const th = add(project.slug, 'Needs setup')
     await runner.schedule('ws', project.id)
     await runner.settled()

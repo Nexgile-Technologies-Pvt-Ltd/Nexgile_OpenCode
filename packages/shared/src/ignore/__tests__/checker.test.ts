@@ -260,6 +260,22 @@ describe('AgentIgnoreChecker', () => {
         expect(c.isIgnored('C:\\NexgileQA\\project\\SECRET~1\\key.txt')).toBe(true);
       });
 
+      it('finds short-named exempt and internal folders by their long names too', () => {
+        // The workspace is the project root, given with short names: its internals stay usable
+        const workspace = shortWin({
+          projectRoot: 'C:\\PROGRA~1\\NEXGIL~1',
+          sources: [{ label: '.nexgileignore', global: false, content: 'sessions/\n' }],
+          internalPaths: ['C:\\PROGRA~1\\NEXGIL~1\\sessions'],
+        });
+        expect(workspace.isIgnored('C:\\PROGRA~1\\NEXGIL~1\\sessions\\s1\\session.jsonl')).toBe(false);
+        expect(workspace.isIgnored('C:\\Program Files\\NexgileQA project\\sessions\\s1\\session.jsonl')).toBe(false);
+        // An exempt folder outside the project is out of reach of the global patterns either way
+        const exempt = shortWin({ exemptRoots: ['C:\\PROGRA~1\\NEXGIL~1'] });
+        expect(exempt.isIgnored('C:\\PROGRA~1\\NEXGIL~1\\server.pem')).toBe(false);
+        expect(exempt.isIgnored('C:\\Program Files\\NexgileQA project\\server.pem')).toBe(false);
+        expect(exempt.isIgnored('C:\\elsewhere\\server.pem')).toBe(true);
+      });
+
       it('leaves paths unchanged off Windows', () => {
         if (process.platform !== 'win32') expect(windowsLongPath('C:\\PROGRA~1\\x')).toBe('C:\\PROGRA~1\\x');
       });

@@ -12,7 +12,9 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
 
 beforeAll(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pr-watch-git-')))
+  // The real path as git reports it: on Windows TEMP is often an 8.3 short name (ADMINI~1), which only
+  // `realpathSync.native` expands
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'pr-watch-git-')))
   const remote = join(base, 'remote.git')
   git(base, 'init', '--bare', '-b', 'main', remote)
   clone = join(base, 'clone')

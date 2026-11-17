@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, jest } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '../../transport/types'
@@ -62,6 +62,7 @@ function encodeParts(value: unknown, splitAt?: number) {
 }
 
 afterEach(() => {
+  jest.useRealTimers()
   delete process.env.NEXGILE_TRANSFER_TTL_MS
   __resetTransferStateForTests()
 })
@@ -162,6 +163,9 @@ describe('chunked transfer handlers', () => {
 
   it('refreshes TTL as chunks arrive so slow healthy uploads survive', async () => {
     process.env.NEXGILE_TRANSFER_TTL_MS = '40'
+    // Simulated time: with real timers the 15 ms margin under the TTL was less than a stall of the
+    // event loop (a 25 ms setTimeout fired after up to 48 ms on Windows), so the upload expired.
+    jest.useFakeTimers()
 
     const { start, chunk, commit } = createHarness()
     const payload = encodeParts({ hello: 'world', slow: true }, 8)
@@ -177,14 +181,15 @@ describe('chunked transfer handlers', () => {
       checksum: payload.checksum,
     }) as { transferId: string }
 
-    await new Promise(resolve => setTimeout(resolve, 25))
+    jest.advanceTimersByTime(25)
     await chunk(ctx('client-1'), {
       transferId,
       index: 0,
       data: payload.chunks[0],
     })
 
-    await new Promise(resolve => setTimeout(resolve, 25))
+    // 50 ms since start: past the TTL, alive only because the first chunk refreshed it
+    jest.advanceTimersByTime(25)
     await chunk(ctx('client-1'), {
       transferId,
       index: 1,

@@ -82,7 +82,8 @@ describe('collectSuggestionCandidates', () => {
     expect(candidates.map(c => `${c.kind}:${c.slug}`)).toEqual(['source:linear', 'source:files', 'skill:deploy'])
     expect(candidates[0]).toMatchObject({ name: 'Source linear', description: 'Issue tracking', path: '/ws/sources/linear' })
     expect(candidates[1]!.description).toBe('files-provider')
-    expect(candidates[2]!.path).toBe('/ws/skills/deploy/SKILL.md')
+    // The skill file is joined to the skill's folder with the host's separator
+    expect(candidates[2]!.path).toBe(join('/ws/skills/deploy', 'SKILL.md'))
   })
 
   it('caps the offer', () => {
@@ -192,7 +193,7 @@ describe('formatSuggestionHint', () => {
     const [linear, deploy] = collectSuggestionCandidates({ skills: [skill('deploy')], sources: [source('linear')], activeSourceSlugs: [] })
     const skillHint = formatSuggestionHint(deploy!)
     const sourceHint = formatSuggestionHint(linear!)
-    expect(skillHint).toContain('/ws/skills/deploy/SKILL.md')
+    expect(skillHint).toContain(join('/ws/skills/deploy', 'SKILL.md'))
     expect(sourceHint).toContain('source_test')
     for (const hint of [skillHint, sourceHint]) {
       expect(hint).toStartWith('<system-reminder>')

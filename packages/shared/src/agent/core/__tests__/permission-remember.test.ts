@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, isDangerousArgv } from '../permission-remember.ts';
 
 const exact = (...argv: string[]) => `exact:${JSON.stringify(argv)}`;
@@ -91,10 +91,11 @@ describe('isDangerousArgv', () => {
 
 describe('getFileWriteRememberKey', () => {
   it('keys a write by the folder it goes into', () => {
-    expect(getFileWriteRememberKey('/repo/src/a.ts')).toBe('write:/repo/src');
-    expect(getFileWriteRememberKey('/repo/src/b.ts')).toBe('write:/repo/src');
+    // resolve(): on Windows the folder is on the current drive (C:\repo\src)
+    expect(getFileWriteRememberKey('/repo/src/a.ts')).toBe(`write:${resolve('/repo/src')}`);
+    expect(getFileWriteRememberKey('/repo/src/b.ts')).toBe(`write:${resolve('/repo/src')}`);
     expect(getFileWriteRememberKey('~/.ssh/authorized_keys')).toBe(`write:${join(homedir(), '.ssh')}`);
-    expect(getFileWriteRememberKey('/repo/src/../../etc/hosts')).toBe('write:/etc');
+    expect(getFileWriteRememberKey('/repo/src/../../etc/hosts')).toBe(`write:${resolve('/etc')}`);
   });
 });
 

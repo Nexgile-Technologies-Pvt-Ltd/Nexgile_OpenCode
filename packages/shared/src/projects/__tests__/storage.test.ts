@@ -41,7 +41,9 @@ describe('sanitizeAssetFilename', () => {
   });
 
   it('strips path separators and leading dots so an upload stays in the assets dir', () => {
-    expect(sanitizeAssetFilename('..\\..\\etc\\passwd')).toBe('etcpasswd');
+    // `\` is a folder separator on Windows, so `basename` already drops `..\..\etc\` there;
+    // elsewhere it is an ordinary character and the separator strip removes it.
+    expect(sanitizeAssetFilename('..\\..\\etc\\passwd')).toBe(process.platform === 'win32' ? 'passwd' : 'etcpasswd');
   });
 
   it('falls back to a generated name when the input reduces to empty', () => {

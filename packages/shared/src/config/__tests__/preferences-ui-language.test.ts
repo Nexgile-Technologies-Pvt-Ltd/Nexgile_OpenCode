@@ -124,15 +124,17 @@ describe('preferences.uiLanguage', () => {
     it('is idempotent — does not rewrite the file when value is unchanged', () => {
       const { configDir, prefsFile } = setupDir();
       try {
+        // JSON.stringify quotes the path for the script: a Windows path's `\` (as in `Temp\2`)
+        // would otherwise be read as an escape, and an octal one is a syntax error in a module.
         const r = runScript(configDir, `
           import { setPersistedUiLanguage } from '${PREFS_MODULE}';
           import { statSync } from 'fs';
           setPersistedUiLanguage('en');
-          const first = statSync('${prefsFile}').mtimeMs;
+          const first = statSync(${JSON.stringify(prefsFile)}).mtimeMs;
           const start = Date.now();
           while (Date.now() - start < 30) {}
           setPersistedUiLanguage('en');
-          const second = statSync('${prefsFile}').mtimeMs;
+          const second = statSync(${JSON.stringify(prefsFile)}).mtimeMs;
           console.log(JSON.stringify({ first, second }));
         `);
         expect(r.exitCode).toBe(0);

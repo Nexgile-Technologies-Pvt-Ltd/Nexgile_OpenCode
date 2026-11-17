@@ -153,7 +153,8 @@ describe('install', () => {
     const local = loadSourceConfig(workspaceRoot, 'gh-local')!;
     expect(local.plugin).toBe('github-tools');
     expect(local.mcp?.transport).toBe('stdio');
-    expect(local.mcp?.command).toBe(join(pluginDir, 'bin/server'));
+    // `${CLAUDE_PLUGIN_ROOT}` is replaced as text (as Claude Code does): the rest stays as the plugin wrote it
+    expect(local.mcp?.command).toBe(`${pluginDir}/bin/server`);
     expect(local.mcp?.args).toEqual(['--root', pluginDir]);
     expect(loadSourceConfig(workspaceRoot, 'gh-remote')?.mcp).toMatchObject({ transport: 'http', url: 'https://example.com/mcp', authType: 'none' });
     const api = loadSourceConfig(workspaceRoot, 'gh-api')!;

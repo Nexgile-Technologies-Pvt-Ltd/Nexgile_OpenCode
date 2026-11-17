@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rewriteBashWithRtk } from '../rtk-rewrite.ts';
 import { meetsMinVersion, RTK_MIN_SAFE_VERSION } from '../rtk-detector.ts';
+import { createFakeRtk, FAKE_RTK_SETUP_MS } from './fake-rtk.ts';
 
 // A /bin/sh fake can take longer than the production 200 ms budget under test load.
 const SLOW_SPAWN_MS = 5_000;
@@ -13,11 +14,9 @@ let fakeRtk: string;
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'rtk-rewrite-'));
-  fakeRtk = join(dir, 'rtk');
   // Mimics `rtk rewrite "<cmd>"`: prefixes the command with rtk and signals "rewrite" (exit 0).
-  writeFileSync(fakeRtk, '#!/bin/sh\n[ "$1" = rewrite ] || exit 1\necho "rtk $2"\nexit 0\n');
-  chmodSync(fakeRtk, 0o755);
-});
+  fakeRtk = createFakeRtk(dir);
+}, FAKE_RTK_SETUP_MS);
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

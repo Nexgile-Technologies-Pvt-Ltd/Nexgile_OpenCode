@@ -100,8 +100,13 @@ describe('diagnostics from the wire', () => {
   })
 
   it('turns file URIs into paths and back', () => {
-    expect(uriToPath(fileUri('/tmp/a b/c.ts'))).toBe('/tmp/a b/c.ts')
-    expect(fileUri('/tmp/a b/c.ts')).toBe('file:///tmp/a%20b/c.ts')
+    // File paths of the system the app runs on: a Windows path has a drive.
+    const windows = process.platform === 'win32'
+    const path = windows ? 'C:\\tmp\\a b\\c.ts' : '/tmp/a b/c.ts'
+    expect(uriToPath(fileUri(path))).toBe(path)
+    expect(fileUri(path)).toBe(windows ? 'file:///C:/tmp/a%20b/c.ts' : 'file:///tmp/a%20b/c.ts')
+    // Servers may send a lower-case drive letter; paths come back with the upper-case one.
+    if (windows) expect(uriToPath('file:///c:/tmp/a%20b/c.ts')).toBe(path)
     expect(uriToPath('untitled:Untitled-1')).toBeNull()
   })
 

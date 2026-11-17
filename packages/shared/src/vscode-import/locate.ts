@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
-import { join } from 'path'
+import { join, posix, win32 } from 'path'
 import { stripJsonComments } from '../keybindings/format.ts'
 
 export type VsCodeProduct = 'code' | 'code-insiders' | 'vscodium' | 'portable' | 'custom'
@@ -54,8 +54,14 @@ export interface LocateOptions {
   env: Record<string, string | undefined>
 }
 
+/** Path rules of the platform the folders are for, not of the machine running this code. */
+function pathFor(platform: NodeJS.Platform): typeof posix {
+  return platform === 'win32' ? win32 : posix
+}
+
 /** The OS app-data folder VS Code keeps its `<Product>/User` folder in. */
 function appDataDir({ platform, home, env }: LocateOptions): string {
+  const { join } = pathFor(platform)
   if (platform === 'darwin') return join(home, 'Library', 'Application Support')
   if (platform === 'win32') return env.APPDATA || join(home, 'AppData', 'Roaming')
   return env.XDG_CONFIG_HOME || join(home, '.config')
@@ -63,6 +69,7 @@ function appDataDir({ platform, home, env }: LocateOptions): string {
 
 /** Default-profile user folders for every known product, whether or not they exist. */
 export function vscodeSourceCandidates(options: LocateOptions): VsCodeSource[] {
+  const { join } = pathFor(options.platform)
   const base = appDataDir(options)
   const sources: VsCodeSource[] = []
   // Portable mode (VSCODE_PORTABLE points at the install's data folder)

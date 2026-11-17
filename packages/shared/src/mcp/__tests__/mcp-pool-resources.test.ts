@@ -336,7 +336,11 @@ describe('CraftMcpClient resources & prompts over stdio', () => {
         expect(listing.resourceTemplates.map(t => t.uriTemplate)).toEqual(['docs://guides/{name}']);
 
         expect(await pool.readResource('docs', 'docs://guides/style')).toBe('# style');
-        await expect(pool.readResource('docs', 'docs://guides/missing')).rejects.toThrow('Resource not found');
+        // Let the call settle before `expect(...).rejects`: on Windows Bun 1.4 waits for a pending
+        // promise there without passing on the child's pipe I/O, so the reply never arrived.
+        const missing = pool.readResource('docs', 'docs://guides/missing');
+        await missing.catch(() => {});
+        await expect(missing).rejects.toThrow('Resource not found');
 
         expect((await pool.listPrompts('docs')).prompts.map(p => p.name)).toEqual(['review']);
         expect(await pool.getPrompt('docs', 'review', { topic: 'MCP' })).toBe('[user]\nReview MCP');

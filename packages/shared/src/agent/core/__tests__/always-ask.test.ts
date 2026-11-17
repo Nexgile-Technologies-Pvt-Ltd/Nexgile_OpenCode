@@ -104,7 +104,9 @@ describe('getAlwaysAskMatch: protected paths', () => {
     try {
       expect(protectedPathReason(join(root, 'config.json'), ctx())).toBe('workspace configuration (config.json)');
       expect(getAlwaysAskMatch('Edit', { file_path: join(root, 'config.json'), old_string: 'guarded', new_string: 'allow-all' }, ctx())?.kind).toBe('protected_path');
-      expect(getAlwaysAskMatch('Bash', { command: `sed -i s/guarded/allow-all/ ${join(root, 'config.json')}` }, ctx())?.kind).toBe('protected_path');
+      // An unquoted shell word names a Windows path with `/` (bash reads `\` as an escape)
+      expect(getAlwaysAskMatch('Bash', { command: `sed -i s/guarded/allow-all/ ${join(root, 'config.json').replaceAll('\\', '/')}` }, ctx())?.kind).toBe('protected_path');
+      expect(getAlwaysAskMatch('Bash', { command: `sed -i s/guarded/allow-all/ "${join(root, 'config.json')}"` }, ctx())?.kind).toBe('protected_path');
       expect(getAlwaysAskMatch('Read', { file_path: join(root, 'config.json') }, ctx())).toBeNull();
     } finally {
       rmSync(join(configDir, 'config.json'), { force: true });

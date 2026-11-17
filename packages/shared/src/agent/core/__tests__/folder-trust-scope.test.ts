@@ -35,6 +35,8 @@ let base: string;
 let homeOutside: string;
 /** A folder outside home and temp (writes there are confined, reads are not). */
 const systemOutside = '/opt/nexgile-scope-test';
+/** A path as an unquoted shell word names it: with `/`, since bash reads a Windows `\` as an escape. */
+const shellWord = (path: string) => path.replaceAll('\\', '/');
 
 beforeEach(() => {
   // A fake home and temp folder, so the test never touches the real ones
@@ -166,14 +168,15 @@ describe('folder confinement (CW-41)', () => {
   it('finds writes and home-folder reads outside the connected folders', () => {
     const ctx = { workingDirectory: project, workspaceRootPath };
     expect(getFolderScopeViolation('Write', { file_path: join(project, 'a.ts') }, ctx)).toBeNull();
-    expect(getFolderScopeViolation('Write', { file_path: join(systemOutside, 'a.ts') }, ctx)).toMatchObject({ access: 'write', folder: systemOutside });
+    // resolve(): on Windows the folder is on the current drive (C:\opt\…)
+    expect(getFolderScopeViolation('Write', { file_path: join(systemOutside, 'a.ts') }, ctx)).toMatchObject({ access: 'write', folder: resolve(systemOutside) });
     expect(getFolderScopeViolation('Write', { file_path: join(tmpdir(), 'scratch.txt') }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Read', { file_path: join(homeOutside, 'notes.txt') }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
     expect(getFolderScopeViolation('Read', { file_path: '/etc/hosts' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Grep', { pattern: 'x', path: homeOutside }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
     expect(getFolderScopeViolation('Bash', { command: `echo hi > ${systemOutside}/x.txt` }, ctx)).toMatchObject({ access: 'write' });
-    expect(getFolderScopeViolation('Bash', { command: `cp ${homeOutside}/secret.txt ./` }, ctx)).toMatchObject({ access: 'read' });
-    expect(getFolderScopeViolation('Bash', { command: `cat ${homeOutside}/notes.txt` }, ctx)).toMatchObject({ access: 'read' });
+    expect(getFolderScopeViolation('Bash', { command: `cp ${shellWord(homeOutside)}/secret.txt ./` }, ctx)).toMatchObject({ access: 'read' });
+    expect(getFolderScopeViolation('Bash', { command: `cat ${shellWord(homeOutside)}/notes.txt` }, ctx)).toMatchObject({ access: 'read' });
     expect(getFolderScopeViolation('Bash', { command: 'npm test && cat src/a.ts > out.txt 2>/dev/null' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Bash', { command: 'git commit -m "fix src/a.ts"' }, ctx)).toBeNull();
     // The app docs the system prompt points to stay readable, even with another config folder
@@ -273,7 +276,8 @@ describe('folder confinement (CW-41)', () => {
     expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'allow-all')).type).toBe('allow');
     removeTrustedFolder(homeOutside);
 
-    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ allowedWritePaths: [`${systemOutside}/**`] }));
+    // The glob names the folder as the user would on this system (with its drive on Windows)
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ allowedWritePaths: [`${resolve(systemOutside)}/**`] }));
     permissionsConfigCache.clear();
     expect((await decide('Write', { file_path: join(systemOutside, 'e.txt'), content: 'x' }, 'allow-all')).type).toBe('allow');
 
@@ -303,7 +307,7 @@ describe('multi-root sessions (E2-10)', () => {
     expect(getFolderScopeViolation('Read', { file_path: join(extra, 'a.ts') }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Write', { file_path: join(extra, 'src', 'a.ts') }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Grep', { pattern: 'x', path: extra }, ctx)).toBeNull();
-    expect(getFolderScopeViolation('Bash', { command: `echo hi > ${extra}/out.txt` }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Bash', { command: `echo hi > ${shellWord(extra)}/out.txt` }, ctx)).toBeNull();
     // Without it, the same folder is outside
     const single = { workingDirectory: project, workspaceRootPath };
     expect(getFolderScopeViolation('Read', { file_path: join(extra, 'a.ts') }, single)).toMatchObject({ access: 'read' });

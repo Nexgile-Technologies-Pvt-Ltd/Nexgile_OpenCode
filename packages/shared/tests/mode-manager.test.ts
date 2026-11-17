@@ -1572,7 +1572,9 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
 
   describe('should allow bash writes to plans folder in safe mode', () => {
     it('should allow Codex-style zsh write to plans folder', () => {
-      const command = `/bin/zsh -lc "cat <<'EOF' > ${plansFolderPath}/my-plan.md\n# Plan\n## Steps\n1. Do thing\nEOF"`;
+      // `/` in the path: inside `-lc "…"` the inner shell reads a `\` as an escape, so a Windows
+      // path with backslashes would really land elsewhere (and is refused)
+      const command = `/bin/zsh -lc "cat <<'EOF' > ${plansFolderPath.replaceAll('\\', '/')}/my-plan.md\n# Plan\n## Steps\n1. Do thing\nEOF"`;
       const result = shouldAllowToolInMode(
         'Bash',
         { command },

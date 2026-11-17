@@ -228,8 +228,12 @@ describe('host helpers', () => {
   })
 
   it('sends API values as plain data', () => {
-    expect(toWire({ uri: Uri.file('/a b/c.txt'), range: new Range(0, 1, 2, 3), fn: () => 1 })).toEqual({
-      uri: 'file:///a%20b/c.txt',
+    // An absolute path on this host: Windows gives a rooted path without a drive the current drive
+    const [path, uri] = process.platform === 'win32'
+      ? ['C:\\a b\\c.txt', 'file:///C:/a%20b/c.txt']
+      : ['/a b/c.txt', 'file:///a%20b/c.txt']
+    expect(toWire({ uri: Uri.file(path), range: new Range(0, 1, 2, 3), fn: () => 1 })).toEqual({
+      uri,
       range: { start: { line: 0, character: 1 }, end: { line: 2, character: 3 } },
     })
   })

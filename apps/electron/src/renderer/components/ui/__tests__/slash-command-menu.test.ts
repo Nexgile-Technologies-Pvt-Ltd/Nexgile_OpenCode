@@ -263,34 +263,32 @@ describe('section headers follow the app language (BUG-02)', () => {
     { kind: 'file', name: 'btw', label: 'btw', path: '/p/.nexgile/commands/btw.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/btw.md', disableModelInvocation: false, unused: { code: 'reserved', by: 'btw' } } },
   ]
   let fullInput: SlashSectionsInput
-  let locales: Record<string, Record<string, string>>
+  let english: Record<string, string>
   beforeAll(async () => {
     const { getAllModes, listedModes } = await import('@nexgile/shared/modes')
     const sessionModes = listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: mode.name, description: mode.description }))
     fullInput = input({ sessionModes, invocations: [...invocations, ...files], mcpPrompts: [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize' }] }] })
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
-    const dir = join(import.meta.dir, '../../../../../../../packages/shared/src/i18n/locales')
-    locales = Object.fromEntries(['en', 'de', 'ja'].map(code => [code, JSON.parse(readFileSync(join(dir, `${code}.json`), 'utf-8'))]))
+    // The app is English only
+    english = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../../../packages/shared/src/i18n/locales/en.json'), 'utf-8'))
   })
   const translator = (messages: Record<string, string>) => (key: string, options?: Record<string, unknown>) =>
     (messages[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name] ?? ''))
 
-  it('takes every header from a key that every language has', () => {
+  it('takes every header from a key the app has', () => {
     const sections = buildSlashSections(fullInput, t)
     expect(sections.map(s => s.id)).toEqual(['commands', 'session-modes', 'mcp:gh', 'agents', 'steering', 'unused-commands'])
-    for (const section of sections) {
-      expect(locales.en![section.label]).toBeString()
-      expect(locales.de![section.label]).toBeString()
-    }
+    for (const section of sections) expect(english[section.label]).toBeString()
     expect(sections.find(s => s.id === 'commands')!.label).toBe('slash.section.commands')
     expect(items('commands', sections).find(c => c.id === 'compact')).toMatchObject({ label: 'slash.compact.label', description: 'slash.compact.description' })
   })
 
-  it('shows the headers in the chosen language', () => {
-    const headers = (code: string) => buildSlashSections(fullInput, translator(locales[code]!)).map(s => s.label)
-    expect(headers('en')).toEqual(['Commands', 'Modes', 'MCP · GitHub', 'Agents', 'Steering', 'Commands not used'])
-    expect(headers('de')).toEqual(['Befehle', 'Modi', 'MCP · GitHub', 'Agenten', 'Steering', 'Nicht verwendete Befehle'])
-    expect(headers('ja')).toEqual(['コマンド', 'モード', 'MCP · GitHub', 'エージェント', 'ステアリング', '使われていないコマンド'])
+  it('shows the headers in the wording the app has, and another wording changes every one', () => {
+    const headers = (messages: Record<string, string>) => buildSlashSections(fullInput, translator(messages)).map(s => s.label)
+    expect(headers(english)).toEqual(['Commands', 'Modes', 'MCP · GitHub', 'Agents', 'Steering', 'Commands not used'])
+    // A stand-in wording: nothing in the headers is written into the code
+    const reworded = Object.fromEntries(Object.entries(english).map(([key, value]) => [key, `[${value}]`]))
+    expect(headers(reworded)).toEqual(['[Commands]', '[Modes]', '[MCP · GitHub]', '[Agents]', '[Steering]', '[Commands not used]'])
   })
 })

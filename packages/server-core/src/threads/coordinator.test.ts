@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreadsIndex } from '@nexgile/shared/threads'
+import { normalFolder } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -428,7 +429,8 @@ describe('ProjectCoordinator', () => {
     expect(refusals[1]).toContain('not in the project\'s folder')
     const threads = readThreadsIndex(root, project.slug).threads
     expect(threads).toHaveLength(1)
-    expect(threads[0]).toMatchObject({ folder: join(folder, 'api'), repoFolders: [join(folder, 'web')] })
+    // The app keeps these folders with `/` (normalFolder); on macOS and Linux that changes nothing
+    expect(threads[0]).toMatchObject({ folder: normalFolder(join(folder, 'api')), repoFolders: [normalFolder(join(folder, 'web'))] })
   })
 
   // THR-04

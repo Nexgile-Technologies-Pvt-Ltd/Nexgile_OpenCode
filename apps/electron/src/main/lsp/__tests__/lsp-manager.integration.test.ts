@@ -61,7 +61,17 @@ let recorder: Recorder | null = null
 afterEach(async () => {
   await recorder?.manager.stopAll()
   recorder = null
-  if (dir) rmSync(dir, { recursive: true, force: true })
+  if (!dir) return
+  // On Windows the language server can hold the folder for a moment after it stops (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
 })
 
 describe.skipIf(!hasTypeScriptServer)('TypeScript (typescript-language-server)', () => {

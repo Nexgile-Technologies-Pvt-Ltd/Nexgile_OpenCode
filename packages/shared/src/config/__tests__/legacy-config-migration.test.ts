@@ -290,7 +290,8 @@ describe('migrateLegacyConfigDir end-to-end with the real storage code', () => {
     const seeded = run('seed', { NEXGILE_CONFIG_DIR: legacy });
     expect(seeded.configDir).toBe(legacy);
     expect(seeded.workspaceRootPath).toBe(join(legacy, 'workspaces', 'e2e-ws', '.nexgile'));
-    expect(JSON.parse(readFileSync(join(legacy, 'config.json'), 'utf-8')).workspaces[0].rootPath).toBe(
+    // Stored home-relative; toPortablePath keeps the native separators after `~/` (`\` on Windows)
+    expect(JSON.parse(readFileSync(join(legacy, 'config.json'), 'utf-8')).workspaces[0].rootPath.replaceAll('\\', '/')).toBe(
       '~/.craft-agent/workspaces/e2e-ws/.nexgile',
     );
     const legacyBefore = snapshotTree(legacy);

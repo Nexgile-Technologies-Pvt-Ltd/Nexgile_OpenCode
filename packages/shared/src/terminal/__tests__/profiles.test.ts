@@ -139,7 +139,9 @@ describe('wrapCommandForBashHost (Claude Bash)', () => {
   it('runs the command unchanged in another POSIX shell', () => {
     const wrapped = wrapCommandForBashHost(profile('sh', 'posix', '/bin/sh'), tricky, 'linux')!
     expect(wrapped.startsWith('/bin/sh -c ')).toBe(true)
-    const direct = spawnSync('/bin/sh', ['-c', tricky], { encoding: 'utf-8' })
+    // `/bin/sh` is a path only bash knows on Windows (Git Bash), so bash starts it; the command
+    // reaches it as "$1", an argument bash does not parse, i.e. exactly as written.
+    const direct = spawnSync('bash', ['-c', '/bin/sh -c "$1"', 'sh', tricky], { encoding: 'utf-8' })
     const viaHost = spawnSync('bash', ['-c', wrapped], { encoding: 'utf-8' })
     expect(viaHost.stdout).toBe(direct.stdout)
     expect(viaHost.stdout).toBe("it's|a b|3|done\n")

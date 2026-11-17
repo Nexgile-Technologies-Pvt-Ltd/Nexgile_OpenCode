@@ -8,7 +8,7 @@
  * - Create PR opens a PR from an idle thread's pushed branch; Review PR gives its address.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,6 +27,9 @@ import { isHostedRemote, ThreadWorktrees } from './worktrees'
 const REMOTE = 'https://github.com/acme/shop.git'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 /** A pull request as the fake `gh` keeps it. */
 interface FakePr {
@@ -111,6 +114,8 @@ beforeEach(() => {
   sh(repo, ['init', '-q', '-b', 'main'])
   sh(repo, ['config', 'user.email', 'dev@example.com'])
   sh(repo, ['config', 'user.name', 'Dev'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  sh(repo, ['config', 'core.autocrlf', 'false'])
   // origin names GitHub, as a real clone's does; git reaches the bare repository in its place.
   sh(repo, ['config', `url.${origin}.insteadOf`, REMOTE])
   writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
@@ -136,8 +141,17 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 const add = (slug: string, title: string): ThreadRecord => {
@@ -250,12 +264,16 @@ describe('the PR card', () => {
     const th = add(project.slug, 'Fix logout')
     await runner.schedule('ws', project.id)
     const started = get(project.slug, th.id)
+    // It commits in its turn: a thread that finishes with no change is resolved by itself at once
+    // (committing after its turn only won a race against that, which slow git on Windows lost)
+    writeFileSync(join(started.worktree!, 'app.ts'), 'export const a = 2\n')
+    sh(started.worktree!, ['commit', '-qam', 'two'])
     sessions.end('s1', 'Logout works.')
     await runner.settled()
     expect(get(project.slug, th.id).pushed).toBeUndefined()
     expect(buttons(get(project.slug, th.id))).toEqual([])
 
-    commitAndPush(started)
+    sh(started.worktree!, ['push', '-q', '-u', 'origin', started.branch!])
     await runner.refreshPr('ws', project.id, th.id)
     let rec = get(project.slug, th.id)
     expect(rec.pushed).toBe(true)

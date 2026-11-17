@@ -17,6 +17,11 @@ import type { AgentEvent } from '@nexgile/core/types'
 import { getWorkspacePluginsPath } from '../../plugins/paths.ts'
 import { setPluginEnabled } from '../../plugins/install.ts'
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+
+// An agent reads config-defaults.json from the (temporary) config folder: set it up here, not
+// rely on an earlier test file having done it
+ensureConfigDir()
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts'
 
 const SESSION = 'plugin-hooks-agent'

@@ -10,7 +10,7 @@
  *   branch in that repository, Deny gives nothing. Only the person's answer counts.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,7 +19,7 @@ import { getThreadFolderAccess, getThreadReportCallbacks } from '@nexgile/shared
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
-import { threadFolderRefusal } from '@nexgile/shared/threads/folders'
+import { normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -28,6 +28,9 @@ import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { ThreadWorktrees } from './worktrees'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 /** A pull request as the fake `gh` keeps it, in one of two repositories. */
 interface FakePr { repo: string; number: number; headRefName: string; title: string; body: string }
@@ -117,6 +120,8 @@ function makeRepo(path: string, name: string): void {
   sh(path, ['init', '-q', '-b', 'main'])
   sh(path, ['config', 'user.email', 'dev@example.com'])
   sh(path, ['config', 'user.name', 'Dev'])
+  // Files come back byte for byte (Git for Windows checks out CRLF by default); worktrees share it
+  sh(path, ['config', 'core.autocrlf', 'false'])
   const remote = `https://github.com/acme/${name}.git`
   sh(path, ['config', `url.${origin}.insteadOf`, remote])
   writeFileSync(join(path, 'README.md'), `# ${name}\n`)
@@ -127,7 +132,8 @@ function makeRepo(path: string, name: string): void {
 }
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr13-')))
+  // The long form git gives too (a Windows temp path can be an 8.3 short name, ADMINI~1)
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'thr13-')))
   work = join(dir, 'work')
   makeRepo(join(work, 'api'), 'api')
   makeRepo(join(work, 'web'), 'web')
@@ -150,8 +156,17 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 const add = (slug: string, title: string, over: Partial<ThreadRecord> = {}): ThreadRecord => {
@@ -181,15 +196,16 @@ describe('a thread across several repositories', () => {
     expect(started.worktree && existsSync(started.worktree)).toBe(true)
     expect(started.repos).toHaveLength(1)
     const web = started.repos![0]!
-    expect(web.folder).toBe(join(work, 'web'))
+    // The app keeps folders with `/` (normalFolder); on macOS and Linux that changes nothing
+    expect(web.folder).toBe(normalFolder(join(work, 'web')))
     expect(existsSync(web.worktree)).toBe(true)
     expect(sh(web.worktree, ['branch', '--show-current'])).toBe(web.branch)
     const first = sessions.sent.get(started.sessionId!)![0]!
     expect(first).toContain('## Your other repositories')
-    expect(first).toContain(`- ${join(work, 'web')}: work in ${web.worktree}, on the branch \`${web.branch}\``)
+    expect(first).toContain(`- ${normalFolder(join(work, 'web'))}: work in ${web.worktree}, on the branch \`${web.branch}\``)
     // It works in both: the web worktree is one of its own folders.
     const access = getThreadFolderAccess(started.sessionId!)!
-    expect(access.own).toContain(web.worktree)
+    expect(access.own).toContain(normalFolder(web.worktree))
 
     // The thread commits in each, pushes and opens a PR in each.
     commitAndPush(started.worktree!, started.branch!, 'items.ts')
@@ -206,7 +222,7 @@ describe('a thread across several repositories', () => {
     const cards = readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')
     expect(cards.map(c => c.kind === 'pr_card' ? [c.url, c.repo] : [])).toEqual([
       ['https://github.com/acme/api/pull/1', undefined],
-      ['https://github.com/acme/web/pull/1', join(work, 'web')],
+      ['https://github.com/acme/web/pull/1', normalFolder(join(work, 'web'))],
     ])
     // Each body links the other, and keeps its own words.
     const api = github.prs.find(p => p.repo === 'acme/api')!
@@ -290,13 +306,13 @@ describe('a thread that asks for another folder', () => {
     await runner.answerFolderRequest('ws', project.id, thread.id, waiting.folderRequest!.id, 'read')
     const allowed = get(project.slug, thread.id)
     expect(allowed.folderRequest).toBeUndefined()
-    expect(allowed.readFolders).toEqual([lib()])
+    expect(allowed.readFolders).toEqual([normalFolder(lib())])
     expect(allowed.folderGrants?.map(g => g.access)).toEqual(['read'])
     expect(threadFolderRefusal('Read', { file_path: join(lib(), 'README.md') }, getThreadFolderAccess(sessionId)!, expand)).toBeNull()
-    expect(sessions.last(sessionId)).toContain(`The person allowed you to read ${lib()}`)
+    expect(sessions.last(sessionId)).toContain(`The person allowed you to read ${normalFolder(lib())}`)
     expect(threadState(allowed)).toBe('working')
     const answer = readProjectChat(root, project.slug).find(e => e.kind === 'event' && e.event === 'folder_answer')
-    expect(answer?.kind === 'event' && [answer.folder, answer.detail, answer.threadId]).toEqual([lib(), 'read', thread.id])
+    expect(answer?.kind === 'event' && [answer.folder, answer.detail, answer.threadId]).toEqual([normalFolder(lib()), 'read', thread.id])
   })
 
   it('Allow changes gives a worktree and branch in that repository; Deny gives nothing', async () => {
@@ -311,11 +327,11 @@ describe('a thread that asks for another folder', () => {
     const given = get(project.slug, thread.id)
     expect(given.repos).toHaveLength(1)
     const repo = given.repos![0]!
-    expect(repo).toMatchObject({ folder: lib(), granted: true })
+    expect(repo).toMatchObject({ folder: normalFolder(lib()), granted: true })
     expect(existsSync(repo.worktree)).toBe(true)
     expect(sh(repo.worktree, ['branch', '--show-current'])).toBe(repo.branch)
     expect(sessions.last(sessionId)).toContain(`You have a git worktree of your own in that repository: ${repo.worktree}`)
-    expect(getThreadFolderAccess(sessionId)!.own).toContain(repo.worktree)
+    expect(getThreadFolderAccess(sessionId)!.own).toContain(normalFolder(repo.worktree))
 
     // Deny: the folder stays closed, and the thread is told to carry on without it.
     sessions.end(sessionId)
@@ -325,8 +341,8 @@ describe('a thread that asks for another folder', () => {
     const denied = get(project.slug, thread.id)
     expect(denied.readFolders ?? []).toEqual([])
     expect(denied.folderGrants?.map(g => g.access)).toEqual(['change', 'denied'])
-    expect(getThreadFolderAccess(sessionId)!.closed).toEqual([join(dir, 'notes')])
-    expect(sessions.last(sessionId)).toContain(`The person did not allow ${join(dir, 'notes')}`)
+    expect(getThreadFolderAccess(sessionId)!.closed).toEqual([normalFolder(join(dir, 'notes'))])
+    expect(sessions.last(sessionId)).toContain(`The person did not allow ${normalFolder(join(dir, 'notes'))}`)
   })
 
   it('refuses a folder it works in, one around its own, and one that is not there', async () => {

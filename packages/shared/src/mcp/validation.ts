@@ -385,6 +385,10 @@ async function runStdioValidation(
   let stderrOutput = '';
   // Track which phase failed for richer diagnostics.
   let phase: 'connect' | 'list-tools' | 'unknown' = 'unknown';
+  // On Windows cross-spawn (used by the SDK) runs a command it cannot find through cmd.exe and
+  // reports ENOENT only once that exits, to the transport's onerror; the request itself just
+  // fails with "Connection closed". Keep that error so the message names the missing command.
+  const processFailure: { error?: Error } = {};
 
   const cleanup = async () => {
     if (client) {
@@ -438,6 +442,10 @@ async function runStdioValidation(
       env: { ...processEnv, ...env },
       stderr: 'pipe',
     });
+    // Set before connect: the client keeps it and calls it ahead of its own handler.
+    transport.onerror = (error) => {
+      processFailure.error ??= error;
+    };
 
     const watchdog = createConnectWatchdog(connectIdleMs, connectCeilingMs);
 
@@ -535,7 +543,8 @@ async function runStdioValidation(
     const framingHint =
       'Check that the server speaks newline-delimited JSON-RPC (MCP stdio spec) on stdout, not LSP-style Content-Length framing.';
 
-    if (error.message.includes('ENOENT') || error.message.includes('not found')) {
+    const commandMissing = (processFailure.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+    if (commandMissing || error.message.includes('ENOENT') || error.message.includes('not found')) {
       errorMessage = `Command not found: "${command}". Install the required dependency and try again.`;
     } else if (error.message.includes('EACCES') || error.message.includes('permission denied')) {
       errorMessage = `Permission denied running "${command}". Check file permissions.`;

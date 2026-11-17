@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import {
   createProject,
   getProjectPath,
@@ -40,7 +40,9 @@ afterEach(() => {
 
 describe('a project keeps its sessions, files and settings when threads are turned on (NAM-05)', () => {
   it('thread records and a threads setting are added to the same project, not a second one', async () => {
-    const project = createProject(root, { name: 'Release', workingDirectory: '/code/app', details: 'Ship v2' });
+    // The folder is stored and read back as a real path of this machine (`C:\code\app` on Windows)
+    const workingDirectory = resolve('/code/app');
+    const project = createProject(root, { name: 'Release', workingDirectory, details: 'Ship v2' });
     updateProject(root, project.slug, { color: '#6366f1', tools: setProjectToolSwitch(undefined, 'sources', 'slack', false) });
     uploadProjectAsset(root, project.slug, { filename: 'notes.md', text: '# Notes' });
     const session = await createSession(root, { name: 'Draft notes', projectId: project.id });
@@ -57,7 +59,7 @@ describe('a project keeps its sessions, files and settings when threads are turn
     const projects = loadWorkspaceProjects(root);
     expect(projects).toHaveLength(1);
     const loaded = loadProjectById(root, project.id)!;
-    expect(loaded.config).toMatchObject({ name: 'Release', workingDirectory: '/code/app', details: 'Ship v2', color: '#6366f1' });
+    expect(loaded.config).toMatchObject({ name: 'Release', workingDirectory, details: 'Ship v2', color: '#6366f1' });
     expect(loaded.config.tools?.sources?.switches).toEqual({ slack: false });
     expect(listProjectAssets(root, project.slug).map(a => a.filename)).toEqual(filesBefore);
     expect(listSessions(root).find(s => s.id === session.id)?.projectId).toBe(project.id);

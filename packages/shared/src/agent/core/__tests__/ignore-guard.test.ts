@@ -74,7 +74,9 @@ describe('checkToolAgainstAgentIgnore', () => {
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'cp a.txt "server.key"' }, ctx())).not.toBeNull();
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'echo x > secrets/out.txt' }, ctx())).not.toBeNull();
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'ls src && cat $(ls secrets/token.txt)' }, ctx())).not.toBeNull();
-    expect(checkToolAgainstAgentIgnore('Bash', { command: `head ${join(project, 'secrets', 'token.txt')}` }, ctx())).not.toBeNull();
+    // An unquoted shell word names a Windows path with `/` (bash reads `\` as an escape)
+    expect(checkToolAgainstAgentIgnore('Bash', { command: `head ${join(project, 'secrets', 'token.txt').replaceAll('\\', '/')}` }, ctx())).not.toBeNull();
+    expect(checkToolAgainstAgentIgnore('Bash', { command: `head "${join(project, 'secrets', 'token.txt')}"` }, ctx())).not.toBeNull();
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'ls -la src && git status' }, ctx())).toBeNull();
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'echo secrets are fine' }, ctx())).toBeNull(); // echo prints text
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'wc -l secrets' }, ctx())).not.toBeNull(); // an existing ignored folder

@@ -59,11 +59,13 @@ describe('agent-event hook sources (E7-2)', () => {
 
   it('runs shell hooks through the hook-file runner with the event as NEXGILE_* variables (KR-88)', async () => {
     const root = project([confirmStop]);
+    // A custom agent's shell hook runs through cmd.exe on Windows (hooks/runner.ts), which reads %VAR%, not $VAR
+    const onWindows = process.platform === 'win32';
     const agentHooks = hooksFromCustomAgent({
       id: 'reviewer', name: 'Reviewer', description: '', prompt: '', scope: 'user',
       hooks: [
-        { id: 'echo', name: 'Echo', trigger: 'postToolUse', command: 'echo "$NEXGILE_HOOK_TRIGGER $NEXGILE_TOOL_NAME $NEXGILE_TOOL_IS_ERROR $NEXGILE_TOOL_OUTPUT"' },
-        { id: 'block', name: 'Block', trigger: 'preToolUse', command: 'echo "no rm -rf" >&2; exit 3' },
+        { id: 'echo', name: 'Echo', trigger: 'postToolUse', command: onWindows ? 'echo %NEXGILE_HOOK_TRIGGER% %NEXGILE_TOOL_NAME% %NEXGILE_TOOL_IS_ERROR% %NEXGILE_TOOL_OUTPUT%' : 'echo "$NEXGILE_HOOK_TRIGGER $NEXGILE_TOOL_NAME $NEXGILE_TOOL_IS_ERROR $NEXGILE_TOOL_OUTPUT"' },
+        { id: 'block', name: 'Block', trigger: 'preToolUse', command: onWindows ? 'echo no rm -rf>&2& exit 3' : 'echo "no rm -rf" >&2; exit 3' },
       ],
     });
     const runShell = createAgentHookShellRunner({ workspaceRootPath: root });

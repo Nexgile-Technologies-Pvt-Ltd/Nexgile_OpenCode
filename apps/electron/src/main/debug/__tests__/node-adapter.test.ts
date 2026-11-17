@@ -298,7 +298,8 @@ describe('Node adapter paths', () => {
   })
 
   it('turns script URLs into paths, and internals into null', () => {
-    expect(scriptUrlToPath('file:///work/a%20b.js')).toBe('/work/a b.js')
+    expect(scriptUrlToPath('file:///work/a%20b.js', 'linux')).toBe('/work/a b.js')
+    expect(scriptUrlToPath('file:///C:/work/a%20b.js', 'win32')).toBe('C:\\work\\a b.js')
     expect(scriptUrlToPath('/work/x.js')).toBe('/work/x.js')
     expect(scriptUrlToPath('node:internal/main')).toBeNull()
     expect(scriptUrlToPath('')).toBeNull()

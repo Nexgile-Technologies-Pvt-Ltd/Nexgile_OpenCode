@@ -18,8 +18,12 @@ import {
   formatProjectContextForPrompt,
 } from '../system'
 import type { ProjectPromptContext } from '../../projects/types.ts'
-import { getBrowserToolEnabled } from '../../config/storage.ts'
+import { ensureConfigDir, getBrowserToolEnabled } from '../../config/storage.ts'
 import { DOC_REFS } from '../../docs/index.ts'
+
+// The prompt reads config-defaults.json from the (temporary) config folder: set it up here, not
+// rely on an earlier test file having done it
+ensureConfigDir()
 
 const GIT_CONVENTIONS_HEADING = '## Git Conventions'
 const CO_AUTHOR_TRAILER = 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>'

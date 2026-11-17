@@ -23,8 +23,10 @@ beforeEach(() => {
   mkdirSync(join(scratchDir, 'plans'), { recursive: true });
 });
 
-afterEach(() => {
-  for (const server of servers) server.stop();
+afterEach(async () => {
+  // Wait for the subprocesses to exit: on Windows a running process's working directory
+  // (scratchDir) cannot be removed (EBUSY), and kill() returns before the process is gone.
+  await Promise.all(servers.map(server => server.stop()));
   servers = [];
   rmSync(scratchDir, { recursive: true, force: true });
 });
@@ -59,8 +61,12 @@ class Server {
     throw new Error(`timed out waiting for "${text}"; output:\n${this.output.slice(-3000)}`);
   }
 
-  stop(): void {
+  /** Kill the subprocess and resolve once it has exited. */
+  stop(): Promise<void> {
+    if (this.child.exitCode !== null || this.child.signalCode !== null) return Promise.resolve();
+    const exited = new Promise<void>(resolve => this.child.once('exit', () => resolve()));
     this.child.kill();
+    return exited;
   }
 }
 
@@ -131,7 +137,7 @@ describe('Pi session rebuilds', () => {
     first.send(init(branchPath, { fromSessionPath: parentPath, turnId: anchor }));
     first.send({ type: 'ensure_session_ready', id: 'e1' });
     await first.waitFor('"type":"ensure_session_ready_result"');
-    first.stop();
+    await first.stop();
     expect(contextTexts(branchPath)).toEqual(['Parent question', 'Answer the branch starts from']);
 
     // The app restarted: SessionManager retired the turn id but still names the parent
@@ -139,7 +145,7 @@ describe('Pi session rebuilds', () => {
     second.send(init(branchPath, { fromSessionPath: parentPath }));
     second.send({ type: 'ensure_session_ready', id: 'e2' });
     await second.waitFor('"type":"ensure_session_ready_result"');
-    second.stop();
+    await second.stop();
 
     expect(readdirSync(join(branchPath, '.pi-sessions'))).toHaveLength(1);
     expect(contextTexts(branchPath)).toEqual(['Parent question', 'Answer the branch starts from']);

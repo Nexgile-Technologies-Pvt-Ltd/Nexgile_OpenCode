@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   applyCheckpointRestore,
   beginCheckpointTurn,
@@ -172,7 +172,8 @@ describe('captureCheckpointForToolUse', () => {
   it('resolves Claude and Pi path arguments against the working directory', () => {
     expect(resolveEditedPaths('Write', { file_path: 'src/a.ts' }, work)).toEqual([join(work, 'src/a.ts')])
     expect(resolveEditedPaths('Edit', { path: '@src/b.ts', file_path: '@src/b.ts' }, work)).toEqual([join(work, 'src/b.ts')])
-    expect(resolveEditedPaths('NotebookEdit', { notebook_path: '/abs/n.ipynb' }, work)).toEqual(['/abs/n.ipynb'])
+    // Absolute paths are resolved too (on the current drive on Windows: `C:\abs\n.ipynb`)
+    expect(resolveEditedPaths('NotebookEdit', { notebook_path: '/abs/n.ipynb' }, work)).toEqual([resolve('/abs/n.ipynb')])
     expect(resolveEditedPaths('Bash', { command: 'echo > x' }, work)).toEqual([])
     expect(resolveEditedPaths('Write', { file_path: 'rel.txt' }, undefined)).toEqual([])
   })

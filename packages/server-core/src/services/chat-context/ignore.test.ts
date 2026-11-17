@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { disposeAllCodebaseIndexes } from '@nexgile/shared/codebase-index'
@@ -37,7 +37,9 @@ function write(path: string, text: string): void {
 }
 
 beforeAll(() => {
-  base = mkdtempSync(join(tmpdir(), 'chat-context-ignore-'))
+  // The long name of the temp folder: on Windows TEMP is often an 8.3 short name (ADMINI~1), and the
+  // ignore checker expands a short name through the file system, which also follows the links below
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'chat-context-ignore-')))
   project = join(base, 'project')
   write(join(project, '.nexgileignore'), [
     'secret/**',

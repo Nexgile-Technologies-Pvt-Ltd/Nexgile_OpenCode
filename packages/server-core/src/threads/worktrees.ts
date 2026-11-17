@@ -390,7 +390,10 @@ export class ThreadWorktrees {
       const kill = () => {
         try {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
-          else child.kill('SIGTERM')
+          // On Windows killing cmd.exe leaves what it started running: end the whole tree
+          else if (process.platform === 'win32' && child.pid) {
+            execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
+          } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }
       const timer = setTimeout(() => {

@@ -337,7 +337,8 @@ describe('sync with a remote', () => {
     await createBranch(mine, 'feature/new')
     expect(await push(mine)).toEqual({ published: true })
     expect((await repoStatus(mine)).upstream).toBe('origin/feature/new')
-  })
+    // About 40 git processes: a few ms each on macOS and Linux, 100-250 ms each on Windows
+  }, 30_000)
 })
 
 describe('AI commit message', () => {

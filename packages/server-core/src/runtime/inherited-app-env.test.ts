@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { isPathInside, resolveInheritedAppEnv, sourceCheckoutRoot } from './inherited-app-env'
 
-const own = '/work/CraftAgentsDev/sdk-uplift-release'
-const app = '/work/CraftAgentsDev/craft-agents-design-remake'
+// Absolute on this machine (a drive letter on Windows), as the app's own paths are
+const own = resolve('/work/CraftAgentsDev/sdk-uplift-release')
+const app = resolve('/work/CraftAgentsDev/craft-agents-design-remake')
 
 describe('resolveInheritedAppEnv', () => {
   it("ignores a running app's NEXGILE_APP_ROOT and every NEXGILE_* path inside it", () => {

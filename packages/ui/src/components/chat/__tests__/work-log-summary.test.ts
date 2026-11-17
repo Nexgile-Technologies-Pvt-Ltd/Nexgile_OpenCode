@@ -8,6 +8,21 @@ beforeAll(() => {
   setupI18n()
 })
 
+/**
+ * Runs with some English sentences worded otherwise, then puts them back. The app is English only;
+ * this stands in for a language whose sentence starts with the file name (German: "math.js gelesen").
+ */
+function withWording(words: Record<string, string>, run: () => void): void {
+  const set = (key: string, value: string) => i18n.addResource('en', 'translation', key, value, { keySeparator: false, silent: true })
+  const saved = Object.keys(words).map(key => [key, i18n.t(key)] as const)
+  for (const [key, value] of Object.entries(words)) set(key, value)
+  try {
+    run()
+  } finally {
+    for (const [key, value] of saved) set(key, value)
+  }
+}
+
 let nextId = 0
 function step(toolName: string, toolInput: Record<string, unknown>, extra: Partial<ActivityItem> = {}): ActivityItem {
   nextId++
@@ -72,14 +87,11 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     expect(summary.additions).toBe(0)
   })
 
-  it('keeps a file name that leads the sentence as it is (German puts it first)', async () => {
-    await i18n.changeLanguage('de')
-    try {
+  it('keeps a file name that leads the sentence as it is (a wording that puts it first)', () => {
+    withWording({ 'turnCard.summary.readFile': '{{file}} gelesen', 'turnCard.summary.ranCommand': 'einen Befehl ausgeführt' }, () => {
       expect(summarizeWorkLog([step('Read', { file_path: '/p/math.js' })]).text).toBe('math.js gelesen')
       expect(summarizeWorkLog([step('Bash', { command: 'ls' })]).text).toBe('Einen Befehl ausgeführt')
-    } finally {
-      await i18n.changeLanguage('en')
-    }
+    })
   })
 })
 
@@ -107,13 +119,10 @@ describe('describeStep: one line per step', () => {
     expect(describeStep(step('set_session_labels', {}, { intent: 'label this chat' })).text).toBe('Label this chat')
   })
 
-  it('keeps a file name that leads the sentence as it is (German)', async () => {
-    await i18n.changeLanguage('de')
-    try {
+  it('keeps a file name that leads the sentence as it is (a wording that puts it first)', () => {
+    withWording({ 'turnCard.summary.readFile': '{{file}} gelesen' }, () => {
       expect(describeStep(step('Read', { file_path: '/p/math.js' }))).toEqual({ text: 'math.js gelesen', target: 'math.js' })
-    } finally {
-      await i18n.changeLanguage('en')
-    }
+    })
   })
 })
 

@@ -66,7 +66,8 @@ describe('nexgilecode:// registration', () => {
   const electronRoot = join(import.meta.dir, '..', '..', '..')
 
   it('is declared for the installers (macOS Info.plist, Linux .desktop)', () => {
-    const builderConfig = readFileSync(join(electronRoot, 'electron-builder.yml'), 'utf-8')
+    // Line endings as \n (a Windows checkout has CRLF)
+    const builderConfig = readFileSync(join(electronRoot, 'electron-builder.yml'), 'utf-8').replace(/\r\n/g, '\n')
     expect(builderConfig).toMatch(/^protocols:\n\s+- name: Nexgile Code\n\s+schemes:\n\s+- nexgilecode$/m)
   })
 

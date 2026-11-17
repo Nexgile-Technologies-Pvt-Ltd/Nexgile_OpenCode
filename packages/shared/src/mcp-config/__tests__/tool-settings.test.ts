@@ -117,8 +117,9 @@ describe('Enable MCP Server Creation', () => {
 
   it('names the user mcp.json and a servers folder in the config folder', () => {
     const section = formatMcpServerCreationSection('/cfg')
-    expect(section).toContain('`/cfg/mcp-servers/<server-name>`')
-    expect(section).toContain('`/cfg/mcp.json`')
+    // Folders of this machine, so joined with its separator (the placeholder is prompt text)
+    expect(section).toContain(`\`${join('/cfg', 'mcp-servers')}/<server-name>\``)
+    expect(section).toContain(`\`${join('/cfg', 'mcp.json')}\``)
     expect(section).toContain('"env": { "API_KEY": "${API_KEY}" }')
   })
 })

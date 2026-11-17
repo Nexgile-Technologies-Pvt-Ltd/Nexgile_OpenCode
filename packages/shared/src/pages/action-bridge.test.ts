@@ -82,10 +82,20 @@ describe('pages/action-bridge', () => {
   }
 
   async function readAudit(): Promise<Array<Record<string, unknown>>> {
-    // Audit writes are fire-and-forget; give the microtask queue a tick.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    if (!existsSync(auditPath)) return [];
-    return readFileSync(auditPath, 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    // Audit writes are fire-and-forget: read once the log has stopped growing. A fixed tick was
+    // too short on Windows, where the ~260 appends of the lease-cap test take 30-50 ms.
+    const read = () => existsSync(auditPath)
+      ? readFileSync(auditPath, 'utf-8').trim().split('\n').filter(Boolean)
+      : [];
+    const deadline = Date.now() + 2_000;
+    let lines: string[] = [];
+    do {
+      const before = lines.length;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      lines = read();
+      if (lines.length === before && lines.length > 0) break;
+    } while (Date.now() < deadline);
+    return lines.map((l) => JSON.parse(l));
   }
 
   describe('happy path', () => {

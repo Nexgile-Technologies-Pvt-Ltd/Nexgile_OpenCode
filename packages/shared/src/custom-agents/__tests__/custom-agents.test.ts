@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { agentIdFromFileName, parseCustomAgentFile } from '../parse.ts';
 import { createCustomAgentFile, loadCustomAgents, getCustomAgent, customAgentTemplate, UNTRUSTED_PROJECT_MESSAGE } from '../storage.ts';
 import { formatCustomAgentContext, resolveAgentResources } from '../context.ts';
@@ -115,7 +115,7 @@ describe('loadCustomAgents (KR-28 groups)', () => {
     expect(ids).toContain('workspace:shared');
     expect(ids).not.toContain('user:shared');
     expect(agents.find(a => a.id === 'shared')?.overrides).toBe('user');
-    expect(issues.map(i => i.filePath.split('/').pop())).toEqual(['broken.json', 'spec.md']);
+    expect(issues.map(i => basename(i.filePath))).toEqual(['broken.json', 'spec.md']);
     expect(ids).not.toContain('workspace:spec');
 
     expect(getCustomAgent({ projectRoot: project, userAgentsDir: user, trusted: true }, 'shared')?.prompt).toBe('Workspace shared.');

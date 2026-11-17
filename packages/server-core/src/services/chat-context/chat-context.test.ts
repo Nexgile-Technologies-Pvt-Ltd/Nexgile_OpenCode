@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -22,7 +22,9 @@ function gitIn(dir: string, ...args: string[]): void {
 }
 
 beforeAll(async () => {
-  base = mkdtempSync(join(tmpdir(), 'chat-context-'))
+  // The real path, as git reports a repository's top folder: on Windows TEMP is often an 8.3 short
+  // name (ADMINI~1), on macOS a link (/var -> /private/var)
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'chat-context-')))
 
   repo = join(base, 'demo-repo')
   mkdirSync(join(repo, 'src', 'lib'), { recursive: true })

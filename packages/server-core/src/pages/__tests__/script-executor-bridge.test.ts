@@ -7,6 +7,7 @@
  */
 
 import { describe, test, expect } from 'bun:test'
+import { join } from 'node:path'
 import { createPagesScriptExecutor } from '../script-executor-bridge'
 import type { ScriptAction, ScriptActionResult } from '@nexgile/shared/automations'
 import type { Logger } from '@nexgile/server-core/runtime'
@@ -59,8 +60,9 @@ describe('createPagesScriptExecutor', () => {
     const env = seen[0].ctx.env
     expect(env.NEXGILE_WORKSPACE_PATH).toBe('/tmp/ws')
     expect(env.NEXGILE_PAGE_SLUG).toBe('dash')
-    expect(env.NEXGILE_PAGE_DIR).toBe('/tmp/ws/pages/dash')
-    expect(env.NEXGILE_PAGE_DATA_DIR).toBe('/tmp/ws/pages/dash/data')
+    // Joined with the host's separator, as the runner builds them for the local workspace
+    expect(env.NEXGILE_PAGE_DIR).toBe(join('/tmp/ws', 'pages', 'dash'))
+    expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join('/tmp/ws', 'pages', 'dash', 'data'))
     // never leaks non-CRAFT secrets
     expect(env.ANTHROPIC_API_KEY).toBeUndefined()
   })

@@ -18,10 +18,20 @@ import { createHookClaim } from '../../hooks/session.ts';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
 
 const dirs: string[] = [];
-afterEach(() => {
+afterEach(async () => {
   for (const dir of dirs.splice(0)) {
     removeTrustedFolder(dir);
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a hook process still finishing in the folder holds it for a moment (EBUSY): the
+    // file watcher can start a FileChanged hook for the agent's own write just before dispose()
+    for (let attempt = 0; ; attempt++) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (attempt >= 30) throw error;
+        await Bun.sleep(100);
+      }
+    }
   }
 });
 
@@ -374,7 +384,9 @@ describe('events BaseAgent fires', () => {
 
   it('a refusal from the one session that ran the hook still holds the change for all', async () => {
     const root = project([]);
-    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [{ id: 'freeze', event: 'ConfigChange', command: 'sh', args: ['-c', `echo frozen >> ${join(root, 'runs.txt')}; exit 2`] }] }, null, 2));
+    // The sh script names the file with `/`: unquoted, sh reads a Windows `\` as an escape
+    const runs = join(root, 'runs.txt').replaceAll('\\', '/');
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [{ id: 'freeze', event: 'ConfigChange', command: 'sh', args: ['-c', `echo frozen >> ${runs}; exit 2`] }] }, null, 2));
     const agents = [agentIn(root), agentIn(root), agentIn(root)];
     const claimHook = createHookClaim();
     const answers = await Promise.all(agents.map(agent => agent.confirmConfigChange('project_settings', join(root, 'permissions.json'), { claimHook })));

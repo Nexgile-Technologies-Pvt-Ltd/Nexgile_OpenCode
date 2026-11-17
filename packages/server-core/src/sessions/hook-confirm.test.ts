@@ -14,6 +14,16 @@ import { approveAllProjectHooks } from '@nexgile/shared/hooks'
 beforeAll(() => { addTrustedFolder(tmpdir()) })
 afterAll(() => { removeTrustedFolder(tmpdir()) })
 
+// A hook file's shell command runs through sh, or cmd.exe on Windows (docs/hooks.md), so each command
+// is written for the shell that runs it.
+const onWindows = process.platform === 'win32'
+const WRITES_CHOICE_THEN_PASSES = onWindows
+  ? 'echo ran %NEXGILE_CONFIRM_VALUE%> ran.txt& echo 3 passed'
+  : 'echo "ran $NEXGILE_CONFIRM_VALUE" > ran.txt; echo "3 passed"'
+const FAILS_WITH_REPORT = onWindows
+  ? 'echo 1 failed: login 1>&2& exit 1'
+  : 'echo "1 failed: login" >&2; exit 1'
+
 const dirs: string[] = []
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -50,7 +60,7 @@ function setup(hooks: Record<string, unknown>, options: HookConfirmState['option
 describe('respondHookConfirm', () => {
   it('runs the hook with the chosen option and reports the result on the card', async () => {
     const { root, card, events, sent, respond, persisted } = setup({
-      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "ran $NEXGILE_CONFIRM_VALUE" > ran.txt; echo "3 passed"' } },
+      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: WRITES_CHOICE_THEN_PASSES } },
     })
     const state = await respond('unit')
     expect(state).toMatchObject({ status: 'done', choice: { label: 'Unit', value: 'unit' }, result: '3 passed' })
@@ -89,7 +99,7 @@ describe('respondHookConfirm', () => {
 
   it('asks the agent to fix what a failing command reports', async () => {
     const { sent, respond } = setup({
-      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "1 failed: login" >&2; exit 1' } },
+      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: FAILS_WITH_REPORT } },
     })
     const state = await respond('unit')
     expect(state).toMatchObject({ status: 'failed', result: 'Exit code 1: 1 failed: login' })

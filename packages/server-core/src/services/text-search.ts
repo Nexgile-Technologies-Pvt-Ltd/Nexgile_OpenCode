@@ -429,12 +429,18 @@ export async function resolveSearchRoot(root: string, allowedDirs: string[]): Pr
   return safe
 }
 
-/** The real path of `path` when it is a file inside `root`; null otherwise. Exported for tests. */
+/**
+ * `path` written under `root` when its real file is inside `root`; null otherwise. Exported for tests.
+ * `root` keeps the name the caller gave it (resolveSearchRoot), which can be a Windows short name
+ * (C:\Users\ADMINI~1\...), another letter case or a link, so both are compared as real paths and the
+ * answer is written under `root`, as ripgrep's results are.
+ */
 export async function resolveInsideRoot(root: string, path: string): Promise<string | null> {
   if (typeof path !== 'string' || !isAbsolute(path)) return null
   const real = await realpath(path).catch(() => null)
-  if (!real || !real.startsWith(root + sep) || isSensitivePath(real)) return null
-  return real
+  const realRoot = await realpath(root).catch(() => root)
+  if (!real || !real.startsWith(realRoot + sep) || isSensitivePath(real)) return null
+  return join(root, relative(realRoot, real))
 }
 
 // ---------------------------------------------------------------------------

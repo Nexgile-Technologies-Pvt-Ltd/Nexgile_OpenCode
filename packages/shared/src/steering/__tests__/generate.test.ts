@@ -104,7 +104,7 @@ describe('generateSteeringDocs (KR-96)', () => {
   it('refuses a missing folder and builds the refine prompt', () => {
     expect(() => generateSteeringDocs(join(project(), 'nope'))).toThrow();
     const prompt = buildSteeringGenerationPrompt('/p');
-    expect(prompt).toContain('/p/.nexgile/steering/product.md');
+    expect(prompt).toContain(join('/p', '.nexgile', 'steering', 'product.md'));
     expect(prompt).toContain('inclusion: always');
   });
 });

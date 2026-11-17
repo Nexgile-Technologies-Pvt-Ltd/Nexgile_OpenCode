@@ -3217,13 +3217,18 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     const instance = manager.getInstance(id) as any
     const sent: Array<[string, any]> = []
     instance.cdp.setFileInputFilesBySelector = async (selector: string, files: string[]) => { sent.push([selector, files]) }
-    const { mkdtempSync, writeFileSync } = await import('fs')
-    const dir = mkdtempSync('/tmp/brw11-')
-    writeFileSync(`${dir}/a.txt`, 'x')
-    const status = await manager.pageCards('sess-file', undefined, { op: 'upload', paths: [`${dir}/a.txt`] })
+    const { mkdtempSync, rmSync, writeFileSync } = await import('fs')
+    const { join } = await import('path')
+    const { tmpdir } = await import('os')
+    // The system temp folder, which uploads allow (a literal /tmp is a folder at the drive's root on Windows, outside it)
+    const dir = mkdtempSync(join(tmpdir(), 'brw11-'))
+    const file = join(dir, 'a.txt')
+    writeFileSync(file, 'x')
+    const status = await manager.pageCards('sess-file', undefined, { op: 'upload', paths: [file] })
     expect(status.result).toContain('a.txt')
-    expect(sent).toEqual([['[data-nexgile-file-chooser="file-7"]', [`${dir}/a.txt`]]])
+    expect(sent).toEqual([['[data-nexgile-file-chooser="file-7"]', [file]]])
     expect(card(id)).toBeUndefined()
+    rmSync(dir, { recursive: true, force: true })
     // Cancelling tells the page (the preload fires the field's cancel event)
     fromPage(id, 'browser-page:file-chooser', { id: 'file-8', accept: [] })
     await manager.pageCards('sess-file', undefined, { op: 'upload', paths: [] })

@@ -93,6 +93,9 @@ describe('Agent Stop hooks that ask first', () => {
 });
 
 describe('runConfirmedAgentStopHook', () => {
+  // A shell action runs through cmd.exe on Windows (hooks/runner.ts), which reads %VAR%, not $VAR
+  const onWindows = process.platform === 'win32';
+
   function project(hooks: Record<string, unknown>): string {
     const root = mkdtempSync(join(tmpdir(), 'nexgile-confirm-hooks-'));
     dirs.push(root);
@@ -110,7 +113,7 @@ describe('runConfirmedAgentStopHook', () => {
         name: 'Tests',
         trigger: 'agentStop',
         confirm: { message: 'Run the tests?', options: [{ label: 'Unit', value: 'unit' }] },
-        action: { type: 'shell', command: 'echo "suite=$NEXGILE_CONFIRM_VALUE label=$NEXGILE_CONFIRM_LABEL"' },
+        action: { type: 'shell', command: onWindows ? 'echo suite=%NEXGILE_CONFIRM_VALUE% label=%NEXGILE_CONFIRM_LABEL%' : 'echo "suite=$NEXGILE_CONFIRM_VALUE label=$NEXGILE_CONFIRM_LABEL"' },
       },
       off: { name: 'Off', trigger: 'agentStop', enabled: false, confirm: true, action: { type: 'shell', command: 'echo no' } },
     });
@@ -144,7 +147,7 @@ describe('runConfirmedAgentStopHook', () => {
 
   it('turns a failing command into a follow-up for the agent', async () => {
     const root = project({
-      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "2 failed" >&2; exit 1' } },
+      tests: { name: 'Tests', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: onWindows ? 'echo 2 failed>&2& exit 1' : 'echo "2 failed" >&2; exit 1' } },
     });
     const outcome = await runConfirmedAgentStopHook({ scope: 'project', id: 'tests' }, { label: 'Run', value: 'run' }, { projectRoot: root, sessionId: 's', workspaceRootPath: root });
     expect(outcome?.runs[0]?.ok).toBe(false);
