@@ -18,12 +18,14 @@ describe('messages_truncated', () => {
     { id: 'a2', role: 'assistant', content: 'two', timestamp: 4 },
   ]
 
-  it('drops the prompt (found by its server id) and later messages, and restores the prompt to the composer', () => {
+  it('drops the prompt (found by its server id) and later messages, and puts the prompt in the composer in place of its text', () => {
     const result = processEvent(makeState(messages), {
       type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u2', restoredPrompt: 'second',
     })
     expect(result.state.session.messages.map(m => m.id)).toEqual(['u1', 'a1'])
-    expect(result.effects).toEqual([{ type: 'restore_input', text: 'second' }])
+    // replace: restoring when the prompt is already in the box (put back by an earlier restore)
+    // left it there twice
+    expect(result.effects).toEqual([{ type: 'restore_input', text: 'second', replace: true }])
   })
 
   it('ignores an unknown message', () => {

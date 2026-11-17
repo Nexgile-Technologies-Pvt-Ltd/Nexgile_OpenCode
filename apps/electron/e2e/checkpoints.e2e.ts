@@ -71,6 +71,11 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   await expect(window.getByRole('button', { name: 'Revert changes' })).toBeHidden()
   await expect(transcriptMessage(window, UPDATE_PROMPT)).toBeVisible()
 
+  // The box already holds the prompt (as an earlier restore leaves it): Restore replaces the
+  // box's text, so the prompt is not there twice.
+  await composer(window).click()
+  await window.keyboard.type(UPDATE_PROMPT)
+
   // KR-107: Restore at prompt 2. The file already matches, so the dialog lists no file changes.
   await restoreButtonFor(window, UPDATE_PROMPT).click()
   const dialog = window.getByRole('dialog')
@@ -80,8 +85,8 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   await expect(dialog).toBeHidden()
   await expect(transcriptMessage(window, UPDATE_PROMPT)).toBeHidden()
   await expect(transcriptMessage(window, CREATE_PROMPT)).toBeVisible()
-  // The restored prompt is back in the composer.
-  await expect(composer(window)).toContainText(UPDATE_PROMPT)
+  // The restored prompt is back in the composer, once.
+  await expect(composer(window)).toHaveText(UPDATE_PROMPT)
 
   // The agent continues from that point: the next request carries prompt 1 but not prompt 2.
   await composer(window).click()

@@ -31,7 +31,8 @@ export function handleTextDiscard(state: SessionState, event: TextDiscardEvent):
 
 /**
  * The conversation was restored to a checkpoint (KR-107): drop the restored prompt and everything
- * after it, and put the prompt back into the composer.
+ * after it, and put the prompt into the composer in place of what is there (restoring again, or
+ * after the prompt was put back once, must not leave it in the box twice).
  */
 export function handleMessagesTruncated(state: SessionState, event: MessagesTruncatedEvent): ProcessResult {
   const index = state.session.messages.findIndex(m => m.id === event.fromMessageId || m.serverId === event.fromMessageId)
@@ -41,7 +42,7 @@ export function handleMessagesTruncated(state: SessionState, event: MessagesTrun
       session: { ...state.session, messages: state.session.messages.slice(0, index) },
       streaming: null,
     },
-    effects: event.restoredPrompt ? [{ type: 'restore_input', text: event.restoredPrompt }] : [],
+    effects: event.restoredPrompt ? [{ type: 'restore_input', text: event.restoredPrompt, replace: true }] : [],
   }
 }
 
