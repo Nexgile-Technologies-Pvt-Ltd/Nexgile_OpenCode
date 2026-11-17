@@ -41,6 +41,8 @@ describe('speech routes', () => {
     expect(speechRouteFor(google)).toMatchObject({
       protocol: 'gemini', model: 'gemini-3-flash',
       url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash:generateContent',
+      // Gemini cannot hear the recorder's WebM
+      format: 'wav',
     })
     expect(speechRouteFor(pi('google', { models: ['pi/gemma-3-27b'] }))).toBeNull()
   })
@@ -149,7 +151,7 @@ describe('transcribeVoice', () => {
   it('has a Gemini model listen to the audio and return only the words', async () => {
     const { seen, fetch } = capture({ candidates: [{ content: { parts: [{ text: 'open the ' }, { text: 'settings' }] } }] })
     const google = pi('google', { models: ['pi/gemini-3-flash'] })
-    const result = await transcribeVoice({ audioBase64, mimeType: 'audio/webm;codecs=opus', language: 'en' }, { connections: [google], defaultSlug: null, getApiKey: async () => 'AIza-key', fetch })
+    const result = await transcribeVoice({ audioBase64, mimeType: 'audio/wav', language: 'en' }, { connections: [google], defaultSlug: null, getApiKey: async () => 'AIza-key', fetch })
     expect(result).toMatchObject({ ok: true, text: 'open the settings' })
     const headers = seen[0]?.init.headers as Record<string, string>
     expect(headers['x-goog-api-key']).toBe('AIza-key')
@@ -157,7 +159,7 @@ describe('transcribeVoice', () => {
     const body = JSON.parse(String(seen[0]?.init.body))
     expect(body.contents[0].parts[0].text).toContain('Do not translate, paraphrase, answer questions')
     expect(body.contents[0].parts[0].text).toContain('"en"')
-    expect(body.contents[0].parts[1].inlineData).toEqual({ mimeType: 'audio/webm', data: audioBase64 })
+    expect(body.contents[0].parts[1].inlineData).toEqual({ mimeType: 'audio/wav', data: audioBase64 })
   })
 
   it('says why it failed, without the key', async () => {

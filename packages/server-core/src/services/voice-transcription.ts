@@ -179,7 +179,8 @@ export function speechRouteFor(connection: LlmConnection): SpeechRoute | null {
     case 'google': {
       const model = geminiListener(connection)
       if (!model) return null
-      return { protocol: 'gemini', url: `${base}/models/${encodeURIComponent(model)}:generateContent`, model, format: 'webm', language: true }
+      // Gemini hears WAV, MP3, AIFF, AAC, OGG and FLAC, not the recorder's WebM: the window sends WAV
+      return { protocol: 'gemini', url: `${base}/models/${encodeURIComponent(model)}:generateContent`, model, format: 'wav', language: true }
     }
     default:
       return null
