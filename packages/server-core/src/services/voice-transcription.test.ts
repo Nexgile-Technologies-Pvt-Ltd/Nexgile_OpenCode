@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
-import { audioFileName, listVoiceEngines, transcribeVoice, voiceEndpointFor } from './voice-transcription'
+import { audioFileName, listVoiceEngines, speechRouteFor, transcribeVoice } from './voice-transcription'
 
 const compat = (over: Partial<LlmConnection> = {}): LlmConnection => ({
   slug: 'gateway',
@@ -12,59 +12,152 @@ const compat = (over: Partial<LlmConnection> = {}): LlmConnection => ({
   ...over,
 } as LlmConnection)
 
-const openai: LlmConnection = { slug: 'openai', name: 'OpenAI', providerType: 'pi', piAuthProvider: 'openai', authType: 'api_key' } as LlmConnection
+const pi = (provider: string, over: Partial<LlmConnection> = {}): LlmConnection => ({
+  slug: provider, name: provider, providerType: 'pi', piAuthProvider: provider, authType: 'api_key', ...over,
+} as LlmConnection)
+
+const openai = pi('openai', { name: 'OpenAI' })
+const deepseek = pi('deepseek', { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com' })
 const claude: LlmConnection = { slug: 'claude', name: 'Claude', providerType: 'anthropic', authType: 'api_key' } as LlmConnection
-const chatgpt: LlmConnection = { slug: 'chatgpt', name: 'ChatGPT', providerType: 'pi', piAuthProvider: 'openai', authType: 'oauth' } as LlmConnection
+const chatgpt = pi('openai', { slug: 'chatgpt', name: 'ChatGPT', authType: 'oauth' })
 const anthropicCompat = compat({ slug: 'ac', customEndpoint: { api: 'anthropic-messages' } })
 
-describe('voice engines', () => {
-  it('offers OpenAI-protocol connections with a key, the default first, and nothing else', () => {
-    expect(voiceEndpointFor(openai)).toEqual({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini-transcribe' })
-    expect(voiceEndpointFor(compat())?.model).toBe('whisper-1')
-    for (const none of [claude, chatgpt, anthropicCompat]) expect(voiceEndpointFor(none)).toBeNull()
-    expect(listVoiceEngines([claude, compat(), openai, chatgpt], 'openai').map(e => e.connectionSlug)).toEqual(['openai', 'gateway'])
+describe('speech routes', () => {
+  it('reaches each provider with a speech service on the same key', () => {
+    expect(speechRouteFor(openai)).toMatchObject({ protocol: 'openai-transcriptions', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'gpt-4o-mini-transcribe', format: 'webm' })
+    expect(speechRouteFor(compat())).toMatchObject({ url: 'https://gw.example/v1/audio/transcriptions', model: 'whisper-1', headers: { 'x-team': 'a' } })
+    expect(speechRouteFor(deepseek)).toMatchObject({ protocol: 'deepseek-asr', url: 'https://api.deepseek.com/v1/tools/asr', format: 'wav', maxSeconds: 120, language: false })
+    expect(speechRouteFor(pi('openrouter'))).toMatchObject({ url: 'https://openrouter.ai/api/v1/audio/transcriptions', model: 'openai/whisper-large-v3', format: 'wav' })
+    expect(speechRouteFor(pi('mistral'))).toMatchObject({ url: 'https://api.mistral.ai/v1/audio/transcriptions', model: 'voxtral-mini-transcribe-3', format: 'wav' })
+    expect(speechRouteFor(pi('xai'))).toMatchObject({ protocol: 'xai-stt', url: 'https://api.x.ai/v1/stt', format: 'webm' })
+    expect(speechRouteFor(pi('minimax-cn'))).toMatchObject({ protocol: 'minimax-stt', url: 'https://api.minimaxi.com/v1/speech_to_text', model: 'asr-1.0', format: 'wav' })
+    // A z.ai coding-plan base URL shares the host of the speech endpoint
+    expect(speechRouteFor(pi('zai', { baseUrl: 'https://api.z.ai/api/coding/paas/v4' })))
+      .toMatchObject({ url: 'https://api.z.ai/api/paas/v4/audio/transcriptions', model: 'glm-asr-2512', maxSeconds: 30, language: false })
+  })
+
+  it('lets a Gemini model of the connection listen, preferring Flash', () => {
+    const google = pi('google', { models: ['pi/gemini-3-pro', 'pi/gemini-3-flash-lite', 'pi/gemini-3-flash'], defaultModel: 'pi/gemini-3-pro' })
+    expect(speechRouteFor(google)).toMatchObject({
+      protocol: 'gemini', model: 'gemini-3-flash',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash:generateContent',
+    })
+    expect(speechRouteFor(pi('google', { models: ['pi/gemma-3-27b'] }))).toBeNull()
+  })
+
+  it('uses the address the connection names, so a proxy or test server is used too', () => {
+    expect(speechRouteFor(pi('deepseek', { baseUrl: 'http://127.0.0.1:4100/v1' }))?.url).toBe('http://127.0.0.1:4100/v1/tools/asr')
+    expect(speechRouteFor(pi('xai', { baseUrl: 'http://127.0.0.1:4100/v1/' }))?.url).toBe('http://127.0.0.1:4100/v1/stt')
+  })
+
+  it('offers nothing for providers and sign-ins without a speech service', () => {
+    for (const none of [claude, chatgpt, anthropicCompat, pi('cerebras'), pi('moonshotai'), pi('kimi-coding'), pi('anthropic'), pi('openai-codex', { authType: 'oauth' })]) {
+      expect(speechRouteFor(none)).toBeNull()
+    }
+  })
+
+  it('lists engines with their format and limit, the default connection first', () => {
+    expect(listVoiceEngines([claude, compat(), openai, chatgpt, deepseek], 'deepseek')).toEqual([
+      { connectionSlug: 'deepseek', connectionName: 'DeepSeek', model: 'DeepSeek ASR', format: 'wav', maxSeconds: 120 },
+      { connectionSlug: 'gateway', connectionName: 'Gateway', model: 'whisper-1', format: 'webm' },
+      { connectionSlug: 'openai', connectionName: 'OpenAI', model: 'gpt-4o-mini-transcribe', format: 'webm' },
+    ])
   })
 
   it('names the upload after its format', () => {
     expect(audioFileName('audio/webm;codecs=opus')).toBe('speech.webm')
     expect(audioFileName('audio/mp4')).toBe('speech.m4a')
     expect(audioFileName('audio/ogg;codecs=opus')).toBe('speech.ogg')
+    expect(audioFileName('audio/wav')).toBe('speech.wav')
   })
 })
 
+type Seen = { url: string; init: RequestInit }
+function capture(reply: string | object, status = 200) {
+  const seen: Seen[] = []
+  const fetch = (async (url: string, init: RequestInit) => {
+    seen.push({ url, init })
+    return new Response(typeof reply === 'string' ? reply : JSON.stringify(reply), { status })
+  }) as unknown as typeof globalThis.fetch
+  return { seen, fetch }
+}
+
 describe('transcribeVoice', () => {
   const audioBase64 = Buffer.from('fake-opus-bytes').toString('base64')
+  const wavBase64 = Buffer.from('RIFF....WAVEfmt ').toString('base64')
 
   it('posts the recording, model and language with the key, and returns the text', async () => {
-    let seen: { url: string; init: RequestInit } | undefined
+    const { seen, fetch } = capture({ text: ' hello world ' })
     const result = await transcribeVoice({ audioBase64, mimeType: 'audio/webm;codecs=opus', language: 'en' }, {
-      connections: [compat()],
-      defaultSlug: 'gateway',
-      getApiKey: async () => 'sk-secret',
-      fetch: (async (url: string, init: RequestInit) => {
-        seen = { url, init }
-        return new Response(JSON.stringify({ text: ' hello world ' }), { status: 200 })
-      }) as unknown as typeof fetch,
+      connections: [compat()], defaultSlug: 'gateway', getApiKey: async () => 'sk-secret', fetch,
     })
-    expect(result).toEqual({ ok: true, text: 'hello world', engine: { connectionSlug: 'gateway', connectionName: 'Gateway', model: 'whisper-1' } })
-    expect(seen?.url).toBe('https://gw.example/v1/audio/transcriptions')
-    expect((seen?.init.headers as Record<string, string>).authorization).toBe('Bearer sk-secret')
-    expect((seen?.init.headers as Record<string, string>)['x-team']).toBe('a')
-    const form = seen?.init.body as FormData
+    expect(result).toEqual({ ok: true, text: 'hello world', engine: { connectionSlug: 'gateway', connectionName: 'Gateway', model: 'whisper-1', format: 'webm' } })
+    expect(seen[0]?.url).toBe('https://gw.example/v1/audio/transcriptions')
+    const headers = seen[0]?.init.headers as Record<string, string>
+    expect(headers.authorization).toBe('Bearer sk-secret')
+    expect(headers['x-team']).toBe('a')
+    const form = seen[0]?.init.body as FormData
     expect(form.get('model')).toBe('whisper-1')
     expect(form.get('language')).toBe('en')
+    expect(form.get('response_format')).toBe('json')
     const file = form.get('file') as File
     expect(file.name).toBe('speech.webm')
     expect(Buffer.from(await file.arrayBuffer()).toString()).toBe('fake-opus-bytes')
   })
 
   it('leaves the language out on auto-detect', async () => {
-    let form: FormData | undefined
-    await transcribeVoice({ audioBase64, mimeType: 'audio/webm', language: 'auto' }, {
-      connections: [compat()], defaultSlug: null, getApiKey: async () => 'k',
-      fetch: (async (_url: string, init: RequestInit) => { form = init.body as FormData; return new Response('{"text":"x"}') }) as unknown as typeof fetch,
+    const { seen, fetch } = capture('{"text":"x"}')
+    await transcribeVoice({ audioBase64, mimeType: 'audio/webm', language: 'auto' }, { connections: [compat()], defaultSlug: null, getApiKey: async () => 'k', fetch })
+    expect((seen[0]?.init.body as FormData).has('language')).toBe(false)
+  })
+
+  it('sends DeepSeek only the WAV file, as its ASR endpoint takes', async () => {
+    const { seen, fetch } = capture({ request_id: 'r1', text: '今天天气怎么样', duration_ms: 3200 })
+    const result = await transcribeVoice({ audioBase64: wavBase64, mimeType: 'audio/wav', language: 'en' }, {
+      connections: [deepseek], defaultSlug: 'deepseek', getApiKey: async () => 'sk-ds', fetch,
     })
-    expect(form?.has('language')).toBe(false)
+    expect(result).toMatchObject({ ok: true, text: '今天天气怎么样' })
+    expect(seen[0]?.url).toBe('https://api.deepseek.com/v1/tools/asr')
+    expect((seen[0]?.init.headers as Record<string, string>).authorization).toBe('Bearer sk-ds')
+    const form = seen[0]?.init.body as FormData
+    expect([...form.keys()]).toEqual(['file'])
+    const file = form.get('file') as File
+    expect(file.name).toBe('speech.wav')
+    expect(file.type).toBe('audio/wav')
+  })
+
+  it('puts xAI’s fields before the file, and z.ai’s request has no language', async () => {
+    const x = capture({ text: 'hi' })
+    await transcribeVoice({ audioBase64, mimeType: 'audio/webm', language: 'de' }, { connections: [pi('xai')], defaultSlug: null, getApiKey: async () => 'k', fetch: x.fetch })
+    expect([...(x.seen[0]?.init.body as FormData).keys()]).toEqual(['language', 'file'])
+
+    const z = capture({ id: '1', text: 'ni hao' })
+    const result = await transcribeVoice({ audioBase64: wavBase64, mimeType: 'audio/wav', language: 'zh' }, { connections: [pi('zai')], defaultSlug: null, getApiKey: async () => 'k', fetch: z.fetch })
+    expect(result).toMatchObject({ ok: true, text: 'ni hao' })
+    expect([...(z.seen[0]?.init.body as FormData).keys()]).toEqual(['file', 'model'])
+  })
+
+  it('asks MiniMax for asr-1.0', async () => {
+    const { seen, fetch } = capture({ text: 'merchant', duration: 2, trace_id: 't' })
+    expect(await transcribeVoice({ audioBase64: wavBase64, mimeType: 'audio/wav' }, { connections: [pi('minimax')], defaultSlug: null, getApiKey: async () => 'k', fetch }))
+      .toMatchObject({ ok: true, text: 'merchant' })
+    const form = seen[0]?.init.body as FormData
+    expect(form.get('model')).toBe('asr-1.0')
+    expect(seen[0]?.url).toBe('https://api.minimax.io/v1/speech_to_text')
+  })
+
+  it('has a Gemini model listen to the audio and return only the words', async () => {
+    const { seen, fetch } = capture({ candidates: [{ content: { parts: [{ text: 'open the ' }, { text: 'settings' }] } }] })
+    const google = pi('google', { models: ['pi/gemini-3-flash'] })
+    const result = await transcribeVoice({ audioBase64, mimeType: 'audio/webm;codecs=opus', language: 'en' }, { connections: [google], defaultSlug: null, getApiKey: async () => 'AIza-key', fetch })
+    expect(result).toMatchObject({ ok: true, text: 'open the settings' })
+    const headers = seen[0]?.init.headers as Record<string, string>
+    expect(headers['x-goog-api-key']).toBe('AIza-key')
+    expect(headers.authorization).toBeUndefined()
+    const body = JSON.parse(String(seen[0]?.init.body))
+    expect(body.contents[0].parts[0].text).toContain('Do not translate, paraphrase, answer questions')
+    expect(body.contents[0].parts[0].text).toContain('"en"')
+    expect(body.contents[0].parts[1].inlineData).toEqual({ mimeType: 'audio/webm', data: audioBase64 })
   })
 
   it('says why it failed, without the key', async () => {
@@ -72,7 +165,8 @@ describe('transcribeVoice', () => {
       connections: [compat()], defaultSlug: null, getApiKey: async () => 'sk-secret',
       fetch: (async () => new Response(body, { status })) as unknown as typeof fetch,
     })
-    expect(await run(404, 'nope')).toMatchObject({ ok: false, code: 'endpoint_missing' })
+    const missing = await run(404, 'nope')
+    expect(missing).toMatchObject({ ok: false, code: 'endpoint_missing' })
     const refused = await run(401, '{"error":{"message":"bad key sk-secret"}}')
     expect(refused).toMatchObject({ ok: false, code: 'not_authenticated' })
     expect(JSON.stringify(refused)).not.toContain('sk-secret')
