@@ -723,6 +723,12 @@ export interface SendMessageOptions {
    * requests as `'action'`: they ask the agent to edit the file whatever their wording.
    */
   intent?: 'action' | 'question'
+  /**
+   * Context for this message's turn only: the model reads it after the message, with the turn's
+   * other <system-reminder>s; it is not stored or shown. A project's thread gets one with the
+   * person's words in its pane (threads/person-words.ts `personMessageTurnNote`).
+   */
+  turnNote?: string
 }
 
 // ---------------------------------------------------------------------------

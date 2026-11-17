@@ -4,7 +4,7 @@
  * Styled to match the TurnCard tinted-shadow pattern:
  * - 5% destructive color-mixed background
  * - shadow-tinted with --shadow-color: var(--destructive)
- * - Center-aligned, max-width matching ContentFrame card (850px)
+ * - Full width, as the ContentFrame card below it
  *
  * Rendered ABOVE the content container in each overlay.
  */
@@ -20,7 +20,7 @@ export interface OverlayErrorBannerProps {
 
 export function OverlayErrorBanner({ label, message }: OverlayErrorBannerProps) {
   return (
-    <div className="w-full max-w-[850px] mx-auto">
+    <div className="w-full">
       <div
         className="px-4 py-3 rounded-[8px] bg-[color-mix(in_oklab,var(--destructive)_5%,var(--background))] shadow-tinted"
         style={{ '--shadow-color': 'var(--destructive)' } as React.CSSProperties}

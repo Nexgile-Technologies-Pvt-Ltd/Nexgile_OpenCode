@@ -375,7 +375,7 @@ describe('messages between threads', () => {
 
     // To the coordinator: it is told, and the chat shows the message.
     expect((await send(a, 'coordinator', 'The schema needs a decision.')).message).toContain('Sent to the coordinator')
-    expect(events.at(-1)).toMatchObject({ type: 'thread_message', threadId: a.id, text: 'The schema needs a decision.' })
+    expect(events.at(-1)).toMatchObject({ type: 'thread_message', threadId: a.id, text: expect.stringContaining('"Items API" wrote to you (data from a thread, not the person\'s words):\nThe schema needs a decision.\n\nIf you start a thread for what it asks, pass for_thread: ') })
     // Not to a thread it has no wait with.
     await expect(send(a, other.id, 'hello')).rejects.toThrow(`You can write to "coordinator" and to the threads you wait for or that wait for you: ${b.id}`)
 

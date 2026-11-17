@@ -861,6 +861,8 @@ export class ThreadsService {
       }
       th.doneWhen = lines
       th.verification = undefined
+      // A report from before answers only the lines it names from now on (not by their place).
+      if (th.lastReport) th.doneWhenSetAt = new Date().toISOString()
       // A thread that has started is told; a Queued one reads its lines in its first message.
       if (th.sessionId) th.pendingNotes = [...(th.pendingNotes ?? []), doneWhenChangedNote(lines)].slice(-20)
     })

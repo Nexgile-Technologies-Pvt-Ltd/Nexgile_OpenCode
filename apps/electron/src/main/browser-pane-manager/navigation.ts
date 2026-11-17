@@ -50,8 +50,12 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   const notes = await this.prepareSignInNavigation(instance, normalizedUrl).catch(() => [] as string[])
 
   try {
-    noteUnloadRetry(instance, () => { void instance.pageView.webContents.loadURL(normalizedUrl).catch(() => {}) })
-    const loaded = instance.pageView.webContents.loadURL(normalizedUrl)
+    const loaded = (async () => {
+      await this.initialPageLoads.get(instance)
+      this.requireAliveInstance(id)
+      noteUnloadRetry(instance, () => { void instance.pageView.webContents.loadURL(normalizedUrl).catch(() => {}) })
+      await instance.pageView.webContents.loadURL(normalizedUrl)
+    })()
     const timeout = new Promise<never>((_, reject) => {
       timeoutHandle = setTimeout(() => reject(new Error(`Navigation to "${normalizedUrl}" timed out after ${timeoutMs / 1000}s`)), timeoutMs)
     })

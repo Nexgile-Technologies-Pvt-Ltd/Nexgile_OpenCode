@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
@@ -55,6 +56,7 @@ export function PageView({ pageSlug }: PageViewProps) {
   const { activeWorkspaceId, onOpenFile, enabledSources, llmConnections } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()
+  const compensateForStoplight = useCompensateForStoplight()
   const pages = useAtomValue(pagesAtom)
 
   // Prefer the live atom copy; fall back to a direct fetch for deep links
@@ -315,7 +317,11 @@ export function PageView({ pageSlug }: PageViewProps) {
     <div className="flex h-full flex-col">
       {/* Header (48px, like the panel headers): back, title, kind, freshness, share, overflow. The end
           glyphs sit on the 16px gutter (28px icon buttons pad 6px; 36px compact ones 10px). */}
-      <div className="flex h-12 shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5">
+      <div
+        data-panel-header=""
+        className="flex h-12 shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5"
+        style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
+      >
         <IconButton icon={<ArrowLeft />} aria-label={t('pages.backToPages')} tooltip onClick={handleBack} />
         {nameDraft !== null ? (
           <Input
@@ -332,7 +338,7 @@ export function PageView({ pageSlug }: PageViewProps) {
           />
         ) : (
           <span
-            className="min-w-0 truncate px-1 text-label-lg font-semibold"
+            className="titlebar-no-drag min-w-0 truncate px-1 text-label-lg font-semibold"
             title={t('pages.renamePage')}
             onDoubleClick={() => setNameDraft(config.name)}
           >

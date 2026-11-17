@@ -734,6 +734,67 @@ describe('BrowserPaneManager', () => {
     }
   })
 
+  it('waits for the new tab startup page before loading an image', async () => {
+    const startup = Promise.withResolvers<void>()
+    const loadStartup = spyOn(manager, 'loadEmptyStatePage').mockReturnValue(startup.promise)
+    try {
+      manager.createInstance('image-startup')
+      const instance = manager.instances.get('image-startup')!
+      const navigation = manager.navigate('image-startup', 'file:///C:/images/photo.png')
+      await Bun.sleep(0)
+      expect(instance.pageView.webContents.loadURL).not.toHaveBeenCalled()
+      startup.resolve()
+      await navigation
+      expect(instance.pageView.webContents.loadURL).toHaveBeenCalledTimes(1)
+      expect(instance.pageView.webContents.loadURL).toHaveBeenCalledWith('file:///C:/images/photo.png')
+    } finally {
+      startup.resolve()
+      loadStartup.mockRestore()
+    }
+  })
+
+  it('waits for a failed startup page fallback before loading an image', async () => {
+    const startup = Promise.withResolvers<void>()
+    const fallback = Promise.withResolvers<void>()
+    const loadStartup = spyOn(manager, 'loadEmptyStatePage').mockReturnValue(startup.promise)
+    try {
+      manager.createInstance('image-startup-fallback')
+      const instance = manager.instances.get('image-startup-fallback')!
+      const load = spyOn(instance.pageView.webContents, 'loadURL').mockImplementation(async (url: string) => {
+        if (url === 'about:blank') await fallback.promise
+      })
+      const navigation = manager.navigate('image-startup-fallback', 'file:///C:/images/photo.png')
+      startup.reject(new Error('Startup page failed'))
+      await Bun.sleep(0)
+      expect(load.mock.calls.map(call => call[0])).toEqual(['about:blank'])
+      fallback.resolve()
+      await navigation
+      expect(load.mock.calls.map(call => call[0])).toEqual(['about:blank', 'file:///C:/images/photo.png'])
+    } finally {
+      startup.resolve()
+      fallback.resolve()
+      loadStartup.mockRestore()
+    }
+  })
+
+  it('does not load a startup fallback or image into a closed tab', async () => {
+    const startup = Promise.withResolvers<void>()
+    const loadStartup = spyOn(manager, 'loadEmptyStatePage').mockReturnValue(startup.promise)
+    try {
+      manager.createInstance('image-startup-closed')
+      const instance = manager.instances.get('image-startup-closed')!
+      const page = instance.pageView.webContents
+      const navigation = manager.navigate('image-startup-closed', 'file:///C:/images/photo.png').catch(error => error)
+      manager.destroyInstance('image-startup-closed')
+      startup.reject(new Error('Tab closed'))
+      expect(await navigation).toBeInstanceOf(Error)
+      expect(page.loadURL).not.toHaveBeenCalled()
+    } finally {
+      startup.resolve()
+      loadStartup.mockRestore()
+    }
+  })
+
   it('focus brings the instance window to front', () => {
     manager.createInstance('f1')
     manager.focus('f1')

@@ -22,6 +22,7 @@ import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import { attemptsCardChatLine } from './attempts.ts'
 import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
+import { threadLineMet } from './verify.ts'
 import { goalConditionOf } from '../slash-commands/goal.ts'
 
 /** How much of each part a wake carries at most (characters). */
@@ -32,6 +33,8 @@ export const WAKE_LIMITS = {
   chatEntries: 30,
   chatEntry: 1_500,
   threads: 50,
+  /** What the person or the coordinator last said to a thread, on its row. */
+  said: 300,
 } as const
 
 export interface CoordinatorWakeProject {
@@ -139,10 +142,29 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => oneLine(cutText(ask.command ?? ask.tool, 120))).join('; ')}`)
     if (th.pr) parts.push(`pr=#${th.pr.number} (${th.pr.state}${th.pr.checks !== 'none' ? `, checks ${th.pr.checks}` : ''})`)
     if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
+    // What you last told it, what the person last wrote to it in its pane, and its checklist.
+    if (th.coordinatorSaid) parts.push(`you last told it (${th.coordinatorSaid.at}): "${oneLine(cutText(th.coordinatorSaid.text, WAKE_LIMITS.said))}"`)
+    const wrote = th.personSaid?.at(-1)
+    if (wrote) parts.push(`the person last wrote to it in its pane (${wrote.at}): "${oneLine(cutText(wrote.text, WAKE_LIMITS.said))}"`)
+    const checklist = checklistLine(th)
+    if (checklist) parts.push(checklist)
     return `- ${parts.join(' ')}`
   })
   if (threads.length > newest.length) rows.push(`- … and ${threads.length - newest.length} older threads`)
   return section(T.threads, rows.join('\n'))
+}
+
+/**
+ * A thread's "Done when" checklist as its row says it: how many lines are met and the one it is on.
+ * While it works, what it said last (`done_when_progress`) and else its last report; idle, its report.
+ */
+export function checklistLine(thread: Pick<ThreadRecord, 'doneWhen' | 'doneWhenProgress' | 'lastReport' | 'doneWhenSetAt' | 'running'>): string | undefined {
+  const lines = thread.doneWhen
+  if (lines.length === 0) return undefined
+  const progress = thread.running ? thread.doneWhenProgress : undefined
+  const met = lines.filter((line, index) => progress?.met.includes(line) || threadLineMet(thread, index) === true).length
+  const now = progress?.working && lines.includes(progress.working) && !progress.met.includes(progress.working) ? progress.working : undefined
+  return `checklist: ${met} of ${lines.length} met${now ? `, now on: "${oneLine(cutText(now, 120))}"` : ''}`
 }
 
 function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, decisions: ReadonlyMap<string, CardDecision[]>): string | null {
@@ -174,7 +196,8 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       return null
     case 'thread_message': {
       const name = (id: string) => (id === 'coordinator' ? 'you' : `thread “${oneLine(titles.get(id) ?? id)}”`)
-      return `[${at}] ${name(entry.from)} wrote to ${name(entry.to)} (${entry.delivery}): ${oneLine(cutText(entry.text, 300))}`
+      const passed = entry.personWords?.trim() ? ` (with the person's own words from its pane: "${oneLine(cutText(entry.personWords, 300))}")` : ''
+      return `[${at}] ${name(entry.from)} wrote to ${name(entry.to)} (${entry.delivery}): ${oneLine(cutText(entry.text, 300))}${passed}`
     }
     case 'pr_card':
       return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” has pull request #${entry.number}: ${oneLine(entry.url)}`

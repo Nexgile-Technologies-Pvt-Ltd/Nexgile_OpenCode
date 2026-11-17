@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -28,6 +29,7 @@ export function PagesHome() {
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()
+  const compensateForStoplight = useCompensateForStoplight()
   const pages = useAtomValue(pagesAtom)
   const projects = useAtomValue(projectsAtom)
   const [projectFilter, setProjectFilter] = useAtom(pagesProjectFilterAtom)
@@ -131,7 +133,11 @@ export function PagesHome() {
     <div className="flex h-full flex-col">
       {/* Header (48px, like the panel headers): title + count, project filter, New Page. Both ends sit
           on the gutter, the same edge as the tile grid below (the New Page button is a bordered box). */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-gutter">
+      <div
+        data-panel-header=""
+        className="flex h-12 shrink-0 items-center justify-between gap-2 px-gutter"
+        style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-label-lg font-semibold">{t('sidebar.pages')}</span>
           <span className="text-label-sm tabular-nums text-tertiary">{pages.length}</span>

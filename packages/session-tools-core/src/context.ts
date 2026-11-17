@@ -911,6 +911,8 @@ export interface StartThreadToolInput {
   budget?: number | string;
   /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
   repositories?: string[];
+  /** The thread that asked the coordinator for this work: it is told which thread took it. */
+  for_thread?: string;
 }
 
 export interface StartThreadToolResult {
@@ -1213,6 +1215,8 @@ export interface DoneWhenProgressToolInput {
   working_on?: number;
   /** The lines it has met so far. */
   met?: number[];
+  /** Its "Done when" lines in full, when what it was asked changed: they replace its lines first. */
+  lines?: string[];
 }
 
 /** THR-10: what `message_project` is given. */
@@ -1220,6 +1224,8 @@ export interface MessageProjectToolInput {
   /** "coordinator", or the id of a thread it waits for or that waits for it. */
   to: string;
   message: string;
+  /** The person's last message in its chat goes with it, word for word (to the coordinator only). */
+  with_person_message?: boolean;
 }
 
 // ============================================================

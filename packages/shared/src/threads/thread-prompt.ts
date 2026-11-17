@@ -20,6 +20,8 @@ export interface ThreadFirstMessageInput {
   task: string
   /** The person's message the thread was started for, word for word. */
   personMessage?: string
+  /** The title of the thread in whose chat the person wrote `personMessage`, when another thread passed it on. */
+  personMessageIn?: string
   /** The project instructions as they are when the thread starts. */
   instructions?: string
   /** The folder it works in. */
@@ -109,6 +111,20 @@ export const THREAD_COMMENTARY_RULES = [
   'Keep each to a few plain sentences. Do not describe every command, and do not repeat your task back.',
 ].join('\n')
 
+/**
+ * How a thread treats the person's later messages in its chat (and their words the coordinator
+ * passes on): what each kind calls for, and the tools for it. Which kind a message is stays the
+ * thread's own judgement: nothing here routes by its words. Model-facing.
+ */
+export const THREAD_PERSON_MESSAGES_RULES = [
+  '## When the person writes to you',
+  'The person can write to you in your chat at any time, while you work or after you report, and the coordinator may pass on their words. Answer each message in your chat, in a sentence or two, as you take it up. Judge what it asks for from what it means, not from how it is worded:',
+  '- A question: answer it, then carry on.',
+  '- More work, or a change, that is part of your task (the same piece of work: what you build, how it behaves, its tests and docs): do it here. When it adds to or changes what your work must meet, first call `done_when_progress` with `lines`, your whole list as it now stands (a changed line as it now reads, a new line for the new work), so the person\'s checklist shows what you now do. Never leave a line that no longer holds, such as the old number after they changed it.',
+  '- Work outside your task (a separate change that stands on its own, another part of the project, or another thread\'s work): do not do it here or on your branch. Ask the coordinator for a separate thread with `message_project` (`to: "coordinator"`, `with_person_message: true`), saying in a sentence what the work is. Tell the person in one line that you asked for a separate thread, then go on with your own task; once the coordinator starts it, you are told its name, and you tell the person. If your own work was already done, report again as before and say you passed the request on.',
+  '- When the person says where the work goes (here, or in a separate thread), do as they say. When you cannot tell whether it is part of your task, take the most likely reading and say in your reply which one you took.',
+].join('\n')
+
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
@@ -142,7 +158,9 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
     tagged('task', input.task),
   ]
   if (input.personMessage?.trim()) {
-    sections.push('', 'The person\'s message it was started for, word for word:', tagged('person_message', input.personMessage))
+    sections.push('', input.personMessageIn
+      ? `The person's message it was started for, word for word (they wrote it in the chat of the thread "${input.personMessageIn}", which asked the coordinator for this thread):`
+      : 'The person\'s message it was started for, word for word:', tagged('person_message', input.personMessage))
   }
   if (input.instructions?.trim()) {
     sections.push('', 'The project instructions:', tagged('project_instructions', cutText(input.instructions.trim(), 8_000)))
@@ -170,6 +188,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
     : undefined
   if (landing) sections.push('', threadPullRequestRules(landing))
   sections.push('', threadWaitsSection(input))
+  sections.push('', THREAD_PERSON_MESSAGES_RULES)
   sections.push('', threadReportRules(input.doneWhen ?? [], input.verify ?? false))
   const reminder = landing ? threadLandingReminder(landing) : undefined
   if (reminder) sections.push('', reminder)

@@ -10,7 +10,7 @@
  * a recording of SPEECH_TEXT) to transcribe for real. LOCAL_WHISPER_E2E=1 with SPEECH_WAV and
  * SPEECH_TEXT also runs Whisper on this computer (it downloads the model, about 80 MB).
  */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -97,7 +97,7 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-test('a pasted image shows as a thumbnail, opens full size, is removed with ×, and stays in the draft', async ({ launch }) => {
+test('a pasted image shows as a thumbnail, opens full size, is removed with ×, and stays in the draft', async ({ launch, profile }) => {
   llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
   const running = await launch()
   const { window, app } = running
@@ -128,9 +128,79 @@ test('a pasted image shows as a thumbnail, opens full size, is removed with ×, 
   const overlay = window.getByRole('dialog')
   await expect(overlay.locator('img').first()).toBeVisible()
   await expect.poll(() => overlay.locator('img').first().evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(240)
+  const draftImage = overlay.getByTestId('image-preview-active')
+  const draftPosition = overlay.getByRole('status', { name: 'Image position' })
+  await expect(draftPosition).toHaveText('1/2')
+  await overlay.getByRole('button', { name: 'Next item', exact: true }).click()
+  await expect(draftPosition).toHaveText('2/2')
+  await expect.poll(() => draftImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(120)
+  await window.keyboard.press('ArrowLeft')
+  await expect(draftPosition).toHaveText('1/2')
+  await overlay.getByRole('button', { name: 'Show image 2' }).click()
+  await expect(draftPosition).toHaveText('2/2')
+  await overlay.getByRole('button', { name: 'Show image 1' }).click()
+  await expect.poll(() => draftImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(240)
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'draft-image-gallery.png') })
+  const toolbar = overlay.getByTestId('image-preview-toolbar')
+  await expect(toolbar.locator(':scope > div').last()).toHaveCSS('-webkit-app-region', 'no-drag')
+  await expect(toolbar).not.toContainText(profile.home)
+  await expect(toolbar.getByRole('button', { name: 'Open options', exact: true })).toBeVisible()
+  await expect.poll(() => toolbar.getByRole('button', { name: 'Download image' }).locator('svg').evaluate(icon => icon.getBoundingClientRect().width)).toBeGreaterThanOrEqual(16)
+  await toolbar.getByRole('button', { name: 'Zoom presets' }).click()
+  await window.getByRole('menuitem', { name: '150%', exact: true }).click()
+  await expect(toolbar.getByRole('button', { name: 'Zoom presets' })).toHaveText('150%')
+  await expect.poll(() => overlay.locator('img').first().evaluate(image => Math.round(image.getBoundingClientRect().width))).toBe(360)
+  await toolbar.getByRole('button', { name: /^Zoom in/ }).click()
+  await expect.poll(() => overlay.locator('img').first().evaluate(image => Math.round(image.getBoundingClientRect().width))).toBe(450)
+  await toolbar.getByRole('button', { name: /^Zoom out/ }).click()
+  await expect.poll(() => overlay.locator('img').first().evaluate(image => Math.round(image.getBoundingClientRect().width))).toBe(360)
+  await toolbar.getByRole('button', { name: 'Reset to 100%' }).click()
+  await expect(toolbar.getByRole('button', { name: 'Zoom presets' })).toHaveText('100%')
+  await expect.poll(() => overlay.locator('img').first().evaluate(image => Math.round(image.getBoundingClientRect().width))).toBe(240)
+
+  const downloaded = join(profile.home, 'downloaded-image.png')
+  await app.evaluate(({ session }, path) => {
+    session.defaultSession.once('will-download', (_event, item) => item.setSavePath(path))
+  }, downloaded)
+  await toolbar.getByRole('button', { name: 'Download image' }).click()
+  await expect.poll(() => existsSync(downloaded)).toBe(true)
+  expect(readFileSync(downloaded).subarray(1, 4).toString()).toBe('PNG')
+
+  await toolbar.getByRole('button', { name: 'Open in side panel' }).click()
+  await expect(overlay).toHaveCount(0)
+  const panel = window.getByRole('region', { name: 'Image side panel' })
+  await expect(panel.locator('img').first()).toBeVisible()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1040, 800))
+  await expect.poll(() => panel.getByTestId('image-preview-toolbar').evaluate(header => {
+    const bounds = header.getBoundingClientRect()
+    return [...header.querySelectorAll('button')].every(button => {
+      const rect = button.getBoundingClientRect()
+      return rect.left >= bounds.left && rect.right <= bounds.right + 1
+    })
+  })).toBe(true)
+  await panel.getByRole('button', { name: /^Zoom in/ }).click()
+  await expect(panel.getByRole('button', { name: 'Zoom presets' })).toHaveText('125%')
+  await panel.getByRole('button', { name: 'Reset to 100%' }).click()
+  await expect(panel.getByRole('button', { name: 'Zoom presets' })).toHaveText('100%')
+  await panel.getByRole('button', { name: /^Zoom out/ }).click()
+  await expect(panel.getByRole('button', { name: 'Zoom presets' })).toHaveText('80%')
+  await panel.getByRole('button', { name: 'Reset to 100%' }).click()
+  await expect(panel.getByRole('button', { name: 'Zoom presets' })).toHaveText('100%')
+  await panel.getByRole('button', { name: 'Zoom presets' }).click()
+  await window.getByRole('menuitem', { name: '150%', exact: true }).click()
+  await expect(panel.getByRole('button', { name: 'Zoom presets' })).toHaveText('150%')
+  await panel.getByRole('button', { name: 'Reset to 100%' }).click()
+  await composerInput(window).fill('Draft beside the image')
+  await expect(composerInput(window)).toHaveText('Draft beside the image')
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'image-side-panel.png') })
+  await panel.getByRole('button', { name: 'Expand image' }).click()
+  await expect(overlay.locator('img').first()).toBeVisible()
   if (SHOTS) await window.screenshot({ path: join(SHOTS, '02-image-opened.png') })
   await window.keyboard.press('Escape')
   await expect(overlay).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: /Close/ }).click()
+  await expect(panel).toHaveCount(0)
 
   // Both survive leaving the chat and coming back (the draft kept every pasted image)
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
@@ -179,6 +249,346 @@ test('an image the page cannot decode falls back to its thumbnail, then to the f
   await expect(imageTiles(window)).toHaveCount(2)
   await expect.poll(async () => (await decodedWidths(window)).every(width => width > 0)).toBe(true)
   await expect(window.getByTestId('composer-image-attachment-placeholder')).toHaveCount(0)
+  await imageTiles(window).last().click()
+  const toolbar = window.getByTestId('image-preview-toolbar')
+  await expect(toolbar).toContainText('chart.png')
+  await expect(toolbar).not.toContainText(profile.home)
+  await toolbar.getByRole('button', { name: 'Open options' }).click()
+  await window.getByRole('menuitem', { name: 'Copy path' }).click()
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(onDisk)
+  await expect(window.getByRole('menu')).toHaveCount(0)
+  await window.getByRole('button', { name: 'Previous item', exact: true }).click()
+  await expect(window.getByRole('status', { name: 'Image position' })).toHaveText('1/2')
+  await expect.poll(() => window.getByTestId('image-preview-active').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(80)
+  await toolbar.getByRole('button', { name: /Close/ }).click()
+  await expect(window.getByRole('dialog')).toHaveCount(0)
+
+  // A large pasted image fits on opening, and the controls stay inside a narrow toolbar.
+  await copyImageToClipboard(app, [30, 110, 230], 2400, 1500)
+  await composerInput(window).click()
+  await window.keyboard.press('Control+V')
+  await expect(imageTiles(window)).toHaveCount(3)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(720, 700))
+  await imageTiles(window).last().click()
+  const overlay = window.getByRole('dialog')
+  await expect(overlay.getByTestId('image-preview-active')).toBeVisible()
+  await expect(overlay.getByRole('status', { name: 'Image position' })).toHaveText('3/3')
+  await expect.poll(() => overlay.getByTestId('image-preview-active').evaluate(image => {
+    const bounds = image.getBoundingClientRect()
+    return bounds.width <= globalThis.innerWidth && bounds.height <= globalThis.innerHeight - 96
+  })).toBe(true)
+  expect(await toolbar.evaluate(header => {
+    const bounds = header.getBoundingClientRect()
+    return [...header.querySelectorAll('button')].every(button => {
+      const rect = button.getBoundingClientRect()
+      return rect.left >= bounds.left && rect.right <= bounds.right + 1
+    })
+  })).toBe(true)
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'image-narrow-toolbar.png') })
+  expect(running.pageErrors).toEqual([])
+})
+
+test('generated image previews use the same gallery controls', async ({ launch, profile }) => {
+  const paths = [join(profile.home, 'generated-first.png'), join(profile.home, 'generated-second.png')]
+  llm = await startFakeLlmServer({
+    reply: '```image-preview\n' + JSON.stringify({ title: 'Generated gallery test', items: paths.map((src, index) => ({ src, label: `Generated ${index + 1}` })) }) + '\n```',
+    model: 'fake-model',
+  })
+  const running = await launch()
+  const { window, app } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  for (const [index, path] of paths.entries()) {
+    await copyImageToClipboard(app, [30, 110, 230], index === 0 ? 240 : 120, 150)
+    const png = await app.evaluate(({ clipboard }) => clipboard.readImage().toPNG().toString('base64'))
+    writeFileSync(path, Buffer.from(png, 'base64'))
+  }
+  await composerInput(window).fill('Show the generated image previews')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await window.getByRole('img', { name: 'Generated 1', exact: true }).click()
+  const overlay = window.getByRole('dialog', { name: 'Image preview' })
+  const image = overlay.getByTestId('image-preview-active')
+  const position = overlay.getByRole('status', { name: 'Image position' })
+  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(240)
+  await expect(position).toHaveText('1/2')
+  await expect(overlay.getByRole('group', { name: 'Image thumbnails' }).getByRole('button')).toHaveCount(2)
+  await overlay.getByRole('button', { name: 'Next item', exact: true }).click()
+  await expect(position).toHaveText('2/2')
+  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(120)
+  await window.keyboard.press('ArrowLeft')
+  await expect(position).toHaveText('1/2')
+  await overlay.getByRole('button', { name: 'Show image 2' }).click()
+  await expect(position).toHaveText('2/2')
+  await overlay.getByRole('button', { name: 'Previous item', exact: true }).click()
+  await expect(position).toHaveText('1/2')
+  await expect(image).toHaveCSS('cursor', 'default')
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'generated-image-gallery.png') })
+  expect(running.pageErrors).toEqual([])
+})
+
+test('sent images open as a message gallery with previous and next controls', async ({ launch }) => {
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+  const running = await launch()
+  const { window, app } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  for (const width of [240, 120, 300]) {
+    await copyImageToClipboard(app, [30, 110, 230], width, 150)
+    await composerInput(window).click()
+    await window.keyboard.press('Control+V')
+    await expect.poll(() => decodedWidths(window)).toContain(width)
+  }
+  await composerInput(window).fill('Compare these three images')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  const sentImages = window.locator('[class~="group/user-message"] img')
+  await expect(sentImages).toHaveCount(3)
+  await expect(window.getByRole('paragraph').filter({ hasText: /^ok$/ })).toHaveCount(1)
+
+  // A later message must not become part of the first message's gallery.
+  await copyImageToClipboard(app, [230, 80, 20], 90, 90)
+  await composerInput(window).click()
+  await window.keyboard.press('Control+V')
+  await expect(imageTiles(window)).toHaveCount(1)
+  await composerInput(window).fill('Separate image')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(sentImages).toHaveCount(4)
+  await expect(window.getByRole('paragraph').filter({ hasText: /^ok$/ })).toHaveCount(2)
+
+  await sentImages.nth(1).click()
+  const overlay = window.getByRole('dialog', { name: 'Image preview' })
+  const image = overlay.getByTestId('image-preview-active')
+  const previous = overlay.getByRole('button', { name: 'Previous item', exact: true })
+  const next = overlay.getByRole('button', { name: 'Next item', exact: true })
+  const thumbnails = overlay.getByRole('group', { name: 'Image thumbnails' })
+  const position = overlay.getByRole('status', { name: 'Image position' })
+  const width = () => image.evaluate(element => (element as HTMLImageElement).naturalWidth)
+  await expect.poll(width).toBe(120)
+  await image.hover()
+  await expect(image).toHaveCSS('cursor', 'default')
+  await window.mouse.down()
+  await expect(image).toHaveCSS('cursor', 'grabbing')
+  await window.mouse.up()
+  await expect(image).toHaveCSS('cursor', 'default')
+  await expect(position).toHaveText('2/3')
+  await expect(thumbnails.getByRole('button')).toHaveCount(3)
+  await expect.poll(() => thumbnails.locator('img').evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([240, 120, 300])
+  await expect(thumbnails.getByRole('button', { name: 'Show image 2' })).toHaveAttribute('aria-current', 'true')
+  await expect(overlay.getByTestId('image-preview-toolbar').getByRole('button', { name: 'Previous item' })).toHaveCount(0)
+  await window.keyboard.press('Shift+ArrowRight')
+  await expect(position).toHaveText('2/3')
+  await window.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(240)
+  await window.keyboard.press('ArrowRight')
+  await expect.poll(width).toBe(120)
+  await expect(previous).toBeEnabled()
+  await expect(next).toBeEnabled()
+  await previous.click()
+  await expect.poll(width).toBe(240)
+  await expect(previous).toBeDisabled()
+  await next.click()
+  await expect.poll(width).toBe(120)
+  await next.click()
+  await expect.poll(width).toBe(300)
+  await expect(next).toBeDisabled()
+  await expect(position).toHaveText('3/3')
+  await window.keyboard.press('ArrowRight')
+  await expect(position).toHaveText('3/3')
+  await window.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(120)
+  await expect(position).toHaveText('2/3')
+  await thumbnails.getByRole('button', { name: 'Show image 1' }).click()
+  await expect.poll(width).toBe(240)
+  await window.keyboard.press('ArrowLeft')
+  await expect(position).toHaveText('1/3')
+  await window.keyboard.press('ArrowRight')
+  await expect.poll(width).toBe(120)
+  await thumbnails.getByRole('button', { name: 'Show image 3' }).click()
+  await expect.poll(width).toBe(300)
+
+  // Arrows sit at opposite sides of the image, above the visible bottom strip.
+  const leftBounds = (await previous.boundingBox())!
+  const rightBounds = (await next.boundingBox())!
+  const stripBounds = (await thumbnails.boundingBox())!
+  expect(leftBounds.x).toBeLessThan(80)
+  expect(rightBounds.x).toBeGreaterThan(stripBounds.x + stripBounds.width)
+  expect(Math.abs(leftBounds.y - rightBounds.y)).toBeLessThan(2)
+  expect(stripBounds.y).toBeGreaterThan(leftBounds.y + leftBounds.height)
+  expect(stripBounds.y + stripBounds.height).toBeLessThanOrEqual(await window.evaluate(() => innerHeight))
+
+  // Zoom and image actions follow the active image when navigating.
+  await overlay.getByRole('button', { name: /^Zoom in/ }).click()
+  await expect(overlay.getByRole('button', { name: 'Zoom presets' })).toHaveText('125%')
+  await previous.click()
+  await expect.poll(width).toBe(120)
+  await expect(overlay.getByRole('button', { name: 'Zoom presets' })).toHaveText('100%')
+  await next.click()
+  await expect.poll(width).toBe(300)
+  await image.click({ button: 'right' })
+  await expect(window.getByRole('menu')).toBeVisible()
+  await window.keyboard.press('ArrowLeft')
+  // The modal menu temporarily hides the viewer from accessibility queries.
+  await expect(window.locator('[aria-label="Image position"]')).toHaveText('3/3')
+  if (!await window.getByRole('menuitem', { name: 'Copy image', exact: true }).isVisible()) {
+    await image.click({ button: 'right' })
+  }
+  await window.getByRole('menuitem', { name: 'Copy image', exact: true }).click()
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 300, height: 150 })
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'sent-image-gallery.png') })
+  await window.keyboard.press('Escape')
+  await expect(overlay).toHaveCount(0)
+
+  // Single-image messages keep their ordinary preview, without gallery controls.
+  await sentImages.last().click()
+  await expect.poll(width).toBe(90)
+  await expect(previous).toHaveCount(0)
+  await expect(next).toHaveCount(0)
+  await expect(thumbnails).toHaveCount(0)
+  await expect(position).toHaveCount(0)
+  await window.keyboard.press('Escape')
+  await sentImages.nth(2).click()
+  await expect.poll(width).toBe(300)
+  await expect(next).toBeDisabled()
+  await app.evaluate(({ BrowserWindow, nativeTheme }) => {
+    nativeTheme.themeSource = 'light'
+    BrowserWindow.getAllWindows()[0]!.setSize(720, 700)
+  })
+  await expect.poll(() => thumbnails.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight
+  })).toBe(true)
+  await previous.click()
+  await expect(position).toHaveText('2/3')
+  await expect(thumbnails.getByRole('button', { name: 'Show image 2' })).toHaveAttribute('aria-current', 'true')
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, 'sent-image-gallery-light-narrow.png') })
+  expect(running.pageErrors).toEqual([])
+})
+
+test('image context menus follow the theme and perform image actions without sending a message', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+  const running = await launch()
+  const { window, app } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  await composerInput(window).fill('hello')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(window.getByRole('paragraph').filter({ hasText: 'ok' }).first()).toBeVisible({ timeout: 60_000 })
+  await copyImageToClipboard(app, [230, 80, 20])
+  await composerInput(window).click()
+  await window.keyboard.press('Control+V')
+  await expect(imageTiles(window)).toHaveCount(1)
+
+  const menu = window.getByRole('menu')
+  const colours: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    await app.evaluate(({ nativeTheme }, value) => { nativeTheme.themeSource = value }, theme)
+    await expect.poll(() => window.locator('html').evaluate(root => root.classList.contains('dark'))).toBe(theme === 'dark')
+    await imageTiles(window).first().click({ button: 'right' })
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Open image in new tab', 'Add to chat', 'Copy image', 'Open in Explorer', 'Download a copy',
+    ])
+    colours.push(await menu.evaluate(element => {
+      const style = getComputedStyle(element)
+      return `${style.backgroundColor}|${style.color}`
+    }))
+    if (SHOTS) await window.screenshot({ path: join(SHOTS, `image-context-${theme}.png`) })
+    await window.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
+  expect(colours[0]).not.toBe(colours[1])
+
+  await app.evaluate(({ clipboard }) => clipboard.clear())
+  await imageTiles(window).first().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Copy image', exact: true }).click()
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toEqual({ width: 240, height: 150 })
+
+  const downloaded = join(profile.home, 'context-image.png')
+  await app.evaluate(({ session }, path) => {
+    session.defaultSession.once('will-download', (_event, item) => item.setSavePath(path))
+  }, downloaded)
+  await imageTiles(window).first().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Download a copy' }).click()
+  await expect.poll(() => existsSync(downloaded) && readFileSync(downloaded).subarray(1, 4).toString()).toBe('PNG')
+
+  // Inspect the Explorer request at the platform boundary, without opening a real OS window.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('__shell:showItemInFolder')
+    ipcMain.handle('__shell:showItemInFolder', (_event, path: string) => {
+      ;(globalThis as any).__revealedImage = path
+    })
+  })
+  await imageTiles(window).first().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Open in Explorer' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as any).__revealedImage as string | undefined)).toBeTruthy()
+  const revealed = await app.evaluate(() => (globalThis as any).__revealedImage as string)
+  expect(existsSync(revealed)).toBe(true)
+  expect(readFileSync(revealed).subarray(1, 4).toString()).toBe('PNG')
+
+  // Left-click preview remains available; Add to chat closes it and only adds a draft image.
+  await imageTiles(window).first().click()
+  const overlay = window.getByRole('dialog')
+  await overlay.locator('img').click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Add to chat' }).click()
+  await expect(overlay).toHaveCount(0)
+  await expect(imageTiles(window)).toHaveCount(2)
+  await expect(composerInput(window)).toHaveText('')
+  await expect(window.locator('[class~="group/user-message"]')).toHaveCount(1)
+
+  await imageTiles(window).first().click()
+  await overlay.getByRole('button', { name: 'Open in side panel' }).click()
+  const panel = window.getByRole('region', { name: 'Image side panel' })
+  await panel.locator('img').click({ button: 'right' })
+  await expect(menu.getByRole('menuitem')).toHaveCount(5)
+  await window.keyboard.press('Escape')
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: /Close/ }).click()
+
+  // A missing original reports an error, rather than copying an unrelated thumbnail.
+  const missing = join(profile.home, 'missing-image.png')
+  const png = readFileSync(downloaded).toString('base64')
+  await window.evaluate(({ path, base64 }) => {
+    window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments: [
+      { type: 'image', path, name: 'missing-image.png', mimeType: 'image/png', base64, size: 100 },
+    ] } }))
+  }, { path: missing, base64: png })
+  await expect(imageTiles(window)).toHaveCount(3)
+  await imageTiles(window).last().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Copy image', exact: true }).click()
+  await expect(window.getByText('Image action failed', { exact: true })).toBeVisible()
+  await imageTiles(window).last().hover()
+  await window.getByRole('button', { name: 'Remove: missing-image.png', exact: true }).click()
+
+  // The same menu on an already-sent image reads the stored original.
+  await composerInput(window).fill('Here is the image')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  const sentImage = window.locator('[class~="group/user-message"] img').first()
+  await expect(sentImage).toBeVisible({ timeout: 30_000 })
+  await sentImage.click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Add to chat' }).click()
+  await expect(imageTiles(window)).toHaveCount(1)
+
+  await imageTiles(window).first().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Open image in new tab' }).click()
+  await expect.poll(() => window.evaluate(async () => {
+    const tabs = await (window as any).electronAPI.browserPane.list()
+    return tabs.some((tab: { url: string }) => tab.url.startsWith('file:///') && /\.png$/i.test(tab.url))
+  })).toBe(true)
+  await expect.poll(() => app.evaluate(async ({ webContents }) => {
+    const imageTab = webContents.getAllWebContents().find(contents => /file:\/\/\/.*\.png$/i.test(contents.getURL()))
+    return imageTab ? imageTab.executeJavaScript('document.images[0]?.naturalWidth') : 0
+  })).toBe(240)
+  await expect(window.getByRole('tablist', { name: 'Browser panel', exact: true })).toBeVisible()
+  // Repeat from the sent thumbnail: each click must keep its new image tab alive.
+  for (let count = 2; count <= 5; count++) {
+    await sentImage.click({ button: 'right' })
+    await menu.getByRole('menuitem', { name: 'Open image in new tab' }).click()
+    await expect.poll(() => window.evaluate(async () => {
+      const tabs = await (window as any).electronAPI.browserPane.list()
+      return tabs.filter((tab: { url: string }) => tab.url.startsWith('file:///') && /\.png$/i.test(tab.url)).length
+    })).toBe(count)
+  }
+  await expect.poll(() => app.evaluate(async ({ webContents }) => {
+    const tabs = webContents.getAllWebContents().filter(contents => /file:\/\/\/.*\.png$/i.test(contents.getURL()))
+    return Promise.all(tabs.map(tab => tab.executeJavaScript('document.images[0]?.naturalWidth')))
+  })).toEqual([240, 240, 240, 240, 240])
+  await expect(window.getByRole('region', { name: 'Notifications alt+T' })).not.toContainText(/\(-3\) loading|about:blank/)
   expect(running.pageErrors).toEqual([])
 })
 

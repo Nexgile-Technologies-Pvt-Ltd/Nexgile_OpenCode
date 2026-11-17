@@ -18,6 +18,9 @@
 export * from './motion'
 
 // Context
+export { ImageContextMenu } from './components/overlay/ImageContextMenu'
+export type { ImageContextAction, ImageContextSource } from './context/PlatformContext'
+
 export {
   PlatformProvider,
   usePlatform,
