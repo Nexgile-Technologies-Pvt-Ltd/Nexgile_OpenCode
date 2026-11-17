@@ -170,6 +170,7 @@ export type {
   TeamPlanInput,
   RunSlashCommandResult,
   SecurityScanToolResult,
+  BatchStartWorkersToolResult,
   RunJourneysToolResult,
   BackgroundTaskInfo,
   SendAgentMessageResult,

@@ -1,6 +1,6 @@
 /**
- * The cards the editor commands open (MSH-09): `/context`, `/memory`, `/goal`, `/batch`,
- * `/import`, `/migrate-to-skills` and `/spec`. Each card loads what it shows itself; nothing in
+ * The cards the editor commands open (MSH-09): `/context`, `/memory`, `/goal`, `/import`,
+ * `/migrate-to-skills` and `/spec`. Each card loads what it shows itself; nothing in
  * them is sent to the agent unless the user asks (Compact, a spec prompt).
  */
 
@@ -13,10 +13,6 @@ import type { EditorCommand } from '@nexgile/shared/slash-commands'
 import { IMPORT_TOOLS, IMPORT_TOOL_LABELS, SPEC_COMMAND_USAGE, SPEC_SUBCOMMANDS, matchSpecName, type SpecNewVariant } from '@nexgile/shared/slash-commands'
 import { parseTasksMd, selectRunnableTasks, taskLabel, type ParsedTasksMd } from '@nexgile/shared/specs/tasks-md'
 import type {
-  BatchPlan,
-  BatchPlanProgress,
-  BatchPublish,
-  BatchStartResult,
   ContextUsageReport,
   ImportApplyResult,
   ImportPlan,
@@ -37,7 +33,6 @@ export type EditorCard =
   | { kind: 'context' }
   | { kind: 'memory'; command: Extract<EditorCommand, { id: 'memory' }> }
   | { kind: 'goal'; command: Extract<EditorCommand, { id: 'goal' }> }
-  | { kind: 'batch'; command: Extract<EditorCommand, { id: 'batch' }> }
   | { kind: 'import'; command: Extract<EditorCommand, { id: 'import' }> }
   | { kind: 'migrate'; command: Extract<EditorCommand, { id: 'migrate-to-skills' }> }
   | { kind: 'spec'; command: Extract<EditorCommand, { id: 'spec' }> }
@@ -301,7 +296,7 @@ export function GoalCard({ ctx, command }: { ctx: EditorCardContext; command: Ex
 }
 
 // ---------------------------------------------------------------------------
-// Plans with ticks (/import, /migrate-to-skills, /batch)
+// Plans with ticks (/import, /migrate-to-skills)
 // ---------------------------------------------------------------------------
 
 interface PlanRow { id: string; title: string; detail: string; badge: string; selectable: boolean; note?: string }
@@ -467,85 +462,6 @@ export function MigrateCard({ ctx, command }: { ctx: EditorCardContext; command:
         {!command.dryRun && rows.length > 0 && (
           <Button disabled={busy || selected.size === 0} onClick={() => void apply()}>{t('editorCommands.migrate.apply', { count: selected.size })}</Button>
         )}
-      </div>
-    </div>
-  )
-}
-
-/** What the tasks do with their work in this repository: a draft PR, a pushed branch, or a commit only */
-function batchIntro(t: (key: string) => string, publish: BatchPublish | undefined): string {
-  if (publish?.kind === 'commit') return t('editorCommands.batch.introCommit')
-  if (publish?.kind === 'push') {
-    if (publish.reason === 'gh-missing') return t('editorCommands.batch.introPushGhMissing')
-    if (publish.reason === 'gh-signed-out') return t('editorCommands.batch.introPushGhSignedOut')
-    return t('editorCommands.batch.introPushNotGithub')
-  }
-  return t('editorCommands.batch.intro')
-}
-
-/** How often the /batch card asks whether its plan is ready */
-const BATCH_PLAN_POLL_MS = 1000
-
-export function BatchCard({ ctx, command }: { ctx: EditorCardContext; command: Extract<EditorCommand, { id: 'batch' }> }) {
-  const { t } = useTranslation()
-  const { data, error, loading } = useEditorCommand<BatchPlan | null>(async signal => {
-    if (!command.description.trim()) return null
-    // Planning can outlast a request, so it starts at once and the card asks until it is done
-    const planId = crypto.randomUUID()
-    let progress: BatchPlanProgress = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchPlan', description: command.description, planId } })
-    while (progress.status === 'planning') {
-      await new Promise(resolve => setTimeout(resolve, BATCH_PLAN_POLL_MS))
-      if (signal.aborted) return null
-      progress = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchPlanResult', planId } })
-    }
-    if (progress.status === 'failed') throw new Error(progress.error)
-    return progress.plan
-  }, [ctx.sessionId, command])
-  const [selected, toggle, reset] = useSelection([])
-  const [result, setResult] = React.useState<BatchStartResult | null>(null)
-  const [busy, setBusy] = React.useState(false)
-  React.useEffect(() => { if (data) reset(data.tasks.map(task => task.id)) }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!command.description.trim()) return <ErrorLine message={t('editorCommands.batch.needDescription')} />
-  if (loading) return <div className="flex items-center gap-2 py-6 text-label-sm text-tertiary"><Spinner className="text-label-sm" />{t('editorCommands.batch.planning')}</div>
-  if (error || !data) return <ErrorLine message={error ?? t('editorCommands.failed')} />
-  const start = async () => {
-    setBusy(true)
-    try {
-      setResult(await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'batchStart', plan: data, taskIds: [...selected] } }))
-    } catch (err) {
-      toast.error(t('editorCommands.failed'), { description: errorText(err) })
-    } finally {
-      setBusy(false)
-    }
-  }
-  if (result) {
-    return (
-      <div className="flex flex-col gap-2" role="status">
-        <p className="text-label">{t('editorCommands.batch.started', { count: result.started.length })}</p>
-        <ul className="flex flex-col gap-1">
-          {result.started.map(s => {
-            const task = data.tasks.find(x => x.id === s.taskId)
-            return (
-              <li key={s.sessionId} className="flex items-center gap-2 text-label-sm">
-                <span className="min-w-0 flex-1 truncate">{task?.title ?? s.taskId} · <span className="text-tertiary">{s.branch}</span></span>
-                <Button size="sm" variant="ghost" onClick={() => { navigate(routes.view.allSessions(s.sessionId)); ctx.close() }}>{t('editorCommands.batch.open')}</Button>
-              </li>
-            )
-          })}
-        </ul>
-        {result.failed.map(f => <ErrorLine key={f.taskId} message={`${data.tasks.find(x => x.id === f.taskId)?.title ?? f.taskId}: ${f.error}`} />)}
-        <div className="flex justify-end"><Button onClick={ctx.close}>{t('common.done')}</Button></div>
-      </div>
-    )
-  }
-  const rows: PlanRow[] = data.tasks.map(task => ({ id: task.id, title: task.title, detail: task.prompt, badge: task.branch, selectable: true }))
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-label-sm text-secondary">{batchIntro(t, data.publish)}</p>
-      <PlanList rows={rows} selected={selected} onToggle={toggle} label={t('editorCommands.batch.tasks')} />
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={ctx.close}>{t('common.cancel')}</Button>
-        <Button disabled={busy || selected.size === 0} onClick={() => void start()}>{t('editorCommands.batch.approve', { count: selected.size })}</Button>
       </div>
     </div>
   )

@@ -15,6 +15,7 @@ import { resolve } from 'path'
 import { getSourcesBySlugs } from '@nexgile/shared/sources'
 import { getRunSlashCommandEnabled } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { getSessionPlansPath } from '@nexgile/shared/sessions'
 import {
   planCommandFileMessage,
   discoverCommandFiles,
@@ -164,7 +165,7 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
     const hasProjectFolder = projectRoot !== resolve(managed.workspace.rootPath)
     const refusal = promptCommandWithoutFolder(`/${key}`, hasProjectFolder, () => false)
     if (refusal) return { ok: false, error: refusal }
-    const prompt = await expandPromptCommand(key, args, { sessionId: managed.id, projectRoot, hasProjectFolder })
+    const prompt = await expandPromptCommand(key, args, { sessionId: managed.id, projectRoot, hasProjectFolder, plansDir: getSessionPlansPath(managed.workspace.rootPath, managed.id) })
     return { ok: true, name: key, prompt }
   }
   return { ok: false, error: `There is no /${name} command. ${modelCommandList(files)}` }

@@ -12,7 +12,6 @@ import type { SpecNewVariant } from '@nexgile/shared/slash-commands'
 import { editorCommandRequestAtom, toggleBtwPaneAtom } from '@/atoms/editor-commands'
 import { useAskSideQuestion } from './BtwPane'
 import {
-  BatchCard,
   ContextCard,
   GoalCard,
   ImportCard,
@@ -34,7 +33,6 @@ const CARD_TITLE_KEYS: Record<EditorCard['kind'], string> = {
   context: 'editorCommands.context.title',
   memory: 'editorCommands.memory.title',
   goal: 'editorCommands.goal.title',
-  batch: 'editorCommands.batch.title',
   import: 'editorCommands.import.title',
   migrate: 'editorCommands.migrate.title',
   spec: 'editorCommands.spec.title',
@@ -67,7 +65,6 @@ export function EditorCommandHost({ sessionId, workspaceId, workingDirectory, on
       case 'context': open({ kind: 'context' }); break
       case 'memory': open({ kind: 'memory', command }); break
       case 'goal': open({ kind: 'goal', command }); break
-      case 'batch': open({ kind: 'batch', command }); break
       case 'import': open({ kind: 'import', command }); break
       case 'migrate-to-skills': open({ kind: 'migrate', command }); break
       case 'spec': open({ kind: 'spec', command }); break
@@ -96,7 +93,6 @@ export function EditorCommandHost({ sessionId, workspaceId, workingDirectory, on
               {card.kind === 'context' && <ContextCard ctx={ctx} />}
               {card.kind === 'memory' && <MemoryCard ctx={ctx} command={card.command} />}
               {card.kind === 'goal' && <GoalCard ctx={ctx} command={card.command} />}
-              {card.kind === 'batch' && <BatchCard ctx={ctx} command={card.command} />}
               {card.kind === 'import' && <ImportCard ctx={ctx} command={card.command} />}
               {card.kind === 'migrate' && <MigrateCard ctx={ctx} command={card.command} />}
               {card.kind === 'spec' && <SpecCard ctx={ctx} command={card.command} onNewSpec={(name, options) => setNewSpec({ name, ...options })} />}

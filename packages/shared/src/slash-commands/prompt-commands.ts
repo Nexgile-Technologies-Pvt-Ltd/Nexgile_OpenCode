@@ -1,8 +1,9 @@
 /**
- * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review` and `/create-skill`.
+ * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review`, `/create-skill` and
+ * `/batch`.
  *
  * Their prompts are the Coding Agent's, ported verbatim (`./reference/`), with its descriptions
- * and argument hints. They are sent like any message: the chat shows the command as typed, and
+ * and argument hints; `/batch`'s is Claude Code's /batch flow in this app's words (`./batch.ts`). They are sent like any message: the chat shows the command as typed, and
  * the model gets what the Coding Agent's model gets for it (`parseMentions`): the typed command,
  * then a `<command name="…">` block with `Description: …` and the prompt, the arguments put in
  * for `$ARGUMENTS` (or after the prompt when it has none). After it, a `<host_notes>` block says
@@ -20,8 +21,9 @@ import { CREATE_SKILL_COMMAND_PROMPT } from './reference/create-skill-command-pr
 import { INIT_COMMAND_PROMPT } from './reference/init-command-prompt.ts';
 import { REVIEW_COMMAND_PROMPT } from './reference/review-command-prompt.ts';
 import { SECURITY_REVIEW_COMMAND_PROMPT } from './reference/security-review-command-prompt.ts';
+import { BATCH_COMMAND_PROMPT } from './batch.ts';
 
-export const PROMPT_COMMAND_IDS = ['init', 'review', 'security-review', 'create-skill'] as const;
+export const PROMPT_COMMAND_IDS = ['init', 'review', 'security-review', 'create-skill', 'batch'] as const;
 export type PromptCommandId = typeof PROMPT_COMMAND_IDS[number];
 
 export interface PromptSlashCommand {
@@ -38,6 +40,8 @@ export const PROMPT_SLASH_COMMANDS: readonly PromptSlashCommand[] = [
   { id: 'review', description: 'Review code changes [uncommitted, staged, unpushed, branch, commit, pr]', argumentHint: '[uncommitted|staged|unpushed|branch|commit|pr] [guidance]' },
   { id: 'security-review', description: 'Security review of code changes, with scanner findings [uncommitted, staged, unpushed, branch, commit, pr]', argumentHint: '[scope] [quick|deep] [--fix] [--until-clean[=N]] [guidance]' },
   { id: 'create-skill', description: 'Write a skill: from a description, or from what was done in this chat', argumentHint: '[what the skill is for] [--from-chat] [--global]' },
+  // As Claude Code's /batch
+  { id: 'batch', description: 'Research and plan a large change, then do it in parallel across 5–30 isolated worktree workers that each open a pull request', argumentHint: '<instruction>' },
 ];
 
 /** The verbatim prompt of each command */
@@ -46,6 +50,7 @@ export const PROMPT_COMMAND_CONTENT: Readonly<Record<PromptCommandId, string>> =
   review: REVIEW_COMMAND_PROMPT,
   'security-review': SECURITY_REVIEW_COMMAND_PROMPT,
   'create-skill': CREATE_SKILL_COMMAND_PROMPT,
+  batch: BATCH_COMMAND_PROMPT,
 };
 
 export function isPromptCommandId(name: string): name is PromptCommandId {
@@ -76,6 +81,8 @@ export interface PromptCommandPaths {
   projectSkillsDir: string | null;
   /** The global skills folder, absolute */
   globalSkillsDir: string;
+  /** The chat's plans folder, absolute (`/batch` writes its plan there for SubmitPlan) */
+  plansDir?: string | null;
 }
 
 const COMMON_NOTES = [
@@ -103,6 +110,12 @@ export function promptCommandHostNotes(command: PromptCommandId, paths: PromptCo
         SUB_AGENT_NOTE,
         FOLLOW_UP_NOTE,
         'security_scan is this app\'s security_scan tool, with the arguments and result the prompt describes. Here it runs one scanner, "Nexgile rules" (the app\'s own rules for secrets, injection, unsafe deserialization, disabled TLS checks and dangerous shell use), so the Scanners section lists only what its result lists.',
+      ];
+    case 'batch':
+      return [
+        `This chat's plans folder is ${paths.plansDir ?? '(unknown: SubmitPlan names it when you call it)'}: write the plan file there, then call SubmitPlan with its path.`,
+        "batch_start_workers is this app's tool for Phase 2: it makes a git worktree and a branch for each unit, starts one worker session in each (all at once, in the same connection and model as this chat), adds the worker steps to every brief, and returns what it started. Each worker appears in the chat list under this chat, named after its unit.",
+        'The <batch_worker_report> messages come from the app, not the user, one per worker as it finishes.',
       ];
     case 'create-skill': {
       const project = paths.projectSkillsDir ?? '(none: this chat has no project folder, so write the skill as a global one)';

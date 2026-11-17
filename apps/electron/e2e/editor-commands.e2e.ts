@@ -1,6 +1,6 @@
 /**
- * Editor commands (MSH-09): `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`
- * and `/migrate-to-skills` are caught in the composer before send, so they never reach the agent
+ * Editor commands (MSH-09): `/btw`, `/context`, `/memory`, `/goal`, `/import`, `/spec` and
+ * `/migrate-to-skills` are caught in the composer before send, so they never reach the agent
  * (`/goal <condition>` alone is sent, as in Claude Code: it starts the agent on the goal).
  *
  * - Each command is in the `/` menu with its description and argument hint.
@@ -118,7 +118,6 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
     ['context', '', 'Show what is filling the context window'],
     ['memory', '[<name> | edit <name> | forget <name> | open | help]', 'Show, edit or forget what Nexgile remembers'],
     ['goal', '<condition> | clear', 'Keep working until a condition is met, checked by a separate model [condition | clear]'],
-    ['batch', '<description of the change>', 'Plan a large change as parallel tasks, each in its own worktree with a draft PR'],
     ['import', '[claude|cursor|kiro|windsurf|copilot|roo|cline|kilo|codex|gemini|opencode|junie|all] [--dry-run] [--user]', 'Copy another tool\'s rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile'],
     ['spec', 'new|run|start|analyze|sync|view|trace <name>', 'Write or run a spec in .nexgile/specs [new | run | start | analyze | sync | view | trace]'],
     ['migrate-to-skills', '[--dry-run] [--include-glob] [--remove-originals]', 'Turn rules the model picks by description, rules you run by name and commands into skills'],

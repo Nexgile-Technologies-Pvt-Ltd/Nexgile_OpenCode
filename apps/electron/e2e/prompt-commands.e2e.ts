@@ -116,16 +116,18 @@ test('prompt commands: /init, /review staged, /security-review, /create-skill --
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
 
-  // The menu lists the four commands with their hints; the files named review add no entry
+  // The menu lists the built-in prompt commands with their hints (/batch as Claude Code's); the files named review add no entry
   await clearComposer(window)
   await window.keyboard.type('/')
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
-  for (const id of ['init', 'review', 'security-review', 'create-skill']) {
+  for (const id of ['init', 'review', 'security-review', 'create-skill', 'batch']) {
     await expect(menu.locator(`[data-slash-command="prompt:${id}"]`)).toBeVisible()
   }
   await expect(menu.locator('[data-slash-command="prompt:review"]')).toContainText('[uncommitted|staged|unpushed|branch|commit|pr] [guidance]')
   await expect(menu.locator('[data-slash-command="prompt:review"]')).toContainText('Review code changes [uncommitted, staged, unpushed, branch, commit, pr]')
   await expect(menu.locator('[data-slash-command="prompt:init"]')).toContainText('Analyze codebase and create concise AGENTS.md files for AI assistants')
+  await expect(menu.locator('[data-slash-command="prompt:batch"]')).toContainText('<instruction>')
+  await expect(menu.locator('[data-slash-command="prompt:batch"]')).toContainText('Research and plan a large change, then do it in parallel across 5–30 isolated worktree workers that each open a pull request')
   await window.keyboard.type('review')
   // One /review to choose; the project file is only listed as not used (MSH-10)
   await expect(menu.locator('[role="option"]:not([aria-disabled="true"])').filter({ hasText: /^\/review\b/ })).toHaveCount(1)

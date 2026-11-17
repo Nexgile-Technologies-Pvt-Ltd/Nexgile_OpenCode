@@ -26,8 +26,9 @@ const STAGED: ReviewChangeSet = {
 };
 
 describe('prompt commands (MSH-08)', () => {
-  it('lists /init, /review, /security-review and /create-skill with hints', () => {
-    expect(PROMPT_SLASH_COMMANDS.map(c => c.id)).toEqual(['init', 'review', 'security-review', 'create-skill']);
+  it('lists /init, /review, /security-review, /create-skill and /batch with hints', () => {
+    expect(PROMPT_SLASH_COMMANDS.map(c => c.id)).toEqual(['init', 'review', 'security-review', 'create-skill', 'batch']);
+    expect(PROMPT_SLASH_COMMANDS.find(c => c.id === 'batch')?.argumentHint).toBe('<instruction>');
     expect(PROMPT_SLASH_COMMANDS.find(c => c.id === 'review')?.argumentHint).toContain('staged');
   });
 
@@ -89,6 +90,8 @@ describe('the Coding Agent prompts, verbatim', () => {
       ['review', 'Review code changes [uncommitted, staged, unpushed, branch, commit, pr]'],
       ['security-review', 'Security review of code changes, with scanner findings [uncommitted, staged, unpushed, branch, commit, pr]'],
       ['create-skill', 'Write a skill: from a description, or from what was done in this chat'],
+      // As Claude Code's /batch (not a Coding Agent command)
+      ['batch', 'Research and plan a large change, then do it in parallel across 5–30 isolated worktree workers that each open a pull request'],
     ]);
   });
 

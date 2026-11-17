@@ -158,6 +158,7 @@ export function getToolDisplayName(name: string): string {
     'switch_mode': 'Switch Mode',
     'new_task': 'New Task',
     'new_parallel_tasks': 'New Parallel Tasks',
+    'batch_start_workers': 'Start Batch Workers',
     'message_task': 'Message Task',
     'attempt_completion': 'Attempt Completion',
     'source_list_resources': 'List Source Resources',

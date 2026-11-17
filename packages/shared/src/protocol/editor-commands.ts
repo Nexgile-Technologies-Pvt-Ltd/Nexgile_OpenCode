@@ -1,18 +1,16 @@
 /**
  * Wire contract for the editor commands (MSH-09): the composer catches `/btw`, `/context`,
- * `/goal`, `/batch`, `/import` and `/migrate-to-skills` before send and asks the server through
+ * `/goal`, `/import` and `/migrate-to-skills` before send and asks the server through
  * the `editorCommand` session command. `/memory` and `/spec` use the memory and spec channels.
  */
 
 import type { ImportTool } from '../slash-commands/editor-commands.ts'
 import type { SessionGoalReport } from '../slash-commands/goal.ts'
-import type { BatchPlan } from '../slash-commands/batch.ts'
 import type { ImportApplyResult, ImportPlan } from '../slash-commands/import-plan.ts'
 import type { MigrateApplyResult, MigratePlan } from '../slash-commands/migrate-skills.ts'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw.ts'
 
 export type { SessionGoal, SessionGoalReport, SessionGoalStatus } from '../slash-commands/goal.ts'
-export type { BatchNoPullRequestReason, BatchPlan, BatchPublish, BatchTask } from '../slash-commands/batch.ts'
 export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '../slash-commands/import-plan.ts'
 export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '../slash-commands/migrate-skills.ts'
 export type { BtwExchange, BtwExchangeStatus, BtwUsage } from '../slash-commands/btw.ts'
@@ -60,20 +58,6 @@ export interface SessionUsageBreakdown {
   rows: SessionUsageRow[]
 }
 
-/**
- * Where a `/batch` plan is. Planning asks the model, which can take longer than a request may stay
- * open (30 s), so `batchPlan` answers at once and the card asks `batchPlanResult` until it is done.
- */
-export type BatchPlanProgress =
-  | { status: 'planning' }
-  | { status: 'ready'; plan: BatchPlan }
-  | { status: 'failed'; error: string }
-
-export interface BatchStartResult {
-  started: Array<{ taskId: string; sessionId: string; worktree: string; branch: string }>
-  failed: Array<{ taskId: string; error: string }>
-}
-
 /** One MCP source's prompts, typed as `/mcp__<source>__<prompt>` (MSH-10) */
 export interface McpPromptGroup {
   sourceSlug: string
@@ -100,10 +84,6 @@ export type EditorCommandRequest =
   | { kind: 'goalGet' }
   | { kind: 'goalSet'; condition: string }
   | { kind: 'goalClear' }
-  /** Starts planning and answers at once; the plan comes from `batchPlanResult` with the same `planId` */
-  | { kind: 'batchPlan'; description: string; planId: string }
-  | { kind: 'batchPlanResult'; planId: string }
-  | { kind: 'batchStart'; plan: BatchPlan; taskIds: string[] }
   /** `user`: `/import --user` (the home folder's files into the global setup) */
   | { kind: 'importPlan'; tools: ImportTool[]; user?: boolean }
   /** The server plans again and writes only `itemIds` (it never trusts plan contents from the client) */
@@ -124,9 +104,6 @@ export interface EditorCommandResultMap {
   goalGet: SessionGoalReport | null
   goalSet: SessionGoalReport
   goalClear: null
-  batchPlan: BatchPlanProgress
-  batchPlanResult: BatchPlanProgress
-  batchStart: BatchStartResult
   importPlan: ImportPlan
   importApply: ImportApplyResult
   migratePlan: MigratePlan

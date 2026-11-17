@@ -746,7 +746,6 @@ const EDITOR_COMMAND_ICONS: Record<EditorCommandId, React.ComponentType<{ classN
   context: Gauge,
   memory: Brain,
   goal: Target,
-  batch: Layers,
   import: Download,
   spec: FileText,
   'migrate-to-skills': ArrowRightLeft,
@@ -774,6 +773,7 @@ const PROMPT_COMMAND_ICONS: Record<PromptCommandId, React.ComponentType<{ classN
   review: FileSearch,
   'security-review': ShieldCheck,
   'create-skill': WandSparkles,
+  batch: Layers,
 }
 
 /** The prompt commands as `/` menu entries (descriptions from `slash.prompt.<id>.description`) */

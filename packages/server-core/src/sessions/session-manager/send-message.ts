@@ -14,6 +14,7 @@ import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
   clearPendingPlanExecution as clearStoredPendingPlanExecution,
   getSessionPath as getSessionStoragePath,
+  getSessionPlansPath,
   sessionPersistenceQueue,
 } from '@nexgile/shared/sessions'
 import { loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource } from '@nexgile/shared/sources'
@@ -484,13 +485,14 @@ export async function sendMessage(
       const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
       builtinSlash = resolveBuiltinSlashCommand(message, loadEffectiveSteeringFiles({ projectRoot }).map(file => file.name))
       if (builtinSlash) sessionLog.info(`sendMessage: /${builtinSlash.kind === 'steering' ? builtinSlash.name : builtinSlash.kind === 'prompt' ? builtinSlash.command : builtinSlash.command.id} (${builtinSlash.kind})`)
-      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08): the reference app's prompt,
-      // plus where skills go and the change set `/review` reads
+      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08) and `/batch` (MSH-09): the
+      // command's prompt, plus where skills and plans go and the change set `/review` reads
       if (builtinSlash?.kind === 'prompt') {
         builtinAgentMessage = await expandPromptCommand(builtinSlash.command, builtinSlash.args, {
           sessionId: managed.id,
           projectRoot,
           hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath),
+          plansDir: getSessionPlansPath(managed.workspace.rootPath, managed.id),
         })
       } else {
         builtinAgentMessage = builtinSlash?.agentMessage

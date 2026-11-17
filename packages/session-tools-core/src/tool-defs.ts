@@ -29,6 +29,7 @@ import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, han
 import { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
+import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
 import {
   handleSourceOAuthTrigger,
@@ -250,6 +251,15 @@ export const SecurityScanSchema = z.object({
   scope: z.enum(['uncommitted', 'staged', 'unpushed', 'branch', 'commit']).describe('The diff to scan: uncommitted, staged, unpushed, branch or commit.'),
   base: z.string().nullable().optional().describe('For branch (required) and unpushed without an upstream: the commit the diff is taken against, preferably the merge-base object ID. A ref that starts with "-" is refused. null for the other scopes.'),
   commit: z.string().nullable().optional().describe('For commit (required): the object ID of the commit to scan, as git rev-parse printed it. A ref that starts with "-" is refused. null for the other scopes.'),
+});
+
+/** batch_start_workers (MSH-09): the units of an approved `/batch` plan, as Claude Code's /batch workers. */
+export const BatchStartWorkersSchema = z.object({
+  units: z.array(z.object({
+    title: z.string().describe("The unit's short title, as in the plan (the worker's chat is named after it)"),
+    branch: z.string().nullable().optional().describe('Branch for its worktree, e.g. batch/validate-math; null to have one made from the title'),
+    brief: z.string().describe("Everything the worker needs, since it sees nothing else: the user's instruction, this unit's change and files, repository facts, the shared conventions and the end-to-end recipe. Leave out the worker steps (review, tests, commit, pull request, report): the app adds them."),
+  })).min(1).max(30).describe('Every unit of the approved plan, in plan order (at most 30)'),
 });
 
 /** Rerun saved journeys (BRW-09). Keep the device list in sync with JOURNEY_DEVICES in @nexgile/shared/journeys. */
@@ -993,6 +1003,14 @@ Each environment's run gets:
 
 The result is the grid, each failure with its message, screenshot, trace and video, each journey's page health (console errors, page errors, failed requests) when its page had any, what was not checked (a toHaveScreenshot with no baseline yet is "not checked", never failed, and your not_checked items), the baselines written, what the guardrails left out, and what could not run and why. Proof of every journey (its final screenshot, trace and video) is kept outside the project. In Tester mode, a model that sees images also gets the final screenshot of each passing journey. Each environment's rerun is a command the user approves like any other. @playwright/test must be installed in the folder: never install it, or a browser, yourself.`,
 
+  batch_start_workers: `Start the workers of an approved /batch plan, all at once: one per unit, each a chat of its own in its own git worktree on its own branch (made from the commit this chat's folder is on), in this chat's connection and model, listed under this chat.
+
+Call it once, after the user approved the plan (SubmitPlan), with every unit in plan order. Each brief must stand on its own: the worker sees nothing of this chat. The app adds the worker steps to every brief (review its diff, run the tests, follow the end-to-end recipe, commit, then push and open a draft pull request when the repository allows it, and end with a "PR: <url>" or "PR: none — <reason>" line), so do not write them.
+
+The answer lists each unit's worker (its chat, branch and worktree) and any unit that could not start. Each worker's end reaches this chat later as a <batch_worker_report> message from the app.
+
+It needs this chat's folder to be a trusted git repository.`,
+
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
 Use it for a security review of a diff: call it once after you have gathered the diff, with the scope you reviewed. It is not a search tool, and it never edits anything.
@@ -1556,6 +1574,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
+  { name: 'batch_start_workers', description: TOOL_DESCRIPTIONS.batch_start_workers, inputSchema: BatchStartWorkersSchema, executionMode: 'registry', safeMode: 'block', handler: handleBatchStartWorkers },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
   // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
   // so Explore blocks it and Ask asks.
@@ -1681,6 +1700,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   attempt_completion: 'always',
   run_slash_command: 'always',
   security_scan: 'always',
+  // /batch's workers (MSH-09, as Claude Code's /batch)
+  batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
   run_journeys: 'always',
   plan_exit: 'always',

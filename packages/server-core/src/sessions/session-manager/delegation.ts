@@ -457,8 +457,12 @@ function runInBackground(manager: SessionManager, parentId: string, childId: str
   runs.set(childId, run)
 }
 
-/** A background delivery reaches the chat that started the sub-task. */
-function deliverToParent(manager: SessionManager, parentId: string, text: string, stopped: boolean): void {
+/**
+ * A background delivery reaches the chat that started the sub-task (or, for `/batch`, the chat whose
+ * worker finished: batch.ts): at once while it works, as a new turn while it is idle, or with its
+ * next message when the person stopped it.
+ */
+export function deliverToParent(manager: Pick<SessionManager, 'sessions' | 'sendMessage'>, parentId: string, text: string, stopped: boolean): void {
   const waiting = waitingForBackground.get(parentId)
   if (waiting) {
     waiting.push(text)

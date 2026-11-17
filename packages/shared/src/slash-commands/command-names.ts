@@ -16,13 +16,13 @@ export type CommandFileLocation = 'project' | 'global';
 /**
  * The app's own commands. The composer answers each before any command file of the same name
  * is looked for, so a file named after one never runs, in either folder: the Coding Agent's
- * editor commands (`/btw`, `/context`, `/compact`, `/memory`, `/goal`, `/batch`, `/import`,
- * `/spec`, `/migrate-to-skills`) and OpenCode's `/schedule`, `/workflow-run` and sub-agent commands.
+ * editor commands (`/btw`, `/context`, `/compact`, `/memory`, `/goal`, `/import`, `/spec`,
+ * `/migrate-to-skills`) and OpenCode's `/schedule`, `/workflow-run` and sub-agent commands.
  */
 export const EDITOR_SLASH_COMMANDS: readonly string[] = [...EDITOR_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES];
 
 /**
- * The built-in prompt commands (`/init`, `/review`, `/security-review`, `/create-skill`). A
+ * The built-in prompt commands (`/init`, `/review`, `/security-review`, `/create-skill`, `/batch`). A
  * folder's `.nexgile/commands/` cannot replace one, as it arrives with whatever repository was
  * cloned; a global file can, as the user put it there.
  */

@@ -400,6 +400,12 @@ export interface SessionToolContext {
   securityScan?(args: { scope: string; base?: string | null; commit?: string | null }): Promise<SecurityScanToolResult>;
 
   /**
+   * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
+   * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
+   */
+  startBatchWorkers?(input: { units: Array<{ title: string; brief: string; branch?: string }> }): Promise<BatchStartWorkersToolResult>;
+
+  /**
    * Rerun saved journeys per environment and return the grid (BRW-09 `run_journeys`). Injected by
    * backend (SessionManager): it runs the project's own Playwright Test in the session's folder.
    */
@@ -1733,6 +1739,11 @@ export interface OfficeToolCallbacks {
 /** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
 export type RunSlashCommandResult =
   | { ok: true; name: string; prompt: string; mode?: string }
+  | { ok: false; error: string };
+
+/** What `startBatchWorkers` gave: the workers it started (and units that failed), or why none started. */
+export type BatchStartWorkersToolResult =
+  | { ok: true; text: string }
   | { ok: false; error: string };
 
 /** What `securityScan` gave: the scan wrapped in `<untrusted_scanner_output>`, or why it refused. */

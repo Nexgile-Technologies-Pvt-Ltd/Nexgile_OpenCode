@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe('reserved names (the Coding Agent reservedCommandName)', () => {
   it('refuses the app\'s own commands in either folder', () => {
-    for (const name of ['btw', 'context', 'compact', 'memory', 'goal', 'batch', 'import', 'spec', 'migrate-to-skills']) {
+    for (const name of ['btw', 'context', 'compact', 'memory', 'goal', 'import', 'spec', 'migrate-to-skills']) {
       expect(EDITOR_SLASH_COMMANDS).toContain(name);
       expect(reservedCommandName(name, 'project')).toBe('editor');
       expect(reservedCommandName(name, 'global')).toBe('editor');
@@ -46,6 +46,7 @@ describe('reserved names (the Coding Agent reservedCommandName)', () => {
   });
 
   it('a folder file cannot replace a prompt command; a global one can', () => {
+    expect(BUILT_IN_PROMPT_COMMANDS).toContain('batch');
     for (const name of BUILT_IN_PROMPT_COMMANDS) {
       expect(reservedCommandName(name, 'project')).toBe('built-in');
       expect(reservedCommandName(name, 'global')).toBeUndefined();

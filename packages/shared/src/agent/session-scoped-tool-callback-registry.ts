@@ -111,6 +111,8 @@ export interface SessionScopedToolCallbacks {
   runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
   /** Scan a diff scope of the session's project (MSH-08 `security_scan`) */
   securityScanFn?: (args: { scope: string; base?: string | null; commit?: string | null }) => Promise<import('@nexgile/session-tools-core').SecurityScanToolResult>;
+  /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
+  startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */
   runJourneysFn?: (args: import('@nexgile/session-tools-core').RunJourneysToolArgs) => Promise<import('@nexgile/session-tools-core').RunJourneysToolResult>;
   /** Archive (archived=true) or unarchive (archived=false) a session by ID. */

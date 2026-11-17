@@ -1,6 +1,6 @@
 /**
- * Editor commands (MSH-09): `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`
- * and `/migrate-to-skills`.
+ * Editor commands (MSH-09): `/btw`, `/context`, `/memory`, `/goal`, `/import`, `/spec` and
+ * `/migrate-to-skills`. (`/batch` is a built-in prompt command, as Claude Code's: prompt-commands.ts.)
  *
  * They are caught in the composer before the message is sent (before the session's queue,
  * approvals and the agent), so they never reach the model as a prompt. Each one opens a pane or
@@ -12,8 +12,6 @@
  * - `/goal <condition> | clear`: a completion condition a separate model checks at each
  *   completion; setting one is sent as a message, so the agent starts on it at once (Claude Code's
  *   /goal); `/goal` alone shows its status;
- * - `/batch <description>`: plans independent tasks, each run in its own worktree and published
- *   as a draft PR once the plan is approved;
  * - `/import [<tool>...|all] [--dry-run] [--user]`, `/migrate-to-skills [--dry-run]
  *   [--include-glob] [--remove-originals]`: a per-item plan; only the ticked items are written;
  * - `/spec new|run|start|analyze|sync|view|trace <name>`: the spec features.
@@ -27,7 +25,7 @@
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
 import { isGoalClearWord } from './goal.ts';
 
-export const EDITOR_COMMAND_IDS = ['btw', 'context', 'memory', 'goal', 'batch', 'import', 'spec', 'migrate-to-skills'] as const;
+export const EDITOR_COMMAND_IDS = ['btw', 'context', 'memory', 'goal', 'import', 'spec', 'migrate-to-skills'] as const;
 export type EditorCommandId = typeof EDITOR_COMMAND_IDS[number];
 
 export interface EditorSlashCommand {
@@ -70,7 +68,6 @@ export const EDITOR_SLASH_COMMANDS: readonly EditorSlashCommand[] = [
   { id: 'context', description: 'Show what is filling the context window', argumentHint: '' },
   { id: 'memory', description: 'Show, edit or forget what Nexgile remembers', argumentHint: '[<name> | edit <name> | forget <name> | open | help]' },
   { id: 'goal', description: 'Keep working until a condition is met, checked by a separate model [condition | clear]', argumentHint: '<condition> | clear' },
-  { id: 'batch', description: 'Plan a large change as parallel tasks, each in its own worktree with a draft PR', argumentHint: '<description of the change>' },
   { id: 'import', description: "Copy another tool's rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile", argumentHint: IMPORT_COMMAND_ARGUMENTS },
   { id: 'spec', description: 'Write or run a spec in .nexgile/specs [new | run | start | analyze | sync | view | trace]', argumentHint: 'new|run|start|analyze|sync|view|trace <name>' },
   { id: 'migrate-to-skills', description: 'Turn rules the model picks by description, rules you run by name and commands into skills', argumentHint: '[--dry-run] [--include-glob] [--remove-originals]' },
@@ -152,7 +149,6 @@ export type EditorCommand =
   | { id: 'goal'; action: 'status' }
   | { id: 'goal'; action: 'clear' }
   | { id: 'goal'; action: 'set'; condition: string }
-  | { id: 'batch'; description: string }
   /** `tools` in `IMPORT_TOOLS` order, every tool when none (or `all`) is named; `user`: the home folder's files into the global setup */
   | { id: 'import'; dryRun: boolean; user: boolean; tools: ImportTool[]; unknown: string[] }
   /** `includeGlob`: rules for matching files become skills with those `paths` too */
@@ -212,8 +208,6 @@ export function parseEditorCommand(text: string): EditorCommand | null {
       if (isGoalClearWord(args)) return { id: 'goal', action: 'clear' };
       return { id: 'goal', action: 'set', condition: args };
     }
-    case 'batch':
-      return { id: 'batch', description: args };
     case 'import': {
       const named = new Set<ImportTool>();
       const unknown: string[] = [];

@@ -37,6 +37,8 @@ export interface PromptCommandContext {
   hasProjectFolder: boolean
   /** Global skills folder (tests point it elsewhere) */
   globalSkillsDir?: string
+  /** The session's plans folder (`/batch` writes its plan there for SubmitPlan) */
+  plansDir?: string
 }
 
 interface GitResult { ok: boolean; stdout: string; stderr: string }
@@ -154,7 +156,7 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
 }
 
 /** The prompt commands that work on the chat's project (`/create-skill` can write a global skill instead) */
-export const PROJECT_PROMPT_COMMANDS: readonly PromptCommandId[] = ['init', 'review', 'security-review']
+export const PROJECT_PROMPT_COMMANDS: readonly PromptCommandId[] = ['init', 'review', 'security-review', 'batch']
 
 /**
  * Why a prompt command cannot run in a chat without a project folder, or null. Without one, `/init`
@@ -184,6 +186,7 @@ export async function expandPromptCommand(command: PromptCommandId, args: string
     // New skills go to the Coding Agent's locations (NAM-06)
     projectSkillsDir: ctx.hasProjectFolder ? join(root, PROJECT_NEXGILE_SKILLS_DIR) : null,
     globalSkillsDir: ctx.globalSkillsDir ?? globalNexgileSkillsDir(),
+    plansDir: ctx.plansDir ?? null,
   }
   const appContext: string[] = []
   if (command === 'security-review' && ctx.sessionId) resetSecurityScanCount(ctx.sessionId)
