@@ -544,7 +544,7 @@ test('image context menus follow the theme and perform image actions without sen
   const missing = join(profile.home, 'missing-image.png')
   const png = readFileSync(downloaded).toString('base64')
   await window.evaluate(({ path, base64 }) => {
-    window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments: [
+    globalThis.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments: [
       { type: 'image', path, name: 'missing-image.png', mimeType: 'image/png', base64, size: 100 },
     ] } }))
   }, { path: missing, base64: png })
