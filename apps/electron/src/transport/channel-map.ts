@@ -517,6 +517,8 @@ export const CHANNEL_MAP = {
   setSendMessageKey: invoke(RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY),
   getSpellCheck: invoke(RPC_CHANNELS.input.GET_SPELL_CHECK),
   setSpellCheck: invoke(RPC_CHANNELS.input.SET_SPELL_CHECK),
+  getVoiceEngines: invoke(RPC_CHANNELS.input.GET_VOICE_ENGINES),
+  transcribeVoice: invoke(RPC_CHANNELS.input.TRANSCRIBE_VOICE),
 
   // Power settings
   getKeepAwakeWhileRunning: invoke(RPC_CHANNELS.power.GET_KEEP_AWAKE),

@@ -122,6 +122,7 @@ import { FollowUpChips } from './FollowUpChips'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
+import { VoiceInputButton } from './VoiceInputButton'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -290,6 +291,28 @@ export interface FreeFormInputProps {
   isCollapsedInCompact?: boolean
   /** Callback fired when the user clicks or hovers the collapsed-input strip. */
   onRequestExpand?: () => void
+}
+
+/**
+ * A PNG thumbnail (base64, at most 200px a side) of an image file, drawn in the page: for an
+ * image the app's own thumbnailer could not read. Null when Chromium cannot decode it either.
+ */
+async function renderImageThumbnail(file: Blob): Promise<string | null> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(200 / bitmap.width, 200 / bitmap.height, 1)
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+    const url = canvas.toDataURL('image/png')
+    return url.startsWith('data:image/png;base64,') ? url.slice('data:image/png;base64,'.length) : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -585,6 +608,10 @@ export function FreeFormInput({
     if (attachmentsValue === undefined) return
     if (attachmentsRefsKey === prevAttachmentsRefsKey.current) return
     prevAttachmentsRefsKey.current = attachmentsRefsKey
+    // Our own list coming back from the parent (it keeps what we persisted): nothing to seed.
+    // Setting it again would not re-render, so the skip below would stay armed and swallow the
+    // next real change, and every other pasted image went missing from the draft.
+    if (attachmentsValue === attachmentsRef.current) return
     skipPersistRef.current = true
     setAttachments(attachmentsValue)
   }, [attachmentsValue, attachmentsRefsKey])
@@ -1368,6 +1395,11 @@ export function FreeFormInput({
             // Thumbnail generation is optional, continue without it
           }
         }
+        // No thumbnail from the app (another server, or a format it could not read): draw one
+        // here from whatever Chromium can decode, so the tile shows the picture, not an icon
+        if (!thumbnailBase64 && type === 'image') {
+          thumbnailBase64 = await renderImageThumbnail(file) ?? undefined
+        }
 
         resolve({
           type,
@@ -2048,12 +2080,29 @@ export function FreeFormInput({
     />
   )
 
+  // Voice input: the transcript joins what is already typed, then the caret goes to its end
+  const handleVoiceText = (spoken: string) => {
+    const words = spoken.trim()
+    if (!words) return
+    const current = inputRef.current
+    const text = current && !/\s$/.test(current) ? `${current} ${words}` : `${current}${words}`
+    setInput(text)
+    syncToParent(text)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(text.length, text.length)
+    }, 0)
+  }
+
   const sendButton = (
-    <SendButton
-      isProcessing={isProcessing}
-      disabled={!hasContent || disabled || disableSend}
-      onStop={() => handleStop(false)}
-    />
+    <div className="flex items-center gap-1">
+      <VoiceInputButton onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} />
+      <SendButton
+        isProcessing={isProcessing}
+        disabled={!hasContent || disabled || disableSend}
+        onStop={() => handleStop(false)}
+      />
+    </div>
   )
 
   return (

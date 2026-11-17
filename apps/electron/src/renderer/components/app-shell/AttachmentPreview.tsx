@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { X, Image as ImageIcon } from "lucide-react"
-import { Spinner, FileTypeIcon, getFileTypeLabel } from "@nexgile/ui"
+import { Spinner, FileTypeIcon, getFileTypeLabel, ImagePreviewOverlay } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import type { FileAttachment } from "../../../shared/types"
 
@@ -64,21 +64,47 @@ interface AttachmentBubbleProps {
 // Image MIME types Chromium can decode in an <img>. HEIC/HEIF/TIFF are absent —
 // an inline data URL for those renders as a broken image, so we fall back to the
 // PNG thumbnail the main process generates for them instead.
-const CHROMIUM_IMAGE_MIME = /^image\/(png|jpeg|gif|webp|svg\+xml|bmp|x-icon|avif)$/i
+const CHROMIUM_IMAGE_MIME = /^image\/(png|jpeg|jpg|pjpeg|gif|webp|svg\+xml|bmp|x-bmp|x-ms-bmp|x-icon|vnd\.microsoft\.icon|avif|apng)$/i
+
+/** Where a file on this computer can be drawn small: the app's `thumbnail://` protocol. */
+function thumbnailUrl(path: string): string | null {
+  return /^(\/|[A-Za-z]:[\\/])/.test(path) ? `thumbnail://thumb/${encodeURIComponent(path)}` : null
+}
+
+/**
+ * Every way an image attachment can be drawn, best first: the image itself, the PNG thumbnail
+ * made when it was attached, then (a file on disk) the OS thumbnail. The tile tries the next one
+ * when one fails to decode, so a picture shows unless none of them works.
+ */
+export function imageSources(attachment: Pick<FileAttachment, 'type' | 'mimeType' | 'base64' | 'thumbnailBase64' | 'path'>): string[] {
+  if (attachment.type !== 'image') return []
+  const sources: string[] = []
+  const mime = attachment.mimeType?.toLowerCase() ?? ''
+  if (attachment.base64 && CHROMIUM_IMAGE_MIME.test(mime)) {
+    // `image/jpg` and friends are not MIME types Chromium knows: name the bytes as they are
+    const named = /^image\/(jpg|pjpeg)$/.test(mime) ? 'image/jpeg' : mime
+    sources.push(`data:${named};base64,${attachment.base64}`)
+  }
+  if (attachment.thumbnailBase64) sources.push(`data:image/png;base64,${attachment.thumbnailBase64}`)
+  const onDisk = thumbnailUrl(attachment.path)
+  if (onDisk) sources.push(onDisk)
+  return sources
+}
 
 function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubbleProps) {
   const { t } = useTranslation()
   const isImage = attachment.type === 'image'
   const hasThumbnail = !!attachment.thumbnailBase64
-  const canInlineImage = !!(isImage && attachment.base64 && CHROMIUM_IMAGE_MIME.test(attachment.mimeType))
-
-  // Inline the full base64 when Chromium can render it; otherwise prefer the PNG
-  // thumbnail (e.g. HEIC/HEIF), and fall back to the file-type icon when neither exists.
-  const imageSrc = canInlineImage
-    ? `data:${attachment.mimeType};base64,${attachment.base64}`
-    : hasThumbnail
-      ? `data:image/png;base64,${attachment.thumbnailBase64}`
-      : null
+  const sources = React.useMemo(() => imageSources(attachment), [attachment])
+  // The source being tried: a failed decode moves on to the next one
+  const [sourceIndex, setSourceIndex] = React.useState(0)
+  React.useEffect(() => setSourceIndex(0), [sources])
+  const imageSrc = sources[sourceIndex] ?? null
+  const [previewOpen, setPreviewOpen] = React.useState(false)
+  // Full size in the preview: the image itself when it decodes, else the best that did
+  const previewSrc = sources[0] && sourceIndex === 0 ? sources[0] : imageSrc
+  // The page is dark when the theme put `dark` on <html> (no theme provider in the playground)
+  const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
 
   return (
     <div className="group relative shrink-0 select-none pt-1.5 pr-1.5">
@@ -106,15 +132,34 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
 
       {isImage ? (
         /* IMAGE: Square thumbnail only */
-        <div className="h-16 w-16 overflow-hidden rounded-lg bg-sunken shadow-elev-0">
-          {imageSrc ? (
-            <img src={imageSrc} alt={attachment.name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <ImageIcon className="h-5 w-5 text-tertiary" />
-            </div>
-          )}
-        </div>
+        imageSrc ? (
+          // Click (or Enter) opens it full size, as Claude's composer does
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            aria-label={t('attachments.openImage', { name: attachment.name })}
+            title={attachment.name}
+            className="block h-16 w-16 cursor-zoom-in overflow-hidden rounded-lg bg-sunken shadow-elev-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            data-testid="composer-image-attachment"
+          >
+            <img
+              key={imageSrc}
+              src={imageSrc}
+              alt={attachment.name}
+              draggable={false}
+              className="h-full w-full object-cover"
+              onError={() => setSourceIndex(i => i + 1)}
+            />
+          </button>
+        ) : (
+          <div
+            className="flex h-16 w-16 items-center justify-center rounded-lg bg-sunken shadow-elev-0"
+            title={attachment.name}
+            data-testid="composer-image-attachment-placeholder"
+          >
+            <ImageIcon className="h-5 w-5 text-tertiary" />
+          </div>
+        )
       ) : (
         /* DOCUMENT: Tile with thumbnail/icon + 2-line text */
         <div className="flex h-16 items-center gap-2.5 rounded-lg bg-sunken pl-1.5 pr-3 shadow-elev-0">
@@ -139,6 +184,16 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
             </span>
           </div>
         </div>
+      )}
+      {previewOpen && previewSrc && (
+        <ImagePreviewOverlay
+          isOpen
+          onClose={() => setPreviewOpen(false)}
+          filePath={attachment.name}
+          title={attachment.name}
+          loadDataUrl={() => Promise.resolve(previewSrc)}
+          theme={isDark ? 'dark' : 'light'}
+        />
       )}
     </div>
   )
