@@ -15,6 +15,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import type {} from '../src/shared/types' // Browser window.electronAPI contract; erased at runtime.
 import { expect, test } from './support/fixtures'
 import {
   lastUserText,
@@ -25,6 +26,7 @@ import {
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { composerForm, pickMode } from './support/modes'
 import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
 
 let llm: FakeLlmServer | undefined
@@ -56,7 +58,7 @@ test('completion reports appear once in parent and reminded child, with closing 
   await expect(answer.filter({ hasText: 'PARENT_CANONICAL_REPORT' })).toHaveCount(1, { timeout: 90_000 })
   await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
   await expect(answer.filter({ hasText: 'PARENT_CLOSING_NOTE' })).toHaveCount(0)
-  const sessions = await window.evaluate(async () => window.electronAPI.getSessions())
+  const sessions = await window.evaluate(async () => globalThis.window.electronAPI.getSessions())
   const child = sessions.find(s => s.parentSessionId && s.modeSlug === 'code')!
   expect(child).toBeTruthy()
   const parentId = child.parentSessionId!
@@ -70,7 +72,8 @@ test('completion reports appear once in parent and reminded child, with closing 
   await expect(answer.filter({ hasText: 'CHILD_CANONICAL_REPORT' })).toHaveCount(1)
   await expect(answer.filter({ hasText: /CHILD_EARLY_NOTE|CHILD_CLOSING_NOTE/ })).toHaveCount(0)
   // The surrounding messages are still available in the expandable work log.
-  await window.getByRole('button', { name: /\d+ steps?/ }).first().click()
+  // Its collapsed row says what the steps did (the child's one step: attempt_completion)
+  await window.getByRole('button', { name: 'Used Attempt Completion' }).first().click()
   // Work-log row labels strip Markdown punctuation (including underscores).
   await expect(window.getByRole('button', { name: 'CHILDEARLYNOTE The inspection is finished.', exact: true })).toBeVisible()
   await expect(window.getByRole('button', { name: 'CHILDCLOSINGNOTE The inspection is finished.', exact: true })).toBeVisible()
@@ -90,14 +93,6 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
-}
-
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, slug: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).locator(`[data-mode-option="${slug}"]`).click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', slug)
 }
 
 const visible = (locator: ReturnType<Page['locator']>) => locator.filter({ visible: true }).first()
@@ -199,7 +194,7 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
   await expect(window.locator('[data-chat-header-mode="chat"]')).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('msh07-switch-mode-request.png') })
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code', { timeout: 60_000 })
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
   const continued = await agentRequest('Continue the task in Code mode.', from)
   expect(offeredTools(continued)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
 
@@ -384,12 +379,12 @@ test('parallel child approvals survive the first answer and reload, then finish 
   const parentId = await parent.getAttribute('data-session-id')
   await waiting.click()
   await expect.poll(async () => {
-    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+    return window.evaluate(async () => (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
   }).toBe(2)
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
   await expect(visible(window.getByText('Permission required'))).toBeVisible()
   await expect.poll(async () => {
-    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+    return window.evaluate(async () => (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
   }).toBe(1)
   await window.reload()
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 30_000 })
@@ -407,6 +402,6 @@ test('parallel child approvals survive the first answer and reload, then finish 
   await window.reload()
   await expect(waiting).toHaveCount(0)
   await expect.poll(async () => window.evaluate(async () =>
-    (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).length)).toBe(0)
+    (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).length)).toBe(0)
   expect(pageErrors).toEqual([])
 })

@@ -93,7 +93,6 @@ import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
 import { derivePickerMode } from './picker-mode'
 import type { FileAttachment, LoadedSource, LoadedSkill } from '../../../../shared/types'
 import { isPermissionMode, planExecutionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -102,10 +101,6 @@ import { ToolbarStatusSlot } from './ToolbarStatusSlot'
 import { buildPlanApprovalMessage } from '../plan-approval-message'
 import { shouldHandleScopedInputEvent, shouldRecallPromptOnArrowUp } from './input-event-guards'
 import { clearPendingFocusForSession, consumePendingFocusForSession } from './focus-input-events'
-import {
-  getRecentWorkingDirs,
-  addRecentWorkingDir,
-} from './working-directory-history'
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
@@ -115,14 +110,11 @@ import {
 } from './model-picker-helpers'
 import { useModelVisionToggle } from './useModelVisionToggle'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
-import { ComposerCodingChip } from './ComposerCodingChip'
-import { ComposerSessionModeChip } from './ComposerSessionModeChip'
+import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
 import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
-import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
-import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
@@ -1057,34 +1049,6 @@ export function FreeFormInput({
     else if (commandId === 'compact' && !isProcessing) onSubmit('/compact', undefined)
   }, [onPermissionModeChange, isProcessing, onSubmit, onAgentChange, onModeChange])
 
-  // Handle folder selection from slash command menu
-  const handleSlashFolderSelect = React.useCallback((path: string) => {
-    if (onWorkingDirectoryChange) {
-      setRecentFolders(addRecentWorkingDir(path, workspaceId))
-      onWorkingDirectoryChange(path)
-    }
-  }, [onWorkingDirectoryChange, workspaceId])
-
-  // Get recent folders and home directory for slash menu and mention menu
-  const [recentFolders, setRecentFolders] = React.useState<string[]>([])
-  const [homeDir, setHomeDir] = React.useState<string>('')
-
-  React.useEffect(() => {
-    setRecentFolders(getRecentWorkingDirs(workspaceId))
-    window.electronAPI?.getHomeDir?.().then((dir: string) => {
-      if (dir) setHomeDir(dir)
-    })
-  }, [workspaceId])
-
-  // Inline slash command hook (modes, features, and folders); Guarded only while it is offered
-  const availableModes = useAvailablePermissionModes(permissionMode)
-
-  // Coding mode is about a folder's code: turning it on asks for one (the chip's popover offers a new
-  // worktree or an existing folder; "existing" opens this picker)
-  const codingFolderPicker = useDirectoryPicker(React.useCallback((path: string) => {
-    onWorkingDirectoryChange?.(path)
-  }, [onWorkingDirectoryChange]))
-  const { pickDirectory: pickCodingFolder } = codingFolderPicker
   const hasWorkingFolder = !!workingDirectory && workingDirectory !== sessionFolderPath
 
   // Workspace trust (issue #15): until the session's folder is trusted, a banner offers to trust it.
@@ -1105,16 +1069,6 @@ export function FreeFormInput({
     const result = await window.electronAPI.addTrustedFolder(workingDirectory)
     if (result.success) setFolderTrusted(true)
   }, [workingDirectory])
-  const handleCodingModeToggle = React.useCallback((enabled: boolean) => {
-    onCodingModeChange?.(enabled)
-  }, [onCodingModeChange])
-  const codingWorkspaceSetup = React.useMemo(() => (onWorkingDirectoryChange ? {
-    workspaceId,
-    sessionId,
-    currentFolder: hasWorkingFolder ? workingDirectory : undefined,
-    onUseExistingFolder: pickCodingFolder,
-    onWorktreeCreated: onWorkingDirectoryChange,
-  } : undefined), [onWorkingDirectoryChange, workspaceId, sessionId, hasWorkingFolder, workingDirectory, pickCodingFolder])
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   // Skills, plugin commands and steering files for the `/` menu (E8-6)
   const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)
@@ -1130,14 +1084,10 @@ export function FreeFormInput({
   // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
   const modeText = useModeText()
   // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
-  const { customModes, listing: modesListing } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
-  // Mode files with problems (MSH-06), paths shown relative to the folder
-  const modeIssues = React.useMemo(() => {
-    if (!modesListing) return []
-    const folder = modesListing.folder
-    const shorten = (text: string) => (folder ? text.split(`${folder}/`).join('').split(`${folder}\\`).join('') : text)
-    return [...modesListing.errors, ...(modesListing.warnings ?? [])].map(shorten)
-  }, [modesListing])
+  const { customModes } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
+  // Next Mode / Previous Mode act on the focused composer (the mode button they belonged to is gone)
+  const listedSessionModes = React.useMemo(() => listedModes(getAllModes(customModes)), [customModes])
+  useModeShortcuts(listedSessionModes, sessionModeSlug, onModeChange, isFocusedPanel && !disabled)
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
     () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
     // modeText is rebuilt each render; its output only changes with the language
@@ -1146,13 +1096,9 @@ export function FreeFormInput({
   )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
-    modes: availableModes,
     sessionModes: slashSessionModes,
     onSelectCommand: handleSlashCommand,
-    onSelectFolder: handleSlashFolderSelect,
     activeCommands,
-    recentFolders,
-    homeDir,
     workflowsEnabled,
     agents: slashAgents,
     invocations: slashInvocations,
@@ -1649,7 +1595,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, t])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, t])
 
   // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
   const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
@@ -1967,14 +1913,6 @@ export function FreeFormInput({
     }, 0)
   }, [inlineSlash, syncToParent])
 
-  // Handle inline slash folder selection (inserts a directory badge)
-  const handleInlineSlashFolderSelect = React.useCallback((path: string) => {
-    const newValue = inlineSlash.handleSelectFolder(path)
-    setInput(newValue)
-    syncToParent(newValue)
-    richInputRef.current?.focus()
-  }, [inlineSlash, syncToParent])
-
   // Handle inline mention selection (inserts appropriate mention text)
   const handleInlineMentionSelect = React.useCallback((item: MentionItem) => {
     const { value: newValue, cursorPosition } = inlineMention.handleSelect(item)
@@ -2169,7 +2107,7 @@ export function FreeFormInput({
 
   return (
     // The chat's agent as a data attribute: the composer has no agent picker that shows it
-    <form onSubmit={handleSubmit} data-composer-agent={agentId || 'default'}>
+    <form onSubmit={handleSubmit} data-composer-agent={agentId || 'default'} data-composer-mode={sessionModeSlug}>
       <div
         ref={containerRef}
         className={cn(
@@ -2195,7 +2133,6 @@ export function FreeFormInput({
           sections={inlineSlash.sections}
           activeCommands={activeCommands}
           onSelectCommand={handleInlineSlashCommandSelect}
-          onSelectFolder={handleInlineSlashFolderSelect}
           filter={inlineSlash.filter}
           position={inlineSlash.position}
         />
@@ -2383,11 +2320,11 @@ export function FreeFormInput({
             onChange={handleFileInputChange}
           />
 
-          {/* Left: attach, sources, working folder. Compact, and desktop panels under 32rem, show
-              the chips icon-only (their names stay in tooltips/aria-labels) so the model keeps its
-              name. Desktop keeps the three icons (96px) while the row still leaves 11rem for mode ·
-              model · context · Send; in a narrower row that floor gives way so Send is never pushed
-              out. A toolbar under 38rem drops the placeholders first ("Sources", "Work in a
+          {/* Left: attach, sources (always icon-only), working folder. Compact, and desktop panels
+              under 32rem, show the chips icon-only (their names stay in tooltips/aria-labels) so the
+              model keeps its name. Desktop keeps the three icons (96px) while the row still leaves
+              11rem for mode · model · context · Send; in a narrower row that floor gives way so Send
+              is never pushed out. A toolbar under 38rem drops the placeholder first ("Work in a
               folder": nothing chosen yet), so the chips that carry a choice keep their names.
               overflow-hidden is safe — popovers/drawers portal. */}
           <div className={cn(
@@ -2433,34 +2370,16 @@ export function FreeFormInput({
             />
           ))}
 
-          {/* Coding mode chip — next to the folder: the mode is about the folder's code */}
-          {onCodingModeChange && onContinueWithCodingMode && (
-            <ComposerCodingChip
-              enabled={codingMode}
-              locked={!isEmptySession}
-              compact={compactMode}
-              disabled={disabled}
-              onToggle={handleCodingModeToggle}
-              onContinueInNewSession={onContinueWithCodingMode}
-              workspaceSetup={codingWorkspaceSetup}
-            />
-          )}
+          {/* No Coding chip here: Coding mode is chosen for new chats in Settings → Workspace
+              ("Start new sessions in Coding mode"), since a chat's instructions and tools are fixed
+              once it starts. */}
 
-          {/* Mode picker (MSH-01) — the role the session works in, separate from permissions */}
-          {onModeChange && (
-            <ComposerSessionModeChip
-              modeSlug={modeSlug}
-              onModeChange={onModeChange}
-              customModes={customModes}
-              compact={compactMode}
-              disabled={disabled}
-              issues={modeIssues}
-              shortcutsActive={isFocusedPanel}
-            />
-          )}
+          {/* No mode button here either: modes are chosen with `/` (its "Modes" section) or the
+              Next / Previous Mode shortcuts, the chat header shows the current one, and Settings →
+              Modes lists mode files with problems. The form carries the mode as data-composer-mode. */}
 
-          {/* No agent picker here: Spec, Bug Fix and Quick Spec are the modes of the same names (the
-              mode chip, /bugfix, /quick-spec), custom agents are /agent-name commands, and agents are
+          {/* No agent picker here: Spec, Bug Fix and Quick Spec are the modes of the same names
+              (/spec, /bugfix, /quick-spec), custom agents are /agent-name commands, and agents are
               made and the default for new chats chosen in Settings → Agents. */}
           <McpPromptArgumentsDialog
             request={mcpArgsRequest}
@@ -2585,13 +2504,6 @@ export function FreeFormInput({
           </div>
         </div>
       </div>
-      {/* Remote servers: folder browser for the coding-mode folder prompt (local uses the native dialog) */}
-      <ServerDirectoryBrowser
-        open={codingFolderPicker.showServerBrowser}
-        mode={codingFolderPicker.serverBrowserMode}
-        onSelect={codingFolderPicker.confirmServerBrowser}
-        onCancel={codingFolderPicker.cancelServerBrowser}
-      />
     </form>
   )
 }

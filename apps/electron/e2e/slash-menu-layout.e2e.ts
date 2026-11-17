@@ -2,9 +2,10 @@
  * MSH-18 (#124): the `/` menu in the Coding Agent's order and with its search.
  *
  * - Sections: Commands (`/btw`, `/context`, `/compact` first, then the other built-ins, command
- *   files and skills), Modes, More commands (`/memory`), then this app's own sections
- *   (Permissions, Agents, Sub-agents, Steering, Recent folders).
- * - Headers come from translations (German: "Befehle", "Weitere Befehle").
+ *   files and skills, `/memory` last), Modes, then this app's own sections (Agents, Steering).
+ *   Permission levels, sub-agents and recent folders are not in the menu, nor is a separate
+ *   "More commands" heading.
+ * - Headers come from translations (German: "Befehle", "Modi").
  * - Search is fuzzy (characters in order) and a name typed in full comes first.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -69,12 +70,15 @@ test('MSH-18: the / menu lists sections in the reference order, translated, with
   await expect(slashMenu(window).locator('[data-slash-command="skill:deploy"]')).toBeVisible({ timeout: 15_000 })
   await expect(slashMenu(window).locator('[data-slash-section="steering"]')).toBeVisible({ timeout: 15_000 })
   const ids = await sectionIds(window)
-  expect(ids.slice(0, 3)).toEqual(['commands', 'session-modes', 'more-commands'])
-  const ownStart = ids.indexOf('modes')
-  for (const own of ['modes', 'subagents', 'steering']) expect(ids.indexOf(own)).toBeGreaterThanOrEqual(ownStart)
-  expect(ids.indexOf('steering')).toBeGreaterThan(ids.indexOf('subagents'))
-  expect((await headers(window)).slice(0, 4)).toEqual(['Commands', 'Modes', 'More commands', 'Permissions'])
-  expect((await optionIds(window)).slice(0, 3)).toEqual(['editor:btw', 'editor:context', 'compact'])
+  expect(ids.slice(0, 2)).toEqual(['commands', 'session-modes'])
+  expect(ids.indexOf('steering')).toBeGreaterThan(ids.indexOf('session-modes'))
+  // Gone from the menu: Permissions, Sub-agents, Recent folders and the "More commands" heading
+  for (const gone of ['modes', 'subagents', 'folders', 'more-commands']) expect(ids).not.toContain(gone)
+  expect((await headers(window)).slice(0, 2)).toEqual(['Commands', 'Modes'])
+  const options = await optionIds(window)
+  expect(options.slice(0, 3)).toEqual(['editor:btw', 'editor:context', 'compact'])
+  // `/memory` is the last of Commands, right before the first mode
+  expect(options[options.findIndex(id => id?.startsWith('mode:')) - 1]).toBe('editor:memory')
   await expect(slashMenu(window).locator('[data-slash-command="skill:deploy"]')).toContainText('Deploy to production')
   await window.screenshot({ path: test.info().outputPath('msh18-menu.png') })
 
@@ -106,7 +110,7 @@ test('MSH-18: the / menu lists sections in the reference order, translated, with
   const germanMenu = slashMenu(window, 'Slash-Befehle')
   await expect(germanMenu).toBeVisible()
   await expect(germanMenu.locator('[data-slash-section="commands"]')).toHaveText('Befehle')
-  await expect(germanMenu.locator('[data-slash-section="more-commands"]')).toHaveText('Weitere Befehle')
+  await expect(germanMenu.locator('[data-slash-section="session-modes"]')).toHaveText('Modi')
   await window.screenshot({ path: test.info().outputPath('msh18-menu-de.png') })
   expect(pageErrors).toEqual([])
 })

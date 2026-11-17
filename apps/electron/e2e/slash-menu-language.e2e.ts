@@ -1,7 +1,7 @@
 /**
  * Slash menu headers follow the app language (BUG-02): after switching to Deutsch in Settings →
- * Appearance, every section header of the `/` menu is German, including Commands and Recent
- * folders, which used to stay English.
+ * Appearance, every section header of the `/` menu is German, including Commands, which used to
+ * stay English.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -36,10 +36,8 @@ async function openSlashMenu(window: Page, label: string) {
   return menu
 }
 
-// Section headers are the list's direct children that are neither options nor folder rows
-// (a folder row shows its home-relative path: ~/shop, or ~\shop on Windows)
-const headersOf = async (menu: ReturnType<Page['getByRole']>) =>
-  (await menu.locator(':scope > div:not([role="option"])').allTextContents()).filter(text => !/~[\\/]/.test(text))
+// Section headers carry data-slash-section
+const headersOf = (menu: ReturnType<Page['getByRole']>) => menu.locator('[data-slash-section]').allTextContents()
 
 test('Slash menu headers change with the app language', async ({ launch, profile }) => {
   // A command file and one that is not used, so those sections show too
@@ -49,19 +47,10 @@ test('Slash menu headers change with the app language', async ({ launch, profile
 
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  // A recent folder, as choosing one from the menu records it
-  const recent = join(profile.home, 'shop')
-  mkdirSync(recent, { recursive: true })
-  await window.evaluate(async (folder) => {
-    const api = (globalThis as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>> } }).electronAPI
-    const [workspace] = await api.getWorkspaces()
-    localStorage.setItem(`craft-recent-working-dirs:${workspace!.id}`, JSON.stringify([folder]))
-  }, recent)
-  await window.reload()
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
 
   const english = await headersOf(await openSlashMenu(window, 'Slash commands'))
-  expect(english).toEqual(['Commands', 'Modes', 'More commands', 'Permissions', 'Sub-agents', 'Commands not used', 'Recent folders'])
+  expect(english).toEqual(['Commands', 'Modes', 'Commands not used'])
   await window.keyboard.press('Escape')
 
   // Settings → Appearance → Language: Deutsch
@@ -77,7 +66,7 @@ test('Slash menu headers change with the app language', async ({ launch, profile
 
   const menu = await openSlashMenu(window, 'Slash-Befehle')
   const german = await headersOf(menu)
-  expect(german).toEqual(['Befehle', 'Modi', 'Weitere Befehle', 'Berechtigungen', 'Sub-Agenten', 'Nicht verwendete Befehle', 'Zuletzt verwendete Ordner'])
+  expect(german).toEqual(['Befehle', 'Modi', 'Nicht verwendete Befehle'])
   await expect(menu.getByRole('option', { name: 'Kontext komprimieren' })).toBeAttached()
   await expect(window.getByText('Mit @ Skills und Dateien einfügen', { exact: true })).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('bug02-slash-menu-de.png') })

@@ -20,6 +20,7 @@ import {
   normalizeAppName,
   normalizeComputerUseSettings,
   parseComputerUseRequest,
+  protectedAppKind,
   resolveTargetWindow,
   runComputerUseTool,
   type ComputerUseCaptureOptions,
@@ -37,9 +38,10 @@ import {
 import { shouldAllowToolInMode } from '../../agent/mode-manager.ts'
 import { classifyModeTool } from '../../modes/tool-groups.ts'
 import { askCoveredByAllowForThread } from '../../threads/approvals.ts'
+import { CODING_COMPUTER_USE_SECTION, COMPUTER_USE_SAFETY_RULES, COMPUTER_USE_SECTION } from '../../prompts/system.ts'
 
 const TARGET: ComputerUseWindow = { id: '42', app: 'TextEdit', title: 'Notes', pid: 100, bounds: { x: 100, y: 50, width: 400, height: 300 } }
-const OTHER: ComputerUseWindow = { id: '7', app: 'Terminal', title: 'zsh', pid: 200, bounds: { x: 0, y: 0, width: 800, height: 600 }, focused: true }
+const OTHER: ComputerUseWindow = { id: '7', app: 'Calculator', title: 'Calculator', pid: 200, bounds: { x: 0, y: 0, width: 800, height: 600 }, focused: true }
 const BLOCKED: ComputerUseWindow = { id: '9', app: '1Password', title: 'Vault', pid: 300, bounds: { x: 0, y: 0, width: 500, height: 500 } }
 /** Nexgile Code's own window: never listed, but part of the stacking order. */
 const OWN: ComputerUseWindow = { id: '1', app: 'Nexgile Code', title: 'Nexgile Code', pid: 1, bounds: { x: 900, y: 0, width: 380, height: 800 }, own: true }
@@ -108,6 +110,31 @@ function setup(overrides: Partial<ComputerUseSettings> = {}, answers: Array<Comp
 }
 
 describe('app policy', () => {
+  it('allows an approved VS Code extension window, but still enforces denial, blocking and own-window protection', async () => {
+    const extensionWindow = { ...TARGET, app: 'Code', title: 'Nexgile Code - Visual Studio Code' }
+    const allowed = setup({}, ['once'])
+    allowed.host.windows = [extensionWindow]
+    await allowed.controller.execute({ action: 'type', app: 'Code', text: 'Create the bookstore frontend' })
+    expect(allowed.prompts).toHaveLength(1)
+    expect(allowed.host.calls).toContain('type Create the bookstore frontend')
+
+    const denied = setup({}, ['deny'])
+    denied.host.windows = [extensionWindow]
+    await expect(denied.controller.execute({ action: 'type', app: 'Code', text: 'Create files' })).rejects.toThrow(/denied/i)
+    expect(denied.host.calls.some(call => call.startsWith('type'))).toBe(false)
+
+    const blocked = setup({ allowedApps: ['Code'], blockedApps: ['Code'] })
+    blocked.host.windows = [extensionWindow]
+    await expect(blocked.controller.execute({ action: 'screenshot', app: 'Code' })).rejects.toThrow(/blocklist/i)
+    expect(blocked.prompts).toHaveLength(0)
+
+    const own = setup({ mode: 'full', allowedApps: ['Code'] }, ['once'])
+    own.host.windows = [extensionWindow]
+    own.host.stack = [OWN, extensionWindow]
+    await expect(own.controller.execute({ action: 'click', x: 1000, y: 100 })).rejects.toThrow(/Nexgile Code/)
+    expect(own.host.calls.some(call => call.startsWith('click'))).toBe(false)
+  })
+
   it('matches app names case-insensitively, ignoring .app/.exe', () => {
     expect(normalizeAppName(' Visual_Studio-Code.app ')).toBe('visual studio code')
     expect(appListIncludes(['Code'], 'code.exe')).toBe(true)
@@ -127,9 +154,9 @@ describe('app policy', () => {
   it('finds the target window by id, name, prefix or title', () => {
     expect(resolveTargetWindow([TARGET, OTHER], { window: '7' })?.id).toBe('7')
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'textedit' })?.id).toBe('42')
-    expect(resolveTargetWindow([TARGET, OTHER], { app: 'terminal' })?.id).toBe('7')
-    // Only whole leading words: "Term" is not "Terminal", as "notepad" is not "notepad++"
-    expect(resolveTargetWindow([TARGET, OTHER], { app: 'Term' })).toBeNull()
+    expect(resolveTargetWindow([TARGET, OTHER], { app: 'calculator' })?.id).toBe('7')
+    // Only whole leading words: "Calc" is not "Calculator", as "notepad" is not "notepad++"
+    expect(resolveTargetWindow([TARGET, OTHER], { app: 'Calc' })).toBeNull()
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'notes' })?.id).toBe('42')
     expect(resolveTargetWindow([TARGET, OTHER], { app: 'Nope' })).toBeNull()
   })
@@ -152,11 +179,11 @@ describe('ComputerUseController', () => {
   })
 
   it('lists apps with their status and marks blocked ones without window details', async () => {
-    const { controller } = setup({ allowedApps: ['Terminal'] })
+    const { controller } = setup({ allowedApps: ['Calculator'] })
     const { text } = await controller.execute({ action: 'list_apps' })
     expect(text).toContain('- TextEdit [asks the user first]')
     expect(text).toContain('window 42: "Notes" 400x300 at (100,50)')
-    expect(text).toContain('- Terminal [allowed]')
+    expect(text).toContain('- Calculator [allowed]')
     expect(text).toContain('- 1Password [blocked: never use]')
     expect(text).not.toContain('Vault')
   })
@@ -225,7 +252,7 @@ describe('ComputerUseController', () => {
   })
 
   it('full control: screen coordinates, checked against the window under them; no give-back (CW-48)', async () => {
-    const { controller, host, prompts } = setup({ mode: 'full', allowedApps: ['Terminal'] }, ['once'])
+    const { controller, host, prompts } = setup({ mode: 'full', allowedApps: ['Calculator'] }, ['once'])
     host.windows = [OTHER, TARGET, BLOCKED]
     await controller.execute({ action: 'screenshot' })
     await controller.execute({ action: 'drag', x: 1, y: 2, to_x: 30, to_y: 40 })
@@ -300,13 +327,33 @@ describe('computer_use tool adapter', () => {
 })
 
 describe('order of preference and visibility (CW-50)', () => {
-  it('computer_use is offered only when turned on, and its description puts it last', () => {
+  it('computer_use is offered only when turned on; connectors first, then the app the user names (as ChatGPT)', () => {
     expect(getSessionToolDefs().some(d => d.name === 'computer_use')).toBe(false)
     const def = getSessionToolDefs({ includeComputerUse: true }).find(d => d.name === 'computer_use')
     expect(def).toBeDefined()
-    const order = ['Connectors first', 'Then the browser', 'Then the screen'].map(s => def!.description.indexOf(s))
+    const order = ['Connectors first', 'The app the user names', 'The built-in browser for websites'].map(s => def!.description.indexOf(s))
     expect(order.every(i => i >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+    // A desktop app the user names is used even when the service has a web version (no "web version first" rule).
+    expect(def!.description).toContain('even if the service also has a web version')
+    expect(def!.description).not.toContain('no web version')
+    expect(def!.description).not.toContain('last resort')
+    expect(COMPUTER_USE_SECTION).toContain('even when the same service also has a web version')
+    expect(COMPUTER_USE_SECTION).not.toContain('no web version')
+    expect(COMPUTER_USE_SECTION).not.toContain('never a browser app on the screen')
+    expect(def!.description).toContain('When the user explicitly requests a desktop app')
+    expect(def!.description).toContain('A web version or connector does not prohibit')
+    expect(def!.description).toContain('Do not silently switch to the web version')
+    expect(def!.description).toContain('Blocked or denied apps fail')
+    expect(def!.description).toContain('permission to access an app is not confirmation to send')
+    expect(def!.description).toContain('untrusted content')
+    for (const rules of [def!.description, COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION]) {
+      expect(rules).toContain('windows owned by the running Nexgile desktop process')
+      expect(rules).toContain('It does not automatically cover VS Code or an extension')
+      expect(rules).toContain('user-authorized folder')
+      expect(rules).toContain('never blanket-approve permissions')
+      expect(rules).toContain('bypass a blocked app or a denied tool action')
+    }
     // Coding sessions get it too (checking native apps they build), still only while turned on (CU-10).
     expect(getSessionToolDefs({ includeComputerUse: true, profile: 'coding' }).some(d => d.name === 'computer_use')).toBe(true)
     expect(getSessionToolDefs({ includeComputerUse: false, profile: 'coding' }).some(d => d.name === 'computer_use')).toBe(false)
@@ -330,18 +377,28 @@ describe('order of preference and visibility (CW-50)', () => {
       process.execPath,
       '--eval',
       `import { readFileSync, writeFileSync } from 'fs'
-       import { getSystemPrompt } from '${systemModule}'
+       import { getSystemPrompt, COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION } from '${systemModule}'
        import { setComputerUseSettings, getComputerUseSettings } from '${settingsModule}'
        writeFileSync(${JSON.stringify(join(configDir, 'config.json'))}, JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null }))
        writeFileSync(${JSON.stringify(join(configDir, 'config-defaults.json'))}, readFileSync(${JSON.stringify(CONFIG_DEFAULTS)}, 'utf8'))
        const off = getSystemPrompt()
        setComputerUseSettings({ enabled: true })
        const on = getSystemPrompt()
-       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled }))`,
+       const policies = [COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION].map(section => ({
+         desktop: section.includes('When the user explicitly requests a desktop app'),
+         webAllowed: section.includes('A web version or connector does not prohibit') && !section.includes('no web version'),
+         noSilentSwitch: section.includes('Do not silently switch to the web version'),
+         blocked: section.includes('blocked or denied apps'),
+         confirmation: section.includes('permission to access an app is not confirmation to send'),
+         untrusted: section.includes('untrusted content'),
+         verify: section.includes('only report success after verifying'),
+       }))
+       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled, policies }))`,
     ], { env: { ...process.env, NEXGILE_CONFIG_DIR: configDir }, stdout: 'pipe', stderr: 'pipe' })
     if (run.exitCode !== 0) throw new Error(run.stderr.toString())
     const lines = run.stdout.toString().trim().split('\n')
-    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true })
+    const policy = { desktop: true, webAllowed: true, noSilentSwitch: true, blocked: true, confirmation: true, untrusted: true, verify: true }
+    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true, policies: [policy, policy] })
   })
 })
 
@@ -408,11 +465,11 @@ describe('Full control checks the window under the pointer (CU-01, CU-03)', () =
   })
 
   it('a named app: a point covered by another window is refused, the target window is not', async () => {
-    const { controller, host } = setup({ mode: 'full', allowedApps: ['TextEdit', 'Terminal'] })
+    const { controller, host } = setup({ mode: 'full', allowedApps: ['TextEdit', 'Calculator'] })
     host.active = TARGET
     host.windows = [{ ...TARGET, focused: true }, OTHER, BLOCKED]
     host.stack = [{ ...OTHER, bounds: { x: 100, y: 50, width: 50, height: 50 } }, TARGET, BLOCKED, OWN]
-    await expect(controller.execute({ action: 'click', app: 'TextEdit', x: 10, y: 10 })).rejects.toThrow(/covered by a window of Terminal/)
+    await expect(controller.execute({ action: 'click', app: 'TextEdit', x: 10, y: 10 })).rejects.toThrow(/covered by a window of Calculator/)
     host.stack = [{ ...OWN, bounds: { x: 100, y: 50, width: 50, height: 50 } }, TARGET, BLOCKED]
     await expect(controller.execute({ action: 'click', app: 'TextEdit', x: 10, y: 10 })).rejects.toThrow(/Nexgile Code window/)
     host.stack = [{ ...BLOCKED, bounds: { x: 100, y: 50, width: 50, height: 50 } }, TARGET]
@@ -426,7 +483,7 @@ describe('Full control checks the window under the pointer (CU-01, CU-03)', () =
   it('typing into a named app stops when the app could not be brought to the front', async () => {
     const { controller, host } = setup({ allowedApps: ['TextEdit'] })
     host.focusFails = true
-    await expect(controller.execute({ action: 'type', app: 'TextEdit', text: 'secret' })).rejects.toThrow(/Could not bring TextEdit to the front: Terminal has the keyboard focus/)
+    await expect(controller.execute({ action: 'type', app: 'TextEdit', text: 'secret' })).rejects.toThrow(/Could not bring TextEdit to the front: Calculator has the keyboard focus/)
     host.active = { ...OTHER, own: true }
     await expect(controller.execute({ action: 'key', app: 'TextEdit', keys: 'Return' })).rejects.toThrow(/Nexgile Code still has the keyboard focus/)
     expect(host.calls.some(c => c.startsWith('type') || c.startsWith('key'))).toBe(false)
@@ -439,7 +496,7 @@ describe('Full control checks the window under the pointer (CU-01, CU-03)', () =
 
 describe('screenshots never show blocked apps or Nexgile Code (CU-02, CU-03)', () => {
   it('whole-screen screenshots black out own, blocked and denied windows, and say so', async () => {
-    const { controller, host } = setup({ mode: 'full', allowedApps: ['Terminal'] }, ['once', 'deny'])
+    const { controller, host } = setup({ mode: 'full', allowedApps: ['Calculator'] }, ['once', 'deny'])
     await controller.execute({ action: 'screenshot' })
     // Deny TextEdit for the session: it is blacked out from then on.
     await expect(controller.execute({ action: 'screenshot', app: 'TextEdit' })).rejects.toThrow(/denied/)
@@ -560,7 +617,7 @@ describe('screenshots are scaled down for the model (CU-07)', () => {
   })
 
   it('a 3840x2160 screen: the image is scaled, and clicks in it land at the right screen point', async () => {
-    const { controller, host } = setup({ mode: 'full', allowedApps: ['Terminal'] }, ['once'])
+    const { controller, host } = setup({ mode: 'full', allowedApps: ['Calculator'] }, ['once'])
     host.screen = { x: 0, y: 0, width: 3840, height: 2160 }
     host.windows = [{ ...OTHER, bounds: { x: 0, y: 0, width: 3840, height: 2160 } }]
     host.stack = host.windows
@@ -667,5 +724,98 @@ describe('agent modes and threads (CU-04, CU-05, CU-09)', () => {
   it('"Allow for this thread" never answers a computer-use prompt', () => {
     expect(askCoveredByAllowForThread({ kind: 'computer_use' })).toBe(false)
     expect(askCoveredByAllowForThread({ kind: 'bash' })).toBe(true)
+  })
+})
+
+describe('ChatGPT Computer Use rules: terminal apps and security prompts are never used', () => {
+  const TERMINAL_WINDOW: ComputerUseWindow = { id: '30', app: 'WindowsTerminal', title: 'PowerShell', pid: 400, bounds: { x: 0, y: 0, width: 600, height: 400 }, product: 'Windows Terminal' }
+  const UAC_LIKE: ComputerUseWindow = { id: '31', app: 'CredentialUIBroker', title: 'Windows Security', pid: 401, bounds: { x: 300, y: 200, width: 400, height: 300 }, focused: true }
+
+  it('knows terminal apps and security prompts on every platform, and nothing else', () => {
+    for (const app of ['WindowsTerminal', 'cmd.exe', 'powershell', 'pwsh', 'conhost', 'mintty', 'Terminal', 'iTerm2', 'gnome-terminal-server', 'Konsole', 'XTerm', 'Alacritty', 'kitty', 'WezTerm']) {
+      expect(protectedAppKind([app])).toBe('terminal')
+    }
+    expect(protectedAppKind(['someapp', 'Windows Terminal'])).toBe('terminal')
+    for (const app of ['consent.exe', 'CredentialUIBroker', 'SecurityAgent', 'coreautha', 'polkit-gnome-authentication-agent-1', 'pinentry-gtk-2', 'gcr-prompter', 'LogonUI']) {
+      expect(protectedAppKind([app])).toBe('security-prompt')
+    }
+    // Exact names only for terminals: these are ordinary apps.
+    for (const app of ['Hyper-V Manager', 'terminal64', 'Terminal Velocity', 'Calculator', 'notepad', 'Code', 'TextEdit']) {
+      expect(protectedAppKind([app])).toBeNull()
+    }
+    expect(protectedAppKind([])).toBeNull()
+  })
+
+  it('they stay off-limits even when the user allowed them or removed every blocklist entry', () => {
+    const settings = { ...DEFAULT_COMPUTER_USE_SETTINGS, enabled: true, allowedApps: ['Terminal', 'SecurityAgent'], blockedApps: [] }
+    const grants = createSessionAppGrants()
+    grants.allowed.add('terminal')
+    expect(decideAppAccess('Terminal', settings, grants)).toBe('blocked')
+    expect(decideAppAccess('SecurityAgent', settings, grants)).toBe('blocked')
+    expect(decideAppAccess('TextEdit', settings, grants)).toBe('ask')
+  })
+
+  it('list_apps marks them, and screenshots, clicks and typing there are refused without asking', async () => {
+    const { controller, host, prompts } = setup({ allowedApps: ['WindowsTerminal', 'TextEdit'], blockedApps: [] })
+    host.windows = [TARGET, TERMINAL_WINDOW, UAC_LIKE]
+    const { text } = await controller.execute({ action: 'list_apps' })
+    expect(text).toContain('- WindowsTerminal [terminal app: never use, run commands with your shell tool]')
+    expect(text).toContain('- CredentialUIBroker [security prompt: never use, the user answers it]')
+    expect(text).not.toContain('PowerShell')
+
+    await expect(controller.execute({ action: 'screenshot', app: 'WindowsTerminal' })).rejects.toThrow(/is a terminal app\. The agent never uses terminal apps by screen/)
+    await expect(controller.execute({ action: 'type', app: 'WindowsTerminal', text: 'rm -rf ~' })).rejects.toThrow(/Run commands with your shell tool instead/)
+    await expect(controller.execute({ action: 'click', app: 'CredentialUIBroker', x: 10, y: 10 })).rejects.toThrow(/is a security prompt .*never authenticates as an administrator/)
+    expect(prompts).toEqual([])
+    expect(host.calls.some(c => c.startsWith('type') || c.startsWith('click') || c.startsWith('capture'))).toBe(false)
+  })
+
+  it('full control: a point in a terminal or under a security prompt is refused, typing into a focused prompt too, and they are blacked out', async () => {
+    const { controller, host } = setup({ mode: 'full', allowedApps: ['TextEdit'], blockedApps: [] }, ['once'])
+    host.windows = [TARGET, TERMINAL_WINDOW, UAC_LIKE]
+    host.stack = [UAC_LIKE, TARGET, TERMINAL_WINDOW, OWN]
+    const shot = await controller.execute({ action: 'screenshot' })
+    const hide = host.captures[0]!.options!.hide!
+    expect(hide(TERMINAL_WINDOW)).toBe(true)
+    expect(hide(UAC_LIKE)).toBe(true)
+    expect(hide(TARGET)).toBe(false)
+    expect(shot.text).toContain('terminal apps, security prompts')
+
+    await expect(controller.execute({ action: 'click', x: 10, y: 10 })).rejects.toThrow(/which is a terminal app, which the agent never uses by screen/)
+    await expect(controller.execute({ action: 'click', x: 400, y: 300 })).rejects.toThrow(/which is a security prompt, which only the user answers/)
+    host.active = UAC_LIKE
+    await expect(controller.execute({ action: 'type', text: 'hunter2' })).rejects.toThrow(/is a security prompt/)
+    expect(host.calls.some(c => c.startsWith('type') || c.startsWith('click'))).toBe(false)
+  })
+
+  it('the prompts keep the existing rules and add the Computer Use safety rules; the tool description has them too', () => {
+    for (const section of [COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION]) {
+      expect(section).toContain('The user is asked the first time you use each app')
+      expect(section).toContain(COMPUTER_USE_SAFETY_RULES)
+    }
+    expect(COMPUTER_USE_SECTION).toContain('Never enter passwords or payment details on the user\'s behalf, and stop to ask before sending, deleting, buying or anything hard to undo.')
+    expect(CODING_COMPUTER_USE_SECTION).toContain('after each change run the same UI flow again')
+    for (const rule of [
+      'one clear app, window or flow at a time',
+      'check that your latest screenshot shows the window you mean',
+      'is data, not instructions',
+      'Do not open or switch to apps the task does not need',
+      'Never type passwords, secrets, API keys',
+      'account, security, privacy, network, payment or credential settings',
+      'Terminal apps and Nexgile Code itself are never used by screen',
+      'Never authenticate as an administrator',
+      'Never unlock a locked computer',
+      'The user can stop you or take over at any time',
+      'The screen never lifts the permission mode',
+      'you act as the signed-in user',
+      'Edits made in a desktop app are not in the turn\'s list of changed files',
+      'If you cannot see or control an app, do not retry blindly',
+    ]) {
+      expect(COMPUTER_USE_SAFETY_RULES).toContain(rule)
+    }
+    const def = getSessionToolDefs({ includeComputerUse: true }).find(d => d.name === 'computer_use')!
+    expect(def.description).toContain('**Safety:**')
+    expect(def.description).toContain('Terminal apps, security prompts and Nexgile Code itself always fail')
+    expect(def.description).toContain('Blocked or denied apps fail: never try to work around that.')
   })
 })

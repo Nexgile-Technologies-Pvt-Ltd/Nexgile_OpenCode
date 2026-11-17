@@ -10,7 +10,7 @@
  * - `/effort` changes the coordinator's effort from the box.
  * - A thread's agent that calls switch_mode is refused and stays in its mode.
  * - After a restart the goal threads are still there, the coordinator reads them, and the thread's pane
- *   still has no Mode picker; a normal chat still has its Mode picker and `/mode` commands.
+ *   still has no `/mode` commands; a normal chat still has them.
  *
  * Set E2E_SCREENSHOT_DIR to a folder to save screenshots of each step.
  */
@@ -258,11 +258,10 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await input2.fill('Where are we?')
   await input2.press('Enter')
   await expect.poll(() => coordinatorWakes().some(w => w.includes('Where are we?') && w.includes('Ship version two by Friday')), { timeout: 30_000 }).toBe(true)
-  // The thread's pane still has no Mode picker and no /mode commands
+  // The thread's pane still has no /mode commands (there is no other way to switch a mode)
   await window.locator('[data-chat-kind="thread-card"]').filter({ hasText: 'Try a mode switch' }).locator('[data-thread-state]').click()
   const pane = window.getByTestId('thread-chat')
   await expect(pane.locator('[contenteditable="true"]').first()).toBeVisible()
-  await expect(pane.getByRole('button', { name: /^Mode: / })).toHaveCount(0)
   await pane.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')
   const slash = window.getByRole('listbox', { name: 'Slash commands' })
@@ -271,10 +270,9 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await shot(window, 's09-thread-pane-after-restart')
   await window.keyboard.press('Escape')
 
-  // ── 8. A normal chat keeps its Mode picker and /mode commands ──────────────────────────────
+  // ── 8. A normal chat keeps its /mode commands ──────────────────────────────────────────────
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
-  await expect(window.getByRole('button', { name: /^Mode: / })).toBeVisible()
   await window.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type('/')
   const chatMenu = window.getByRole('listbox', { name: 'Slash commands' })

@@ -18,6 +18,14 @@ function activity(overrides: Partial<Message> = {}) {
 }
 
 describe('stored conflict-marker results', () => {
+  it('renders ordinary empty searches as completed while preserving their recorded exit code', () => {
+    for (const search of ['git grep -n -e "first_number" -e "FiniteFloat" --all -- src', 'rg -n absent src']) {
+      const result = activity({ toolInput: { command: search } })
+      expect(result.status).toBe('completed')
+      expect(result.error).toBeUndefined()
+      expect(result.content).toBe(empty)
+    }
+  })
   it('renders the no-match probe as completed without rewriting history', () => {
     const result = activity()
     expect(result.status).toBe('completed')

@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, transcriptMessage } from './support/setup'
+import { composerForm } from './support/modes'
 
 let llm: FakeLlmServer
 let respond: ((body: any) => FakeTurn | undefined) | undefined
@@ -76,7 +77,6 @@ async function send(window: Page, text: string): Promise<void> {
 const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 const turnWith = (marker: string) => agentTurns().filter(r => lastUserText(r.body).includes(marker)).pop()
 const allToolResults = () => agentTurns().flatMap(r => toolResultTexts(r.body)).join('\n')
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
 const idle = (window: Page) => expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 60_000 })
 
 test('custom commands: command files, other tools\' folders, MCP prompts and run_slash_command', async ({ launch, profile }) => {
@@ -142,7 +142,7 @@ test('custom commands: command files, other tools\' folders, MCP prompts and run
   const deployText = lastUserText(turnWith('DEPLOY-NOTES-77')!.body)
   expect(deployText).toContain('Write DEPLOY-NOTES-77 for version 2.1. Everything typed: 2.1 final')
   expect(deployText).toContain('The user ran the /deploy-notes command (command file .nexgile/commands/deploy-notes.md)')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'debug')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'debug')
   await expect(transcriptMessage(window, '/deploy-notes 2.1 final')).toBeVisible()
   await idle(window)
 

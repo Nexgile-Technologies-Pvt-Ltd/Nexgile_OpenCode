@@ -104,31 +104,32 @@ export function ComposerSourcesChip({
     )
   }
 
+  const label = selectedSlugs.length === 0
+    ? t("chat.chooseSources")
+    : enabledSources.length === 1
+      ? enabledSources[0].config.name
+      : enabledSources.length === 2
+        ? enabledSources.map(s => s.config.name).join(', ')
+        : t("chat.sourcesCount", { count: enabledSources.length })
+
   return (
     <div className="relative flex min-w-0 shrink overflow-hidden">
+      {/* Icon only: the database icon, or the logos of the sources in use. The button is still
+          named "Choose Sources" (or the sources in use), and its tooltip says the same. */}
       <FreeFormInputContextBadge
         buttonRef={buttonRef}
         icon={icon}
-        label={
-          selectedSlugs.length === 0
-            ? t("chat.chooseSources")
-            : enabledSources.length === 1
-              ? enabledSources[0].config.name
-              : enabledSources.length === 2
-                ? enabledSources.map(s => s.config.name).join(', ')
-                : t("chat.sourcesCount", { count: enabledSources.length })
-        }
-        // Always says what it is ("Sources", or the sources in use), not a bare icon once the chat
-        // has started; its name stays "Choose Sources". A narrow toolbar drops the placeholder.
-        displayLabel={selectedSlugs.length === 0 ? t("chat.sourcesTooltip") : undefined}
-        isExpanded={true}
-        hasSelection={selectedSlugs.length > 0}
-        showChevron={true}
+        label={label}
+        isExpanded={false}
+        hasSelection={false}
+        showChevron={false}
         isOpen={open}
         disabled={disabled}
+        // The logos of several sources are wider than the 28px icon-only target
+        className={selectedSlugs.length > 0 ? 'w-auto px-1.5' : undefined}
         data-tutorial="source-selector-button"
         onClick={() => setOpen(prev => !prev)}
-        tooltip={t("chat.sourcesTooltip")}
+        tooltip={selectedSlugs.length > 0 ? label : t("chat.sourcesTooltip")}
       />
 
       <SourceSelectorPopover

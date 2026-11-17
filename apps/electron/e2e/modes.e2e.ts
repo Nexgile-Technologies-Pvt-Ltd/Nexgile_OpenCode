@@ -1,7 +1,7 @@
 /**
  * Modes (MSH-01), end to end: the role a session works in, next to its permission level.
  *
- * - A new session starts in Code and the composer shows "Code".
+ * - A new session starts in Code (the composer form carries `code`).
  * - In Chat, the edit and command tools are not offered to the model.
  * - In Plan, writing notes.md works and writing src/a.ts is refused with "Markdown files only".
  * - A mode picked mid-conversation reaches the model with the next message.
@@ -25,7 +25,8 @@ import {
   type FakeLlmServer,
   type RecordedRequest,
 } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
+import { composerForm, openSlashMenu, pickMode, slashModeRow } from './support/modes'
 
 let llm: FakeLlmServer
 
@@ -49,13 +50,6 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
-}
-
-const modeChip = (window: Page) => window.getByRole('button', { name: /^Mode: / })
-
-async function pickMode(window: Page, name: string): Promise<void> {
-  await modeChip(window).click()
-  await window.getByRole('listbox', { name: 'Mode' }).getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
 }
 
 /** The first agent request (it offers tools) whose last user message contains `text`, after `from`. */
@@ -87,22 +81,23 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
 
-  // A new session starts in Code and shows it in the composer
+  // A new session starts in Code, which the composer form carries
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'code')
-  await expect(modeChip(window)).toContainText('Code')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // The picker lists the modes with their descriptions; hidden modes are never listed
-  await modeChip(window).click()
-  const picker = window.getByRole('listbox', { name: 'Mode' })
-  // By slug: Code Architect and Code Reviewer (MSH-03) also start with "Code"
-  await expect(picker.locator('[data-mode-option="code"]')).toContainText('Write, modify, and refactor code')
-  await expect(picker.getByRole('option', { name: /^Chat\b/ })).toContainText('Get answers and explanations')
-  await expect(picker.getByRole('option', { name: /^Plan\b/ })).toBeVisible()
+  // The `/` menu's Modes list the modes with their descriptions; hidden modes are never listed
+  await openSlashMenu(window)
+  await expect(slashModeRow(window, 'code')).toContainText('Write, modify, and refactor code')
+  await expect(slashModeRow(window, 'chat')).toContainText('Get answers and explanations')
+  await expect(slashModeRow(window, 'plan')).toBeVisible()
+  await expect(slashModeRow(window, 'explore')).toHaveCount(0)
   await window.keyboard.press('Escape')
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Backspace')
+  await expect(composer(window)).toHaveText('')
 
   // Code: every tool is offered, and the role is in the system prompt
   await sendPrompt(window, 'hello CODE_TURN')
@@ -113,8 +108,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
 
   // Chat, picked mid-conversation: no edit or command tools from the next message on, and the new
   // role travels with that message. The permission level stays Execute.
-  await pickMode(window, 'Chat')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await pickMode(window, 'chat')
   await expect(window.locator('[data-chat-header-mode="chat"]')).toHaveText('Chat')
   await expect(window.getByRole('button', { name: /^Permissions: Execute/ })).toBeVisible()
   const beforeChat = llm.requests.length
@@ -127,15 +121,14 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
 
   // Changing the permission level keeps the mode
   await setPermission(window, 'Ask')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
   await setPermission(window, 'Execute')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
 
   // Plan (a new session): notes.md is written, src/a.ts is refused with the mode's restriction
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await setPermission(window, 'Execute')
-  await pickMode(window, 'Plan')
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'plan')
+  await pickMode(window, 'plan')
   const beforePlan = llm.requests.length
   await sendPrompt(window, 'write the plan PLAN_WRITES')
   const planTurn = await agentRequest('PLAN_WRITES', beforePlan)
@@ -175,7 +168,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   await expect(window.locator('[data-history-mode="chat"]')).toHaveCount(2, { timeout: 30_000 })
   // Open the session that was saved as `ask` (the most recent one, listed first)
   await window.locator('[data-history-mode="chat"]').first().click()
-  await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
+  await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
   await expect(window.locator('[data-chat-header-mode="chat"]')).toHaveText('Chat')
   expect(pageErrors).toEqual([])
 })

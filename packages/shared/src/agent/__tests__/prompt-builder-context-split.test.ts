@@ -86,6 +86,34 @@ describe('PromptBuilder volatile/stable context split (issue #862)', () => {
     expect(builder.buildVolatileContextParts(OPTS).join('\n')).toContain('<merge_resolver_current_turn>')
   })
 
+  it('refreshes investigation rules in existing chats without changing other modes', () => {
+    const builder = makeBuilder()
+    let slug = 'issue-investigator'
+    builder.setCurrentModeProvider(() => ({ slug, name: slug }))
+    for (let turn = 0; turn < 2; turn++) {
+      const text = builder.buildVolatileContextParts(OPTS).join('\n')
+      expect(text.match(/<issue_investigator_current_turn>/g)).toHaveLength(1)
+      expect(text).toContain('JSON strings "NaN" and "Infinity"')
+      expect(text).toContain('NOT APPLICABLE')
+      expect(text).toContain('missing OR inaccessible')
+      expect(text).toContain('do not run even git status')
+      expect(text).toContain('never post duplicates')
+      expect(text).toContain('enumerate with git branch -a')
+      expect(text).toContain('git for-each-ref and git merge-base are not in its default allowlist')
+      expect(text).toContain('git branch -a --contains COMMIT')
+      expect(text).toContain('git ls-remote --heads origin')
+      expect(text).toContain('does NOT prove absence of a fix')
+      expect(text).toContain('Branch names do not establish')
+      expect(text).toContain('Reading only schemas.py proves only what that schema contains')
+      expect(text).toContain('unresolved with the current credentials; missing or inaccessible remain possible')
+      expect(text).toContain('Apply the same evidence qualifications in headlines, tables and conclusions')
+    }
+    expect(builder.buildStableContextParts().join('\n')).not.toContain('<issue_investigator_current_turn>')
+    for (slug of ['code', 'docs-extractor', 'merge-resolver', 'pr-fixer']) {
+      expect(builder.buildVolatileContextParts(OPTS).join('\n')).not.toContain('<issue_investigator_current_turn>')
+    }
+  })
+
   it('consumes the one-shot mode-change signal exactly once, only on the volatile path', () => {
     initializeModeState(SESSION_ID, 'safe')
     setPermissionMode(SESSION_ID, 'allow-all', {

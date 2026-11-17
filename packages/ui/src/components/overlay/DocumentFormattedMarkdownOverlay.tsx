@@ -20,6 +20,7 @@ import type { ExternalOpenAnnotationRequest } from '../annotations/use-annotatio
 import { FullscreenOverlayBase } from './FullscreenOverlayBase'
 import type { OverlayTypeBadge } from './FullscreenOverlayBaseHeader'
 import { AnnotatableMarkdownDocument } from './AnnotatableMarkdownDocument'
+import { toolErrorLabel } from './tool-error-label'
 
 export interface DocumentFormattedMarkdownOverlayProps {
   /** The content to display (markdown) */
@@ -38,6 +39,8 @@ export interface DocumentFormattedMarkdownOverlayProps {
   filePath?: string
   /** Optional type badge — tool/format indicator (e.g. "Write") shown in header */
   typeBadge?: OverlayTypeBadge
+  /** Canonical tool identity; display titles may be model-generated. */
+  errorToolName?: string
   /** Optional error message — renders a tinted error banner above the content card */
   error?: string
   /** Optional session id used for annotation payload source metadata */
@@ -73,6 +76,7 @@ export function DocumentFormattedMarkdownOverlay({
   onOpenFile,
   filePath,
   typeBadge,
+  errorToolName,
   error,
   sessionId,
   messageId,
@@ -153,7 +157,7 @@ export function DocumentFormattedMarkdownOverlay({
       filePath={filePath}
       typeBadge={typeBadge}
       copyContent={content}
-      error={error ? { label: 'Write Failed', message: error } : undefined}
+      error={error ? { label: toolErrorLabel(errorToolName, typeBadge?.label), message: error } : undefined}
     >
       {document}
     </FullscreenOverlayBase>

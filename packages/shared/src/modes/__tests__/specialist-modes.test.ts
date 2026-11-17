@@ -66,7 +66,7 @@ describe('specialist modes (MSH-03)', () => {
     }
   });
 
-  it('preserves imported mode text except the maintained PR Fixer instructions', () => {
+  it('preserves imported mode text and the maintained Merge Resolver snapshot', () => {
     for (const expected of EXPECTED) {
       const actual = mode(expected.slug);
       expect({
@@ -80,8 +80,12 @@ describe('specialist modes (MSH-03)', () => {
         whenToUse: expected.sha256.whenToUse,
         description: expected.sha256.description,
       });
-      // PR Fixer's maintained instructions have dedicated regression assertions.
-      if (expected.slug !== 'pr-fixer') {
+      // Merge Resolver has maintained instructions with dedicated behavior tests.
+      // Keep an explicit snapshot here rather than silently skipping its text.
+      if (expected.slug === 'merge-resolver') {
+        expect(sha(codingAgentText(actual.customInstructions))).toBe('185e25252fbd535c980b9db68af1d3cbbd07413db9b35a52ebac44a2c8ced38f');
+      } else if (expected.slug !== 'pr-fixer') {
+        // PR Fixer's maintained instructions have dedicated regression assertions.
         expect(sha(codingAgentText(actual.customInstructions))).toBe(expected.sha256.customInstructions);
       }
     }

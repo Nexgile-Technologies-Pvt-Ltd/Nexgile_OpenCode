@@ -5366,7 +5366,7 @@
   "settings.workspace.advanced": "Avanzado",
   "settings.workspace.atLeast2Modes": "Se requieren al menos 2 niveles de permisos",
   "settings.workspace.codingModeDefault": "Iniciar las nuevas sesiones en modo programación",
-  "settings.workspace.codingModeDefaultDesc": "Un prompt ligero y solo herramientas de programación. Cada sesión puede cambiar antes de su primer mensaje.",
+  "settings.workspace.codingModeDefaultDesc": "Un prompt ligero y solo herramientas de programación: sin páginas, navegador ni automatizaciones, así cada solicitud es más pequeña. Se aplica a los chats que empiecen después del cambio.",
   "settings.workspace.defaultMode": "Permisos predeterminados",
   "settings.workspace.defaultModeDesc": "Controla lo que puede hacer la IA",
   "settings.workspace.defaultModeManaged": "Definido por tu organización (configuración administrada). Los chats nuevos empiezan con estos permisos.",

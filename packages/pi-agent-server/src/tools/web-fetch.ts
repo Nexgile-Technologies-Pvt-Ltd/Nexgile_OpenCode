@@ -377,7 +377,7 @@ export function createWebFetchTool(
 
       if (!response.ok) {
         return result(
-          `Failed to fetch ${url}: HTTP ${response.status} ${response.statusText}`,
+          `Failed to fetch ${url}: HTTP ${response.status} ${response.statusText}${response.status === 404 ? '\nThis URL is unavailable. Do not cite it as retrieved evidence or retry it unchanged. Verify the repository branch and file path from an available index, use local source or a known official documentation URL, or report the evidence gap.' : ''}`,
           true,
         );
       }

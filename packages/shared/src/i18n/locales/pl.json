@@ -5452,7 +5452,7 @@
   "settings.workspace.advanced": "Zaawansowane",
   "settings.workspace.atLeast2Modes": "Wymagane co najmniej 2 poziomy uprawnień",
   "settings.workspace.codingModeDefault": "Uruchamiaj nowe sesje w trybie programowania",
-  "settings.workspace.codingModeDefaultDesc": "Lekki prompt i tylko narzędzia programistyczne. Każda sesja może nadal przełączyć tryb przed pierwszą wiadomością.",
+  "settings.workspace.codingModeDefaultDesc": "Lekki prompt i tylko narzędzia programistyczne: bez stron, przeglądarki i automatyzacji, więc każde żądanie jest mniejsze. Dotyczy czatów rozpoczętych po zmianie.",
   "settings.workspace.defaultMode": "Domyślne uprawnienia",
   "settings.workspace.defaultModeDesc": "Kontroluj, co AI może robić",
   "settings.workspace.defaultModeManaged": "Ustawione przez Twoją organizację (ustawienia zarządzane). Nowe czaty zaczynają z tymi uprawnieniami.",

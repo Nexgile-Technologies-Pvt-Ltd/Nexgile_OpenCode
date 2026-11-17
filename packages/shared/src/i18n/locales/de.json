@@ -5366,7 +5366,7 @@
   "settings.workspace.advanced": "Erweitert",
   "settings.workspace.atLeast2Modes": "Mindestens 2 Berechtigungsstufen erforderlich",
   "settings.workspace.codingModeDefault": "Neue Sitzungen im Coding-Modus starten",
-  "settings.workspace.codingModeDefaultDesc": "Schlanker Prompt und nur Coding-Werkzeuge. Jede Sitzung kann vor ihrer ersten Nachricht weiterhin wechseln.",
+  "settings.workspace.codingModeDefaultDesc": "Schlanker Prompt und nur Coding-Werkzeuge: Seiten, Browser und Automationen entfallen, sodass jede Anfrage kleiner ist. Gilt für Chats, die nach der Änderung beginnen.",
   "settings.workspace.defaultMode": "Standardberechtigungen",
   "settings.workspace.defaultModeDesc": "Steuern, was die KI tun kann",
   "settings.workspace.defaultModeManaged": "Von Ihrer Organisation festgelegt (verwaltete Einstellungen). Neue Chats starten mit diesen Berechtigungen.",

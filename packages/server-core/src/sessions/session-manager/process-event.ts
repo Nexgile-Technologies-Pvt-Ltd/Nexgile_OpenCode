@@ -23,6 +23,8 @@ import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { addTurnUsage } from '../turn-usage'
 import { recordProjectTurnUsage } from './project-usage'
 import { noteToolOutcome, sessionModelSettings } from './model-settings'
+import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
+import { allowInvestigatorRecovery } from './investigator-recovery'
 import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
@@ -340,7 +342,10 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         : rawFormattedResult
 
       // Some backends omit explicit isError but still prefix with [ERROR].
-      const inferredError = event.isError === true || /^\s*(\[ERROR\]|Error:|error:)/.test(formattedResult)
+      const toolInput = managed.messages.find(m => m.toolUseId === event.toolUseId)?.toolInput
+      const emptySearch = isEmptySearchResult(toolName, toolInput, formattedResult)
+        || isEmptyConflictMarkerResult(toolName, toolInput, formattedResult)
+      const inferredError = !emptySearch && (event.isError === true || /^\s*(\[ERROR\]|Error:|error:)/.test(formattedResult))
 
       // Update existing tool message (created on tool_start) instead of creating new one
       const existingToolMsg = managed.messages.find(m => m.toolUseId === event.toolUseId)
@@ -453,7 +458,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
       // The profile's error limit (PRV-04): the main agent's own calls, each counted once
       if (!wasAlreadyComplete && !parentToolUseId) {
-        await noteToolOutcome.call(this, managed, inferredError)
+        const turn = managed.messages.findLast(m => m.role === 'user')?.id ?? ''
+        const recover = inferredError && allowInvestigatorRecovery(managed, managed.modeSlug, turn, toolName, formattedResult)
+        if (!recover) await noteToolOutcome.call(this, managed, inferredError)
       }
       break
     }

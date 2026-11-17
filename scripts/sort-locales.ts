@@ -40,7 +40,9 @@ for (const file of localeFiles) {
 
   const formatted = JSON.stringify(sorted, null, 2) + '\n'
 
-  if (formatted === original) continue
+  // Git may check out text files with CRLF on Windows. Line endings alone
+  // must not make an already sorted, correctly formatted locale fail CI.
+  if (formatted === original.replace(/\r\n/g, '\n')) continue
 
   drift++
   if (checkOnly) {
