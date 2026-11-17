@@ -1,6 +1,7 @@
 /**
- * THR-09: one of the person's messages in the project chat, with the time it was sent, **Edit**
- * and **Delete** under it (shown when the message is pointed at or focused).
+ * THR-09: one of the person's messages in the project chat. It is the chat's own shared bubble
+ * (`UserMessageBubble`, as in every chat): the time above it, **Copy** and **Edit** under it, and
+ * here **Delete** (a project chat message cannot be rewound, so it has no Restore).
  *
  * - **Edit** opens the words in a box: Enter (or the send arrow) sends the edited message to the
  *   coordinator again, marked edited; Esc or **Cancel** leaves it as it was. An edit with no words
@@ -13,20 +14,15 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, FileText, Pencil, Terminal, Trash2, X } from 'lucide-react'
+import { FileText, Terminal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { UserMessageAction, UserMessageBubble, type UserMessageEdit } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { fileName } from './ProjectChatComposer'
 
 type PersonEntry = Extract<ProjectChatEntry, { kind: 'user_message' }>
-
-function sentAt(iso: string): string {
-  const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}
 
 export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsStarted }: {
   entry: PersonEntry
@@ -36,45 +32,11 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   threadsStarted: number
 }) {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [text, setText] = useState(entry.text)
+  // The files that go with the edited message (one can be taken off while editing)
   const [files, setFiles] = useState<string[]>(entry.files)
-  const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const startEdit = () => {
-    setText(entry.text)
-    setFiles(entry.files)
-    setRefusal(null)
-    setConfirmDelete(false)
-    setEditing(true)
-  }
-  const cancel = () => {
-    setEditing(false)
-    setRefusal(null)
-  }
-  const send = async () => {
-    if (busy) return
-    if (!text.trim() && files.length === 0) {
-      setRefusal(t('threads.chat.editEmpty'))
-      return
-    }
-    if (parseBtwQuestion(text) !== undefined) {
-      setRefusal(t('threads.chat.editToBtw'))
-      return
-    }
-    setBusy(true)
-    try {
-      await window.electronAPI.threads.editMessage(workspaceId, projectSlug, entry.id, text, files)
-      setEditing(false)
-      setRefusal(null)
-    } catch (err) {
-      setRefusal(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
   const remove = async () => {
     setBusy(true)
     try {
@@ -95,37 +57,18 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
     )
   }
 
-  if (editing) {
-    return (
-      <li className="ml-auto w-full max-w-[85%] space-y-1.5 rounded-lg bg-fill-hover px-3 py-2 text-label" data-chat-kind="user" data-entry-id={entry.id} data-editing="true">
-        <div className="text-label-sm text-tertiary">{t('threads.chat.editTitle')}</div>
-        <div className="flex items-end gap-2">
-          <Textarea
-            autoFocus
-            value={text}
-            onChange={(event) => { setText(event.target.value); setRefusal(null) }}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                cancel()
-              } else if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                void send()
-              }
-            }}
-            aria-label={t('threads.chat.editTitle')}
-            rows={2}
-            className="min-h-11 flex-1 resize-none bg-background"
-            data-testid="chat-edit-input"
-          />
-          <Button type="button" size="icon" disabled={busy} onClick={() => void send()} aria-label={t('threads.chat.editSend')} title={t('threads.chat.editSend')} data-testid="chat-edit-send">
-            <ArrowUp className="size-4" aria-hidden="true" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" onClick={cancel} aria-label={t('threads.chat.editCancel')} title={t('threads.chat.editCancel')} data-testid="chat-edit-cancel">
-            <X className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+  const edit: UserMessageEdit = {
+    onStart: () => {
+      setFiles(entry.files)
+      setConfirmDelete(false)
+    },
+    onSubmit: async (text) => {
+      if (!text.trim() && files.length === 0) throw new Error(t('threads.chat.editEmpty'))
+      if (parseBtwQuestion(text) !== undefined) throw new Error(t('threads.chat.editToBtw'))
+      await window.electronAPI.threads.editMessage(workspaceId, projectSlug, entry.id, text, files)
+    },
+    extra: (
+      <>
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')}>
             {files.map(file => (
@@ -139,56 +82,59 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
             ))}
           </ul>
         )}
-        {refusal && <div className="text-label-sm text-destructive" role="alert" data-testid="chat-edit-refusal">{refusal}</div>}
         {threadsStarted > 0 && <div className="text-label-sm text-tertiary">{t('threads.chat.editThreadsGoOn', { count: threadsStarted })}</div>}
-      </li>
-    )
+      </>
+    ),
   }
 
+  // The command it ran and the files it carried, inside the bubble under the words
+  const bubbleFooter = (entry.command || entry.files.length > 0) ? (
+    <>
+      {entry.command && (
+        <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
+          <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('threads.chat.ranCommand', { name: entry.command.name })}</span>
+        </div>
+      )}
+      {entry.files.length > 0 && (
+        <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')} data-testid="chat-message-files">
+          {entry.files.map(file => (
+            <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background px-1.5 py-0.5 text-label-sm" title={file}>
+              <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+              <span className="min-w-0 truncate">{fileName(file)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  ) : undefined
+
   return (
-    <li className="group ml-auto flex w-fit max-w-[85%] flex-col items-end text-label" data-chat-kind="user" data-entry-id={entry.id} data-edited={entry.editedAt ? 'true' : undefined}>
-      {/* The chat's own bubble for the person's words: no label, the time and actions under it. */}
-      <div className="relative min-w-0 rounded-xl bg-user-message-bubble px-3.5 py-2 text-copy text-foreground">
-        <span className="sr-only">{t('threads.chat.you')}</span>
-        <div className="whitespace-pre-wrap break-words">{entry.text}</div>
-        {entry.command && (
-          <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
-            <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('threads.chat.ranCommand', { name: entry.command.name })}</span>
-          </div>
+    <li className="w-full text-label" data-chat-kind="user" data-entry-id={entry.id} data-edited={entry.editedAt ? 'true' : undefined}>
+      <span className="sr-only">{t('threads.chat.you')}</span>
+      <UserMessageBubble
+        content={entry.text}
+        timestamp={entry.at}
+        edited={!!entry.editedAt}
+        edit={edit}
+        bubbleFooter={bubbleFooter}
+        actions={(
+          <UserMessageAction
+            icon={<Trash2 aria-hidden />}
+            label={t('threads.chat.delete')}
+            aria-label={t('threads.chat.deleteLabel')}
+            title={t('threads.chat.deleteLabel')}
+            data-state={confirmDelete ? 'open' : undefined}
+            onClick={() => setConfirmDelete(true)}
+            data-testid="chat-message-delete"
+          />
         )}
-        {entry.files.length > 0 && (
-          <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')} data-testid="chat-message-files">
-            {entry.files.map(file => (
-              <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background px-1.5 py-0.5 text-label-sm" title={file}>
-                <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                <span className="min-w-0 truncate">{fileName(file)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {confirmDelete ? (
+      />
+      {confirmDelete && (
         <div className="mt-1 flex flex-wrap items-center justify-end gap-2 text-label-sm" role="alertdialog" aria-label={t('threads.chat.deleteConfirm')} data-testid="chat-delete-confirm">
           <span className="text-secondary">{t('threads.chat.deleteConfirm')}</span>
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()} data-testid="chat-delete-confirm-yes">{t('threads.chat.delete')}</Button>
           <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>{t('common.cancel')}</Button>
-        </div>
-      ) : (
-        <div className="mt-0.5 flex items-center justify-end gap-1 text-label-sm text-tertiary">
-          {/* Edit and Delete (on hover), then the time at the bubble's right edge. */}
-          <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-            <Button size="sm" variant="ghost" className="h-6 px-1.5" onClick={startEdit} aria-label={t('threads.chat.editLabel')} data-testid="chat-message-edit">
-              <Pencil className="size-3" aria-hidden="true" />
-              {t('threads.chat.edit')}
-            </Button>
-            <Button size="sm" variant="ghost" className="h-6 px-1.5" onClick={() => setConfirmDelete(true)} aria-label={t('threads.chat.deleteLabel')} data-testid="chat-message-delete">
-              <Trash2 className="size-3" aria-hidden="true" />
-              {t('threads.chat.delete')}
-            </Button>
-          </span>
-          {entry.editedAt && <span data-testid="chat-message-edited">{t('threads.chat.edited')} ·</span>}
-          <span>{sentAt(entry.at)}</span>
         </div>
       )}
     </li>

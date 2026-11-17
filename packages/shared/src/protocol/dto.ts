@@ -795,6 +795,8 @@ export type SessionCommand =
   | { type: 'previewCheckpointRestore'; messageId: string }
   /** Restore files and conversation to before this user message (KR-107). Returns `CheckpointRestoreOutcome`. */
   | { type: 'restoreCheckpoint'; messageId: string }
+  /** Edit this user message: restore to before it, then send `text` in its place. Returns `CheckpointRestoreOutcome`. */
+  | { type: 'editCheckpointMessage'; messageId: string; text: string }
   /** Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. */
   | { type: 'revertLatestTurn' }
   /** Editor commands (MSH-09: `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills`). Returns `EditorCommandResultMap[kind]`. */
