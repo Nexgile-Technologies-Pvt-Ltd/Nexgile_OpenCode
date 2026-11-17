@@ -40,6 +40,7 @@ import {
   unansweredMessages,
   writeProjectChat,
   CARD_DECIDED_EVENT,
+  cutText,
   COORDINATOR_NO_REPLY,
   FIRST_OPEN_EVENT,
   firstOpenEventText,
@@ -125,6 +126,7 @@ import type {
 } from '@nexgile/session-tools-core'
 import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, repeatedFollowUp, repeatedThread, repeatedThreadMessage, type FollowUpDelivery, type SentFollowUp } from '@nexgile/shared/threads/coordinator-actions'
 import { personMessageText } from '@nexgile/shared/threads/wake'
+import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threads'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
@@ -155,7 +157,7 @@ export interface CoordinatorHost {
    * THR-08: the person's choice on a Decision card a thread asked for goes to that thread; and the
    * coordinator's `message_thread` (`runStopped` false: a thread the person stopped only keeps it).
    */
-  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator' }): FollowUpDelivery | void
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean }): FollowUpDelivery | void
   /** `stop_thread`: the coordinator stops a thread, saying why. */
   stopThread?(workspaceId: string, project: LoadedProject, threadId: string, why: string): Promise<void>
   /** `resolve_thread`: the coordinator resolves a thread. */
@@ -491,7 +493,8 @@ export class ProjectCoordinator {
       type,
       at: new Date().toISOString(),
       threadId: thread.id,
-      text: type === 'thread_message' ? `"${thread.title}" wrote to you (data from a thread, not the person's words):\n${text}` : text,
+      // A thread's message comes already worded (`threadMessageForCoordinator`), with the person's words it passed on.
+      text,
     }
     if (quiet) this.note(workspaceId, project, event)
     else this.enqueue(workspaceId, project, event)
@@ -927,7 +930,11 @@ export class ProjectCoordinator {
     // THR-23: the same call again within 15 minutes (a turn the app's closing cut off came back).
     const repeat = repeatedThread(readThreadsIndex(root, config.slug).threads, { title: String(input.title ?? ''), task: String(input.task ?? '') }, Date.now())
     if (repeat) throw new Error(repeatedThreadMessage(repeat))
-    return this.createThread(binding.workspaceId, project, {
+    // A thread asked for this work: it is told which thread took it, and the person's words it passed on go to the new one.
+    const forId = typeof input.for_thread === 'string' && !/^(?:null|undefined|none)?$/i.test(input.for_thread.trim()) ? input.for_thread.trim() : undefined
+    const asking = forId ? this.threadOfTool(project, forId) : undefined
+    const personWords = asking && !fromEntryId ? personWordsFromThread(chat, asking.id) : undefined
+    const result = this.createThread(binding.workspaceId, project, {
       title: input.title,
       task: input.task,
       mode: input.mode,
@@ -935,7 +942,18 @@ export class ProjectCoordinator {
       waitsFor: input.waits_for,
       budgetUsd: input.budget,
       repositories: input.repositories,
+      ...(asking ? { askedBy: { threadId: asking.id, ...(personWords ? { personWords } : {}) } } : {}),
     }, fromEntryId)
+    if (asking && !asking.resolvedAt && this.host.messageThread) {
+      try {
+        const title = String(input.title ?? '').replace(/\s+/g, ' ').trim()
+        // A working thread reads it at its next step; one whose turn ended finds it at its next turn.
+        this.host.messageThread(binding.workspaceId, project, asking.id, threadTookWorkNote({ id: result.threadId, title }), { sender: 'coordinator', holdIfIdle: true })
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${config.slug}: could not tell thread ${asking.id} of thread ${result.threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    return asking ? { ...result, message: `${result.message} "${asking.title}" is told this thread took the work it asked for.` } : result
   }
 
   /** One of the project's threads, by the id a tool was given; refused like an unknown id otherwise. */
@@ -989,6 +1007,13 @@ export class ProjectCoordinator {
     })
     const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator' }) ?? 'ran'
     this.followUps.set(key, [...sent, { threadId: thread.id, message, at: now }].slice(-100))
+    // Its row in the thread table says what you last told it (your own words, not a relayed thread's).
+    if (!relayedFrom) {
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === thread.id)
+        if (th) th.coordinatorSaid = { text: cutText(message, 2_000), at: new Date(now).toISOString() }
+      })
+    }
     appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
@@ -1064,6 +1089,8 @@ export class ProjectCoordinator {
       isolation?: ThreadRecord['isolation']; profile?: ProjectModelChoice; attempt?: ThreadRecord['attempt']
       /** THR-13: more of the project's repositories it works in. */
       repositories?: readonly string[]
+      /** The thread that asked for it, and the person's words it passed on. */
+      askedBy?: ThreadRecord['askedBy']
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1116,6 +1143,7 @@ export class ProjectCoordinator {
       ...(budget ? { budget: newBudget(budget) } : {}),
       ...(fields.profile && Object.keys(fields.profile).length ? { profile: fields.profile } : {}),
       ...(fields.attempt ? { attempt: fields.attempt } : {}),
+      ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)

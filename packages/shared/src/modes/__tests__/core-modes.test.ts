@@ -108,6 +108,7 @@ describe('core built-in modes (MSH-02)', () => {
     expect(COORDINATOR_PROMPT).toContain('RESOLVING A THREAD');
     expect(COORDINATOR_PROMPT).toContain('never start another thread for the same work on your own');
     expect(COORDINATOR_PROMPT).toContain('leave the waiting thread as it is: never stop it, and never start another thread for its step');
+    expect(COORDINATOR_PROMPT).toContain("pass that thread's id as start_thread's for_thread");
   });
 
   it('validates every built-in mode against the schema', () => {

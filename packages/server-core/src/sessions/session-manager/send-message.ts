@@ -754,6 +754,8 @@ export async function sendMessage(
     if (teamContext) turnContext.push(teamContext)
     const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
     if (intentReminder) turnContext.push(intentReminder)
+    const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
+    if (turnNote) turnContext.push(turnNote)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
     if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))
     // A /compact turn takes no context: text around it would become compaction instructions (a
