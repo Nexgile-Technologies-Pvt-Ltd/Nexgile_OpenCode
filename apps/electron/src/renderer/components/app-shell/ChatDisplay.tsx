@@ -2300,6 +2300,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               label: activityOutputOverlayData.toolName,
               variant: 'blue',
             }}
+            errorToolName={overlayState.activity.toolName}
             error={activityOutputOverlayData.error}
           />
         ) : detectLanguage(activityOutputOverlayData.content) === 'markdown' ? (
@@ -2314,6 +2315,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               label: overlayState.activity.displayName || overlayState.activity.toolName || 'Activity',
               variant: 'blue',
             }}
+            errorToolName={overlayState.activity.toolName}
             error={activityOutputOverlayData.error}
           />
         ) : (

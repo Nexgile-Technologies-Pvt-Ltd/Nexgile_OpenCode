@@ -148,7 +148,9 @@ describe('matching', () => {
     expect(effect('Edit', { file_path: 'src/a.ts' }, [{ capability: 'file_write', match: 'migrations/**', effect: 'ask' }])).toBeNull();
     expect(effect('Write', { file_path: 'config/env.txt' }, [{ capability: 'file_write', match: '*.env', effect: 'deny' }])).toBeNull();
     expect(effect('Write', { file_path: 'config/prod.env' }, [{ capability: 'file_write', match: '*.env', effect: 'deny' }])).toBe('deny');
-    expect(effect('Write', { file_path: '/etc/hosts' }, [{ capability: 'file_write', match: '/etc/**', effect: 'deny' }])).toBe('deny');
+    const absoluteDir = join(configDir, 'protected');
+    expect(effect('Write', { file_path: join(absoluteDir, 'hosts') }, [{ capability: 'file_write', match: join(absoluteDir, '**'), effect: 'deny' }])).toBe('deny');
+    expect(effect('Write', { file_path: join(configDir, 'protected-sibling', 'hosts') }, [{ capability: 'file_write', match: join(absoluteDir, '**'), effect: 'deny' }])).toBeNull();
   });
 
   it('matches tools by name, regexes, and risk classes', () => {

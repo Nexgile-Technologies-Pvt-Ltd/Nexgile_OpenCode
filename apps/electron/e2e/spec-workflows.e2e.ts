@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import type {} from '../src/shared/types' // Browser window.electronAPI contract; erased at runtime.
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
@@ -280,7 +281,7 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   }
 
   // Settings → Modes → New spec workflow: Requirements first (with Ask, the default, the agent asks first)
-  await window.evaluate(() => window.electronAPI.setSpecDefaultWorkflow('requirements-first'))
+  await window.evaluate(() => globalThis.window.electronAPI.setSpecDefaultWorkflow('requirements-first'))
   await chooseMode(window, 'spec')
   await useExecuteMode(window)
   await sendPrompt(window, REQUEST)
@@ -311,9 +312,9 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   expect(widths.panel).toBeGreaterThan(760)
   expect(widths.bar).toBeGreaterThan(widths.panel - 60)
 
-  // Approving in the chat unlocks design.md, and the agent is told to write it (back to the chat:
-  // its sidebar row, titled by the reply, carries its Spec mode badge)
-  await window.getByRole('button', { name: `${REPLY} Spec`, exact: true }).first().click()
+  // Return to this spec's bound chat by identity; Recents no longer displays mode badges.
+  // Approving in the chat unlocks design.md and tells the agent to write it.
+  await window.locator(`[data-session-id="${readWorkflow(specDir).sessionId}"]`).first().click()
   const before = chatRequests().length
   await sendPrompt(window, 'Looks good, go ahead')
   await expect(transcriptMessage(window, 'I wrote design.md. Please review it and approve it.')).toBeVisible({ timeout: 90_000 })

@@ -19,6 +19,7 @@ import { formatSpecWorkflowSection } from '../../modes/spec-workflow-setting.ts'
 import { TESTER_MODE_SLUG, testAccountsSection } from '../../modes/test-accounts-section.ts';
 import { MERGE_RESOLVER_TURN_CONTEXT } from '../../modes/merge-resolver-context.ts';
 import { DOCS_EXTRACTOR_TURN_CONTEXT } from '../../modes/docs-extractor-context.ts';
+import { ISSUE_INVESTIGATOR_TURN_CONTEXT } from '../../modes/issue-investigator-context.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
 import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
@@ -147,6 +148,7 @@ export class PromptBuilder {
     if (currentMode) parts.push(formatCurrentMode(currentMode));
     if (currentMode?.slug === 'merge-resolver') parts.push(MERGE_RESOLVER_TURN_CONTEXT);
     if (currentMode?.slug === 'docs-extractor') parts.push(DOCS_EXTRACTOR_TURN_CONTEXT);
+    if (currentMode?.slug === 'issue-investigator') parts.push(ISSUE_INVESTIGATOR_TURN_CONTEXT);
     // Spec mode's default workflow from the settings (the Coding Agent's per-turn "# Spec Workflow")
     const specWorkflow = currentMode ? formatSpecWorkflowSection(currentMode.slug, getSpecDefaultWorkflow()) : '';
     if (specWorkflow) parts.push(`<spec_workflow>\n${specWorkflow}\n</spec_workflow>`);

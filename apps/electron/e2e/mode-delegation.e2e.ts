@@ -15,6 +15,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import type {} from '../src/shared/types' // Browser window.electronAPI contract; erased at runtime.
 import { expect, test } from './support/fixtures'
 import {
   lastUserText,
@@ -57,7 +58,7 @@ test('completion reports appear once in parent and reminded child, with closing 
   await expect(answer.filter({ hasText: 'PARENT_CANONICAL_REPORT' })).toHaveCount(1, { timeout: 90_000 })
   await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
   await expect(answer.filter({ hasText: 'PARENT_CLOSING_NOTE' })).toHaveCount(0)
-  const sessions = await window.evaluate(async () => window.electronAPI.getSessions())
+  const sessions = await window.evaluate(async () => globalThis.window.electronAPI.getSessions())
   const child = sessions.find(s => s.parentSessionId && s.modeSlug === 'code')!
   expect(child).toBeTruthy()
   const parentId = child.parentSessionId!
@@ -378,12 +379,12 @@ test('parallel child approvals survive the first answer and reload, then finish 
   const parentId = await parent.getAttribute('data-session-id')
   await waiting.click()
   await expect.poll(async () => {
-    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+    return window.evaluate(async () => (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
   }).toBe(2)
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
   await expect(visible(window.getByText('Permission required'))).toBeVisible()
   await expect.poll(async () => {
-    return window.evaluate(async () => (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
+    return window.evaluate(async () => (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).filter(p => p.command?.includes('PARALLEL_')).length)
   }).toBe(1)
   await window.reload()
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 30_000 })
@@ -401,6 +402,6 @@ test('parallel child approvals survive the first answer and reload, then finish 
   await window.reload()
   await expect(waiting).toHaveCount(0)
   await expect.poll(async () => window.evaluate(async () =>
-    (await window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).length)).toBe(0)
+    (await globalThis.window.electronAPI.getSessions()).flatMap(s => s.pendingPermissions ?? []).length)).toBe(0)
   expect(pageErrors).toEqual([])
 })

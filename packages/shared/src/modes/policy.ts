@@ -182,6 +182,25 @@ export function evaluateModeToolUse(
       if (count > 1) {
         return { type: 'block', reason: oneCommandPerCallReason(mode, count) };
       }
+      if (mode.slug === 'issue-investigator') {
+        const parsed = collectShellCommands(command)[0];
+        if (parsed?.redirects.length || parsed?.background) {
+          return { type: 'block', reason: 'Issue Investigator commands must run in the foreground without redirection. Read the returned output directly; use the approved body-file workflow for comments.' };
+        }
+        const argv = parsed?.argv ?? [];
+        const executable = argv[0]?.toLowerCase();
+        // Comment-file cleanup remains subject to the normal permission pipeline.
+        const cleanupTargets = argv.slice(1).filter(arg => !arg.startsWith('-') && arg !== '/f' && arg !== '/q');
+        const cleanup = ['rm', 'del', 'remove-item'].includes(executable ?? '')
+          && cleanupTargets.length === 1
+          && ['.nexgile-gh-comment.md', './.nexgile-gh-comment.md'].includes(cleanupTargets[0]!);
+        if (!['git', 'gh'].includes(executable ?? '') && !cleanup) {
+          return { type: 'block', reason: 'Issue Investigator uses file-reading/search tools for local inspection and single read-only git/gh commands for repository evidence. Do not execute Python, application code, shell find/grep, or shell wrappers. Use List/Glob/Grep/Read instead. Only the approved comment file may be removed after posting.' };
+        }
+        if (executable === 'git' && argv.includes('grep') && argv.includes('--all')) {
+          return { type: 'block', reason: 'git grep --all does not search all branches. List references with git branch -a, verify paths with git ls-tree, then use git show REF:PATH or git grep -n -e PATTERN REF -- PATH separately for each verified reference. Use --all-match only when intentionally requiring every pattern in a file.' };
+        }
+      }
     }
   }
   if (cls !== 'edit') return { type: 'allow' };
