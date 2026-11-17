@@ -218,12 +218,7 @@ Keys use **flat dot-notation** with a category prefix:
 4. **Include `...` in the translation value** if the UI needs an ellipsis — don't append it in JSX.
 5. **Use `<Trans>` component** for translations containing HTML tags (e.g. `<strong>`).
 6. **Use `i18n.resolvedLanguage`** (not `i18n.language`) when comparing against supported language codes.
-7. **Keys must exist in every locale file** in `src/i18n/locales/` (not just `en.json` — `lint:i18n:parity` enforces this across the full set). Keep alphabetically sorted.
-8. **Watch translation length for constrained UI elements.** Translations can be 20-100%+ longer than English. For buttons, badges, tab labels, and dropdown items, keep translations concise — use shorter synonyms if needed. High-risk areas:
-   - Permission mode badges (3-5 characters max)
-   - Settings tab labels (≤10 characters ideal)
-   - Button labels (avoid exceeding 2x the English length)
-   - Menu items (flexible, but avoid 3x+ growth)
+7. **The app is English only.** `src/i18n/locales/en.json` is the one locale (the German, Spanish, Hungarian, Japanese, Polish and Simplified Chinese files were removed, 2026-11-17) and Settings → Appearance has no Language row. Keep `en.json` alphabetically sorted. A language saved before (`i18nextLng`, `preferences.uiLanguage`) is not in the registry, so the app shows English and the renderer's startup sync saves `en`.
 
 ### Validation
 
@@ -232,7 +227,7 @@ Three checks gate i18n correctness, all wired into pre-commit (`lint:i18n:staged
 | Script | Catches |
 |--------|---------|
 | `lint:i18n:sorted` | locale keys not alphabetical |
-| `lint:i18n:parity` | non-EN locale missing keys present in `en.json`, or vice versa |
+| `lint:i18n:parity` | non-EN locale missing keys present in `en.json`, or vice versa (none while the app is English only) |
 | `lint:i18n:coverage` | `t('...')` callsite referencing a key that doesn't exist in `en.json` |
 
 `parity` alone is insufficient — it can't detect symmetric losses across all locales (a merge that drops the same 50 keys from every locale file passes parity but breaks the UI). `coverage` closes that gap by verifying every literal `t(...)` / `i18n.t(...)` / `<Trans i18nKey>` reference resolves against `en.json`. Dynamic keys (`t(\`status.${id}\`)`) are skipped — those surface via i18next's runtime missing-key warnings.
@@ -242,15 +237,15 @@ When resolving locale merge conflicts, run `bun run validate:ci` and trust the r
 ### Adding a new translated string
 
 1. Add the key + English value to `en.json` (alphabetical order)
-2. Add the key + translated value to **every other** `src/i18n/locales/*.json` file (run `bun run lint:i18n:parity` to confirm none were missed)
-3. Use `t("your.key")` in the component (add `useTranslation()` hook if not present)
-4. For non-React code, use `i18n.t("your.key")` — but only inside functions, never at module level
+2. Use `t("your.key")` in the component (add `useTranslation()` hook if not present)
+3. For non-React code, use `i18n.t("your.key")` — but only inside functions, never at module level
 
-### Adding a new locale
+### Adding a locale again
 
 1. Create `src/i18n/locales/{code}.json` with all keys from `en.json`
 2. Add the entry to `LOCALE_REGISTRY` in `src/i18n/registry.ts` (messages + date-fns locale + native name)
-3. Run tests — the registry tests will catch any missing wiring
+3. Put the Language row back in Settings → Appearance (it chose from `LANGUAGES` and called `i18n.changeLanguage` and `window.electronAPI.changeLanguage`)
+4. Run tests — the registry tests will catch any missing wiring
 
 ### Cross-process language persistence
 
@@ -258,10 +253,10 @@ The main-process i18n instance has **no detection plugin** (no `localStorage` in
 
 - **Renderer** uses `i18next-browser-languagedetector` → `localStorage` (`i18nextLng`). Survives restart.
 - **Main** hydrates on startup from `preferences.uiLanguage` in `~/.nexgile/preferences.json`. Maintained only by the `i18n:changeLanguage` IPC handler in `apps/electron/src/main/index.ts`.
-- **Renderer → main sync** happens on every Appearance change AND once at renderer startup (so a freshly-installed app immediately learns the persisted language).
+- **Renderer → main sync** happens once at renderer startup (so a freshly-installed app immediately learns the persisted language). While the app is English only that is always `en`.
 - The IPC handler validates the incoming code against `SUPPORTED_LANGUAGE_CODES` and `setPersistedUiLanguage()` no-ops if the value is unchanged — startup pushes don't churn the file or the config watcher.
 
-`uiLanguage` is **not** user-editable through `update_user_preferences`. The Appearance dropdown is the only writer.
+`uiLanguage` is **not** user-editable through `update_user_preferences`. The startup sync is the only writer.
 
 **Session-title language** resolves from this same persisted `uiLanguage` via `resolveTitleLanguageName()` (`config/preferences.ts`), **not** `i18n.resolvedLanguage`. The main-process i18n value hydrates asynchronously at startup and can still read the `'en'` fallback when an early title generates, which forced English titles for non-English chats (#885). When no language is persisted the helper returns `undefined`, so the title prompt auto-detects the conversation language instead of defaulting to English. Used at both `SessionManager` title sites (`generateTitle`, `refreshTitle`).
 

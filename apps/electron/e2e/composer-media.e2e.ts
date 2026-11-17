@@ -202,7 +202,12 @@ test('voice input records the microphone, transcribes through the connection and
   await expect(window.getByRole('menuitemradio', { name: 'Auto-detect' })).toHaveCount(0)
   await expect(window.getByText('Transcribe with')).toHaveCount(0)
   if (SHOTS) await window.screenshot({ path: join(SHOTS, '05-voice-menu.png') })
-  await window.keyboard.press('Escape')
+  // Choosing closes the menu and hands the focus back to the message box, not the chevron
+  // (whose focus ring would show after a mouse click)
+  await window.getByRole('menuitemradio', { name: 'System default' }).click()
+  await expect(window.getByRole('menuitemradio', { name: 'System default' })).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Voice input options' })).not.toBeFocused()
+  await expect(composerInput(window)).toBeFocused()
 
   // Record: the bar shows the level and the time while the microphone plays the WAV
   await window.getByRole('button', { name: 'Dictate' }).click()
@@ -241,6 +246,43 @@ test('voice input records the microphone, transcribes through the connection and
   await window.waitForTimeout(1000)
   expect(llm.requests.slice(before).some(r => r.url.endsWith('/audio/transcriptions'))).toBe(false)
   expect(running.pageErrors).toEqual([])
+})
+
+test('voice input: press and hold the mic to record, let go to transcribe; a click waits for the check', async ({ launch }) => {
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model', transcription: FIXED_TRANSCRIPT })
+  const dir = mkdtempSync(join(tmpdir(), 'voice-e2e-'))
+  const wav = join(dir, 'tone.wav')
+  writeFileSync(wav, toneWav())
+  const { window, pageErrors } = await launch({ args: fakeMicrophoneArgs(wav) })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await composerInput(window).click()
+
+  // Hovering the mic says how it works, as Claude's does
+  const mic = window.getByRole('button', { name: 'Dictate' })
+  await mic.hover()
+  await expect(window.getByRole('tooltip')).toHaveText('Press and hold to record')
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, '12-press-and-hold-hint.png') })
+
+  // Held down it records; let go and the words arrive, with no Finish click
+  const box = (await mic.boundingBox())!
+  await window.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await window.mouse.down()
+  await expect(window.getByTestId('voice-recording')).toBeVisible()
+  await expect(window.getByTestId('voice-elapsed')).toHaveText('0:02', { timeout: 10_000 })
+  await window.mouse.up()
+  await expect(window.getByTestId('voice-recording')).toHaveCount(0)
+  await expect(composerInput(window)).toContainText(FIXED_TRANSCRIPT, { timeout: 60_000 })
+  expect(llm.requests.filter(r => r.url.endsWith('/audio/transcriptions'))).toHaveLength(1)
+
+  // A quick click starts a dictation that keeps recording until the check (here Esc drops it)
+  await mic.click()
+  await expect(window.getByTestId('voice-elapsed')).toHaveText('0:01', { timeout: 10_000 })
+  await expect(window.getByTestId('voice-recording')).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('voice-recording')).toHaveCount(0)
+  await window.waitForTimeout(1000)
+  expect(llm.requests.filter(r => r.url.endsWith('/audio/transcriptions'))).toHaveLength(1)
+  expect(pageErrors).toEqual([])
 })
 
 test('voice input says why when the connection has no speech-to-text endpoint', async ({ launch }) => {

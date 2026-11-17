@@ -1,9 +1,9 @@
 /**
- * COW-05 (issue #218): the permission control is called Permissions on every screen and in
- * every language (composer chip, `/` menu, Settings, skill info page, task editor), and its
+ * COW-05 (issue #218): the permission control is called Permissions on every screen
+ * (composer chip, `/` menu, Settings, skill info page, task editor), and its
  * four levels keep OpenCode's labels: Explore, Ask to Edit, Guarded, Execute. Cowork's
  * Manual / Auto / Skip are not adopted, and internal ids (`safe`, `ask`, `guarded`,
- * `allow-all`) do not change. NAM-01 covers the English wording; this checks every locale.
+ * `allow-all`) do not change. NAM-01 covers the English wording; this checks every locale file (English only).
  */
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';
@@ -15,15 +15,9 @@ const locales = Object.fromEntries(
   readdirSync(dir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(readFileSync(join(dir, f), 'utf-8')) as Record<string, string>]),
 );
 
-/** Each locale's word for "mode" used of a permission level ("Explore-Modus", "trybie Eksploruj", "执行模式"). */
+/** The locale's word for "mode" used of a permission level ("Explore mode"). */
 const LEVEL_AS_MODE: Record<string, RegExp> = {
   en: /\b(?:explore|ask to edit|guarded|execute)\s+mode\b/i,
-  de: /Modus/,
-  es: /\bmodos?\b/i,
-  hu: /\bmód(?:ban|ja|ot|ra|on)?\b/i,
-  ja: /(?:探索|実行|確認|保護付き)モード/,
-  pl: /\btryb/i,
-  'zh-Hans': /(?:探索|执行|询问|受保护)模式|模式(?:下|中)/,
 };
 
 /** English strings about permission levels. */

@@ -76,13 +76,13 @@ describe('preferences.uiLanguage', () => {
     it('returns the code when valid', () => {
       const { configDir, prefsFile } = setupDir();
       try {
-        writeRawPrefs(prefsFile, { uiLanguage: 'es' });
+        writeRawPrefs(prefsFile, { uiLanguage: 'en' });
         const r = runScript(configDir, `
           import { getPersistedUiLanguage } from '${PREFS_MODULE}';
           console.log(JSON.stringify({ value: getPersistedUiLanguage() ?? null }));
         `);
         expect(r.exitCode).toBe(0);
-        expect(JSON.parse(r.stdout)).toEqual({ value: 'es' });
+        expect(JSON.parse(r.stdout)).toEqual({ value: 'en' });
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }
@@ -110,11 +110,11 @@ describe('preferences.uiLanguage', () => {
       try {
         const r = runScript(configDir, `
           import { setPersistedUiLanguage, getPersistedUiLanguage } from '${PREFS_MODULE}';
-          setPersistedUiLanguage('hu');
+          setPersistedUiLanguage('en');
           console.log(JSON.stringify({ value: getPersistedUiLanguage() ?? null }));
         `);
         expect(r.exitCode).toBe(0);
-        expect(JSON.parse(r.stdout)).toEqual({ value: 'hu' });
+        expect(JSON.parse(r.stdout)).toEqual({ value: 'en' });
         expect(existsSync(prefsFile)).toBe(true);
       } finally {
         rmSync(configDir, { recursive: true, force: true });
@@ -127,11 +127,11 @@ describe('preferences.uiLanguage', () => {
         const r = runScript(configDir, `
           import { setPersistedUiLanguage } from '${PREFS_MODULE}';
           import { statSync } from 'fs';
-          setPersistedUiLanguage('hu');
+          setPersistedUiLanguage('en');
           const first = statSync('${prefsFile}').mtimeMs;
           const start = Date.now();
           while (Date.now() - start < 30) {}
-          setPersistedUiLanguage('hu');
+          setPersistedUiLanguage('en');
           const second = statSync('${prefsFile}').mtimeMs;
           console.log(JSON.stringify({ first, second }));
         `);
@@ -149,13 +149,13 @@ describe('preferences.uiLanguage', () => {
         writeRawPrefs(prefsFile, { name: 'Alice', timezone: 'Europe/Budapest' });
         const r = runScript(configDir, `
           import { setPersistedUiLanguage } from '${PREFS_MODULE}';
-          setPersistedUiLanguage('hu');
+          setPersistedUiLanguage('en');
         `);
         expect(r.exitCode).toBe(0);
         const raw = JSON.parse(readFileSync(prefsFile, 'utf-8'));
         expect(raw.name).toBe('Alice');
         expect(raw.timezone).toBe('Europe/Budapest');
-        expect(raw.uiLanguage).toBe('hu');
+        expect(raw.uiLanguage).toBe('en');
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }
@@ -177,22 +177,7 @@ describe('preferences.uiLanguage', () => {
       }
     });
 
-    it('maps a persisted code to its native language name', () => {
-      const { configDir, prefsFile } = setupDir();
-      try {
-        writeRawPrefs(prefsFile, { uiLanguage: 'es' });
-        const r = runScript(configDir, `
-          import { resolveTitleLanguageName } from '${PREFS_MODULE}';
-          console.log(JSON.stringify({ value: resolveTitleLanguageName() ?? null }));
-        `);
-        expect(r.exitCode).toBe(0);
-        expect(JSON.parse(r.stdout)).toEqual({ value: 'Español' });
-      } finally {
-        rmSync(configDir, { recursive: true, force: true });
-      }
-    });
-
-    it('resolves the Chinese native name (the #885 motivating case)', () => {
+    it('ignores a language the app no longer has (English only), so titles auto-detect', () => {
       const { configDir, prefsFile } = setupDir();
       try {
         writeRawPrefs(prefsFile, { uiLanguage: 'zh-Hans' });
@@ -201,7 +186,7 @@ describe('preferences.uiLanguage', () => {
           console.log(JSON.stringify({ value: resolveTitleLanguageName() ?? null }));
         `);
         expect(r.exitCode).toBe(0);
-        expect(JSON.parse(r.stdout)).toEqual({ value: '简体中文' });
+        expect(JSON.parse(r.stdout)).toEqual({ value: null });
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }
@@ -262,12 +247,12 @@ describe('preferences.uiLanguage', () => {
         writeRawPrefs(prefsFile, { name: 'Alice', language: 'Hungarian' });
         const r = runScript(configDir, `
           import { setPersistedUiLanguage } from '${PREFS_MODULE}';
-          setPersistedUiLanguage('hu');
+          setPersistedUiLanguage('en');
         `);
         expect(r.exitCode).toBe(0);
         const raw = JSON.parse(readFileSync(prefsFile, 'utf-8'));
         expect(raw).not.toHaveProperty('language');
-        expect(raw.uiLanguage).toBe('hu');
+        expect(raw.uiLanguage).toBe('en');
         expect(raw.name).toBe('Alice');
       } finally {
         rmSync(configDir, { recursive: true, force: true });

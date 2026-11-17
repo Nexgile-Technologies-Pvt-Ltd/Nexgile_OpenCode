@@ -4,28 +4,16 @@
  * page, MCP logs, and the MCP parts of a server's own page and menus say "server".
  * Sources stays for API and local sources.
  *
- * Checked in every language file, with each language's word for "source".
+ * Checked in the language file (English only).
  */
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import en from '../locales/en.json'
-import de from '../locales/de.json'
-import es from '../locales/es.json'
-import hu from '../locales/hu.json'
-import ja from '../locales/ja.json'
-import pl from '../locales/pl.json'
-import zhHans from '../locales/zh-Hans.json'
 
-/** Each language's word for a source ("erőforrás" and "リソース" are resources, not sources) */
+/** The word for a source */
 const SOURCE_WORD: Record<string, { messages: Record<string, string>; word: RegExp }> = {
   en: { messages: en, word: /\bsources?\b/i },
-  de: { messages: de, word: /quelle/i },
-  es: { messages: es, word: /\bfuentes?\b|\borigen\b/i },
-  hu: { messages: hu, word: /(?<!erő)forrás/i },
-  ja: { messages: ja, word: /(?<!リ)ソース/ },
-  pl: { messages: pl, word: /źródł/i },
-  'zh-Hans': { messages: zhHans, word: /来源|数据源/ },
 }
 
 /** Strings only MCP surfaces show */
