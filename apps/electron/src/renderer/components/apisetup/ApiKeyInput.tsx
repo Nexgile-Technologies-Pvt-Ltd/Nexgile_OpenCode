@@ -1077,7 +1077,7 @@ export function ApiKeyInput({
             ))}
           </div>
           <p className="text-label-sm text-tertiary">
-            Most third-party APIs (Ollama, vLLM, DashScope) use OpenAI Compatible.
+            Most third-party APIs (Ollama, vLLM) use OpenAI Compatible.
           </p>
         </div>
       )}
@@ -1510,14 +1510,10 @@ export function ApiKeyInput({
           {modelError && (
             <p className="text-xs text-destructive">{modelError}</p>
           )}
+          {/* One hint: the label already says whether the field is required */}
           <p className="text-label-sm text-tertiary">
-            Comma-separated list. The first model is the default. The last is used for summarization.
+            Comma-separated model IDs. The first is the default; the last is used for summarization.
           </p>
-          {(activePreset === 'custom' || !activePreset) && (
-            <p className="text-label-sm text-tertiary">
-              Required for custom endpoints. Use the provider-specific model ID.
-            </p>
-          )}
         </div>
       )}
 

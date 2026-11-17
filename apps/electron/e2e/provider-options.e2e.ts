@@ -63,6 +63,9 @@ test('OpenAI Compatible sends custom headers, the Host header and the reasoning 
   await window.locator('#connection-default-model').fill('fake-model')
 
   await expect(window.getByTestId('openai-compatible-options')).toBeVisible()
+  // Headers, Host header and reasoning sit under "Advanced options", closed for a new connection
+  await expect(window.getByRole('button', { name: 'Add header' })).toBeHidden()
+  await window.getByRole('button', { name: 'Advanced options' }).click()
   await window.getByRole('button', { name: 'Add header' }).click()
   await window.getByTestId('custom-header-name-0').fill('X-Team')
   await window.getByTestId('custom-header-value-0').fill('platform')

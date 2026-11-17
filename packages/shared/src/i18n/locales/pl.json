@@ -56,6 +56,7 @@
   "apiSetup.modelTier.fast": "Szybki",
   "apiSetup.modelTier.fastDesc": "podsumowania i narzędzia",
   "apiSetup.pasteAuthCode": "Wklej tutaj swój kod autoryzacyjny",
+  "apiSetup.provider.advancedOptions": "Opcje zaawansowane",
   "apiSetup.provider.anthropicUseAuthToken": "Wysyłaj klucz API Anthropic w nagłówku Authorization zamiast X-Api-Key",
   "apiSetup.provider.apiKeyLabel": "Klucz API {{name}}",
   "apiSetup.provider.apiKeyStorageNotice": "Klucze API są bezpiecznie przechowywane na tym komputerze i wysyłane tylko do tego dostawcy.",

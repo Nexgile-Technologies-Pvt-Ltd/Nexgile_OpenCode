@@ -56,6 +56,7 @@
   "apiSetup.modelTier.fast": "Gyors",
   "apiSetup.modelTier.fastDesc": "összefoglalás & segédeszköz",
   "apiSetup.pasteAuthCode": "Ide illessze be az engedélyezési kódját",
+  "apiSetup.provider.advancedOptions": "Speciális beállítások",
   "apiSetup.provider.anthropicUseAuthToken": "Az Anthropic API-kulcs küldése Authorization fejlécként X-Api-Key helyett",
   "apiSetup.provider.apiKeyLabel": "{{name}} API-kulcs",
   "apiSetup.provider.apiKeyStorageNotice": "Az API-kulcsokat biztonságosan ezen a számítógépen tároljuk, és csak ennek a szolgáltatónak küldjük el.",

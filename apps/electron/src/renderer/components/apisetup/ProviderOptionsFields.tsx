@@ -7,8 +7,11 @@
  * only render it.
  */
 
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Plus, X } from "lucide-react"
+import { ChevronRight, Plus, X } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { AnimatedCollapsibleContent } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -241,88 +244,108 @@ export function OpenAiCompatibleOptionsFields({
   headerError?: string | null
 }) {
   const { t } = useTranslation()
+  // Few endpoints need these, so they sit under "Advanced options" and the provider form fits the
+  // window. A connection that already uses one opens on them; a header error keeps them in view.
+  const [open, setOpen] = useState(() => values.headers.length > 0 || values.useHostHeader || values.reasoning)
+  const expanded = open || !!headerError
+  const contentId = useId()
   const setRow = (index: number, patch: Partial<HeaderRow>) =>
     onChange({ headers: values.headers.map((row, i) => (i === index ? { ...row, ...patch } : row)) })
   return (
-    <div className="space-y-3" data-testid="openai-compatible-options">
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-label-sm font-normal text-secondary">{t("apiSetup.provider.customHeaders")}</Label>
-          <button
-            type="button"
-            onClick={() => onChange({ headers: [...values.headers, { name: '', value: '' }] })}
-            disabled={disabled}
-            className="motion-press flex size-6 items-center justify-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground"
-            aria-label={t("apiSetup.provider.customHeadersAdd")}
-            title={t("apiSetup.provider.customHeadersAdd")}
-            data-testid="custom-header-add"
-          >
-            <Plus className="size-3.5" />
-          </button>
-        </div>
-        {values.headers.length === 0 ? (
-          <p className="text-label-sm text-tertiary">{t("apiSetup.provider.noCustomHeaders")}</p>
-        ) : (
-          values.headers.map((row, index) => (
-            <div key={index} className="flex items-center gap-1.5">
-              <div className="flex-1">
-                <TextField
-                  id={`custom-header-name-${index}`}
-                  value={row.name}
-                  onChange={(name) => setRow(index, { name })}
-                  placeholder={t("apiSetup.provider.headerName")}
-                  disabled={disabled}
-                  testId={`custom-header-name-${index}`}
-                />
-              </div>
-              <div className="flex-1">
-                <TextField
-                  id={`custom-header-value-${index}`}
-                  value={row.value}
-                  onChange={(value) => setRow(index, { value })}
-                  placeholder={t("apiSetup.provider.headerValue")}
-                  disabled={disabled}
-                  testId={`custom-header-value-${index}`}
-                />
-              </div>
+    <div data-testid="openai-compatible-options">
+      <button
+        type="button"
+        onClick={() => setOpen(!expanded)}
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        className="-ml-1 inline-flex min-h-control-sm items-center gap-1 rounded-xs px-1 text-label-sm text-secondary transition-colors duration-micro ease-out-subtle hover:text-foreground hover:duration-instant"
+        data-testid="openai-compatible-advanced"
+      >
+        <ChevronRight aria-hidden className={cn("size-3 transition-transform duration-micro ease-out-subtle", expanded && "rotate-90")} />
+        {t("apiSetup.provider.advancedOptions")}
+      </button>
+      <AnimatedCollapsibleContent isOpen={expanded}>
+        <div id={contentId} className="mt-2 space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-label-sm font-normal text-secondary">{t("apiSetup.provider.customHeaders")}</Label>
               <button
                 type="button"
-                onClick={() => onChange({ headers: values.headers.filter((_, i) => i !== index) })}
+                onClick={() => onChange({ headers: [...values.headers, { name: '', value: '' }] })}
                 disabled={disabled}
-                className="motion-press flex size-6 shrink-0 items-center justify-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground"
-                aria-label={t("apiSetup.provider.removeHeader")}
-                title={t("apiSetup.provider.removeHeader")}
+                className="motion-press flex size-6 items-center justify-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground"
+                aria-label={t("apiSetup.provider.customHeadersAdd")}
+                title={t("apiSetup.provider.customHeadersAdd")}
+                data-testid="custom-header-add"
               >
-                <X className="size-3.5" />
+                <Plus className="size-3.5" />
               </button>
             </div>
-          ))
-        )}
-        {headerError && <p className="text-label-sm text-destructive">{headerError}</p>}
-      </div>
+            {values.headers.length === 0 ? (
+              <p className="text-label-sm text-tertiary">{t("apiSetup.provider.noCustomHeaders")}</p>
+            ) : (
+              values.headers.map((row, index) => (
+                <div key={index} className="flex items-center gap-1.5">
+                  <div className="flex-1">
+                    <TextField
+                      id={`custom-header-name-${index}`}
+                      value={row.name}
+                      onChange={(name) => setRow(index, { name })}
+                      placeholder={t("apiSetup.provider.headerName")}
+                      disabled={disabled}
+                      testId={`custom-header-name-${index}`}
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <TextField
+                      id={`custom-header-value-${index}`}
+                      value={row.value}
+                      onChange={(value) => setRow(index, { value })}
+                      placeholder={t("apiSetup.provider.headerValue")}
+                      disabled={disabled}
+                      testId={`custom-header-value-${index}`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ headers: values.headers.filter((_, i) => i !== index) })}
+                    disabled={disabled}
+                    className="motion-press flex size-6 shrink-0 items-center justify-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground"
+                    aria-label={t("apiSetup.provider.removeHeader")}
+                    title={t("apiSetup.provider.removeHeader")}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
+            {headerError && <p className="text-label-sm text-destructive">{headerError}</p>}
+          </div>
 
-      <div className="space-y-1.5">
-        <Checkbox checked={values.useHostHeader} onChange={(useHostHeader) => onChange({ useHostHeader })} disabled={disabled} testId="use-host-header">
-          {t("apiSetup.provider.useHostHeader")}
-        </Checkbox>
-        {values.useHostHeader && (
-          <TextField
-            id="host-header"
-            value={values.hostHeader}
-            onChange={(hostHeader) => onChange({ hostHeader })}
-            placeholder={t("apiSetup.provider.hostHeaderPlaceholder")}
-            disabled={disabled}
-            testId="host-header"
-          />
-        )}
-      </div>
+          <div className="space-y-1.5">
+            <Checkbox checked={values.useHostHeader} onChange={(useHostHeader) => onChange({ useHostHeader })} disabled={disabled} testId="use-host-header">
+              {t("apiSetup.provider.useHostHeader")}
+            </Checkbox>
+            {values.useHostHeader && (
+              <TextField
+                id="host-header"
+                value={values.hostHeader}
+                onChange={(hostHeader) => onChange({ hostHeader })}
+                placeholder={t("apiSetup.provider.hostHeaderPlaceholder")}
+                disabled={disabled}
+                testId="host-header"
+              />
+            )}
+          </div>
 
-      <div className="space-y-1">
-        <Checkbox checked={values.reasoning} onChange={(reasoning) => onChange({ reasoning })} disabled={disabled} testId="use-reasoning">
-          {t("apiSetup.provider.useReasoning")}
-        </Checkbox>
-        <p className="pl-5 text-label-sm text-tertiary">{t("apiSetup.provider.useReasoningDescription")}</p>
-      </div>
+          <div className="space-y-1">
+            <Checkbox checked={values.reasoning} onChange={(reasoning) => onChange({ reasoning })} disabled={disabled} testId="use-reasoning">
+              {t("apiSetup.provider.useReasoning")}
+            </Checkbox>
+            <p className="pl-5 text-label-sm text-tertiary">{t("apiSetup.provider.useReasoningDescription")}</p>
+          </div>
+        </div>
+      </AnimatedCollapsibleContent>
     </div>
   )
 }

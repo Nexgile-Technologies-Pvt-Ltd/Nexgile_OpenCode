@@ -56,6 +56,7 @@
   "apiSetup.modelTier.fast": "Fast",
   "apiSetup.modelTier.fastDesc": "summarization & utility",
   "apiSetup.pasteAuthCode": "Paste your authorization code here",
+  "apiSetup.provider.advancedOptions": "Advanced options",
   "apiSetup.provider.anthropicUseAuthToken": "Pass Anthropic API Key as Authorization header instead of X-Api-Key",
   "apiSetup.provider.apiKeyLabel": "{{name}} API Key",
   "apiSetup.provider.apiKeyStorageNotice": "API keys are stored securely on this computer and only sent to this provider.",

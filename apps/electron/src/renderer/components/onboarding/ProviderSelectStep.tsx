@@ -122,6 +122,8 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
       iconElement={<CraftAgentsSymbol className="h-7 text-accent" />}
       title={t("onboarding.providerForm.title")}
       description={inline ? undefined : t("onboarding.providerForm.description")}
+      // An API-key provider's form (Custom above all) is the long one: it stays inside the window
+      fitWindow={selection?.kind === 'key'}
       actions={
         selection?.kind === 'key' ? (
           <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} data-testid="provider-finish">
