@@ -26,6 +26,8 @@ import { getLanguageFromPath } from '@/lib/file-utils'
 interface ImagePreview {
   type: 'image'
   filePath: string
+  items?: { src: string; label?: string }[]
+  initialIndex?: number
 }
 
 interface PDFPreview {
@@ -93,6 +95,8 @@ interface LinkInterceptorOptions {
 interface LinkInterceptorResult {
   /** Replacement for App.tsx handleOpenFile — classifies and routes */
   handleOpenFile: (path: string) => void
+  /** Open one message's image attachments as a gallery. */
+  handleOpenImages: (items: NonNullable<ImagePreview['items']>, initialIndex: number) => void
   /** Replacement for App.tsx handleOpenUrl — always opens externally */
   handleOpenUrl: (url: string) => void
   /** Open file directly in external app, bypassing classification/preview */
@@ -167,6 +171,12 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
     }
   }, []) // Stable: uses optionsRef
 
+  const handleOpenImages = useCallback((items: NonNullable<ImagePreview['items']>, initialIndex: number) => {
+    if (items.length === 0) return
+    const index = Math.max(0, Math.min(initialIndex, items.length - 1))
+    setPreviewState({ type: 'image', filePath: items[index]!.src, items, initialIndex: index })
+  }, [])
+
   /** Open file directly in external app, bypassing classification/preview.
    * Used by overlay header badges — when already viewing a file, "Open" should launch the editor. */
   const openFileExternal = useCallback((path: string) => {
@@ -210,6 +220,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
 
   return {
     handleOpenFile,
+    handleOpenImages,
     handleOpenUrl,
     openFileExternal,
     previewState,

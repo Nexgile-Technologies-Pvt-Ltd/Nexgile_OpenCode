@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
+import { ImagePreviewOverlay } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -126,18 +127,24 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   const specPreviewPath = specPreview?.sessionId === sessionId && !browserDockOpen ? specPreview.filePath : null
   const closeSpecPreview = React.useCallback(() => setSpecPreview(null), [])
   const [planPreview, setPlanPreview] = React.useState<{ sessionId: string; messageId: string } | null>(null)
+  const [imagePreview, setImagePreview] = React.useState<{ sessionId: string; filePath: string; dataUrl: string; title?: string } | null>(null)
+  const shownImage = imagePreview?.sessionId === sessionId && !browserDockOpen ? imagePreview : null
+  const closeImagePreview = React.useCallback(() => setImagePreview(null), [])
+  const loadPreviewImage = React.useCallback(() => Promise.resolve(shownImage?.dataUrl ?? ''), [shownImage?.dataUrl])
   // A reply's Preview (ResponseFooter): the reply rendered beside the chat, where a plan's Preview opens
   const [responsePreview, setResponsePreview] = React.useState<{ sessionId: string; text: string } | null>(null)
   const responsePreviewText = responsePreview?.sessionId === sessionId && !browserDockOpen ? responsePreview.text : null
   const closeResponsePreview = React.useCallback(() => setResponsePreview(null), [])
   const openSpecPreview = React.useCallback((filePath: string) => {
     closeBrowserDock()
+    setImagePreview(null)
     setPlanPreview(null)
     setResponsePreview(null)
     setSpecPreview({ sessionId, filePath })
   }, [closeBrowserDock, sessionId])
   const openResponsePreview = React.useCallback((text: string) => {
     closeBrowserDock()
+    setImagePreview(null)
     setPlanPreview(null)
     setSpecPreview(null)
     setResponsePreview({ sessionId, text })
@@ -157,6 +164,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       const plan = session?.messages.findLast(message => message.role === 'plan' && message.planPath && sameSpecPreviewPath(message.planPath, filePath))
       if (plan) {
         closeBrowserDock()
+        setImagePreview(null)
         setSpecPreview(null)
         setResponsePreview(null)
         setPlanPreview({ sessionId, messageId: plan.id })
@@ -214,6 +222,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }, [sessionId])
   const openPlanPreview = React.useCallback((messageId: string) => {
     closeBrowserDock()
+    setImagePreview(null)
     setSpecPreview(null)
     setResponsePreview(null)
     setPlanPreview({ sessionId, messageId })
@@ -221,7 +230,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   const previewMessages = React.useRef(session?.messages)
   previewMessages.current = session?.messages
   React.useEffect(() => {
-    if (browserDockOpen) { setPlanPreview(null); setSpecPreview(null); setResponsePreview(null) }
+    if (browserDockOpen) { setPlanPreview(null); setSpecPreview(null); setResponsePreview(null); setImagePreview(null) }
   }, [browserDockOpen])
   const planPreviewHost = React.useMemo(() => ({
     container: planPreviewContainer,
@@ -242,12 +251,29 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     [toggleSourceControl, sessionId],
   )
 
+  React.useEffect(() => {
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<NonNullable<typeof imagePreview>>).detail
+      if (detail?.sessionId !== sessionId || !isFocusedPanel || !detail.filePath || !detail.dataUrl) return
+      event.preventDefault()
+      closeBrowserDock()
+      closeSourceControl()
+      setPlanPreview(null)
+      setSpecPreview(null)
+      setResponsePreview(null)
+      setImagePreview(detail)
+    }
+    window.addEventListener('nexgile:open-image-preview', open)
+    return () => window.removeEventListener('nexgile:open-image-preview', open)
+  }, [sessionId, isFocusedPanel, closeBrowserDock, closeSourceControl])
+  React.useEffect(() => { if (sourceControlOpen) setImagePreview(null) }, [sourceControlOpen])
+
   // `/btw` side questions (MSH-09), beside the transcript
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
 
   // The session details panel (as in Claude Code): one choice for every chat, open by default;
   // it gives way to the browser, side question and Source Control panes
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage
   const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
   // A preview or the plan's own column (wide pages) beside the transcript: the title row gets the
   // hairline a side pane gives it
@@ -762,14 +788,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* Too narrow for the transcript and the browser or Source Control side by side (a thread's
           pane, or the editor open beside the chat): the browser goes above the transcript and Source
           Control below it, instead of squeezing the transcript to nothing. */}
-      <div className={cn("flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath) && "@max-[719px]/chatpage:flex-col")}>
+      <div className={cn("flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && "@max-[719px]/chatpage:flex-col")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
           and the terminal's least (120px) */}
       <div className={cn(
         "flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
-        ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
+        ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
         {topBesideBrowser && transcriptTop}
         <ChatDisplay
@@ -841,6 +867,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {sessionDetailsOpen && <SessionDetailsPanel sessionId={sessionId} />}
       {/* The agent's plan in a column of its own, as in Claude Code (wide chat pages; closes with ×) */}
       {!isCompactMode && !sidePaneOpen && <PlanPanel sessionId={sessionId} />}
+      {shownImage && (
+        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+          <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />
+        </section>
+      )}
       {specPreviewPath && (isSpecPreviewPath(specPreviewPath)
         ? <SpecPreviewPanel key={`${sessionId}:${specPreviewPath}`} sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} />
         : <MarkdownReviewOverlay key={`${sessionId}:${specPreviewPath}`} dock sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} onSendToAgent={async () => {}} sendTarget="current" />)}

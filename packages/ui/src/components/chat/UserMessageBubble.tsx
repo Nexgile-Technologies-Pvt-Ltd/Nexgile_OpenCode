@@ -27,6 +27,8 @@ import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
+import { ImageContextMenu } from '../overlay/ImageContextMenu'
+import { usePlatform } from '../../context/PlatformContext'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
 import { TurnIconButton } from './turn/TurnIconButton'
 import { HOVER_REVEAL } from './turn/turn-classes'
@@ -418,6 +420,7 @@ export function UserMessageBubble({
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
+  const { onOpenImages } = usePlatform()
   const hasAttachments = attachments && attachments.length > 0
   const [editing, setEditing] = useState(false)
 
@@ -526,11 +529,22 @@ export function UserMessageBubble({
               <div
                 key={att.id || i}
                 className="shrink-0 cursor-pointer transition-opacity duration-micro ease-out-subtle hover:opacity-80 hover:duration-instant"
-                onClick={() => att.storedPath && onFileClick?.(att.storedPath)}
+                onClick={() => {
+                  if (isImage && att.storedPath && onOpenImages) {
+                    const images = attachments!.filter(item => item.type === 'image' && item.storedPath)
+                    onOpenImages(
+                      images.map(item => ({ src: item.storedPath!, label: item.name })),
+                      images.indexOf(att),
+                    )
+                  } else if (att.storedPath) {
+                    onFileClick?.(att.storedPath)
+                  }
+                }}
                 title={t('chat.clickToOpen', { name: att.name })}
               >
                 {isImage ? (
                   /* IMAGE: Square thumbnail only */
+                  <ImageContextMenu image={{ filePath: att.storedPath, name: att.name }}>
                   <div className="size-14 overflow-hidden rounded-md bg-raised shadow-elev-1">
                     {hasThumbnail ? (
                       <img
@@ -544,6 +558,7 @@ export function UserMessageBubble({
                       </div>
                     )}
                   </div>
+                  </ImageContextMenu>
                 ) : (
                   /* DOCUMENT: Bubble with thumbnail/icon + 2-line text */
                   <div className="flex items-center gap-2.5 rounded-lg bg-user-message-bubble py-1.5 pl-1.5 pr-3">

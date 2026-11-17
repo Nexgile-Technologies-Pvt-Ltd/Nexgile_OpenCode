@@ -66,6 +66,7 @@ import {
   pushBackgroundFinishedAtom,
 } from '@/atoms/background-finished'
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
+import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
 import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
@@ -88,6 +89,8 @@ import {
   CodePreviewOverlay,
   DocumentFormattedMarkdownOverlay,
   JSONPreviewOverlay,
+  type ImageContextAction,
+  type ImageContextSource,
 } from '@nexgile/ui'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
@@ -2119,10 +2122,90 @@ export default function App() {
   // NOTE: Must be defined before early returns to maintain consistent hook order
   const platformActions = useMemo(() => ({
     onOpenFile: handleOpenFile,
+    onOpenImages: linkInterceptor.handleOpenImages,
     onOpenUrl: handleOpenUrl,
+    onImageContextAction: async (action: ImageContextAction, image: ImageContextSource): Promise<boolean> => {
+      try {
+        const localPath = image.filePath && /^(\/|[a-z]:[\\/]|\\\\)/i.test(image.filePath) ? image.filePath : undefined
+        const name = image.name.split(/[\\/]/).pop() || 'image.png'
+        const dataUrl = localPath ? await window.electronAPI.readFileDataUrl(localPath) : image.src
+        const data = dataUrl?.match(/^data:(image\/[\w.+-]+);base64,([\s\S]+)$/)
+        if (!data || !dataUrl) throw new Error('The image could not be read. Open or attach it again.')
+        const attachment: FileAttachment = {
+          type: 'image', path: localPath || name, name, mimeType: data[1]!, base64: data[2]!, size: atob(data[2]!).length,
+        }
+
+        if (action === 'add-to-chat') {
+          window.dispatchEvent(new CustomEvent('craft:add-attachments', {
+            detail: { sessionId: focusedSessionId ?? undefined, attachments: [attachment] },
+          }))
+        } else if (action === 'copy') {
+          const bitmap = new window.Image()
+          bitmap.src = dataUrl
+          await bitmap.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = bitmap.naturalWidth
+          canvas.height = bitmap.naturalHeight
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('The image could not be copied.')
+          context.drawImage(bitmap, 0, 0)
+          const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+            blob => blob ? resolve(blob) : reject(new Error('The image could not be copied.')), 'image/png',
+          ))
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+        } else if (action === 'download') {
+          const link = document.createElement('a')
+          link.href = dataUrl
+          link.download = name
+          link.click()
+        } else {
+          if (!localPath && !focusedSessionId) throw new Error('Open a chat before saving this pasted image.')
+          const path = localPath || (await window.electronAPI.storeAttachment(focusedSessionId!, attachment)).storedPath
+          if (!path) throw new Error('The image could not be saved.')
+          if (action === 'reveal') {
+            await window.electronAPI.showInFolder(path)
+          } else {
+            if (!focusedSessionId) throw new Error('Open a chat before opening an image tab.')
+            // Use a file URL: the browser navigation service treats data URLs as search text.
+            const normalized = path.replace(/\\/g, '/')
+            const fileUrl = normalized.startsWith('//')
+              ? `file://${normalized.slice(2).split('/').map(encodeURIComponent).join('/')}`
+              : `file:///${normalized.replace(/^\//, '').split('/').map((part, index) => index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part)).join('/')}`
+            const id = await window.electronAPI.browserPane.create({ show: false })
+            try {
+              try {
+                await window.electronAPI.browserPane.navigate(id, fileUrl)
+              } catch (error) {
+                // A new tab's initial blank page can interrupt its first navigation.
+                // Retry only that startup race, once; genuine image errors still surface.
+                if (!String(error).includes("loading 'about:blank'")) throw error
+                await window.electronAPI.browserPane.navigate(id, fileUrl)
+              }
+            } catch (error) {
+              await window.electronAPI.browserPane.destroy(id).catch(() => {})
+              throw error
+            }
+            store.set(browserDockTabsAtom, previous => {
+              const dock = previous[focusedSessionId] ?? EMPTY_DOCK_TABS
+              return { ...previous, [focusedSessionId]: { ...dock, tabs: [...dock.tabs, id], active: id } }
+            })
+            store.set(toggleBrowserDockAtom, { sessionId: focusedSessionId, open: true })
+          }
+        }
+        return true
+      } catch (error) {
+        toast.error('Image action failed', { description: error instanceof Error ? error.message : String(error) })
+        return false
+      }
+    },
     // Bypass link interceptor — opens file directly in system editor.
     // Used by overlay header badges (when already viewing a file, "Open" should launch editor).
     onOpenFileExternal: linkInterceptor.openFileExternal,
+    onOpenImageInSidePanel: focusedSessionId ? (image: { filePath: string; dataUrl: string; title?: string }) => {
+      const event = new CustomEvent('nexgile:open-image-preview', { detail: { ...image, sessionId: focusedSessionId }, cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    } : undefined,
     // Read file contents as UTF-8 string (used by datatable/spreadsheet/html-preview src fields)
     onReadFile: (path: string) => window.electronAPI.readFile(path),
     // Read file as data URL (used by image-preview blocks)
@@ -2139,7 +2222,7 @@ export default function App() {
     onSetTrafficLightsVisible: (visible: boolean) => {
       window.electronAPI.setTrafficLightsVisible(visible)
     },
-  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal])
+  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store])
 
   // Loading state - show splash screen
   if (appState === 'loading') {
@@ -2361,6 +2444,8 @@ function FilePreviewRenderer({
           isOpen
           onClose={onClose}
           filePath={state.filePath}
+          items={state.items}
+          initialIndex={state.initialIndex}
           loadDataUrl={loadDataUrl}
           theme={theme}
         />
