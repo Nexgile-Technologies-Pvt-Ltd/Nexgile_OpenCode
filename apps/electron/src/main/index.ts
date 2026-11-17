@@ -1097,6 +1097,8 @@ async function performQuitCleanup(): Promise<void> {
   }
 
   if (sessionManager) {
+    // SessionEnd hooks of the chats still open (reason app_quit), at most 5 seconds in all
+    await sessionManager.endSessionsForQuit()
     try {
       await sessionManager.flushAllSessions()
       mainLog.info('Flushed all pending session writes')

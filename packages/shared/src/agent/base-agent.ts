@@ -146,8 +146,14 @@ function escapeHookReason(text: string): string {
 
 /** A Notification hook runs once a permission card has waited this long (ms). */
 const NOTIFICATION_DELAY_MS = 2_000;
-/** SessionEnd hooks get this long in all (ms). */
+/** SessionEnd hooks get this long in all when a chat ends inside the app (ms). */
 const SESSION_END_BUDGET_MS = 1_500;
+
+/**
+ * Why a chat ended, as SessionEnd's `sessionEnd.reason` says it: `other` when the chat was
+ * deleted or its agent let go of, `app_quit` when the app quit with the chat open.
+ */
+export type SessionEndReason = 'other' | 'app_quit';
 
 // ============================================================
 // Mini Agent Configuration
@@ -1876,18 +1882,29 @@ ${formattedMessages}
    * Base cleanup - clears common resources.
    * Subclasses MUST call super.destroy() and add provider-specific cleanup.
    */
+  /**
+   * Run the chat's hooks.json SessionEnd hooks once (MSH-12), within `budgetMs` in all: a hook
+   * still running then is stopped. Resolves when they are done. After this the chat's hooks are
+   * let go of, so a later `destroy()` runs no SessionEnd again. Never throws.
+   */
+  async endSessionHooks(reason: SessionEndReason, budgetMs: number): Promise<void> {
+    const hooksJson = this._hooksJson;
+    if (!hooksJson) return;
+    this._hooksJson = null;
+    try {
+      if (hooksJson.hasHooks('SessionEnd')) {
+        await hooksJson.emit('SessionEnd', { subject: 'other', fields: { sessionEnd: { reason } }, signal: AbortSignal.timeout(Math.max(0, budgetMs)) });
+      }
+    } catch (error) {
+      this.debug(`SessionEnd hooks failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      hooksJson.dispose();
+    }
+  }
+
   destroy(): void {
     // hooks.json SessionEnd (MSH-12): best effort, 1.5 s in all, never awaited
-    if (this._hooksJson) {
-      const hooksJson = this._hooksJson;
-      this._hooksJson = null;
-      if (hooksJson.hasHooks('SessionEnd')) {
-        void hooksJson.emit('SessionEnd', { subject: 'other', fields: { sessionEnd: { reason: 'other' } }, signal: AbortSignal.timeout(SESSION_END_BUDGET_MS) })
-          .finally(() => hooksJson.dispose());
-      } else {
-        hooksJson.dispose();
-      }
-    }
+    void this.endSessionHooks('other', SESSION_END_BUDGET_MS);
     setSessionAgentToolPolicy(this._sessionId, null);
     setSessionMode(this._sessionId, null);
     this.stopConfigWatcher();

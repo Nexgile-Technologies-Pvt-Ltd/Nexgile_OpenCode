@@ -125,6 +125,8 @@ const instance = await (async () => {
       },
       cleanupSessionManager: async (sessionManager) => {
         try {
+          // SessionEnd hooks of the chats still open (reason app_quit), time-capped
+          await sessionManager.endSessionsForQuit()
           await sessionManager.flushAllSessions()
         } finally {
           sessionManager.cleanup()

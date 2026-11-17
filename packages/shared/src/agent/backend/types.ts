@@ -514,6 +514,13 @@ export interface AgentBackend {
   queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult>;
 
   /**
+   * Run the chat's hooks.json SessionEnd hooks now, within `budgetMs` in all (MSH-12), and
+   * resolve when they are done. Used when the app quits with the chat open (`app_quit`); a
+   * later `destroy()` then runs none again.
+   */
+  endSessionHooks?(reason: 'other' | 'app_quit', budgetMs: number): Promise<void>;
+
+  /**
    * Clean up resources (MCP connections, watchers, etc.)
    */
   destroy(): void;
