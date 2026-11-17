@@ -530,11 +530,13 @@ export function setNewSessionModelChoice(choice: NewSessionModelChoice): void {
   saveConfig(config);
 }
 
-/** The model and effort last chosen in a chat (COW-04). */
+/** The model and effort last chosen (COW-04), as Claude Code's default; the effort also per model. */
 export interface LastSessionChoice {
   llmConnection?: string;
   model?: string;
   thinkingLevel?: ThinkingLevel;
+  /** The effort last chosen with each model, by model id (Claude Code's `modelSettings`) */
+  efforts?: Record<string, ThinkingLevel>;
 }
 
 /** The last choice a new chat starts on, or undefined when new chats start on the defaults. */
@@ -548,20 +550,35 @@ export function getLastSessionChoice(): LastSessionChoice | undefined {
   if (typeof stored.model === 'string' && stored.model) choice.model = stored.model;
   const level = normalizeThinkingLevel(stored.thinkingLevel);
   if (level) choice.thinkingLevel = level;
+  const efforts = readEfforts(stored.efforts);
+  if (efforts) choice.efforts = efforts;
   return Object.keys(choice).length ? choice : undefined;
 }
 
+/** The stored per-model efforts that are still valid, or undefined when none are. */
+function readEfforts(stored: unknown): Record<string, ThinkingLevel> | undefined {
+  if (!stored || typeof stored !== 'object') return undefined;
+  const efforts: Record<string, ThinkingLevel> = {};
+  for (const [model, value] of Object.entries(stored as Record<string, unknown>)) {
+    const level = normalizeThinkingLevel(value);
+    if (model && level) efforts[model] = level;
+  }
+  return Object.keys(efforts).length ? efforts : undefined;
+}
+
 /**
- * Remember what the user just chose in a chat, for the next new chat. A choice on another
- * connection starts the record over: a model or effort only carries over with its connection.
- * Nothing is kept while new chats always start on the defaults.
+ * Remember what the user just chose (in a chat, or for the project chat's coordinator or a
+ * thread), for the next new chat. A choice on another connection starts the record over: a model
+ * or effort only carries over with its connection. An effort chosen `effortFor` a model is also
+ * kept for that model, across connections, as Claude Code keeps one per model. Nothing is kept
+ * while new chats always start on the defaults.
  */
-export function rememberLastSessionChoice(choice: LastSessionChoice): void {
+export function rememberLastSessionChoice(choice: Omit<LastSessionChoice, 'efforts'> & { effortFor?: string }): void {
   const config = loadStoredConfig();
   if (!config || config.newSessionModelChoice === 'default') return;
-  const before = config.lastSessionChoice ?? {};
+  const before: LastSessionChoice = config.lastSessionChoice ?? {};
   const sameConnection = (before.llmConnection ?? undefined) === (choice.llmConnection ?? undefined);
-  const next: LastSessionChoice = sameConnection ? { ...before } : {};
+  const next: LastSessionChoice = sameConnection ? { ...before } : (before.efforts ? { efforts: before.efforts } : {});
   if (choice.llmConnection) next.llmConnection = choice.llmConnection; else delete next.llmConnection;
   if ('model' in choice) {
     if (choice.model) next.model = choice.model; else delete next.model;
@@ -569,6 +586,7 @@ export function rememberLastSessionChoice(choice: LastSessionChoice): void {
   if ('thinkingLevel' in choice) {
     const level = normalizeThinkingLevel(choice.thinkingLevel);
     if (level) next.thinkingLevel = level; else delete next.thinkingLevel;
+    if (level && choice.effortFor) next.efforts = { ...readEfforts(before.efforts), [choice.effortFor]: level };
   }
   if (JSON.stringify(next) === JSON.stringify(before)) return;
   config.lastSessionChoice = next;

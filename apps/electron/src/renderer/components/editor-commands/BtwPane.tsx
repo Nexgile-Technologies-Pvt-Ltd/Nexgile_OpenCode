@@ -10,7 +10,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { ArrowUp, MessageCircleQuestion, Square, Trash2, X } from 'lucide-react'
+import { MessageCircleQuestion, Square, Trash2, X } from 'lucide-react'
+import { ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
+import { SendButton } from '@/components/app-shell/input/SendButton'
 import { Spinner } from '@nexgile/ui'
 import { Markdown } from '@/components/markdown'
 import {
@@ -260,13 +262,24 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
           </ol>
         )}
       </div>
-      {/* The chat's message box: the text, and a round Send at its lower right */}
+      {/* The chat's message box (shared ComposerCard): the question and Send */}
       <div className="shrink-0 px-3 pt-1 pb-3">
-        <div className="rounded-2xl border border-subtle bg-raised shadow-elev-0 focus-within:ring-1 focus-within:ring-focus/55">
-          <textarea
+        <ComposerCard
+          active={false}
+          trailing={
+            <SendButton
+              isProcessing={false}
+              disabled={!draft.trim()}
+              onStop={() => {}}
+              onSend={send}
+              sendLabel={t('btw.send')}
+              sendTitle={t('btw.send')}
+            />
+          }
+        >
+          <ComposerTextarea
             ref={inputRef}
             value={draft}
-            rows={1}
             aria-label={t('btw.placeholder')}
             placeholder={t('btw.placeholder')}
             onChange={(e) => setDraft(e.target.value)}
@@ -276,23 +289,8 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
                 send()
               }
             }}
-            className="field-sizing-content block max-h-40 min-h-10 w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-label text-foreground outline-none placeholder:text-tertiary"
           />
-          <div className="flex justify-end px-1.5 pb-1.5">
-            <Button
-              type="button"
-              variant="primary"
-              size="icon"
-              className="shrink-0 rounded-full"
-              aria-label={t('btw.send')}
-              title={t('btw.send')}
-              disabled={!draft.trim()}
-              onClick={send}
-            >
-              <ArrowUp className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
+        </ComposerCard>
       </div>
     </div>
   )

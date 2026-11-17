@@ -533,6 +533,8 @@ export function setSessionThinkingLevel(this: SessionManager, sessionId: string,
     sessionLog.info(`Session ${sessionId}: thinking level set to ${level}`)
     // Persist to disk
     this.persistSession(managed)
+    // Every window's effort picker for this chat follows (the app's model choice sets it from another chat)
+    this.sendEvent({ type: 'session_thinking_level_changed', sessionId, thinkingLevel: level }, managed.workspace.id)
   }
 }
 

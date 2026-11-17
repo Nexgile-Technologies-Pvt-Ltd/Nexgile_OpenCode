@@ -126,7 +126,7 @@ import {
 } from '@nexgile/shared/threads/folders'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
+import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import { finishedWithNothingLeft, idleLongEnough } from '@nexgile/shared/threads/auto-resolve'
 import type { FollowUpDelivery } from '@nexgile/shared/threads/coordinator-actions'
 import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
@@ -1628,8 +1628,11 @@ export class ThreadRunner {
         modeLocked: true,
         projectId: config.id,
         workingDirectory: place.dir,
-        // THR-07: its own profile and effort (Profile of this thread), else the project's.
+        // THR-07: its own profile and effort (Profile of this thread), else the project's; with
+        // neither, a new chat's start: the model and effort last picked (as Claude Code's default).
         ...((thread.profile?.connection ?? settings.threads.connection) ? { llmConnection: thread.profile?.connection ?? settings.threads.connection } : {}),
+        // Its model goes with the profile that chose it (its own, else the project's threads one)
+        ...(threadModel(thread.profile, settings.threads) ? { model: threadModel(thread.profile, settings.threads) } : {}),
         ...((thread.profile?.effort ?? settings.threads.effort) ? { thinkingLevel: thread.profile?.effort ?? settings.threads.effort } : {}),
         // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),

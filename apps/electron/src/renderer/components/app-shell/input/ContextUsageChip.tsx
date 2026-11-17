@@ -89,13 +89,13 @@ export function ContextUsageChip({ display, labels, isProcessing, showMeter = tr
           aria-label={`${labels.window}: ${display.percent}%`}
           className={cn(
             'input-toolbar-btn motion-press inline-flex h-control shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5',
-            showMeter && 'pl-2 @max-[32rem]/panel:pl-2.5',
+            showMeter && 'pl-2 @max-[26rem]/panel:pl-2.5',
             'bg-info-tint text-label-sm font-medium tabular-nums text-info select-none',
             actionable ? 'state-overlay' : 'cursor-default',
           )}
         >
           {/* The ring is decoration next to the percent: dropped in narrow panels to save toolbar room */}
-          {showMeter && <span className="flex @max-[32rem]/panel:hidden"><UsageRing percent={display.percent} /></span>}
+          {showMeter && <span className="flex @max-[26rem]/panel:hidden"><UsageRing percent={display.percent} /></span>}
           {display.percent}%
         </button>
       </TooltipTrigger>

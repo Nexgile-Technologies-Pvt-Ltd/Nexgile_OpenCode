@@ -13,6 +13,7 @@ import {
   threadCommandsProblem,
   threadLanding,
   threadEditsApproved,
+  threadModel,
   threadsRunInAutoMode,
   THREAD_APPROVAL_MAX_COMMANDS,
 } from '../project-settings.ts'
@@ -167,5 +168,26 @@ describe('Check pull requests every (THR-16)', () => {
     expect(() => applyProjectThreadSettingsPatch({}, { prPollMinutes: 61 })).toThrow()
     // A bad stored value reads as the app's.
     expect(projectPrPollMinutes({ threadSettings: { prPollMinutes: 'x' } }, 3)).toBe(3)
+  })
+})
+
+// The project chat's model chip (the chat's model picker) saves a model with its connection.
+describe('a chosen model (profile model)', () => {
+  it('is kept in the coordinator and threads profiles', () => {
+    const settings = projectThreadSettings({ threadSettings: { coordinator: { connection: 'codex', model: 'pi/gpt-6-astra', effort: 'low' }, threads: { connection: 'codex', model: 'pi/gpt-5.5' } } } as never)
+    expect(settings.coordinator).toEqual({ connection: 'codex', model: 'pi/gpt-6-astra', effort: 'low' })
+    expect(settings.threads).toMatchObject({ connection: 'codex', model: 'pi/gpt-5.5' })
+  })
+
+  it("starts a thread on its own model, else on the project's when it chose no connection", () => {
+    const project = { connection: 'codex', model: 'pi/gpt-5.5' }
+    expect(threadModel({ connection: 'deepseek', model: 'deepseek-v4' }, project)).toBe('deepseek-v4')
+    // Its own connection without a model: that connection's default, not the project's model
+    expect(threadModel({ connection: 'deepseek' }, project)).toBeUndefined()
+    // Only an effort of its own: the project's profile and model
+    expect(threadModel({ effort: 'high' }, project)).toBe('pi/gpt-5.5')
+    expect(threadModel(undefined, project)).toBe('pi/gpt-5.5')
+    // A project model without its connection goes nowhere
+    expect(threadModel(undefined, { model: 'pi/gpt-5.5' })).toBeUndefined()
   })
 })

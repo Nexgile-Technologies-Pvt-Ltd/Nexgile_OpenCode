@@ -61,15 +61,30 @@ export const DEFAULT_COORDINATOR_EFFORT: ThinkingLevel = 'low'
 // ─── Schema ─────────────────────────────────────────────────────────────────
 
 /**
- * A profile and an effort, for the coordinator or for threads. In OpenCode a "profile" is an
- * AI connection (Settings → AI), named by its slug. Absent: the app's default connection, and
- * the connection's own effort (the coordinator: low).
+ * A profile, a model and an effort, for the coordinator or for threads. In OpenCode a "profile"
+ * is an AI connection (Settings → AI), named by its slug. Absent: the app's default connection,
+ * the connection's default model, and the connection's own effort (the coordinator: low).
  */
 export const projectModelChoiceSchema = z.object({
   connection: z.string().min(1).max(200).optional(),
+  /**
+   * A model of that connection, chosen as a chat's model picker chooses one (its id, or `auto`).
+   * It goes with `connection`: a choice that changes the connection drops it.
+   */
+  model: z.string().min(1).max(200).optional(),
   effort: z.enum(THINKING_LEVEL_IDS).optional(),
 }).strict()
 export type ProjectModelChoice = z.infer<typeof projectModelChoiceSchema>
+
+/**
+ * The model a thread starts on. A model goes with the profile that chose it: the thread's own
+ * when it names its connection, else the project's threads one when that names one; absent, the
+ * connection's default (or, with no connection named at all, the model last picked in a chat).
+ */
+export function threadModel(own: ProjectModelChoice | undefined, project: ProjectModelChoice): string | undefined {
+  if (own?.connection) return own.model
+  return project.connection ? project.model : undefined
+}
 
 /** **Thread approvals**: what this project's threads do without asking. */
 export const threadApprovalsSchema = z.object({

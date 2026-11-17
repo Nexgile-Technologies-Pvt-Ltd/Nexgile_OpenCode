@@ -214,16 +214,16 @@ test('more ways of using the project chat commands, and a thread that tries to s
   expect(refusedEdit).toMatchObject({ error: expect.stringContaining('runs in the app') })
 
   // ── 5. /effort from the box ────────────────────────────────────────────────────────────────
-  const effort = window.getByTestId('project-chat-coordinator-effort')
-  const before = (await effort.textContent())?.trim()
+  // The coordinator's chip is the chat's model picker: its effort (low by default) after the model,
+  // the levels under "Extended reasoning depth", as in a chat
+  const chip = window.getByTestId('project-chat-coordinator-model')
+  await expect(chip).toContainText('Low')
   await run(window, '/effort')
-  const options = window.getByRole('menu').locator('[data-value]')
-  await expect(options.first()).toBeVisible()
+  await window.getByRole('menuitem', { name: /Extended reasoning depth/ }).click()
+  await expect(window.getByRole('menuitem', { name: /^High/ })).toBeVisible()
   await shot(window, 's05-effort-open')
-  const values = await options.evaluateAll(rows => rows.map(r => r.textContent?.trim() ?? ''))
-  const other = values.findIndex(v => v && v !== before && !/^Default/i.test(v))
-  await options.nth(other).click()
-  await expect(effort).toHaveText(new RegExp(values[other]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  await window.getByRole('menuitem', { name: /^High/ }).click()
+  await expect(chip).toContainText('High')
   await shot(window, 's06-effort-changed')
 
   // ── 6. A thread's agent tries switch_mode ──────────────────────────────────────────────────

@@ -158,6 +158,18 @@ export function normalizeThinkingLevel(value: unknown): ThinkingLevel | undefine
   return undefined;
 }
 
+/**
+ * The effort remembered for a model, as Claude Code keeps one per model (`modelSettings`): the one
+ * last picked with that model, else the one last picked at all (its `effortLevel` default).
+ */
+export function rememberedEffortFor(
+  remembered: { efforts?: Record<string, ThinkingLevel>; thinkingLevel?: ThinkingLevel } | null | undefined,
+  model: string | undefined,
+): ThinkingLevel | undefined {
+  if (!remembered) return undefined;
+  return (model ? remembered.efforts?.[model] : undefined) ?? remembered.thinkingLevel;
+}
+
 // ============================================================
 // Minimal reasoning (PRV-04)
 // ============================================================

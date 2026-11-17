@@ -84,15 +84,15 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
           data-mode={shownMode}
           aria-label={`${t('mode.permissionMode')}: ${t(`mode.${optimisticMode}`)}`}
           className={cn(
-            // Narrow panels: icon only (the mode stays in the aria-label and the tint)
+            // Narrow boxes (under 26rem, as the folder chip): icon only (the mode stays in the aria-label and the tint)
             // The same shape and type as the other toolbar chips (COMPOSER_CHIP), in its tone
-            'input-toolbar-btn motion-press state-overlay inline-flex h-control shrink-0 items-center gap-1.5 rounded-md px-2 @min-[32rem]/panel:pr-2.5',
+            'input-toolbar-btn motion-press state-overlay inline-flex h-control shrink-0 items-center gap-1.5 rounded-md px-2 @min-[26rem]/panel:pr-2.5',
             'text-label-sm font-medium select-none',
             MODE_CHIP_TONE[shownMode],
           )}
         >
           <PermissionModeIcon mode={shownMode} className="size-3.5 shrink-0" />
-          <span className="@max-[32rem]/panel:hidden">{t(`mode.${optimisticMode}`)}</span>
+          <span className="@max-[26rem]/panel:hidden">{t(`mode.${optimisticMode}`)}</span>
           {supervised && (
             <span className="inline-flex items-center gap-0.5" title={t('supervised.chipTitle')} data-testid="supervised-indicator">
               <Eye className="size-3 shrink-0" aria-hidden />

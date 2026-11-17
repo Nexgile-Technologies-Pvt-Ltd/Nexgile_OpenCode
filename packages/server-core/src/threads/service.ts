@@ -1072,21 +1072,23 @@ export class ThreadsService {
   }
 
   /**
-   * THR-07: **Profile of this thread**: its own connection and effort (absent: the project's).
-   * A connection applies when it starts; an effort also to its running session, from its next request.
+   * THR-07: **Profile of this thread**: its own connection, model and effort (absent: the project's).
+   * A connection and its model apply when it starts; an effort also to its running session, from
+   * its next request. A model goes with a connection: without one it is dropped.
    */
   setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: ProjectModelChoice): ThreadRecord {
     const { project } = this.thread(workspaceId, projectIdOrSlug, threadId)
     const { workspaceRootPath: root, config } = project
     const connection = typeof profile?.connection === 'string' && profile.connection.trim() ? profile.connection.trim() : undefined
+    const model = connection && typeof profile?.model === 'string' && profile.model.trim() ? profile.model.trim().slice(0, 200) : undefined
     const effort = typeof profile?.effort === 'string' ? profile.effort : undefined
     if (effort !== undefined && !(THINKING_LEVEL_IDS as readonly string[]).includes(effort)) throw new Error(`Unknown effort: ${effort}`)
     let changed: ThreadRecord | undefined
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
       if (!th) return
-      if (th.sessionId && connection !== th.profile?.connection) throw new Error("A thread's profile is fixed once it has started.")
-      const next = { ...(connection ? { connection } : {}), ...(effort ? { effort: effort as ThinkingLevel } : {}) }
+      if (th.sessionId && (connection !== th.profile?.connection || model !== th.profile?.model)) throw new Error("A thread's profile is fixed once it has started.")
+      const next = { ...(connection ? { connection } : {}), ...(model ? { model } : {}), ...(effort ? { effort: effort as ThinkingLevel } : {}) }
       th.profile = Object.keys(next).length ? next : undefined
       changed = th
     })

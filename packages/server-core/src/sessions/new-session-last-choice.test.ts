@@ -15,7 +15,7 @@ import {
 } from '@nexgile/shared/config/storage'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { SessionManager } from './SessionManager.ts'
-import { rememberSessionChoice } from '../handlers/rpc/session-choice.ts'
+import { rememberModelPick, rememberSessionChoice } from '../handlers/rpc/session-choice.ts'
 
 const configPath = join(CONFIG_DIR, 'config.json')
 const WS = 'ws-cow04'
@@ -41,10 +41,10 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     ...extra,
   }, null, 2))
 
-  /** The user picks a model (and connection) in a chat, as the model picker does. */
+  /** The user picks a model (and connection) in a chat, as the model picker does (sessions SET_MODEL). */
   const pickModel = async (sessionId: string, model: string, connection?: string) => {
     await sm.updateSessionModel(sessionId, WS, model, connection)
-    rememberSessionChoice(await sm.getSession(sessionId), 'model')
+    rememberModelPick(sm, await sm.getSession(sessionId))
   }
   /** The user picks an effort in a chat. */
   const pickEffort = async (sessionId: string, level: 'low' | 'high' | 'max') => {
@@ -103,7 +103,8 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     // A chat on the default connection is remembered with that connection
     const third = await sm.createSession(WS, { llmConnection: 'everyday' })
     await pickEffort(third.id, 'low')
-    expect(getLastSessionChoice()).toEqual({ llmConnection: 'everyday', thinkingLevel: 'low' })
+    // The effort is kept per model too, across connections
+    expect(getLastSessionChoice()).toEqual({ llmConnection: 'everyday', thinkingLevel: 'low', efforts: { 'claude-haiku-5-5': 'high', 'claude-sonnet-5-5': 'low' } })
     const fourth = await sm.createSession(WS)
     expect(fourth.llmConnection).toBe('everyday')
     expect(fourth.model).toBe('claude-sonnet-5-5')
@@ -177,5 +178,30 @@ describe('COW-04: new chats start on the last model and effort chosen', () => {
     expect(unlisted.llmConnection).toBe('deep')
     expect(unlisted.model).toBe('claude-opus-5-5')
     expect(unlisted.thinkingLevel).toBe('max')
+  })
+
+  it('keeps the effort per model, as Claude Code does: a model brings back its effort, in a chat and in a new one', async () => {
+    const chat = await sm.createSession(WS, { llmConnection: 'deep' })
+    await pickModel(chat.id, 'claude-opus-5-5', 'deep')
+    await pickEffort(chat.id, 'max')
+    await pickModel(chat.id, 'claude-haiku-5-5', 'deep')
+    await pickEffort(chat.id, 'low')
+    expect(getLastSessionChoice()?.efforts).toMatchObject({ 'claude-opus-5-5': 'max', 'claude-haiku-5-5': 'low' })
+
+    // Picking Opus again in the chat brings back Max
+    await pickModel(chat.id, 'claude-opus-5-5', 'deep')
+    expect((await sm.getSession(chat.id))?.thinkingLevel).toBe('max')
+    // A new chat starts on the last pick, Opus, with Opus's effort
+    const next = await sm.createSession(WS)
+    expect(next.model).toBe('claude-opus-5-5')
+    expect(next.thinkingLevel).toBe('max')
+
+    // Another chat already open keeps its own model and effort (Claude Code changes no open session)
+    const other = await sm.createSession(WS, { llmConnection: 'deep', model: 'claude-haiku-5-5', thinkingLevel: 'medium' })
+    await pickModel(next.id, 'claude-haiku-5-5', 'deep')
+    await pickEffort(next.id, 'high')
+    const otherNow = await sm.getSession(other.id)
+    expect(otherNow?.model).toBe('claude-haiku-5-5')
+    expect(otherNow?.thinkingLevel).toBe('medium')
   })
 })

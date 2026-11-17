@@ -1,208 +1,224 @@
 /**
- * A compact choice in a message box's lower row, as the chat's model picker shows one: the
- * current choice and a chevron, the choices in a menu. The project chat's box has the
- * coordinator's profile and effort; a thread's box (before it starts), the thread's own.
+ * The choices in the row under a threads message box: the chat's own components, so they look and
+ * work as the chat's. The folder chip is the chat's (FreeFormInputContextBadge); the model chip is
+ * the chat's model picker (ComposerModelMenu with useModelPickerState: models, effort, context),
+ * saving to the coordinator's profile or a thread's (before it starts) instead of a session, and,
+ * as every model pick, as the default new chats start on.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-} from '@/components/ui/styled-dropdown'
+import { Icon_Folder } from '@nexgile/ui'
+import { useAtom } from 'jotai'
+import { FreeFormInputContextBadge } from '@/components/app-shell/input/FreeFormInputContextBadge'
+import { ComposerModelMenu } from '@/components/app-shell/input/ComposerModelMenu'
+import { ContextUsageChip } from '@/components/app-shell/input/ContextUsageChip'
+import { useModelPickerState } from '@/components/app-shell/input/useModelPickerState'
+import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { stripPiPrefixForDisplay } from '@/components/app-shell/input/model-picker-helpers'
-import { getModelDisplayName } from '@config/models'
+import { projectChatPickerRequestAtom } from '@/atoms/project-page'
 import { resolveEffectiveConnectionSlug } from '@config/llm-connections'
-import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
+import { recommendedThinkingLevel, rememberedEffortFor, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import type { ModelChoice } from '@nexgile/shared/protocol'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
-import { useAtom } from 'jotai'
-import { projectChatPickerRequestAtom } from '@/atoms/project-page'
 import { useProjectThreadSettings } from '../ProjectThreadSettings'
 
-export interface ComposerSelectOption {
-  value: string
-  label: string
-}
-
-export function ComposerSelect({ value, options, onValueChange, triggerLabel, disabled, label, testId, open, onOpenChange }: {
-  value: string
-  options: ComposerSelectOption[]
-  onValueChange: (value: string) => void
-  /** What the button says, when not the chosen option's label (the profile a default stands for). */
-  triggerLabel?: string
-  disabled?: boolean
-  /** Its accessible name and tooltip. */
-  label: string
-  testId?: string
-  /** Opened from outside (the project chat's `/model` and `/effort`); absent: it opens on its own. */
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-}) {
-  const current = options.find(option => option.value === value) ?? options[0]
-  return (
-    <DropdownMenu {...(open !== undefined ? { open, onOpenChange } : {})}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={label}
-          title={label}
-          className="inline-flex h-7 min-w-0 max-w-44 items-center gap-1 rounded-md px-2 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled data-[state=open]:bg-fill-hover data-[state=open]:text-foreground"
-          data-testid={testId}
-        >
-          <span className="min-w-0 truncate">{triggerLabel ?? current?.label}</span>
-          <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <StyledDropdownMenuContent align="end" minWidth="min-w-52">
-        {options.map(option => (
-          <StyledDropdownMenuItem key={option.value} onClick={() => onValueChange(option.value)} data-value={option.value}>
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            {option.value === value && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-          </StyledDropdownMenuItem>
-        ))}
-      </StyledDropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 /**
- * The project's folder in the box's lower row, as the chat's folder chip: its name, the whole path
- * as its tooltip; a click opens Project settings > Environment, where its folders change.
+ * The project's folder in the row under the box: the chat's folder chip itself (its icon, the
+ * folder's name and a chevron), the whole path as its tooltip; a click opens Project settings >
+ * Environment, where its folders change.
  */
 export function ProjectFolderChip({ folder, onOpen }: { folder: string; onOpen: () => void }) {
   const name = folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder
   return (
-    <button
-      type="button"
+    <FreeFormInputContextBadge
+      className="min-w-0 overflow-hidden"
+      icon={<Icon_Folder className="h-4 w-4" />}
+      label={name}
+      isExpanded
+      hasSelection
+      showChevron
       onClick={onOpen}
-      title={folder}
-      aria-label={folder}
-      className="inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-md px-2 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground"
+      tooltip={folder}
       data-testid="project-chat-folder"
-    >
-      <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 truncate">{name}</span>
-    </button>
+    />
   )
 }
 
-/** The profile and effort choices, and the model the chosen (or inherited) profile runs, as the chat's picker names it. */
-function useModelChoices(value: ProjectModelChoice, defaultLabel: string, inherited?: string) {
-  const { t } = useTranslation()
-  const { llmConnections, workspaceDefaultLlmConnection } = useAppShellContext()
-  const unknown = value.connection && !llmConnections.some(c => c.slug === value.connection)
-  const profiles: ComposerSelectOption[] = [
-    { value: '', label: defaultLabel },
-    ...llmConnections.map(c => ({ value: c.slug, label: c.name })),
-    ...(unknown ? [{ value: value.connection!, label: t('projectSettings.models.unknownProfile') }] : []),
-  ]
-  const efforts: ComposerSelectOption[] = [
-    { value: '', label: t('projectWorkspace.defaultEffort') },
-    // Minimal only where a model is known to take it (PRV-04)
-    ...thinkingLevelsForModel(undefined).map(level => ({ value: level.id, label: t(level.nameKey) })),
-  ]
-  // The button names the model it runs (an unset profile: the one it stands for), as the chat's does.
-  // The same fallbacks as a chat: the workspace's default, else the app's default connection.
-  const slug = resolveEffectiveConnectionSlug(value.connection ?? inherited, workspaceDefaultLlmConnection, llmConnections)
-  const connection = llmConnections.find(c => c.slug === slug)
-  const profileLabel = connection
-    ? (connection.defaultModel ? stripPiPrefixForDisplay(getModelDisplayName(connection.defaultModel)) : connection.name)
-    : undefined
-  return { profiles, efforts, profileLabel }
+/**
+ * The model and effort last picked (COW-04): what a profile with no connection of its own starts on
+ * (as a new chat does), and the effort last picked with each model. Read again after each pick.
+ */
+function useLastPicked(): [ModelChoice | null, () => void] {
+  const [lastPicked, setLastPicked] = React.useState<ModelChoice | null>(null)
+  const load = React.useCallback(() => {
+    window.electronAPI.getModelChoice().then(setLastPicked).catch(() => { /* the defaults stand */ })
+  }, [])
+  React.useEffect(load, [load])
+  return [lastPicked, load]
 }
 
-/** The coordinator's profile and effort (Project settings > General has them too). */
-export function CoordinatorModelPicker({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
+/**
+ * The chat's model picker for a project's profile (the coordinator's, a thread's), working as a
+ * chat's does (and as Claude Code's): it shows what that one runs on (its own profile, else the one
+ * it inherits, else the model and effort last picked), a pick applies to it and is saved as the
+ * default new chats start on, and picking a model brings back the effort last picked with it.
+ */
+function ProjectModelMenu({ choice, inheritedConnection, onSave, contextDisplay, open, onOpenChange, testId }: {
+  choice: ProjectModelChoice
+  /** What an unset profile runs on (the threads' profile, the project's New sessions one) */
+  inheritedConnection?: string
+  onSave: (next: ProjectModelChoice) => void
+  /** Its context footer (the coordinator's chat); absent: none */
+  contextDisplay?: ReturnType<typeof getContextDisplay>
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  testId?: string
+}) {
   const { t } = useTranslation()
-  const { settings, save } = useProjectThreadSettings(workspaceId, project)
-  // `/model` and `/effort` in the project chat open these choices
-  const [request, setRequest] = useAtom(projectChatPickerRequestAtom)
-  const [opened, setOpened] = React.useState<'profile' | 'effort' | null>(null)
-  React.useEffect(() => {
-    if (!request || request.projectSlug !== project.config.slug) return
-    setOpened(request.picker)
-    setRequest(null)
-  }, [request, project.config.slug, setRequest])
-  const value = settings.coordinator
-  // Unset, it runs on the threads' profile, else the project's New sessions one (PRJ-09), else the workspace's.
-  const inherited = settings.threads.connection ?? project.config.sessionDefaults?.llmConnection
-  const { profiles, efforts, profileLabel } = useModelChoices(value, t('projectSettings.models.coordinator.noProfile'), inherited)
-  const choose = (patch: Partial<ProjectModelChoice>) => {
-    const next = { ...value, ...patch }
-    void save({
-      coordinator: {
-        ...(next.connection ? { connection: next.connection } : {}),
-        ...(next.effort ? { effort: next.effort } : {}),
-      },
-    })
+  const { llmConnections, workspaceDefaultLlmConnection } = useAppShellContext()
+  const [lastPicked, reloadLastPicked] = useLastPicked()
+  // With no profile of its own or inherited, it starts as a new chat does: on the last pick
+  const startsOnLastPick = !choice.connection && !inheritedConnection && !!lastPicked?.llmConnection
+  const currentConnection = choice.connection ?? inheritedConnection ?? (startsOnLastPick ? lastPicked?.llmConnection : undefined)
+  const connectionUnavailable = !!choice.connection && !llmConnections.some(c => c.slug === choice.connection)
+  // Its own model (or the last pick's), else the one its connection runs by default
+  const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultLlmConnection, llmConnections)
+  const currentModel = (choice.connection ? choice.model : startsOnLastPick ? lastPicked?.model : undefined)
+    ?? llmConnections.find(c => c.slug === effectiveSlug)?.defaultModel ?? ''
+  // Its own effort, else the last pick's for that model, else the model's recommended one (the chat's "Default")
+  const thinkingLevel = choice.effort ?? (startsOnLastPick ? rememberedEffortFor(lastPicked, currentModel) : undefined) ?? recommendedThinkingLevel(currentModel)
+  // Nothing sent on it yet (it starts its chat with these): the picker may change the connection
+  const state = useModelPickerState({ currentModel, currentConnection, connectionUnavailable, isEmptySession: true })
+  const display = contextDisplay ?? getContextDisplay(undefined)
+  /** Apply the pick to this one, and save it as the default new chats start on (Claude Code's Enter). */
+  const pick = (next: ProjectModelChoice, model: string, effort: ThinkingLevel) => {
+    onSave(next)
+    const llmConnection = next.connection ?? state.effectiveConnection
+    if (!llmConnection) return
+    window.electronAPI.setModelChoice({ llmConnection, model, thinkingLevel: effort })
+      .then(reloadLastPicked)
+      .catch(() => { /* this one has it; only the default for new chats was not saved */ })
   }
   return (
+    <ComposerModelMenu
+      state={state}
+      open={open}
+      onOpenChange={onOpenChange}
+      connectionUnavailable={connectionUnavailable}
+      currentModel={currentModel}
+      isEmptySession
+      onModelChange={(model, connection) => {
+        // A model brings back the effort last picked with it
+        const effort = lastPicked?.efforts?.[model] ?? thinkingLevel
+        pick({ ...choice, connection: connection ?? state.effectiveConnection, model, effort }, model, effort)
+      }}
+      thinkingLevel={thinkingLevel}
+      onThinkingLevelChange={(effort) => pick({ ...choice, effort }, currentModel, effort)}
+      contextDisplay={display}
+      contextLabels={getContextDisplayLabels(display, t)}
+      testId={testId}
+    />
+  )
+}
+
+type TokenUsage = NonNullable<Awaited<ReturnType<typeof window.electronAPI.getSessionMessages>>>['tokenUsage']
+
+/** The coordinator chat's context usage, read when it opens and again after each reply. */
+function useCoordinatorUsage(sessionId: string | undefined, working: boolean): TokenUsage {
+  const [usage, setUsage] = React.useState<TokenUsage>(undefined)
+  React.useEffect(() => {
+    if (!sessionId || working) return
+    let cancelled = false
+    window.electronAPI.getSessionMessages(sessionId)
+      .then(session => { if (!cancelled) setUsage(session?.tokenUsage) })
+      .catch(() => { /* a coordinator not started yet, or gone: no meter */ })
+    return () => { cancelled = true }
+  }, [sessionId, working])
+  return usage
+}
+
+/**
+ * The coordinator's model chip and context meter, as the chat's row ends: the chat's model picker
+ * (Project settings > General has the profile and effort too), then the chat's context ring (a
+ * click shows the numbers, as `/context`). Nothing compacts the coordinator from here, so a full
+ * context shows a warning that is not a button.
+ */
+export function CoordinatorModelPicker({ workspaceId, project, sessionId, working, onOpenContext }: {
+  workspaceId: string
+  project: LoadedProject
+  /** Its chat, for the context meter */
+  sessionId?: string
+  working: boolean
+  onOpenContext?: () => void
+}) {
+  const { t } = useTranslation()
+  const { settings, save } = useProjectThreadSettings(workspaceId, project)
+  // `/model` and `/effort` in the project chat open the picker
+  const [request, setRequest] = useAtom(projectChatPickerRequestAtom)
+  const [open, setOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (!request || request.projectSlug !== project.config.slug) return
+    setOpen(true)
+    setRequest(null)
+  }, [request, project.config.slug, setRequest])
+  const usage = useCoordinatorUsage(sessionId, working)
+  const display = {
+    ...getContextDisplay(usage ? { inputTokens: usage.inputTokens, contextWindow: usage.contextWindow, contextUsage: usage.contextUsage } : undefined),
+    canCompact: false,
+  }
+  // Unset, it runs on the threads' profile ("Same as threads"), else (a new coordinator) on the last
+  // pick, as the server starts it: a hidden chat takes no New sessions default
+  const inherited = settings.threads.connection
+  return (
     <>
-      <ComposerSelect
-        label={t('projectSettings.models.coordinator.profile')}
-        value={value.connection ?? ''}
-        options={profiles}
-        triggerLabel={profileLabel}
-        onValueChange={(connection) => choose({ connection: connection || undefined })}
-        testId="project-chat-coordinator-profile"
-        open={opened === 'profile'}
-        onOpenChange={(next) => setOpened(next ? 'profile' : null)}
+      <ProjectModelMenu
+        choice={settings.coordinator}
+        inheritedConnection={inherited}
+        onSave={(coordinator) => { void save({ coordinator }) }}
+        contextDisplay={display}
+        open={open}
+        onOpenChange={setOpen}
+        testId="project-chat-coordinator-model"
       />
-      <ComposerSelect
-        label={t('projectSettings.models.coordinator.effort')}
-        value={value.effort ?? ''}
-        options={efforts}
-        onValueChange={(effort) => choose({ effort: (effort || undefined) as ProjectModelChoice['effort'] })}
-        testId="project-chat-coordinator-effort"
-        open={opened === 'effort'}
-        onOpenChange={(next) => setOpened(next ? 'effort' : null)}
-      />
+      {usage && onOpenContext && (
+        <ContextUsageChip
+          display={display}
+          labels={getContextDisplayLabels(display, t)}
+          isProcessing={working}
+          onCompact={() => {}}
+          onOpenDetails={onOpenContext}
+        />
+      )}
     </>
   )
 }
 
-/** A thread's own profile (until it starts) and effort. */
-export function ThreadModelPicker({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
+/** A thread's own profile, model and effort, in the box it has until it starts. */
+export function ThreadModelPicker({ workspaceId, projectSlug, thread, inheritedConnection }: {
+  workspaceId: string
+  projectSlug: string
+  thread: ThreadRecord
+  /** What it runs on while it has no profile of its own (the project's threads profile) */
+  inheritedConnection?: string
+}) {
   const { t } = useTranslation()
-  const value: ProjectModelChoice = thread.profile ?? {}
-  const { profiles, efforts } = useModelChoices(value, t('threads.pane.model.noProfile'))
-  const choose = async (patch: Partial<ProjectModelChoice>) => {
-    const next = { ...value, ...patch }
+  const save = async (next: ProjectModelChoice) => {
     try {
-      await window.electronAPI.threads.setThreadProfile(workspaceId, projectSlug, thread.id, {
-        ...(next.connection ? { connection: next.connection } : {}),
-        ...(next.effort ? { effort: next.effort } : {}),
-      })
+      await window.electronAPI.threads.setThreadProfile(workspaceId, projectSlug, thread.id, next)
     } catch (err) {
       toast.error(t('threads.pane.model.failed'), { description: err instanceof Error ? err.message : String(err) })
     }
   }
   return (
-    <>
-      <ComposerSelect
-        label={t('threads.pane.model.profile')}
-        value={value.connection ?? ''}
-        options={profiles}
-        disabled={!!thread.sessionId}
-        onValueChange={(connection) => void choose({ connection: connection || undefined })}
-        testId="thread-profile-connection"
-      />
-      <ComposerSelect
-        label={t('threads.pane.model.effort')}
-        value={value.effort ?? ''}
-        options={efforts}
-        disabled={!!thread.resolvedAt}
-        onValueChange={(effort) => void choose({ effort: (effort || undefined) as ProjectModelChoice['effort'] })}
-        testId="thread-profile-effort"
-      />
-    </>
+    <ProjectModelMenu
+      choice={thread.profile ?? {}}
+      inheritedConnection={inheritedConnection}
+      onSave={(next) => { void save(next) }}
+      testId="thread-profile-model"
+    />
   )
 }

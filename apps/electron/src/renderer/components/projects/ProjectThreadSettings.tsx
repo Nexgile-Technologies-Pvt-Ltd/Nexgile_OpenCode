@@ -280,6 +280,8 @@ function ModelSetting({ which, value, onSave }: {
     const next = { ...value, ...patch }
     onSave({
       ...(next.connection ? { connection: next.connection } : {}),
+      // The model picked in the project chat's model chip goes with its connection: kept while it stays
+      ...(next.connection && next.model && next.connection === value.connection ? { model: next.model } : {}),
       ...(next.effort ? { effort: next.effort } : {}),
     })
   }
