@@ -40,6 +40,62 @@ function recorderMimeType(): string | undefined {
   return undefined
 }
 
+/** WAV's 44-byte header for 16-bit mono PCM. */
+function wavHeader(sampleCount: number, rate: number): ArrayBuffer {
+  const header = new ArrayBuffer(44)
+  const view = new DataView(header)
+  const text = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)) }
+  text(0, 'RIFF')
+  view.setUint32(4, 36 + sampleCount * 2, true)
+  text(8, 'WAVE')
+  text(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, rate, true)
+  view.setUint32(28, rate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  text(36, 'data')
+  view.setUint32(40, sampleCount * 2, true)
+  return header
+}
+
+/** The rate speech-to-text models work at: smaller uploads, nothing lost for speech. */
+const SPEECH_RATE = 16000
+
+/**
+ * The recording as 16 kHz mono WAV. Every engine reads WAV (Gemini does not read WebM), and at
+ * 16 kHz five minutes stay under 10 MB. Null when the recording cannot be decoded.
+ */
+export async function toSpeechWav(recording: Blob): Promise<Blob | null> {
+  try {
+    const decoder = new AudioContext()
+    let decoded: AudioBuffer
+    try {
+      decoded = await decoder.decodeAudioData(await recording.arrayBuffer())
+    } finally {
+      void decoder.close().catch(() => {})
+    }
+    const length = Math.max(1, Math.ceil(decoded.duration * SPEECH_RATE))
+    const offline = new OfflineAudioContext(1, length, SPEECH_RATE)
+    const source = offline.createBufferSource()
+    source.buffer = decoded
+    source.connect(offline.destination)
+    source.start()
+    const samples = (await offline.startRendering()).getChannelData(0)
+    const pcm = new Int16Array(samples.length)
+    for (let i = 0; i < samples.length; i++) {
+      const sample = Math.max(-1, Math.min(1, samples[i]!))
+      pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff
+    }
+    return new Blob([wavHeader(pcm.length, SPEECH_RATE), pcm.buffer], { type: 'audio/wav' })
+  } catch (error) {
+    console.warn('[voice] could not convert the recording to WAV, sending it as recorded:', error)
+    return null
+  }
+}
+
 async function blobToBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let binary = ''
@@ -122,9 +178,11 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     setTurnState('transcribing')
     try {
       const { language, engine } = settingsRef.current
+      const upload = await toSpeechWav(blob) ?? blob
+      if (turn !== turnRef.current) return
       const result = await window.electronAPI.transcribeVoice({
-        audioBase64: await blobToBase64(blob),
-        mimeType: blob.type || 'audio/webm',
+        audioBase64: await blobToBase64(upload),
+        mimeType: upload.type || 'audio/webm',
         language: language || 'auto',
         ...(engine ? { connectionSlug: engine } : {}),
       })

@@ -7364,7 +7364,7 @@
   "voice.microphone": "Mikrofon",
   "voice.microphoneDefault": "Systemstandard",
   "voice.microphoneNumbered": "Mikrofon {{number}}",
-  "voice.noEngine": "Keine Verbindung kann Sprache transkribieren. Füge unter Einstellungen → KI einen OpenAI- oder Groq-API-Schlüssel oder einen eigenen OpenAI-kompatiblen Endpunkt hinzu.",
+  "voice.noEngine": "Keine Verbindung kann Sprache transkribieren. Füge unter Einstellungen → KI einen OpenAI-, Groq- oder Google-Gemini-API-Schlüssel oder einen eigenen OpenAI-kompatiblen Endpunkt hinzu.",
   "voice.options": "Optionen für Spracheingabe",
   "voice.recording": "Diktat wird aufgenommen",
   "voice.transcribing": "Wird transkribiert…",

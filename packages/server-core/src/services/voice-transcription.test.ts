@@ -15,11 +15,13 @@ const compat = (over: Partial<LlmConnection> = {}): LlmConnection => ({
 const openai: LlmConnection = { slug: 'openai', name: 'OpenAI', providerType: 'pi', piAuthProvider: 'openai', authType: 'api_key' } as LlmConnection
 const claude: LlmConnection = { slug: 'claude', name: 'Claude', providerType: 'anthropic', authType: 'api_key' } as LlmConnection
 const chatgpt: LlmConnection = { slug: 'chatgpt', name: 'ChatGPT', providerType: 'pi', piAuthProvider: 'openai', authType: 'oauth' } as LlmConnection
+const gemini: LlmConnection = { slug: 'gemini', name: 'Gemini', providerType: 'pi', piAuthProvider: 'google', authType: 'api_key' } as LlmConnection
 const anthropicCompat = compat({ slug: 'ac', customEndpoint: { api: 'anthropic-messages' } })
 
 describe('voice engines', () => {
   it('offers OpenAI-protocol connections with a key, the default first, and nothing else', () => {
-    expect(voiceEndpointFor(openai)).toEqual({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini-transcribe' })
+    expect(voiceEndpointFor(openai)).toEqual({ kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini-transcribe' })
+    expect(voiceEndpointFor(gemini)).toEqual({ kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash' })
     expect(voiceEndpointFor(compat())?.model).toBe('whisper-1')
     for (const none of [claude, chatgpt, anthropicCompat]) expect(voiceEndpointFor(none)).toBeNull()
     expect(listVoiceEngines([claude, compat(), openai, chatgpt], 'openai').map(e => e.connectionSlug)).toEqual(['openai', 'gateway'])
@@ -83,5 +85,34 @@ describe('transcribeVoice', () => {
     const deps = { connections: [claude], defaultSlug: null, getApiKey: async () => null }
     expect(await transcribeVoice({ audioBase64, mimeType: 'audio/webm' }, deps)).toMatchObject({ ok: false, code: 'no_engine' })
     expect(await transcribeVoice({ audioBase64: '', mimeType: 'audio/webm' }, { ...deps, connections: [compat()] })).toMatchObject({ ok: false, code: 'no_audio' })
+  })
+
+  it('asks Gemini to transcribe the inline recording with the key in its header', async () => {
+    let seen: { url: string; init: RequestInit } | undefined
+    const wav = Buffer.from('RIFF....WAVEfmt ').toString('base64')
+    const result = await transcribeVoice({ audioBase64: wav, mimeType: 'audio/wav', language: 'hi' }, {
+      connections: [gemini], defaultSlug: 'gemini', getApiKey: async () => 'AIza-secret',
+      fetch: (async (url: string, init: RequestInit) => {
+        seen = { url, init }
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'नमस्ते ' }, { text: 'दुनिया\n' }] } }] }))
+      }) as unknown as typeof fetch,
+    })
+    expect(result).toEqual({ ok: true, text: 'नमस्ते दुनिया', engine: { connectionSlug: 'gemini', connectionName: 'Gemini', model: 'gemini-2.5-flash' } })
+    expect(seen?.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent')
+    expect((seen?.init.headers as Record<string, string>)['x-goog-api-key']).toBe('AIza-secret')
+    expect(seen?.url).not.toContain('AIza')
+    const body = JSON.parse(String(seen?.init.body))
+    expect(body.contents[0].parts[0].text).toContain('"hi"')
+    expect(body.contents[0].parts[1]).toEqual({ inline_data: { mime_type: 'audio/wav', data: wav } })
+  })
+
+  it("passes on Gemini's refusal without the key", async () => {
+    const result = await transcribeVoice({ audioBase64, mimeType: 'audio/wav' }, {
+      connections: [gemini], defaultSlug: null, getApiKey: async () => 'AIza-secret',
+      fetch: (async () => new Response('{"error":{"message":"API key not valid: AIza-secret"}}', { status: 400 })) as unknown as typeof fetch,
+    })
+    expect(result).toMatchObject({ ok: false, code: 'request_failed' })
+    expect(JSON.stringify(result)).toContain('API key not valid')
+    expect(JSON.stringify(result)).not.toContain('AIza-secret')
   })
 })

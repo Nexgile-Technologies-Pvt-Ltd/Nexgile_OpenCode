@@ -7372,7 +7372,7 @@
   "voice.microphone": "マイク",
   "voice.microphoneDefault": "システムの既定",
   "voice.microphoneNumbered": "マイク {{number}}",
-  "voice.noEngine": "音声を文字起こしできる接続がありません。設定 → AI で OpenAI または Groq の API キー、または OpenAI 互換のカスタムエンドポイントを追加してください。",
+  "voice.noEngine": "音声を文字起こしできる接続がありません。設定 → AI で OpenAI、Groq、Google Gemini の API キー、または OpenAI 互換のカスタムエンドポイントを追加してください。",
   "voice.options": "音声入力のオプション",
   "voice.recording": "音声入力を録音中",
   "voice.transcribing": "文字起こし中…",

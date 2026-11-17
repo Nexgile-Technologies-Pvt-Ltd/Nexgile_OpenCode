@@ -7364,7 +7364,7 @@
   "voice.microphone": "Microphone",
   "voice.microphoneDefault": "System default",
   "voice.microphoneNumbered": "Microphone {{number}}",
-  "voice.noEngine": "No connection can transcribe speech. Add an OpenAI or Groq API key, or a custom OpenAI-compatible endpoint, in Settings → AI.",
+  "voice.noEngine": "No connection can transcribe speech. Add an OpenAI, Groq or Google Gemini API key, or a custom OpenAI-compatible endpoint, in Settings → AI.",
   "voice.options": "Voice input options",
   "voice.recording": "Recording dictation",
   "voice.transcribing": "Transcribing…",

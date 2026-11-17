@@ -7364,7 +7364,7 @@
   "voice.microphone": "Mikrofon",
   "voice.microphoneDefault": "Rendszer alapértelmezett",
   "voice.microphoneNumbered": "{{number}}. mikrofon",
-  "voice.noEngine": "Egyik kapcsolat sem tud beszédet átírni. Adj hozzá OpenAI vagy Groq API-kulcsot, vagy egyéni OpenAI-kompatibilis végpontot a Beállítások → AI menüben.",
+  "voice.noEngine": "Egyik kapcsolat sem tud beszédet átírni. Adj hozzá OpenAI, Groq vagy Google Gemini API-kulcsot, vagy egyéni OpenAI-kompatibilis végpontot a Beállítások → AI menüben.",
   "voice.options": "Hangbevitel beállításai",
   "voice.recording": "Diktálás rögzítése",
   "voice.transcribing": "Átírás…",

@@ -7372,7 +7372,7 @@
   "voice.microphone": "麦克风",
   "voice.microphoneDefault": "系统默认",
   "voice.microphoneNumbered": "麦克风 {{number}}",
-  "voice.noEngine": "没有可以转写语音的连接。请在 设置 → AI 中添加 OpenAI 或 Groq API 密钥，或自定义的 OpenAI 兼容端点。",
+  "voice.noEngine": "没有可以转写语音的连接。请在 设置 → AI 中添加 OpenAI、Groq 或 Google Gemini API 密钥，或自定义的 OpenAI 兼容端点。",
   "voice.options": "语音输入选项",
   "voice.recording": "正在录制听写",
   "voice.transcribing": "正在转写…",

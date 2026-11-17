@@ -8,6 +8,8 @@
  * speech-to-text server (and SPEECH_WAV to a recording of SPEECH_TEXT) to transcribe for real.
  */
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -46,6 +48,18 @@ function toneWav(seconds = 6, rate = 16000): Buffer {
 /** Chromium's fake microphone, playing `wav`. */
 function fakeMicrophoneArgs(wav: string): string[] {
   return ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`]
+}
+
+/** A 16 kHz mono 16-bit WAV of `min`–`max` seconds, as the window sends every recording. */
+function expectSpeechWav(audio: Buffer, min: number, max: number): void {
+  expect(audio.toString('latin1', 0, 4)).toBe('RIFF')
+  expect(audio.toString('latin1', 8, 12)).toBe('WAVE')
+  expect(audio.readUInt16LE(22)).toBe(1)
+  expect(audio.readUInt32LE(24)).toBe(16000)
+  expect(audio.readUInt16LE(34)).toBe(16)
+  const seconds = audio.readUInt32LE(40) / 32000
+  expect(seconds).toBeGreaterThan(min)
+  expect(seconds).toBeLessThan(max)
 }
 
 const FIXED_TRANSCRIPT = 'Summarize the quarterly report and list three risks.'
@@ -221,11 +235,10 @@ test('voice input records the microphone, transcribes through the connection and
   expect(upload?.headers.authorization).toBe(`Bearer ${E2E_API_KEY}`)
   expect(upload?.body.model).toBe('whisper-1')
   expect(upload?.body.language).toBe('en')
-  expect(upload?.body.fileName).toBe('speech.webm')
-  expect(upload?.body.fileType).toBe('audio/webm')
-  // About five seconds of Opus: tens of kilobytes, starting with WebM's EBML header
-  expect(upload?.body.audioBytes).toBeGreaterThan(10_000)
-  expect(upload?.audio?.subarray(0, 4).toString('hex')).toBe('1a45dfa3')
+  expect(upload?.body.fileName).toBe('speech.wav')
+  expect(upload?.body.fileType).toBe('audio/wav')
+  // About five seconds of 16 kHz mono 16-bit WAV (32 kB a second)
+  expectSpeechWav(upload!.audio!, 4, 7)
 
   // Esc drops a recording: nothing is sent
   const before = llm.requests.length
@@ -258,4 +271,81 @@ test('voice input says why when the connection has no speech-to-text endpoint', 
   // The box is left as it was
   await expect(composerInput(window)).toHaveText('')
   expect(running.pageErrors).toEqual([])
+})
+
+/** A Gemini API (`models/{model}:generateContent`) that answers with the transcript of the inline audio. */
+async function startFakeGemini(): Promise<{ baseUrl: string; requests: Array<{ url: string; key: string | undefined; body: any }>; close(): Promise<void> }> {
+  const requests: Array<{ url: string; key: string | undefined; body: any }> = []
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      requests.push({ url: req.url ?? '', key: req.headers['x-goog-api-key'] as string | undefined, body })
+      const inline = body?.contents?.[0]?.parts?.find((part: any) => part.inline_data)?.inline_data
+      void transcribe({ fields: {}, fileName: 'speech.wav', fileType: inline?.mime_type ?? '', audio: Buffer.from(inline?.data ?? '', 'base64') }).then(text => {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] }))
+      })
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    baseUrl: `http://127.0.0.1:${port}/v1beta`,
+    requests,
+    close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()) }),
+  }
+}
+
+test('voice input transcribes with a Google Gemini API key', async ({ launch }) => {
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+  const gemini = await startFakeGemini()
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'voice-e2e-'))
+    const wav = process.env.SPEECH_WAV || join(dir, 'tone.wav')
+    if (!process.env.SPEECH_WAV) writeFileSync(wav, toneWav())
+    const running = await launch({ args: fakeMicrophoneArgs(wav) })
+    const { window } = running
+    await completeOnboardingWithFakeLlm(window, llm)
+    // A Google AI Studio connection with its API key, as Settings → AI adds one
+    const setup = await window.evaluate(async (baseUrl) => {
+      const api = (globalThis as unknown as { electronAPI: { setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }> } }).electronAPI
+      return api.setupLlmConnection({ slug: 'pi-api-key-2', piAuthProvider: 'google', credential: 'AIza-e2e-key', baseUrl })
+    }, gemini.baseUrl)
+    expect(setup, JSON.stringify(setup)).toMatchObject({ success: true })
+    await composerInput(window).click()
+
+    // The menu offers it; pick it and Hindi
+    await window.getByRole('button', { name: 'Voice input options' }).click()
+    const geminiItem = window.getByRole('menuitemradio', { name: /gemini-2\.5-flash/ })
+    await expect(geminiItem).toBeVisible()
+    if (SHOTS) await window.screenshot({ path: join(SHOTS, '09-gemini-in-menu.png') })
+    await geminiItem.click()
+    await window.getByRole('button', { name: 'Voice input options' }).click()
+    await window.getByRole('menuitemradio', { name: 'हिन्दी' }).click()
+
+    await window.getByRole('button', { name: 'Dictate' }).click()
+    await expect(window.getByTestId('voice-elapsed')).toHaveText('0:05', { timeout: 15_000 })
+    await window.getByRole('button', { name: 'Finish dictation' }).click()
+    const expected = process.env.SPEECH_TEXT ? new RegExp(process.env.SPEECH_TEXT, 'i') : FIXED_TRANSCRIPT
+    await expect(composerInput(window)).toContainText(expected, { timeout: 60_000 })
+    if (SHOTS) await window.screenshot({ path: join(SHOTS, '10-gemini-transcribed.png') })
+
+    // Gemini got the key in its header, a transcription instruction with the language, and WAV inline
+    expect(gemini.requests).toHaveLength(1)
+    const request = gemini.requests[0]!
+    expect(request.url).toBe('/v1beta/models/gemini-2.5-flash:generateContent')
+    expect(request.key).toBe('AIza-e2e-key')
+    const [instruction, recording] = request.body.contents[0].parts
+    expect(instruction.text).toContain('Transcribe the speech')
+    expect(instruction.text).toContain('"hi"')
+    expect(recording.inline_data.mime_type).toBe('audio/wav')
+    expectSpeechWav(Buffer.from(recording.inline_data.data, 'base64'), 4, 7)
+    // Nothing went to the chat endpoint's speech-to-text
+    expect(llm.requests.some(r => r.url.endsWith('/audio/transcriptions'))).toBe(false)
+    expect(running.pageErrors).toEqual([])
+  } finally {
+    await gemini.close()
+  }
 })

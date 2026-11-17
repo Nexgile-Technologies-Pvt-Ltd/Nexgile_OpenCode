@@ -7366,7 +7366,7 @@
   "voice.microphone": "Micrófono",
   "voice.microphoneDefault": "Predeterminado del sistema",
   "voice.microphoneNumbered": "Micrófono {{number}}",
-  "voice.noEngine": "Ninguna conexión puede transcribir voz. Añade una clave de API de OpenAI o Groq, o un endpoint personalizado compatible con OpenAI, en Ajustes → IA.",
+  "voice.noEngine": "Ninguna conexión puede transcribir voz. Añade una clave de API de OpenAI, Groq o Google Gemini, o un endpoint personalizado compatible con OpenAI, en Ajustes → IA.",
   "voice.options": "Opciones de entrada de voz",
   "voice.recording": "Grabando dictado",
   "voice.transcribing": "Transcribiendo…",
