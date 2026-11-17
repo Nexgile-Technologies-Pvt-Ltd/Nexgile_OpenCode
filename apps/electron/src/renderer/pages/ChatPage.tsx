@@ -17,7 +17,7 @@ import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/Chat
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
 import { SessionDetailsPanel } from '@/components/app-shell/session-details/SessionDetailsPanel'
-import { PlanPanel } from '@/components/app-shell/session-details/PlanPanel'
+import { PlanPanel, useOpenPlan } from '@/components/app-shell/session-details/PlanPanel'
 import { isSpecPreviewPath, sameSpecPreviewPath, OPEN_SPEC_PREVIEW, SpecPreviewPanel } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
@@ -249,6 +249,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // it gives way to the browser, side question and Source Control panes
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath
   const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
+  // A preview or the plan's own column (wide pages) beside the transcript: the title row gets the
+  // hairline a side pane gives it
+  const previewOpen = !!planPreviewMessageId || !!specPreviewPath || responsePreviewText !== null
+  const planColumnOpen = !!useOpenPlan(sessionId) && !isCompactMode && !sidePaneOpen
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
     [onSendMessage, sessionId],
@@ -744,6 +748,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           prWatchAutoFix={prWatch.autoFix}
           onSetPrAutoFix={prWatch.setAutoFix}
           onPrCardOpenChange={prWatch.onCardOpenChange}
+          besideTranscript={previewOpen ? 'pane' : planColumnOpen ? 'plan' : undefined}
         />
       )}
       <TaskUpdateStatusBar />

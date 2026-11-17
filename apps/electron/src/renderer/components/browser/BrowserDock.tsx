@@ -13,6 +13,7 @@
  * Select an element and Annotate (BRW-07) put a part of the page into the chat composer under
  * "Browser Feedback": a picked element with a picture cropped to it, or a picture of the page with
  * numbered marks and notes (the native page view steps aside while the user draws on the picture).
+ * Beside the transcript, its left edge resizes it; the page steps aside while the edge is dragged.
  */
 
 import * as React from 'react'
@@ -44,6 +45,7 @@ import { BrowserPageCard } from './BrowserPageCard'
 import { BrowserSignInBar } from './BrowserSignInBar'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
+import { SidePaneEdge, useSidePaneWidth } from '@/components/app-shell/SidePaneEdge'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import {
   annotationProbePoint,
@@ -80,6 +82,10 @@ async function pngAttachment(name: string, base64: string): Promise<FileAttachme
   }
   return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
 }
+
+/** The pane's width beside the transcript once the person drags its edge (half the row before) */
+const DOCK_WIDTH_KEY = 'nexgile.browserDock.width'
+const DOCK_MIN_WIDTH = 360
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -146,6 +152,9 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
   const suspendedRef = React.useRef(false)
   /** Annotate is open: the page view steps aside for the picture being marked up (BRW-07). */
   const annotatingRef = React.useRef(false)
+  /** The pane's edge is being dragged: the page view steps aside, or it would take the mouse. */
+  const resizingRef = React.useRef(false)
+  const { width: dockWidth, setWidth: setDockWidth, keep: keepDockWidth } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   const resyncRef = React.useRef<(() => void) | null>(null)
   const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
   const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
@@ -222,7 +231,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
     let frame = 0
     const sync = () => {
       frame = 0
-      const covered = suspendedRef.current || annotatingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
+      const covered = suspendedRef.current || annotatingRef.current || resizingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
       const r = area.getBoundingClientRect()
       const rect = covered
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
@@ -313,6 +322,10 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
   const handleMenuOpenChange = React.useCallback((open: boolean) => {
     setMenuOpen(open)
     suspendedRef.current = open
+    resyncRef.current?.()
+  }, [])
+  const handleEdgeDrag = React.useCallback((dragging: boolean) => {
+    resizingRef.current = dragging
     resyncRef.current?.()
   }, [])
 
@@ -643,14 +656,26 @@ export function BrowserDock({ sessionId, onClose, followPlace = false }: Browser
   return (
     <div
       className={cn(
-        'flex h-full min-w-0 flex-col border-l border-subtle bg-background',
+        'relative flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded
           ? 'flex-1'
-          // Beside the transcript; in a narrow place (see ChatPage) above it, most of the height,
-          // down to its bars when the chat under it needs the room
-          : 'w-1/2 min-w-[360px] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
+          // Beside the transcript: half the row, or the width its edge was dragged to, the chat keeping
+          // its 380px (SIDE_PANE_CHAT_MIN_WIDTH); in a narrow place (see ChatPage) above it, most of
+          // the height, down to its bars when the chat under it needs the room
+          : 'w-[var(--browser-dock-width,50%)] min-w-[360px] max-w-[calc(100%-380px)] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:max-w-none @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
       )}
+      style={dockWidth !== null && !dock.expanded ? { '--browser-dock-width': `${dockWidth}px` } as React.CSSProperties : undefined}
     >
+      {!dock.expanded && (
+        <SidePaneEdge
+          label={t('browser.resizePanel')}
+          min={DOCK_MIN_WIDTH}
+          onResize={setDockWidth}
+          onResized={keepDockWidth}
+          onDragChange={handleEdgeDrag}
+          className="@max-[719px]/chatpage:hidden"
+        />
+      )}
       {/* Tab row: tab names shorten first (down to 120px of tabs; the full name is the tab's tooltip),
           then the row wraps in a very narrow panel, so no button is cut off */}
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">

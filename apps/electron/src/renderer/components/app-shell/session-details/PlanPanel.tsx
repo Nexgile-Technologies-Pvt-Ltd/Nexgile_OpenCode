@@ -1,8 +1,8 @@
 /**
  * The agent's plan (its to-do list) beside the chat, as Claude Code shows it: a column of its own
  * with a "Plan" header and ×, TASKS, and each item with a dashed circle (to do), a spinner (under
- * way, in its present tense) or a tick (done, struck through). On a narrow chat page the list sits
- * in the session details panel instead (`PlanList`).
+ * way, in its present tense) or a tick (done, struck through). Its left edge resizes it. On a narrow
+ * chat page the list sits in the session details panel instead (`PlanList`).
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,10 +12,28 @@ import { Spinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { sessionAtomFamily } from '@/atoms/sessions'
 import { closedPlansAtom } from '@/atoms/session-details'
+import { SidePaneEdge, useSidePaneWidth } from '../SidePaneEdge'
 import { latestPlan, planSignature, type PlanItem } from './session-details-data'
 
 /** Width of the chat page from which the plan gets its own column (else it sits in the panel) */
 export const PLAN_COLUMN_MIN_PAGE_WIDTH = 1060
+
+const PLAN_WIDTH_KEY = 'nexgile.planPanel.width'
+const PLAN_DEFAULT_WIDTH = 300
+const PLAN_MIN_WIDTH = 240
+const PLAN_MAX_WIDTH = 560
+
+/** The session's plan while its column shows it (it has one the person has not closed), else null */
+export function useOpenPlan(sessionId: string): { items: PlanItem[]; close: () => void } | null {
+  const session = useAtomValue(sessionAtomFamily(sessionId))
+  const [closedPlans, setClosedPlans] = useAtom(closedPlansAtom)
+  const messages = session?.messages
+  const plan = React.useMemo(() => latestPlan(messages ?? []), [messages])
+  const signature = planSignature(plan)
+  const close = React.useCallback(() => setClosedPlans(prev => ({ ...prev, [sessionId]: signature })), [setClosedPlans, sessionId, signature])
+  if (plan.length === 0 || closedPlans[sessionId] === signature) return null
+  return { items: plan, close }
+}
 
 export function PlanList({ items }: { items: PlanItem[] }) {
   return (
@@ -40,24 +58,29 @@ export function PlanList({ items }: { items: PlanItem[] }) {
 
 export function PlanPanel({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation()
-  const session = useAtomValue(sessionAtomFamily(sessionId))
-  const [closedPlans, setClosedPlans] = useAtom(closedPlansAtom)
-  const messages = session?.messages
-  const plan = React.useMemo(() => latestPlan(messages ?? []), [messages])
-  const signature = planSignature(plan)
-  if (plan.length === 0 || closedPlans[sessionId] === signature) return null
+  const plan = useOpenPlan(sessionId)
+  const { width, setWidth, keep } = useSidePaneWidth(PLAN_WIDTH_KEY, PLAN_MIN_WIDTH, PLAN_MAX_WIDTH)
+  if (!plan) return null
 
   return (
     <aside
       aria-label={t('sessionDetails.plan')}
       data-plan-panel="true"
-      className="hidden h-full w-[300px] shrink-0 select-none flex-col overflow-y-auto border-l border-subtle bg-background pb-4 @min-[1060px]/chatpage:flex"
+      className="relative hidden h-full shrink-0 select-none flex-col border-l border-subtle bg-background @min-[1060px]/chatpage:flex"
+      style={{ width: width ?? PLAN_DEFAULT_WIDTH }}
     >
-      <div className="flex h-11 shrink-0 items-center gap-1 pl-4 pr-2">
+      <SidePaneEdge
+        label={t('sessionDetails.resizePlan')}
+        min={PLAN_MIN_WIDTH}
+        max={PLAN_MAX_WIDTH}
+        onResize={setWidth}
+        onResized={keep}
+      />
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-4 pr-2">
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('sessionDetails.plan')}</span>
         <button
           type="button"
-          onClick={() => setClosedPlans(prev => ({ ...prev, [sessionId]: signature }))}
+          onClick={plan.close}
           aria-label={t('sessionDetails.closePlan')}
           title={t('sessionDetails.closePlan')}
           className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
@@ -65,8 +88,10 @@ export function PlanPanel({ sessionId }: { sessionId: string }) {
           <X aria-hidden className="size-4" />
         </button>
       </div>
-      <div className="px-4 pb-1 pt-3 text-label-sm uppercase tracking-wide text-tertiary">{t('sessionDetails.tasks')}</div>
-      <PlanList items={plan} />
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+        <div className="px-4 pb-1 pt-3 text-label-sm uppercase tracking-wide text-tertiary">{t('sessionDetails.tasks')}</div>
+        <PlanList items={plan.items} />
+      </div>
     </aside>
   )
 }

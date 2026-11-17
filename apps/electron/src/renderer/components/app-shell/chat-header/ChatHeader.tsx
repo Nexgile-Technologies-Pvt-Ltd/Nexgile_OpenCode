@@ -70,6 +70,11 @@ export interface ChatHeaderProps {
   onSetPrAutoFix?: (enabled: boolean) => void
   /** The PR card opened or closed (details load while it is open) */
   onPrCardOpenChange?: (open: boolean) => void
+  /**
+   * What the chat page shows beside the transcript besides the side panes the header knows of: a
+   * preview (`pane`) or the plan's column (`plan`, drawn only on a page of 1060px and more)
+   */
+  besideTranscript?: 'pane' | 'plan'
 }
 
 type DrawerState = { open: boolean; view: 'root' | 'status' }
@@ -101,6 +106,7 @@ function sameHeaderProps(prev: ChatHeaderProps, next: ChatHeaderProps): boolean 
     && prev.prWatchAutoFix === next.prWatchAutoFix
     && prev.onSetPrAutoFix === next.onSetPrAutoFix
     && prev.onPrCardOpenChange === next.onPrCardOpenChange
+    && prev.besideTranscript === next.besideTranscript
     && sameFields(prev.item, next.item)
 }
 
@@ -121,6 +127,7 @@ export const ChatHeader = React.memo(function ChatHeader({
   prWatchAutoFix,
   onSetPrAutoFix,
   onPrCardOpenChange,
+  besideTranscript,
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const {
@@ -402,8 +409,13 @@ export const ChatHeader = React.memo(function ChatHeader({
         actions={actions}
         leadingAction={leadingAction}
         rightSidebarButton={compact && leadingAction ? undefined : rightSidebarButton}
-        // Desktop, a side pane open: a hairline closes the title row (the pane starts under it)
-        className={!compact && sidePaneOpen ? 'border-b border-subtle' : undefined}
+        // Desktop, a side pane or preview open: a hairline closes the title row (the pane starts under
+        // it); the plan's column shows only on a page of 1060px and more (PlanPanel), so its hairline too
+        className={compact
+          ? undefined
+          : sidePaneOpen || besideTranscript === 'pane'
+            ? 'border-b border-subtle'
+            : besideTranscript === 'plan' ? 'border-subtle @min-[1060px]/chatpage:border-b' : undefined}
       />
       {item && compact && (
         <>
