@@ -681,7 +681,11 @@ export type Effect =
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown' }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
-  | { type: 'restore_input'; text: string }
+  /**
+   * Put text back into the chat's message box: after what is typed there, or in its place with
+   * `replace` (a restored checkpoint's prompt, so restoring twice never doubles it)
+   */
+  | { type: 'restore_input'; text: string; replace?: boolean }
   /** The person pressed Stop: messages queued for after the turn go back into the box */
   | { type: 'stopped_by_user' }
   /** THR-12: the server put messages back (Undo rewind): read the session again. */

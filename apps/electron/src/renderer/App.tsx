@@ -34,7 +34,7 @@ const OnboardingWizard = React.lazy(() => import('@/components/onboarding/Onboar
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
-import { coerceInputText } from './lib/input-text'
+import { appendRestoredInput, coerceInputText } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
@@ -879,15 +879,13 @@ export default function App() {
     const handoffEventTypes = new Set(['complete', 'error', 'interrupted', 'typed_error', 'session_status_changed', 'session_metadata_changed', 'session_flagged', 'session_unflagged', 'name_changed', 'labels_changed', 'project_id_changed', 'title_generated', 'async_operation'])
 
     // Helper to handle side effects (same logic for both paths)
-    // Put text back into a chat's message box, after what is typed there (its draft, and the
-    // box itself when it is on screen)
-    const restoreToInput = (sessionId: string, text: string) => {
+    // Put text back into a chat's message box (its draft, and the box itself when it is on
+    // screen): after what is typed there, or in its place (`replace`: a restored checkpoint)
+    const restoreToInput = (sessionId: string, text: string, replace = false) => {
       const existingDraft = sessionDraftsRef.current.get(sessionId)
-      const existingText = coerceInputText(existingDraft?.text)
-      const restoredText = coerceInputText(text)
-      const restored = existingText
-        ? `${existingText}\n\n${restoredText}`
-        : restoredText
+      const restored = replace
+        ? coerceInputText(text)
+        : appendRestoredInput(existingDraft?.text, text)
       handleInputChange(sessionId, restored)
       // handleInputChange updates the ref but ChatPage has local state.
       // Dispatch a custom event so ChatPage re-reads the draft.
@@ -975,8 +973,9 @@ export default function App() {
             break
           }
           case 'restore_input': {
-            // Queued messages were removed from chat on abort — restore their text to the input field.
-            restoreToInput(sessionId, effect.text)
+            // Queued messages removed from chat on abort (added after the draft), or a restored
+            // checkpoint's prompt (in place of the draft)
+            restoreToInput(sessionId, effect.text, effect.replace)
             break
           }
           case 'stopped_by_user': {

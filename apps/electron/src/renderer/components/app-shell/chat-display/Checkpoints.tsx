@@ -58,7 +58,7 @@ interface RestoreCheckpointActionProps {
   disabled?: boolean
 }
 
-/** Restore action under a user message, with a confirmation that lists the files that will change. */
+/** Restore action beside Copy under a user message, with a confirmation that lists the files that will change. */
 export function RestoreCheckpointAction({ sessionId, messageId, disabled }: RestoreCheckpointActionProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
@@ -115,7 +115,8 @@ export function RestoreCheckpointAction({ sessionId, messageId, disabled }: Rest
         disabled={disabled}
         onClick={() => setOpen(true)}
         data-touch-reveal="true"
-        className="text-secondary opacity-0 transition-opacity duration-micro ease-out-subtle group-hover/checkpoint:opacity-100 group-hover/checkpoint:duration-instant focus-visible:opacity-100 data-[state=open]:opacity-100"
+        // Revealed with Copy beside it, on hover of the user message (UserMessageBubble's group)
+        className="text-secondary opacity-0 transition-opacity duration-micro ease-out-subtle group-hover/user-message:opacity-100 group-hover/user-message:duration-instant focus-visible:opacity-100 data-[state=open]:opacity-100"
       >
         <History aria-hidden />
         {t("chat.checkpoint.restore")}
