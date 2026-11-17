@@ -13,7 +13,8 @@
  * (mode-manager.ts).
  *
  * Only for turns someone can answer a prompt in (`isAttendedSession`), user-authored, not slash
- * commands, and only while the setting is on (Settings > AI > Smart intent detection).
+ * commands, not in a project's thread or coordinator (they judge the person's words themselves),
+ * and only while the setting is on (Settings > AI > Smart intent detection).
  */
 
 import { detectMessageIntent, isConfidentQuestion, QUESTION_TURN_REMINDER, type IntentDetection } from '@nexgile/shared/agent/intent'
@@ -49,6 +50,10 @@ export function detectTurnIntent(
   const enabled = turn.enabled ?? getIntentDetectionEnabled
   // A message the app sends on someone else's behalf (`sender`) is not the person's question
   if (!isAttendedSession(managed) || options?.hidden || options?.sender || message.trim().startsWith('/')) return null
+  // A project's thread or coordinator reads the person's words itself (its prompt says how to tell a
+  // question from a request), so no keyword check decides for it: one would read "Show the total"
+  // as a question and keep the thread from making the change.
+  if (managed.modeLocked) return null
   try {
     if (!enabled()) return null
     // The app said how the message reads (Markdown Review sends edit requests as actions).

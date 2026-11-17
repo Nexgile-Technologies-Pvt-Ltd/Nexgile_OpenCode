@@ -603,6 +603,7 @@ export const StartThreadSchema = z.object({
   waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for (at most 10): it starts once each has finished, its worktree from their branches'),
   budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
   repositories: z.array(z.string().min(1)).max(5).optional().describe('Only when one task changes several of the project\'s repositories (an API and the app that calls it): each a git repository in the project\'s folder, by its path (relative to the project\'s folder, or full). The thread gets a worktree and branch in each and opens a linked pull request in each it changed. The first is its own folder when the project\'s folder is not a repository itself.'),
+  for_thread: z.string().optional().describe('When a thread asked you for this work (its message to you): that thread\'s id. It is told which thread took the work, and the person\'s words it passed on go to the new thread as their message.'),
 });
 
 export const ListThreadsSchema = z.object({
@@ -762,12 +763,14 @@ export const RunAppSchema = z.object({
 export const MessageProjectSchema = z.object({
   to: z.string().min(1).describe('"coordinator", or the id of a thread you wait for or that waits for you'),
   message: z.string().min(1).max(4000).describe('Your message: short, and what the other side needs now'),
+  with_person_message: z.boolean().optional().describe('true: the person\'s last message in your chat goes with yours, word for word, so the coordinator reads their own words (when you pass on what they asked of you). Only to the coordinator'),
 });
 
 // A thread's place in its "Done when" lines, shown live on its checklist.
 export const DoneWhenProgressSchema = z.object({
   working_on: z.number().int().min(1).optional().describe('The number of the "Done when" line you work on now (1 is the first). Leave it out between lines'),
   met: z.array(z.number().int().min(1)).max(50).optional().describe('The numbers of the lines you have met so far'),
+  lines: z.array(z.string().min(1).max(300)).min(1).max(10).optional().describe('Your "Done when" lines in full, when what you are asked to do changed: each line that still holds as it is, a changed line as it now reads, a new line for new work. They replace your lines before working_on and met are read, which number these lines'),
 });
 
 // THR-13: a thread asks the person for another folder its task needs.
@@ -1391,16 +1394,16 @@ Read before you overwrite, and tell the user what you changed.`,
 - insert_pptx {path, afterSlide?}: insert the slides of a .pptx file (e.g. a deck you exported from a slides block)
 Slide numbers are 1-based.`,
 
-  start_thread: `Start one thread of this project: a separate agent that does one piece of work in the project's folder and reports back. Returns at once with the thread's id and state (Queued until it gets a place among Threads at once); never wait for it: its report arrives later as an event. Pass the person's message as message_id so its card sits under their message.`,
+  start_thread: `Start one thread of this project: a separate agent that does one piece of work in the project's folder and reports back. Returns at once with the thread's id and state (Queued until it gets a place among Threads at once); never wait for it: its report arrives later as an event. Pass the person's message as message_id so its card sits under their message. When a thread asked you for this work, pass its id as for_thread.`,
 
   report_to_project: `Report back to the project you are a thread of. The person sees your report under your thread's card, and the project's coordinator reads it.
 
 Call it when what you were asked for is done ("finished"), when you cannot go on without something the person or another thread can give, such as access, a key, a file or a decision ("blocked"), or when the task cannot be done whatever anyone gives you ("failed"). Then end your turn. Ending your turn without it reports "finished" with your last message, so call it first when you have more to say than the result, and always when you are blocked or failed.
 
 Lead with the result. Keep each field short and concrete; state only what you checked, and say how.`,
-  message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends.`,
+  message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends. To ask the coordinator for a separate thread for work outside your task, set with_person_message so the person's own words go with yours.`,
 
-  done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked.`,
+  done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked. When the person asks for more or changes what they asked for, pass lines: your whole list as it now stands, so the checklist shows the work as it is.`,
 
   request_folder: `Ask the person for another folder on this computer that your task needs and you were not given: a shared library, the API your client calls, another repository. The person answers on a card; you wait until they do: end your turn after asking, and you are told their answer.
 

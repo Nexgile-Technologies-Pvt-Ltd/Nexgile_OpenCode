@@ -454,7 +454,7 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'continueInNewSession' }>): Promise<{ sessionId: string }>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'listCheckpoints' }>): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'previewCheckpointRestore' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
-  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' | 'editCheckpointMessage' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   /** Mode switch (MSH-04): what happened to the session's profile (undefined when the mode did not change) */
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setMode' }>): Promise<import('@nexgile/shared/modes').ModeProfileOutcome | undefined>
   /** Multi-root (E2-10): returns the folders the session kept */

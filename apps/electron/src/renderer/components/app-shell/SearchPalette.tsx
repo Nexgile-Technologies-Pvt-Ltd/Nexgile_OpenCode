@@ -24,6 +24,7 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   StyledDropdownMenuContent,
+  StyledDropdownMenuSubContent,
 } from "@/components/ui/styled-dropdown"
 import { DropdownMenuProvider } from "@/components/ui/menu-context"
 import { getSessionTitle, hasUnreadMeta } from "@/utils/session"
@@ -351,6 +352,16 @@ function Hint({ label, keys }: { label: string; keys: string[] }) {
   )
 }
 
+// Submenus portal to document.body too, so they need the same layer as the
+// Search actions menu. Keep this override local to Search's menu provider.
+const SearchPaletteSubContent = React.forwardRef<
+  React.ComponentRef<typeof StyledDropdownMenuSubContent>,
+  React.ComponentPropsWithoutRef<typeof StyledDropdownMenuSubContent>
+>(({ className, ...props }, ref) => (
+  <StyledDropdownMenuSubContent {...props} ref={ref} className={cn(className, "z-floating-menu")} />
+))
+SearchPaletteSubContent.displayName = "SearchPaletteSubContent"
+
 function PaletteRow({
   item,
   index,
@@ -420,8 +431,8 @@ function PaletteRow({
                 <MoreHorizontal className="size-4" />
               </button>
             </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end" minWidth="min-w-52" onClick={(e) => e.stopPropagation()}>
-              <DropdownMenuProvider>
+            <StyledDropdownMenuContent align="end" minWidth="min-w-52" className="z-floating-menu" onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuProvider subContent={SearchPaletteSubContent}>
                 <HistorySessionMenu
                   item={item.meta}
                   sessionStatuses={sessionActions.sessionStatuses}

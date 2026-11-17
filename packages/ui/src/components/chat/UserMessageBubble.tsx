@@ -8,18 +8,27 @@
  * - Optional file attachments with thumbnails
  * - Content badges for @mentions (sources, skills)
  * - Pending/queued states (Electron only)
- * - Action row under the bubble: Copy, then the host's own actions (the chat's Restore), revealed
- *   on hover/focus like the answer footer (not in compact mode)
+ * - The time above the bubble ("edited ·" before it once the message was edited)
+ * - Action row under the bubble: Copy, Edit (when the host can take an edit), then the host's own
+ *   actions (the chat's Restore, the project chat's Delete), revealed on hover/focus like the
+ *   answer footer (not in compact mode)
+ * - Edit opens the words in a box in place of the bubble: Enter sends (the host's `edit.onSubmit`),
+ *   Shift+Enter is a new line, Esc or Cancel leaves the message as it was
+ *
+ * One component for every chat that shows the person's messages (the chat, a thread's chat, the
+ * project chat), so they all read and act the same.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Clock, Copy, MessageCircleQuestionMark } from 'lucide-react'
-import type { StoredAttachment, ContentBadge, MessageIntent } from '@nexgile/core'
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { ArrowUp, Check, Clock, Copy, Pencil, X } from 'lucide-react'
+import type { StoredAttachment, ContentBadge } from '@nexgile/core'
 import { normalizePath } from '@nexgile/core/utils'
 import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
+import { ImageContextMenu } from '../overlay/ImageContextMenu'
+import { usePlatform } from '../../context/PlatformContext'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
 import { TurnIconButton } from './turn/TurnIconButton'
 import { HOVER_REVEAL } from './turn/turn-classes'
@@ -31,6 +40,54 @@ const SKILL_ICON_TEXT = '✦'
 const SOURCE_ICON_TEXT = '⊕'
 const CONTEXT_ICON_TEXT = '⚙'
 const COMMAND_ICON_TEXT = '/'
+
+/**
+ * A labelled action in the row under a user message (Edit, Restore, Delete): a small ghost button,
+ * revealed with Copy on hover or focus of the message, always shown on devices without hover.
+ */
+export const USER_MESSAGE_ACTION =
+  "motion-press inline-flex h-control-sm shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-label-sm font-medium text-secondary select-none hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed data-[state=open]:bg-fill-hover disabled:pointer-events-none disabled:text-disabled [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 opacity-0 transition-opacity duration-micro ease-out-subtle group-hover/user-message:opacity-100 group-hover/user-message:duration-instant focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+
+export interface UserMessageActionProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  icon: ReactNode
+  label: ReactNode
+}
+
+/** One labelled action under a user message: the chat's Restore, the project chat's Delete, Edit. */
+export const UserMessageAction = forwardRef<HTMLButtonElement, UserMessageActionProps>(
+  ({ icon, label, className, type = 'button', ...props }, ref) => (
+    <button ref={ref} type={type} data-touch-reveal="true" className={cn(USER_MESSAGE_ACTION, className)} {...props}>
+      {icon}
+      {label}
+    </button>
+  ),
+)
+UserMessageAction.displayName = 'UserMessageAction'
+
+/** When a message was sent: the time today, the date and time on another day. */
+export function formatUserMessageTime(at: number | string | Date, now: Date = new Date()): string {
+  const date = at instanceof Date ? at : new Date(at)
+  if (Number.isNaN(date.getTime())) return ''
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (date.toDateString() === now.toDateString()) return time
+  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+  return `${day}, ${time}`
+}
+
+/** Editing a user message in place: what the host does with the edited words. */
+export interface UserMessageEdit {
+  /**
+   * Send the edited words. Throw to keep the box open: the error's message is shown under it (an
+   * empty message shows nothing, e.g. when the person backed out of a confirmation).
+   */
+  onSubmit: (text: string) => Promise<void>
+  /** Edit is shown but cannot be used (the chat is busy) */
+  disabled?: boolean
+  /** Editing starts: the host resets what it shows in `extra` */
+  onStart?: () => void
+  /** Under the box: files that go with the message, notes */
+  extra?: ReactNode
+}
 
 /** Markdown inside the bubble: copy rhythm from the bubble, stronger inline-code fill on the bubble fill. */
 const BUBBLE_MARKDOWN = '[&_p]:whitespace-pre-wrap [&_p]:leading-[inherit] [&_.inline-code]:bg-fill-pressed'
@@ -328,10 +385,16 @@ export interface UserMessageBubbleProps {
   isQueued?: boolean
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
-  /** Smart intent detection: 'question' shows a chip saying the turn answers without changes */
-  intent?: MessageIntent
-  /** More actions in the row under the bubble, beside Copy (the chat's Restore) */
+  /** More actions in the row under the bubble, after Copy and Edit (the chat's Restore, the project chat's Delete) */
   actions?: ReactNode
+  /** When the message was sent (ms or ISO), shown above the bubble */
+  timestamp?: number | string
+  /** The message was edited: "edited" before the time */
+  edited?: boolean
+  /** The host can take an edit: Edit beside Copy, and the box it opens */
+  edit?: UserMessageEdit
+  /** Inside the bubble, after the words (the project chat's command and files) */
+  bubbleFooter?: ReactNode
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -349,12 +412,17 @@ export function UserMessageBubble({
   badges,
   isQueued,
   compactMode,
-  intent,
   actions,
+  timestamp,
+  edited,
+  edit,
+  bubbleFooter,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
+  const { onOpenImages } = usePlatform()
   const hasAttachments = attachments && attachments.length > 0
+  const [editing, setEditing] = useState(false)
 
   // Show the queued chip while `isQueued` is true AND for at least
   // QUEUED_MIN_VISIBLE_MS after it first became true — even if the backend
@@ -426,8 +494,30 @@ export function UserMessageBubble({
     displayContent = displayContent.trim()
   }
 
+  const sentAt = timestamp !== undefined ? formatUserMessageTime(timestamp) : ''
+
+  if (editing && edit) {
+    return (
+      <div className={cn("flex w-full flex-col items-end", className)}>
+        <UserMessageEditor
+          initial={displayContent}
+          edit={edit}
+          className={maxWidth}
+          onDone={() => setEditing(false)}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className={cn("group/user-message flex w-full flex-col items-end gap-2", className)}>
+      {/* When it was sent, above the bubble */}
+      {(sentAt || edited) && (
+        <div className="-mb-1 flex items-center gap-1 text-caption text-tertiary" data-testid="user-message-time">
+          {edited && <span data-testid="chat-message-edited">{t('chat.userMessage.edited')}{sentAt ? ' ·' : ''}</span>}
+          {sentAt && <time dateTime={new Date(timestamp!).toISOString()}>{sentAt}</time>}
+        </div>
+      )}
       {/* Attachment preview row - stored attachments with thumbnails */}
       {hasAttachments && (
         <div className={cn("flex flex-wrap justify-end gap-2", maxWidth)}>
@@ -439,11 +529,22 @@ export function UserMessageBubble({
               <div
                 key={att.id || i}
                 className="shrink-0 cursor-pointer transition-opacity duration-micro ease-out-subtle hover:opacity-80 hover:duration-instant"
-                onClick={() => att.storedPath && onFileClick?.(att.storedPath)}
+                onClick={() => {
+                  if (isImage && att.storedPath && onOpenImages) {
+                    const images = attachments!.filter(item => item.type === 'image' && item.storedPath)
+                    onOpenImages(
+                      images.map(item => ({ src: item.storedPath!, label: item.name })),
+                      images.indexOf(att),
+                    )
+                  } else if (att.storedPath) {
+                    onFileClick?.(att.storedPath)
+                  }
+                }}
                 title={t('chat.clickToOpen', { name: att.name })}
               >
                 {isImage ? (
                   /* IMAGE: Square thumbnail only */
+                  <ImageContextMenu image={{ filePath: att.storedPath, name: att.name }}>
                   <div className="size-14 overflow-hidden rounded-md bg-raised shadow-elev-1">
                     {hasThumbnail ? (
                       <img
@@ -457,6 +558,7 @@ export function UserMessageBubble({
                       </div>
                     )}
                   </div>
+                  </ImageContextMenu>
                 ) : (
                   /* DOCUMENT: Bubble with thumbnail/icon + 2-line text */
                   <div className="flex items-center gap-2.5 rounded-lg bg-user-message-bubble py-1.5 pl-1.5 pr-3">
@@ -526,32 +628,11 @@ export function UserMessageBubble({
               </Markdown>
             )
           }
+          {bubbleFooter}
         </div>
       </div>
 
-      {/* Smart intent detection: the message was read as a question, so the turn answers
-          without changes (any change asks first). */}
-      {intent === 'question' && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                className={cn("flex items-center gap-1 text-tertiary", maxWidth)}
-                data-testid="user-message-intent"
-                data-intent="question"
-              >
-                <MessageCircleQuestionMark className="size-3" aria-hidden="true" />
-                <span className="text-caption font-normal">{t('chat.intent.question')}</span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-[280px]">
-              {t('chat.intent.questionTooltip')}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-
-      {/* Actions under the bubble, right-aligned: Copy beside the host's own (Restore).
+      {/* Actions under the bubble, right-aligned: Copy, Edit, then the host's own (Restore, Delete).
           -mt-1.5 sits the row 2px under the bubble, as the Restore row did. */}
       {!compactMode && (
         <div className="-mt-1.5 flex items-center justify-end gap-0.5">
@@ -567,9 +648,93 @@ export function UserMessageBubble({
               className="select-none"
             />
           </div>
+          {edit && (
+            <UserMessageAction
+              icon={<Pencil aria-hidden />}
+              label={t('chat.userMessage.edit')}
+              aria-label={t('chat.userMessage.editLabel')}
+              title={t('chat.userMessage.editLabel')}
+              disabled={edit.disabled}
+              onClick={() => { edit.onStart?.(); setEditing(true) }}
+              data-testid="chat-message-edit"
+            />
+          )}
           {actions}
         </div>
       )}
+    </div>
+  )
+}
+
+/** The box Edit opens in place of the bubble: Enter sends, Shift+Enter is a new line, Esc cancels. */
+function UserMessageEditor({ initial, edit, className, onDone }: {
+  initial: string
+  edit: UserMessageEdit
+  className?: string
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(initial)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    if (busy) return
+    setBusy(true)
+    setRefusal(null)
+    try {
+      await edit.onSubmit(text)
+      onDone()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message) setRefusal(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className={cn("w-full space-y-1.5 rounded-xl bg-user-message-bubble px-3 py-2 text-label", className)} data-editing="true">
+      <div className="text-label-sm text-tertiary">{t('chat.userMessage.editTitle')}</div>
+      <div className="flex items-end gap-2">
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(event) => { setText(event.target.value); setRefusal(null) }}
+          onFocus={(event) => { const end = event.currentTarget.value.length; event.currentTarget.setSelectionRange(end, end) }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              onDone()
+            } else if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              void send()
+            }
+          }}
+          aria-label={t('chat.userMessage.editTitle')}
+          rows={Math.min(8, Math.max(2, text.split('\n').length))}
+          className="min-h-11 flex-1 resize-none rounded-md bg-background px-2.5 py-1.5 text-copy text-foreground outline-none inset-ring inset-ring-border focus-visible:inset-ring-accent"
+          data-testid="chat-edit-input"
+        />
+        <TurnIconButton
+          aria-label={t('chat.userMessage.editSend')}
+          tooltip
+          icon={<ArrowUp />}
+          disabled={busy}
+          onClick={() => void send()}
+          className="bg-accent-solid text-on-accent hover:bg-accent-solid hover:text-on-accent"
+          data-testid="chat-edit-send"
+        />
+        <TurnIconButton
+          aria-label={t('chat.userMessage.editCancel')}
+          tooltip
+          icon={<X />}
+          onClick={onDone}
+          data-testid="chat-edit-cancel"
+        />
+      </div>
+      {edit.extra}
+      {refusal && <div className="text-label-sm text-destructive" role="alert" data-testid="chat-edit-refusal">{refusal}</div>}
     </div>
   )
 }

@@ -326,6 +326,12 @@ export const threadBudgetSchema = z.object({
 /** THR-10: a message from another thread (or the coordinator) waiting for a thread's next turn. */
 export const threadInboxMessageSchema = z.object({ from: nonEmpty, text: z.string(), at: isoTime })
 export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
+/** What the person wrote in a thread's pane, or what the coordinator told it: kept on its record. */
+export const threadSaidSchema = z.object({ text: z.string(), at: isoTime })
+export type ThreadSaid = z.infer<typeof threadSaidSchema>
+/** The person's words a thread's record keeps (`personSaid`), and the longest each one is kept. */
+export const THREAD_PERSON_SAID_KEPT = 10
+export const THREAD_PERSON_SAID_MAX = 2_000
 /** THR-24: a thread trying its failed request again by itself. */
 export const THREAD_RETRY_KINDS = ['failed', 'provider_limit'] as const
 export const threadRetrySchema = z.object({
@@ -428,6 +434,11 @@ export const threadRecordSchema = z.object({
   task: z.string(),
   /** The person's message it was started for: the chat entry its card sits under. */
   fromEntryId: nonEmpty.optional(),
+  /**
+   * The thread that asked the coordinator for this one (`message_project`), and the person's words
+   * it passed on from its own pane, word for word, when it did. That thread is told this one took the work.
+   */
+  askedBy: z.object({ threadId: nonEmpty, personWords: z.string().optional() }).optional().catch(undefined),
   createdAt: isoTime,
   /** Its last step, report or message. */
   lastActivityAt: isoTime.optional(),
@@ -464,9 +475,15 @@ export const threadRecordSchema = z.object({
   doneWhen: z.array(nonEmpty),
   /**
    * Where its running turn is in those lines, as it says (`done_when_progress`): the line it works
-   * on and the lines met so far, by their text. Cleared when a turn starts; its report then decides.
+   * on and the lines met so far, by their text. A new turn starts with only the lines met before
+   * (none after Verify sent it back); its report then decides.
    */
   doneWhenProgress: z.object({ working: z.string().optional(), met: z.array(z.string()), at: isoTime }).optional().catch(undefined),
+  /**
+   * When its "Done when" lines last changed after it started (the person's Edit, or its own
+   * `done_when_progress` with `lines`): a report from before then answers only the lines it names.
+   */
+  doneWhenSetAt: isoTime.optional(),
   labels: z.array(nonEmpty),
   /** Working: its session has a turn running. Cleared when the turn ends. */
   running: z.boolean().optional(),
@@ -540,6 +557,14 @@ export const threadRecordSchema = z.object({
   startedFrom: z.array(nonEmpty).optional(),
   /** THR-10: messages from other threads held for it (it was finished and could not be run again), oldest first. */
   inbox: z.array(threadInboxMessageSchema).max(50).optional(),
+  /**
+   * What the person wrote to it in its pane after it was started, oldest first (the last
+   * `THREAD_PERSON_SAID_KEPT`, each cut at `THREAD_PERSON_SAID_MAX`): the coordinator's table shows
+   * the last, and Verify threads weighs them all. One that cannot be read is dropped.
+   */
+  personSaid: z.array(threadSaidSchema).optional().catch(undefined),
+  /** What the coordinator last told it with `message_thread` (its own words, not the person's). */
+  coordinatorSaid: threadSaidSchema.optional().catch(undefined),
   /**
    * THR-11: where its last turn started, for **Last turn** in Review changes: when it started and
    * the commit `refs/nexgile/turns/<thread8>` holds of its worktree (or the folder it works in) as
@@ -833,6 +858,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     to: nonEmpty,
     text: z.string(),
     delivery: z.enum(['steered', 'ran', 'held', 'coordinator']),
+    /** To the coordinator: the person's own last message in the sender's pane, word for word, which it passed on. */
+    personWords: z.string().optional(),
   }),
   /**
    * THR-17: several attempts at one task, each with what it runs on and its expected cost, the total

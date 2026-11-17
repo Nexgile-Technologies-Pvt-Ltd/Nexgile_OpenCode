@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { X, Image as ImageIcon } from "lucide-react"
-import { Spinner, FileTypeIcon, getFileTypeLabel, ImagePreviewOverlay } from "@nexgile/ui"
+import { Spinner, FileTypeIcon, getFileTypeLabel, ImagePreviewOverlay, ImageContextMenu } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import type { FileAttachment } from "../../../shared/types"
 
@@ -26,15 +26,36 @@ interface AttachmentPreviewProps {
  * - Loading placeholders while files are being read
  */
 export function AttachmentPreview({ attachments, onRemove, disabled, loadingCount = 0 }: AttachmentPreviewProps) {
+  const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
+  const images = React.useMemo(() => attachments.filter(attachment => attachment.type === 'image'), [attachments])
+  const previewItems = React.useMemo(() => images.map(attachment => ({ src: attachment.path || attachment.name, label: attachment.name })), [images])
+  const loadPreviewImage = React.useCallback(async (path: string) => {
+    const attachment = images.find(image => (image.path || image.name) === path)
+    if (!attachment) throw new Error('Image attachment is no longer available.')
+    for (const source of imageSources(attachment)) {
+      const decoded = await new Promise<boolean>(resolve => {
+        const image = new window.Image()
+        image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0)
+        image.onerror = () => resolve(false)
+        image.src = source
+      })
+      if (decoded) return source
+    }
+    throw new Error('Could not display this image.')
+  }, [images])
+  const previewItem = previewIndex === null ? undefined : previewItems[previewIndex]
+  const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
   if (attachments.length === 0 && loadingCount === 0) return null
 
   return (
-    // Tiles start on the draft text's edge (the composer's card pad), like the toolbar's first glyph
+    <>
+    {/* Tiles start on the draft text's edge (the composer's card pad), like the toolbar's first glyph */}
     <div className="flex gap-2 overflow-x-auto px-card-pad pt-2.5 pb-0.5">
       {attachments.map((attachment, index) => (
         <AttachmentBubble
           key={`${attachment.path}-${index}`}
           attachment={attachment}
+          onPreview={() => setPreviewIndex(images.indexOf(attachment))}
           onRemove={() => onRemove(index)}
           disabled={disabled}
         />
@@ -44,6 +65,18 @@ export function AttachmentPreview({ attachments, onRemove, disabled, loadingCoun
         <LoadingBubble key={`loading-${i}`} />
       ))}
     </div>
+    {previewItem && (
+      <ImagePreviewOverlay
+        isOpen
+        onClose={() => setPreviewIndex(null)}
+        filePath={previewItem.src}
+        items={previewItems}
+        initialIndex={previewIndex!}
+        loadDataUrl={loadPreviewImage}
+        theme={isDark ? 'dark' : 'light'}
+      />
+    )}
+    </>
   )
 }
 
@@ -57,6 +90,7 @@ function LoadingBubble() {
 
 interface AttachmentBubbleProps {
   attachment: FileAttachment
+  onPreview: () => void
   onRemove: () => void
   disabled?: boolean
 }
@@ -91,7 +125,7 @@ export function imageSources(attachment: Pick<FileAttachment, 'type' | 'mimeType
   return sources
 }
 
-function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubbleProps) {
+function AttachmentBubble({ attachment, onPreview, onRemove, disabled }: AttachmentBubbleProps) {
   const { t } = useTranslation()
   const isImage = attachment.type === 'image'
   const hasThumbnail = !!attachment.thumbnailBase64
@@ -100,11 +134,8 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
   const [sourceIndex, setSourceIndex] = React.useState(0)
   React.useEffect(() => setSourceIndex(0), [sources])
   const imageSrc = sources[sourceIndex] ?? null
-  const [previewOpen, setPreviewOpen] = React.useState(false)
   // Full size in the preview: the image itself when it decodes, else the best that did
   const previewSrc = sources[0] && sourceIndex === 0 ? sources[0] : imageSrc
-  // The page is dark when the theme put `dark` on <html> (no theme provider in the playground)
-  const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
 
   return (
     <div className="group relative shrink-0 select-none pt-1.5 pr-1.5">
@@ -134,9 +165,10 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
         /* IMAGE: Square thumbnail only */
         imageSrc ? (
           // Click (or Enter) opens it full size, as Claude's composer does
+          <ImageContextMenu image={{ filePath: attachment.path, src: previewSrc ?? undefined, name: attachment.name }}>
           <button
             type="button"
-            onClick={() => setPreviewOpen(true)}
+            onClick={onPreview}
             aria-label={t('attachments.openImage', { name: attachment.name })}
             title={attachment.name}
             className="block h-16 w-16 cursor-zoom-in overflow-hidden rounded-lg bg-sunken shadow-elev-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -151,6 +183,7 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
               onError={() => setSourceIndex(i => i + 1)}
             />
           </button>
+          </ImageContextMenu>
         ) : (
           <div
             className="flex h-16 w-16 items-center justify-center rounded-lg bg-sunken shadow-elev-0"
@@ -184,16 +217,6 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
             </span>
           </div>
         </div>
-      )}
-      {previewOpen && previewSrc && (
-        <ImagePreviewOverlay
-          isOpen
-          onClose={() => setPreviewOpen(false)}
-          filePath={attachment.name}
-          title={attachment.name}
-          loadDataUrl={() => Promise.resolve(previewSrc)}
-          theme={isDark ? 'dark' : 'light'}
-        />
       )}
     </div>
   )

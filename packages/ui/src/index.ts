@@ -18,6 +18,9 @@
 export * from './motion'
 
 // Context
+export { ImageContextMenu } from './components/overlay/ImageContextMenu'
+export type { ImageContextAction, ImageContextSource } from './context/PlatformContext'
+
 export {
   PlatformProvider,
   usePlatform,
@@ -35,6 +38,9 @@ export {
   TurnCardActionsMenu,
   ResponseCard,
   UserMessageBubble,
+  UserMessageAction,
+  USER_MESSAGE_ACTION,
+  formatUserMessageTime,
   SystemMessage,
   FileTypeIcon,
   getFileTypeLabel,
@@ -62,6 +68,8 @@ export {
   type TurnCardActionsMenuProps,
   type ResponseCardProps,
   type UserMessageBubbleProps,
+  type UserMessageActionProps,
+  type UserMessageEdit,
   type SystemMessageProps,
   type SystemMessageType,
   type FileTypeIconProps,

@@ -157,6 +157,27 @@ describe('session checkpoints', () => {
     expect(managed.branchFromSdkSessionId).toBeUndefined()
   })
 
+  // Edit, as in Claude: back to before the message, then the edited words in its place
+  it('edits a sent message: restores to before it and sends the edited words, leaving the message box alone', async () => {
+    const managed = await session('edit')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    await sm.sendMessage(managed.id, 'write b.txt bee')
+    const second = userIds(managed)[1]!
+
+    await expect(sm.editCheckpointMessage(managed.id, second, '   ')).rejects.toThrow('Write the message to send')
+    const outcome = await sm.editCheckpointMessage(managed.id, second, 'write a.txt TWO')
+    expect(outcome.restoredPrompt).toBe('write a.txt two')
+    const truncated = events.find(e => e.type === 'messages_truncated')
+    expect(truncated).toMatchObject({ fromMessageId: second })
+    expect(truncated.restoredPrompt).toBeUndefined()
+    // The edited message runs as the new turn
+    for (let i = 0; i < 50 && managed.messages.length < 4; i++) await new Promise(resolve => setTimeout(resolve, 20))
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1', 'write a.txt TWO', 'done 4'])
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('TWO')
+    expect(existsSync(file('b.txt'))).toBe(false)
+  })
+
   it('seeds a fresh backend session when the remaining reply has no turn anchor', async () => {
     const managed = await session('seeded')
     await sm.sendMessage(managed.id, 'write a.txt one')
@@ -212,5 +233,43 @@ describe('session checkpoints', () => {
     managed.isProcessing = true
     await expect(sm.revertLatestTurn(managed.id)).rejects.toThrow(/Stop the current response/)
     await expect(sm.restoreCheckpoint(managed.id, userIds(managed)[0]!)).rejects.toThrow(/Stop the current response/)
+  })
+
+  it("the chat's Restore and Edit stop a reply that is still running, then rewind", async () => {
+    const managed = await session('mid-reply')
+    const agent = await (sm as any).getOrCreateAgent(managed)
+    const plain = agent.chat
+    let release = () => {}
+    // "slow a.txt" changes a.txt, then works on until it is stopped
+    agent.chat = async function* (message: string) {
+      if (!message.startsWith('slow')) return yield* plain(message)
+      await captureCheckpointForToolUse(managed.id, 'Write', { file_path: 'a.txt', content: 'slow' })
+      writeFileSync(file('a.txt'), 'slow')
+      await new Promise<void>(resolve => { release = resolve })
+    }
+    agent.forceAbort = () => release()
+    agent.dispose = () => {}
+    // As the real factory does: the session holds its agent (Stop reaches it through the session)
+    ;(sm as any).getOrCreateAgent = async (m: any) => (m.agent = agent)
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 20))
+      expect(check()).toBe(true)
+    }
+
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    void sm.sendMessage(managed.id, 'slow a.txt')
+    await until(() => managed.isProcessing && readFileSync(file('a.txt'), 'utf-8') === 'slow')
+    const outcome = await sm.restoreCheckpoint(managed.id, userIds(managed)[1]!, { stopReply: true })
+    expect(outcome.restoredPrompt).toBe('slow a.txt')
+    expect(managed.isProcessing).toBe(false)
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1'])
+
+    void sm.sendMessage(managed.id, 'slow a.txt')
+    await until(() => managed.isProcessing && readFileSync(file('a.txt'), 'utf-8') === 'slow')
+    await sm.editCheckpointMessage(managed.id, userIds(managed)[1]!, 'write a.txt edited')
+    await until(() => managed.messages.length === 4 && !managed.isProcessing)
+    expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1', 'write a.txt edited', 'done 2'])
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('edited')
   })
 })

@@ -78,6 +78,8 @@ export interface FullscreenOverlayBaseProps {
   subtitle?: string
   /** Right-side header actions (e.g. diff controls) */
   headerActions?: ReactNode
+  /** Optional custom toolbar; other overlays keep the structured header. */
+  header?: ReactNode
   /** When provided, renders a built-in copy button in the header right actions area */
   copyContent?: string
 
@@ -103,6 +105,7 @@ export function FullscreenOverlayBase({
   onTitleClick,
   subtitle,
   headerActions,
+  header,
   copyContent,
   error,
 }: FullscreenOverlayBaseProps) {
@@ -110,7 +113,7 @@ export function FullscreenOverlayBase({
 
   // Determine if we should render the structured header.
   // Any header-related prop triggers header rendering.
-  const hasHeader = !!(typeBadge || filePath || title || subtitle || headerActions || copyContent)
+  const hasHeader = !!(header || typeBadge || filePath || title || subtitle || headerActions || copyContent)
   const overlayIdRef = useRef(`fullscreen-overlay-${Math.random().toString(36).slice(2)}`)
 
   useEffect(() => {
@@ -192,7 +195,7 @@ export function FullscreenOverlayBase({
               Insets past the window's caption buttons (Windows desktop app; 0 elsewhere). */}
           {hasHeader && (
             <div className="absolute top-0 left-0 right-0 z-10" style={{ paddingRight: 'var(--titlebar-caption-inset, 0px)' }}>
-              <FullscreenOverlayBaseHeader
+              {header ?? <FullscreenOverlayBaseHeader
                 onClose={onClose}
                 typeBadge={typeBadge}
                 filePath={filePath}
@@ -201,7 +204,7 @@ export function FullscreenOverlayBase({
                 subtitle={subtitle}
                 headerActions={headerActions}
                 copyContent={copyContent}
-              />
+              />}
             </div>
           )}
         </Dialog.Content>

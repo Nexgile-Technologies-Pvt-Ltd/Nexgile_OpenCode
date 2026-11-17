@@ -73,6 +73,14 @@ describe('smart intent detection for a turn', () => {
     expect(detectTurnIntent(managedSession({ taskRunId: 'run-1' }), 'What changed?', undefined, on)).toBeNull()
   })
 
+  it('leaves a project\'s thread or coordinator to judge the person\'s words itself', () => {
+    const thread = managedSession({ modeLocked: true })
+    expect(detectTurnIntent(thread, 'Show amounts in euros instead of dollars.', undefined, on)).toBeNull()
+    expect(thread.turnIntent).toBeNull()
+    expect(applyTurnIntent(host(), thread, undefined, null)).toBeNull()
+    expect(getTurnPermissionCeiling(SESSION)).toBeFalsy()
+  })
+
   it('takes the app\'s hint instead of reading the message (Markdown Review edit requests)', () => {
     const managed = managedSession()
     const detection = detectTurnIntent(managed, 'Review comments on `a.md`: is this needed?', { intent: 'action' }, on)

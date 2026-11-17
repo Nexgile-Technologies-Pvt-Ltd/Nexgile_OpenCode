@@ -9,7 +9,7 @@ import { IconButton } from "@/components/ui/button"
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
 import type { Message } from "../../../../shared/types"
 import { ErrorMessage } from "./ErrorMessage"
-import { RestoreCheckpointAction } from "./Checkpoints"
+import { RestoreCheckpointAction, useCheckpointEdit } from "./Checkpoints"
 
 /**
  * MessageBubble - Renders a single message based on its role
@@ -42,7 +42,7 @@ export interface MessageBubbleProps {
   compactMode?: boolean
   /** Callback to resend the user message that preceded an error */
   onRetry?: () => void
-  /** A user message with a checkpoint: its Restore action, beside Copy under the bubble */
+  /** A user message with a checkpoint: Edit and Restore beside Copy under the bubble */
   restore?: { sessionId: string; messageId: string; disabled?: boolean }
 }
 
@@ -66,8 +66,10 @@ export function MessageBubble({
   restore,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
+  // Edit (as in Claude): back to before the message, then the edited words in its place
+  const { edit, dialog: editDialog } = useCheckpointEdit(message.role === 'user' ? restore : undefined)
 
-  // === USER MESSAGE: Right-aligned bubble with attachments above ===
+  // === USER MESSAGE: Right-aligned bubble with attachments above, its time above it ===
   if (message.role === 'user') {
     const bubble = (
       <UserMessageBubble
@@ -76,19 +78,21 @@ export function MessageBubble({
         badges={message.badges}
         isPending={message.isPending}
         isQueued={message.isQueued}
-        intent={message.intent}
         onUrlClick={onOpenUrl}
         onFileClick={onOpenFile}
         compactMode={compactMode}
+        timestamp={message.timestamp}
+        edit={edit}
         actions={restore && (
           <RestoreCheckpointAction sessionId={restore.sessionId} messageId={restore.messageId} disabled={restore.disabled} />
         )}
       />
     )
-    if (!message.modelRoute) return bubble
+    if (!message.modelRoute) return <>{bubble}{editDialog}</>
     return (
       <div className="flex flex-col">
         {bubble}
+        {editDialog}
         <TurnModelRouteNote route={message.modelRoute} />
       </div>
     )
@@ -255,13 +259,12 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
-    prev.message.intent === next.message.intent &&
     prev.message.modelRoute === next.message.modelRoute &&
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode &&
-    // Restore appears once the checkpoint loads, and is disabled while the session runs
+    // Edit and Restore appear once the message is in, and wait only for the server to take it
     prev.restore?.sessionId === next.restore?.sessionId &&
     prev.restore?.messageId === next.restore?.messageId &&
     prev.restore?.disabled === next.restore?.disabled

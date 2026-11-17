@@ -106,6 +106,9 @@ function browserSessionKey(sessionId: string, browserSession: string): string {
 export class BrowserPaneManager implements IBrowserPaneManager {
   instances: Map<string, BrowserInstance> = new Map()
 
+  /** First navigation must not race the new tab's startup page or its fallback. */
+  initialPageLoads = new WeakMap<BrowserInstance, Promise<void>>()
+
   destroyingIds: Set<string> = new Set()
 
   stateChangeCallback: ((info: BrowserInstanceInfo) => void) | null = null
@@ -412,10 +415,14 @@ export class BrowserPaneManager implements IBrowserPaneManager {
           this.markToolbarReady(instance, 'toolbar-load-finalized')
         }
       })
-    void this.loadEmptyStatePage(instance).catch((error) => {
+    const initialPageLoad = this.loadEmptyStatePage(instance).catch(async (error) => {
+      if (this.instances.get(instanceId) !== instance || pageView.webContents.isDestroyed()) return
       mainLog.warn(`[browser-pane] empty-state load failed id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
-      void pageView.webContents.loadURL('about:blank')
+      await pageView.webContents.loadURL('about:blank').catch((fallbackError) => {
+        mainLog.warn(`[browser-pane] empty-state fallback failed id=${instance.id}: ${String(fallbackError)}`)
+      })
     })
+    this.initialPageLoads.set(instance, initialPageLoad)
 
     return instanceId
   }

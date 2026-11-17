@@ -1545,6 +1545,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // the processing state changes, which is when a turn adds, reverts or drops one.
   const checkpointReloadKey = `${session?.messages.length ?? 0}:${session?.isProcessing ? 1 : 0}:${session?.messages.at(-1)?.id ?? ''}`
   const checkpoints = useSessionCheckpoints(session?.id, checkpointReloadKey)
+  // The prompt of the turn that is running: its checkpoint is taken as the turn starts, but the list
+  // only reloads when the transcript changes, so Edit and Restore would show only once the reply
+  // ended. They show with Copy as soon as the message is in; used mid-reply, they stop it first.
+  const runningPromptId = useMemo(() => {
+    if (!session?.isProcessing) return undefined
+    const prompt = session.messages.findLast(m => m.role === 'user' && !m.hidden && !m.sender && !m.isQueued && !m.steered)
+    return prompt ? (prompt.serverId ?? prompt.id) : undefined
+  }, [session?.isProcessing, session?.messages])
   const latestCheckpoint = useMemo(
     () => [...checkpoints.values()].find(c => c.isLatest),
     [checkpoints]
@@ -1786,9 +1794,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
-                            // Restore sits beside Copy, under the bubble
-                            restore={!compactMode && session && checkpoints.has(turn.message.serverId ?? turn.message.id)
-                              ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: session.isProcessing }
+                            // Edit and Restore sit beside Copy, under the bubble. They work while a reply
+                            // runs (the server stops it first); only a message the server has not taken
+                            // in yet has nothing to rewind to.
+                            restore={!compactMode && session && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
+                              ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: !!turn.message.isPending }
                               : undefined}
                           />
                         </TurnFrame>

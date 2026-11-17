@@ -80,9 +80,17 @@ const contextMenuComponents: MenuComponents = {
  * Provider for dropdown menu context.
  * Wrap dropdown menu content with this to use dropdown primitives.
  */
-export function DropdownMenuProvider({ children }: { children: React.ReactNode }) {
+export function DropdownMenuProvider({ children, subContent }: {
+  children: React.ReactNode
+  /** Optional submenu presentation for menus hosted above a dialog. */
+  subContent?: typeof StyledDropdownMenuSubContent
+}) {
+  const components = React.useMemo(
+    () => subContent ? { ...dropdownComponents, SubContent: subContent } : dropdownComponents,
+    [subContent],
+  )
   return (
-    <MenuComponentsContext.Provider value={dropdownComponents}>
+    <MenuComponentsContext.Provider value={components}>
       {children}
     </MenuComponentsContext.Provider>
   )

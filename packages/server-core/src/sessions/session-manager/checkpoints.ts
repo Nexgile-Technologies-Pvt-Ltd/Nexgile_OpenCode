@@ -45,6 +45,8 @@ import type {
   SessionCheckpointFile,
 } from '@nexgile/shared/protocol'
 import { generateMessageId, type Message } from '@nexgile/core/types'
+import type { FileAttachment } from '@nexgile/shared/protocol'
+import { readFileAttachment } from '@nexgile/shared/utils'
 import { sessionLog } from './runtime'
 import { getClaudeTurnAnchor, getPiTurnAnchor, isClaudeMessageUuid } from './turn-anchors'
 import { findPiCutBeforePrompt } from './pi-session-cut'
@@ -84,6 +86,29 @@ function assertIdle(managed: ManagedSession, action: string): void {
   if (managed.isProcessing || managed.messageQueue.length > 0) {
     throw new Error(`Stop the current response before you ${action}.`)
   }
+}
+
+/** How long a rewind waits for a reply it stopped to wind down (Stop forces that after 5s). */
+const STOPPED_REPLY_SETTLE_MS = 7000
+
+/**
+ * The chat's Restore and Edit work while a reply runs, as in Claude: the reply stops first (as with
+ * Stop, without the "Response interrupted" note: the rewind takes the turn out anyway), and the
+ * rewind waits until the turn has wound down.
+ */
+async function stopReplyFirst(this: SessionManager, managed: ManagedSession): Promise<void> {
+  if (!managed.isProcessing) return
+  const settled = new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      off()
+      resolve()
+    }
+    const timer = setTimeout(done, STOPPED_REPLY_SETTLE_MS)
+    const off = this.onSessionComplete(event => { if (event.sessionId === managed.id) done() })
+  })
+  await this.cancelProcessing(managed.id, true)
+  await settled
 }
 
 /** The last prompt the user wrote: the one whose turn Revert undoes. */
@@ -184,9 +209,12 @@ export async function previewCheckpointRestore(this: SessionManager, sessionId: 
 /**
  * KR-107: files and conversation back to just before this prompt. `files: false` (THR-12) cuts the
  * conversation only: a thread's Conversation only rewind, or one whose worktree git already put back.
+ * `prompt: false` leaves the message box alone (an edit sends the new words itself). `stopReply`
+ * (the chat's Restore and Edit) stops a reply that is running first; without it a running turn refuses.
  */
-export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }): Promise<CheckpointRestoreOutcome> {
+export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
+  if (options?.stopReply) await stopReplyFirst.call(this, managed)
   assertIdle(managed, 'restore a checkpoint')
   await this.ensureMessagesLoaded(managed)
   const sessionPath = sessionFolder(managed)
@@ -246,9 +274,31 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
 
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'messages_truncated', sessionId, fromMessageId: messageId, restoredPrompt }, managed.workspace.id)
+  this.sendEvent({ type: 'messages_truncated', sessionId, fromMessageId: messageId, ...(options?.prompt === false ? {} : { restoredPrompt }) }, managed.workspace.id)
   sessionLog.info(`Restored session ${sessionId} to checkpoint ${messageId}: ${result.written.length} written, ${result.deleted.length} deleted, ${result.skipped.length} skipped, ${result.failed.length} failed`)
   return { ...result, restoredPrompt }
+}
+
+/**
+ * Edit a sent message, as in Claude: files and conversation back to just before it (Restore), then
+ * the edited words are sent in its place with the files it carried. The message box is left alone.
+ * A reply that is running stops first. Resolves once the restore is done; the new turn runs on.
+ */
+export async function editCheckpointMessage(this: SessionManager, sessionId: string, messageId: string, text: string): Promise<CheckpointRestoreOutcome> {
+  const words = text.trim()
+  if (!words) throw new Error('Write the message to send')
+  const managed = getManaged.call(this, sessionId)
+  await this.ensureMessagesLoaded(managed)
+  const stored = managed.messages.find(m => m.id === messageId)?.attachments ?? []
+  const outcome = await restoreCheckpoint.call(this, sessionId, messageId, { prompt: false, stopReply: true })
+  const files = stored.flatMap((attachment): FileAttachment[] => {
+    const file = readFileAttachment(attachment.storedPath)
+    return file ? [{ ...file, name: attachment.name }] : []
+  })
+  if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)
+  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined).catch(error =>
+    sessionLog.error(`Edit of ${messageId} in ${sessionId}: the edited message failed to send:`, error))
+  return outcome
 }
 
 /**

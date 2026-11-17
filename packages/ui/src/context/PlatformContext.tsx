@@ -12,6 +12,13 @@
 
 import { createContext, useContext, type ReactNode } from 'react'
 
+export type ImageContextAction = 'open-tab' | 'add-to-chat' | 'copy' | 'reveal' | 'download'
+export interface ImageContextSource {
+  filePath?: string
+  src?: string
+  name: string
+}
+
 /**
  * Platform-specific actions that components may need
  * All actions are optional - platforms only implement what they support
@@ -23,12 +30,21 @@ export interface PlatformActions {
    */
   onOpenFile?: (path: string) => void
 
+  /** Open the images attached to one message, starting at the clicked image. */
+  onOpenImages?: (items: { src: string; label?: string }[], initialIndex: number) => void
+
   /**
    * Open a file directly in the system editor, bypassing the link interceptor.
    * Used by overlay header badges — when already viewing a file, "Open" should
    * launch an external editor, not re-trigger the in-app preview.
    */
   onOpenFileExternal?: (path: string) => void
+
+  /** Dock the loaded image beside the current chat. Returns false if no chat can host it. */
+  onOpenImageInSidePanel?: (image: { filePath: string; dataUrl: string; title?: string }) => boolean
+
+  /** Run an image menu action; false means the platform reported a failure. */
+  onImageContextAction?: (action: ImageContextAction, image: ImageContextSource) => Promise<boolean>
 
   /**
    * Open a URL in the default browser (Electron: shell.openExternal)

@@ -21,15 +21,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
-import { doneWhenOverLimit, readDoneWhenLines, reportedDoneWhen, secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
+import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, threadLineMet, verificationLine } from '@nexgile/shared/threads/verify'
 
 /**
  * Whether the thread's last report says the line at `index` is met (undefined: it has not said). A
  * report often gives a line back reworded a little (quotes or backticks dropped): it is matched by
- * `reportedDoneWhen`, not by exact text.
+ * `reportedDoneWhen`, not by exact text; once the lines changed after it, only by their words.
  */
 function lineMet(thread: ThreadRecord, index: number): boolean | undefined {
-  return reportedDoneWhen(thread.doneWhen, index, thread.lastReport?.report.doneWhen ?? [])?.met
+  return threadLineMet(thread, index)
 }
 
 type LineState = 'met' | 'notMet' | 'working' | 'open'

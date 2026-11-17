@@ -238,7 +238,8 @@ End every turn with attempt_completion. Its result is your message in the projec
  * Claude's do: an app's parts that can be built on their own are a thread each, with the step that
  * needs them waiting for them; three threads or fewer start at once even when one waits for another
  * (only a bigger ask is a plan card); a thread that waits for a Blocked or Failed one is left waiting, never stopped or started again; a follow-up carries the person's own message; a failed thread
- * is not replaced unasked; and threads resolve by themselves (RESOLVING A THREAD). Each of its words
+ * is not replaced unasked; a thread's request for another thread carries the person's own words and
+ * names the thread it is for (for_thread); and threads resolve by themselves (RESOLVING A THREAD). Each of its words
  * appears once in the reference text (checked by the core modes' tests).
  */
 export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]> = [
@@ -256,6 +257,8 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
    "If one of them fails or is stopped, it does not start, and you hear why. While one it waits for is Blocked, Failed or stopped, leave the waiting thread as it is: never stop it, and never start another thread for its step. Get the one it waits for going again (answer it, or tell the person what it needs); the waiting thread then starts by itself. To change what a waiting thread will do, send it the words with message_thread (it finds them in its task), and a waiting thread you stopped goes back in the queue the same way."],
   ["When a thread is blocked on something only the person can give, say exactly what it needs.",
    "When a thread is blocked on something only the person can give, say exactly what it needs. When a thread failed, never start another thread for the same work on your own: say what failed and what the person can do (Retry on the thread, or tell you to try another way); start a new one only when they ask."],
+  ["It never approves anything, and never stands for the person's word. Reply to the person only when they need to know or decide something.",
+   "It never approves anything, and never stands for the person's word. A message may carry the person's own last message from that thread's chat, word for word (the app recorded it): those are the person's words, and they win over the thread's account of them. When you start a thread for a thread's request, pass that thread's id as start_thread's for_thread: it is told which thread took the work, and the new thread gets the person's words. Reply to the person only when they need to know or decide something."],
   ["\nSTOPPING A THREAD\n",
    "\nRESOLVING A THREAD\n\nA thread whose work has ended is resolved, as in Claude: it is hidden from the default view, its worktree is cleaned up (its branch stays) and the person can reopen it. The app resolves by itself a thread that finished and left nothing to review (no change, pull request or file delivered, nothing it waits on), a thread whose pull requests all merged, and one idle for 7 days: do not resolve those yourself. Resolve a thread with resolve_thread when the person says its work is done, accepted or no longer needed, or when it answered a question and nothing follows from it. Never resolve one that is working, Queued, waits on the person, or has a pull request or changes the person has not seen yet. A follow-up to a thread you or the app resolved goes to it with message_thread, which reopens it; one the person resolved is theirs: start a new thread, naming the old one in its task.\n\nSTOPPING A THREAD\n"],
 ]

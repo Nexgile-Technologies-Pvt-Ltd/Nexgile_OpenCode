@@ -63,6 +63,9 @@ import {
   buildThreadFirstMessage,
   personMessageText,
   cutText,
+  keepPersonSaid,
+  personMessageTurnNote,
+  threadMessageForCoordinator,
   newThreadsId,
   readProjectChat,
   readThreadMessageLog,
@@ -78,12 +81,15 @@ import {
 import { takesPlace, threadState } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
+  doneWhenOverLimit,
+  lastReportMetEveryLine,
   nextVerification,
+  threadLineMet,
   secondOpinionMessage,
   verifyRoundsLeft,
   verifySentBackMessage,
 } from '@nexgile/shared/threads/verify'
-import { THREAD_VERIFY_ROUNDS, type ThreadPr } from '@nexgile/shared/threads/types'
+import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
   prBaseBranch,
@@ -709,7 +715,7 @@ export class ThreadRunner {
    * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
    * that never started finds it at the end of its task.
    */
-  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator' } = {}): FollowUpDelivery {
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean } = {}): FollowUpDelivery {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
@@ -750,7 +756,8 @@ export class ThreadRunner {
     }
     // A thread the person stopped stays theirs: only their own word runs it again (`runStopped`:
     // the coordinator's answer to the person's own message). Otherwise it reads it when it next runs.
-    if (options.runStopped === false && thread.stopped?.reason === 'person') {
+    // `holdIfIdle`: a note that needs no work of its own (another thread took its request) waits too.
+    if (options.holdIfIdle || (options.runStopped === false && thread.stopped?.reason === 'person')) {
       this.holdNote(project, threadId, text)
       this.host.changed(workspaceId, project.config.id)
       return 'held'
@@ -1154,29 +1161,69 @@ export class ThreadRunner {
    * `done_when_progress`: where a running thread is in its "Done when" lines, by number (1 for the
    * first), kept by their text so an edit of the lines leaves the others in place. Its checklist
    * shows a check for each met line and a ring on the one it works on; its report then decides.
+   * With `lines`, the thread first replaces its lines with them (the person asked for more, or
+   * changed what they asked): a line kept word for word stays met; what Verify found is cleared.
    */
   doneWhenProgress(sessionId: string, input: DoneWhenProgressToolInput): { message: string } {
     const live = this.bySession.get(sessionId)
     if (!live) throw new Error('This thread is not running in this app.')
     const project = this.resolve(live.workspaceId, live.projectId)
-    const thread = this.threadOf(project, live.threadId)
-    const lines = thread.doneWhen
+    let thread = this.threadOf(project, live.threadId)
     ;(live.checklist ??= { steps: 0 }).said = true
-    if (lines.length === 0) throw new Error('Your thread has no "Done when" lines.')
+    const changed = this.replaceDoneWhen(project, thread, input.lines)
+    if (changed) thread = changed
+    const lines = thread.doneWhen
+    if (lines.length === 0) throw new Error('Your thread has no "Done when" lines: pass lines to give it some.')
     const lineAt = (n: unknown): string => {
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > lines.length) {
         throw new Error(`There is no line ${String(n)}: your "Done when" has ${lines.length} line${lines.length === 1 ? '' : 's'}.`)
       }
       return lines[n - 1]!
     }
-    const met = [...new Set((input.met ?? []).map(lineAt))]
+    // New lines without `met`: the lines it kept word for word stay as met as they were
+    const met = input.met === undefined && changed
+      ? (thread.doneWhenProgress?.met ?? []).filter(line => lines.includes(line))
+      : [...new Set((input.met ?? []).map(lineAt))]
     const working = input.working_on === undefined ? undefined : lineAt(input.working_on)
     const at = new Date(this.host.now?.() ?? Date.now()).toISOString()
     this.patch(project, thread.id, th => {
       th.doneWhenProgress = { ...(working && !met.includes(working) ? { working } : {}), met, at }
     })
     this.host.changed(live.workspaceId, live.projectId)
-    return { message: `Noted: ${met.length} of ${lines.length} met${working && !met.includes(working) ? `, working on line ${input.working_on}` : ''}. Carry on; this does not end your turn.` }
+    const working_on = working && !met.includes(working) ? `, working on line ${lines.indexOf(working) + 1}` : ''
+    return { message: `${changed ? `Your "Done when" lines are now ${lines.length}; the person's checklist shows them. ` : ''}Noted: ${met.length} of ${lines.length} met${working_on}. Carry on; this does not end your turn.` }
+  }
+
+  /**
+   * A thread's own new "Done when" lines (`done_when_progress` with `lines`), checked as the
+   * person's Edit is. Undefined: none given, or the same lines. Met lines kept word for word stay met.
+   */
+  private replaceDoneWhen(project: LoadedProject, thread: ThreadRecord, given: unknown): ThreadRecord | undefined {
+    if (given === undefined || given === null) return undefined
+    if (!Array.isArray(given)) throw new Error('lines is a list of your "Done when" lines.')
+    const lines = given.map(line => String(line ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+    if (lines.length === 0) throw new Error('lines needs at least one line.')
+    const over = doneWhenOverLimit(lines)
+    if (over === 'too_many') throw new Error(`A thread takes at most ${THREADS_MAX_DONE_WHEN} "Done when" lines.`)
+    if (over === 'too_long') throw new Error(`Each "Done when" line takes at most ${THREADS_DONE_WHEN_MAX} characters.`)
+    if (new Set(lines).size !== lines.length) throw new Error('Each "Done when" line says something different: one is there twice.')
+    if (lines.length === thread.doneWhen.length && lines.every((line, i) => line === thread.doneWhen[i])) return undefined
+    const updated = this.patch(project, thread.id, th => {
+      th.doneWhen = lines
+      th.verification = undefined
+      // A report from before answers only the lines it names from now on (not by their place).
+      if (th.lastReport) th.doneWhenSetAt = new Date(this.host.now?.() ?? Date.now()).toISOString()
+      if (th.doneWhenProgress) {
+        const working = th.doneWhenProgress.working
+        th.doneWhenProgress = {
+          ...(working && lines.includes(working) ? { working } : {}),
+          met: th.doneWhenProgress.met.filter(line => lines.includes(line)),
+          at: th.doneWhenProgress.at,
+        }
+      }
+    })
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} set its "Done when" to ${lines.length} line(s)`)
+    return updated ?? undefined
   }
 
   async messageProject(sessionId: string, input: MessageProjectToolInput): Promise<{ message: string }> {
@@ -1195,16 +1242,21 @@ export class ThreadRunner {
     const at = new Date(now).toISOString()
     const log = readThreadMessageLog(root, config.slug, now)
 
+    const withPerson = input.with_person_message === true
     if (to === 'coordinator') {
+      // The person's own last words in its chat, as the app recorded them: never the thread's account of them.
+      const personWords = withPerson ? sender.personSaid?.at(-1)?.text : undefined
+      if (withPerson && !personWords) throw new Error('The person has not written in your chat: send your message without with_person_message.')
       const allowance = messageAllowance(log, sender.id, 'coordinator', text, now)
       if (allowance.verdict === 'repeat') return { message: 'The coordinator got this message a moment ago: not sent again.' }
       if (allowance.verdict === 'full') throw new Error(`You wrote to the coordinator ${MESSAGE_LIMITS.perHour} times this hour. Put the rest in your report.`)
       recordThreadMessage(root, config.slug, { from: sender.id, to: 'coordinator', at: now, hash: messageHash(text) })
-      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_message', from: sender.id, to: 'coordinator', text, delivery: 'coordinator' })
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_message', from: sender.id, to: 'coordinator', text, delivery: 'coordinator', ...(personWords ? { personWords } : {}) })
       this.host.changed(live.workspaceId, config.id)
-      this.host.onThreadEvent?.(live.workspaceId, project, sender, 'thread_message', text)
-      return { message: 'Sent to the coordinator: it reads it at its next turn.' }
+      this.host.onThreadEvent?.(live.workspaceId, project, sender, 'thread_message', threadMessageForCoordinator(sender, text, personWords))
+      return { message: `Sent to the coordinator${personWords ? ' with the person\'s message' : ''}: it reads it at its next turn. If it starts a thread for it, you are told which.` }
     }
+    if (withPerson) throw new Error('with_person_message goes only to the coordinator.')
 
     const links = messageLinks(sender, threads)
     const link = links.find(l => l.thread.id === to)
@@ -1341,8 +1393,17 @@ export class ThreadRunner {
   async markTurnStart(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
     try {
       const thread = this.threadOf(project, threadId)
-      // A new turn starts its "Done when" checklist over: it says again where it is; its report decides
-      if (thread.doneWhenProgress) this.patch(project, threadId, th => { th.doneWhenProgress = undefined })
+      // A new turn starts its "Done when" checklist over: it says again where it is; its report decides.
+      // Lines its last report (or, where that says nothing, its last turn) met stay met, so a turn that
+      // ends without answering them does not show them open; never after Verify sent it back.
+      const carried = thread.verification?.state === 'failed' ? [] : thread.doneWhen.filter((line, index) => {
+        const reported = threadLineMet(thread, index)
+        return reported ?? thread.doneWhenProgress?.met.includes(line) ?? false
+      })
+      if (thread.doneWhenProgress || carried.length) {
+        const at = new Date(this.host.now?.() ?? Date.now()).toISOString()
+        this.patch(project, threadId, th => { th.doneWhenProgress = carried.length ? { met: carried, at } : undefined })
+      }
       const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
       if (live) live.checklist = undefined
       const dir = thread.worktree && !thread.worktreeRemovedAt
@@ -1673,6 +1734,9 @@ export class ThreadRunner {
       : undefined
     // THR-10: the threads it waited for and that wait for it; messages that came while it waited.
     const all = readThreadsIndex(root, config.slug).threads
+    // Started for another thread's request: the person's own words that thread passed on, from its pane.
+    const passedOn = !personMessage ? thread.askedBy?.personWords?.trim() || undefined : undefined
+    const askedIn = passedOn ? all.find(t => t.id === thread.askedBy!.threadId) : undefined
     const started = all.find(t => t.id === thread.id) ?? thread
     const titles = new Map(all.map(t => [t.id, t.title]))
     const waitedFor = thread.waitsFor.flatMap(id => {
@@ -1687,7 +1751,7 @@ export class ThreadRunner {
         port: threadAppPort(config, thread.id, all),
         command: runCommand,
         // Only the person's own words or the project instructions ask for accessibility.
-        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined, config.details]),
+        accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage) : passedOn, config.details]),
       })
       : undefined
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
@@ -1697,7 +1761,8 @@ export class ThreadRunner {
       projectName: config.name,
       title: thread.title,
       task: goal ? buildGoalDirective(goal) : thread.task,
-      personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined,
+      personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage) : passedOn,
+      ...(askedIn ? { personMessageIn: askedIn.title } : {}),
       instructions: config.details,
       folder: place.dir === 'none' ? '' : place.dir,
       mode: modeSlug,
@@ -1715,7 +1780,7 @@ export class ThreadRunner {
     await this.markTurnStart(workspaceId, project, thread.id)
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
-    const shownAs = personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : ''
+    const shownAs = personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}) }))
       .catch((error: unknown) => {
@@ -1778,10 +1843,14 @@ export class ThreadRunner {
     let words = text.trim()
     if (!words) throw new Error('A message needs words.')
     const at = new Date().toISOString()
+    // Its record keeps what the person wrote: the coordinator's table shows it, Verify threads weighs it.
+    const said = keepPersonSaid(thread.personSaid, words, at)
     if (!thread.sessionId) {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
-        if (th) th.task = `${th.task.trimEnd()}\n\nThe person added:\n${words}`
+        if (!th) return
+        th.task = `${th.task.trimEnd()}\n\nThe person added:\n${words}`
+        th.personSaid = said
       })
       this.host.changed(workspaceId, config.id)
       return 'added'
@@ -1798,10 +1867,14 @@ export class ThreadRunner {
       if (goal) words = buildGoalDirective(goal)
     }
     // THR-10: at its budget, resuming it asks the person again; the words wait for Approve.
-    if (!working && this.holdForBudget(workspaceId, project, thread, words)) return 'budget'
+    if (!working && this.holdForBudget(workspaceId, project, thread, words)) {
+      this.patch(project, threadId, th => { th.personSaid = said })
+      return 'budget'
+    }
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
       if (!th) return
+      th.personSaid = said
       th.verification = undefined
       th.secondOpinion = undefined
       th.retry = undefined
@@ -1826,7 +1899,10 @@ export class ThreadRunner {
     if (!working) this.refreshWaiters(workspaceId, project)
     // A send resolves once the turn it starts ends: not awaited. A new turn keeps where it starts (THR-11).
     const { ready } = working ? { ready: Promise.resolve() } : await this.beforeTurn(workspaceId, project, threadId)
-    void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words)).catch((error: unknown) => {
+    // A new turn carries the rules for the person's words and the Done when list as it stands, so the
+    // thread weighs the message against them (a running turn already has them close at hand).
+    const options = working ? undefined : { turnNote: personMessageTurnNote(thread.doneWhen ?? []) }
+    void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words, options)).catch((error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     })
@@ -2331,6 +2407,9 @@ export class ThreadRunner {
       return
     }
     if (!thread.running || thread.doneWhen.length === 0 || thread.doneWhenProgress) return
+    // A finished thread asked for something more: its checklist still shows every line met from its
+    // report, so "no line started or met" would not be true. A check that sent it back still reminds.
+    if (thread.verification?.state !== 'failed' && lastReportMetEveryLine(thread)) return
     checklist.reminded = true
     void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, DONE_WHEN_REMINDER, undefined, undefined, { sender: 'app' })).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not remind thread ${live.threadId} of its checklist: ${error instanceof Error ? error.message : String(error)}`)
@@ -3161,7 +3240,7 @@ export class ThreadRunner {
    * A message from the app to a thread: its waiting notes first (THR-06), then `text`. A message
    * from someone else (`sender`) comes first, so the notice the chat shows is its own first line.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender'>): Promise<void> {
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote'>): Promise<void> {
     let notes: string[] = []
     updateThreads(root, slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -3209,7 +3288,13 @@ export class ThreadRunner {
     // Verify threads before review.
     if (checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)) {
       const found = ask && folder
-        ? await runVerifyCheck(ask, { asked: thread.task, doneWhen: thread.doneWhen, files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files, lastMessage: account }, folder)
+        ? await runVerifyCheck(ask, {
+          asked: thread.task,
+          doneWhen: thread.doneWhen,
+          ...(thread.personSaid?.length ? { said: thread.personSaid.map(words => words.text) } : {}),
+          files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files,
+          lastMessage: account,
+        }, folder)
         : { state: 'unchecked' as const, note: 'the check could not be set up.' }
       if (stoppedNow()) return undefined
       const next = nextVerification(thread.verification, found, new Date().toISOString())
