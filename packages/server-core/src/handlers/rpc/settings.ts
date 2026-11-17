@@ -28,6 +28,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY,
   RPC_CHANNELS.input.GET_SPELL_CHECK,
   RPC_CHANNELS.input.SET_SPELL_CHECK,
+  RPC_CHANNELS.input.GET_VOICE_ENGINES,
+  RPC_CHANNELS.input.TRANSCRIBE_VOICE,
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
   RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS,
   RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
@@ -454,6 +456,27 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_SPELL_CHECK, async (_ctx, enabled: boolean) => {
     const { setSpellCheck } = await import('@nexgile/shared/config/storage')
     setSpellCheck(enabled)
+  })
+
+  // Voice input: the connections that can transcribe speech (the mic's menu)
+  server.handle(RPC_CHANNELS.input.GET_VOICE_ENGINES, async () => {
+    const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
+    const { listVoiceEngines } = await import('@nexgile/server-core/services')
+    return listVoiceEngines(getLlmConnections(), getDefaultLlmConnection())
+  })
+
+  // Voice input: one recording to text, through the chosen connection's speech-to-text endpoint
+  server.handle(RPC_CHANNELS.input.TRANSCRIBE_VOICE, async (_ctx, request: import('@nexgile/server-core/services').VoiceTranscriptionRequest) => {
+    const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    const { transcribeVoice } = await import('@nexgile/server-core/services')
+    const result = await transcribeVoice(request ?? { audioBase64: '', mimeType: '' }, {
+      connections: getLlmConnections(),
+      defaultSlug: getDefaultLlmConnection(),
+      getApiKey: slug => getCredentialManager().getLlmApiKey(slug),
+    })
+    if (!result.ok) deps.platform.logger.warn(`[voice] transcription failed (${result.code}): ${result.message}`)
+    return result
   })
 
   // ============================================================
