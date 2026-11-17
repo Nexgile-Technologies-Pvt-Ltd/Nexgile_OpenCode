@@ -8,7 +8,8 @@
  * - Optional file attachments with thumbnails
  * - Content badges for @mentions (sources, skills)
  * - Pending/queued states (Electron only)
- * - Copy button left of the bubble, revealed on hover/focus like the answer footer (not in compact mode)
+ * - Action row under the bubble: Copy, then the host's own actions (the chat's Restore), revealed
+ *   on hover/focus like the answer footer (not in compact mode)
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -329,6 +330,8 @@ export interface UserMessageBubbleProps {
   compactMode?: boolean
   /** Smart intent detection: 'question' shows a chip saying the turn answers without changes */
   intent?: MessageIntent
+  /** More actions in the row under the bubble, beside Copy (the chat's Restore) */
+  actions?: ReactNode
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -347,6 +350,7 @@ export function UserMessageBubble({
   isQueued,
   compactMode,
   intent,
+  actions,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const { copied, copy } = useCopyToClipboard()
@@ -423,7 +427,7 @@ export function UserMessageBubble({
   }
 
   return (
-    <div className={cn("flex w-full flex-col items-end gap-2", className)}>
+    <div className={cn("group/user-message flex w-full flex-col items-end gap-2", className)}>
       {/* Attachment preview row - stored attachments with thumbnails */}
       {hasAttachments && (
         <div className={cn("flex flex-wrap justify-end gap-2", maxWidth)}>
@@ -496,26 +500,8 @@ export function UserMessageBubble({
           inside the bubble (Clock icon + 'Queued' italic) instead of a
           separate pill below — keeps the chat to one bubble per message
           while the chip and pulsing icon make the waiting state obvious
-          (#616 follow-up). The copy button sits left of the bubble, out of the
-          layout, so a hidden button never moves the transcript. */}
-      <div className={cn("group/user-message relative min-w-0", maxWidth)}>
-        {!compactMode && (
-          <div
-            data-touch-reveal="true"
-            className={cn(
-              HOVER_REVEAL,
-              "absolute right-full top-2.25 mr-1 group-hover/user-message:opacity-100 group-hover/user-message:duration-instant"
-            )}
-          >
-            <TurnIconButton
-              aria-label={copied ? t('common.copied') : t('common.copy')}
-              tooltip
-              icon={copied ? <Check className="size-3.5 text-success" /> : <Copy />}
-              onClick={() => copy(displayContent)}
-              className="select-none"
-            />
-          </div>
-        )}
+          (#616 follow-up). */}
+      <div className={cn("min-w-0", maxWidth)}>
         <div className="min-w-0 select-text break-words rounded-xl bg-user-message-bubble px-3.5 py-2.25 text-copy text-foreground [&_p]:m-0">
           {showQueued && (
             <div
@@ -563,6 +549,26 @@ export function UserMessageBubble({
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
+      )}
+
+      {/* Actions under the bubble, right-aligned: Copy beside the host's own (Restore).
+          -mt-1.5 sits the row 2px under the bubble, as the Restore row did. */}
+      {!compactMode && (
+        <div className="-mt-1.5 flex items-center justify-end gap-0.5">
+          <div
+            data-touch-reveal="true"
+            className={cn(HOVER_REVEAL, "group-hover/user-message:opacity-100 group-hover/user-message:duration-instant")}
+          >
+            <TurnIconButton
+              aria-label={copied ? t('common.copied') : t('common.copy')}
+              tooltip
+              icon={copied ? <Check className="size-3.5 text-success" /> : <Copy />}
+              onClick={() => copy(displayContent)}
+              className="select-none"
+            />
+          </div>
+          {actions}
+        </div>
       )}
     </div>
   )

@@ -9,6 +9,7 @@ import { IconButton } from "@/components/ui/button"
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
 import type { Message } from "../../../../shared/types"
 import { ErrorMessage } from "./ErrorMessage"
+import { RestoreCheckpointAction } from "./Checkpoints"
 
 /**
  * MessageBubble - Renders a single message based on its role
@@ -41,6 +42,8 @@ export interface MessageBubbleProps {
   compactMode?: boolean
   /** Callback to resend the user message that preceded an error */
   onRetry?: () => void
+  /** A user message with a checkpoint: its Restore action, beside Copy under the bubble */
+  restore?: { sessionId: string; messageId: string; disabled?: boolean }
 }
 
 /** Info-level notices: icon shape + role color per level (status never by color alone). */
@@ -60,6 +63,7 @@ export function MessageBubble({
   onPopOut,
   compactMode,
   onRetry,
+  restore,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
 
@@ -76,6 +80,9 @@ export function MessageBubble({
         onUrlClick={onOpenUrl}
         onFileClick={onOpenFile}
         compactMode={compactMode}
+        actions={restore && (
+          <RestoreCheckpointAction sessionId={restore.sessionId} messageId={restore.messageId} disabled={restore.disabled} />
+        )}
       />
     )
     if (!message.modelRoute) return bubble
@@ -234,7 +241,9 @@ function TurnModelRouteNote({ route }: { route: NonNullable<Message['modelRoute'
  * This wrapper skips re-renders for messages that haven't changed,
  * significantly improving performance for long conversations.
  */
-export function messageBubblePropsEqual(prev: Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode'>, next: Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode'>): boolean {
+type MemoProps = Pick<MessageBubbleProps, 'message' | 'sessionId' | 'compactMode' | 'restore'>
+
+export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boolean {
   // Always re-render streaming messages (content is changing)
   if (prev.message.isStreaming || next.message.isStreaming) {
     return false
@@ -251,7 +260,11 @@ export function messageBubblePropsEqual(prev: Pick<MessageBubbleProps, 'message'
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&
-    prev.compactMode === next.compactMode
+    prev.compactMode === next.compactMode &&
+    // Restore appears once the checkpoint loads, and is disabled while the session runs
+    prev.restore?.sessionId === next.restore?.sessionId &&
+    prev.restore?.messageId === next.restore?.messageId &&
+    prev.restore?.disabled === next.restore?.disabled
   )
 }
 

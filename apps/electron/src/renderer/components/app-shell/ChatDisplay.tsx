@@ -88,7 +88,7 @@ import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
-import { RestoreCheckpointAction, RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
+import { RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
 import { NewChatSuggestions } from "./chat-display/NewChatSuggestions"
 import { TaskBriefState } from "./chat-display/TaskBrief"
 import { newChatSuggestionMentions, newChatSuggestionMessage, pickNewChatSuggestions, pickCustomSuggestions, type NewChatSuggestion } from "./chat-display/new-chat-suggestions"
@@ -1780,24 +1780,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                           className={CHAT_LAYOUT.userMessagePadding}
                         >
-                          <div className="group/checkpoint">
-                            <MemoizedMessageBubble
-                              message={turn.message}
-                              onOpenFile={onOpenFile}
-                              onOpenUrl={onOpenUrl}
-                              sessionId={session?.id}
-                              compactMode={compactMode}
-                            />
-                            {!compactMode && session && checkpoints.has(turn.message.serverId ?? turn.message.id) && (
-                              <div className="flex justify-end pt-0.5">
-                                <RestoreCheckpointAction
-                                  sessionId={session.id}
-                                  messageId={turn.message.serverId ?? turn.message.id}
-                                  disabled={session.isProcessing}
-                                />
-                              </div>
-                            )}
-                          </div>
+                          <MemoizedMessageBubble
+                            message={turn.message}
+                            onOpenFile={onOpenFile}
+                            onOpenUrl={onOpenUrl}
+                            sessionId={session?.id}
+                            compactMode={compactMode}
+                            // Restore sits beside Copy, under the bubble
+                            restore={!compactMode && session && checkpoints.has(turn.message.serverId ?? turn.message.id)
+                              ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: session.isProcessing }
+                              : undefined}
+                          />
                         </TurnFrame>
                       )
                     }

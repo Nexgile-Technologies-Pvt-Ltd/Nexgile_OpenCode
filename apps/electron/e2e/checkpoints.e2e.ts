@@ -25,9 +25,9 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-/** The Restore action under one user message (it shows on hover; the click works either way). */
+/** The Restore action beside Copy under one user message (it shows on hover; the click works either way). */
 const restoreButtonFor = (window: Page, prompt: string) =>
-  window.locator('.group\\/checkpoint').filter({ hasText: prompt }).getByRole('button', { name: 'Restore checkpoint' })
+  window.locator('.group\\/user-message').filter({ hasText: prompt }).getByRole('button', { name: 'Restore checkpoint' })
 
 const composer = (window: Page) => window.locator('[contenteditable="true"]').first()
 
@@ -63,7 +63,8 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   await expect.poll(() => readFileSync(notes, 'utf-8')).toBe('second version\n')
 
   // KR-108: Revert undoes the latest turn's file change and keeps the conversation.
-  await expect(window.getByText('This turn changed 1 file')).toBeVisible()
+  // The turn's changes card ("Edited 1 file") carries the Undo
+  await expect(window.getByRole('group', { name: 'Edited 1 file' })).toBeVisible()
   await window.getByRole('button', { name: 'Revert changes' }).click()
   await expect.poll(() => readFileSync(notes, 'utf-8')).toBe('first version\n')
   await expect(window.getByText(/Reverted the latest turn’s changes to 1 file/)).toBeVisible()
