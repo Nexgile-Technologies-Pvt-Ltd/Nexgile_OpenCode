@@ -9,7 +9,7 @@ import type { Message, StoredMessage, MessageRole } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
 import { senderNoticeText, storedToMessage } from '@nexgile/core'
-import { isEmptyConflictMarkerResult } from '@nexgile/core/utils'
+import { isEmptyConflictMarkerResult, isEmptySearchResult } from '@nexgile/core/utils'
 
 export { storedToMessage }
 import type { ActivityItem, ActivityStatus, ActivityType, ResponseContent, TodoItem } from './TurnCard'
@@ -199,7 +199,7 @@ export function shouldShowThinkingIndicator(phase: TurnPhase, isBuffering: boole
 function getToolStatus(message: Message): ActivityStatus {
   // response_too_large is success (data was saved, just too large for inline display)
   if (message.errorCode === 'response_too_large') return 'completed'
-  if (isEmptyConflictMarkerResult(message.toolName, message.toolInput, message.toolResult)) return 'completed'
+  if (isEmptyConflictMarkerResult(message.toolName, message.toolInput, message.toolResult) || isEmptySearchResult(message.toolName, message.toolInput, message.toolResult)) return 'completed'
   if (message.isError) return 'error'
   // Backgrounded takes priority — tool_result arrives before task_backgrounded,
   // so toolResult is set but the task is still running in the background
@@ -251,7 +251,7 @@ function messageToActivity(message: Message, existingActivities: ActivityItem[] 
     ...(message.toolDiffStats ? { diffStats: message.toolDiffStats } : {}),
     toolDisplayMeta: message.toolDisplayMeta,  // Embedded metadata with base64 icon for viewer
     timestamp: message.timestamp,
-    error: message.isError && !isEmptyConflictMarkerResult(message.toolName, message.toolInput, message.toolResult)
+    error: message.isError && !isEmptyConflictMarkerResult(message.toolName, message.toolInput, message.toolResult) && !isEmptySearchResult(message.toolName, message.toolInput, message.toolResult)
       ? stripErrorTags(message.toolResult || message.content) : undefined,
     // parentId: The toolUseId of the parent tool (e.g., Task subagent).
     // This is tracked by session manager's parentToolStack, NOT the SDK's

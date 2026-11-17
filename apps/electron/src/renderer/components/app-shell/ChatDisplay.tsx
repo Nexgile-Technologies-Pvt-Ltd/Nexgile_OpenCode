@@ -177,6 +177,8 @@ interface ChatDisplayProps {
   onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => void
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
+  /** A reply's Preview button: the chat page shows the reply rendered beside the chat, as a plan's Preview */
+  onPreviewResponse?: (text: string) => void
   // Model selection
   currentModel: string
   onModelChange: (model: string, connection?: string) => void
@@ -321,6 +323,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   onSendMessage,
   onOpenFile,
   onOpenUrl,
+  onPreviewResponse,
   currentModel,
   onModelChange,
   onConnectionChange,
@@ -2019,12 +2022,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }))
                         }}
                         onPopOut={(text) => {
-                          // Open raw markdown source in code viewer
+                          // Preview: the reply rendered in the chat page's side panel, as a plan's Preview;
+                          // where there is no side panel (a thread's chat), rendered in the preview window
+                          if (onPreviewResponse) {
+                            onPreviewResponse(text)
+                            return
+                          }
                           setOverlayState({
                             type: 'markdown',
                             content: text,
-                            title: 'Response Preview',
-                            forceCodeView: true,
+                            title: 'Preview',
                           })
                         }}
                         onOpenDetails={() => {
@@ -2293,6 +2300,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               label: activityOutputOverlayData.toolName,
               variant: 'blue',
             }}
+            errorToolName={overlayState.activity.toolName}
             error={activityOutputOverlayData.error}
           />
         ) : detectLanguage(activityOutputOverlayData.content) === 'markdown' ? (
@@ -2307,6 +2315,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               label: overlayState.activity.displayName || overlayState.activity.toolName || 'Activity',
               variant: 'blue',
             }}
+            errorToolName={overlayState.activity.toolName}
             error={activityOutputOverlayData.error}
           />
         ) : (

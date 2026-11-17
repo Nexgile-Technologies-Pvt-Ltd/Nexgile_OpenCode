@@ -4,6 +4,20 @@ import { createSearchTool } from './create-search-tool.ts';
 import type { WebSearchProvider } from './types.ts';
 
 describe('createSearchTool', () => {
+  it('backs off a provider outage across different queries and resumes after cooldown', async () => {
+    let calls = 0;
+    let time = 10;
+    const provider = { name: 'DuckDuckGo', search: async () => { calls++; throw new Error('All DuckDuckGo endpoints failed: anomaly'); } };
+    const tool = createSearchTool(provider, provider, () => time);
+    expect((await tool.execute('1', { query: 'first' })).isError).toBe(true);
+    const second = await tool.execute('2', { query: 'different' });
+    expect(second.isError).toBe(true);
+    expect(calls).toBe(1);
+    expect(JSON.stringify(second.content)).toContain('no new network request');
+    time += 60_001;
+    await tool.execute('3', { query: 'retry later' });
+    expect(calls).toBe(2);
+  });
   it('keeps canonical tool identity', () => {
     const provider: WebSearchProvider = {
       name: 'Mock',

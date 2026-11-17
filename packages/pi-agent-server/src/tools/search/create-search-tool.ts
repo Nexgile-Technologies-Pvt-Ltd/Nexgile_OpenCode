@@ -56,7 +56,17 @@ function formatErrorSnippet(message: string, max = 180): string {
 export function createSearchTool(
   provider: WebSearchProvider,
   fallbackProvider: WebSearchProvider = new DDGSearchProvider(),
+  now: () => number = Date.now,
 ): ToolDefinition<typeof schema> {
+  let unavailableUntil = 0;
+  const guidance = ' Search is unavailable, not evidence that no sources exist. Do not repeat searches now; use local source or a verified official URL, or report the evidence gap.';
+  function failure(query: string, message: string) {
+    // Avoid hammering an unavailable provider on every slightly reworded query.
+    if (/anomaly|rate.?limit|HTTP (429|50[0234])|endpoints failed|timeout|timed out|fetch failed/i.test(message)) {
+      unavailableUntil = now() + 60_000;
+    }
+    return { content: [{ type: 'text' as const, text: `Search failed for "${query}": ${message}${guidance}` }], details: {}, isError: true };
+  }
   return {
     name: 'web_search',
     label: 'Web Search',
@@ -68,6 +78,9 @@ export function createSearchTool(
     async execute(toolCallId, params) {
       const { query } = params;
       const count = Math.max(1, Math.min(10, params.count ?? 5));
+      if (now() < unavailableUntil) {
+        return { content: [{ type: 'text' as const, text: `Search failed: provider temporarily unavailable after a recent outage; no new network request was made.${guidance}` }], details: {}, isError: true };
+      }
 
       try {
         const results = await provider.search(query, count);
@@ -87,29 +100,11 @@ export function createSearchTool(
             );
           } catch (fallbackErr) {
             const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: `Search failed for "${query}": primary (${provider.name}) failed with "${formatErrorSnippet(primaryMsg, 400)}"; fallback (${fallbackProvider.name}) failed with "${formatErrorSnippet(fallbackMsg, 400)}"`,
-                },
-              ],
-              details: {},
-              isError: true,
-            };
+            return failure(query, `primary (${provider.name}) failed with "${formatErrorSnippet(primaryMsg, 300)}"; fallback (${fallbackProvider.name}) failed with "${formatErrorSnippet(fallbackMsg, 300)}"`);
           }
         }
 
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Search failed for "${query}": ${formatErrorSnippet(primaryMsg, 400)}`,
-            },
-          ],
-          details: {},
-          isError: true,
-        };
+        return failure(query, formatErrorSnippet(primaryMsg, 400));
       }
     },
   };

@@ -5,7 +5,7 @@
  * - CW-47 the agent operates desktop apps through screen capture and input control
  * - CW-48 background-window mode and a "Full control" option
  * - CW-49 per-app permission prompts, an app blocklist, screenshots in the transcript
- * - CW-50 order of preference: connectors, then the browser, then the screen
+ * - CW-50 order of preference: connectors, then the app the user names, the built-in browser for websites
  * - CU-08 a model that cannot see images is refused instead of working blind
  * - CU-11 Settings says whether computer use can work on this machine
  * - CU-16 an app can be added to "Always allowed apps" in Settings
@@ -213,7 +213,7 @@ test('computer use: settings, order of preference, per-app prompt, blocklist and
   expect(offersComputerUse(onRequest!.body)).toBe(true)
   const onBody = JSON.stringify(onRequest!.body)
   expect(onBody).toContain('Connectors (sources) first')
-  expect(onBody).toContain('Then the browser')
+  expect(onBody).toContain('The app the user names')
 
   const results = toolResults(llm)
   expect(results[0]).toMatch(/CuTarget|electron/)

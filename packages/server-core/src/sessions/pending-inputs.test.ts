@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test'
 import { pendingSessionInputs } from './session-manager/queries'
 import { SessionManager, createManagedSession } from './SessionManager'
 import { ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
+import type { PermissionRequest, UserQuestionRequest } from '@nexgile/shared/protocol'
 
 test('live snapshots retain full approval details and exclude other sessions, unready and resolved prompts', () => {
-  const prompt = { sessionId: 'child', requestId: 'one', toolName: 'Write', description: 'Write source', canRemember: false,
-    alwaysAsk: 'protected_path', risks: [{ label: 'Protected file' }], reviewFiles: ['source.js'] }
+  const prompt: PermissionRequest = { sessionId: 'child', requestId: 'one', toolName: 'Write', description: 'Write source', canRemember: false,
+    alwaysAsk: 'protected_path', risks: ['system'], reviewFiles: ['source.js'] }
   const host = {
     pendingPermissionRequests: new Map([
       ['one', { sessionId: 'child', request: prompt }],
@@ -20,7 +21,7 @@ test('live snapshots retain full approval details and exclude other sessions, un
 })
 
 test('questions and computer-use approvals survive renderer reload without changing remember policy', () => {
-  const request = { requestId: 'q', sessionId: 'parent', kind: 'followup', question: 'Proceed?', suggestions: [], approval: true }
+  const request: UserQuestionRequest = { requestId: 'q', sessionId: 'parent', kind: 'followup', question: 'Proceed?', suggestions: [], approval: true }
   const host = {
     pendingPermissionRequests: new Map(),
     pendingComputerUsePrompts: new Map([
@@ -40,12 +41,15 @@ test('questions and computer-use approvals survive renderer reload without chang
 for (const keepAlive of [false, true]) {
   test(`Stop drops hard-aborted requests but preserves live background requests (keepAlive=${keepAlive})`, async () => {
     const sm = new SessionManager()
-    const m = createManagedSession({ id: 'child' }, { id: 'ws', name: 'Test', rootPath: process.cwd(), createdAt: 1 }, { messagesLoaded: true })
+    const m = createManagedSession({ id: 'child' }, { id: 'ws', slug: 'ws', name: 'Test', rootPath: process.cwd(), createdAt: 1 }, { messagesLoaded: true })
     m.isProcessing = true
-    m.agent = {
+    // cancelProcessing only uses these methods; type-check the stub's contract
+    // before assigning the deliberately partial backend to the managed session.
+    const agent = {
       stopTurn: () => { if (keepAlive) m.isProcessing = false; return keepAlive },
       forceAbort: () => { m.isProcessing = false },
-    } as typeof m.agent
+    } satisfies Pick<NonNullable<typeof m.agent>, 'stopTurn' | 'forceAbort'>
+    m.agent = agent as unknown as typeof m.agent
     sm.sessions.set(m.id, m)
     sm.pendingPermissionRequests.set('one', { sessionId: m.id })
     sm.pendingPermissionRequests.set('other', { sessionId: 'other' })

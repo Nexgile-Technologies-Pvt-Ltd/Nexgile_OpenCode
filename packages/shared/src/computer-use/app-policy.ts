@@ -69,6 +69,66 @@ export function otherAppNames(window: Pick<ComputerUseWindow, 'product'> | null 
   return window?.product ? [window.product] : [];
 }
 
+/**
+ * Terminal apps (as named by Windows, macOS and Linux). The agent never uses them by screen:
+ * commands typed there would skip the checks and approvals of the shell tools. Not a setting.
+ */
+export const TERMINAL_APPS: readonly string[] = [
+  // Windows
+  'WindowsTerminal', 'Windows Terminal', 'wt', 'OpenConsole', 'conhost', 'cmd', 'powershell', 'powershell_ise', 'pwsh',
+  'mintty', 'wsl', 'wslhost', 'ConEmu', 'ConEmu64', 'Cmder',
+  // macOS
+  'Terminal', 'iTerm', 'iTerm2', 'Warp', 'Ghostty',
+  // Linux
+  'gnome-terminal', 'gnome-terminal-server', 'org.gnome.Terminal', 'kgx', 'org.gnome.Console', 'ptyxis', 'org.gnome.Ptyxis',
+  'konsole', 'xterm', 'uxterm', 'urxvt', 'rxvt', 'xfce4-terminal', 'mate-terminal', 'lxterminal', 'qterminal', 'tilix',
+  'terminator', 'terminology', 'guake', 'yakuake', 'tilda', 'deepin-terminal', 'foot',
+  // Any platform
+  'Alacritty', 'kitty', 'WezTerm', 'wezterm-gui', 'org.wezfurlong.wezterm', 'Hyper', 'Tabby',
+];
+
+/**
+ * Administrator, password and security/privacy permission prompts (UAC and Windows credential
+ * prompts, the macOS authorization and Touch ID prompts, polkit and keyring prompts, the lock
+ * screen). The agent never authenticates as an administrator or answers them. Not a setting.
+ */
+export const SECURITY_PROMPT_APPS: readonly string[] = [
+  // Windows
+  'consent', 'CredentialUIBroker', 'LogonUI', 'LockApp',
+  // macOS
+  'SecurityAgent', 'coreautha', 'universalAccessAuthWarn', 'loginwindow',
+  // Linux
+  'polkit-gnome-authentication-agent-1', 'polkit-kde-authentication-agent-1', 'polkit-mate-authentication-agent-1',
+  'lxpolkit', 'lxqt-policykit-agent', 'gcr-prompter', 'pinentry', 'ssh-askpass', 'ksshaskpass',
+];
+
+/** Why an app is off-limits whatever the settings say. */
+export type ProtectedAppKind = 'terminal' | 'security-prompt';
+
+/**
+ * True when one of `names` is an entry of `list`; with `wholeWordPrefix`, also when it starts with
+ * one as a whole word ("pinentry" covers "pinentry-gtk-2").
+ */
+function namedIn(list: readonly string[], names: readonly string[], wholeWordPrefix: boolean): boolean {
+  return list.some((entry) => {
+    const fixed = normalizeAppName(entry);
+    return names.some(name => name === fixed || (wholeWordPrefix && name.startsWith(`${fixed} `)));
+  });
+}
+
+/**
+ * Whether one of `names` (the app's name, its product name) is a terminal app or a security prompt,
+ * which the agent never sees or uses (as Nexgile Code itself): null for any other app. Terminal
+ * names match exactly ("Hyper" is not "Hyper-V Manager").
+ */
+export function protectedAppKind(names: readonly (string | undefined)[]): ProtectedAppKind | null {
+  const wanted = names.map(name => (name ? normalizeAppName(name) : '')).filter(Boolean);
+  if (wanted.length === 0) return null;
+  if (namedIn(SECURITY_PROMPT_APPS, wanted, true)) return 'security-prompt';
+  if (namedIn(TERMINAL_APPS, wanted, false)) return 'terminal';
+  return null;
+}
+
 export type AppAccess = 'allowed' | 'blocked' | 'denied' | 'ask';
 
 /** Per-session answers to the per-app prompts. */
@@ -82,9 +142,10 @@ export function createSessionAppGrants(): SessionAppGrants {
 }
 
 /**
- * Decide whether the agent may use `app` right now. The blocklist always wins (even over an
- * earlier "Always allow"), then this session's answers, then the saved "Always allow" list (which
- * never covers {@link ENTIRE_SCREEN_APP}).
+ * Decide whether the agent may use `app` right now. Terminal apps and security prompts
+ * ({@link protectedAppKind}) and the blocklist always win (even over an earlier "Always allow"),
+ * then this session's answers, then the saved "Always allow" list (which never covers
+ * {@link ENTIRE_SCREEN_APP}).
  */
 export function decideAppAccess(
   app: string,
@@ -92,6 +153,7 @@ export function decideAppAccess(
   grants: SessionAppGrants,
   otherNames: readonly string[] = [],
 ): AppAccess {
+  if (protectedAppKind([app, ...otherNames])) return 'blocked';
   if (blocklistIncludes(settings.blockedApps, [app, ...otherNames])) return 'blocked';
   const key = normalizeAppName(app);
   if (grants.denied.has(key)) return 'denied';
