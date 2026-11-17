@@ -70,6 +70,11 @@ export interface VoiceDictation {
   stop: () => void
   /** Stop and drop the recording. */
   cancel: () => void
+  /**
+   * The end of a press-and-hold: transcribe what was recorded, or drop a recording that is still
+   * starting (the microphone heard nothing yet).
+   */
+  letGo: () => void
   clearError: () => void
 }
 
@@ -227,6 +232,11 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     setTurnState('idle')
   }, [release, setTurnState])
 
+  const letGo = React.useCallback(() => {
+    if (stateRef.current === 'recording') stop()
+    else if (stateRef.current === 'starting') cancel()
+  }, [stop, cancel])
+
   const start = React.useCallback(() => {
     if (stateRef.current !== 'idle') return
     const turn = ++turnRef.current
@@ -332,5 +342,5 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     release()
   }, [release])
 
-  return { state, elapsed, level, progress, error, start, stop, cancel, clearError: () => setError(null) }
+  return { state, elapsed, level, progress, error, start, stop, cancel, letGo, clearError: () => setError(null) }
 }

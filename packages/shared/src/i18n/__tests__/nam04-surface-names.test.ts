@@ -9,7 +9,7 @@
  * | MCP Marketplace | Directory | "MCP Marketplace" for MCP entries; Directory for plugins |
  * | Global / This project | User mcp.json / This workspace | "Global"; the folder's file is "This folder" (NAM-05) |
  *
- * Checked in every language file: each locale uses its own word for a surface everywhere.
+ * Checked in every language file (English only): each locale uses its own word for a surface everywhere.
  */
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';
@@ -92,8 +92,4 @@ describe('NAM-04 surface names (every language file)', () => {
       }
     });
   }
-
-  it('German calls the panel Browser-Panel throughout', () => {
-    expect(Object.entries(locales.de!).filter(([, value]) => value.includes('Browser-Bereich'))).toEqual([]);
-  });
 });

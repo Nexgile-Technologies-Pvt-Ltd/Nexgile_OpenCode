@@ -1986,7 +1986,7 @@ export function FreeFormInput({
 
   const sendButton = (
     <div className="flex items-center gap-1">
-      <VoiceInputButton onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} />
+      <VoiceInputButton onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />
       <SendButton
         isProcessing={isProcessing}
         disabled={!hasContent || disabled || disableSend}

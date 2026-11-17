@@ -1,8 +1,8 @@
 /**
  * The composer's voice input, as Claude's: a mic beside Send with a menu (the chevron) for the
- * microphone. Click the mic, speak (English), click the check (or press Enter) and the words go
- * into the box; X or Esc drops the recording. The connection transcribes when it can, else Whisper
- * on this computer does.
+ * microphone. Press and hold the mic, speak (English) and let go: the words go into the box. A
+ * click starts a dictation instead, finished with the check (or Enter); X or Esc drops the
+ * recording. The connection transcribes when it can, else Whisper on this computer does.
  */
 
 import * as React from 'react'
@@ -27,14 +27,22 @@ function formatElapsed(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+/**
+ * A press held this long records until it is let go (push-to-talk); a shorter one is a click,
+ * which keeps recording until the check. The Coding Agent's hold threshold.
+ */
+export const HOLD_TO_RECORD_MS = 400
+
 const CHIP = 'flex h-7 items-center justify-center rounded-full text-secondary transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
-export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
+export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sessionId }: {
   /** The transcript, to put into the box. */
   onText: (text: string) => void
   disabled?: boolean
   /** Enter/Esc act only on the focused panel's composer. */
   isFocusedPanel?: boolean
+  /** The chat whose message box gets the focus back when the menu closes. */
+  sessionId?: string | null
 }) {
   const { t } = useTranslation()
   const [settings, setSettings] = React.useState<VoiceSettings>(() => ({ ...DEFAULT_SETTINGS, ...readSettings() }))
@@ -53,6 +61,35 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
   })
   const { state } = dictation
   const busy = state !== 'idle'
+
+  // Press and hold: the press starts recording at once (so the first word is heard); letting go
+  // after HOLD_TO_RECORD_MS transcribes. The mic gives way to the recording bar meanwhile, so the
+  // release is caught on the window.
+  const { start, letGo, clearError } = dictation
+  const releaseRef = React.useRef<(() => void) | null>(null)
+  const onMicPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || disabled || busy) return
+    const pressedAt = Date.now()
+    clearError()
+    start()
+    const release = () => {
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      releaseRef.current = null
+      if (Date.now() - pressedAt >= HOLD_TO_RECORD_MS) letGo()
+    }
+    releaseRef.current?.()
+    releaseRef.current = release
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+  }
+  React.useEffect(() => () => {
+    const release = releaseRef.current
+    if (release) {
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+    }
+  }, [])
 
   // A failure is said where the user looks: a toast, and the mic's tooltip until the next try
   React.useEffect(() => {
@@ -154,7 +191,9 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
             <button
               type="button"
               className={cn(CHIP, 'w-7', dictation.error && 'text-destructive hover:text-destructive')}
-              onClick={() => { dictation.clearError(); dictation.start() }}
+              onPointerDown={onMicPointerDown}
+              // A pointer press already started; Enter or Space (detail 0) starts a dictation
+              onClick={event => { if (event.detail === 0) { clearError(); start() } }}
               disabled={disabled || busy}
               aria-label={t('voice.dictate')}
               data-testid="voice-mic"
@@ -162,7 +201,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
               <Mic className="size-4" aria-hidden="true" />
             </button>
           </TooltipTrigger>
-          <TooltipContent>{dictation.error ?? t('voice.dictateHint', { language: 'English' })}</TooltipContent>
+          <TooltipContent>{dictation.error ?? t('voice.pressAndHold')}</TooltipContent>
         </Tooltip>
       )}
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -177,7 +216,18 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
             <ChevronDown className="size-3" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent side="top" align="end" sideOffset={8} className="max-w-[300px] min-w-[240px]">
+        <StyledDropdownMenuContent
+          side="top"
+          align="end"
+          sideOffset={8}
+          className="max-w-[300px] min-w-[240px]"
+          // Back to the message box, as the composer's other menus do: focus handed back to the
+          // chevron would draw its keyboard focus ring after a mouse click
+          onCloseAutoFocus={event => {
+            event.preventDefault()
+            window.dispatchEvent(new CustomEvent('craft:focus-input', { detail: sessionId ? { sessionId } : {} }))
+          }}
+        >
           <DropdownMenuLabel className="px-2 py-1 text-label-sm font-medium text-tertiary">{t('voice.microphone')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={settings.deviceId} onValueChange={deviceId => update({ deviceId })}>
             <DropdownMenuRadioItem value="" className="text-label">{t('voice.microphoneDefault')}</DropdownMenuRadioItem>
