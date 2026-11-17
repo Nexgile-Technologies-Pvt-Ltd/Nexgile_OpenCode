@@ -1,13 +1,16 @@
 /**
  * The composer's media, as in Claude's: a pasted image shows as a thumbnail (click opens it, ×
- * removes it) and stays in the chat's draft; the mic dictates into the box through the
- * connection's speech-to-text endpoint, with a menu for the microphone, language and connection.
+ * removes it) and stays in the chat's draft; the mic dictates English into the box through the
+ * connection's speech-to-text endpoint (else Whisper on this computer), with a menu for the
+ * microphone.
  *
  * The microphone is Chromium's fake capture device playing a WAV file, so the app records real
- * audio. The fake model server answers the transcription; set WHISPER_URL to an OpenAI-compatible
- * speech-to-text server (and SPEECH_WAV to a recording of SPEECH_TEXT) to transcribe for real.
+ * audio. The fake model server answers the transcription (OpenAI-style, or DeepSeek's
+ * `/v1/tools/asr`); set WHISPER_URL to an OpenAI-compatible speech-to-text server (and SPEECH_WAV to
+ * a recording of SPEECH_TEXT) to transcribe for real. LOCAL_WHISPER_E2E=1 with SPEECH_WAV and
+ * SPEECH_TEXT also runs Whisper on this computer (it downloads the model, about 80 MB).
  */
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -190,15 +193,16 @@ test('voice input records the microphone, transcribes through the connection and
   await composerInput(window).click()
   await window.keyboard.type('Draft:')
 
-  // The mic sits beside Send; its menu lists the microphone, languages and the connection
+  // The mic sits beside Send; its menu lists only the microphones (dictation is in English, and
+  // the connection transcribes without being picked)
   await expect(window.getByRole('button', { name: 'Dictate' })).toBeVisible()
   if (SHOTS) await window.screenshot({ path: join(SHOTS, '04-mic-beside-send.png') })
   await window.getByRole('button', { name: 'Voice input options' }).click()
   await expect(window.getByRole('menuitemradio', { name: 'System default' })).toBeChecked()
-  await expect(window.getByRole('menuitemradio', { name: 'Auto-detect' })).toBeChecked()
-  await expect(window.getByRole('menuitemradio', { name: /whisper-1/ })).toBeChecked()
+  await expect(window.getByRole('menuitemradio', { name: 'Auto-detect' })).toHaveCount(0)
+  await expect(window.getByText('Transcribe with')).toHaveCount(0)
   if (SHOTS) await window.screenshot({ path: join(SHOTS, '05-voice-menu.png') })
-  await window.getByRole('menuitemradio', { name: 'English' }).click()
+  await window.keyboard.press('Escape')
 
   // Record: the bar shows the level and the time while the microphone plays the WAV
   await window.getByRole('button', { name: 'Dictate' }).click()
@@ -258,4 +262,86 @@ test('voice input says why when the connection has no speech-to-text endpoint', 
   // The box is left as it was
   await expect(composerInput(window)).toHaveText('')
   expect(running.pageErrors).toEqual([])
+})
+
+test('voice input reaches DeepSeek through its own speech-to-text endpoint, as 16 kHz WAV', async ({ launch, profile }) => {
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model', transcription: transcribe })
+  const dir = mkdtempSync(join(tmpdir(), 'voice-e2e-'))
+  const wav = process.env.SPEECH_WAV || join(dir, 'tone.wav')
+  if (!process.env.SPEECH_WAV) writeFileSync(wav, toneWav())
+  const first = await launch({ args: fakeMicrophoneArgs(wav) })
+  await completeOnboardingWithFakeLlm(first.window, llm)
+  await first.app.close()
+
+  // The connection becomes a DeepSeek API key whose address is the fake server
+  const configPath = join(profile.configDir, 'config.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf-8'))
+  const connection = config.llmConnections[0]
+  Object.assign(connection, { name: 'DeepSeek', providerType: 'pi', piAuthProvider: 'deepseek', authType: 'api_key' })
+  delete connection.customEndpoint
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+
+  const { window, pageErrors } = await launch({ args: fakeMicrophoneArgs(wav) })
+  await composerInput(window).click()
+  await window.getByRole('button', { name: 'Dictate' }).click()
+  await expect(window.getByTestId('voice-elapsed')).toHaveText('0:03', { timeout: 10_000 })
+  await window.getByRole('button', { name: 'Finish dictation' }).click()
+  const expected = process.env.SPEECH_TEXT ? new RegExp(process.env.SPEECH_TEXT, 'i') : FIXED_TRANSCRIPT
+  await expect(composerInput(window)).toContainText(expected, { timeout: 60_000 })
+
+  // DeepSeek got only the file: 16-bit mono WAV at 16 kHz, with the connection's key
+  const upload = llm.requests.find(r => r.url.endsWith('/v1/tools/asr'))
+  expect(upload?.headers.authorization).toBe(`Bearer ${E2E_API_KEY}`)
+  const { fileName, fileType, audioBytes, ...fields } = upload!.body
+  expect(fields).toEqual({})
+  expect(fileName).toBe('speech.wav')
+  expect(fileType).toBe('audio/wav')
+  const audio = upload!.audio!
+  expect(audio.subarray(0, 4).toString()).toBe('RIFF')
+  expect(audio.readUInt16LE(22)).toBe(1)
+  expect(audio.readUInt32LE(24)).toBe(16_000)
+  expect(audio.readUInt16LE(34)).toBe(16)
+  // About three seconds at 32 kB a second
+  expect(audioBytes).toBeGreaterThan(80_000)
+  expect(llm.requests.some(r => r.url.endsWith('/audio/transcriptions'))).toBe(false)
+  expect(pageErrors).toEqual([])
+})
+
+/**
+ * Real speech, transcribed by Whisper in the app when the connection has no speech service:
+ * downloads the model (~80 MB) the first time, so it runs only with LOCAL_WHISPER_E2E=1,
+ * SPEECH_WAV (a recording) and SPEECH_TEXT (a pattern of what it says).
+ */
+test('voice input transcribes on this computer with Whisper when the connection cannot, sending the audio nowhere', async ({ launch, profile }) => {
+  test.skip(!process.env.LOCAL_WHISPER_E2E || !process.env.SPEECH_WAV || !process.env.SPEECH_TEXT, 'set LOCAL_WHISPER_E2E=1, SPEECH_WAV and SPEECH_TEXT')
+  test.setTimeout(10 * 60_000)
+  llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model', transcription: 'the connection was used' })
+  const wav = process.env.SPEECH_WAV!
+  const seconds = Math.ceil((readFileSync(wav).length - 44) / 32_000)
+  const first = await launch({ args: fakeMicrophoneArgs(wav) })
+  await completeOnboardingWithFakeLlm(first.window, llm)
+  await first.app.close()
+
+  // The connection becomes a Cerebras key, a provider with no speech service
+  const configPath = join(profile.configDir, 'config.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf-8'))
+  const connection = config.llmConnections[0]
+  Object.assign(connection, { name: 'Cerebras', providerType: 'pi', piAuthProvider: 'cerebras', authType: 'api_key' })
+  delete connection.customEndpoint
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+
+  const { window, pageErrors } = await launch({ args: fakeMicrophoneArgs(wav) })
+  await composerInput(window).click()
+  await window.getByRole('button', { name: 'Dictate' }).click()
+  await expect(window.getByTestId('voice-elapsed')).toHaveText(`0:${String(seconds).padStart(2, '0')}`, { timeout: 30_000 })
+  await window.getByRole('button', { name: 'Finish dictation' }).click()
+
+  // The first time the model downloads, with its progress by the mic
+  await expect(window.getByTestId('voice-transcribing')).toContainText(/Downloading speech model… \d+%|Transcribing/, { timeout: 30_000 })
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, '10-local-model-download.png') })
+  await expect(composerInput(window)).toContainText(new RegExp(process.env.SPEECH_TEXT!, 'i'), { timeout: 8 * 60_000 })
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, '11-local-transcribed.png') })
+  // Nothing went to the connection
+  expect(llm.requests.some(r => r.url.endsWith('/audio/transcriptions'))).toBe(false)
+  expect(pageErrors).toEqual([])
 })

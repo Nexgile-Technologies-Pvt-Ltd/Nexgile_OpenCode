@@ -1,7 +1,8 @@
 /**
  * The composer's voice input, as Claude's: a mic beside Send with a menu (the chevron) for the
- * microphone, the spoken language and the connection that transcribes. Click the mic, speak,
- * click the check (or press Enter) and the words go into the box; X or Esc drops the recording.
+ * microphone. Click the mic, speak (English), click the check (or press Enter) and the words go
+ * into the box; X or Esc drops the recording. The connection transcribes when it can, else Whisper
+ * on this computer does.
  */
 
 import * as React from 'react'
@@ -12,41 +13,14 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
-import { StyledDropdownMenuContent, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'
+import { StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
 import { useVoiceDictation, type VoiceSettings } from './useVoiceDictation'
 
-/** Languages offered for dictation (ISO-639-1), after Auto-detect. Names are each language's own. */
-export const VOICE_LANGUAGES: Array<{ code: string; name: string }> = [
-  { code: 'en', name: 'English' },
-  { code: 'hi', name: 'हिन्दी' },
-  { code: 'te', name: 'తెలుగు' },
-  { code: 'ta', name: 'தமிழ்' },
-  { code: 'ur', name: 'اردو' },
-  { code: 'ar', name: 'العربية' },
-  { code: 'es', name: 'Español' },
-  { code: 'fr', name: 'Français' },
-  { code: 'de', name: 'Deutsch' },
-  { code: 'pt', name: 'Português' },
-  { code: 'it', name: 'Italiano' },
-  { code: 'nl', name: 'Nederlands' },
-  { code: 'pl', name: 'Polski' },
-  { code: 'hu', name: 'Magyar' },
-  { code: 'ru', name: 'Русский' },
-  { code: 'tr', name: 'Türkçe' },
-  { code: 'ja', name: '日本語' },
-  { code: 'ko', name: '한국어' },
-  { code: 'zh', name: '中文' },
-]
-
-const DEFAULT_SETTINGS: VoiceSettings = { deviceId: '', language: 'auto', engine: '' }
+const DEFAULT_SETTINGS: VoiceSettings = { deviceId: '' }
 
 function readSettings(): VoiceSettings {
   const saved = storage.get<Partial<VoiceSettings>>(storage.KEYS.voiceInput, {})
-  return {
-    deviceId: typeof saved.deviceId === 'string' ? saved.deviceId : '',
-    language: typeof saved.language === 'string' && saved.language ? saved.language : 'auto',
-    engine: typeof saved.engine === 'string' ? saved.engine : '',
-  }
+  return { deviceId: typeof saved.deviceId === 'string' ? saved.deviceId : '' }
 }
 
 function formatElapsed(seconds: number): string {
@@ -104,19 +78,15 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [state, isFocusedPanel, dictation])
 
-  // The menu's lists: microphones (named once the app may use one) and transcribing connections
+  // The menu's list: microphones (named once the app may use one)
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([])
-  const [engines, setEngines] = React.useState<Array<{ connectionSlug: string; connectionName: string; model: string }> | null>(null)
   React.useEffect(() => {
     if (!menuOpen) return
     let cancelled = false
     navigator.mediaDevices?.enumerateDevices?.()
       .then(list => { if (!cancelled) setDevices(list.filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications')) })
       .catch(() => {})
-    window.electronAPI.getVoiceEngines?.()
-      .then(list => { if (!cancelled) setEngines(list) })
-      .catch(() => { if (!cancelled) setEngines([]) })
     return () => { cancelled = true }
   }, [menuOpen])
 
@@ -169,16 +139,14 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
     )
   }
 
-  const languageName = settings.language === 'auto'
-    ? t('voice.languageAuto')
-    : VOICE_LANGUAGES.find(l => l.code === settings.language)?.name ?? settings.language
-
   return (
     <div className="relative flex shrink-0 items-center" data-testid="voice-input">
       {state === 'transcribing' ? (
         <span className={cn(CHIP, 'gap-1.5 px-2 text-label-sm')} role="status" data-testid="voice-transcribing">
           <Spinner className="size-3.5" />
-          {t('voice.transcribing')}
+          {dictation.progress !== null && dictation.progress < 1
+            ? t('voice.downloadingModel', { percent: Math.floor(dictation.progress * 100) })
+            : t('voice.transcribing')}
         </span>
       ) : (
         <Tooltip>
@@ -194,7 +162,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
               <Mic className="size-4" aria-hidden="true" />
             </button>
           </TooltipTrigger>
-          <TooltipContent>{dictation.error ?? t('voice.dictateHint', { language: languageName })}</TooltipContent>
+          <TooltipContent>{dictation.error ?? t('voice.dictateHint', { language: 'English' })}</TooltipContent>
         </Tooltip>
       )}
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -219,37 +187,6 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true }: {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
-          <StyledDropdownMenuSeparator />
-          <DropdownMenuLabel className="px-2 py-1 text-label-sm font-medium text-tertiary">{t('voice.language')}</DropdownMenuLabel>
-          <div className="max-h-48 overflow-y-auto">
-            <DropdownMenuRadioGroup value={settings.language} onValueChange={language => update({ language })}>
-              <DropdownMenuRadioItem value="auto" className="text-label">{t('voice.languageAuto')}</DropdownMenuRadioItem>
-              {VOICE_LANGUAGES.map(language => (
-                <DropdownMenuRadioItem key={language.code} value={language.code} className="text-label">{language.name}</DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </div>
-          <StyledDropdownMenuSeparator />
-          <DropdownMenuLabel className="px-2 py-1 text-label-sm font-medium text-tertiary">{t('voice.engine')}</DropdownMenuLabel>
-          {engines === null ? (
-            <div className="flex items-center gap-2 px-2 py-1.5 text-label text-tertiary"><Spinner className="size-3.5" />{t('voice.loading')}</div>
-          ) : engines.length === 0 ? (
-            <div className="px-2 py-1.5 text-label-sm whitespace-normal text-secondary" data-testid="voice-no-engine">{t('voice.noEngine')}</div>
-          ) : (
-            <DropdownMenuRadioGroup
-              value={engines.some(e => e.connectionSlug === settings.engine) ? settings.engine : engines[0]!.connectionSlug}
-              onValueChange={engine => update({ engine })}
-            >
-              {engines.map(engine => (
-                <DropdownMenuRadioItem key={engine.connectionSlug} value={engine.connectionSlug} className="text-label">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{engine.connectionName}</span>
-                    <span className="truncate text-label-sm text-tertiary">{engine.model}</span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
     </div>

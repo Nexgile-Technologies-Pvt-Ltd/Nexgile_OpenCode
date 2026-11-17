@@ -126,7 +126,9 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       const raw = bytes.toString('utf8')
       const path = (req.url ?? '').split('?')[0] ?? ''
 
-      if (req.method === 'POST' && path.endsWith('/audio/transcriptions')) {
+      // Voice input: OpenAI-style `/audio/transcriptions`, or DeepSeek's `/v1/tools/asr`
+      const deepseekAsr = path.endsWith('/tools/asr')
+      if (req.method === 'POST' && (path.endsWith('/audio/transcriptions') || deepseekAsr)) {
         const upload = parseMultipart(bytes, String(req.headers['content-type'] ?? ''))
         requests.push({ method: req.method, url: req.url ?? '', headers: req.headers, body: { ...upload.fields, fileName: upload.fileName, fileType: upload.fileType, audioBytes: upload.audio.length }, audio: upload.audio })
         const answer = options.transcription
@@ -138,7 +140,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         void Promise.resolve(typeof answer === 'function' ? answer(upload) : answer).then(
           text => {
             res.writeHead(200, { 'content-type': 'application/json' })
-            res.end(JSON.stringify({ text }))
+            res.end(JSON.stringify(deepseekAsr ? { request_id: 'fake-asr', text, duration_ms: 1000 } : { text }))
           },
           (error: unknown) => {
             res.writeHead(500, { 'content-type': 'application/json' })

@@ -1,22 +1,33 @@
 /**
- * Voice input for the composer: record from the microphone in this window, then have one of the
- * user's connections transcribe it (`input:transcribeVoice`) and hand the words to `onText`.
+ * Voice input for the composer: record from the microphone in this window, then have the user's
+ * connection transcribe it (`input:transcribeVoice`), or Whisper on this computer when no
+ * connection can (`local-whisper.ts`), and hand the words to `onText`. Dictation is in English.
  *
  * One turn is idle → starting (asking for the microphone) → recording → transcribing → idle.
  * Cancel drops the recording at any point; a reply for a cancelled turn is ignored.
  */
 
 import * as React from 'react'
+import type { VoiceEngine } from '@nexgile/server-core/services'
+import { LocalWhisperError, transcribeLocally } from './local-whisper'
+import { SPEECH_SAMPLE_RATE, bytesToBase64, decodeToPcm, encodeWav, joinTranscripts, splitAtQuietPoints } from './voice-audio'
 
 export type VoiceState = 'idle' | 'starting' | 'recording' | 'transcribing'
 
 export interface VoiceSettings {
   /** `MediaDeviceInfo.deviceId`, or '' for the system default. */
   deviceId: string
-  /** ISO-639-1 code, or 'auto'. */
-  language: string
-  /** The connection that transcribes, or '' for the first that can. */
-  engine: string
+}
+
+/** The spoken language every dictation is transcribed in (ISO-639-1). */
+export const DICTATION_LANGUAGE = 'en'
+
+/**
+ * The engine a dictation uses: the first connection that can transcribe (the default connection
+ * first), else (`null`) Whisper on this computer, which every setup has.
+ */
+export function pickVoiceEngine(engines: VoiceEngine[]): VoiceEngine | null {
+  return engines[0] ?? null
 }
 
 /** The longest dictation: it stops by itself and transcribes what it has. */
@@ -41,10 +52,7 @@ function recorderMimeType(): string | undefined {
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer())
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(binary)
+  return bytesToBase64(new Uint8Array(await blob.arrayBuffer()))
 }
 
 export interface VoiceDictation {
@@ -53,6 +61,8 @@ export interface VoiceDictation {
   elapsed: number
   /** Input level, 0 to 1, while recording. */
   level: number
+  /** While transcribing on this computer the first time: how much of the model is downloaded (0 to 1). */
+  progress: number | null
   /** The last failure, as text to show by the mic; cleared by the next start. */
   error: string | null
   start: () => void
@@ -72,6 +82,7 @@ export function useVoiceDictation({ settings, onText, describeError }: {
   const [state, setState] = React.useState<VoiceState>('idle')
   const [elapsed, setElapsed] = React.useState(0)
   const [level, setLevel] = React.useState(0)
+  const [progress, setProgress] = React.useState<number | null>(null)
   const [error, setError] = React.useState<string | null>(null)
 
   const stateRef = React.useRef<VoiceState>('idle')
@@ -90,6 +101,7 @@ export function useVoiceDictation({ settings, onText, describeError }: {
   const timerRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
   const capRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const discardRef = React.useRef(false)
+  const startedAtRef = React.useRef(0)
 
   const settingsRef = React.useRef(settings)
   settingsRef.current = settings
@@ -113,34 +125,90 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     setLevel(0)
   }, [])
 
-  const transcribe = React.useCallback(async (turn: number, blob: Blob) => {
+  const transcribe = React.useCallback(async (turn: number, blob: Blob, seconds: number) => {
     if (blob.size === 0) {
       setError(describeRef.current('voice.errorNothingRecorded'))
       setTurnState('idle')
       return
     }
     setTurnState('transcribing')
-    try {
-      const { language, engine } = settingsRef.current
-      const result = await window.electronAPI.transcribeVoice({
-        audioBase64: await blobToBase64(blob),
-        mimeType: blob.type || 'audio/webm',
-        language: language || 'auto',
-        ...(engine ? { connectionSlug: engine } : {}),
-      })
-      if (turn !== turnRef.current) return
-      if (!result.ok) {
-        setError(result.message)
-      } else if (!result.text) {
-        setError(describeRef.current('voice.errorNoSpeech'))
-      } else {
-        onTextRef.current(result.text)
+    setProgress(null)
+    const live = () => turn === turnRef.current
+    /** Decodes the recording to 16 kHz mono, saying so when it can't. */
+    const decode = async (): Promise<Float32Array | null> => {
+      try {
+        return await decodeToPcm(blob)
+      } catch (err) {
+        if (live()) setError(describeRef.current('voice.errorDecode', { reason: err instanceof Error ? err.message : String(err) }))
+        return null
       }
-    } catch (err) {
-      if (turn !== turnRef.current) return
-      setError(describeRef.current('voice.errorTranscribe', { reason: err instanceof Error ? err.message : String(err) }))
     }
-    if (turn === turnRef.current) setTurnState('idle')
+
+    try {
+      const language = DICTATION_LANGUAGE
+      const engines = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
+      if (!live()) return
+      const engine = pickVoiceEngine(engines)
+      let text: string
+
+      if (!engine) {
+        // Whisper on this computer (downloads its model the first time)
+        const samples = await decode()
+        if (!samples || !live()) return
+        text = await transcribeLocally(samples, language, fraction => { if (live()) setProgress(fraction) })
+      } else if (engine.format === 'webm' && (!engine.maxSeconds || seconds <= engine.maxSeconds)) {
+        // The recording as it is
+        const result = await window.electronAPI.transcribeVoice({
+          audioBase64: await blobToBase64(blob),
+          mimeType: blob.type || 'audio/webm',
+          language,
+          connectionSlug: engine.connectionSlug,
+        })
+        if (!live()) return
+        if (!result.ok) {
+          setError(result.message)
+          return
+        }
+        text = result.text
+      } else {
+        // WAV, in pieces the service takes (DeepSeek 120 s, z.ai 30 s), cut at pauses
+        const samples = await decode()
+        if (!samples || !live()) return
+        const texts: string[] = []
+        for (const piece of splitAtQuietPoints(samples, SPEECH_SAMPLE_RATE, engine.maxSeconds)) {
+          const result = await window.electronAPI.transcribeVoice({
+            audioBase64: bytesToBase64(encodeWav(piece, SPEECH_SAMPLE_RATE)),
+            mimeType: 'audio/wav',
+            language,
+            connectionSlug: engine.connectionSlug,
+          })
+          if (!live()) return
+          if (!result.ok) {
+            setError(result.message)
+            return
+          }
+          texts.push(result.text)
+        }
+        text = joinTranscripts(texts)
+      }
+
+      if (!live()) return
+      if (!text) setError(describeRef.current('voice.errorNoSpeech'))
+      else onTextRef.current(text)
+    } catch (err) {
+      if (!live()) return
+      const reason = err instanceof Error ? err.message : String(err)
+      if (err instanceof LocalWhisperError) {
+        setError(describeRef.current(err.stage === 'load' ? 'voice.errorModelDownload' : 'voice.errorLocal', { reason }))
+      } else {
+        setError(describeRef.current('voice.errorTranscribe', { reason }))
+      }
+    } finally {
+      if (live()) {
+        setProgress(null)
+        setTurnState('idle')
+      }
+    }
   }, [setTurnState])
 
   const stop = React.useCallback(() => {
@@ -216,7 +284,7 @@ export function useVoiceDictation({ settings, onText, describeError }: {
         chunksRef.current = []
         release()
         if (discardRef.current || turn !== turnRef.current) return
-        void transcribe(turn, blob)
+        void transcribe(turn, blob, (Date.now() - startedAtRef.current) / 1000)
       }
       // A microphone that goes away mid-dictation ends it with what was said so far
       stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (recorder.state === 'recording') recorder.stop() })
@@ -248,6 +316,7 @@ export function useVoiceDictation({ settings, onText, describeError }: {
       }
 
       const startedAt = Date.now()
+      startedAtRef.current = startedAt
       timerRef.current = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 250)
       capRef.current = setTimeout(() => { if (recorder.state === 'recording') recorder.stop() }, MAX_DICTATION_MS)
       recorder.start(250)
@@ -263,5 +332,5 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     release()
   }, [release])
 
-  return { state, elapsed, level, error, start, stop, cancel, clearError: () => setError(null) }
+  return { state, elapsed, level, progress, error, start, stop, cancel, clearError: () => setError(null) }
 }
