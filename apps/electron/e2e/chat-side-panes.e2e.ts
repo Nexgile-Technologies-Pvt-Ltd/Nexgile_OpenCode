@@ -69,6 +69,20 @@ test('the Plan column and the Browser panel resize from their edge; the plan has
   // Its edge: 300px at first; dragged 100px left it is 400px, and kept
   const planEdge = plan.getByRole('separator', { name: 'Resize plan' })
   await expect(planEdge).toHaveAttribute('aria-valuenow', '300')
+  // It looks like a project panel's sash: 12px to grab, no band, a 2px line that follows the mouse
+  await planEdge.hover()
+  const edgeLook = () => planEdge.evaluate((el) => {
+    const line = el.firstElementChild as HTMLElement
+    return {
+      width: Math.round(el.getBoundingClientRect().width),
+      band: getComputedStyle(el).backgroundColor,
+      line: Math.round(line.getBoundingClientRect().width),
+      gradient: getComputedStyle(line).backgroundImage.startsWith('linear-gradient'),
+      shown: getComputedStyle(line).opacity === '1',
+    }
+  })
+  await expect.poll(edgeLook).toEqual({ width: 12, band: 'rgba(0, 0, 0, 0)', line: 2, gradient: true, shown: true })
+  await window.screenshot({ path: test.info().outputPath('plan-edge-hover.png') })
   await drag(window, planEdge, -100)
   await expect(planEdge).toHaveAttribute('aria-valuenow', '400')
   expect(await widthOf(plan)).toBe(400)
