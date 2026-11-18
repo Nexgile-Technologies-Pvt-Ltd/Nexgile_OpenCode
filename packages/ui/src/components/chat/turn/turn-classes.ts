@@ -77,13 +77,29 @@ export const CHIP_NEUTRAL =
   'inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-xs bg-fill-hover px-1.5 text-label-sm text-secondary'
 
 /**
- * Answer typography (spec §7.4 "Answer", mockup `.answer`): copy 15/24 (16/26 in the compact
- * shell), blocks 12px apart, flush first/last block, inline code 14px in the compact shell.
- * Scoped to the answer so other Markdown hosts keep their own rhythm.
+ * Answer typography, as Claude's apps set an answer: copy 15px on a 1.4 line (21px; 16px in the
+ * compact shell), paragraphs 0.75em apart; headings a size step up (h1 1.25em, h2 1.125em) with
+ * 1.5em above and 0.5em to what follows; lists indented 2em + 0.5em with the marker outside, items
+ * close together and 1.5em before the paragraph after a list; tables in the copy size with a dark
+ * header and no side padding. Flush first/last block, inline code 14px in the compact shell.
+ * Scoped to the answer (and the turn's commentary) so other Markdown hosts keep their own rhythm;
+ * the selectors outrank the Markdown components' own classes.
  */
 export const ANSWER_PROSE = [
-  'text-copy text-foreground in-data-compact:text-copy-lg',
-  '[&_.markdown-content_p]:my-3 [&_.markdown-content_p]:leading-[inherit]',
+  'text-copy leading-[1.4] text-foreground in-data-compact:text-copy-lg',
+  '[&_.markdown-content_p]:my-[0.75em] [&_.markdown-content_p]:leading-[inherit]',
+  // Headings
+  '[&_.markdown-content_h1]:text-[1.25em] [&_.markdown-content_h2]:text-[1.125em] [&_.markdown-content_:is(h3,h4)]:text-[1em]',
+  '[&_.markdown-content_:is(h1,h2,h3,h4)]:font-semibold [&_.markdown-content_:is(h1,h2,h3,h4)]:leading-[1.35]',
+  '[&_.markdown-content_:is(h1,h2,h3,h4)]:mt-[1.5em] [&_.markdown-content_:is(h1,h2,h3,h4)]:mb-0',
+  '[&_.markdown-content_:is(h1,h2,h3,h4)+:is(p,ul,ol,div,blockquote)]:mt-[0.5em]',
+  // Lists (a task list keeps its own flush layout)
+  '[&_.markdown-content_:is(ul,ol)]:my-[0.75em] [&_.markdown-content_:is(ul,ol):not(.list-none)]:ps-[2em]',
+  '[&_.markdown-content_li]:ps-[0.5em] [&_.markdown-content_li>p]:my-0 [&_.markdown-content_li_:is(ul,ol)]:my-[0.25em]',
+  '[&_.markdown-content_:is(ul,ol)+p]:mt-[1.5em]',
+  // Tables and quotes
+  '[&_.markdown-content_th]:text-foreground [&_.markdown-content_:is(th,td)]:py-[0.5em] [&_.markdown-content_:is(th,td)]:ps-0 [&_.markdown-content_:is(th,td)]:pe-6',
+  '[&_.markdown-content_blockquote]:not-italic',
   '[&_.markdown-content>:first-child]:mt-0 [&_.markdown-content>:last-child]:mb-0',
   'in-data-compact:[&_.inline-code]:text-label-lg',
 ].join(' ')

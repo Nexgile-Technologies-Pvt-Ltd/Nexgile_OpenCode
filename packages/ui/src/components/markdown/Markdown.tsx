@@ -1,7 +1,9 @@
 import * as React from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import type { PluggableList } from 'unified'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
+import { createStreamFadeState, rehypeStreamFade, type StreamFadeState } from './rehypeStreamFade'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
@@ -99,6 +101,11 @@ export interface MarkdownProps {
    * Default behavior (prop omitted): all preview blocks are registered.
    */
   disablePreviewBlocks?: ReadonlySet<DisablablePreviewBlock>
+  /**
+   * A streaming answer: the words new since the last render fade in (rehypeStreamFade), as in
+   * Claude's apps. Text the first render shows (a card mounted mid-stream) appears at once.
+   */
+  streamingFade?: boolean
 }
 
 /** Context for collapsible sections */
@@ -616,6 +623,7 @@ export function Markdown({
   collapsible = false,
   hideFirstMermaidExpand = true,
   disablePreviewBlocks,
+  streamingFade = false,
 }: MarkdownProps) {
   // Get collapsible context if enabled
   const collapsibleContext = useCollapsibleMarkdown()
@@ -660,11 +668,19 @@ export function Markdown({
     [collapsible]
   )
 
+  // While an answer streams, what the previous render showed (rehypeStreamFade fades the rest in)
+  const streamFadeRef = React.useRef<StreamFadeState | null>(null)
+  if (!streamingFade) streamFadeRef.current = null
+  else if (!streamFadeRef.current) streamFadeRef.current = createStreamFadeState()
+  const rehypePlugins: PluggableList = streamFadeRef.current
+    ? [rehypeKatex, rehypeRaw, [rehypeStreamFade, { state: streamFadeRef.current }]]
+    : [rehypeKatex, rehypeRaw]
+
   return (
     <div className={cn('markdown-content', className)}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={[rehypeKatex, rehypeRaw]}
+        rehypePlugins={rehypePlugins}
         components={components}
         urlTransform={markdownUrlTransform}
       >

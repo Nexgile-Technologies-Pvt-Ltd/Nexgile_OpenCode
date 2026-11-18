@@ -70,6 +70,7 @@ import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
+import { useStreamReveal } from './turn/use-stream-reveal'
 import { CHAT_LAYOUT } from '../../lib/layout'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
@@ -291,7 +292,6 @@ const BUFFER_CONFIG = {
   MAX_BUFFER_MS: 2500,         // Never buffer longer than 2.5s
   TIMEOUT_MIN_WORDS: 5,        // Show on timeout if at least this many words
   HIGH_WORD_COUNT: 60,         // Show regardless of structure at this count
-  CONTENT_THROTTLE_MS: 300,    // Throttle content updates during streaming (perf optimization)
 } as const
 
 type BufferReason =
@@ -653,9 +653,8 @@ function applyTextHighlightRange(
  * - High-confidence patterns (code blocks, headers, lists) with lower threshold OR
  * - Timeout after 2.5 seconds
  *
- * Performance optimization: Uses throttled static snapshots instead of re-rendering
- * on every character. Content updates every 300ms during streaming, avoiding
- * expensive markdown parsing on every delta.
+ * While streaming, the text comes into view a few words per beat (100ms, stream-reveal.ts) and
+ * the new words fade in, as in Claude's apps; the markdown is parsed once per beat, never per delta.
  *
  * Streaming and completed states render the same tree, so the markdown stays mounted when the
  * stream ends; blocks inserted while streaming fade in once (CSS @starting-style).
@@ -695,9 +694,13 @@ export function ResponseCard({
   // switch, reload) shows its existing blocks at once (session switch is instant, spec §6.3).
   const hasMountedRef = useRef(false)
   useEffect(() => { hasMountedRef.current = true }, [])
-  // Throttled content for display - updates every CONTENT_THROTTLE_MS during streaming
-  const [displayedText, setDisplayedText] = useState(text)
-  const lastUpdateRef = useRef(Date.now())
+  // Calculate buffering decision based on current text (not displayed text)
+  const bufferDecision = useMemo(() => {
+    return shouldShowContent(text, isStreaming, streamStartTime)
+  }, [text, isStreaming, streamStartTime])
+  const isBuffering = isStreaming && !bufferDecision.shouldShow
+  // What a streaming answer shows so far: a few words per beat, held while buffering
+  const displayedText = useStreamReveal(text, isStreaming, isBuffering)
   const { copied, copy } = useCopyToClipboard()
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -1431,40 +1434,8 @@ export function ResponseCard({
     />
   )
 
-  // Throttle content updates during streaming for performance
-  // Updates immediately when streaming ends to show final content
-  useEffect(() => {
-    if (!isStreaming) {
-      // Streaming ended - show final content immediately
-      setDisplayedText(text)
-      return
-    }
-
-    const now = Date.now()
-    const elapsed = now - lastUpdateRef.current
-
-    if (elapsed >= BUFFER_CONFIG.CONTENT_THROTTLE_MS) {
-      // Enough time passed - update immediately
-      setDisplayedText(text)
-      lastUpdateRef.current = now
-    } else {
-      // Schedule update for remaining time
-      const timeout = setTimeout(() => {
-        setDisplayedText(text)
-        lastUpdateRef.current = Date.now()
-      }, BUFFER_CONFIG.CONTENT_THROTTLE_MS - elapsed)
-      return () => clearTimeout(timeout)
-    }
-  }, [text, isStreaming])
-
-  // Calculate buffering decision based on current text (not displayed text)
-  const bufferDecision = useMemo(() => {
-    return shouldShowContent(text, isStreaming, streamStartTime)
-  }, [text, isStreaming, streamStartTime])
-
   const isCompleted = !isStreaming
   const runCommand = useRunCommand()
-  const isBuffering = isStreaming && !bufferDecision.shouldShow
 
   // While buffering, return null - TurnCard will show a subtle indicator instead
   if (isBuffering) {
@@ -1529,6 +1500,7 @@ export function ResponseCard({
           onUrlClick={onOpenUrl}
           onFileClick={onOpenFile}
           hideFirstMermaidExpand={false}
+          streamingFade={!isSettled && hasMountedRef.current}
         >
           {isSettled ? text : displayedText}
         </Markdown>
@@ -1680,6 +1652,29 @@ export function ResponseCard({
  * Memoized to prevent re-renders of completed turns during session switches.
  * Only complete, non-streaming turns are memoized - active turns always re-render.
  */
+/**
+ * The model's words between its steps. A reply streams here until it is known to be the answer,
+ * so words still streaming come into view as an answer's do (a few per beat, fading in).
+ */
+function TurnCommentary({ text, streaming, onOpenUrl, onOpenFile }: {
+  text: string
+  streaming: boolean
+  onOpenUrl?: (url: string) => void
+  onOpenFile?: (path: string) => void
+}) {
+  // Text there when it mounts (a session switch mid-stream) shows at once, without the fade
+  const mountedRef = useRef(false)
+  useEffect(() => { mountedRef.current = true }, [])
+  const shown = useStreamReveal(text, streaming)
+  return (
+    <div className={cn(ANSWER_PROSE, 'select-text')} data-turn-commentary="true">
+      <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false} streamingFade={streaming && mountedRef.current}>
+        {shown}
+      </Markdown>
+    </div>
+  )
+}
+
 export const TurnCard = React.memo(function TurnCard({
   sessionId,
   turnId,
@@ -1942,11 +1937,12 @@ export const TurnCard = React.memo(function TurnCard({
         if (part.kind === 'text') {
           return (
             <React.Fragment key={part.key}>
-              <div className={cn(ANSWER_PROSE, 'select-text')} data-turn-commentary="true">
-                <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
-                  {part.activity.content ?? ''}
-                </Markdown>
-              </div>
+              <TurnCommentary
+                text={part.activity.content ?? ''}
+                streaming={part.activity.status === 'running'}
+                onOpenUrl={onOpenUrl}
+                onOpenFile={onOpenFile}
+              />
               {isLast && thinkingLabel && <ThinkingRow label={thinkingLabel} />}
             </React.Fragment>
           )

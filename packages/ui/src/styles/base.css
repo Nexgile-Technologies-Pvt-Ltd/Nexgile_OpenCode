@@ -498,9 +498,18 @@ html[data-font="inter"] {
   to { transform: rotate(360deg); }
 }
 
+/* A streaming answer's newly shown words fade in (100ms, as Claude's apps do): rehypeStreamFade
+   wraps the text that is new since the last render in a span. Two identical animations take
+   turns render by render, so a span React reuses for the next words starts its fade again. */
+.stream-fade-a { animation: stream-fade-a var(--dur-micro) linear backwards; }
+.stream-fade-b { animation: stream-fade-b var(--dur-micro) linear backwards; }
+@keyframes stream-fade-a { from { opacity: 0; } }
+@keyframes stream-fade-b { from { opacity: 0; } }
+
 /* Reduced motion: decorative loops stop (the spinner stays — it is the progress signal) and
    drawers fade instead of sliding. */
 @media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) :is(.stream-fade-a, .stream-fade-b),
   :root:not([data-motion="full"]) :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin),
   :root:not([data-motion="full"]) .animate-shimmer::after {
     animation: none;
@@ -512,6 +521,7 @@ html[data-font="inter"] {
     animation-name: ca-fade-out !important;
   }
 }
+:root[data-motion="reduced"] :is(.stream-fade-a, .stream-fade-b),
 :root[data-motion="reduced"] :is(.skeleton, .animate-shimmer-text, .animate-shimmer-loading, .animate-autofix-spin),
 :root[data-motion="reduced"] .animate-shimmer::after {
   animation: none;
