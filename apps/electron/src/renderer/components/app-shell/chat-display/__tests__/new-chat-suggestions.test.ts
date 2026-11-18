@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { LoadedSource } from '@nexgile/shared/sources/types'
+import enJson from '../../../../../../../../packages/shared/src/i18n/locales/en.json'
 import {
   newChatSuggestionKind,
   newChatSuggestionLabel,
@@ -49,12 +50,10 @@ describe('pickNewChatSuggestions', () => {
     expect(picks[0]).toEqual({ kind: 'source', sourceSlug: 'cat-facts', sourceName: 'Cat Facts' })
   })
 
-  it('tops up with prompts that need no source, offering to connect email first', () => {
-    expect(pickNewChatSuggestions([])).toEqual([{ kind: 'connectEmail' }, { kind: 'news' }, { kind: 'files' }])
-    expect(pickNewChatSuggestions([slack]).map(p => p.kind)).toEqual(['chat', 'connectEmail', 'news'])
-    // A working email source replaces the connect offer
-    expect(pickNewChatSuggestions([gmail]).map(p => p.kind)).toEqual(['email', 'news', 'files'])
-    expect(pickNewChatSuggestions([gmail, slack]).map(p => p.kind)).toEqual(['email', 'chat', 'news'])
+  it('tops up with business-level questions about the code, which need no source', () => {
+    expect(pickNewChatSuggestions([])).toEqual([{ kind: 'projectOverview' }, { kind: 'codebaseHealth' }, { kind: 'weeklyProgress' }])
+    expect(pickNewChatSuggestions([slack]).map(p => p.kind)).toEqual(['chat', 'projectOverview', 'codebaseHealth'])
+    expect(pickNewChatSuggestions([gmail, slack]).map(p => p.kind)).toEqual(['email', 'chat', 'projectOverview'])
   })
 })
 
@@ -65,10 +64,18 @@ describe('suggestion text', () => {
     expect(newChatSuggestionMessage(pick!, fakeT)).toBe('chat.suggestions.email|[source:gmail]')
   })
 
-  it('sends a top-up as its own text', () => {
+  it('shows a top-up as its short question and sends the fuller one', () => {
     const [pick] = pickNewChatSuggestions([])
-    expect(newChatSuggestionLabel(pick!, fakeT)).toBe('chat.suggestions.connectEmail|')
-    expect(newChatSuggestionMessage(pick!, fakeT)).toBe('chat.suggestions.connectEmail|')
+    expect(newChatSuggestionLabel(pick!, fakeT)).toBe('chat.suggestions.projectOverview|')
+    expect(newChatSuggestionMessage(pick!, fakeT)).toBe('chat.suggestions.projectOverviewPrompt|')
+  })
+
+  it('has English words for every top-up chip and the question it sends', () => {
+    const en = enJson as Record<string, string>
+    for (const { kind } of pickNewChatSuggestions([])) {
+      expect(en[`chat.suggestions.${kind}`]).toBeTruthy()
+      expect(en[`chat.suggestions.${kind}Prompt`]).toStartWith(en[`chat.suggestions.${kind}`]!)
+    }
   })
 })
 
