@@ -126,10 +126,11 @@ describe('createProjectWithContext', () => {
       { url: 'https://example.com/spec', title: 'Spec', note: 'read first' },
       { url: 'https://example.com/faq', title: undefined, note: undefined },
     ]);
-    // Not copied: memory, session data, settings such as the colour.
+    // Not copied: memory, session data, settings such as the colour (the copy starts with one of its own).
     expect(existsSync(getProjectMemoryPath(workspaceRoot, copy.slug))).toBe(false);
     expect(existsSync(join(getProjectPath(workspaceRoot, copy.slug), 'sessions.json'))).toBe(false);
-    expect(config.color).toBeUndefined();
+    expect(config.color).toBeTruthy();
+    expect(config.color).not.toBe(sourceConfigBefore!.color);
     expect(config.id).not.toBe(source.id);
 
     // Source unchanged, byte for byte.

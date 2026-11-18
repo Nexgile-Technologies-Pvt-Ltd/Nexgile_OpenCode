@@ -74,6 +74,7 @@
     "./projects/tools": "./src/projects/tools.ts",
     "./projects/session-defaults": "./src/projects/session-defaults.ts",
     "./projects/icons": "./src/projects/icons.ts",
+    "./projects/colors": "./src/projects/colors.ts",
     "./projects/usage": "./src/projects/usage.ts",
     "./threads": "./src/threads/index.ts",
     "./threads/settings": "./src/threads/settings.ts",

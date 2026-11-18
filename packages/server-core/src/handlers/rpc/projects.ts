@@ -57,7 +57,10 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       log.error(`PROJECTS_GET: Workspace not found: ${workspaceId}`)
       return []
     }
-    const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+    const { assignMissingProjectLooksOnce, loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+    // Projects made before new ones got a colour and an icon of their own get them, once
+    const assigned = assignMissingProjectLooksOnce(workspace.rootPath)
+    if (assigned > 0) log.info(`PROJECTS_GET: gave ${assigned} project(s) a colour and icon of their own`)
     return loadWorkspaceProjects(workspace.rootPath)
   })
 

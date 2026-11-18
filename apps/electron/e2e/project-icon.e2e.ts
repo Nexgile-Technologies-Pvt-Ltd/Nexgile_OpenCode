@@ -1,7 +1,7 @@
 /**
  * PRJ-11: a project's icon and colour. A new project starts with an icon of its own (one
- * its name suggests, else one no other project shows), so projects do not all look the
- * same. Settings offers about 40 icons; the one chosen shows, in the project's colour, in
+ * its name suggests, else one no other project shows) and a colour no other project has, so
+ * projects do not all look the same. Settings offers about 40 icons; the one chosen shows, in the project's colour, in
  * the sidebar (pinned project row), on the Projects page card and in the project header,
  * and is saved in config.json. "Default icon" clears it again.
  */
@@ -54,7 +54,9 @@ test('PRJ-11: a chosen icon shows in the sidebar, on the Projects page and in th
   // A new project starts with an icon of its own: a "Shop" gets the cart its name suggests
   const header = window.getByTestId('project-header-icon')
   await expect(header.locator('[data-project-icon="cart"]')).toBeVisible()
-  expect(projectConfig(profile.configDir)).toMatchObject({ icon: 'cart' })
+  // ...and a colour of its own, saved with it: the only project takes the palette's first
+  expect(projectConfig(profile.configDir)).toMatchObject({ icon: 'cart', color: '#6366f1' })
+  await expect(header.locator('[data-project-icon="cart"]')).toHaveCSS('color', 'rgb(99, 102, 241)')
 
   // Settings → General → Icon: about 40 choices plus "Default icon"; pick Rocket and a colour.
   await openProjectSettings(window, 'general')
