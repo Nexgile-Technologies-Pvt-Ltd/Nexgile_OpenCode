@@ -27,6 +27,8 @@ import {
 } from '@/atoms/editor-commands'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
+import { SIDE_PANE_EDGE_CLASS, SidePaneEdgeLine } from '@/components/app-shell/SidePaneEdge'
+import { useResizeGradient } from '@/hooks/useResizeGradient'
 
 export interface BtwPaneProps {
   sessionId: string
@@ -89,6 +91,8 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
   const ask = useAskSideQuestion(sessionId)
   const [draft, setDraft] = React.useState('')
   const [width, setWidth] = React.useState(readStoredWidth)
+  // Its edge looks like the other panes' (a project panel's sash): a line that follows the mouse
+  const edge = useResizeGradient()
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
@@ -132,22 +136,24 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
   }
 
   // Resize from the left edge: dragging left makes the pane wider
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+  const startResize = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
     e.preventDefault()
+    edge.handlers.onMouseDown()
     const startX = e.clientX
     const startWidth = width
     let latest = startWidth
-    const onMove = (move: PointerEvent) => {
+    const onMove = (move: MouseEvent) => {
       latest = Math.min(BTW_PANE_MAX_WIDTH, Math.max(BTW_PANE_MIN_WIDTH, startWidth + (startX - move.clientX)))
       setWidth(latest)
     }
     const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
       storeWidth(latest)
     }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
   }
   const resizeByKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 48 : 16
@@ -183,10 +189,16 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
         aria-valuemax={BTW_PANE_MAX_WIDTH}
         aria-valuenow={width}
         tabIndex={0}
-        onPointerDown={startResize}
+        ref={edge.ref}
+        title={t('btw.resize')}
+        onMouseDown={startResize}
+        onMouseMove={edge.handlers.onMouseMove}
+        onMouseLeave={edge.handlers.onMouseLeave}
         onKeyDown={resizeByKey}
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-accent/30 focus-visible:bg-accent/40 focus-visible:outline-none"
-      />
+        className={SIDE_PANE_EDGE_CLASS}
+      >
+        <SidePaneEdgeLine style={edge.gradientStyle} />
+      </div>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-subtle pl-3.5 pr-2">
         <MessageCircleQuestion className="size-4 shrink-0 text-secondary" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-label font-semibold text-foreground">{t('btw.title')}</span>

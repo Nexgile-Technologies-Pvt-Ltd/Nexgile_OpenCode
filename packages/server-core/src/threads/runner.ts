@@ -65,6 +65,7 @@ import {
   cutText,
   keepPersonSaid,
   personMessageTurnNote,
+  waitingNotesTurnNote,
   threadMessageForCoordinator,
   newThreadsId,
   readProjectChat,
@@ -1900,8 +1901,9 @@ export class ThreadRunner {
     // A send resolves once the turn it starts ends: not awaited. A new turn keeps where it starts (THR-11).
     const { ready } = working ? { ready: Promise.resolve() } : await this.beforeTurn(workspaceId, project, threadId)
     // A new turn carries the rules for the person's words and the Done when list as it stands, so the
-    // thread weighs the message against them (a running turn already has them close at hand).
-    const options = working ? undefined : { turnNote: personMessageTurnNote(thread.doneWhen ?? []) }
+    // thread weighs the message against them (a running turn already has them close at hand). Their
+    // bubble shows only their words: what waited for the thread goes in that note too.
+    const options = working ? { person: 'steer' as const } : { person: 'turn' as const, turnNote: personMessageTurnNote(thread.doneWhen ?? []) }
     void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words, options)).catch((error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -3239,8 +3241,15 @@ export class ThreadRunner {
   /**
    * A message from the app to a thread: its waiting notes first (THR-06), then `text`. A message
    * from someone else (`sender`) comes first, so the notice the chat shows is its own first line.
+   * The person's own words (`person`) are their bubble in the thread's chat, so nothing joins them:
+   * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
+   * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote'>): Promise<void> {
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote'> & { person?: 'turn' | 'steer' }): Promise<void> {
+    const { person, ...rest } = options ?? {}
+    const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
+    const send = (message: string, opts = sendOptions) => opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
+    if (person === 'steer') return send(text)
     let notes: string[] = []
     updateThreads(root, slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -3251,12 +3260,17 @@ export class ThreadRunner {
       th.pendingNotes = undefined
       th.inbox = undefined
     })
+    if (person === 'turn') {
+      // A /goal the person typed still opens the message, so their chat reads it as it would anyway
+      const turnNote = [rest.turnNote, waitingNotesTurnNote(notes)].filter(Boolean).join('\n\n')
+      return send(text, { ...rest, ...(turnNote ? { turnNote } : {}) })
+    }
     // A /goal the person typed in the pane must open the message to be read: with notes before it,
     // it is set here and the thread is told what it is instead (never for someone else's message)
     const goal = notes.length > 0 && !options?.hidden && !options?.sender ? this.applyGoal(sessionId, text, slug, threadId) : null
     const body = goal ? buildGoalDirective(goal) : text
     const message = (options?.sender ? [body, ...notes] : [...notes, body]).join('\n\n')
-    return options ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, options) : this.host.sessions.sendMessage(sessionId, message)
+    return send(message)
   }
 
   /**

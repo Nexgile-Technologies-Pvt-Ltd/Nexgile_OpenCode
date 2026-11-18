@@ -30,6 +30,8 @@ const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, enc
 class FakeSessions {
   readonly messages = new Map<string, RewindMessage[]>()
   readonly texts = new Map<string, string[]>()
+  /** Each message's turn note (what the model reads after it, not shown), in step with `texts` */
+  readonly turnNotes = new Map<string, Array<string | undefined>>()
   readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean; keepUndo?: boolean }> = []
   /** What a `keepUndo` restore kept per session: the messages it cut and how many it left. */
   readonly undo = new Map<string, { removed: RewindMessage[]; kept: number }>()
@@ -41,11 +43,12 @@ class FakeSessions {
   private readonly turns = new Map<string, () => void>()
   readonly api = {
     createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `s${++this.created}` }) as never,
-    sendMessage: (sessionId: string, message: string) => {
+    sendMessage: (sessionId: string, message: string, _a?: unknown, _b?: unknown, options?: { turnNote?: string }) => {
       const list = this.messages.get(sessionId) ?? []
       list.push({ id: `m${list.length + 1}`, role: 'user', timestamp: Date.now() })
       this.messages.set(sessionId, list)
       this.texts.set(sessionId, [...(this.texts.get(sessionId) ?? []), message])
+      this.turnNotes.set(sessionId, [...(this.turnNotes.get(sessionId) ?? []), options?.turnNote])
       return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
@@ -251,9 +254,11 @@ describe('Rewind to here', () => {
     expect(rewound.rewound?.ref).toBeUndefined()
     expect(rewound.pendingNotes).toEqual([conversationRewoundNote()])
 
+    // The person's next words are told it, in their turn's note: their bubble shows only their words
     await runner.sendFromPerson('ws', project.id, th.id, 'Go on')
     await settle()
-    expect(sessions.texts.get(th.sessionId!)!.at(-1)).toBe(`${conversationRewoundNote()}\n\nGo on`)
+    expect(sessions.texts.get(th.sessionId!)!.at(-1)).toBe('Go on')
+    expect(sessions.turnNotes.get(th.sessionId!)!.at(-1)).toContain(conversationRewoundNote())
     sessions.end(th.sessionId!)
     await runner.settled()
   })

@@ -1,16 +1,33 @@
 /**
  * The left edge of a pane docked beside the transcript (the plan, the browser), placed inside that
  * pane (absolute: the pane needs `relative`): drag it, or press ←/→ on it (Shift for bigger steps),
- * to make the pane wider or narrower; double-click it for the default width. It looks like the side
- * question pane's edge (`BtwPane`). The width is kept on this device, and the chat beside the pane
- * always keeps `SIDE_PANE_CHAT_MIN_WIDTH`.
+ * to make the pane wider or narrower; double-click it for the default width. It looks like a project
+ * panel's sash (`ProjectPanelSash`): a thin line that follows the mouse. The width is kept on this
+ * device, and the chat beside the pane always keeps `SIDE_PANE_CHAT_MIN_WIDTH`.
  */
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { useResizeGradient } from '@/hooks/useResizeGradient'
 
 /** What the transcript beside a pane keeps at least while the pane is made wider. */
 export const SIDE_PANE_CHAT_MIN_WIDTH = 380
+
+/** A pane edge's place and grab area, as a project panel's sash: 12px across the pane's left border. */
+export const SIDE_PANE_EDGE_CLASS = 'group absolute inset-y-0 -left-1.5 z-10 flex w-3 cursor-col-resize justify-center focus-visible:outline-none'
+
+/**
+ * A pane edge's line, as a project panel's sash draws it: `style` from `useResizeGradient` (shown
+ * while the mouse is on the edge or drags it), and the whole line while it has the keyboard focus.
+ */
+export function SidePaneEdgeLine({ style }: { style: React.CSSProperties }) {
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2" style={style} />
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-foreground/35 opacity-0 group-focus-visible:opacity-100" />
+    </>
+  )
+}
 
 /** `width` within `min`…`max`, leaving the chat of a row `rowWidth` wide its least. */
 export function clampSidePaneWidth(width: number, min: number, max: number, rowWidth: number): number {
@@ -57,7 +74,7 @@ interface SidePaneEdgeProps {
 
 export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, onDragChange, className }: SidePaneEdgeProps) {
   // Its own element finds the pane: a parent's ref is not attached yet when this layout effect runs
-  const edgeRef = React.useRef<HTMLDivElement>(null)
+  const { ref: edgeRef, handlers, gradientStyle } = useResizeGradient()
   const paneOf = () => edgeRef.current?.parentElement ?? null
   // The pane's width and the most it may take now, for assistive tech
   const [now, setNow] = React.useState<{ width: number; max: number } | null>(null)
@@ -76,24 +93,24 @@ export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, 
     return () => observer.disconnect()
   }, [min, max])
 
-  const start = (event: React.PointerEvent<HTMLDivElement>) => {
+  const start = (event: React.MouseEvent<HTMLDivElement>) => {
     const pane = paneOf()
     const row = pane?.parentElement
     if (event.button !== 0 || !pane || !row) return
     event.preventDefault()
+    handlers.onMouseDown()
     const startX = event.clientX
     const startWidth = pane.getBoundingClientRect().width
     const rowWidth = row.getBoundingClientRect().width
     let width: number | null = null
-    const move = (e: PointerEvent) => {
+    const move = (e: MouseEvent) => {
       // The pane is on the right: dragging left makes it wider
       width = clampSidePaneWidth(startWidth + startX - e.clientX, min, max, rowWidth)
       onResize(width)
     }
     const end = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseup', end)
       document.body.style.userSelect = ''
       document.body.style.cursor = ''
       onDragChange?.(false)
@@ -103,9 +120,8 @@ export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, 
     document.body.style.userSelect = 'none'
     document.body.style.cursor = 'col-resize'
     onDragChange?.(true)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
+    document.addEventListener('mousemove', move)
+    document.addEventListener('mouseup', end)
   }
 
   const resizeByKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -128,10 +144,15 @@ export function SidePaneEdge({ label, min, max = Infinity, onResize, onResized, 
       aria-valuemax={now?.max}
       aria-valuenow={now?.width}
       tabIndex={0}
-      onPointerDown={start}
+      title={label}
+      onMouseDown={start}
+      onMouseMove={handlers.onMouseMove}
+      onMouseLeave={handlers.onMouseLeave}
       onKeyDown={resizeByKey}
       onDoubleClick={() => onResized(null)}
-      className={cn('absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-accent/30 focus-visible:bg-accent/40 focus-visible:outline-none', className)}
-    />
+      className={cn(SIDE_PANE_EDGE_CLASS, className)}
+    >
+      <SidePaneEdgeLine style={gradientStyle} />
+    </div>
   )
 }
