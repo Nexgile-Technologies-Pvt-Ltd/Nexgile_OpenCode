@@ -25,12 +25,29 @@ export const OVERLAY_LAYOUT = {
 
 /**
  * Chat layout configuration (design spec §4/§7.4, mockup `.column` / `.tx`):
- * a 720px text column with 24px gutters (14px in compact), turns 20px apart.
- * The composer zone shares `maxWidth`, so it lines up with the transcript.
+ * a 912px text column with 24px gutters (14px in compact), turns 20px apart.
+ * The composer zone shares `maxWidth`, so it lines up with the transcript; so do the project chat
+ * and the thread chats. A narrower pane (a side panel open, a small window) just narrows it.
  */
 export const CHAT_LAYOUT = {
-  /** Max width for chat content area: 720px column + 2 × 24px gutters */
-  maxWidth: 'max-w-[768px]',
+  /** Max width for chat content area: 912px column + 2 × 24px gutters */
+  maxWidth: 'max-w-[960px]',
+
+  /**
+   * How wide one message may grow in the column: the person's bubble on the right and the agent's
+   * reply (its steps, answer and footer) on the left each leave the other side free, as in Claude's
+   * apps. The free side is `--chat-free-side` (tokens.css): a fifth of what the column has beyond
+   * 20rem, at most 5rem, so it shrinks as the column narrows (a side panel opens), gone below 20rem.
+   */
+  messageMaxWidth: 'max-w-[calc(100%-var(--chat-free-side))]',
+
+  /**
+   * For a list of chat entries (the project chat): every entry but the person's own messages
+   * (`data-chat-kind="user"`) leaves the same right side free as a reply in a chat, the coordinator's
+   * replies, thread cards, reports and notices alike. A margin, not a max width, so an indented entry
+   * (a report under its card) still ends where its card ends.
+   */
+  agentEntriesFreeSide: '[&>li:not([data-chat-kind=user])]:mr-(--chat-free-side)',
 
   /** Horizontal padding for main container */
   containerPaddingX: 'px-6',

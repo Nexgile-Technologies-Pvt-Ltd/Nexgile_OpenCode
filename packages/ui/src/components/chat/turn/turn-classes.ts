@@ -7,15 +7,6 @@
  */
 import type * as React from 'react'
 
-/**
- * How wide a message may grow in the chat column: the person's bubble on the right and the
- * agent's reply (its steps, answer and footer) on the left, so each leaves the other side free,
- * as in Claude's apps. 82% of the column, 90% in compact layouts (popover, compact shell).
- */
-export function chatMessageMaxWidth(compactMode?: boolean): string {
-  return compactMode ? 'max-w-[90%]' : 'max-w-[82%]'
-}
-
 /** Shared size configuration for activity UI - exported for reuse in inline execution */
 export const SIZE_CONFIG = {
   /** Base font size class for all text */

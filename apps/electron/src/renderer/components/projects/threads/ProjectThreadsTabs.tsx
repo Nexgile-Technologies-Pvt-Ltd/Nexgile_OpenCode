@@ -18,6 +18,7 @@ import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
+import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
@@ -229,7 +230,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
       >
         {/* A long path or link breaks where it must: nothing in the column is wider than it, which would
             make the whole project chat scroll sideways (a code block scrolls in its own box) */}
-        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[760px] flex-col gap-3 px-6 py-6 wrap-anywhere">
+        <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex min-h-full w-full min-w-0 flex-col gap-3 px-6 py-6 wrap-anywhere')}>
           {chat.length === 0 ? (
             <div className="my-auto flex flex-col items-center gap-2 py-16 text-center" data-testid="project-chat-empty">
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
@@ -239,7 +240,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
             </div>
           ) : (
             <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
-            <ol className="space-y-3" data-testid="project-chat-entries">
+            <ol className={cn('space-y-3', CHAT_LAYOUT.agentEntriesFreeSide)} data-testid="project-chat-entries">
               {chat.map(entry => (
                 <ChatEntry
                   key={entry.id}
@@ -288,7 +289,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
         </div>
       </div>
       {/* What the person must act on stays in view above the box, however far the chat scrolled. */}
-      <div className="mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-6 pt-2 pb-4">
+      <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex w-full shrink-0 flex-col gap-2 px-6 pt-2 pb-4')}>
         <ThreadFolderNotice state={state} onTrusted={() => {
           reload()
           // Queued threads start now that the folder is trusted (THR-04).

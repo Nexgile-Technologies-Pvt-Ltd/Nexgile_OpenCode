@@ -1712,7 +1712,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               }}
             >
               <ScrollArea className="h-full min-w-0" viewportRef={scrollViewportRef}>
-              {/* Transcript column: 720px of text + gutters, turns 20px apart (spec §7.4) */}
+              {/* Transcript column: 912px of text + gutters, turns 20px apart (spec §7.4) */}
               <div className={cn(
                 CHAT_LAYOUT.maxWidth,
                 "mx-auto min-w-0",

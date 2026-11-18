@@ -112,6 +112,11 @@
   --gutter: 16px;     /* content edge inside panels, compact pages and the compact transcript */
   --row-inset: 8px;   /* row fills sit this far inside the panel edge (they bleed 8px past the gutter) */
   --card-pad: 14px;   /* inner inset of cards, tables and the composer (containers align with text) */
+  /* The side a chat message leaves free (the agent's reply and cards on the right, the person's bubble
+     on the left): a fifth of the column beyond 20rem, at most 5rem (80px in a wide chat, ~40px in a
+     thread pane, none at 20rem). The % is the column the message sits in, read where it is used, so it
+     shrinks as a side panel narrows the chat (CHAT_LAYOUT). */
+  --chat-free-side: clamp(0rem, (100% - 20rem) * 0.2, 5rem);
 
   /* 4c ── elevation: ring + layered soft shadows (dark mode leans on rings) */
   --elev-0: 0 0 0 1px var(--border);

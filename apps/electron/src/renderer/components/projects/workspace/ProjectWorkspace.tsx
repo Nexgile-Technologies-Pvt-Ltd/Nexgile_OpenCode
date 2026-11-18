@@ -60,6 +60,7 @@ import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
+import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import {
@@ -567,7 +568,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
       <div ref={rowRef} className="flex min-h-0 flex-1">
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', panelOpen && fill && 'hidden')}>
           {archived && (
-            <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pt-4">
+            <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto w-full shrink-0 px-6 pt-4')}>
               <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
                 <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
                 <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
@@ -580,12 +581,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           )}
           {/* Run / Run setup (PRJ-07): only when the project has a run or setup command */}
           {!archived && (
-            <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pt-3 empty:hidden">
+            <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto w-full shrink-0 px-6 pt-3 empty:hidden')}>
               <ProjectRunBar workspaceId={workspaceId} project={project} />
             </div>
           )}
           {error ? (
-            <div className="mx-auto w-full max-w-[760px] px-6 py-6"><LoadError error={error} /></div>
+            <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto w-full px-6 py-6')}><LoadError error={error} /></div>
           ) : !state ? (
             <div className="flex flex-1 items-center justify-center text-tertiary" role="status">
               <Loader2 className="size-5 animate-spin" aria-hidden="true" />

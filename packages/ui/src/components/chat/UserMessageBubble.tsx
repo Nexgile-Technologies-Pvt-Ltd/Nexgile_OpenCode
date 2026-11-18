@@ -32,7 +32,8 @@ import { ImageContextMenu } from '../overlay/ImageContextMenu'
 import { usePlatform } from '../../context/PlatformContext'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
 import { TurnIconButton } from './turn/TurnIconButton'
-import { HOVER_REVEAL, chatMessageMaxWidth } from './turn/turn-classes'
+import { HOVER_REVEAL } from './turn/turn-classes'
+import { CHAT_LAYOUT } from '../../lib/layout'
 import { useTranslation } from 'react-i18next'
 
 // Fallback text icons for badges without iconDataUrl
@@ -463,8 +464,8 @@ export function UserMessageBubble({
     }, remaining)
   }, [isQueued])
 
-  // 82% of the column, 90% in compact layouts (popover, compact shell); the agent's reply uses the same
-  const maxWidth = chatMessageMaxWidth(compactMode)
+  // The column less a free side that shrinks with it; the agent's reply uses the same
+  const maxWidth = CHAT_LAYOUT.messageMaxWidth
 
   // Separate edit_request badges (rendered above bubble) from other badges (rendered inline)
   const editRequestBadges = badges?.filter(isEditRequestBadge) ?? []

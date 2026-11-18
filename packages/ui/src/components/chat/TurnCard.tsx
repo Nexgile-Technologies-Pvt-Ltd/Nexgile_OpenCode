@@ -69,7 +69,8 @@ import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEc
 import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
-import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG, chatMessageMaxWidth } from './turn/turn-classes'
+import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
+import { CHAT_LAYOUT } from '../../lib/layout'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
@@ -1931,7 +1932,7 @@ export const TurnCard = React.memo(function TurnCard({
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`), on the left of
   // the column with the right side free, as the person's bubble leaves the left side free
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2.5', chatMessageMaxWidth(compactMode))}>
+    <div className={cn('flex min-w-0 flex-col gap-2.5', CHAT_LAYOUT.messageMaxWidth)}>
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         const isLast = index === workParts.length - 1

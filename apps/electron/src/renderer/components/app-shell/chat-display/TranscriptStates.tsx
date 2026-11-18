@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
+import { CHAT_LAYOUT } from "@/config/layout"
 import { AlertTriangle, CircleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +24,7 @@ export function WaitingChildApprovals({ sessionId }: { sessionId: string }) {
     : [], [sessionId, metas, pendingPermissions])
   if (!waiting.length) return null
   return (
-    <div role="status" className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-2">
+    <div role="status" className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex w-full flex-col gap-2 px-4 py-2')}>
       {waiting.map(meta => (
         <button key={meta.id} type="button"
           onClick={() => navigate(routes.view.allSessions(meta.id))}
