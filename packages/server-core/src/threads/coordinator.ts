@@ -921,7 +921,8 @@ export class ProjectCoordinator {
       if (projectThreadSettings(config).startPolicy === 'propose') {
         throw new Error('This project\'s Start threads is Propose first: post the threads with propose_threads (operation "post"); the person starts them.')
       }
-      // THR-08: more than three threads for one message are a plan the person starts.
+      // THR-08: how many threads a message makes is the coordinator's judgement; only past what one
+      // card holds is it refused (a safety limit), as a plan the person starts.
       const already = chat.filter(e => e.kind === 'thread_card' && e.replyTo === fromEntryId).length
       if (already >= PLAN_THREADS_OVER) {
         throw new Error(`More than ${PLAN_THREADS_OVER} threads for one message are a plan: post them with plan_threads (operation "post") and let the person Start it.`)

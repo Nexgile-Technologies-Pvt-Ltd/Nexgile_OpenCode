@@ -102,8 +102,13 @@ describe('core built-in modes (MSH-02)', () => {
     }
     expect(text).toBe(COORDINATOR_PROMPT);
     // What OpenCode's coordinator is told, as Claude's coordinator works.
-    expect(COORDINATOR_PROMPT).toContain('is three threads: the Angular frontend, the Python and SQLite backend, and integrate and test, which waits for both');
-    expect(COORDINATOR_PROMPT).toContain('A smaller ask, three threads or fewer, starts at once, even when one waits for another');
+    // How many threads an ask makes is the coordinator's judgement of the request (the person's own
+    // split wins), never a set count or a fixed example to copy
+    expect(COORDINATOR_PROMPT).toContain('How many threads that makes depends on the request, never on a set count');
+    expect(COORDINATOR_PROMPT).toContain('When the person says how to split it');
+    expect(COORDINATOR_PROMPT).toContain('A smaller ask starts at once, even when one thread waits for another');
+    expect(COORDINATOR_PROMPT).toContain('Whether an ask is big is your judgement of how much it holds, not a number of threads');
+    expect(COORDINATOR_PROMPT).not.toMatch(/more than three threads|three threads or fewer|is three threads/);
     expect(COORDINATOR_PROMPT).not.toContain('Parts of one message that wait for each other are no threads to start');
     expect(COORDINATOR_PROMPT).toContain('RESOLVING A THREAD');
     expect(COORDINATOR_PROMPT).toContain('never start another thread for the same work on your own');
