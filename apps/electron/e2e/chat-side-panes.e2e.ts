@@ -84,22 +84,6 @@ test('the Plan column and the Browser panel resize from their edge; the plan has
   await expect(planEdge).toHaveAttribute('aria-valuenow', '300')
   expect(await stored(window, 'nexgile.planPanel.width')).toBeNull()
 
-  // A reply's Preview beside the transcript: the title row's line is there too
-  await visible(window.locator('[data-response-preview]')).last().click()
-  const preview = window.locator('[data-response-preview-dock]')
-  await expect(preview).toBeVisible()
-  expect(await preview.evaluate((dockEl) => {
-    const hasLine = (el: Element) => Number.parseFloat(getComputedStyle(el).borderBottomWidth) > 0
-    const titleRow = dockEl.parentElement!.parentElement!.querySelector<HTMLElement>(':scope > [data-panel-header]')!
-    return {
-      titleRow: hasLine(titleRow),
-      meets: Math.abs(titleRow.getBoundingClientRect().bottom - dockEl.getBoundingClientRect().top) < 1,
-    }
-  })).toEqual({ titleRow: true, meets: true })
-  await window.screenshot({ path: test.info().outputPath('reply-preview.png') })
-  await preview.getByRole('button', { name: 'Close' }).click()
-  await expect(preview).toHaveCount(0)
-
   // The Browser panel: half the row at first
   await window.getByRole('button', { name: 'Browser', exact: true }).click()
   const browserEdge = window.getByRole('separator', { name: 'Resize Browser panel' })

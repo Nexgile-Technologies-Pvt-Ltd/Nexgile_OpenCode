@@ -27,6 +27,7 @@ import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
+import { formatMessageTime, MessageTime } from './MessageTime'
 import { ImageContextMenu } from '../overlay/ImageContextMenu'
 import { usePlatform } from '../../context/PlatformContext'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
@@ -63,16 +64,6 @@ export const UserMessageAction = forwardRef<HTMLButtonElement, UserMessageAction
   ),
 )
 UserMessageAction.displayName = 'UserMessageAction'
-
-/** When a message was sent: the time today, the date and time on another day. */
-export function formatUserMessageTime(at: number | string | Date, now: Date = new Date()): string {
-  const date = at instanceof Date ? at : new Date(at)
-  if (Number.isNaN(date.getTime())) return ''
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  if (date.toDateString() === now.toDateString()) return time
-  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
-  return `${day}, ${time}`
-}
 
 /** Editing a user message in place: what the host does with the edited words. */
 export interface UserMessageEdit {
@@ -494,7 +485,7 @@ export function UserMessageBubble({
     displayContent = displayContent.trim()
   }
 
-  const sentAt = timestamp !== undefined ? formatUserMessageTime(timestamp) : ''
+  const sentAt = timestamp !== undefined ? formatMessageTime(timestamp) : ''
 
   if (editing && edit) {
     return (
@@ -515,7 +506,7 @@ export function UserMessageBubble({
       {(sentAt || edited) && (
         <div className="-mb-1 flex items-center gap-1 text-caption text-tertiary" data-testid="user-message-time">
           {edited && <span data-testid="chat-message-edited">{t('chat.userMessage.edited')}{sentAt ? ' ·' : ''}</span>}
-          {sentAt && <time dateTime={new Date(timestamp!).toISOString()}>{sentAt}</time>}
+          {sentAt && <MessageTime at={timestamp!} />}
         </div>
       )}
       {/* Attachment preview row - stored attachments with thumbnails */}

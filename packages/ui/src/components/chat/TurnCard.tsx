@@ -168,6 +168,8 @@ export interface ResponseContent {
   messageId?: string
   /** Persisted annotations attached to the response message */
   annotations?: AnnotationV1[]
+  /** When the reply was given (shown beside its Copy) */
+  timestamp?: number
 }
 
 // ============================================================================
@@ -212,8 +214,6 @@ export interface TurnCardProps {
   onOpenFile?: (path: string) => void
   /** Callback when URL is clicked */
   onOpenUrl?: (url: string) => void
-  /** Callback to open response in Monaco editor */
-  onPopOut?: (text: string) => void
   /** Callback to open turn details in a new window */
   onOpenDetails?: () => void
   /** Callback to open individual activity details in Monaco */
@@ -251,11 +251,9 @@ export interface TurnCardProps {
    */
   showCommentary?: boolean
   /** Compact-footer layout. Used by EditPopover (popover embedding) and ChatPage in
-   *  auto-compact / WebUI mobile. Hides Copy / Markdown / Branch actions; keeps the
-   *  Accept Plan dropdown when a plan is the last response. */
+   *  auto-compact / WebUI mobile. Hides the Copy / time row; keeps the Accept Plan dropdown
+   *  when a plan is the last response. */
   compactMode?: boolean
-  /** Callback to branch the session from a specific message */
-  onBranch?: (messageId: string, options?: { newPanel?: boolean }) => void
   /** Callback to add an annotation to a response message */
   onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
   /** Callback to remove a persisted annotation from a response message */
@@ -439,8 +437,8 @@ export interface ResponseCardProps {
   onOpenFile?: (path: string) => void
   /** Callback to open URL */
   onOpenUrl?: (url: string) => void
-  /** Callback to open response in Monaco editor */
-  onPopOut?: () => void
+  /** When the reply was given (shown beside its Copy) */
+  timestamp?: number
   /** Card variant - 'response' for AI messages, 'plan' for plan messages */
   variant?: 'response' | 'plan'
   /** Parent session ID (used to reset local annotation/island UI state on session switches) */
@@ -465,11 +463,9 @@ export interface ResponseCardProps {
   planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   /** Answer a plan_exit card; Review and Proceed carry the comments on the plan */
   onPlanExitChoice?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
-  /** Compact-footer layout. Hides Copy / Markdown / Branch in the response footer;
+  /** Compact-footer layout. Hides the Copy / time row in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
-  /** Callback to branch the session from this response */
-  onBranch?: (options?: { newPanel?: boolean }) => void
   /** Callback to add annotation from selected text */
   onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
   /** Callback to remove persisted annotation */
@@ -669,7 +665,7 @@ export function ResponseCard({
   streamStartTime,
   onOpenFile,
   onOpenUrl,
-  onPopOut,
+  timestamp,
   variant = 'response',
   sessionId,
   messageId,
@@ -683,7 +679,6 @@ export function ResponseCard({
   planReview,
   onPlanExitChoice,
   compactMode = false,
-  onBranch,
   onAddAnnotation,
   onRemoveAnnotation,
   onUpdateAnnotation,
@@ -1541,20 +1536,20 @@ export function ResponseCard({
     </div>
   )
 
-  // Desktop footer (Copy / Markdown / Fullscreen / Branch, + Accept Plan on plans).
+  // Desktop footer: Copy and the time (+ a closed plan's Open preview, its choices or Accept Plan).
+  // A plan's preview opens by itself beside the chat; Open preview brings it back once closed.
   // Compact mode keeps message chrome minimal: only the Accept-Plan drawer below.
   const footer = isSettled && !compactMode ? (
     <ResponseFooter
       variant={isPlan ? 'plan' : 'answer'}
       copied={copied}
       onCopy={handleCopy}
-      onPopOut={onPopOut}
-      onViewFullscreen={() => {
+      timestamp={timestamp}
+      onOpenPreview={isPlan && !isPreviewOpen ? () => {
         if (planExitActive && !planPreviewDock) setPlanReviewOpen(true)
-        if (isPlan && messageId && planPreviewDock) planPreviewDock.open(messageId)
+        if (messageId && planPreviewDock) planPreviewDock.open(messageId)
         else setIsFullscreen(true)
-      }}
-      onBranch={onBranch}
+      } : undefined}
       trailing={(isDockPreviewOpen ? undefined : planExitFooter) ?? (canAcceptPlan ? (
         <div
           className={cn(
@@ -1590,7 +1585,8 @@ export function ResponseCard({
     </div>
   ) : null
 
-  const preview = isSettled ? (
+  // The plan's preview (beside the chat, or full screen where there is no side panel)
+  const preview = isSettled && isPlan ? (
     <DocumentFormattedMarkdownOverlay
       content={previewText}
       isOpen={isPreviewOpen}
@@ -1698,7 +1694,6 @@ export const TurnCard = React.memo(function TurnCard({
   onExpandedActivityGroupsChange,
   onOpenFile,
   onOpenUrl,
-  onPopOut,
   onOpenDetails,
   onOpenActivityDetails,
   onOpenMultiFileDiff,
@@ -1716,7 +1711,6 @@ export const TurnCard = React.memo(function TurnCard({
   animateResponse = false,
   showCommentary = false,
   compactMode = false,
-  onBranch,
   onAddAnnotation,
   onRemoveAnnotation,
   onUpdateAnnotation,
@@ -1905,7 +1899,7 @@ export const TurnCard = React.memo(function TurnCard({
       sessionId={sessionId}
       onOpenFile={onOpenFile}
       onOpenUrl={onOpenUrl}
-      onPopOut={onPopOut ? () => onPopOut(resp.text) : undefined}
+      timestamp={resp.timestamp}
       variant={resp.isPlan ? 'plan' : 'response'}
       messageId={resp.messageId}
       annotations={resp.annotations}
@@ -1917,7 +1911,6 @@ export const TurnCard = React.memo(function TurnCard({
       onAcceptWithCompact={onAcceptPlanWithCompact}
       isLastResponse={isLastResponse}
       compactMode={compactMode}
-      onBranch={onBranch && resp.messageId ? (options?: { newPanel?: boolean }) => onBranch(resp.messageId!, options) : undefined}
       sendMessageKey={sendMessageKey}
       hasActiveFollowUpAnnotations={hasActiveFollowUpAnnotations}
       openAnnotationRequest={openAnnotationRequest}
@@ -2035,7 +2028,7 @@ export const TurnCard = React.memo(function TurnCard({
             sessionId={sessionId}
             onOpenFile={onOpenFile}
             onOpenUrl={onOpenUrl}
-            onPopOut={onPopOut ? () => onPopOut(planActivity.content || '') : undefined}
+            timestamp={planActivity.timestamp}
             variant="plan"
             messageId={planActivity.messageId}
             annotations={planActivity.annotations}
@@ -2053,7 +2046,6 @@ export const TurnCard = React.memo(function TurnCard({
               : undefined}
             isLastResponse={planActivity.isLatestPlan ?? (isLastResponse && index === planActivities.length - 1)}
             compactMode={compactMode}
-            onBranch={onBranch ? (options?: { newPanel?: boolean }) => onBranch(planActivity.messageId ?? planActivity.id, options) : undefined}
             sendMessageKey={sendMessageKey}
             hasActiveFollowUpAnnotations={hasActiveFollowUpAnnotations}
             openAnnotationRequest={openAnnotationRequest}

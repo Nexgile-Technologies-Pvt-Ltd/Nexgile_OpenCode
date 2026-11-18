@@ -503,6 +503,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
           isStreaming: false,
           messageId: completion.id,
           annotations: messageById.get(completion.id)?.annotations,
+          timestamp: currentTurn.activities[completionIndex]?.timestamp,
         }
       }
 
@@ -522,6 +523,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
             text: lastTextActivity.content,
             isStreaming: false,
             messageId: lastTextActivity.id,
+            timestamp: lastTextActivity.timestamp,
           }
         }
       }
@@ -812,6 +814,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         streamStartTime: message.isStreaming ? message.timestamp : undefined,
         messageId: message.id,
         annotations: message.annotations,
+        timestamp: message.timestamp,
       }
       currentTurn.isStreaming = !!message.isStreaming
       currentTurn.isComplete = !message.isStreaming

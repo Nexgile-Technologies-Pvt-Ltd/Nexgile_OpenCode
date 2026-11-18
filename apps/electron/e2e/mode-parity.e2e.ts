@@ -270,6 +270,17 @@ test('DeepSeek asks with clickable answers and goes on with the one picked', asy
 
 const visible = (locator: ReturnType<Page['locator']>) => locator.filter({ visible: true }).first()
 
+/**
+ * The plan's preview beside the chat. A newly presented plan opens it by itself; the plan card's
+ * Open preview (shown only while it is closed) brings it back.
+ */
+async function showPlanPreview(window: Page): Promise<void> {
+  const dock = window.locator('[data-plan-preview-dock]')
+  if (!await dock.isVisible()) await window.locator('[data-plan-preview]').last().click()
+  await expect(dock).toBeVisible()
+  await expect(window.locator('[data-plan-preview]')).toHaveCount(0)
+}
+
 test('switch_mode and sub-tasks ask first in Guarded, until "Always allow" is on in Settings', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
@@ -394,6 +405,8 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   // Preview uses the right-side dock, leaving the chat usable without a modal.
   const preview = window.locator('[data-plan-preview-dock]')
   await expect(preview).toBeVisible({ timeout: 60_000 })
+  // Open: the plan card shows only Copy and the time; Open preview comes back once it is closed
+  await expect(window.locator('[data-plan-preview]')).toHaveCount(0)
   const reviewCard = preview.locator('[data-plan-review-card]')
   await expect(reviewCard).toBeHidden()
   const headingBeforeReview = await preview.getByRole('heading', { name: 'Login plan', exact: true }).boundingBox()
@@ -439,7 +452,9 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   // Closing and reopening the preview keeps saved comments and the feedback draft.
   await preview.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(preview).toHaveCount(0)
+  await expect(window.locator('[data-plan-preview]')).toHaveText('Open preview')
   await window.locator('[data-plan-preview]').click()
+  await expect(window.locator('[data-plan-preview]')).toHaveCount(0)
   await expect(panel.locator('[data-plan-exit-feedback]')).toHaveValue('Smaller steps')
   await expect(panel).toContainText('Use bun test')
   // Removing a second comment must not remove the first or send a request to the agent.
@@ -491,7 +506,7 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   await expect(planCards).toHaveCount(0)
 
   // A direct edit also recovers an older review's decision without reloading the chat.
-  await window.locator('[data-plan-preview]').click()
+  await showPlanPreview(window)
   await preview.locator('[data-plan-exit-choice="refine"]').click()
   await preview.locator('[data-plan-exit-feedback]').fill('Smaller steps')
   await preview.locator('[data-plan-exit-submit]').click()
@@ -504,7 +519,7 @@ test('plan review: direct comments and feedback, a typed reply, Start a new sess
   await toolTurnDone('shorter PLAN_V3')
   await toolTurnDone('done PLAN_EXIT')
   await expect(planCards).toHaveCount(1, { timeout: 60_000 })
-  await window.locator('[data-plan-preview]').last().click()
+  await showPlanPreview(window)
   await preview.locator('[data-plan-exit-choice="refine"]').click()
   await preview.locator('[data-plan-exit-feedback]').fill('Keep the implementation minimal')
   from = llm.requests.length
@@ -560,12 +575,13 @@ test('plan preview follows file changes and repeated selected-section reviews in
   await setPermission(window, 'Execute')
   await pickMode(window, 'plan')
   await sendPrompt(window, 'Show PREVIEW_EXIT')
-  await expect(window.locator('[data-plan-preview]')).toHaveCount(1, { timeout: 60_000 })
   const card = window.locator('[data-plan-card]')
-  await expect(card).toHaveCount(1)
+  await expect(card).toHaveCount(1, { timeout: 60_000 })
   const originalCardId = await card.getAttribute('data-plan-card')
   const preview = window.locator('[data-plan-preview-dock]')
   await expect(preview).toContainText('Show each saved entry')
+  // It opened by itself: no Open preview on the card while it is open
+  await expect(window.locator('[data-plan-preview]')).toHaveCount(0)
   await preview.locator('[data-plan-exit-choice="refine"]').click()
 
   // External changes refresh the existing panel, without a new response or reopening.
@@ -643,7 +659,7 @@ test('plan preview follows file changes and repeated selected-section reviews in
     await expect(window.getByText('All text outside the selected passage is unchanged.', { exact: true }).first()).toBeVisible()
     await expect(window.getByText(`Review of the plan in ${planFile}. Revise the plan by these comments, then present it again.`, { exact: false }).first()).toBeVisible()
     await expect(card).toContainText(expected === shortened ? 'Show saved feedback details.' : 'Show saved feedback details in cards')
-    await expect(window.locator('[data-plan-preview]')).toHaveCount(1)
+    await expect(window.locator('[data-plan-preview]')).toHaveCount(0)
     await expect(preview).toContainText(expected === shortened ? 'Show saved feedback details.' : 'Show saved feedback details in cards')
     await expect(preview).toContainText('Reject invalid email addresses. Keep all validation rules and regression tests.')
     await expect(window.getByRole('dialog')).toHaveCount(0)
@@ -756,9 +772,17 @@ test('spec checkpoint: the card, Keep refining with words, an unchanged document
   // The approval question's own warning is not shown: the card is the checkpoint
   await expect(question).not.toContainText('The agent asks for your approval')
   await window.screenshot({ path: test.info().outputPath('mode-parity-spec-checkpoint.png') })
+  // The spec opened beside the chat by itself: no Open preview on the card while it is open
+  const specPreview = window.locator('[data-spec-preview-dock]')
+  await expect(specPreview).toContainText('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart', { timeout: 30_000 })
+  await expect(card.locator('[data-spec-checkpoint-open]')).toHaveCount(0)
+  // Closed, the card offers Open preview, which brings it back
+  await specPreview.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(specPreview).toHaveCount(0)
+  await expect(card.locator('[data-spec-checkpoint-open]')).toHaveText('Open preview')
   await card.locator('[data-spec-checkpoint-open]').click()
-  await expect(window.getByText('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
-  await window.keyboard.press('Escape')
+  await expect(specPreview).toContainText('WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart', { timeout: 30_000 })
+  await expect(card.locator('[data-spec-checkpoint-open]')).toHaveCount(0)
   await expect(card).toBeVisible()
 
   // Keep refining with words typed in the box sends them with it
