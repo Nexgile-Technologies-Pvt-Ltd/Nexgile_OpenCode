@@ -63,6 +63,57 @@ async function runCommand(window: Page, text: string, { leavesChat = false } = {
 
 const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 
+test('memory settings returns to the same empty chat without deleting it', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const previousChatUrl = window.url()
+  await window.locator('[data-tutorial="new-chat-button"]').first().click()
+  await expect(window).not.toHaveURL(previousChatUrl)
+  await expect(composer(window)).toBeVisible()
+  const chatUrl = window.url()
+  const emptyChatId = await window.evaluate(async () => {
+    const sessions = await window.electronAPI.getSessions()
+    return sessions.find(session => decodeURIComponent(location.href).includes(session.id))?.id
+  })
+  expect(emptyChatId).toBeTruthy()
+  const settings = window.getByRole('dialog', { name: 'Settings', exact: true })
+
+  // Both routes into Memory settings must preserve the empty chat underneath.
+  for (const viaCard of [false, false, true]) {
+    if (viaCard) {
+      await runCommand(window, '/memory')
+      await window.getByRole('button', { name: 'Open memory settings', exact: true }).click()
+    } else {
+      await runCommand(window, '/memory open', { leavesChat: true })
+    }
+    await expect(settings).toBeVisible()
+    await expect(settings.getByRole('heading', { name: 'Memory', exact: true })).toBeVisible()
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(settings).toBeHidden()
+    await expect(window.getByText('This session no longer exists', { exact: true }),
+      `Chat survives closing settings opened via ${viaCard ? 'the Memory dialog' : '/memory open'}`,
+    ).toHaveCount(0)
+    await expect(composer(window)).toBeVisible()
+    await expect(window).toHaveURL(chatUrl)
+  }
+  expect(agentTurns()).toHaveLength(0)
+
+  // Actually leaving an empty chat still removes it from Recents.
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await expect.poll(() => window.evaluate(async id => (await window.electronAPI.getSessions()).some(session => session.id === id), emptyChatId)).toBe(false)
+  await window.locator('[data-tutorial="new-chat-button"]').first().click()
+  await runCommand(window, 'MEMORY_SETTINGS_RETURN_TEST')
+  await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 60_000 })
+  const populatedChatUrl = window.url()
+  await runCommand(window, '/memory open', { leavesChat: true })
+  await expect(settings).toBeVisible()
+  await settings.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(settings).toBeHidden()
+  await expect(window).toHaveURL(populatedChatUrl)
+  await expect(transcriptMessage(window, REPLY)).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
 test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and /migrate-to-skills', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'shop')
