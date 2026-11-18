@@ -1,0 +1,26 @@
+/**
+ * When a chat message was sent or a reply was given: the time today, the date and time on another
+ * day. One look for both sides of the chat (above a user's bubble, beside a reply's Copy).
+ */
+
+/** The time today, the date and time on another day ('' for a date that does not parse). */
+export function formatMessageTime(at: number | string | Date, now: Date = new Date()): string {
+  const date = at instanceof Date ? at : new Date(at)
+  if (Number.isNaN(date.getTime())) return ''
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (date.toDateString() === now.toDateString()) return time
+  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+  return `${day}, ${time}`
+}
+
+export interface MessageTimeProps {
+  at: number | string | Date
+  className?: string
+}
+
+/** A message's time as a `<time>` element; nothing for a date that does not parse. */
+export function MessageTime({ at, className }: MessageTimeProps) {
+  const text = formatMessageTime(at)
+  if (!text) return null
+  return <time dateTime={new Date(at).toISOString()} className={className}>{text}</time>
+}

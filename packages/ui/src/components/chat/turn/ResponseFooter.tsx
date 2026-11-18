@@ -1,81 +1,37 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, FileText, GitBranch, Maximize2 } from 'lucide-react'
+import { Check, Copy, FileText } from 'lucide-react'
 import { cn } from '../../../lib/utils'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-} from '../../ui/StyledDropdown'
+import { MessageTime } from '../MessageTime'
 import { TurnIconButton } from './TurnIconButton'
 import { HOVER_REVEAL } from './turn-classes'
-
-interface BranchDropdownProps {
-  onBranch: (options?: { newPanel?: boolean }) => void
-}
-
-/** Branch trigger (icon button) + its one-item menu, same action as before. */
-export function BranchDropdown({ onBranch }: BranchDropdownProps) {
-  const { t } = useTranslation()
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <TurnIconButton
-              aria-label={t('chat.branchOptions')}
-              icon={<GitBranch />}
-              className="turn-action-btn select-none"
-            />
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{t('chat.branch')}</TooltipContent>
-      </Tooltip>
-
-      <StyledDropdownMenuContent align="end" minWidth="min-w-64" sideOffset={6}>
-        <StyledDropdownMenuItem onClick={() => onBranch({ newPanel: true })} className="items-start py-2">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-label">{t('chat.branchFromThisMessage')}</span>
-            <span className="max-w-[220px] whitespace-normal text-label-sm text-tertiary">
-              {t('chat.branchFromThisMessageDescription')}
-            </span>
-          </div>
-        </StyledDropdownMenuItem>
-      </StyledDropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 export interface ResponseFooterProps {
   /** Whether the copy action just succeeded (shows ✓ for 2s) */
   copied: boolean
   onCopy: () => void
-  /** Open the raw markdown in the code viewer */
-  onPopOut?: () => void
-  /** Open the fullscreen reader */
-  onViewFullscreen?: () => void
-  onBranch?: (options?: { newPanel?: boolean }) => void
+  /** When the reply was given, beside Copy */
+  timestamp?: number
   /**
-   * 'answer': quiet icon row under the answer, revealed on hover/focus of the answer.
-   * 'plan': bottom bar of the plan card, always visible (it holds the Accept action).
+   * A plan's "Open preview": given only while its preview is closed (a plan's preview opens by
+   * itself beside the chat, so the button is there to bring it back once closed)
+   */
+  onOpenPreview?: () => void
+  /**
+   * 'answer': quiet row under the answer, revealed on hover/focus of the answer.
+   * 'plan': bottom bar of the plan card, always visible (it holds the plan's choices).
    */
   variant: 'answer' | 'plan'
-  /** Right-aligned content (Accept plan) */
+  /** Right-aligned content (the plan's choices, Accept plan) */
   trailing?: React.ReactNode
 }
 
-/**
- * Response footer (spec §7.4 "Turn footer"): Copy · Markdown · Fullscreen · Branch as named
- * 24px icon buttons with tooltips — the same actions as the former text buttons.
- */
+/** Response footer (spec §7.4 "Turn footer"): Copy and the time, and a closed plan's Open preview. */
 export function ResponseFooter({
   copied,
   onCopy,
-  onPopOut,
-  onViewFullscreen,
-  onBranch,
+  timestamp,
+  onOpenPreview,
   variant,
   trailing,
 }: ResponseFooterProps) {
@@ -85,6 +41,7 @@ export function ResponseFooter({
   return (
     <div
       data-touch-reveal={variant === 'answer' ? 'true' : undefined}
+      data-response-footer
       className={cn(
         'flex min-w-0 items-center gap-0.5',
         variant === 'answer'
@@ -99,39 +56,20 @@ export function ResponseFooter({
         onClick={onCopy}
         className="turn-action-btn select-none"
       />
-      {variant === 'plan' && onViewFullscreen && (
+      {timestamp !== undefined && (
+        <MessageTime at={timestamp} className="select-none px-1 text-caption text-tertiary" />
+      )}
+      {onOpenPreview && (
         <button
           type="button"
           data-plan-preview
-          onClick={onViewFullscreen}
-          className="motion-press state-overlay inline-flex h-control items-center gap-1.5 rounded-md px-2 text-label text-secondary focus-visible:ring-2 focus-visible:ring-accent"
+          onClick={onOpenPreview}
+          className="motion-press state-overlay ml-1 inline-flex h-control items-center gap-1.5 rounded-md px-2 text-label text-secondary focus-visible:ring-2 focus-visible:ring-accent"
         >
           <FileText aria-hidden className="size-3.5" />
-          {t('overlay.preview')}
+          {t('overlay.openPreview')}
         </button>
       )}
-      {/* Every reply has the plan's Preview: the reply rendered beside the chat */}
-      {variant !== 'plan' && onPopOut && (
-        <button
-          type="button"
-          data-response-preview
-          onClick={onPopOut}
-          className="motion-press state-overlay inline-flex h-control items-center gap-1.5 rounded-md px-2 text-label text-secondary focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <FileText aria-hidden className="size-3.5" />
-          {t('overlay.preview')}
-        </button>
-      )}
-      {variant !== 'plan' && onViewFullscreen && (
-        <TurnIconButton
-          aria-label={t('common.viewFullscreen')}
-          tooltip
-          icon={<Maximize2 />}
-          onClick={onViewFullscreen}
-          className="turn-action-btn select-none"
-        />
-      )}
-      {onBranch && <BranchDropdown onBranch={onBranch} />}
       {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
     </div>
   )

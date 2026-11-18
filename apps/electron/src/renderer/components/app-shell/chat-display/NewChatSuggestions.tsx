@@ -1,4 +1,4 @@
-import { CalendarDays, CircleDot, FileText, FolderOpen, GitPullRequest, Lightbulb, ListTodo, Mail, MailPlus, MessageSquare, Newspaper, Zap, type LucideIcon } from 'lucide-react'
+import { Briefcase, CalendarDays, CircleDot, FileText, GitPullRequest, HeartPulse, Lightbulb, ListTodo, Mail, MessageSquare, TrendingUp, Zap, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { newChatSuggestionLabel, type NewChatSuggestion, type NewChatSuggestionKind } from './new-chat-suggestions'
 
@@ -11,9 +11,9 @@ const KIND_ICONS: Record<NewChatSuggestionKind, LucideIcon> = {
   code: GitPullRequest,
   docs: FileText,
   source: Lightbulb,
-  connectEmail: MailPlus,
-  news: Newspaper,
-  files: FolderOpen,
+  projectOverview: Briefcase,
+  codebaseHealth: HeartPulse,
+  weeklyProgress: TrendingUp,
   custom: Zap,
 }
 
@@ -25,7 +25,8 @@ export function NewChatSuggestions({ suggestions, onSelect }: {
   const { t } = useTranslation()
   if (suggestions.length === 0) return null
   return (
-    <div role="group" aria-label={t('chat.suggestions.label')} className="flex max-w-xl flex-wrap justify-center gap-2">
+    // 672px: two of the starter questions side by side and the third under them
+    <div role="group" aria-label={t('chat.suggestions.label')} className="flex max-w-2xl flex-wrap justify-center gap-2">
       {suggestions.map((suggestion, index) => {
         const Icon = KIND_ICONS[suggestion.kind]
         const label = newChatSuggestionLabel(suggestion, (key, options) => t(key, options))

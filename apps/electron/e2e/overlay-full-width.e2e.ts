@@ -1,8 +1,7 @@
 /**
  * The preview overlays take the window's whole width, less their 24px gutters, not a fixed cap:
- * - a command's overlay (opened from its row in the chat): its Input and Output cards (850px before);
- * - a reply's "View Fullscreen" document (960px before).
- * The other preview overlays share these frames.
+ * a command's overlay (opened from its row in the chat) has its Input and Output cards fill it
+ * (850px before). The other preview overlays share this frame.
  */
 import type { Locator } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -25,7 +24,7 @@ const cardWidths = (overlay: Locator, titles: string[]) => overlay.evaluate((dia
       return { card: Math.round(card.getBoundingClientRect().width), row: card.parentElement!.parentElement!.clientWidth }
     }), titles)
 
-test("a command's cards and a reply's fullscreen view take the overlay's whole width", async ({ launch }) => {
+test("a command's cards take the overlay's whole width", async ({ launch }) => {
   test.setTimeout(180_000)
   llm = await startFakeLlmServer({ reply: 'Done.', respond: toolCallsOnPrompt({ RUN_IT: [{ name: 'bash', arguments: { command: 'echo overlay-wide' } }] }) })
   const { app, window, pageErrors } = await launch()
@@ -47,21 +46,5 @@ test("a command's cards and a reply's fullscreen view take the overlay's whole w
     expect(card).toBeGreaterThan(windowWidth - 80)
   }
   await window.screenshot({ path: test.info().outputPath('command-overlay.png') })
-  await window.keyboard.press('Escape')
-  await expect(overlay).toHaveCount(0)
-
-  // The reply's fullscreen view: its document card fills the row too
-  await window.getByRole('button', { name: 'View Fullscreen' }).click()
-  const fullscreen = window.getByRole('dialog')
-  await expect(fullscreen.getByText('Tool result: overlay-wide')).toBeVisible()
-  const doc = await fullscreen.evaluate((dialog) => {
-    const text = Array.from(dialog.querySelectorAll('p')).find(p => p.textContent === 'Tool result: overlay-wide')!
-    const card = text.closest('.shadow-strong')!
-    const row = card.parentElement!.parentElement!
-    return { card: Math.round(card.getBoundingClientRect().width), row: row.clientWidth }
-  })
-  expect(doc.card).toBe(doc.row - 48)
-  expect(doc.card).toBeGreaterThan(windowWidth - 80)
-  await window.screenshot({ path: test.info().outputPath('reply-fullscreen.png') })
   expect(pageErrors).toEqual([])
 })

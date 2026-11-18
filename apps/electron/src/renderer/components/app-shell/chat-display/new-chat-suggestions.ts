@@ -1,8 +1,9 @@
 /**
  * Starter prompts for a new, empty chat (design spec §7.8): up to three, drawn from the
- * workspace's working sources and topped up with prompts that need no source (connect an
- * email account, web news, the working folder). A click sends the prompt at once,
- * so every template only reads. Pure: no React, no i18n instance; `t` is passed in.
+ * workspace's working sources and topped up with prompts that need no source: business-level
+ * questions about the code in the working folder (what the project does, how healthy it is,
+ * this week's progress). A click sends the prompt at once, so every template only reads.
+ * Pure: no React, no i18n instance; `t` is passed in.
  */
 import type { LoadedSource } from '@nexgile/shared/sources/types'
 import { inferGoogleServiceFromUrl, inferMicrosoftServiceFromUrl } from '@nexgile/shared/sources/types'
@@ -11,8 +12,8 @@ import { parseMentions } from '@nexgile/shared/mentions'
 
 /** Source kinds (prompt about one workspace source) */
 type SourceSuggestionKind = 'email' | 'calendar' | 'chat' | 'tasks' | 'issues' | 'code' | 'docs' | 'source'
-/** Top-up kinds (no source needed) */
-type TopUpSuggestionKind = 'connectEmail' | 'news' | 'files'
+/** Top-up kinds (no source needed): business-level questions about the working folder's code */
+type TopUpSuggestionKind = 'projectOverview' | 'codebaseHealth' | 'weeklyProgress'
 /** User-defined starter from workspace config.chatStarters */
 type CustomSuggestionKind = 'custom'
 export type NewChatSuggestionKind = SourceSuggestionKind | TopUpSuggestionKind | CustomSuggestionKind
@@ -58,7 +59,8 @@ const PROVIDER_KINDS: Record<string, SourceSuggestionKind> = {
 }
 
 /** Shown, in order, when the workspace has fewer than three suggestible sources. They work without any source. */
-const TOP_UPS: TopUpSuggestionKind[] = ['connectEmail', 'news', 'files']
+const TOP_UPS: TopUpSuggestionKind[] = ['projectOverview', 'codebaseHealth', 'weeklyProgress']
+const isTopUp = (kind: NewChatSuggestionKind): kind is TopUpSuggestionKind => (TOP_UPS as string[]).includes(kind)
 
 export function newChatSuggestionKind(source: LoadedSource): SourceSuggestionKind {
   const { provider, api } = source.config
@@ -128,8 +130,6 @@ export function pickNewChatSuggestions(sources: readonly LoadedSource[]): NewCha
 
   for (const kind of TOP_UPS) {
     if (picks.length >= NEW_CHAT_SUGGESTION_COUNT) break
-    // Connecting email is only offered while no email source works
-    if (kind === 'connectEmail' && firstByKind.has('email')) continue
     picks.push({ kind })
   }
   return picks
@@ -160,9 +160,13 @@ export function newChatSuggestionLabel(suggestion: NewChatSuggestion, t: Transla
   return t(`chat.suggestions.${suggestion.kind}`, { source: suggestion.sourceName ?? '' })
 }
 
-/** The message sent: a workspace source as a `[source:slug]` mention, or the raw custom prompt. */
+/**
+ * The message sent: a workspace source as a `[source:slug]` mention, the raw custom prompt, or a
+ * top-up's fuller question (its chip shows the short form; `chat.suggestions.<kind>Prompt`).
+ */
 export function newChatSuggestionMessage(suggestion: NewChatSuggestion, t: Translate): string {
   if (suggestion.kind === 'custom') return suggestion.customPrompt ?? ''
+  if (isTopUp(suggestion.kind)) return t(`chat.suggestions.${suggestion.kind}Prompt`, { source: '' })
   return t(`chat.suggestions.${suggestion.kind}`, {
     source: suggestion.sourceSlug ? `[source:${suggestion.sourceSlug}]` : (suggestion.sourceName ?? ''),
   })

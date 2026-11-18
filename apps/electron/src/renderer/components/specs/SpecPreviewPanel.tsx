@@ -23,6 +23,12 @@ export function sameSpecPreviewPath(a: string, b: string): boolean {
   return normalize(a) === normalize(b)
 }
 
+/**
+ * The Markdown file the chat page shows beside the chat (a spec's preview), or null. A spec's
+ * preview opens by itself; its card offers Open preview only while it is closed.
+ */
+export const OpenSpecPreviewContext = React.createContext<string | null>(null)
+
 /** Spec reviews answer only the checkpoint for the displayed document. */
 export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onOpenUrl }: {
   sessionId: string

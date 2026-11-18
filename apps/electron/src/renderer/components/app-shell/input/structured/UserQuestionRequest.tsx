@@ -6,7 +6,8 @@
  *   chat to a mode says so), and a box for the user's own answer. An approval question (its "yes"
  *   lets the agent push, deploy, delete data…) says so and is never answered for the user.
  * - `spec_checkpoint` (Spec mode): the same question with the spec's card above it (phase and
- *   name, what the document holds, the linter's warnings, Open to read it); its answers are
+ *   name, what the document holds, the linter's warnings, Open preview while its preview beside the
+ *   chat is closed); its answers are
  *   labelled in the user's language and sent as their wire values, and words typed before Keep
  *   refining go with it.
  * - `ask_questions`: each question with its options (one or several to pick, the default picked
@@ -15,13 +16,14 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRightLeft, ExternalLink, ListChecks, MessageCircleQuestion, ShieldAlert, TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, FileText, ListChecks, MessageCircleQuestion, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { UserQuestionAnswer, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
 import { encodeSpecCheckpointReply, specCheckpointChoiceOf, type SpecCheckpointCard, type SpecCheckpointCounts } from '@nexgile/shared/specs/checkpoint'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { OpenSpecPreviewContext, sameSpecPreviewPath } from '@/components/specs/SpecPreviewPanel'
 import { DECISION_ACTION, DecisionActions, DecisionBody, DecisionCard, DecisionDetails, DecisionHeader, DecisionSpacer } from './DecisionCard'
 
 interface UserQuestionRequestProps {
@@ -149,6 +151,9 @@ const COUNT_ORDER: Array<keyof SpecCheckpointCounts> = ['requirements', 'criteri
 function SpecCheckpointSummary({ spec, title }: { spec: SpecCheckpointCard; title: string }) {
   const { t } = useTranslation()
   const openFile = useOptionalAppShellContext()?.onOpenFile
+  // The spec's preview opens by itself beside the chat: Open preview only while it is closed
+  const openPreview = React.useContext(OpenSpecPreviewContext)
+  const previewOpen = !!openPreview && sameSpecPreviewPath(openPreview, spec.absolutePath)
   const counts = COUNT_ORDER.flatMap((key) => {
     const count = spec.counts[key]
     // Optional tasks are worth a mention only when there are some
@@ -159,7 +164,7 @@ function SpecCheckpointSummary({ spec, title }: { spec: SpecCheckpointCard; titl
     <div className="flex flex-col gap-1" data-spec-checkpoint={spec.phase} data-spec-checkpoint-name={spec.name}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 break-all text-label-sm text-tertiary" data-spec-checkpoint-path>{spec.path}</span>
-        {openFile && (
+        {openFile && !previewOpen && (
           <Button
             type="button"
             size="sm"
@@ -168,8 +173,8 @@ function SpecCheckpointSummary({ spec, title }: { spec: SpecCheckpointCard; titl
             aria-label={t('chat.specCheckpoint.open', { title })}
             data-spec-checkpoint-open
           >
-            <ExternalLink className="size-3.5" aria-hidden />
-            {t('chat.specCheckpoint.openShort')}
+            <FileText className="size-3.5" aria-hidden />
+            {t('overlay.openPreview')}
           </Button>
         )}
       </div>

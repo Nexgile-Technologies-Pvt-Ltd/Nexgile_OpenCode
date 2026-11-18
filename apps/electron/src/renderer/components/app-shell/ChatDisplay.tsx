@@ -81,7 +81,6 @@ import { modeNameForSlug } from "./input/mode-text"
 import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
-import { resolveBranchNewPanelOption } from "./branching"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
@@ -177,8 +176,6 @@ interface ChatDisplayProps {
   onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => void
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
-  /** A reply's Preview button: the chat page shows the reply rendered beside the chat, as a plan's Preview */
-  onPreviewResponse?: (text: string) => void
   // Model selection
   currentModel: string
   onModelChange: (model: string, connection?: string) => void
@@ -323,7 +320,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   onSendMessage,
   onOpenFile,
   onOpenUrl,
-  onPreviewResponse,
   currentModel,
   onModelChange,
   onConnectionChange,
@@ -1923,33 +1919,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         compactMode={compactMode}
                         sendMessageKey={sendMessageKey}
                         openAnnotationRequest={openAnnotationRequest}
-                        onBranch={session?.supportsBranching ? async (messageId: string, options?: { newPanel?: boolean }) => {
-                          if (!session) return
-                          try {
-                            const child = await appShellContext.onCreateSession(
-                              session.workspaceId,
-                              {
-                                branchFromMessageId: messageId,
-                                branchFromSessionId: session.id,
-                                name: `Branch of ${session.name || 'Untitled'}`,
-                                // Keep branch on the same backend/provider by inheriting parent session settings.
-                                llmConnection: session.llmConnection,
-                                model: session.model,
-                                permissionMode: session.permissionMode,
-                                workingDirectory: session.workingDirectory,
-                                enabledSourceSlugs: session.enabledSourceSlugs,
-                              }
-                            )
-                            navigate(routes.view.allSessions(child.id), { newPanel: resolveBranchNewPanelOption(options) })
-                          } catch (error) {
-                            const rawMessage = error instanceof Error ? error.message : 'Failed to create branch'
-                            const message = rawMessage.includes('source and target providers must match')
-                              || rawMessage.includes('same provider/backend')
-                              ? 'Branching is only supported within the same provider/backend. Switch this panel connection and try again.'
-                              : rawMessage
-                            toast.error(t('toast.couldNotCreateBranch'), { description: message })
-                          }
-                        } : undefined}
                         onAddAnnotation={async (messageId, annotation) => {
                           if (!session) return
                           try {
@@ -2023,19 +1992,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               source: 'plan-card',
                             },
                           }))
-                        }}
-                        onPopOut={(text) => {
-                          // Preview: the reply rendered in the chat page's side panel, as a plan's Preview;
-                          // where there is no side panel (a thread's chat), rendered in the preview window
-                          if (onPreviewResponse) {
-                            onPreviewResponse(text)
-                            return
-                          }
-                          setOverlayState({
-                            type: 'markdown',
-                            content: text,
-                            title: 'Preview',
-                          })
                         }}
                         onOpenDetails={() => {
                           // Open turn details in markdown overlay
