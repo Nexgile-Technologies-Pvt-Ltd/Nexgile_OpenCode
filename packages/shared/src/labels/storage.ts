@@ -21,10 +21,52 @@ const LABEL_CONFIG_DIR = 'labels';
 const LABEL_CONFIG_FILE = 'labels/config.json';
 
 /**
+ * Starter label colors the app moved away from purple, by label id: the Content family in the Nexgile
+ * teal (shades shifting toward green), and Code a deeper blue instead of indigo.
+ */
+const STARTER_LABEL_COLORS = {
+  code: { light: '#1D4ED8', dark: '#93C5FD' }, // deeper blue
+  content: { light: '#14B8A6', dark: '#2DD4BF' },
+  writing: { light: '#0F766E', dark: '#5EEAD4' }, // deeper teal
+  research: { light: '#10B981', dark: '#34D399' }, // emerald shift
+  design: { light: '#22C55E', dark: '#4ADE80' }, // green shift
+} as const;
+
+/** What those starter labels had before (purple / indigo) */
+const OLD_STARTER_LABEL_COLORS: Record<keyof typeof STARTER_LABEL_COLORS, { light: string; dark: string }> = {
+  code: { light: '#4F46E5', dark: '#818CF8' },
+  content: { light: '#8B5CF6', dark: '#A78BFA' },
+  writing: { light: '#7C3AED', dark: '#C4B5FD' },
+  research: { light: '#A855F7', dark: '#C084FC' },
+  design: { light: '#D946EF', dark: '#E879F9' },
+};
+
+/**
+ * Starter labels still in their old purple / indigo take their new color. Only a label with the
+ * starter id and exactly the old starter color changes: a color the person picked stays.
+ * Returns whether anything changed.
+ */
+export function retintStarterLabels(labels: LabelConfig[]): boolean {
+  let changed = false;
+  const sameHex = (a: unknown, b: string) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
+  for (const label of labels) {
+    const id = label.id as keyof typeof STARTER_LABEL_COLORS;
+    const old = Object.prototype.hasOwnProperty.call(OLD_STARTER_LABEL_COLORS, id) ? OLD_STARTER_LABEL_COLORS[id] : undefined;
+    const color = label.color as { light?: unknown; dark?: unknown } | undefined;
+    if (old && color && typeof color === 'object' && sameHex(color.light, old.light) && sameHex(color.dark, old.dark)) {
+      label.color = { ...STARTER_LABEL_COLORS[id] };
+      changed = true;
+    }
+    if (label.children?.length && retintStarterLabels(label.children)) changed = true;
+  }
+  return changed;
+}
+
+/**
  * Get default label configuration.
  * Provides a starter set of labels organized into two complementary color families:
  * - Development (blue family): Code, Bug, Automation
- * - Content (purple family): Writing, Research, Design
+ * - Content (teal family): Writing, Research, Design
  * Plus flat valued labels: Priority (number), Project (string)
  *
  * Children use hue-shifted shades of their parent color to show visual hierarchy.
@@ -41,7 +83,7 @@ export function getDefaultLabelConfig(): WorkspaceLabelConfig {
           {
             id: 'code',
             name: 'Code',
-            color: { light: '#4F46E5', dark: '#818CF8' }, // indigo shift
+            color: { ...STARTER_LABEL_COLORS.code },
           },
           {
             id: 'bug',
@@ -58,22 +100,22 @@ export function getDefaultLabelConfig(): WorkspaceLabelConfig {
       {
         id: 'content',
         name: 'Content',
-        color: { light: '#8B5CF6', dark: '#A78BFA' },
+        color: { ...STARTER_LABEL_COLORS.content },
         children: [
           {
             id: 'writing',
             name: 'Writing',
-            color: { light: '#7C3AED', dark: '#C4B5FD' }, // deeper violet
+            color: { ...STARTER_LABEL_COLORS.writing },
           },
           {
             id: 'research',
             name: 'Research',
-            color: { light: '#A855F7', dark: '#C084FC' }, // lighter purple
+            color: { ...STARTER_LABEL_COLORS.research },
           },
           {
             id: 'design',
             name: 'Design',
-            color: { light: '#D946EF', dark: '#E879F9' }, // fuchsia shift
+            color: { ...STARTER_LABEL_COLORS.design },
           },
         ],
       },
@@ -113,11 +155,12 @@ export function loadLabelConfig(workspaceRootPath: string): WorkspaceLabelConfig
   try {
     const config = readJsonFileSync<WorkspaceLabelConfig>(configPath);
 
-    // Auto-migrate old Tailwind class colors (e.g., "text-accent") to new EntityColor format.
-    // If migration occurs, write the updated config back to disk.
+    // Auto-migrate old Tailwind class colors (e.g., "text-accent") to new EntityColor format, and
+    // starter labels from the old purple / indigo to their new colors. If either changes, write it back.
     const migrated = migrateLabelColors(config);
-    if (migrated) {
-      debug('[loadLabelConfig] Migrated old color format, writing back');
+    const retinted = retintStarterLabels(config.labels);
+    if (migrated || retinted) {
+      debug('[loadLabelConfig] Migrated label colors, writing back');
       saveLabelConfig(workspaceRootPath, config);
     }
 

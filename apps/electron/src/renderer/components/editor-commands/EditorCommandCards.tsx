@@ -91,7 +91,7 @@ function useEditorCommand<T>(load: (signal: AbortSignal) => Promise<T>, deps: Re
 // ---------------------------------------------------------------------------
 
 const CONTEXT_COLORS: Record<string, string> = {
-  system: 'bg-[var(--purple,#8b5cf6)]',
+  system: 'bg-[#3b82f6]', // blue: the accent (teal) is the messages' share
   messages: 'bg-[var(--accent,#3b82f6)]',
   'tool-calls': 'bg-[var(--warning,#f59e0b)]',
   'tool-results': 'bg-[var(--success,#10b981)]',

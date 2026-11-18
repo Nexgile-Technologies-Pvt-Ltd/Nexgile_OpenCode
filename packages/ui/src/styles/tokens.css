@@ -24,10 +24,10 @@
 :root {
   color-scheme: light;
 
-  /* 1 ── theme input (default theme "Craft Agents", light) */
+  /* 1 ── theme input (default theme "Nexgile Code", light: the Nexgile teal) */
   --background: #fcfdfe;
   --foreground: #1a1c1e;
-  --accent: oklch(0.52 0.19 292);
+  --accent: #02a99c;
   --info: oklch(0.76 0.15 72);
   --success: oklch(0.62 0.15 150);
   --destructive: oklch(0.58 0.21 27);
@@ -45,11 +45,11 @@
   --text-tertiary: #5d5f60;         /* ≥ 4.6:1 worst case: timestamps, hints, placeholders */
   --text-disabled: #a3a4a6;         /* disabled controls only (WCAG-exempt) */
   --border-control: #8a8c8d;        /* ≥ 3:1: switch-off track, checkbox, radio */
-  --accent-solid: #6f49ca;          /* primary buttons, selected segmented item */
+  --accent-solid: #00857a;          /* primary buttons, selected segmented item */
   --on-accent: #ffffff;
-  --accent-text: #6942c3;           /* links, accent labels */
-  --focus-ring: #6f49ca;            /* ≥ 3:1 against every surface */
-  --accent-raw: #6f49ca;
+  --accent-text: #006c63;           /* links, accent labels */
+  --focus-ring: #009d90;            /* ≥ 3:1 against every surface */
+  --accent-raw: #02a99c;
   --info-raw: #eb9f2c;
   --info-text: #865600;
   --info-solid: #a46a00;
@@ -164,7 +164,7 @@
   /* 1 ── theme input (default theme, dark) */
   --background: oklch(0.165 0.004 265);
   --foreground: oklch(0.945 0.003 265);
-  --accent: oklch(0.70 0.15 292);
+  --accent: #03d6c6;
   --info: oklch(0.80 0.14 75);
   --success: oklch(0.74 0.15 150);
   --destructive: oklch(0.70 0.18 25);
@@ -182,11 +182,11 @@
   --text-tertiary: #9e9fa1;
   --text-disabled: #545557;
   --border-control: #6a6b6d;
-  --accent-solid: #7e66ca;
-  --on-accent: #ffffff;
-  --accent-text: #b29fff;
-  --focus-ring: #a18bf3;
-  --accent-raw: #a18bf3;
+  --accent-solid: #03d6c6;
+  --on-accent: #0d0e10;
+  --accent-text: #03d6c6;
+  --focus-ring: #03d6c6;
+  --accent-raw: #03d6c6;
   --info-raw: #f2af48;
   --info-text: #f2af48;
   --info-solid: #f2af48;
