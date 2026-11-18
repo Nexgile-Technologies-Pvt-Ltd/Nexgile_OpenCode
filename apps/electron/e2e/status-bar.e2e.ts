@@ -1,7 +1,7 @@
 /**
  * Status bar (issue #24, E2-7): the focused session's git branch, the problems in the workspace
- * (opening the Problems view, #28), the agent's state and the editor's file and cursor (KR-16), and the sandbox and
- * network state agent commands run with (KR-132, from #11).
+ * (opening the Problems view, #28), the agent's state and the editor's file and cursor (KR-16). It has no
+ * sandbox item: the sandbox (#11) is set up and shown in Settings > App only.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
 
 const REPLY = 'Hello from the fake model.'
 
@@ -53,7 +54,7 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-test('KR-16 / KR-132: shows branch, problems, agent state, file and cursor, and the sandbox state', async ({ launch, profile }) => {
+test('KR-16: shows branch, problems, agent state, file and cursor, and no sandbox item', async ({ launch, profile }) => {
   const repo = createRepository(profile.home)
   const { app, window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
@@ -62,10 +63,9 @@ test('KR-16 / KR-132: shows branch, problems, agent state, file and cursor, and 
   // (By test id: a modal dialog hides the rest of the window from the accessibility tree)
   const bar = window.getByTestId('status-bar')
 
-  // Sandbox: off by default, so commands run on this computer
-  const sandbox = bar.getByTestId('status-bar-sandbox')
-  await expect(sandbox).toHaveAttribute('data-sandbox', 'off')
-  await expect(sandbox).toHaveText('No sandbox')
+  // No sandbox item, whatever the sandbox's state
+  await expect(bar.getByTestId('status-bar-sandbox')).toHaveCount(0)
+  await expect(bar).not.toContainText(/sandbox/i)
 
   // Work in the repository: the folder picker returns it
   await app.evaluate(({ dialog }, dir) => {
@@ -142,25 +142,15 @@ test('KR-16 / KR-132: shows branch, problems, agent state, file and cursor, and 
   await expect(workbench).toBeHidden()
   await expect(bar.getByTestId('status-bar-file')).toHaveCount(0)
 
-  // Sandbox: the item opens Settings > App; turning the sandbox on and choosing Limited shows there
-  await sandbox.click()
+  // Turned on in Settings > App, the sandbox still adds nothing to the status bar
+  await openSettingsPage(window, 'App')
   const dialog = window.getByRole('dialog')
   await dialog.getByRole('switch', { name: /^Run agent commands in a sandbox/ }).click()
-  await dialog.getByRole('radio', { name: 'Limited' }).click()
   await expect.poll(async () => (await sandboxStatus(window))?.enabled).toBe(true)
-  const status = (await sandboxStatus(window))!
-  if (status.active) {
-    // A sandbox exists on this computer (bubblewrap, Seatbelt or WSL2)
-    await expect(sandbox).toHaveAttribute('data-sandbox', 'on')
-    await expect(sandbox).toHaveAttribute('data-network', status.network)
-    await expect(sandbox).toHaveText(`Sandbox · Network: ${status.network === 'limited' ? 'Limited' : 'Blocked'}`)
-  } else {
-    await expect(sandbox).toHaveAttribute('data-sandbox', status.refusing ? 'refusing' : 'unavailable')
-  }
+  await expect(bar.getByTestId('status-bar-sandbox')).toHaveCount(0)
   await dialog.getByRole('switch', { name: /^Run agent commands in a sandbox/ }).click()
-  await expect(sandbox).toHaveAttribute('data-sandbox', 'off')
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toBeHidden()
+  await expect.poll(async () => (await sandboxStatus(window))?.enabled).toBe(false)
+  await closeSettings(window)
 
   expect(pageErrors).toEqual([])
 })

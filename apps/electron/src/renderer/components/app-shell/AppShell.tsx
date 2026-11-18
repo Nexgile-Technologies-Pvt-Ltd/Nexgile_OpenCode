@@ -3093,7 +3093,6 @@ function AppShellContent({
         <StatusBar
           sessionId={showTitleBarActions ? effectiveSessionId ?? null : null}
           onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
-          onOpenSandboxSettings={() => handleSettingsClick('app')}
         />
       )}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { agentStateOf, displayPath, languageName, sandboxIndicatorOf } from '../status-bar-state'
+import { agentStateOf, displayPath, languageName } from '../status-bar-state'
 
 describe('agentStateOf', () => {
   it('puts a pending approval first, then working, then a failed turn', () => {
@@ -8,16 +8,6 @@ describe('agentStateOf', () => {
     expect(agentStateOf({ lastMessageRole: 'error' }, false)).toBe('error')
     expect(agentStateOf({ lastMessageRole: 'assistant' }, false)).toBe('idle')
     expect(agentStateOf(undefined, false)).toBe('idle')
-  })
-})
-
-describe('sandboxIndicatorOf', () => {
-  const base = { enabled: true, active: false, backend: null, network: 'blocked' as const, refusing: false }
-  it('tells on, off, unavailable and refusing apart', () => {
-    expect(sandboxIndicatorOf({ ...base, active: true, backend: 'bwrap' })).toBe('on')
-    expect(sandboxIndicatorOf({ ...base, enabled: false, network: 'open' })).toBe('off')
-    expect(sandboxIndicatorOf({ ...base, reason: 'bubblewrap is not installed' })).toBe('unavailable')
-    expect(sandboxIndicatorOf({ ...base, refusing: true })).toBe('refusing')
   })
 })
 

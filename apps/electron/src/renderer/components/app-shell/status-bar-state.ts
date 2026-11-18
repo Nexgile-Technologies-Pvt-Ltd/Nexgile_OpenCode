@@ -1,10 +1,9 @@
 /**
- * What the status bar shows (issue #24), as pure functions for tests: the agent's state, the
- * sandbox indicator, and how file paths and languages read.
+ * What the status bar shows (issue #24), as pure functions for tests: the agent's state and how
+ * file paths and languages read.
  */
 
 import { getPathBasename } from '@/lib/platform'
-import type { SandboxStatus } from '../../../shared/types'
 
 export type AgentState = 'working' | 'attention' | 'error' | 'idle'
 
@@ -17,15 +16,6 @@ export function agentStateOf(
   if (meta?.isProcessing) return 'working'
   if (meta?.lastMessageRole === 'error') return 'error'
   return 'idle'
-}
-
-export type SandboxIndicator = 'on' | 'off' | 'unavailable' | 'refusing'
-
-/** What the sandbox item shows */
-export function sandboxIndicatorOf(status: SandboxStatus): SandboxIndicator {
-  if (status.active) return 'on'
-  if (!status.enabled) return 'off'
-  return status.refusing ? 'refusing' : 'unavailable'
 }
 
 /** `path` relative to `base` when inside it (either separator), else the file name. */
