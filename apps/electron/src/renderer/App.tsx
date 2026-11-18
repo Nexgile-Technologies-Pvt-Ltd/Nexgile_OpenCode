@@ -77,6 +77,7 @@ import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { specTypeBySessionAtom } from '@/atoms/specs'
 import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
+import { promptSuggestionsAtom, withPromptSuggestion, withoutPromptSuggestion } from '@/atoms/prompt-suggestions'
 import { GOAL_CHANGED_EVENT } from '@/components/editor-commands/GoalChip'
 import { addPendingElicitationAtom, pendingElicitationsAtom, removePendingElicitationAtom } from '@/atoms/mcp-elicitation'
 import { addPendingUserQuestionAtom, pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
@@ -1057,6 +1058,15 @@ export default function App() {
       if (event.type === 'session_deleted') {
         removeSession(sessionId)
         return
+      }
+
+      // Suggest next message: the grey guess in the chat's empty message box (until a message is sent)
+      if (event.type === 'prompt_suggestion') {
+        store.set(promptSuggestionsAtom, state => withPromptSuggestion(state, sessionId, { text: event.suggestion, messageId: event.messageId }))
+        return
+      }
+      if (event.type === 'user_message') {
+        store.set(promptSuggestionsAtom, state => withoutPromptSuggestion(state, sessionId))
       }
 
       // A `/btw` side answer streamed further or finished (MSH-19): it only updates the side pane

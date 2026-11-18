@@ -979,6 +979,13 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       break
     }
 
+    case 'prompt_suggestion': {
+      // The Claude engine's guess at the next message, after the turn: for the reply it follows
+      const replyId = this.getLastFinalAssistantMessageId(managed.messages)
+      if (replyId) this.offerPromptSuggestion(managed, event.suggestion, replyId)
+      break
+    }
+
     case 'compaction_failed':
       delete managed.pendingPlanExecution
       await clearStoredPendingPlanExecution(managed.workspace.rootPath, sessionId)

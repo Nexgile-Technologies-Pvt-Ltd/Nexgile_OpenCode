@@ -619,6 +619,8 @@ export type SessionEvent =
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
   | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean }
   | { type: 'title_generated'; sessionId: string; title: string }
+  /** A guess at the person's next message, shown grey in the empty message box while `messageId` (the reply it follows) is still the chat's last reply */
+  | { type: 'prompt_suggestion'; sessionId: string; suggestion: string; messageId: string }
   | { type: 'title_regenerating'; sessionId: string; isRegenerating: boolean }
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
   | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }

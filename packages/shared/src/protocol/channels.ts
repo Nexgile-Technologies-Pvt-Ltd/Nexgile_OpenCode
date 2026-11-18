@@ -629,6 +629,9 @@ export const RPC_CHANNELS = {
     SET_SEND_MESSAGE_KEY: 'input:setSendMessageKey',
     GET_SPELL_CHECK: 'input:getSpellCheck',
     SET_SPELL_CHECK: 'input:setSpellCheck',
+    /** Suggest next message (config.json `promptSuggestions`): the grey guess in the empty message box after a reply */
+    GET_PROMPT_SUGGESTIONS: 'input:getPromptSuggestions',
+    SET_PROMPT_SUGGESTIONS: 'input:setPromptSuggestions',
     /** Voice input: the connections that can transcribe, and one recording to text. */
     GET_VOICE_ENGINES: 'input:getVoiceEngines',
     TRANSCRIBE_VOICE: 'input:transcribeVoice',

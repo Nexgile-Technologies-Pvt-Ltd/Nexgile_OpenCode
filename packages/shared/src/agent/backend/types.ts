@@ -725,6 +725,18 @@ export interface AgentBackend {
   /** Regenerate a session title from recent conversation */
   regenerateTitle(recentUserMessages: string[], lastAssistantResponse: string, options?: { language?: string }): Promise<string | null>;
 
+  /**
+   * Guess the person's next message after a reply, with the utility model (Settings → Input →
+   * Suggest next message). Null when there is no clear guess or the call fails.
+   */
+  suggestNextPrompt?(recentUserMessages: string[], lastAssistantResponse: string): Promise<string | null>;
+
+  /**
+   * True when the backend's own engine reports next-message guesses as `prompt_suggestion`
+   * events (Claude), so the host does not ask the utility model as well.
+   */
+  readonly reportsPromptSuggestions?: boolean;
+
   // ============================================================
   // Permission Resolution
   // ============================================================

@@ -91,6 +91,7 @@ import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
 import * as hookConfirm from './session-manager/hook-confirm'
 import * as skillProposals from './session-manager/skill-proposals'
+import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1331,6 +1332,16 @@ export class SessionManager implements ISessionManager {
   /** Suggest skills from my work (SKL-08): judge a completed turn, adding a card when there is a suggestion. */
   proposeSkillAfterTurn(managed: ManagedSession): Promise<SkillProposalCard | undefined> {
     return skillProposals.proposeSkillAfterTurn.call(this, managed)
+  }
+
+  /** Suggest next message: send a guess to the message box while the chat still waits on the reply `messageId`. */
+  offerPromptSuggestion(managed: ManagedSession, suggestion: string, messageId: string): void {
+    return promptSuggestions.offerPromptSuggestion.call(this, managed, suggestion, messageId)
+  }
+
+  /** Suggest next message: after a completed reply, ask the utility model (engines that do not guess themselves). */
+  suggestNextPromptAfterTurn(managed: ManagedSession, finalMessageId: string): Promise<void> {
+    return promptSuggestions.suggestNextPromptAfterTurn.call(this, managed, finalMessageId)
   }
 
   /** A skill suggestion card's button (SKL-08). */

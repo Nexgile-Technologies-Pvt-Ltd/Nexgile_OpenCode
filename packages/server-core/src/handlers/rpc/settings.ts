@@ -28,6 +28,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY,
   RPC_CHANNELS.input.GET_SPELL_CHECK,
   RPC_CHANNELS.input.SET_SPELL_CHECK,
+  RPC_CHANNELS.input.GET_PROMPT_SUGGESTIONS,
+  RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
@@ -485,6 +487,17 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_SPELL_CHECK, async (_ctx, enabled: boolean) => {
     const { setSpellCheck } = await import('@nexgile/shared/config/storage')
     setSpellCheck(enabled)
+  })
+
+  // Suggest next message: the grey guess in the empty message box after a reply
+  server.handle(RPC_CHANNELS.input.GET_PROMPT_SUGGESTIONS, async () => {
+    const { getPromptSuggestionsEnabled } = await import('@nexgile/shared/config/storage')
+    return getPromptSuggestionsEnabled()
+  })
+
+  server.handle(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS, async (_ctx, enabled: boolean) => {
+    const { setPromptSuggestionsEnabled } = await import('@nexgile/shared/config/storage')
+    setPromptSuggestionsEnabled(enabled)
   })
 
   // Voice input: the connections that can transcribe speech (the mic's menu)

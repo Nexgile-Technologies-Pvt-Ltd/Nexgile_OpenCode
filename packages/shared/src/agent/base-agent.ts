@@ -75,6 +75,7 @@ import { getSessionPlansPath, getSessionDataPath, getSessionPath } from '../sess
 import { hookEnvDir } from '../hooks/env-file.ts';
 import { getMiniAgentSystemPrompt } from '../prompts/system.ts';
 import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../utils/title-generator.ts';
+import { buildPromptSuggestionPrompt, cleanPromptSuggestion } from '../utils/prompt-suggestion.ts';
 
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
@@ -3083,6 +3084,25 @@ ${formattedMessages}
       return validateTitle(result);
     } catch (error) {
       this.debug(`[regenerateTitle] Failed: ${error}`);
+      return null;
+    }
+  }
+
+  /**
+   * Guess the person's next message after a reply (the grey text in the empty message box).
+   * Uses runMiniCompletion with the same auth as the main agent.
+   *
+   * @param recentUserMessages - The person's latest messages, oldest first
+   * @param lastAssistantResponse - The reply that just finished
+   * @returns The guess, or null when there is no clear one or the call fails
+   */
+  async suggestNextPrompt(recentUserMessages: string[], lastAssistantResponse: string): Promise<string | null> {
+    try {
+      const prompt = buildPromptSuggestionPrompt(recentUserMessages, lastAssistantResponse);
+      const result = await this.runMiniCompletion(prompt);
+      return cleanPromptSuggestion(result);
+    } catch (error) {
+      this.debug(`[suggestNextPrompt] Failed: ${error}`);
       return null;
     }
   }

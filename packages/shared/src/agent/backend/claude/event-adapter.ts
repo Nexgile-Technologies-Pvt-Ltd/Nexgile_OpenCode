@@ -20,6 +20,7 @@ import { createAgentError, type AgentError } from '../../errors.ts';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { ToolIndex, extractToolStarts, extractToolResults, isParentTaskTool, type ContentBlock, type ToolResultBlock, type ToolUseBlock } from '../../tool-matching.ts';
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from './task-notification.ts';
+import { promptSuggestionEvent } from './prompt-suggestion.ts';
 
 /**
  * Callbacks injected by ClaudeAgent for operations that depend on agent state.
@@ -220,6 +221,14 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
       case 'auth_status':
         this.adaptAuthStatus(message, events);
         break;
+
+      case 'prompt_suggestion': {
+        // The guess at the next message (normally between turns, see routeBackgroundMessage);
+        // the session layer drops it unless the chat is idle on the reply it follows
+        const event = promptSuggestionEvent(message);
+        if (event) events.push(event);
+        break;
+      }
 
       default:
         if (this.callbacks.onDebug) {

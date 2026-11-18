@@ -17,6 +17,7 @@ import {
   type LiveMcpServers,
 } from '../backend/claude/live-mcp-servers.ts'
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from '../backend/claude/task-notification.ts'
+import { promptSuggestionEvent } from '../backend/claude/prompt-suggestion.ts'
 import { LIVE_THINKING_UPDATE_TIMEOUT_MS, LIVE_MCP_UPDATE_TIMEOUT_MS, LIVE_MCP_IDLE_WAIT_MS } from './constants.ts'
 import { claudeThinkingKey } from './thinking-options.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
@@ -329,6 +330,13 @@ export function startPersistentConsumer(this: ClaudeAgent): void {
  * validation cannot drift.
  */
 export function routeBackgroundMessage(this: ClaudeAgent, message: SDKMessage): void {
+  // The guess at the person's next message comes after the turn's `result`, so between turns
+  if (message.type === 'prompt_suggestion') {
+    const event = promptSuggestionEvent(message);
+    if (event) this.onBackgroundEvent?.(event);
+    return;
+  }
+
   const activity = classifyClaudeTaskProgress(message);
   if (activity) {
     if (this.eventAdapter?.wasLaunchedByMainAgent(activity.taskId, activity.toolUseId)) {

@@ -62,6 +62,7 @@ import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
 import { isMac } from '@/lib/platform'
 import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
+import { promptSuggestionsAtom, visiblePromptSuggestion, withoutPromptSuggestion } from '@/atoms/prompt-suggestions'
 import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
@@ -94,6 +95,7 @@ import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
 import { buildPlanApprovalMessage } from '../plan-approval-message'
 import { shouldHandleScopedInputEvent, shouldRecallPromptOnArrowUp } from './input-event-guards'
+import { caretOnEdgeLine, NOT_BROWSING, sentPromptHistory, stepPromptHistory, type CaretLinePosition, type PromptHistoryState } from './prompt-history'
 import { clearPendingFocusForSession, consumePendingFocusForSession } from './focus-input-events'
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
@@ -1377,11 +1379,17 @@ export function FreeFormInput({
   // Submit message - backend handles queueing and interruption
   // `/schedule …` (COW-02) opens the new scheduled task form instead of sending a message
   const jotaiStore = useStore()
+  const setPromptSuggestionState = useSetAtom(promptSuggestionsAtom)
+  // ↑ / ↓ message history (as in Claude Code): where the box is in the chat's sent messages
+  const promptHistoryRef = React.useRef<PromptHistoryState>(NOT_BROWSING)
+  React.useEffect(() => { promptHistoryRef.current = NOT_BROWSING }, [sessionId])
   const [scheduleDraft, setScheduleDraft] = React.useState<ScheduleDraft | null>(null)
   const [scheduleProject, setScheduleProject] = React.useState<{ id: string; name: string } | undefined>(undefined)
 
-  const submitMessage = React.useCallback(() => {
-    const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
+  /** Send the box's text, or `textOverride` in its place (a next-message guess sent with Enter) */
+  const submitMessage = React.useCallback((textOverride?: string) => {
+    const text = textOverride ?? input
+    const hasContent = text.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
     if (!hasContent || disabled) return false
 
     // Tutorial may disable sending to guide user through specific steps
@@ -1396,7 +1404,7 @@ export function FreeFormInput({
 
     // `/schedule [when] [what]` (COW-02): the new scheduled task form, filled from the text and
     // the conversation; inside a project the task belongs to it. Nothing is sent to the agent.
-    const scheduleCommand = attachments.length === 0 && workspaceId ? parseSlashCommandText(input.trim()) : null
+    const scheduleCommand = attachments.length === 0 && workspaceId ? parseSlashCommandText(text.trim()) : null
     if (scheduleCommand && scheduleCommand.name.toLowerCase() === 'schedule') {
       const meta = sessionId ? jotaiStore.get(sessionMetaMapAtom).get(sessionId) : undefined
       const session = sessionId ? jotaiStore.get(sessionAtomFamily(sessionId)) : null
@@ -1414,7 +1422,7 @@ export function FreeFormInput({
     // Editor commands (MSH-09: `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`,
     // `/migrate-to-skills`) are caught here, before the session's queue and the agent: they open a
     // pane or a card and are never sent as a message
-    const editorCommand = sessionId ? parseEditorCommand(input) : null
+    const editorCommand = sessionId ? parseEditorCommand(text) : null
     // `/goal <condition>` is sent as a message, as in Claude Code: the agent sets the goal and starts
     // on it at once, the condition being its task. `/goal` alone and `/goal clear` open the card.
     const goalToSend = editorCommand?.id === 'goal' && editorCommand.action === 'set' ? editorCommand.condition : null
@@ -1432,7 +1440,7 @@ export function FreeFormInput({
     }
 
     // An MCP prompt sent without a required argument (MCP-08): ask for it; the draft stays
-    const mcpMissing = sessionId ? mcpPromptMissingArguments(input.trim(), mcpPrompts) : null
+    const mcpMissing = sessionId ? mcpPromptMissingArguments(text.trim(), mcpPrompts) : null
     if (mcpMissing) {
       setMcpArgsRequest({ sourceSlug: mcpMissing.group.sourceSlug, sourceName: mcpMissing.group.sourceName, prompt: mcpMissing.prompt, values: mcpMissing.values })
       return false
@@ -1440,7 +1448,7 @@ export function FreeFormInput({
 
     // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
     // selects the agent and sends the rest
-    const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(input.trim())
+    const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(text.trim())
     if (agentCommand && attachments.length === 0 && onAgentChange && customAgentList.some(a => a.id === agentCommand[1])) {
       onAgentChange(agentCommand[1]!)
       setInput('')
@@ -1453,7 +1461,7 @@ export function FreeFormInput({
     // Parse all @mentions (skills, sources, folders)
     const skillSlugs = skills.map(s => s.slug)
     const sourceSlugs = sources.map(s => s.config.slug)
-    const mentions = parseMentions(input, skillSlugs, sourceSlugs)
+    const mentions = parseMentions(text, skillSlugs, sourceSlugs)
 
     // Enable any mentioned sources that aren't already enabled
     if (mentions.sources.length > 0 && onSourcesChange) {
@@ -1467,10 +1475,14 @@ export function FreeFormInput({
     const attachmentSnapshot = attachments
 
     onSubmit(
-      input.trim(),
+      text.trim(),
       attachmentSnapshot.length > 0 ? attachmentSnapshot : undefined,
       mentions.skills.length > 0 ? mentions.skills : undefined
     )
+    // The next-message guess was for the reply before this message
+    if (sessionId) setPromptSuggestionState(state => withoutPromptSuggestion(state, sessionId))
+    // ↑ starts again from the newest message, this one
+    promptHistoryRef.current = NOT_BROWSING
     setInput('')
     setAttachments([])
     // Clear draft immediately (cancel any pending debounced sync)
@@ -1485,7 +1497,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, t])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, setPromptSuggestionState, t])
 
   // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
   const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
@@ -1531,6 +1543,7 @@ export function FreeFormInput({
   const queuedMessages = sessionId ? queuedState[sessionId] ?? [] : []
 
   const clearComposer = React.useCallback(() => {
+    promptHistoryRef.current = NOT_BROWSING
     setInput('')
     setAttachments([])
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
@@ -1583,6 +1596,50 @@ export function FreeFormInput({
   const handleQueuedRemove = React.useCallback((item: QueuedMessage) => {
     if (sessionId) setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
   }, [sessionId, setQueuedState])
+
+  // Suggest next message (Settings → Input), as Claude Code does: after a reply the empty box shows
+  // a grey guess at the next message. Tab puts it in the box to edit; Enter sends it as it is.
+  const promptSuggestionState = useAtomValue(promptSuggestionsAtom)
+  const shownSuggestion = sessionId && isFocusedPanel
+    ? visiblePromptSuggestion(promptSuggestionState[sessionId], {
+      input,
+      hasAttachments: attachments.length > 0 || loadingCount > 0 || followUpItems.length > 0,
+      isProcessing,
+      disabled: !!disabled || !!disableSend,
+    })
+    : undefined
+
+  /** Put `text` in the box in place of what it holds, the caret at its end (a guess taken with Tab, a history step) */
+  const replaceBoxText = React.useCallback((text: string) => {
+    setInput(text)
+    syncToParent(text)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(text.length, text.length)
+    }, 0)
+  }, [syncToParent, richInputRef])
+
+  /** Where the caret sits in the box, for ↑ / ↓ history: its offset and, when measurable, its line */
+  const measureCaretLine = (): CaretLinePosition => {
+    const handle = richInputRef.current
+    const el = handle?.element
+    const caret = Math.min(handle?.getCaretOffset() ?? input.length, input.length)
+    if (!handle || !el) return { text: input, caret }
+    const rect = handle.getCaretRect()
+    if (!rect || rect.height === 0) return { text: input, caret }
+    const box = el.getBoundingClientRect()
+    const style = window.getComputedStyle(el)
+    const caretTop = rect.top - box.top + el.scrollTop
+    return {
+      text: input,
+      caret,
+      caretTop,
+      caretBottom: caretTop + rect.height,
+      lineHeight: rect.height,
+      contentTop: parseFloat(style.paddingTop) || 0,
+      contentBottom: el.scrollHeight - (parseFloat(style.paddingBottom) || 0),
+    }
+  }
 
   // While the agent works the box says what Enter does now, as Claude Code's does
   const queueKeyLabel = sendMessageKey === 'enter'
@@ -1652,6 +1709,15 @@ export function FreeFormInput({
       }
     }
 
+    // A next-message guess in the empty box: Tab puts it in the box (Shift+Tab keeps cycling modes)
+    if (shownSuggestion && e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      replaceBoxText(shownSuggestion)
+      return
+    }
+    // ...and the send key sends it as it is
+    const sendOrSendSuggestion = () => (shownSuggestion ? submitMessage(shownSuggestion) : submitMessage())
+
     // Plain Arrow Up with no draft content cancels the running turn and recalls
     // its prompt through ChatDisplay.handleStop. The pure guard deliberately
     // treats whitespace, attachments, loading files, and follow-up chips as draft
@@ -1677,6 +1743,25 @@ export function FreeFormInput({
       return
     }
 
+    // Message history, as in Claude Code: ↑ on the box's first line shows the message sent before,
+    // ↓ on its last line a newer one, and past the newest what the box held before (the draft)
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && sessionId && !disabled
+        && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      const direction = e.key === 'ArrowUp' ? 'older' : 'newer'
+      const state = promptHistoryRef.current
+      const unchanged = state.index >= 0 && input === state.shown
+      if (unchanged || caretOnEdgeLine(direction === 'older' ? 'first' : 'last', measureCaretLine())) {
+        const messages = jotaiStore.get(sessionAtomFamily(sessionId))?.messages ?? []
+        const step = stepPromptHistory(sentPromptHistory(messages), state, direction, input)
+        if (step) {
+          e.preventDefault()
+          promptHistoryRef.current = step.state
+          replaceBoxText(step.text)
+          return
+        }
+      }
+    }
+
     // Skip submission during IME composition - user is confirming composed characters, not sending
     // Handle send key based on user preference:
     // - 'enter': Enter sends (Shift+Enter for newline)
@@ -1685,13 +1770,13 @@ export function FreeFormInput({
       // Enter sends, Shift+Enter adds newline
       if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
         e.preventDefault()
-        submitMessage()
+        sendOrSendSuggestion()
       }
       // Cmd/Ctrl+Enter sends too; while the agent works it queues the message for after the turn
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
         e.preventDefault()
         if (isProcessing && sessionId) queueMessage()
-        else submitMessage()
+        else sendOrSendSuggestion()
       }
     } else {
       // cmd-enter mode: ⌘/Ctrl+Enter sends, plain Enter adds newline; with Shift while the agent
@@ -1699,7 +1784,7 @@ export function FreeFormInput({
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
         e.preventDefault()
         if (e.shiftKey && isProcessing && sessionId) queueMessage()
-        else submitMessage()
+        else sendOrSendSuggestion()
       }
       // Plain Enter is allowed to pass through (adds newline)
     }
@@ -2173,7 +2258,7 @@ export function FreeFormInput({
             setIsFocused(false)
             onFocusChange?.(false)
           }}
-          placeholder={workingPlaceholder ?? effectivePlaceholder}
+          placeholder={workingPlaceholder ?? shownSuggestion ?? effectivePlaceholder}
           disabled={disabled}
           skills={skills}
           sources={sources}
