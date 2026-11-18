@@ -85,7 +85,7 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   for (const id of ['project-threads-button', 'project-library-button', 'project-more-menu']) await expect(window.getByTestId(id)).toBeVisible()
   await expect(window.getByTestId('project-chat')).toContainText('Write to the coordinator here.')
   // It starts in its folder, which threads may work in once it is trusted
-  await expect(window.getByTestId('threads-untrusted-folder')).toContainText('Threads run only in a trusted folder')
+  await expect(window.getByTestId('threads-untrusted-folder')).toContainText('threads run only in a trusted folder')
   await expect(window.getByTestId('threads-no-folder')).toHaveCount(0)
   await screenshot(window, 'thr01-1-chat-tab')
 
