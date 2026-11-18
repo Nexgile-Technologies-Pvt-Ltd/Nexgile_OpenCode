@@ -519,6 +519,8 @@ export const CHANNEL_MAP = {
   setSendMessageKey: invoke(RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY),
   getSpellCheck: invoke(RPC_CHANNELS.input.GET_SPELL_CHECK),
   setSpellCheck: invoke(RPC_CHANNELS.input.SET_SPELL_CHECK),
+  getPromptSuggestions: invoke(RPC_CHANNELS.input.GET_PROMPT_SUGGESTIONS),
+  setPromptSuggestions: invoke(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS),
   getVoiceEngines: invoke(RPC_CHANNELS.input.GET_VOICE_ENGINES),
   transcribeVoice: invoke(RPC_CHANNELS.input.TRANSCRIBE_VOICE),
 

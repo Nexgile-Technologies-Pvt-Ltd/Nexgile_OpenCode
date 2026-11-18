@@ -153,6 +153,24 @@ export function setSpellCheck(enabled: boolean): void {
 }
 
 /**
+ * Whether the message box suggests the next message after a reply (Settings → Input →
+ * Suggest next message), as Claude Code does. On unless set to false.
+ */
+export function getPromptSuggestionsEnabled(): boolean {
+  return loadStoredConfig()?.promptSuggestions !== false;
+}
+
+/**
+ * Turn next-message suggestions on or off. Claude chats pick it up when their query next starts.
+ */
+export function setPromptSuggestionsEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.promptSuggestions = !!enabled;
+  saveConfig(config);
+}
+
+/**
  * Get whether screen should stay awake while sessions are running.
  * Defaults to false if not set.
  */

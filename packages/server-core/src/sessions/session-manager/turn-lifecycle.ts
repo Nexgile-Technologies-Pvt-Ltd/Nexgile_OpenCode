@@ -382,6 +382,8 @@ export async function onProcessingStopped(
       if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
       // Suggest skills from my work (SKL-08): after the task, never awaited by it
       void this.proposeSkillAfterTurn(managed)
+      // Suggest next message: the grey guess in the empty message box (Claude's engine sends its own)
+      void this.suggestNextPromptAfterTurn(managed, currentFinalMessageId)
     }
   }
 

@@ -265,6 +265,9 @@ export class ClaudeAgent extends BaseAgent {
   /** Sink for background task events that arrive between turns (wired by the session layer). */
   onBackgroundEvent: ((event: AgentEvent) => void) | null = null;
 
+  /** The Claude engine guesses the next message itself (`promptSuggestions`), so the host asks no model. */
+  readonly reportsPromptSuggestions = true;
+
   /**
    * A turn stopped with `stopTurn` that the CLI has not ended yet. Its leftover messages, up to and
    * including its `result`, belong to no turn (least of all the next one, already waiting).

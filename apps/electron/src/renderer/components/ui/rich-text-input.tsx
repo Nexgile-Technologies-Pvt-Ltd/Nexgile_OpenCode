@@ -251,7 +251,19 @@ function getTextFromElement(element: HTMLElement): string {
     processNode(child, true)
   })
 
+  // A lone <br> is how an empty contenteditable keeps its line (what the browser leaves after
+  // Select All + Delete, and what handleInput writes for empty text): no text, so the
+  // placeholder and the next-message guess show again
+  if (text === '\n' && isEmptyLine(element)) return ''
+
   return text
+}
+
+/** True when the element holds nothing but one <br> (and zero-width spaces) */
+function isEmptyLine(element: HTMLElement): boolean {
+  return element.querySelectorAll('br').length === 1
+    && (element.textContent ?? '').replace(/​/g, '') === ''
+    && element.querySelector('[data-mention="true"]') === null
 }
 
 // ============================================================================

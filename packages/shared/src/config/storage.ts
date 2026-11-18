@@ -58,6 +58,8 @@ export {
   setSendMessageKey,
   getSpellCheck,
   setSpellCheck,
+  getPromptSuggestionsEnabled,
+  setPromptSuggestionsEnabled,
   getKeepAwakeWhileRunning,
   setKeepAwakeWhileRunning,
   getCrashReportingConsent,

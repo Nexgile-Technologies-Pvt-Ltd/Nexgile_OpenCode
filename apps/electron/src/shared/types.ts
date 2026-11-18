@@ -997,6 +997,9 @@ export interface ElectronAPI {
   setSendMessageKey(key: 'enter' | 'cmd-enter'): Promise<void>
   getSpellCheck(): Promise<boolean>
   setSpellCheck(enabled: boolean): Promise<void>
+  /** Suggest next message: after a reply the empty message box shows a guess at the next message */
+  getPromptSuggestions(): Promise<boolean>
+  setPromptSuggestions(enabled: boolean): Promise<void>
   /** Voice input: the connections that can transcribe speech, the default connection first. */
   getVoiceEngines(): Promise<import('@nexgile/server-core/services').VoiceEngine[]>
   /** Voice input: one recording to text, through a connection's speech-to-text endpoint. */

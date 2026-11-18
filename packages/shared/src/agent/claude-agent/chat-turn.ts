@@ -36,7 +36,7 @@ import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
-import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
+import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
@@ -455,6 +455,10 @@ export async function* chatTurn(
       // what allows or asks for file access; this tells the CLI the folders belong to the session.
       ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
       includePartialMessages: true,
+      // Suggest next message (Settings → Input): after each reply the engine sends a
+      // `prompt_suggestion` (a guess at the person's next message, on the turn's prompt cache),
+      // shown grey in the empty message box. It arrives after the turn's `result`.
+      ...(!miniConfig.enabled && getPromptSuggestionsEnabled() ? { promptSuggestions: true } : {}),
       // Tools configuration:
       // - Mini agents: minimal set for quick config edits (reduces token count ~70%)
       // - Regular agents: full Claude Code toolset
