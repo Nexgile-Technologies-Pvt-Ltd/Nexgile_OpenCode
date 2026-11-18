@@ -247,13 +247,6 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   background: color-mix(in srgb, var(--foreground-3) 60%, transparent);
 }
 
-/* Fix ScrollArea internal div preventing content shrink
-   Radix injects a div with min-width: 100%; display: table; which prevents shrinking */
-[data-radix-scroll-area-viewport] > div {
-  min-width: 0 !important;
-  display: block !important;
-}
-
 /* =============================================================================
    ONBOARDING STEP STYLES
 

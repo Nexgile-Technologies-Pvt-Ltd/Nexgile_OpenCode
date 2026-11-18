@@ -308,9 +308,11 @@ test('Requirements-First: design.md is locked until the user approves requiremen
   const widths = await bar.evaluate(el => ({
     bar: el.getBoundingClientRect().width,
     panel: el.closest('[data-slot="scroll-area"]')!.getBoundingClientRect().width,
+    // Inside the panel, less its scrollbar
+    inner: el.closest('[data-slot="scroll-area-viewport"]')!.clientWidth,
   }))
   expect(widths.panel).toBeGreaterThan(760)
-  expect(widths.bar).toBeGreaterThan(widths.panel - 60)
+  expect(widths.bar).toBeGreaterThan(widths.inner - 60)
 
   // Return to this spec's bound chat by identity; Recents no longer displays mode badges.
   // Approving in the chat unlocks design.md and tells the agent to write it.

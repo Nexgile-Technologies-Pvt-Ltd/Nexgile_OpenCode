@@ -1,8 +1,9 @@
 /**
  * SidebarPane — the left sidebar's frame, full window height:
  * - the title row (TitleBarNav: app menu, sidebar toggle, back / forward) — the window's title bar here
- * - primary navigation: New, Search, Projects, Pages, Customize ▸, More ▸
- * - the scrolling session history (SidebarHistory: Pinned, project groups, Recents)
+ * - one scrolling list, from New down: primary navigation (New, Search, Projects, Pages,
+ *   Customize ▸, More ▸) and the session history (SidebarHistory: Pinned, project groups, Recents);
+ *   a hairline closes the title row once the list is scrolled
  * - a pinned footer: the workspace switcher and Settings
  * Flush on the navigator canvas — no card. Presentational: AppShell owns the items and handlers.
  */
@@ -25,6 +26,7 @@ import {
 import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-context"
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
+import { PANEL_GAP } from "./panel-constants"
 
 /** One row of the primary navigation */
 export interface SidebarNavRow {
@@ -44,6 +46,8 @@ export interface SidebarNavRow {
 
 interface SidebarPaneProps {
   paneRef: React.Ref<HTMLDivElement>
+  /** The window edge the sidebar sits on: on the left, its list's scrollbar meets the divider */
+  side: "left" | "right"
   width: number
   /** Sidebar is the active keyboard zone (roving tab stop) */
   focused: boolean
@@ -76,6 +80,7 @@ const NAV_ROW_CLASS =
 
 export function SidebarPane({
   paneRef,
+  side,
   width,
   focused,
   onKeyDown,
@@ -93,6 +98,8 @@ export function SidebarPane({
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
+  // The list is scrolled: the title row gets its hairline (none while New is at the top)
+  const [scrolled, setScrolled] = React.useState(false)
 
   return (
     <div
@@ -106,8 +113,22 @@ export function SidebarPane({
       <div className="flex h-full flex-col select-none">
         {titleBar}
 
+        {/* New … More and the history scroll together. The border is always there (transparent until
+            scrolled) so the list never moves when it shows. Its scrollbar is the app's one (base.css);
+            no fade mask: it faded the scrollbar's end. */}
+        {/* On the left the list reaches across the gap to the divider, so its scrollbar meets the
+            divider (the sidebar's resize grab starts there); the padding keeps the rows' width. */}
+        <div
+          data-sidebar-scroll=""
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+          style={side === "left" ? { marginRight: -PANEL_GAP, paddingRight: PANEL_GAP } : undefined}
+          className={cn(
+            "flex-1 overflow-y-auto min-h-0 pb-4 border-t transition-[border-color] duration-micro",
+            scrolled ? "border-subtle" : "border-transparent",
+          )}
+        >
         {/* Primary navigation */}
-        <nav className="flex shrink-0 flex-col gap-px px-2 pt-1 pb-2" aria-label={t("sidebar.navigation")}>
+        <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-2" aria-label={t("sidebar.navigation")}>
           {/* New — right-click for "Open in New Window" */}
           <ContextMenu modal={true}>
             <ContextMenuTrigger asChild>
@@ -173,9 +194,10 @@ export function SidebarPane({
           ))}
         </nav>
 
-        {/* History. pb-4 keeps the last row clear of the mask-fade-bottom gradient. */}
-        <div className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pt-2 pb-4">
+        {/* History */}
+        <div className="pt-2">
           {history}
+        </div>
         </div>
 
         {/* Footer: workspace (avatar · name ⌄), Send feedback and Settings */}

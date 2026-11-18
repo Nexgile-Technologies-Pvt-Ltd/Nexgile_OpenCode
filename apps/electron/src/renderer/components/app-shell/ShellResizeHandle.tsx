@@ -26,6 +26,11 @@ interface ShellResizeHandleProps {
   /** Keep the gradient when the pointer leaves (it is mid-drag) */
   keepHoverOnLeave: boolean
   onDragStart: () => void
+  /**
+   * The hit area starts at the seam and reaches past it (into the panel beyond), its line drawn on
+   * the seam: what sits on the near side of the seam (the sidebar's scrollbar) stays reachable.
+   */
+  fromSeam?: boolean
 }
 
 export function ShellResizeHandle({
@@ -36,6 +41,7 @@ export function ShellResizeHandle({
   onHoverYChange,
   keepHoverOnLeave,
   onDragStart,
+  fromSeam = false,
 }: ShellResizeHandleProps) {
   return (
     <div
@@ -49,7 +55,7 @@ export function ShellResizeHandle({
       }}
       onMouseLeave={() => { if (!keepHoverOnLeave) onHoverYChange(null) }}
       data-shell-resize-handle={from}
-      className="absolute cursor-col-resize z-panel flex justify-center"
+      className={`absolute cursor-col-resize z-panel flex ${fromSeam ? (from === "left" ? "justify-start" : "justify-end") : "justify-center"}`}
       style={{
         width: PANEL_SASH_HIT_WIDTH,
         top: PANEL_STACK_VERTICAL_OVERFLOW,
