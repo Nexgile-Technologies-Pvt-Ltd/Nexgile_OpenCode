@@ -29,7 +29,8 @@ export interface WorkLogHeaderProps {
  * The collapsed work log (spec §7.4 "Work log"): a quiet 28px row — chevron that rotates on
  * the snap spring, what the steps did with the lines they changed ("Read 2 files, edited
  * math.js +27 −2", as in Claude Code), failure chip — with the ⋯ menu beside it (a sibling,
- * not nested in the toggle).
+ * not nested in the toggle). The row is as wide as its words (a long summary truncates), so its
+ * hover fill hugs the text and the ⋯ sits right after it, not at the far edge of the turn.
  */
 export function WorkLogHeader({
   summary,
@@ -46,7 +47,7 @@ export function WorkLogHeader({
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="flex min-h-7 in-data-compact:min-h-9 min-w-0 flex-1 -ml-1.5 items-center gap-2 rounded-md py-0.5 pl-1.5 pr-2 text-left text-label text-secondary transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant active:bg-fill-pressed"
+        className="flex min-h-7 in-data-compact:min-h-9 min-w-0 flex-initial -ml-1.5 items-center gap-2 rounded-md py-0.5 pl-1.5 pr-2 text-left text-label text-secondary transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant active:bg-fill-pressed"
       >
         <span className="min-w-0 truncate">{summary.text}</span>
         {(summary.additions > 0 || summary.deletions > 0) && (
@@ -65,7 +66,6 @@ export function WorkLogHeader({
         >
           <ChevronRight aria-hidden className="size-3.5" />
         </motion.span>
-        <span aria-hidden className="flex-1" />
         {failedCount > 0 && (
           <span className={CHIP_DESTRUCTIVE}>{t('turnCard.failedCount', { count: failedCount })}</span>
         )}
