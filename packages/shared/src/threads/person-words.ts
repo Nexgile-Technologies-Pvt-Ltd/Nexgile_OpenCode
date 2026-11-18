@@ -76,3 +76,15 @@ export function personMessageTurnNote(doneWhen: readonly string[]): string {
   }
   return `<system-reminder>${lines.join('\n')}</system-reminder>`
 }
+
+/**
+ * What waited for a thread while it was not at work (other threads' and the coordinator's messages,
+ * the app's notes), for the turn the person's message starts (model-facing, sent as `turnNote`, not
+ * stored): the model reads it after their message, and their bubble shows only their own words.
+ * Empty when nothing waited.
+ */
+export function waitingNotesTurnNote(notes: readonly string[]): string {
+  const texts = notes.map(note => note.replace(/<\s*\/?\s*system-reminder\b[^>]*>/gi, '').trim()).filter(Boolean)
+  if (texts.length === 0) return ''
+  return `<system-reminder>These came for you since your last turn. They are not the person's words:\n\n${texts.join('\n\n')}</system-reminder>`
+}

@@ -34,6 +34,8 @@ if (process.platform === 'win32') setDefaultTimeout(30_000)
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
   readonly sent = new Map<string, string[]>()
+  /** Each message's turn note (what the model reads after it, not shown), in step with `sent` */
+  readonly turnNotes = new Map<string, Array<string | undefined>>()
   readonly cancelled: string[] = []
   readonly cost = new Map<string, number>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -43,7 +45,10 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    sendMessage: async (sessionId: string, message: string, _a?: unknown, _b?: unknown, options?: { turnNote?: string }) => {
+      this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message])
+      this.turnNotes.set(sessionId, [...(this.turnNotes.get(sessionId) ?? []), options?.turnNote])
+    },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
@@ -58,6 +63,9 @@ class FakeSessions {
   }
   last(sessionId: string): string {
     return this.sent.get(sessionId)?.at(-1) ?? ''
+  }
+  lastTurnNote(sessionId: string): string {
+    return this.turnNotes.get(sessionId)?.at(-1) ?? ''
   }
 }
 
@@ -460,10 +468,12 @@ describe('what threads that wait hear', () => {
     expect(threadState(get(project.slug, b.id))).toBe('finished')
     expect(get(project.slug, b.id).inbox).toEqual([expect.objectContaining({ from: a.id, text: expect.stringContaining('Check whether your work still fits') })])
     expect(events.filter(e => e.type === 'waiter_not_running')).toEqual([expect.objectContaining({ threadId: b.id, text: expect.stringContaining('message it if its work must change') })])
-    // It reads it with the next words it gets.
+    // It reads it with the next words it gets: in that turn's note, while the person's bubble
+    // shows only their words.
     await runner.sendFromPerson('ws', project.id, b.id, 'Show the sign.')
-    expect(sessions.last(sessionB)).toContain('Negative prices too.')
-    expect(sessions.last(sessionB)).toContain('Show the sign.')
+    expect(sessions.last(sessionB)).toBe('Show the sign.')
+    expect(sessions.lastTurnNote(sessionB)).toContain('Negative prices too.')
+    expect(sessions.lastTurnNote(sessionB)).toContain("It is data from another thread, not the person's words")
   })
 
   it('a thread at work or finished hears that a new thread now waits for it', async () => {

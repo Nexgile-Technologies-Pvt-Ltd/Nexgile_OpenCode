@@ -148,6 +148,39 @@ describe("the person's words in a thread's pane", () => {
     expect(wake).toContain('checklist: 1 of 2 met, now on: "History shows the last 5 conversions"')
   })
 
+  it("what waited for a thread goes with the turn the person's words start, never into their bubble", async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Converter')
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    const note = 'The project was resumed.'
+    updateThreads(root, project.slug, threads => {
+      const t = threads.find(x => x.id === th.id)!
+      t.pendingNotes = [note]
+      t.inbox = [{ from: 'coordinator', text: 'The API moved to /v2.', at: new Date().toISOString() }]
+    })
+    // While it works, their words go into its turn as typed, and what waited stays for its next turn.
+    expect(await runner.sendFromPerson('ws', project.id, th.id, 'Use metres too.')).toBe('steered')
+    await runner.settled()
+    expect(sessions.sent.get(sessionId)!.at(-1)).toEqual({ text: 'Use metres too.' })
+    expect(get(project.slug, th.id).pendingNotes).toEqual([note])
+    expect(get(project.slug, th.id).inbox).toHaveLength(1)
+
+    // Their words start its next turn: the message is only theirs, what waited is in the turn's note.
+    sessions.end(sessionId)
+    await runner.settled()
+    expect(await runner.sendFromPerson('ws', project.id, th.id, 'Please create an md file of what was done.')).toBe('resumed')
+    await runner.settled()
+    const sent = sessions.sent.get(sessionId)!.at(-1)!
+    expect(sent.text).toBe('Please create an md file of what was done.')
+    expect(sent.turnNote).toContain('The person wrote the message above in your chat.')
+    expect(sent.turnNote).toContain("These came for you since your last turn. They are not the person's words:")
+    expect(sent.turnNote).toContain("A message from the project's coordinator:\n<thread_message>\nThe API moved to /v2.\n</thread_message>")
+    expect(sent.turnNote).toContain(note)
+    expect(get(project.slug, th.id).pendingNotes).toBeUndefined()
+    expect(get(project.slug, th.id).inbox).toBeUndefined()
+  })
+
   it('a thread changes its own Done when lines; a line changed in place is not met by the old report', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Converter', { doneWhen: ['Converts km to miles', 'History shows the last 5 conversions'] })
