@@ -95,6 +95,7 @@ import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
 import { buildPlanApprovalMessage } from '../plan-approval-message'
 import { shouldHandleScopedInputEvent, shouldRecallPromptOnArrowUp } from './input-event-guards'
+import { caretOnEdgeLine, NOT_BROWSING, sentPromptHistory, stepPromptHistory, type CaretLinePosition, type PromptHistoryState } from './prompt-history'
 import { clearPendingFocusForSession, consumePendingFocusForSession } from './focus-input-events'
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
@@ -1379,6 +1380,9 @@ export function FreeFormInput({
   // `/schedule …` (COW-02) opens the new scheduled task form instead of sending a message
   const jotaiStore = useStore()
   const setPromptSuggestionState = useSetAtom(promptSuggestionsAtom)
+  // ↑ / ↓ message history (as in Claude Code): where the box is in the chat's sent messages
+  const promptHistoryRef = React.useRef<PromptHistoryState>(NOT_BROWSING)
+  React.useEffect(() => { promptHistoryRef.current = NOT_BROWSING }, [sessionId])
   const [scheduleDraft, setScheduleDraft] = React.useState<ScheduleDraft | null>(null)
   const [scheduleProject, setScheduleProject] = React.useState<{ id: string; name: string } | undefined>(undefined)
 
@@ -1477,6 +1481,8 @@ export function FreeFormInput({
     )
     // The next-message guess was for the reply before this message
     if (sessionId) setPromptSuggestionState(state => withoutPromptSuggestion(state, sessionId))
+    // ↑ starts again from the newest message, this one
+    promptHistoryRef.current = NOT_BROWSING
     setInput('')
     setAttachments([])
     // Clear draft immediately (cancel any pending debounced sync)
@@ -1537,6 +1543,7 @@ export function FreeFormInput({
   const queuedMessages = sessionId ? queuedState[sessionId] ?? [] : []
 
   const clearComposer = React.useCallback(() => {
+    promptHistoryRef.current = NOT_BROWSING
     setInput('')
     setAttachments([])
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
@@ -1602,7 +1609,8 @@ export function FreeFormInput({
     })
     : undefined
 
-  const acceptPromptSuggestion = React.useCallback((text: string) => {
+  /** Put `text` in the box in place of what it holds, the caret at its end (a guess taken with Tab, a history step) */
+  const replaceBoxText = React.useCallback((text: string) => {
     setInput(text)
     syncToParent(text)
     setTimeout(() => {
@@ -1610,6 +1618,28 @@ export function FreeFormInput({
       richInputRef.current?.setSelectionRange(text.length, text.length)
     }, 0)
   }, [syncToParent, richInputRef])
+
+  /** Where the caret sits in the box, for ↑ / ↓ history: its offset and, when measurable, its line */
+  const measureCaretLine = (): CaretLinePosition => {
+    const handle = richInputRef.current
+    const el = handle?.element
+    const caret = Math.min(handle?.getCaretOffset() ?? input.length, input.length)
+    if (!handle || !el) return { text: input, caret }
+    const rect = handle.getCaretRect()
+    if (!rect || rect.height === 0) return { text: input, caret }
+    const box = el.getBoundingClientRect()
+    const style = window.getComputedStyle(el)
+    const caretTop = rect.top - box.top + el.scrollTop
+    return {
+      text: input,
+      caret,
+      caretTop,
+      caretBottom: caretTop + rect.height,
+      lineHeight: rect.height,
+      contentTop: parseFloat(style.paddingTop) || 0,
+      contentBottom: el.scrollHeight - (parseFloat(style.paddingBottom) || 0),
+    }
+  }
 
   // While the agent works the box says what Enter does now, as Claude Code's does
   const queueKeyLabel = sendMessageKey === 'enter'
@@ -1682,7 +1712,7 @@ export function FreeFormInput({
     // A next-message guess in the empty box: Tab puts it in the box (Shift+Tab keeps cycling modes)
     if (shownSuggestion && e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      acceptPromptSuggestion(shownSuggestion)
+      replaceBoxText(shownSuggestion)
       return
     }
     // ...and the send key sends it as it is
@@ -1711,6 +1741,25 @@ export function FreeFormInput({
       e.preventDefault()
       handleStop()
       return
+    }
+
+    // Message history, as in Claude Code: ↑ on the box's first line shows the message sent before,
+    // ↓ on its last line a newer one, and past the newest what the box held before (the draft)
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && sessionId && !disabled
+        && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      const direction = e.key === 'ArrowUp' ? 'older' : 'newer'
+      const state = promptHistoryRef.current
+      const unchanged = state.index >= 0 && input === state.shown
+      if (unchanged || caretOnEdgeLine(direction === 'older' ? 'first' : 'last', measureCaretLine())) {
+        const messages = jotaiStore.get(sessionAtomFamily(sessionId))?.messages ?? []
+        const step = stepPromptHistory(sentPromptHistory(messages), state, direction, input)
+        if (step) {
+          e.preventDefault()
+          promptHistoryRef.current = step.state
+          replaceBoxText(step.text)
+          return
+        }
+      }
     }
 
     // Skip submission during IME composition - user is confirming composed characters, not sending

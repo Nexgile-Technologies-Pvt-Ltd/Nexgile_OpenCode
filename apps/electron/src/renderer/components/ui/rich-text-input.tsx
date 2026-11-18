@@ -74,8 +74,10 @@ export interface RichTextInputHandle {
   blur: () => void
   /** The text value */
   value: string
-  /** Selection start position in text model */
+  /** Selection start position in text model (as of the last edit or setSelectionRange) */
   selectionStart: number
+  /** The caret's offset in the text model now, wherever arrow keys or clicks moved it */
+  getCaretOffset: () => number
   /** Set the text value */
   setValue: (value: string) => void
   /** Set selection range */
@@ -251,12 +253,18 @@ function getTextFromElement(element: HTMLElement): string {
     processNode(child, true)
   })
 
-  // A lone <br> is how an empty contenteditable keeps its line (what the browser leaves after
-  // Select All + Delete, and what handleInput writes for empty text): no text, so the
-  // placeholder and the next-message guess show again
-  if (text === '\n' && isEmptyLine(element)) return ''
-
   return text
+}
+
+/**
+ * The box's text. A lone <br> is how an empty contenteditable keeps its line (what the browser
+ * leaves after Select All + Delete, and what handleInput writes for empty text): no text, so the
+ * placeholder and the next-message guess show again. Only for the whole box: in the part before
+ * the caret (getCursorPosition) a lone <br> is a real line break.
+ */
+function getBoxText(box: HTMLElement): string {
+  const text = getTextFromElement(box)
+  return text === '\n' && isEmptyLine(box) ? '' : text
 }
 
 /** True when the element holds nothing but one <br> (and zero-width spaces) */
@@ -585,6 +593,14 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       blur: () => divRef.current?.blur(),
       get value() { return lastValueRef.current },
       get selectionStart() { return cursorPositionRef.current },
+      getCaretOffset: () => {
+        const div = divRef.current
+        const selection = window.getSelection()
+        if (!div || !selection || selection.rangeCount === 0 || !div.contains(selection.getRangeAt(0).startContainer)) {
+          return cursorPositionRef.current
+        }
+        return getCursorPosition(div, cursorPositionRef.current)
+      },
       setValue: (newValue: string) => {
         lastValueRef.current = newValue
       },
@@ -625,7 +641,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       if (isComposing.current) return
       if (!divRef.current) return
 
-      const newText = getTextFromElement(divRef.current)
+      const newText = getBoxText(divRef.current)
       const cursorPos = getCursorPosition(divRef.current, cursorPositionRef.current)
 
       lastValueRef.current = newText
