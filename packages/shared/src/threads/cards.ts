@@ -42,8 +42,11 @@ export type CardAction =
 /** The most threads one card holds. */
 export const CARD_THREADS_MAX = 12
 
-/** More threads than this for one message, or any that wait for another, are a plan. */
-export const PLAN_THREADS_OVER = 3
+/**
+ * A safety limit, not a split rule: more threads than one card holds, started for one message, are
+ * a plan. How many threads an ask makes is the coordinator's judgement of the request.
+ */
+export const PLAN_THREADS_OVER = CARD_THREADS_MAX
 
 /** Whether a chat entry is one of the coordinator's cards. */
 export function isProjectCard(entry: ProjectChatEntry): entry is ProjectCard {

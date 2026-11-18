@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, type ProjectChatEntry } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import { CARD_THREADS_MAX } from '@nexgile/shared/threads/cards'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
@@ -180,7 +181,22 @@ describe('A plan for a big ask', () => {
     { key: 'lint', title: 'Lint', task: 'Fix lint warnings' },
   ]
 
-  it('a 5-thread request shows a Plan card with its waits; start_thread stops after three', async () => {
+  it("how many threads one message starts is the coordinator's call; only past what a card holds is it refused", async () => {
+    const project = newProject()
+    let refused = ''
+    sessions.script = async (tools) => {
+      for (let n = 1; n <= CARD_THREADS_MAX + 1; n++) {
+        await tools.startThread({ title: `T${n}`, task: `x${n}` }).catch((e: Error) => { refused = e.message })
+      }
+      return 'Started them.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Thirteen separate chores')
+    await coordinator.idle('ws', project.id)
+    expect(threadsOf(project.slug)).toHaveLength(CARD_THREADS_MAX)
+    expect(refused).toContain('are a plan')
+  })
+
+  it('a 5-thread request shows a Plan card with its waits; four threads for one message start', async () => {
     const project = newProject()
     let refused = ''
     sessions.script = async (tools) => {
@@ -192,8 +208,8 @@ describe('A plan for a big ask', () => {
     }
     const message = coordinator.postMessage('ws', project.slug, 'Build the items feature: API, UI, docs, CI and lint')
     await coordinator.idle('ws', project.id)
-    expect(refused).toContain('are a plan')
-    expect(threadsOf(project.slug).map(t => t.title)).toEqual(['T1', 'T2', 'T3'])
+    expect(refused).toBe('')
+    expect(threadsOf(project.slug).map(t => t.title)).toEqual(['T1', 'T2', 'T3', 'T4'])
 
     const [plan] = ofKind(project.slug, 'plan_card')
     expect(plan).toMatchObject({ summary: 'Items feature, end to end', replyTo: message.id })
