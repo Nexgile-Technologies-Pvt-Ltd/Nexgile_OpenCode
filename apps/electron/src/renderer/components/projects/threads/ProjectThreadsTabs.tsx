@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -28,6 +28,7 @@ import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
+import { FolderTrustBanner, folderName } from '@/components/app-shell/input/FolderTrustBanner'
 import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
@@ -116,14 +117,15 @@ export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreads
       setBusy(false)
     }
   }
+  // The chat's trust banner, just above the message box, with the project's words
   return (
-    <Info_Alert variant="info" icon={<FolderLock />} data-testid="threads-untrusted-folder">
-      <Info_Alert.Title>{t('threads.folder.untrustedTitle')}</Info_Alert.Title>
-      <Info_Alert.Description>{t('threads.folder.untrustedBody', { folder })}</Info_Alert.Description>
-      <Button size="sm" variant="secondary" className="mt-2" disabled={busy} onClick={trust}>
-        {t('threads.folder.trust')}
-      </Button>
-    </Info_Alert>
+    <FolderTrustBanner
+      folder={folder}
+      message={t('threads.folder.untrustedBody', { folder: folderName(folder) })}
+      busy={busy}
+      onTrust={() => void trust()}
+      data-testid="threads-untrusted-folder"
+    />
   )
 }
 

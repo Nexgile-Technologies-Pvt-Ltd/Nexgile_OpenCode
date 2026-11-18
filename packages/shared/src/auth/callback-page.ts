@@ -60,8 +60,8 @@ export function generateCallbackPage(options: {
     }
 
     .logo {
-      /* Purple accent: oklch(0.62 0.13 293) */
-      color: #8b5fb3;
+      /* Nexgile teal (the app's light-mode accent) */
+      color: #02a99c;
       font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
       font-size: 6px;
       line-height: 1;
@@ -122,14 +122,14 @@ export function generateCallbackPage(options: {
       font-size: 14px;
       font-weight: 500;
       color: #fff;
-      background-color: #8b5fb3;
+      background-color: #00857a; /* the app's teal button: white text at 4.5:1 */
       border-radius: 6px;
       text-decoration: none;
       transition: background-color 0.15s ease;
     }
 
     .return-link:hover {
-      background-color: #7a4fa3;
+      background-color: #006c63;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -137,8 +137,8 @@ export function generateCallbackPage(options: {
         background-color: #1a1a1a;
       }
       .logo {
-        /* Brighter purple in dark mode: oklch(0.68 0.13 293) */
-        color: #a882c9;
+        /* The brand teal in dark mode */
+        color: #03d6c6;
       }
       .card {
         ${isSuccess

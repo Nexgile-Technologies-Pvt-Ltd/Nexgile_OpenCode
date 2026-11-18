@@ -175,20 +175,21 @@ Scenic mode benefits from semi-transparent surface colors:
 
 ## Default Theme
 
-The built-in default theme uses OKLCH colors optimized for accessibility:
+The built-in default theme ("Nexgile Code") uses cool neutrals and the Nexgile teal. Every text, button and focus color is worked out from these so it stays readable (WCAG AA):
 
 **Light Mode:**
-- Background: `oklch(0.98 0.003 265)` - Very light gray with slight purple tint
-- Foreground: `oklch(0.185 0.01 270)` - Near-black for high contrast
-- Accent: `oklch(0.58 0.22 293)` - Vibrant purple
-- Info: `oklch(0.75 0.16 70)` - Warm amber
-- Success: `oklch(0.55 0.17 145)` - Clear green
-- Destructive: `oklch(0.58 0.24 28)` - Alert red
+- Background: `#fcfdfe` - Near-white
+- Foreground: `#1a1c1e` - Near-black for high contrast
+- Accent: `#02a99c` - Nexgile teal (buttons darken it just enough to carry white labels)
+- Info: `oklch(0.76 0.15 72)` - Warm amber
+- Success: `oklch(0.62 0.15 150)` - Clear green
+- Destructive: `oklch(0.58 0.21 27)` - Alert red
 
 **Dark Mode:**
-- Background: `oklch(0.145 0.015 270)` - Deep dark with purple tint
-- Foreground: `oklch(0.95 0.01 270)` - Near-white
-- Accent/Info/Success/Destructive: Slightly brighter versions for visibility
+- Background: `oklch(0.165 0.004 265)` - Deep dark gray
+- Foreground: `oklch(0.945 0.003 265)` - Near-white
+- Accent: `#03d6c6` - The bright Nexgile teal (buttons carry dark labels)
+- Info/Success/Destructive: Slightly brighter versions for visibility
 
 ## Examples
 

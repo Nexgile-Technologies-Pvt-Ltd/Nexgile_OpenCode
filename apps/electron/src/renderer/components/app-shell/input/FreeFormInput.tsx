@@ -2092,6 +2092,25 @@ export function FreeFormInput({
           />
         )}
 
+        {/* Notices the person acts on (trust this folder, review its hooks) sit just above the
+            message box, outside it, as in the project chat (on desktop; compact keeps them at the
+            top of its box) */}
+        {hasWorkingFolder && workingDirectory && !folderTrusted && (
+          <FolderTrustBanner
+            folder={workingDirectory}
+            onTrust={() => void handleTrustFolder()}
+            className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
+          />
+        )}
+        {/* Project hooks run only once approved (MSH-15) */}
+        {workspaceId && folderTrusted && (
+          <HookReviewBanner
+            workspaceId={workspaceId}
+            workingDirectory={workingDirectory}
+            className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
+          />
+        )}
+
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
@@ -2105,14 +2124,6 @@ export function FreeFormInput({
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}
-        {hasWorkingFolder && workingDirectory && !folderTrusted && (
-          <FolderTrustBanner folder={workingDirectory} onTrust={() => void handleTrustFolder()} />
-        )}
-        {/* Project hooks run only once approved (MSH-15) */}
-        {workspaceId && folderTrusted && (
-          <HookReviewBanner workspaceId={workspaceId} workingDirectory={workingDirectory} />
-        )}
-
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
             modelName={isAuto ? stripPiPrefixForDisplay(capabilityModel) : currentModelDisplayName}

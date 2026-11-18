@@ -1,9 +1,9 @@
 /**
  * WorkspaceAvatar - Thin wrapper around CrossfadeAvatar for workspace icons.
  *
- * When no icon is set, renders a deterministic colored initial-letter fallback
- * derived from the workspace ID (so the same workspace always gets the same
- * color across sessions and across surfaces).
+ * When no icon is set, renders the workspace's initial on the theme's accent (the Nexgile teal: the
+ * accent's solid fill with its label color, so the initial stays readable in light and dark mode),
+ * or on the color picked for that workspace in Settings → Appearance (white initial).
  *
  * Sizing/shape is fully controlled by `className` (e.g. `h-4 w-4 rounded-full`).
  */
@@ -13,19 +13,6 @@ import { useAtomValue } from 'jotai'
 import { CrossfadeAvatar } from './avatar'
 import { cn } from '@/lib/utils'
 import { workspaceAvatarColorsAtom } from '@/atoms/workspace-avatar-colors'
-import { workspaceAvatarBackground } from './workspace-avatar-color'
-
-function hashString(str: string): number {
-  let hash = 5381
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) + hash) + str.charCodeAt(i)
-  }
-  return Math.abs(hash)
-}
-
-function getWorkspaceHue(id: string): number {
-  return hashString(id) % 360
-}
 
 interface WorkspaceAvatarProps {
   /** Workspace id. If omitted, the fallback uses a neutral muted background. */
@@ -48,12 +35,6 @@ export function WorkspaceAvatar({
   const initial = (workspaceName?.trim().charAt(0) || 'W').toUpperCase()
   const hasId = !!workspaceId
   const override = hasId ? colorOverrides[workspaceId!] : undefined
-  const bgStyle = hasId
-    ? {
-        backgroundColor:
-          override || workspaceAvatarBackground(getWorkspaceHue(workspaceId!)),
-      }
-    : undefined
 
   return (
     <CrossfadeAvatar
@@ -64,8 +45,12 @@ export function WorkspaceAvatar({
       fallback={
         hasId ? (
           <div
-            className="flex h-full w-full items-center justify-center font-medium text-white"
-            style={bgStyle}
+            data-workspace-avatar-fallback
+            className={cn(
+              'flex h-full w-full items-center justify-center font-medium',
+              override ? 'text-white' : 'bg-accent-solid text-on-accent',
+            )}
+            style={override ? { backgroundColor: override } : undefined}
           >
             {initial}
           </div>

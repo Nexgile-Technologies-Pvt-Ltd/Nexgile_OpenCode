@@ -5,13 +5,13 @@ const CURSOR_HTML = `<!doctype html><html><head>
 <style>
 html,body{margin:0;width:72px;height:72px;overflow:hidden;background:transparent;pointer-events:none}
 .ring{position:absolute;left:7px;top:7px;width:36px;height:36px;
-border-radius:50%;background:radial-gradient(circle,#a78bfa40 0%,#a78bfa18 55%,transparent 72%);
+border-radius:50%;background:radial-gradient(circle,#03d6c640 0%,#03d6c618 55%,transparent 72%);
 animation:pulse 1.2s ease-in-out infinite alternate}
 svg{position:absolute;left:24px;top:24px;filter:drop-shadow(0 1px 2px #0005)}
 @keyframes pulse{from{transform:scale(.85);opacity:.65}to{transform:scale(1.15);opacity:1}}
 </style></head><body><div class="ring"></div>
 <svg width="28" height="34" viewBox="0 0 28 34" xmlns="http://www.w3.org/2000/svg">
-<path d="M1 1L2 24L8 18L13 29L18 26.5L13 16L22 15Z" fill="#8b5cf6" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1 1L2 24L8 18L13 29L18 26.5L13 16L22 15Z" fill="#02a99c" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>
 </svg></body></html>`
 
 /** Visual feedback only: never receives focus or intercepts the native input below it. */

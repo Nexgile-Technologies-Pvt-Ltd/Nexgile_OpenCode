@@ -354,8 +354,12 @@ export function NavigationProvider({
   useEffect(() => {
     let prevRoutes = store.get(panelStackAtom).map(p => p.route)
     const unsub = store.sub(panelStackAtom, () => {
-      if (suppressPushRef.current || !initialRouteRestoredRef.current) return
       const currRoutes = store.get(panelStackAtom).map(p => p.route)
+      if (suppressPushRef.current || !initialRouteRestoredRef.current) {
+        // Back/forward restores the baseline without adding another history entry.
+        prevRoutes = currRoutes
+        return
+      }
       if (currRoutes.length !== prevRoutes.length || !currRoutes.every((r, i) => r === prevRoutes[i])) {
         if (!pendingPushRef.current) {
           pendingPushRef.current = true
@@ -487,8 +491,16 @@ export function NavigationProvider({
   const prevVisibleSessionIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
+    // Settings temporarily replaces the route before the desktop modal restores it.
+    // Keep the previous IDs until we return or navigate elsewhere, rather than delete that chat.
+    const currentPanels = store.get(panelStackAtom)
+    if (currentPanels.some(entry => {
+      const state = parseRouteToNavigationState(entry.route)
+      return state && isSettingsNavigation(state)
+    })) return
+
     const currentIds = new Set<string>()
-    for (const entry of panelStack) {
+    for (const entry of currentPanels) {
       const sessionId = parseSessionIdFromRoute(entry.route)
       if (sessionId) currentIds.add(sessionId)
     }
@@ -932,8 +944,10 @@ export function NavigationProvider({
   // =========================================================================
 
   const goBack = useCallback(() => {
+    // Settings can request Back before the queued navigation history push runs.
+    if (pendingPushRef.current) maybePushHistoryForSemanticChange()
     history.back()
-  }, [])
+  }, [maybePushHistoryForSemanticChange])
 
   const goForward = useCallback(() => {
     history.forward()

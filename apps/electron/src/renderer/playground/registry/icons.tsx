@@ -29,7 +29,7 @@ export const iconComponents: ComponentEntry[] = [
     id: 'craft-agents-symbol',
     name: 'CraftAgentsSymbol',
     category: 'Icons',
-    description: 'Craft Agents "E" pixel art symbol icon (brand color: #9570BE)',
+    description: 'Nexgile Code symbol icon (brand color: the Nexgile teal)',
     component: CraftAgentsSymbol,
     props: [
       {

@@ -18,11 +18,11 @@ import {
 
 /**
  * CSS color string - any valid CSS color format:
- * - Hex: #8b5cf6, #8b5cf6cc
- * - RGB: rgb(139, 92, 246), rgba(139, 92, 246, 0.8)
- * - HSL: hsl(262, 83%, 58%)
- * - OKLCH: oklch(0.58 0.22 293) (recommended)
- * - Named: purple, rebeccapurple
+ * - Hex: #03d6c6, #03d6c6cc
+ * - RGB: rgb(3, 214, 198), rgba(3, 214, 198, 0.8)
+ * - HSL: hsl(175, 97%, 43%)
+ * - OKLCH: oklch(0.79 0.14 181) (recommended)
+ * - Named: teal, darkcyan
  */
 export type CSSColor = string;
 
@@ -32,7 +32,7 @@ export type CSSColor = string;
 export interface ThemeColors {
   background?: CSSColor;
   foreground?: CSSColor;
-  accent?: CSSColor; // Brand purple (Execute mode)
+  accent?: CSSColor; // Brand teal (Execute mode)
   info?: CSSColor; // Amber (Ask mode, warnings)
   success?: CSSColor; // Green
   destructive?: CSSColor; // Red
@@ -216,20 +216,22 @@ export function getBackgroundColor(isDark: boolean): string {
 }
 
 /**
- * Default theme ("Craft Agents"): cool neutrals from the Craft app and the brand purple (design spec §2.2).
- * Its solved roles are static CSS in packages/ui/src/styles/tokens.css (asserted by theme-roles.test.ts).
+ * Default theme ("Nexgile Code"): cool neutrals and the Nexgile teal (design spec §2.2): its darker teal
+ * in light mode (buttons carry white labels), the brand teal #03d6c6 in dark mode (dark labels, as the
+ * Nexgile coding agent draws them). Its solved roles are static CSS in packages/ui/src/styles/tokens.css
+ * (asserted by theme-roles.test.ts).
  */
 export const DEFAULT_THEME: ThemeOverrides = {
   background: '#fcfdfe',
   foreground: '#1a1c1e',
-  accent: 'oklch(0.52 0.19 292)',
+  accent: '#02a99c',
   info: 'oklch(0.76 0.15 72)',
   success: 'oklch(0.62 0.15 150)',
   destructive: 'oklch(0.58 0.21 27)',
   dark: {
     background: 'oklch(0.165 0.004 265)',
     foreground: 'oklch(0.945 0.003 265)',
-    accent: 'oklch(0.70 0.15 292)',
+    accent: '#03d6c6',
     info: 'oklch(0.80 0.14 75)',
     success: 'oklch(0.74 0.15 150)',
     destructive: 'oklch(0.70 0.18 25)',

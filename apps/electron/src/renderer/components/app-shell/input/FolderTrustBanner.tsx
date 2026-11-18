@@ -1,33 +1,47 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
+import { ComposerNotice } from './ComposerNotice'
 
 export interface FolderTrustBannerProps {
-  /** The session's working folder, which is not trusted. */
+  /** The working folder, which is not trusted. */
   folder: string
   /** Trust the folder (adds it to Settings → Permissions → Trusted folders). */
   onTrust: () => void
+  /** What the banner says; the chat's words (what is off until trusted) when not given */
+  message?: string
+  /** Trusting is under way */
+  busy?: boolean
+  /** Spacing from where it is placed (it sits just above the message box) */
+  className?: string
+  'data-testid'?: string
 }
 
 /**
- * Shown above the chat input while the session's folder is not trusted (issue #15,
- * KR-130): project skills, context files, agents, steering and hooks from it are
- * off, and shell commands ask first, also in Guarded and Execute mode.
+ * Shown just above the message box while the folder is not trusted (issue #15, KR-130): project
+ * skills, context files, agents, steering and hooks from it are off, and shell commands ask
+ * first, also in Guarded and Execute mode. The project chat shows it too, with its own words
+ * (threads run only in a trusted folder).
  */
-export function FolderTrustBanner({ folder, onTrust }: FolderTrustBannerProps) {
+export function FolderTrustBanner({ folder, onTrust, message, busy, className, ...rest }: FolderTrustBannerProps) {
   const { t } = useTranslation()
-  const name = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder
+  const name = folderName(folder)
   return (
-    <div className="mx-1.5 mt-1.5 flex items-center gap-2 rounded-lg bg-info-tint px-3 py-2 text-label-sm text-secondary" data-testid="folder-trust-banner" title={folder}>
-      <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-info" />
-      <span className="flex-1 min-w-0">{t('chat.folderTrust.title', { folder: name })}</span>
-      <button
-        type="button"
-        onClick={onTrust}
-        className="min-h-control-sm shrink-0 font-medium text-foreground underline underline-offset-2"
-      >
-        {t('chat.folderTrust.action')}
-      </button>
-    </div>
+    <ComposerNotice
+      icon={<ShieldAlert />}
+      actionLabel={t('chat.folderTrust.action')}
+      onAction={onTrust}
+      actionDisabled={busy}
+      title={folder}
+      className={className}
+      data-testid={rest['data-testid'] ?? 'folder-trust-banner'}
+    >
+      {message ?? t('chat.folderTrust.title', { folder: name })}
+    </ComposerNotice>
   )
+}
+
+/** The folder's own name, as the banner names it (the full path is its tooltip). */
+export function folderName(folder: string): string {
+  return folder.split(/[\\/]/).filter(Boolean).pop() ?? folder
 }
