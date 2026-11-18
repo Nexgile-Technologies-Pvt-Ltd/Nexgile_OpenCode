@@ -414,7 +414,8 @@ function HistorySection({
           <ChevronDown
             aria-hidden="true"
             className={cn(
-              "size-3.5 shrink-0 transition-transform duration-(--spring-snap-dur) ease-(--spring-snap)",
+              // 1.5px down: centred on the middle of the words, not the line box (it sat high)
+              "size-3.5 shrink-0 translate-y-[1.5px] transition-transform duration-(--spring-snap-dur) ease-(--spring-snap)",
               !expanded && "-rotate-90",
             )}
           />
@@ -455,7 +456,8 @@ function HistorySection({
           </div>
         )}
       </div>
-      {expanded && <div className="flex flex-col">{children}</div>}
+      {/* 2px apart, as the navigation rows above: a selected row and a hovered one stay apart */}
+      {expanded && <div className="flex flex-col gap-0.5">{children}</div>}
     </section>
   )
 }

@@ -6,16 +6,7 @@
  * highlight is drawn via Settings → Appearance ("Stripe only" / "Stripe + tint").
  */
 
-export const PROJECT_COLOR_PALETTE: readonly string[] = [
-  '#6366f1', // indigo
-  '#10b981', // emerald
-  '#f59e0b', // amber
-  '#ef4444', // red
-  '#ec4899', // pink
-  '#14b8a6', // teal
-  '#a855f7', // purple
-  '#64748b', // slate
-] as const
+export { PROJECT_COLOR_PALETTE } from '@nexgile/shared/projects/colors'
 
 export type ProjectColorTreatment = 'stripe' | 'stripe-tint'
 

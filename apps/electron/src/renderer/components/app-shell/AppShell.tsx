@@ -1341,7 +1341,10 @@ function AppShellContent({
 
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizing === 'sidebar') {
-        const newWidth = Math.min(Math.max(fromEdge(e.clientX), minSidebarWidth), maxSidebarWidth)
+        // On the left the grab sits past the gap (the sidebar's scrollbar is in it): the width is
+        // measured to the grab's middle, so taking hold of it does not move the edge
+        const grabInset = sidebarOnRight ? 0 : PANEL_GAP + PANEL_SASH_HALF_HIT_WIDTH
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX) - grabInset, minSidebarWidth), maxSidebarWidth)
         setSidebarWidth(newWidth)
         if (resizeHandleRef.current) {
           const rect = resizeHandleRef.current.getBoundingClientRect()
@@ -2655,6 +2658,7 @@ function AppShellContent({
           sidebarSlot={
             <SidebarPane
               paneRef={sidebarRef}
+              side={sidebarPosition}
               titleBar={
                 <TitleBarNav
                   side={sidebarPosition}
@@ -3065,7 +3069,10 @@ function AppShellContent({
           <ShellResizeHandle
             handleRef={resizeHandleRef}
             from={sidebarPosition}
-            offset={isSidebarVisible ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : -PANEL_GAP}
+            // A sidebar on the left has its scrollbar in the gap, against the divider: the grab area
+            // starts at the divider and reaches into the panel past it, so the scrollbar stays draggable
+            offset={isSidebarVisible ? (sidebarOnRight ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : sidebarWidth + PANEL_GAP) : -PANEL_GAP}
+            fromSeam={isSidebarVisible && !sidebarOnRight}
             hoverY={sidebarHandleY}
             onHoverYChange={setSidebarHandleY}
             keepHoverOnLeave={!!isResizing}
@@ -3093,7 +3100,6 @@ function AppShellContent({
         <StatusBar
           sessionId={showTitleBarActions ? effectiveSessionId ?? null : null}
           onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
-          onOpenSandboxSettings={() => handleSettingsClick('app')}
         />
       )}
 

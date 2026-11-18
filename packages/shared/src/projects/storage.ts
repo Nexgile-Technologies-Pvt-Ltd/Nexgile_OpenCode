@@ -39,6 +39,7 @@ import type {
   ProjectConfigPatch,
 } from './types.ts';
 import { isProjectIconId, newProjectIcon } from './icons.ts';
+import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
@@ -302,6 +303,43 @@ export function generateProjectSlug(workspaceRootPath: string, name: string): st
 }
 
 /**
+ * In a workspace's folder (not its projects folder, whose entries are the projects): its projects
+ * were given a missing colour and icon.
+ */
+const PROJECT_LOOKS_MARKER = '.project-looks-assigned';
+
+/**
+ * Once per workspace: each project made before new projects got a colour (and an icon) of their
+ * own gets the ones a new project would, oldest first, each different from the others. They are
+ * saved as a choice in Project settings would be, and settings change or clear them; the marker
+ * keeps this from running again, so a colour cleared there stays cleared. Returns how many changed.
+ */
+export function assignMissingProjectLooksOnce(workspaceRootPath: string): number {
+  const projectsDir = getWorkspaceProjectsPath(workspaceRootPath);
+  if (!existsSync(projectsDir)) return 0;
+  const marker = join(workspaceRootPath, PROJECT_LOOKS_MARKER);
+  if (existsSync(marker)) return 0;
+  const configs = loadWorkspaceProjects(workspaceRootPath)
+    .map(p => p.config)
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  let changed = 0;
+  configs.forEach((config, index) => {
+    if (config.color && config.icon) return;
+    const others = configs.filter((_, i) => i !== index);
+    const next: ProjectConfig = {
+      ...config,
+      ...(config.icon ? {} : { icon: newProjectIcon(config.name, others.map(p => p.icon)) }),
+      ...(config.color ? {} : { color: newProjectColor(others.map(p => p.color)) }),
+    };
+    saveProjectConfig(workspaceRootPath, next);
+    configs[index] = next;
+    changed++;
+  });
+  writeFileSync(marker, '');
+  return changed;
+}
+
+/**
  * Create a new project in a workspace.
  */
 export function createProject(
@@ -313,8 +351,11 @@ export function createProject(
   const now = Date.now();
   const goal = normalizeProjectGoal(input.goal);
 
-  // An icon of its own, so the sidebar and the Projects page tell projects apart (PRJ-11)
-  const icon = newProjectIcon(input.name, loadWorkspaceProjects(workspaceRootPath).map(p => p.config.icon));
+  // An icon and a colour of its own, so the sidebar and the Projects page tell projects apart
+  // (PRJ-11); Project settings change either
+  const others = loadWorkspaceProjects(workspaceRootPath).map(p => p.config);
+  const icon = newProjectIcon(input.name, others.map(p => p.icon));
+  const color = input.color || newProjectColor(others.map(p => p.color));
 
   const config: ProjectConfig = {
     id: `proj_${randomUUID().slice(0, 8)}`,
@@ -326,7 +367,7 @@ export function createProject(
     ...(goal ? { goal } : {}),
     icon,
     colorTheme: input.colorTheme,
-    ...(input.color ? { color: input.color } : {}),
+    color,
     ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
     ...(input.pinned ? { pinnedAt: now } : {}),
     createdAt: now,

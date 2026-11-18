@@ -3,8 +3,7 @@
  *
  * Left: the focused session's git branch (with changes and ahead/behind; opens Source Control),
  * the problems in the workspace (opens the Problems view), and the agent's
- * state. Right: the editor's file, cursor and language, and the sandbox and network state agent
- * commands run with (opens Settings > App, where the sandbox is set up).
+ * state. Right: the editor's file, cursor and language.
  */
 
 import * as React from 'react'
@@ -18,9 +17,6 @@ import {
   CircleCheck,
   GitBranch,
   Loader2,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldOff,
   XCircle,
 } from 'lucide-react'
 import type { SourceControlStatus } from '@nexgile/shared/protocol'
@@ -29,11 +25,9 @@ import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { workbenchOpenAtom, openFileInWorkbench, showWorkbenchSideView } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useEditorStatus } from '@/lib/editor-status'
-import { useSandboxStatus } from '@/lib/sandbox-status'
 import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { useOptionalActionRegistry } from '@/actions'
-import type { SandboxStatus } from '../../../shared/types'
-import { agentStateOf, displayPath, languageName, sandboxIndicatorOf } from './status-bar-state'
+import { agentStateOf, displayPath, languageName } from './status-bar-state'
 
 export const STATUS_BAR_HEIGHT = 24
 
@@ -119,51 +113,18 @@ function ProblemsItem() {
   )
 }
 
-function SandboxItem({ status, onOpenSettings }: { status: SandboxStatus | null; onOpenSettings: () => void }) {
-  const { t } = useTranslation()
-  if (!status) return null
-  const indicator = sandboxIndicatorOf(status)
-  const network = t(`settings.sandbox.network.${status.network}`)
-  const text = indicator === 'on'
-    ? t('statusBar.sandboxOn', { network })
-    : indicator === 'off'
-      ? t('statusBar.sandboxOff')
-      : indicator === 'refusing'
-        ? t('statusBar.sandboxRefusing')
-        : t('statusBar.sandboxUnavailable')
-  const Icon = indicator === 'on' ? ShieldCheck : indicator === 'off' ? ShieldOff : ShieldAlert
-  const title = [text, status.reason].filter(Boolean).join(' · ')
-  return (
-    <button
-      type="button"
-      onClick={onOpenSettings}
-      className={cn(ITEM, BUTTON, (indicator === 'unavailable' || indicator === 'refusing') && 'text-destructive')}
-      aria-label={t('statusBar.sandboxLabel', { state: text })}
-      title={title}
-      data-testid="status-bar-sandbox"
-      data-sandbox={indicator}
-      data-network={indicator === 'on' ? status.network : 'host'}
-    >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{text}</span>
-    </button>
-  )
-}
-
 export interface StatusBarProps {
   /** The session shown in the focused panel */
   sessionId: string | null
   onToggleSourceControl: () => void
-  onOpenSandboxSettings: () => void
 }
 
-export function StatusBar({ sessionId, onToggleSourceControl, onOpenSandboxSettings }: StatusBarProps) {
+export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) {
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
   const { pendingPermissions } = useAppShellContext()
   const { activeFile } = useEditorStatus()
-  const sandbox = useSandboxStatus()
 
   const meta = sessionId ? metaMap.get(sessionId) : undefined
   const workingDirectory = meta?.workingDirectory
@@ -244,7 +205,6 @@ export function StatusBar({ sessionId, onToggleSourceControl, onOpenSandboxSetti
             <span className={ITEM} data-testid="status-bar-language">{languageName(file.languageId)}</span>
           </>
         )}
-        <SandboxItem status={sandbox} onOpenSettings={onOpenSandboxSettings} />
       </div>
     </footer>
   )

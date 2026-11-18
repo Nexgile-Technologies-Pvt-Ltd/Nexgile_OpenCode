@@ -48,25 +48,12 @@
     outline: none;
   }
 
-  /* Thin scrollbars: a 4px thumb in a 6px gutter, widening to the full 6px under the pointer.
-     The ScrollArea component (apps/electron …/ui/scroll-area.tsx) matches these sizes. */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background-color: var(--border-strong);
-    background-clip: padding-box;
-    border: 1px solid transparent;
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--border-control);
-    border-width: 0;
+  /* One scrollbar everywhere: the system's own, thin (on Windows with its arrows), the thumb in the
+     text colour at 32% on a transparent track. Setting these leaves ::-webkit-scrollbar aside.
+     The ScrollArea component (apps/electron …/ui/scroll-area.tsx) uses it too. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 32%, transparent) transparent;
   }
 }
 
@@ -91,28 +78,18 @@ html[data-font="inter"] {
   }
 
   /* Hide the scrollbar until a parent .group is hovered */
-  .scrollbar-hover::-webkit-scrollbar {
-    width: 4px;
+  .scrollbar-hover {
+    scrollbar-color: transparent transparent;
   }
-  .scrollbar-hover::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .scrollbar-hover::-webkit-scrollbar-thumb {
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-  }
-  .group:hover .scrollbar-hover::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-  }
-  .group:hover .scrollbar-hover::-webkit-scrollbar-thumb:hover {
-    background: var(--border-control);
+  .group:hover .scrollbar-hover {
+    scrollbar-color: color-mix(in oklch, var(--foreground) 32%, transparent) transparent;
   }
 
-  /* Horizontal scrollbar for the panel stack: thin, but thick enough to see and grab when the
-     columns overflow the window (a 4px bar left a 2px thumb nobody found, QA 2026-11-10 item 15) */
-  .panel-scroll::-webkit-scrollbar {
-    height: 8px;
+  /* Horizontal scrollbar for the panel stack: the same scrollbar at its normal width, thick enough
+     to see and grab when the columns overflow the window (a 4px bar left a 2px thumb nobody found,
+     QA 2026-11-10 item 15) */
+  .panel-scroll {
+    scrollbar-width: auto;
   }
 
   /* Fade content at the edges over transparent/image backgrounds */
