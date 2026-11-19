@@ -36,6 +36,8 @@ import {
   turnFileChanges,
   isSessionUiPreview,
 } from "@nexgile/ui"
+import type { HtmlPreviewFile } from "@nexgile/ui"
+import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
 import type { Session, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, LoadedSource, LoadedSkill } from "../../../shared/types"
@@ -1053,6 +1055,27 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, t])
 
+  // Any other page a turn wrote or edited (ART-05 #238): rendered in the sandboxed frame with its
+  // folder's files, as the turn left it; the overlay says when the file changed since.
+  const [htmlPreview, setHtmlPreview] = useState<{ path: string; content: string | null; snapshot?: string; error?: string } | null>(null)
+  const handleOpenHtmlPreview = useCallback(async (file: HtmlPreviewFile) => {
+    const isAbsolute = file.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file.path) || file.path.startsWith('\\\\')
+    const base = session?.workingDirectory?.replace(/[\\/]+$/, '')
+    const filePath = isAbsolute || !base ? file.path : `${base}/${file.path}`
+    try {
+      setHtmlPreview({ path: filePath, content: await window.electronAPI.readFile(filePath), snapshot: file.content })
+    } catch (error) {
+      // The file is gone: show the turn's text when the steps have it, else say why.
+      if (file.content !== undefined) {
+        setHtmlPreview({ path: filePath, content: null, snapshot: file.content, error: undefined })
+      } else {
+        toast.error(t('chat.uiPreview.failed'), {
+          description: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+  }, [session?.workingDirectory, t])
+
   // Agent picker: switch the session's agent (applies from the next turn)
   const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
   const handleAgentChange = useCallback(async (agentId: string | null) => {
@@ -1998,6 +2021,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         }}
                         onPlanExitChoice={handlePlanExitChoice}
                         onOpenUiPreview={handleOpenUiPreview}
+                        onOpenHtmlPreview={handleOpenHtmlPreview}
                         onAcceptPlanWithCompact={() => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath
@@ -2226,6 +2250,23 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               {t('chat.uiPreview.saveToFolder')}
             </button>
           ) : undefined}
+        />
+      )}
+
+      {/* Any other page a turn wrote, rendered (ART-05) */}
+      {htmlPreview && (
+        <DeliverablePreviewOverlay
+          kind="html"
+          isOpen
+          onClose={() => setHtmlPreview(null)}
+          filePath={htmlPreview.path}
+          content={htmlPreview.content}
+          snapshot={htmlPreview.snapshot}
+          error={htmlPreview.error}
+          externalLabel="browser"
+          // eslint-disable-next-line craft-links/no-direct-file-open -- Open in browser: the page in the system's default browser
+          onOpenExternal={(path) => { void window.electronAPI.openFile(path) }}
+          theme={isDark ? 'dark' : 'light'}
         />
       )}
 

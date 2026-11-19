@@ -59,6 +59,8 @@ describe('classifyExternalUrl — dangerous schemes', () => {
     ['blob:https://example.com/abc', 'blob:'],
     ['file:///etc/passwd', 'file:'],
     ['FILE:///etc/passwd', 'file:'],
+    // ART-05: a link inside a previewed page never navigates the app window
+    ['nexgile-preview://0123456789abcdef0123456789abcdef/about.html', 'nexgile-preview:'],
   ])('classifies %s as dangerous with scheme %s', (url, expectedScheme) => {
     const result = classifyExternalUrl(url)
     expect(result.kind).toBe('dangerous')

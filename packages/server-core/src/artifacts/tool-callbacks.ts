@@ -31,6 +31,7 @@ import { validateArtifactContent } from '@nexgile/shared/artifacts/content-check
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import { artifactChangeRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent } from '@nexgile/shared/artifacts/trust'
+import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import type { ArtifactSessionFacts } from './provenance'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
@@ -134,6 +135,13 @@ async function readSource(src: string, workingDirectory: string | undefined, wor
   return readFile(real, 'utf8')
 }
 
+/** A sheet's cells with their computed values, as the person sees them (read_artifact on a sheet). */
+function sheetCells(type: string, content: string): { cells?: string } {
+  if (type !== 'sheet') return {}
+  const parsed = parseSheetContent(content)
+  return parsed.ok ? { cells: describeSheetForAgent(parsed.content) } : {}
+}
+
 export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToolCallbacks {
   const service = deps.service ?? getArtifactService()
   const quickstart = deps.quickstart ?? ((type: ArtifactType) => defaultArtifactQuickstart(type))
@@ -185,6 +193,26 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     async update(input: UpdateArtifactToolInput) {
       try {
         const current = await service.get(deps.workspace, input.id)
+        if (current?.type === 'sheet' && input.edits?.some((edit) => isSheetCellPath(edit.old))) {
+          // A sheet's edits address cells (ART-43): applied to the base version here, written as its
+          // content on that base, so a newer version still comes back as stale_base.
+          await allowed(current.type)
+          const base = await service.getVersion(deps.workspace, input.id, input.base)
+          if ('error' in base) throw new Error(`Version ${input.base} of "${current.name}" cannot be read; its current version is ${current.currentVersion}.`)
+          const parsed = parseSheetContent(base.content)
+          if (!parsed.ok) throw new Error(`Version ${input.base} is not in the sheet format (${parsed.error}); give the whole content instead.`)
+          const applied = applySheetToolEdits(parsed.content, input.edits)
+          if (!applied?.ok) throw new Error(`The cell edits do not apply: ${applied ? applied.error : 'no cell edits'}. Nothing was written.`)
+          const content = JSON.stringify(applied.content, null, 2)
+          await check(current.type, content)
+          const written = await service.update(
+            deps.workspace,
+            input.id,
+            { base: input.base, content, changeNote: input.changeNote },
+            { kind: 'agent', facts: deps.facts() },
+          )
+          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        }
         if (current) {
           assertMayChange(current)
           await allowed(current.type)
@@ -244,6 +272,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         },
         content: reason ? wrapUntrustedArtifactContent(result.content, result.config, result.version.n, reason) : result.content,
         ...(reason ? { untrusted: reason } : {}),
+        ...sheetCells(result.config.type, result.content),
       }
     },
 

@@ -974,6 +974,8 @@ export interface ArtifactToolReadResult {
   content: string;
   /** ART-24: why the content is handed over as data (another owner, imported, a person's version). */
   untrusted?: 'another_owner' | 'imported' | 'person_edited';
+  /** A sheet's cells, one line each with its input and computed value (ART-43). */
+  cells?: string;
 }
 
 export interface ArtifactDataToolPatch {

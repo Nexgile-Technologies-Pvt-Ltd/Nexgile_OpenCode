@@ -64,6 +64,8 @@ export {
   // UI Designer's previews (ART-04: in the session's folder, Save to folder copies one)
   isUiPreviewFile,
   isSessionUiPreview,
+  htmlPreviewFiles,
+  type HtmlPreviewFile,
   type TurnFileChange,
   type WorkLogSummary,
   type SessionViewerProps,
@@ -262,7 +264,7 @@ export {
 } from './components/overlay'
 
 // Rendered pages in a sandboxed frame: no-network policy and sandbox flags (ART-02 #235)
-export { prepareHtmlPreview, htmlPreviewSandbox, HTML_PREVIEW_SCRIPTED_CSP } from './components/overlay/html-preview-frame'
+export { prepareHtmlPreview, htmlPreviewSandbox, HTML_PREVIEW_SCRIPTED_CSP, HTML_PREVIEW_ASSET_SCHEME, htmlPreviewCsp, htmlPreviewAssetBase } from './components/overlay/html-preview-frame'
 
 // How a delivered file opens: rendered, previewed, or as today (ART-02 #235)
 export { classifyDeliverable, deliverableExtension, type DeliverableKind } from './lib/deliverable-classification'

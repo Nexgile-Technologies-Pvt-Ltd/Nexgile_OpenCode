@@ -143,7 +143,11 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
     return successResponse(
       `${JSON.stringify({ artifact: read.artifact, version: read.version, ...(read.untrusted ? { untrusted: read.untrusted } : {}) }, null, 2)}\n\n` +
       `To change it, call update_artifact with base ${read.version.n}${read.version.n !== read.artifact.currentVersion ? ` (note: the current version is ${read.artifact.currentVersion})` : ''}.\n\n` +
-      `--- content of version ${read.version.n} ---\n${read.content}`,
+      `--- content of version ${read.version.n} ---\n${read.content}` +
+      (read.cells !== undefined
+        ? `\n\n--- cells of version ${read.version.n}, as the person sees them ---\n${read.cells}\n\n` +
+          'Edit a sheet by cell: edits [{"old": "cells.B3", "new": "1200"}] (new is what a person types: a number, text, 12%, =SUM(B2:B10); "" clears it; "Budget!cells.B3" for another sheet).'
+        : ''),
     );
   } catch (error) {
     return errorResponse(`read_artifact failed: ${toError(error)}`);

@@ -56,6 +56,7 @@ import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage,
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
+import { openArtifactTurnNote } from '@nexgile/shared/artifacts/open-artifact'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
@@ -756,6 +757,9 @@ export async function sendMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    // The artifact open beside the chat (ART-22): "make this shorter" applies to it
+    const openArtifactNote = isCompactCommand ? null : openArtifactTurnNote(options?.openArtifact)
+    if (openArtifactNote) turnContext.push(openArtifactNote)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
     if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))
     // A /compact turn takes no context: text around it would become compaction instructions (a

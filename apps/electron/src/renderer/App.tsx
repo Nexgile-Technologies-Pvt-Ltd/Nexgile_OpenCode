@@ -60,6 +60,7 @@ import {
   type BackgroundTask,
 } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
+import { artifactPanelBySessionAtom, lookingAtArtifact } from '@/atoms/artifact-panel'
 import { skillsAtom } from '@/atoms/skills'
 import {
   showBackgroundFinishedChipAtom,
@@ -1598,12 +1599,15 @@ export default function App() {
       }))
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence
+      const openArtifact = lookingAtArtifact(store.get(artifactPanelBySessionAtom)[sessionId])
       await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
         ...(specType ? { specType } : {}),
         ...(sendOptions?.intent ? { intent: sendOptions.intent } : {}),
+        // The artifact open beside the chat, unless its chip was removed (ART-22)
+        ...(openArtifact ? { openArtifact } : {}),
       })
     } catch (error) {
       console.error('Failed to send message:', error)

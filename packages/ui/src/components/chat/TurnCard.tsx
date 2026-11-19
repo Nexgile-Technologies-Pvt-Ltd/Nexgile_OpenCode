@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
-import { FileDiff, ListTodo, MonitorPlay } from 'lucide-react'
+import { FileDiff, ListTodo } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { uiPreviewFiles, uiPreviewName } from './ui-preview-files'
+import { htmlPreviewFiles, type HtmlPreviewFile } from './ui-preview-files'
+import { HtmlPreviewButtons } from './HtmlPreviewButtons'
 import { turnOfficeFiles } from './office-files'
 import { OfficeFileCards } from './OfficeFileCards'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
@@ -242,6 +243,8 @@ export interface TurnCardProps {
   onPlanExitChoice?: (messageId: string, choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
   /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
   onOpenUiPreview?: (path: string) => void
+  /** Open any other page the turn wrote or edited (ART-05 #238), rendered, with the text the turn left it with */
+  onOpenHtmlPreview?: (file: HtmlPreviewFile) => void
   /** Whether this is the last response in the session (shows Accept Plan button only for last response) */
   isLastResponse?: boolean
   /** Session folder path for stripping from file paths in tool display */
@@ -1705,6 +1708,7 @@ export const TurnCard = React.memo(function TurnCard({
   onAcceptPlanWithCompact,
   onPlanExitChoice,
   onOpenUiPreview,
+  onOpenHtmlPreview,
   isLastResponse,
   sessionFolderPath,
   displayMode = 'detailed',
@@ -1925,8 +1929,16 @@ export const TurnCard = React.memo(function TurnCard({
     <TurnChangesCard files={fileChanges} onOpenChanges={onOpenMultiFileDiff} action={changesAction} />
   ) : null
 
-  // UI Designer's preview files, each with a Preview button once the turn is done (MSH-03)
-  const previewFiles = isComplete && onOpenUiPreview ? uiPreviewFiles(activities) : []
+  // The pages the turn wrote or edited, each with a Preview button once the turn is done: UI
+  // Designer's preview files (MSH-03) open as they always have, any other page as ART-05 (#238)
+  // shows it. A UI Designer file is one page, so it gets one button.
+  const previewFiles = isComplete
+    ? htmlPreviewFiles(activities).filter(file => file.uiDesigner ? !!onOpenUiPreview : !!onOpenHtmlPreview)
+    : []
+  const openPreview = (file: HtmlPreviewFile) => {
+    if (file.uiDesigner) onOpenUiPreview?.(file.path)
+    else onOpenHtmlPreview?.(file)
+  }
 
   // The Word, PowerPoint and Excel files the finished turn wrote, each as a card (ART-44)
   const officeFiles = isComplete ? turnOfficeFiles(activities) : []
@@ -2082,23 +2094,7 @@ export const TurnCard = React.memo(function TurnCard({
 
       {officeFiles.length > 0 && <OfficeFileCards paths={officeFiles} />}
 
-      {previewFiles.length > 0 && (
-        <div role="group" aria-label={t('chat.uiPreview.label')} className="flex flex-wrap gap-1.5">
-          {previewFiles.map(path => (
-            <button
-              key={path}
-              type="button"
-              data-ui-preview={path}
-              title={path}
-              onClick={() => onOpenUiPreview?.(path)}
-              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
-            >
-              <MonitorPlay className="w-3.5 h-3.5" />
-              {t('chat.uiPreview.open', { name: uiPreviewName(path) })}
-            </button>
-          ))}
-        </div>
-      )}
+      {previewFiles.length > 0 && <HtmlPreviewButtons files={previewFiles} onOpen={openPreview} />}
     </div>
   )
 }, (prev, next) => {

@@ -20,6 +20,7 @@ import {
   Sun,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
@@ -63,6 +64,15 @@ export interface ArtifactViewProps {
   artifactId: string
   /** The version the route names (`artifacts/<id>/v/<n>`); absent follows the latest. */
   version?: number
+  /**
+   * `panel`: beside a chat (ART-22): a compact header (name, versions, Copy, Download, Open full
+   * page, Close), no toolbar, the renderer told it draws in the panel.
+   */
+  surface?: 'viewer' | 'panel'
+  /** The panel's Close */
+  onClose?: () => void
+  /** What the view shows now (name and version), for the composer's "Looking at" chip */
+  onShown?: (shown: { name: string; version: number } | null) => void
 }
 
 interface LoadedVersion {
@@ -82,7 +92,8 @@ interface LoadedVersion {
  * latest version the new one replaces the content in place (the scroll container stays mounted,
  * so its position is kept); when they chose an older one, a banner offers the newer version.
  */
-export function ArtifactView({ artifactId, version: routeVersion }: ArtifactViewProps) {
+export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown }: ArtifactViewProps) {
+  const inPanel = surface === 'panel'
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()
@@ -175,6 +186,15 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
 
   const shown = loaded?.artifactId === artifactId ? loaded : null
   const shownIsViewing = shown?.version.n === viewing
+
+  // Tell the panel what it shows (the chip names it); nothing once the artifact is gone
+  const shownName = config?.name
+  const shownN = shown && !shown.unreadable ? shown.version.n : null
+  const onShownRef = React.useRef(onShown)
+  onShownRef.current = onShown
+  React.useEffect(() => {
+    onShownRef.current?.(!deleted && shownName && shownN ? { name: shownName, version: shownN } : null)
+  }, [shownName, shownN, deleted])
   const renderer = useArtifactRenderer(config?.type ?? '')
 
   const state = artifactContentState({
@@ -239,6 +259,27 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
   }, [nameDraft, activeWorkspaceId, config, t])
 
   const content = shown && !shown.unreadable ? shown.content : null
+
+  // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
+  // the version shown, so an edit made while another version was written is refused, not merged blind.
+  const shownVersionN = shown?.version.n
+  const editArtifact = React.useCallback(async (next: string) => {
+    if (!activeWorkspaceId || !config || shownVersionN === undefined || next === content) return
+    try {
+      await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base: shownVersionN, content: next })
+      setChosen(null)
+      setChangeStamp(n => n + 1)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (message.includes('stale_base')) {
+        toast.error(t('artifacts.viewer.editStale'))
+        setChosen(null)
+        setChangeStamp(n => n + 1)
+      } else {
+        toast.error(t('artifacts.viewer.editFailed'), { description: message })
+      }
+    }
+  }, [activeWorkspaceId, config, shownVersionN, content, t])
 
   const copyContent = React.useCallback(async () => {
     if (content === null) return
@@ -336,9 +377,15 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
           <span className="text-label font-medium text-foreground">
             {state.kind === 'deleted' ? t('artifacts.viewer.deletedTitle') : t('artifacts.viewer.notFoundTitle')}
           </span>
-          <Button type="button" variant="secondary" onClick={goToGallery}>
-            <ArrowLeft /> {t('artifacts.viewer.backToGallery')}
-          </Button>
+          {inPanel && onClose ? (
+            <Button type="button" variant="secondary" onClick={onClose}>
+              <X /> {t('common.close')}
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" onClick={goToGallery}>
+              <ArrowLeft /> {t('artifacts.viewer.backToGallery')}
+            </Button>
+          )}
         </div>
       </div>
     )
@@ -362,7 +409,7 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
   const Renderer = renderer?.component
   const body = (
     <div
-      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : 'p-3')}
+      className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
       {tab === 'checks' ? (
@@ -399,8 +446,9 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
             content={content}
             theme={artifactTheme}
             zoom={zoom}
-            surface="viewer"
+            surface={inPanel ? 'panel' : 'viewer'}
             isLatest={shown.version.n === current}
+            onEdit={shown.version.n === current ? editArtifact : undefined}
           />
         </div>
       ) : (
@@ -410,14 +458,14 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
   )
 
   return (
-    <div className="flex h-full flex-col" data-testid="artifact-view" data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
+    <div className="flex h-full min-w-0 flex-col" data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
       {/* Header: back, icon, name, versions, byline, actions */}
       <div
         data-panel-header=""
-        className="flex h-12 shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5"
-        style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
+        className={cn('flex shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 border-b border-subtle' : 'h-12')}
+        style={compensateForStoplight && !inPanel ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
       >
-        <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={goToGallery} />
+        {!inPanel && <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={goToGallery} />}
         <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
         {nameDraft !== null ? (
           <Input
@@ -427,7 +475,7 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
             onBlur={() => void commitRename()}
             onKeyDown={e => {
               if (e.key === 'Enter') void commitRename()
-              else if (e.key === 'Escape') setNameDraft(null)
+              else if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null) }
             }}
             aria-label={t('artifacts.viewer.rename')}
             className="h-control flex-1 px-2 text-label-lg font-semibold md:text-label-lg"
@@ -472,10 +520,25 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
             onClick={() => { if (viewing < current) goToVersion(viewing + 1) }}
           />
         </div>
-        <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[40rem]/panel:inline" data-testid="artifact-byline">
-          {byline}
-        </span>
+        {!inPanel && (
+          <span className="hidden min-w-0 truncate text-label-sm text-tertiary @[40rem]/panel:inline" data-testid="artifact-byline">
+            {byline}
+          </span>
+        )}
 
+        {inPanel ? (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
+            <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
+            <IconButton
+              icon={<Maximize2 />}
+              aria-label={t('artifacts.card.openFullPage')}
+              tooltip
+              onClick={() => navigate(routes.view.artifacts(config.id, chosen ?? undefined))}
+            />
+            {onClose && <IconButton icon={<X />} aria-label={t('artifacts.panel.close')} tooltip onClick={onClose} />}
+          </div>
+        ) : (
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
           <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
@@ -527,9 +590,11 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
+        )}
       </div>
 
-      {/* Toolbar: Preview / Checks, theme, zoom, fullscreen */}
+      {/* Toolbar: Preview / Checks, theme, zoom, fullscreen (the full page only) */}
+      {!inPanel && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
           {(['preview', 'checks'] as const).map(id => (
@@ -576,11 +641,12 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
           <IconButton icon={<Maximize2 />} aria-label={t('artifacts.viewer.fullscreen')} tooltip onClick={() => setFullscreen(true)} />
         </div>
       </div>
+      )}
 
       {banner !== null && (
         <div
           role="status"
-          className="mx-3 mb-1 flex items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"
+          className="mx-3 my-1 flex items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"
           data-testid="artifact-newer-banner"
         >
           <span className="flex-1">{t('artifacts.viewer.newerVersion', { n: banner })}</span>

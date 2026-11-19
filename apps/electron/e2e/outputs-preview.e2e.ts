@@ -1,28 +1,24 @@
 /**
- * UI Designer's previews and Save to folder (ART-04), end to end:
+ * ART-05 (#238): a rendered Preview for any HTML file the agent writes.
  *
- * - A UI Designer turn writes its preview in the session's own folder: the project's `git status`
- *   stays empty, and the Preview button opens the preview rendered.
- * - The Preview window's **Save to folder** copies it to agent_generated/ui-preview/<name>.html in
- *   the project, and only then.
- * - A preview an older chat wrote in the project folder still opens, with no Save to folder.
+ * - A turn in a coding session writes `site/index.html` and `site/style.css`: a Preview button under
+ *   the turn opens the page rendered with its stylesheet, and an image next to it loads from the
+ *   page's folder (the read-only `nexgile-preview:` grant).
+ * - `../secret.png` (outside the page's folder) does not load, and the page's `fetch()` of a web
+ *   address fails with no such request made.
+ * - View source and Open in browser; when the file changed after the turn, a note says so and Show
+ *   current shows it as it is now.
+ * - A turn that writes seven pages shows five buttons and "+2 more" with the other two.
  *
- * The app runs the Pi backend against the fake model.
+ * The app runs the Pi backend against the fake model, which writes the files with its `write` tool.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import {
-  lastUserText,
-  startFakeLlmServer,
-  toolCallsOnPrompt,
-  type FakeLlmServer,
-  type FakeResponder,
-} from './support/fake-llm-server'
+import { startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
-import { pickMode } from './support/modes'
+import { formatViolations, scanAccessibility } from './support/axe'
 
 let llm: FakeLlmServer | undefined
 
@@ -31,8 +27,23 @@ test.afterEach(async () => {
   llm = undefined
 })
 
-const CARD_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Pricing</title></head><body><h1 id="title">Pro plan</h1><p>$12 a month</p></body></html>\n'
-const OLD_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Old</title></head><body><h1 id="title">Older preview</h1></body></html>\n'
+// A 1x1 PNG
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+const PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>Shop</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<h1 id="title">Shop</h1>
+<img id="logo" src="logo.png" alt="Logo" onload="this.dataset.state='loaded'" onerror="this.dataset.state='failed'">
+<img id="secret" src="../secret.png" alt="Secret" onload="this.dataset.state='loaded'" onerror="this.dataset.state='failed'">
+<p id="net">waiting</p>
+<script>
+fetch('https://example.com/').then(function () { document.getElementById('net').textContent = 'reached' })
+  .catch(function () { document.getElementById('net').textContent = 'blocked' })
+</script>
+</body></html>
+`
+const STYLE = 'h1 { color: rgb(200, 30, 30); font-size: 40px; }\n'
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
@@ -40,34 +51,33 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
-/** UI Designer writes the pricing card in the session's folder; an older chat wrote in the project. */
-const responder: FakeResponder = (body) => {
-  if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
-  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
-  if (messages[messages.length - 1]?.role === 'tool') return toolCallsOnPrompt({})(body)
-  const text = lastUserText(body)
-  if (text.includes('DESIGN_CARD')) {
-    const folder = /<session_folder>\n([^\n]+?)\/?\n/.exec(text)?.[1] ?? 'NO_SESSION_FOLDER'
-    return { toolCalls: [{ name: 'write', arguments: { path: `${folder}/ui-preview/pricing-card.html`, content: CARD_HTML } }] }
-  }
-  if (text.includes('OLD_PREVIEW')) {
-    return { toolCalls: [{ name: 'write', arguments: { path: 'agent_generated/ui-preview/old-screen.html', content: OLD_HTML } }] }
-  }
-  return undefined
+async function screenshot(window: Page, name: string): Promise<void> {
+  const dir = process.env.E2E_SCREENSHOT_DIR
+  if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
-test('UI Designer previews stay out of the project until Save to folder', async ({ launch, profile }) => {
+test('any HTML file a turn writes gets a sandboxed Preview with its folder\'s files (ART-05)', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
-  mkdirSync(join(project, 'src'), { recursive: true })
-  writeFileSync(join(project, 'src', 'main.ts'), 'export {}\n')
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' })
-  git('init', '-q')
-  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'add', '-A')
-  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'start')
+  mkdirSync(join(project, 'site'), { recursive: true })
+  writeFileSync(join(project, 'site', 'logo.png'), PNG)
+  writeFileSync(join(project, 'secret.png'), PNG)
 
-  llm = await startFakeLlmServer({ reply: 'Design ready.', respond: responder })
-  const { window, pageErrors } = await launch()
+  llm = await startFakeLlmServer({
+    reply: 'Done.',
+    respond: toolCallsOnPrompt({
+      MAKE_SITE: [
+        { name: 'write', arguments: { path: 'site/index.html', content: PAGE } },
+        { name: 'write', arguments: { path: 'site/style.css', content: STYLE } },
+      ],
+      MAKE_SEVEN: Array.from({ length: 7 }, (_, i) => ({
+        name: 'write',
+        arguments: { path: `pages/page-${i + 1}.html`, content: `<h1>Page ${i + 1}</h1>` },
+      })),
+    }),
+  })
+
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   const workspacesDir = join(profile.configDir, 'workspaces')
@@ -82,54 +92,82 @@ test('UI Designer previews stay out of the project until Save to folder', async 
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // UI Designer writes the card in the session's folder: nothing new in the project
-  await pickMode(window, 'ui-designer')
-  await sendPrompt(window, 'a pricing card DESIGN_CARD')
-  const previewButton = window.locator('[data-ui-preview]')
-  await expect(previewButton).toHaveCount(1, { timeout: 90_000 })
-  await expect(previewButton).toHaveText('Preview pricing-card.html')
-  // Written at the session folder the turn was given, in the app's data, not in the project
-  const designRequest = llm.requests.find(r => Array.isArray(r.body?.tools) && r.body.tools.length > 0 && lastUserText(r.body).includes('DESIGN_CARD'))
-  const sessionFolder = /<session_folder>\n([^\n]+?)\/?\n/.exec(lastUserText(designRequest?.body))?.[1]
-  expect(sessionFolder).toBeTruthy()
-  expect(sessionFolder!.startsWith(profile.configDir)).toBe(true)
-  const written = join(sessionFolder!, 'ui-preview', 'pricing-card.html')
-  expect(readFileSync(written, 'utf8')).toBe(CARD_HTML)
-  expect(git('status', '--porcelain')).toBe('')
+  // Every request the window and its frames make, to show the page's fetch() never left the app.
+  const requested: string[] = []
+  window.on('request', request => { requested.push(request.url()) })
 
-  // The Preview button opens it rendered, with Save to folder
-  await previewButton.click()
-  const frame = window.frameLocator('iframe').last()
-  await expect(frame.locator('#title')).toHaveText('Pro plan', { timeout: 30_000 })
-  const save = window.locator('[data-ui-preview-save]')
-  await expect(save).toBeVisible()
-  await expect(save).toHaveText('Save to folder')
-  await expect(save).toHaveAttribute('title', "Copy this preview to agent_generated/ui-preview/ in this chat's folder")
+  await sendPrompt(window, 'make a one-page site in site/ MAKE_SITE')
+  const button = window.locator('[data-html-preview="site/index.html"]')
+  await expect(button).toHaveText('Preview index.html', { timeout: 60_000 })
+  // style.css is no page: one button only, and no UI Designer button.
+  await expect(window.locator('[data-html-preview]')).toHaveCount(1)
+  await expect(window.locator('[data-ui-preview]')).toHaveCount(0)
+  const violations = await scanAccessibility(window, '[data-testid="html-preview-buttons"]')
+  expect(violations, formatViolations(violations)).toEqual([])
+  await screenshot(window, 'art05-1-turn-buttons')
+
+  // ── Preview: rendered, styled, its own image loads, nothing above its folder, no network ──
+  await button.click()
+  const frameElement = window.getByTestId('deliverable-frame')
+  await expect(frameElement).toBeVisible({ timeout: 30_000 })
+  expect(await frameElement.getAttribute('sandbox')).not.toContain('allow-same-origin')
+  const frame = window.frameLocator('[data-testid="deliverable-frame"]')
+  await expect(frame.locator('#title')).toHaveText('Shop')
+  await expect.poll(() => frame.locator('#title').evaluate(el => getComputedStyle(el).color), { timeout: 15_000 }).toBe('rgb(200, 30, 30)')
+  await expect(frame.locator('#logo')).toHaveAttribute('data-state', 'loaded')
+  await expect(frame.locator('#secret')).toHaveAttribute('data-state', 'failed')
+  await expect(frame.locator('#net')).toHaveText('blocked')
+  expect(requested.filter(url => url.includes('example.com'))).toEqual([])
+  // What the page itself loaded (its own resource timing): its folder's files through the grant, nothing else.
+  const loaded = await frame.locator('body').evaluate(() => ({
+    sheets: Array.from(document.styleSheets).map(sheet => sheet.href),
+    logo: (document.getElementById('logo') as HTMLImageElement).currentSrc,
+    logoWidth: (document.getElementById('logo') as HTMLImageElement).naturalWidth,
+    secret: (document.getElementById('secret') as HTMLImageElement).naturalWidth,
+    resources: performance.getEntriesByType('resource').map(entry => entry.name),
+  }))
+  expect(loaded.sheets).toEqual([expect.stringMatching(/^nexgile-preview:\/\/[a-f0-9]{32}\/style\.css$/)])
+  expect(loaded.logo).toMatch(/^nexgile-preview:\/\/[a-f0-9]{32}\/logo\.png$/)
+  expect(loaded.logoWidth).toBe(1)
+  expect(loaded.secret).toBe(0)
+  expect(loaded.resources.filter(name => name.includes('example.com'))).toEqual([])
+  await expect(window.getByTestId('deliverable-open-external')).toHaveText('Open in browser')
+  await expect(window.getByTestId('html-preview-changed')).toHaveCount(0)
   await window.waitForTimeout(600) // the overlay fades in; for the screenshot only
-  await window.screenshot({ path: test.info().outputPath('ui-preview-save.png') })
-  // Still nothing in the project until the click
-  expect(existsSync(join(project, 'agent_generated'))).toBe(false)
+  await screenshot(window, 'art05-2-preview-light')
 
-  await save.click()
-  const saved = join(project, 'agent_generated', 'ui-preview', 'pricing-card.html')
-  await expect(window.getByText('Saved to the folder')).toBeVisible({ timeout: 15_000 })
-  await expect.poll(() => existsSync(saved)).toBe(true)
-  expect(readFileSync(saved, 'utf8')).toBe(CARD_HTML)
-  expect(git('status', '--porcelain', '-uall')).toBe('?? agent_generated/ui-preview/pricing-card.html\n')
+  await window.getByRole('tab', { name: 'View source' }).click()
+  await expect(window.getByTestId('deliverable-source')).toContainText('fetch(')
+  await window.getByRole('tab', { name: 'Preview' }).click()
   await window.keyboard.press('Escape')
+  await expect(frameElement).toHaveCount(0)
 
-  // An older chat's preview in the project folder still opens, without Save to folder
-  await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
-  await pickMode(window, 'code')
-  await sendPrompt(window, 'the earlier preview OLD_PREVIEW')
-  const oldButton = window.locator('[data-ui-preview]')
-  await expect(oldButton).toHaveCount(1, { timeout: 90_000 })
-  await expect(oldButton).toHaveText('Preview old-screen.html')
-  await oldButton.click()
-  await expect(window.frameLocator('iframe').last().locator('#title')).toHaveText('Older preview', { timeout: 30_000 })
-  await expect(window.locator('[data-ui-preview-save]')).toHaveCount(0)
+  // ── The file changed after the turn: the preview says so, Show current shows it now ──
+  writeFileSync(join(project, 'site', 'index.html'), PAGE.replace('<h1 id="title">Shop</h1>', '<h1 id="title">Changed</h1>'))
+  await button.click()
+  await expect(window.getByTestId('html-preview-changed')).toContainText('changed after this turn')
+  await expect(frame.locator('#title')).toHaveText('Shop')
+  await window.getByTestId('html-preview-show-current').click()
+  await expect(frame.locator('#title')).toHaveText('Changed')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await window.waitForTimeout(600)
+  await screenshot(window, 'art05-3-show-current-dark')
   await window.keyboard.press('Escape')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
 
+  // ── Seven pages: five buttons and "+2 more" ──
+  await sendPrompt(window, 'make seven pages MAKE_SEVEN')
+  const turnButtons = window.locator('[data-html-preview^="pages/"]')
+  await expect(turnButtons).toHaveCount(5, { timeout: 60_000 })
+  const more = window.getByTestId('html-preview-more')
+  await expect(more).toHaveText('+2 more')
+  await more.click()
+  const items = window.getByRole('menuitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toHaveText('Preview page-6.html')
+  await screenshot(window, 'art05-4-more')
+  await items.nth(1).click()
+  await expect(window.frameLocator('[data-testid="deliverable-frame"]').locator('h1')).toHaveText('Page 7')
+  await window.keyboard.press('Escape')
   expect(pageErrors).toEqual([])
 })

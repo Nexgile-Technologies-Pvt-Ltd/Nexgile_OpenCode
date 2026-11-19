@@ -214,8 +214,8 @@ function compileTile(raw: unknown, index: number, tables: Record<string, DataTab
       }
       binding = name
     } else if (typeof raw.series === 'string') {
-      const points = series[raw.series]
-      if (!points) throw new DataArtifactError(`no series ${JSON.stringify(raw.series)} in data.series`, path)
+      // A series only the data store will hold draws empty until a point is written
+      const points = series[raw.series] ?? []
       specRaw = { ...raw, kind: chartKind, labels: points.map(p => p.t), series: [{ name: str(raw.seriesName) ?? raw.series, values: points.map(p => p.v) }] }
       binding = raw.series
     } else {
@@ -234,8 +234,45 @@ function compileTile(raw: unknown, index: number, tables: Record<string, DataTab
   throw new DataArtifactError(`unknown tile kind ${JSON.stringify(kind)} (use kpi, chart or table)`, path)
 }
 
-/** Compiles a `data` artifact's content (its JSON, parsed). Throws `DataArtifactError` naming the path. */
-export function compileDataArtifact(raw: unknown, titleOverride?: string): CompiledDataArtifact {
+/** A point of the artifact's data store (`write_artifact_data`'s `appendSeries`): `t` in epoch ms. */
+export interface StoreSeriesPoint {
+  t: number
+  v: number
+}
+
+/** What the data store holds for a `data` artifact (its `data/snapshot.json`), as far as a dashboard reads it. */
+export interface DataStoreSeries {
+  series?: Record<string, readonly StoreSeriesPoint[]>
+}
+
+/** A store point's label: the UTC date, with the time when it is not midnight ("2026-11-19", "2026-11-19 14:30"). */
+export function storePointLabel(t: number): string {
+  const date = new Date(t)
+  if (Number.isNaN(date.getTime())) return String(t)
+  const iso = date.toISOString()
+  const time = iso.slice(11, 16)
+  return time === '00:00' ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${time}`
+}
+
+/**
+ * A content series with the store's points laid over it: a point whose label the content has
+ * replaces its value, a new one is added after, so an open dashboard grows as points are written.
+ */
+function withStorePoints(points: DataSeriesPoint[], store: readonly StoreSeriesPoint[]): DataSeriesPoint[] {
+  const merged = new Map(points.map(p => [p.t, p.v]))
+  for (const point of store) {
+    if (typeof point?.v !== 'number' || !Number.isFinite(point.v)) continue
+    merged.set(storePointLabel(point.t), point.v)
+  }
+  return [...merged].map(([t, v]) => ({ t, v })).slice(-DATA_LIMITS.maxRows)
+}
+
+/**
+ * Compiles a `data` artifact's content (its JSON, parsed), with the data store's series laid over
+ * the content's when given. Throws `DataArtifactError` naming the path. A chart bound to a series
+ * neither holds yet draws empty until `write_artifact_data` writes one.
+ */
+export function compileDataArtifact(raw: unknown, titleOverride?: string, store?: DataStoreSeries): CompiledDataArtifact {
   if (!isObject(raw)) throw new DataArtifactError('a data artifact must be a JSON object')
   const data = isObject(raw.data) ? raw.data : {}
   const tables: Record<string, DataTable> = {}
@@ -248,6 +285,11 @@ export function compileDataArtifact(raw: unknown, titleOverride?: string): Compi
     for (const [name, points] of Object.entries(data.series)) {
       if (!Array.isArray(points)) throw new DataArtifactError('a series is an array of { "t", "v" } points', `data.series.${name}`)
       series[name] = points.filter(isObject).slice(-DATA_LIMITS.maxRows).map(p => ({ t: str(p.t ?? p.label ?? p.x, 100) ?? '', v: toNumber(cell(p.v ?? p.value ?? p.y)) ?? 0 }))
+    }
+  }
+  if (store?.series && isObject(store.series)) {
+    for (const [name, points] of Object.entries(store.series)) {
+      if (Array.isArray(points)) series[name] = withStorePoints(series[name] ?? [], points)
     }
   }
   if (!Array.isArray(raw.tiles) || raw.tiles.length === 0) throw new DataArtifactError('"tiles" must be a non-empty array')

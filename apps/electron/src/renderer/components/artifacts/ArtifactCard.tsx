@@ -4,7 +4,7 @@
  * One card for each artifact a turn made or changed (`turnArtifactCards`): its type icon in a well
  * tinted per type, the name, "Created" or "Version 3" (with "newer v4 available" when the artifact
  * moved on), a one-line description, a small live preview of the version that turn produced, and
- * Open (beside the chat once the side panel is there, ART-22), Open full page (ART-16), Download
+ * Open (beside the chat in the side panel, ART-22), Open full page (ART-16), Download
  * and a menu (Copy, Export, Show in Artifacts, Rename).
  *
  * The card is drawn from the tool's recorded result (`message.artifact`), so it is the same live,
@@ -46,7 +46,7 @@ import {
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { artifactExportersFor } from './artifact-exporters'
 import { artifactFileName } from './artifact-view-model'
-import { openArtifact, openArtifactPage } from './artifact-open'
+import { ArtifactPanelContext, openArtifact, openArtifactPage } from './artifact-open'
 
 /** The version a card shows, read once per artifact and version. */
 type CardContent =
@@ -180,11 +180,13 @@ function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: '
         : t('artifacts.card.version', { version: card.version })
 
   const [renaming, setRenaming] = React.useState(false)
+  const panel = React.useContext(ArtifactPanelContext)
 
+  // The card's version; the latest one is followed in the panel, so an update shows in place
   const open = React.useCallback(() => {
     if (gone) return
-    openArtifact({ id: card.id, version: card.version })
-  }, [gone, card.id, card.version])
+    openArtifact({ id: card.id, ...(newer ? { version: card.version } : {}) }, panel)
+  }, [gone, card.id, card.version, newer, panel])
 
   const openPage = React.useCallback(() => {
     if (gone) return

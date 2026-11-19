@@ -44,6 +44,10 @@ import { filterProjectTools } from '@nexgile/shared/projects/tools'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
+import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
+import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
+import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
+import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 
 // The terminal (xterm) loads on first use, not at startup
 const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
@@ -254,9 +258,20 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // `/btw` side questions (MSH-09), beside the transcript
   const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
 
+  // The artifact beside the chat (ART-22): opened from a card, or by itself for a new artifact
+  const artifactPanel = useArtifactSidePanel(sessionId, { available: !isCompactMode, focused: !!isFocusedPanel })
+  const artifactPanelState = artifactPanel.open
+  const setArtifactShown = artifactPanel.setShown
+  const artifactPanelId = artifactPanelState?.id
+  const onArtifactShown = React.useCallback(
+    (shown: { name: string; version: number } | null) => { if (artifactPanelId) setArtifactShown(artifactPanelId, shown) },
+    [setArtifactShown, artifactPanelId],
+  )
+  const focusComposer = React.useCallback(() => dispatchFocusInputEvent({ sessionId }), [sessionId])
+
   // The session details panel (as in Claude Code): one choice for every chat, open by default;
   // it gives way to the browser, side question and Source Control panes
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   const sessionDetailsOpen = useAtomValue(sessionDetailsOpenAtom) && !isCompactMode && !sidePaneOpen
   // A preview or the plan's own column (wide pages) beside the transcript: the title row gets the
   // hairline a side pane gives it
@@ -738,6 +753,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   return (
     <PlanPreviewDockContext.Provider value={planPreviewHost}>
     <OpenSpecPreviewContext.Provider value={specPreviewPath}>
+    <ArtifactPanelContext.Provider value={artifactPanel.opener}>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -772,7 +788,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* Too narrow for the transcript and the browser or Source Control side by side (a thread's
           pane, or the editor open beside the chat): the browser goes above the transcript and Source
           Control below it, instead of squeezing the transcript to nothing. */}
-      <div className={cn("flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && "@max-[719px]/chatpage:flex-col")}>
+      <div className={cn("relative flex-1 flex min-h-0", ((browserDockOpen && !browserDockExpanded) || sourceControlOpen || planPreviewMessageId || specPreviewPath || shownImage) && "@max-[719px]/chatpage:flex-col")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
           and the terminal's least (120px) */}
@@ -839,6 +855,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           </React.Suspense>
         )}
       </div>
+      {/* The artifact opened from a card or made by this turn (ART-22): beside the transcript, a
+          sheet over it on a narrow page */}
+      {artifactPanelState && (
+        <ArtifactSidePanel
+          ref={artifactPanel.panelRef}
+          state={artifactPanelState}
+          onClose={artifactPanel.close}
+          onShown={onArtifactShown}
+          onEscape={focusComposer}
+        />
+      )}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
@@ -883,6 +910,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </ArtifactPanelContext.Provider>
     </OpenSpecPreviewContext.Provider>
     </PlanPreviewDockContext.Provider>
   )

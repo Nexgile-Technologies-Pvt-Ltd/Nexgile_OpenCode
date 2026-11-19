@@ -20,6 +20,25 @@ export const HTML_PREVIEW_SIZE_MESSAGE = 'nexgile-html-preview-size'
 export const HTML_PREVIEW_SCRIPTED_CSP =
   "default-src 'none'; style-src 'unsafe-inline' kit:; script-src 'unsafe-inline' kit:; font-src kit: data:; img-src data:"
 
+/**
+ * ART-05 (#238): the read-only, folder-scoped scheme a preview's relative files (stylesheets, images,
+ * scripts, fonts next to the page) load from: `nexgile-preview://<grant>/<path in the page's folder>`.
+ * The desktop app's main process answers it only inside the folder it granted, never above it.
+ */
+export const HTML_PREVIEW_ASSET_SCHEME = 'nexgile-preview'
+
+/** The scripted policy, with the page's own folder (through its grant) added for its files. */
+export function htmlPreviewCsp(withAssets: boolean): string {
+  if (!withAssets) return HTML_PREVIEW_SCRIPTED_CSP
+  const own = `${HTML_PREVIEW_ASSET_SCHEME}:`
+  return `default-src 'none'; style-src 'unsafe-inline' kit: ${own}; script-src 'unsafe-inline' kit: ${own}; font-src kit: data: ${own}; img-src data: ${own}; media-src ${own}`
+}
+
+/** A grant's base address, `nexgile-preview://<grant>/`, or undefined for anything else. */
+export function htmlPreviewAssetBase(grant: string | undefined | null): string | undefined {
+  return grant && /^[a-f0-9]{16,64}$/.test(grant) ? `${HTML_PREVIEW_ASSET_SCHEME}://${grant}/` : undefined
+}
+
 const SIZE_REPORTER = `(function () {
   var width = 0;
   function report() {
@@ -58,12 +77,16 @@ function prependToHead(html: string, markup: string): string {
 /**
  * The page as the iframe gets it. Links get `<base target="_top">`, so a click navigates the top
  * frame, which Electron's will-navigate handler sends to the system browser. A scripted page also
- * gets the no-network policy and the size report, ahead of everything of its own.
+ * gets the no-network policy and the size report, ahead of everything of its own. With
+ * `assetBase` (ART-05, a scripted page only) the base also points relative files at the page's
+ * folder grant, and the policy lets those load (still nothing from the network).
  */
-export function prepareHtmlPreview(html: string, allowScripts = false): string {
-  let markup = /<base\s/i.test(html) ? '' : '<base target="_top">'
+export function prepareHtmlPreview(html: string, allowScripts = false, options: { assetBase?: string } = {}): string {
+  const assets = allowScripts && options.assetBase?.startsWith(`${HTML_PREVIEW_ASSET_SCHEME}://`) ? options.assetBase : undefined
+  // ART-05: a page's relative files resolve against its own folder (a page's own <base> wins).
+  let markup = /<base\s/i.test(html) ? '' : assets ? `<base href="${assets}" target="_top">` : '<base target="_top">'
   if (allowScripts) {
-    markup = `<meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_SCRIPTED_CSP}">${markup}<script>${SIZE_REPORTER}</script>`
+    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets)}">${markup}<script>${SIZE_REPORTER}</script>`
   }
   return markup ? prependToHead(html, markup) : html
 }

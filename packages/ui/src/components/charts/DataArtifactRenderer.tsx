@@ -12,7 +12,7 @@ import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { numericColumns, toCsv } from './chart-spec'
-import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type DashboardFinding, type DataTable, type TileSource } from './data-artifact'
+import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type DashboardFinding, type DataStoreSeries, type DataTable, type TileSource } from './data-artifact'
 import { ArtifactChart } from './ArtifactChart'
 import { useArtifactTheme } from '../artifacts/artifact-theme'
 import { CHART_PAPER, chartPalette, type ChartScheme } from './chart-palette'
@@ -27,6 +27,8 @@ export interface DataArtifactRendererProps {
   brandColors?: readonly string[]
   /** Dashboard-check findings returned with the version */
   findings?: readonly DashboardFinding[]
+  /** The artifact's data store (`write_artifact_data`), laid over the content's series */
+  store?: DataStoreSeries | null
   className?: string
 }
 
@@ -46,16 +48,16 @@ export function useDocumentScheme(): ChartScheme {
   return scheme
 }
 
-function useCompiled(content: string, title?: string): { data?: CompiledDataArtifact; error?: string } {
+function useCompiled(content: string, title?: string, store?: DataStoreSeries | null): { data?: CompiledDataArtifact; error?: string } {
   return React.useMemo(() => {
     try {
-      return { data: compileDataArtifact(JSON.parse(content), title) }
+      return { data: compileDataArtifact(JSON.parse(content), title, store ?? undefined) }
     } catch (error) {
       return {
         error: error instanceof SyntaxError ? `invalid JSON (${error.message})` : error instanceof Error ? error.message : String(error),
       }
     }
-  }, [content, title])
+  }, [content, title, store])
 }
 
 /** "Source: npm test --json · 19 Nov, 10:02" under a tile or KPI group; nothing when no tile says. */
@@ -135,11 +137,11 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
   )
 }
 
-export function DataArtifactRenderer({ content, title, scheme: fixedScheme, brandColors, findings, className }: DataArtifactRendererProps) {
+export function DataArtifactRenderer({ content, title, scheme: fixedScheme, brandColors, findings, store, className }: DataArtifactRendererProps) {
   const { t } = useTranslation()
   const documentScheme = useDocumentScheme()
   const scheme = fixedScheme ?? documentScheme
-  const { data, error } = useCompiled(content, title)
+  const { data, error } = useCompiled(content, title, store)
   useArtifactTheme()
   const palette = React.useMemo(() => chartPalette(scheme, brandColors ?? []), [scheme, brandColors])
 

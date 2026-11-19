@@ -21,6 +21,8 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 13. [Types](#types)
 14. [Opening a delivered file](#opening-a-delivered-file)
 15. [The artifact viewer](#the-artifact-viewer)
+16. [Artifact cards in the chat](#artifact-cards-in-the-chat)
+17. [The artifact beside the chat](#the-artifact-beside-the-chat)
 
 ## Which type
 
@@ -242,9 +244,24 @@ Every artifact opens in one full page view, whatever its type and wherever it wa
 
 Each artifact the agent makes or changes in a turn shows as a card under its reply: the type's icon, the name, "Created" or "Version 3", the description and a small preview of that version.
 
-- **Open** shows the artifact at the card's version. **Open full page** always opens the full page view. **Download** saves that version.
+- **Open** shows the artifact beside the chat, at the card's version (the latest card follows the latest version). **Open full page** always opens the full page view. **Download** saves that version.
 - The **…** menu has Copy, the export formats, **Show in Artifacts** and **Rename**.
 - A card keeps the version its turn made. When the artifact has changed since, the card says so ("v2 · newer v4 available").
 - Cards stay after a reload and a restart. An artifact deleted since shows "Deleted".
 - The versions cards show are never pruned.
 - Exporting the chat as Markdown or HTML writes each card as a link plus its content: a document's text, code as a code block, and a note for the visual types.
+
+## The artifact beside the chat
+
+An artifact opens in a panel to the right of the chat, so you can read it while you keep talking to the agent.
+
+- A new artifact the agent makes in the current turn opens there by itself. The keyboard stays in the message box.
+- The panel's header has the name, the version arrows ("v3 of 3"), **Copy**, **Download**, **Open full page** and **Close**.
+- Drag its left edge to make it wider or narrower, or press ←/→ on the edge. The width is kept.
+- **Ctrl+\\** (**⌘\\** on macOS) shows or hides the panel. **Esc** closes it while the keyboard is inside it.
+- When the agent changes the artifact, the panel shows the new version in place.
+- In a narrow window (the chat less than 900 px wide) the panel opens as a sheet over the chat instead of squeezing it.
+
+### "Looking at" goes with your message
+
+While the panel is open, the message box shows a chip such as **Looking at: Launch plan v3**. Each message you send then tells the agent which artifact and version you are looking at, so "make this shorter" applies to it. Remove the chip with its **×** to send your messages without it. Opening another artifact brings the chip back.

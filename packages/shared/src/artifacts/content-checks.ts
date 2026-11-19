@@ -8,6 +8,9 @@
  * - `svg`: one well-formed `<svg>` root element (`svg.ts`).
  * - `data`: JSON that compiles as a dashboard (`data.ts`, ART-34): tiles, tables and the bindings
  *   between them. The Dashboard rules (`checkDashboard`) are advice for the result, not a refusal.
+ * - `sheet`: JSON in the sheet format (`artifact-types/sheet`, ART-43): A1 cell keys, unique sheet
+ *   names, formulas that parse. A formula's computed error (`#DIV/0!`, a circular reference) is the
+ *   sheet's to show, not a refusal.
  * - Every other type passes here; its own rules are its issue's.
  *
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
@@ -16,6 +19,7 @@ import type { ArtifactType } from '@nexgile/core/types'
 import { normalizeMermaidSource } from '@nexgile/session-tools-core'
 import { checkSvg } from './svg.ts'
 import { compileDataArtifact } from './data.ts'
+import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
 
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
@@ -51,6 +55,24 @@ export function checkDataArtifact(content: string): ArtifactContentCheck {
   }
 }
 
+/** Reads a `sheet` artifact; one that does not read comes back with the path and the problem. */
+export function checkSheetArtifact(content: string): ArtifactContentCheck {
+  const parsed = parseSheetContent(content)
+  if (!parsed.ok) {
+    return { ok: false, message: `The sheet is not in the sheet format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/sheet.md.` }
+  }
+  for (const sheet of parsed.content.sheets) {
+    for (const [key, cell] of Object.entries(sheet.cells)) {
+      if (cell.f === undefined) continue
+      const expr = parseFormula(cell.f)
+      if (expr instanceof Error) {
+        return { ok: false, message: `The formula in ${sheet.name}!${key} (=${cell.f}) does not parse: ${expr.message}.` }
+      }
+    }
+  }
+  return { ok: true }
+}
+
 export async function validateArtifactContent(type: ArtifactType, content: string): Promise<ArtifactContentCheck> {
   switch (type) {
     case 'mermaid':
@@ -59,6 +81,8 @@ export async function validateArtifactContent(type: ArtifactType, content: strin
       return checkSvg(content)
     case 'data':
       return checkDataArtifact(content)
+    case 'sheet':
+      return checkSheetArtifact(content)
     default:
       return { ok: true }
   }

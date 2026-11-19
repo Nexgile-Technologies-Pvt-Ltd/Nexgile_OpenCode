@@ -110,6 +110,8 @@ export const RPC_CHANNELS = {
     GENERATE_THUMBNAIL: 'file:generateThumbnail',
     /** A .docx, .xlsx or .pptx as one read-only HTML page for the in-app preview (ART-02 #235) */
     OFFICE_PREVIEW: 'file:officePreview',
+    /** ART-05: a grant for a previewed page's folder, for its relative files (local only). */
+    GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -1212,12 +1214,16 @@ export const RPC_CHANNELS = {
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',
     DELETE: 'artifacts:delete',
+    /** A sheet artifact's version as an Excel workbook, built by the bundled xlsx tool (ART-43) */
+    EXPORT_XLSX: 'artifacts:exportXlsx',
     /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */
     IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
     /** The gallery thumbnail of the current version, light and dark (ART-28); null until captured */
     GET_THUMBNAIL: 'artifacts:getThumbnail',
+    /** A data artifact's data store as `write_artifact_data` left it (its snapshot); null when nothing was written (ART-34) */
+    GET_DATA: 'artifacts:getData',
     /** Push to every window of the workspace: { id, version } once a new thumbnail is written (ART-28) */
     THUMBNAIL_CHANGED: 'artifacts:thumbnailChanged',
   },
