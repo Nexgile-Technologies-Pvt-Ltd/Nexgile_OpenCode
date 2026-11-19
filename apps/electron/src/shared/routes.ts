@@ -213,6 +213,14 @@ export const routes = {
         ? `pages/page/${pageSlug}` as const
         : 'pages' as const,
 
+    /** Artifacts: the gallery, one artifact in the full page viewer, or one version of it (ART-16 #249) */
+    artifacts: (artifactId?: string, version?: number) =>
+      artifactId
+        ? version
+          ? `artifacts/${artifactId}/v/${version}` as const
+          : `artifacts/${artifactId}` as const
+        : 'artifacts' as const,
+
     /** Kanban board view (sessions navigator, board view mode, all sessions) */
     board: () => 'board' as const,
 

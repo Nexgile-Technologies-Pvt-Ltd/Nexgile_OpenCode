@@ -1899,6 +1899,19 @@ export interface PagesNavigationState {
 }
 
 /**
+ * Artifacts navigation state (ART-16 #249, ART-27 #260)
+ *
+ * Bare `artifacts` (details: null) shows the gallery; `artifacts/<id>` opens one artifact in
+ * the full page viewer at its latest version, `artifacts/<id>/v/<n>` at version n. Full width,
+ * like pages.
+ */
+export interface ArtifactsNavigationState {
+  navigator: 'artifacts'
+  details: { type: 'artifact'; artifactId: string; version?: number } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Workflows navigation state
  *
  * Full-width view (no navigator list, like pages): the workflows with their runs and recipes on
@@ -1925,6 +1938,7 @@ export type NavigationState =
   | HooksNavigationState
   | ProjectsNavigationState
   | PagesNavigationState
+  | ArtifactsNavigationState
 
 export const isSessionsNavigation = (
   state: NavigationState
@@ -1964,6 +1978,10 @@ export const isProjectsNavigation = (
 export const isPagesNavigation = (
   state: NavigationState
 ): state is PagesNavigationState => state.navigator === 'pages'
+
+export const isArtifactsNavigation = (
+  state: NavigationState
+): state is ArtifactsNavigationState => state.navigator === 'artifacts'
 
 export const isWorkflowsNavigation = (
   state: NavigationState
@@ -2023,6 +2041,14 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `pages/page/${state.details.pageSlug}`
     }
     return 'pages'
+  }
+  if (state.navigator === 'artifacts') {
+    if (state.details?.type === 'artifact') {
+      return state.details.version
+        ? `artifacts/${state.details.artifactId}/v/${state.details.version}`
+        : `artifacts/${state.details.artifactId}`
+    }
+    return 'artifacts'
   }
   if (state.navigator === 'workflows') {
     if (state.details?.type === 'run') {
@@ -2128,6 +2154,12 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     return { navigator: 'pages', details: null }
   }
 
+  // Handle artifacts
+  if (key === 'artifacts' || key.startsWith('artifacts/')) {
+    const details = parseArtifactRouteSegments(key.split('/').slice(1))
+    return { navigator: 'artifacts', details }
+  }
+
   // Handle workflows
   if (key === 'workflows') return { navigator: 'workflows', details: null }
   if (key.startsWith('workflows/run/')) {
@@ -2189,4 +2221,23 @@ declare global {
   interface Window {
     electronAPI: ElectronAPI
   }
+}
+
+/** A safe artifact id: letters, digits, `-` and `_`, never a path. */
+export function isArtifactRouteId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{1,128}$/.test(id)
+}
+
+/**
+ * The artifact details of `artifacts/<id>` and `artifacts/<id>/v/<n>` (segments after
+ * `artifacts`). Null for the gallery and for anything that is not one of those forms.
+ */
+export function parseArtifactRouteSegments(
+  segments: string[],
+): { type: 'artifact'; artifactId: string; version?: number } | null {
+  const [id, v, n, ...rest] = segments
+  if (!id || !isArtifactRouteId(id) || rest.length > 0) return null
+  if (v === undefined) return { type: 'artifact', artifactId: id }
+  if (v !== 'v' || !n || !/^[1-9][0-9]{0,5}$/.test(n)) return null
+  return { type: 'artifact', artifactId: id, version: Number(n) }
 }

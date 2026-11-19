@@ -9,6 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./chat": "./src/components/chat/index.ts",
+    "./artifacts/registry": "./src/components/artifacts/renderer-registry.ts",
+    "./artifacts/renderers/slides-and-data": "./src/components/artifacts/renderers/slides-and-data.tsx",
     "./chat/SessionViewer": "./src/components/chat/SessionViewer.tsx",
     "./chat/TurnCard": "./src/components/chat/TurnCard.tsx",
     "./chat/turn-utils": "./src/components/chat/turn-utils.ts",

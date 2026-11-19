@@ -36,6 +36,7 @@ import {
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isArtifactsNavigation,
   isHooksNavigation,
   isWorkflowsNavigation,
 } from '@/contexts/NavigationContext'
@@ -48,6 +49,8 @@ import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
+import { ArtifactView } from '../artifacts/ArtifactView'
+import { ArtifactsHome } from '../artifacts/ArtifactsHome'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
@@ -424,6 +427,23 @@ export function MainContentPanel({
           <PageView key={navState.details.pageSlug} pageSlug={navState.details.pageSlug} />
         ) : (
           <PagesHome />
+        )}
+      </Panel>
+    )
+  }
+
+  // Artifacts navigator - the gallery, or one artifact in the full page viewer (ART-16 #249)
+  if (isArtifactsNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        {navState.details ? (
+          <ArtifactView
+            key={navState.details.artifactId}
+            artifactId={navState.details.artifactId}
+            version={navState.details.version}
+          />
+        ) : (
+          <ArtifactsHome />
         )}
       </Panel>
     )

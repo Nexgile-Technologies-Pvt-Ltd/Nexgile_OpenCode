@@ -70,3 +70,39 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 - `packages/server-core/src/services/office-preview.test.ts`
 - `packages/ui/src/lib/__tests__/deliverable-classification.test.ts`
+
+## #249 [ART-16] The artifact viewer: full page view with header, theme switch, zoom, fullscreen and renderer registry
+
+**Acceptance criteria**
+
+- Opening a seeded artifact of each registered type shows the header and content; an unknown type shows the designed state.
+- An agent update while the viewer is open updates it within 1 s without losing scroll; viewing v1 while v2 lands shows the banner.
+- Rename from the header persists and shows everywhere (gallery, card).
+- Delete asks for confirmation; after delete, the route shows "This artifact was deleted" and links to the gallery.
+- Every header control has an accessible name and is keyboard reachable; axe passes in light and dark.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 249.1 | Open an artifact of each of the 10 types | Header with name and "v1 of 1"; a registered type draws its content, any other shows "Can't show this type" with Download | e2e artifacts-viewer › every type opens |
+| 249.2 | An update lands while following the latest | "v2 of 2" within 1 s, no banner | e2e artifacts-viewer › a live update shows in place |
+| 249.3 | An update lands while viewing v1 | "Version 3 is newer" + Show latest; Show latest goes to v3 | e2e artifacts-viewer › a live update shows in place |
+| 249.4 | Scrolled down when an update lands | Scroll position kept | e2e artifacts-viewer › the scroll position survives (runs once a doc renderer is registered, #250) |
+| 249.5 | Rename from the header | Stored, shown in the header and the list | e2e artifacts-viewer › rename persists |
+| 249.6 | Delete → Cancel, then Delete → Delete | Nothing deleted, then "This artifact was deleted" with Back to artifacts | e2e artifacts-viewer › rename persists; delete confirms |
+| 249.7 | Tab through the header; arrows on the version control; Esc in fullscreen | Every control reached in order; arrows move versions; Esc leaves fullscreen | e2e artifacts-viewer › header controls |
+| 249.8 | axe on the viewer in the artifact's light and dark | No violations | e2e artifacts-viewer › header controls |
+| 249.9 | Corner: a version over 5 MB, a missing version file | "Too large to show" with Download; "Version N can't be read" | unit artifact-view-model.test.ts |
+| 249.10 | Corner: route `artifacts/../x`, `artifacts/a/v/0` | Not an artifact route | unit route-parser-artifacts.test.ts |
+| 249.11 | Corner: a renderer registered after the viewer opened | The viewer re-renders with it | unit renderer-registry.test.ts |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-viewer.e2e.ts` (5 tests)
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+- `apps/electron/src/shared/__tests__/route-parser-artifacts.test.ts`

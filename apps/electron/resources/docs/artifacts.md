@@ -18,6 +18,8 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 10. [Design tokens](#design-tokens)
 11. [Starter templates](#starter-templates)
 12. [Types](#types)
+13. [Opening a delivered file](#opening-a-delivered-file)
+14. [The artifact viewer](#the-artifact-viewer)
 
 ## Which type
 
@@ -199,3 +201,25 @@ Each type has a guide with its content format, its rules and three good examples
 | `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
 
 Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
+
+## Opening a delivered file
+
+Files a thread or a session delivers to a project's **Library** open the way you read them, inside Nexgile:
+
+- **Web pages** (`.html`, `.htm`) open rendered. The page runs in a sandbox: it can't reach the app, your files or the network, so a page that loads data from the internet shows without it. **View source** shows the page's code.
+- **Word, Excel and PowerPoint files** (`.docx`, `.xlsx`, `.pptx`) open in a read-only preview: a document's headings, text and tables; each sheet of a workbook as a grid (a formula shows its last saved value, or the formula when none was saved); each slide of a deck in order. The preview is made on your computer, with nothing sent anywhere. **Open in system app** opens the file in Word, Excel or PowerPoint.
+- Markdown, PDF and pictures open as before.
+
+A file that can't be previewed (damaged, or larger than 30 MB) says so and offers **Open in system app**.
+
+File links in a chat still open the way a developer reads them: an `.html` link opens as code.
+
+## The artifact viewer
+
+Every artifact opens in one full page view, whatever its type and wherever it was made.
+
+- **Header:** the artifact's name (click it to rename), its versions ("v3 of 3", with arrows; the arrow keys work too while the arrows have focus), who made it and when it last changed, and **Copy**, **Download**, **Export**, **Open in chat** (the chat that made it), **Pin** and **More** (Duplicate, Delete).
+- **Light or dark:** the moon / sun button shows the artifact in its light or dark look, whatever the app's theme.
+- **Fit / 100% / Full screen:** Esc leaves full screen.
+- **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
+- An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.
