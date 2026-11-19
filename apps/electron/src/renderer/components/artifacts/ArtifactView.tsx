@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
 import { LoadingIndicator } from '@nexgile/ui'
+import { useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -191,6 +192,8 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
   // ------------------------------------------------------------------
   const [themeOverride, setThemeOverride] = React.useState<'light' | 'dark' | null>(null)
   const artifactTheme: 'light' | 'dark' = themeOverride ?? (isDark ? 'dark' : 'light')
+  // The scoped --art-* tokens (ART-12) the paper and the renderers draw with
+  useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
   const [fullscreen, setFullscreen] = React.useState(false)
   const [tab, setTab] = React.useState<'preview' | 'checks'>('preview')
@@ -381,11 +384,10 @@ export function ArtifactView({ artifactId, version: routeVersion }: ArtifactView
       ) : state.kind === 'ready' && Renderer && shown && content !== null ? (
         <div
           className={cn(
-            'artifact-paper h-full w-full overflow-auto',
+            'artifact-paper h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
             fullscreen ? '' : 'rounded-lg shadow-elev-1',
-            // eslint-disable-next-line craft-styles/no-raw-palette-colors -- the artifact's own paper, in its own theme
-            artifactTheme === 'dark' ? 'bg-neutral-900 text-neutral-100' : 'bg-white text-neutral-900',
           )}
+          data-art-theme={artifactTheme}
           data-testid="artifact-content"
           data-artifact-type={config.type}
           data-artifact-version={shown.version.n}
