@@ -1,0 +1,286 @@
+/**
+ * ART-15 (#248): the artifacts guide, the type guides and the starter templates.
+ *
+ * - every type's guide is what `create_artifact { type }` returns (quickstart), read from its file;
+ * - each type guide has a content format, rules and three examples;
+ * - nothing in the guide, the type guides or the templates points at the network;
+ * - the five templates keep the page contract (a static reading of the ART-19 rules:
+ *   tokens in light and both dark blocks, body background, gutter, viewport, name,
+ *   description, kit-only fonts and scripts, no dialogs, size). The render half (overflow,
+ *   contrast, console errors at 390 and 1280 px, light and dark) is the e2e
+ *   `artifacts-templates.e2e.ts`.
+ */
+import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  ARTIFACT_GUIDE_TYPES,
+  ARTIFACT_TEMPLATE_NAMES,
+  artifactQuickstart,
+  artifactTemplateFile,
+  artifactTypeGuideFile,
+  getArtifactTemplate,
+  getArtifactTypeGuide,
+  getArtifactsGuide,
+  withGeneratedGuideBlocks,
+} from '../guides.ts';
+import { designGuideMarkdown } from '../design-guide.ts';
+import { ARTIFACT_KIT_FONTS, ARTIFACT_KIT_GUIDANCE, ARTIFACT_KIT_LIBRARIES } from '../kit-catalog.ts';
+import { DOC_REFS, loadBundledDocsFrom } from '../../docs/index.ts';
+
+const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs');
+const options = { docsDir: DOCS_DIR };
+const read = (rel: string) => readFileSync(join(DOCS_DIR, ...rel.split('/')), 'utf-8');
+
+/** The kit's font families (ART-09, #242), as `kit:fonts/<family>.css`. */
+const KIT_FONT_FAMILIES = ARTIFACT_KIT_FONTS.map(font => /^fonts\/([\w-]+)\.css$/.exec(font.file)![1]!);
+const KIT_LIBRARY_FILES: string[] = Object.values(ARTIFACT_KIT_LIBRARIES).flatMap(library => [...library.files]);
+
+describe('the generated blocks of the guide', () => {
+  it('match their sources (run scripts/sync-artifacts-guide.ts when this fails)', () => {
+    const guide = read('artifacts.md');
+    expect(withGeneratedGuideBlocks(guide)).toBe(guide);
+  });
+
+  it('carry the design look UI Designer reads and the kit list, verbatim', () => {
+    const guide = read('artifacts.md');
+    expect(guide).toContain(designGuideMarkdown().trimEnd());
+    expect(guide).toContain(ARTIFACT_KIT_GUIDANCE);
+  });
+
+  it('refuses a guide that lost a block', () => {
+    expect(() => withGeneratedGuideBlocks('# Artifacts guide\n')).toThrow('generated block');
+  });
+});
+
+describe('type guides and quickstart', () => {
+  it('has a guide file for every artifact type', () => {
+    const files = readdirSync(join(DOCS_DIR, 'artifact-types')).filter(f => f.endsWith('.md')).sort();
+    expect(files).toEqual([...ARTIFACT_GUIDE_TYPES].map(t => `${t}.md`).sort());
+  });
+
+  for (const type of ARTIFACT_GUIDE_TYPES) {
+    it(`create_artifact { type: "${type}" } returns the ${type} guide from its file`, () => {
+      const file = read(artifactTypeGuideFile(type));
+      expect(getArtifactTypeGuide(type, options)).toBe(file);
+      const quickstart = artifactQuickstart(type, options);
+      expect(quickstart).toContain(`type "${type}"`);
+      expect(quickstart).toContain('Nothing is made yet.');
+      expect(quickstart).toContain(file);
+    });
+
+    it(`the ${type} guide has a content format, rules and three examples`, () => {
+      const guide = read(artifactTypeGuideFile(type));
+      expect(guide.startsWith('# ')).toBe(true);
+      expect(guide).toContain('\n## Content format\n');
+      expect(guide).toContain('\n## Rules\n');
+      const examples = guide.slice(guide.indexOf('\n## Examples\n'));
+      expect(guide).toContain('\n## Examples\n');
+      expect(examples.match(/^### \d\. /gm)?.length).toBe(3);
+    });
+  }
+
+  it('gives a page type the whole artifacts guide after its own', () => {
+    const guide = getArtifactsGuide(options);
+    expect(artifactQuickstart('html', options)).toContain(guide);
+    expect(artifactQuickstart('data', options)).toContain(guide);
+    expect(artifactQuickstart('doc', options)).not.toContain(guide);
+    expect(artifactQuickstart('doc', options)).toContain('~/.nexgile/docs/artifacts.md');
+  });
+
+  it('refuses a type or template it does not know', () => {
+    expect(() => getArtifactTypeGuide('poster' as never, options)).toThrow('Unknown artifact type "poster"');
+    expect(() => getArtifactTemplate('landing' as never, options)).toThrow('Unknown starter template "landing"');
+  });
+
+  it('the artifacts guide links every type guide and template it ships with', () => {
+    const guide = getArtifactsGuide(options);
+    for (const type of ARTIFACT_GUIDE_TYPES) expect(guide).toContain(`~/.nexgile/docs/${artifactTypeGuideFile(type)}`);
+    for (const name of ARTIFACT_TEMPLATE_NAMES) expect(guide).toContain(`~/.nexgile/docs/${artifactTemplateFile(name)}`);
+    expect(DOC_REFS.artifacts).toBe('~/.nexgile/docs/artifacts.md');
+  });
+
+  it('the guide names the contract checks: 390 and 1280 px, both dark blocks, 5 MB, kit only', () => {
+    const guide = getArtifactsGuide(options);
+    for (const text of [
+      '**390 px**', '**1280 px**', '@media (prefers-color-scheme: dark)', ':root:not([data-theme="light"])',
+      ':root[data-theme="dark"]', 'color-scheme: dark', '**5 MB**', 'max(16px, env(safe-area-inset-left, 0px))',
+      'No `alert`, `confirm` or `prompt`', 'A name of 2 to 4 words', 'A description of one sentence', 'An icon of one generic word',
+    ]) expect(guide).toContain(text);
+  });
+});
+
+describe('no network address anywhere in the guides', () => {
+  // XML namespace names are identifiers, not addresses the page loads.
+  const NAMESPACES = /http:\/\/www\.w3\.org\/(2000\/svg|1999\/xlink)/g;
+  const files = [
+    'artifacts.md',
+    ...ARTIFACT_GUIDE_TYPES.map(artifactTypeGuideFile),
+    ...ARTIFACT_TEMPLATE_NAMES.map(artifactTemplateFile),
+  ];
+  for (const file of files) {
+    it(`${file} has no http(s) address`, () => {
+      const text = read(file).replace(NAMESPACES, '');
+      expect(text.match(/https?:/gi) ?? []).toEqual([]);
+      expect(text).not.toMatch(/\/\/(cdn|fonts|unpkg|cdnjs)\./i);
+    });
+  }
+});
+
+describe('the bundled docs sync carries the subfolders', () => {
+  it('loads artifact-types/ and artifact-templates/ with POSIX keys', () => {
+    const docs = loadBundledDocsFrom(DOCS_DIR);
+    expect(docs['artifacts.md']).toBe(read('artifacts.md'));
+    for (const type of ARTIFACT_GUIDE_TYPES) expect(docs[artifactTypeGuideFile(type)]).toBeDefined();
+    for (const name of ARTIFACT_TEMPLATE_NAMES) expect(docs[artifactTemplateFile(name)]).toBeDefined();
+  });
+
+  it('goes one folder deep and no further', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'docs-sync-'));
+    mkdirSync(join(dir, 'a', 'b'), { recursive: true });
+    writeFileSync(join(dir, 'top.md'), 'top');
+    writeFileSync(join(dir, 'a', 'one.md'), 'one');
+    writeFileSync(join(dir, 'a', 'b', 'two.md'), 'two');
+    expect(loadBundledDocsFrom(dir)).toEqual({ 'top.md': 'top', 'a/one.md': 'one' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The five starter templates against the page contract (static half).
+// ---------------------------------------------------------------------------
+
+const COLOUR_LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\(/gi;
+
+/** `--name: value;` declarations inside one CSS block body. */
+function tokens(block: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out.set(m[1]!, m[2]!.trim());
+  return out;
+}
+
+/** The body of the first rule whose selector matches, braces balanced. */
+function ruleBody(css: string, selector: RegExp): string | null {
+  const m = selector.exec(css);
+  if (!m) return null;
+  let i = css.indexOf('{', m.index) + 1;
+  const start = i;
+  let depth = 1;
+  while (i < css.length && depth > 0) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}') depth--;
+    i++;
+  }
+  return css.slice(start, i - 1);
+}
+
+function contractFindings(html: string): string[] {
+  const findings: string[] = [];
+  const need = (ok: boolean, what: string) => { if (!ok) findings.push(what); };
+
+  need(/^<!doctype html>/i.test(html), 'starts with <!doctype html>');
+  need(/<html lang="[a-z-]+">/i.test(html), '<html lang>');
+  need(/<meta charset="utf-8">/i.test(html), 'charset meta');
+  need(/<meta name="viewport" content="width=device-width, initial-scale=1">/.test(html), 'viewport meta');
+  need(Buffer.byteLength(html) <= 5 * 1024 * 1024, 'at most 5 MB');
+
+  const title = /<title>([^<]+)<\/title>/.exec(html);
+  need(!!title && html.indexOf('<title>') < 8192, '<title> in the first 8 KB');
+  const words = title ? title[1]!.trim().split(/\s+/).length : 0;
+  need(words >= 2 && words <= 4, `name of 2 to 4 words (got ${words})`);
+  need(!!title && !/[:—–]/.test(title[1]!), 'name is not "Name: explanation"');
+  const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1] ?? '';
+  need(/^[^.!?]+[.!?]$/.test(description), 'description of one sentence');
+
+  const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]!);
+  need(styles.length === 1, 'one inline <style>');
+  const css = styles.join('\n');
+
+  const light = ruleBody(css, /(^|\n)\s*:root\s*\{/);
+  const mediaDark = ruleBody(css, /@media \(prefers-color-scheme: dark\)\s*\{/);
+  const mediaRoot = mediaDark ? ruleBody(mediaDark, /:root:not\(\[data-theme="light"\]\)\s*\{/) : null;
+  const attrDark = ruleBody(css, /:root\[data-theme="dark"\]\s*\{/);
+  need(!!light, 'light tokens on bare :root');
+  need(!!mediaRoot, 'dark tokens under @media (prefers-color-scheme: dark) on :root:not([data-theme="light"])');
+  need(!!attrDark, 'dark tokens on :root[data-theme="dark"]');
+  if (light && mediaRoot && attrDark) {
+    const lt = tokens(light);
+    const md = tokens(mediaRoot);
+    const ad = tokens(attrDark);
+    need(/color-scheme:\s*dark/.test(mediaRoot) && /color-scheme:\s*dark/.test(attrDark), 'color-scheme: dark in both dark blocks');
+    const colourTokens = [...lt].filter(([, v]) => COLOUR_LITERAL.test(v) && (COLOUR_LITERAL.lastIndex = 0, true)).map(([k]) => k);
+    COLOUR_LITERAL.lastIndex = 0;
+    for (const name of colourTokens) {
+      need(md.has(name), `${name} has a dark value in the media block`);
+      need(ad.has(name), `${name} has a dark value in the [data-theme="dark"] block`);
+    }
+    for (const name of [...md.keys(), ...ad.keys()]) need(lt.has(name), `${name} is declared on bare :root before a dark block redefines it`);
+    need(JSON.stringify([...md]) === JSON.stringify([...ad]), 'both dark blocks hold the same values');
+  }
+
+  // Every colour outside the three token blocks is a var(): strip the token blocks, then look.
+  let rest = css;
+  for (const block of [light, mediaDark, attrDark]) if (block) rest = rest.replace(block, '');
+  const literals = (rest.match(COLOUR_LITERAL) ?? []).filter(Boolean);
+  need(literals.length === 0, `no colour written in place in CSS (found ${literals.join(', ')})`);
+  const markup = html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
+  const inline = [...markup.matchAll(/\s(?:style|fill|stroke|color|bgcolor)="([^"]*)"/g)].map(m => m[1]!).filter(v => COLOUR_LITERAL.test(v) && (COLOUR_LITERAL.lastIndex = 0, true));
+  COLOUR_LITERAL.lastIndex = 0;
+  need(inline.length === 0, `no colour written in markup (found ${inline.join(', ')})`);
+
+  const body = ruleBody(css, /(^|\n)\s*body\s*\{/) ?? '';
+  need(/background:\s*var\(--[\w-]+\)/.test(body), 'body background from a token');
+  need(body.includes('padding-left: max(16px, env(safe-area-inset-left, 0px))') && body.includes('padding-right: max(16px, env(safe-area-inset-right, 0px))'), 'side gutter on body');
+  need(!/padding:\s/.test(body), 'body vertical padding as padding-block (no padding shorthand)');
+
+  // Fixed widths over 390 px only inside a scrolling box or a max-width.
+  for (const m of css.matchAll(/(?<![-\w])(min-width|width):\s*(\d+)px/g)) {
+    if (Number(m[2]) <= 390) continue;
+    const before = css.slice(0, m.index);
+    const selector = before.slice(before.lastIndexOf('}') + 1).trim();
+    need(/table|svg/.test(selector), `fixed ${m[1]} ${m[2]}px only on a table or diagram in its own scrolling box (${selector})`);
+  }
+
+  for (const m of html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="([^"]+)"/g)) {
+    const url = m[1]!;
+    const font = /^kit:fonts\/([\w-]+)\.css$/.exec(url);
+    need(font ? KIT_FONT_FAMILIES.includes(font[1]!) : KIT_LIBRARY_FILES.includes(url.replace(/^kit:/, '')) && url.startsWith('kit:'), `loads only from the kit (${url})`);
+  }
+  need(!/\b(alert|confirm|prompt)\s*\(|window\.print\s*\(|\.click\(\)\s*;?\s*\/\/\s*download/.test(html), 'no dialogs, printing or self-started downloads');
+  need(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource)\b/.test(html), 'no network calls');
+  need(!/\b(localStorage|sessionStorage|indexedDB)\b/.test(html), 'no browser storage');
+  need(!/<(iframe|object|embed)\b/i.test(html), 'no embedded frames');
+  return findings;
+}
+
+describe('starter templates keep the page contract', () => {
+  it('ships exactly the five templates', () => {
+    const files = readdirSync(join(DOCS_DIR, 'artifact-templates')).sort();
+    expect(files).toEqual([...ARTIFACT_TEMPLATE_NAMES].map(n => `${n}.html`).sort());
+  });
+
+  for (const name of ARTIFACT_TEMPLATE_NAMES) {
+    it(`${name}.html has no contract finding`, () => {
+      expect(contractFindings(getArtifactTemplate(name, options))).toEqual([]);
+    });
+  }
+
+  it('each template has its own palette and type pairing', () => {
+    const looks = ARTIFACT_TEMPLATE_NAMES.map(name => {
+      const html = getArtifactTemplate(name, options);
+      const fonts = [...html.matchAll(/kit:fonts\/([\w-]+)\.css/g)].map(m => m[1]).sort().join('+');
+      return fonts;
+    });
+    // Report and tracker share a utilitarian sans; the others each pair differently.
+    expect(new Set(looks).size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the contract check catches what it is meant to catch', () => {
+    const good = getArtifactTemplate('report', options);
+    expect(contractFindings(good.replace('<title>Checkout Outage Review</title>', '<title>Report</title>'))).toContain('name of 2 to 4 words (got 1)');
+    expect(contractFindings(good.replace('  h1 { font:', '  h1 { color: #ff0000; font:')).some(f => f.startsWith('no colour written in place'))).toBe(true);
+    expect(contractFindings(good.replace(':root[data-theme="dark"] {', ':root[data-theme="night"] {'))).toContain('dark tokens on :root[data-theme="dark"]');
+    expect(contractFindings(good.replace('kit:fonts/ibm-plex-sans.css', 'https://fonts.example/plex.css'))).toContain('loads only from the kit (https://fonts.example/plex.css)');
+    expect(contractFindings(good.replace('</main>', '<script>alert(1)</script></main>'))).toContain('no dialogs, printing or self-started downloads');
+  });
+});

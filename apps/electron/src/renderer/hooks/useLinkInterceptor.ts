@@ -15,7 +15,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { classifyFile, type FilePreviewType } from '@nexgile/ui'
+import { classifyFile, classifyDeliverable, type FilePreviewType } from '@nexgile/ui'
 import { getLanguageFromPath } from '@/lib/file-utils'
 
 // ── Preview state types ────────────────────────────────────────────────────────
@@ -64,7 +64,23 @@ interface TextPreview {
   error?: string
 }
 
+/** A delivered page, rendered in a sandboxed frame with View source (ART-02 #235) */
+interface DeliverableHtmlPreview {
+  type: 'html'
+  filePath: string
+  content: string | null
+  error?: string
+}
+
+/** A delivered Word, Excel or PowerPoint file, previewed read-only in the app (ART-02 #235) */
+interface OfficePreview {
+  type: 'office'
+  filePath: string
+}
+
 export type FilePreviewState =
+  | DeliverableHtmlPreview
+  | OfficePreview
   | ImagePreview
   | PDFPreview
   | CodePreview
@@ -92,9 +108,18 @@ interface LinkInterceptorOptions {
 
 // ── Hook return type ───────────────────────────────────────────────────────────
 
+export interface OpenFileOptions {
+  /**
+   * 'deliverable': a file someone made for the person (a Library item, a thread report's
+   * Delivered row) opens the way they read it: an .html page rendered, a .docx/.xlsx/.pptx
+   * previewed in the app (ART-02 #235). Chat and code links leave it out and open as before.
+   */
+  intent?: 'deliverable'
+}
+
 interface LinkInterceptorResult {
   /** Replacement for App.tsx handleOpenFile — classifies and routes */
-  handleOpenFile: (path: string) => void
+  handleOpenFile: (path: string, options?: OpenFileOptions) => void
   /** Open one message's image attachments as a gallery. */
   handleOpenImages: (items: NonNullable<ImagePreview['items']>, initialIndex: number) => void
   /** Replacement for App.tsx handleOpenUrl — always opens externally */
@@ -141,7 +166,24 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
    * state is needed. This avoids null-content issues in overlay components
    * (e.g., @uiw/react-json-view crashes on null value).
    */
-  const handleOpenFile = useCallback(async (path: string) => {
+  const handleOpenFile = useCallback(async (path: string, options?: OpenFileOptions) => {
+    if (options?.intent === 'deliverable') {
+      const kind = classifyDeliverable(path)
+      if (kind === 'office') {
+        setPreviewState({ type: 'office', filePath: path })
+        return
+      }
+      if (kind === 'html') {
+        try {
+          const content = await optionsRef.current.readFile(path)
+          setPreviewState({ type: 'html', filePath: path, content })
+        } catch (err) {
+          setPreviewState({ type: 'html', filePath: path, content: null, error: err instanceof Error ? err.message : 'Failed to read file' })
+        }
+        return
+      }
+    }
+
     const classification = classifyFile(path)
 
     if (!classification.canPreview || !classification.type) {

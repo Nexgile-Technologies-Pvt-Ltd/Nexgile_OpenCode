@@ -60,6 +60,7 @@ export const playgroundAppShellValue: AppShellContextType = {
     return false
   },
   onOpenFile: logCall('onOpenFile'),
+  onOpenDeliverable: logCall('onOpenDeliverable'),
   onOpenUrl: logCall('onOpenUrl'),
   onSelectWorkspace: logCall('onSelectWorkspace'),
   onOpenSettings: logCall('onOpenSettings'),

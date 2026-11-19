@@ -108,6 +108,8 @@ export const RPC_CHANNELS = {
     READ_USER_ATTACHMENT: 'file:readUserAttachment',
     STORE_ATTACHMENT: 'file:storeAttachment',
     GENERATE_THUMBNAIL: 'file:generateThumbnail',
+    /** A .docx, .xlsx or .pptx as one read-only HTML page for the in-app preview (ART-02 #235) */
+    OFFICE_PREVIEW: 'file:officePreview',
   },
   fs: {
     SEARCH: 'fs:search',

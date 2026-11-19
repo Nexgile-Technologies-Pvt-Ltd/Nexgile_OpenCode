@@ -261,6 +261,12 @@ export {
   type HTMLPreviewOverlayProps,
 } from './components/overlay'
 
+// Rendered pages in a sandboxed frame: no-network policy and sandbox flags (ART-02 #235)
+export { prepareHtmlPreview, htmlPreviewSandbox, HTML_PREVIEW_SCRIPTED_CSP } from './components/overlay/html-preview-frame'
+
+// How a delivered file opens: rendered, previewed, or as today (ART-02 #235)
+export { classifyDeliverable, deliverableExtension, type DeliverableKind } from './lib/deliverable-classification'
+
 // File classification (for link interceptor)
 export {
   classifyFile,

@@ -85,3 +85,31 @@ export async function exportCanvasPptx(canvas: CompiledCanvas, images?: ImageDat
 export function frameLabel(canvas: CompiledCanvas, frame: CanvasFrame, index: number): string {
   return canvas.kind === 'slides' ? `${index + 1}. ${frame.name}` : frame.name
 }
+
+// ── PDF ──────────────────────────────────────────────────────────────────────
+
+const PX_PER_INCH = 96
+
+/**
+ * One printable HTML document with every frame on a page of its own, the page the frame's size
+ * (`@page`), each frame the same SVG image the chat shows. No script, and a CSP that loads nothing
+ * but its own data: images.
+ */
+export function buildCanvasPrintHtml(canvas: CompiledCanvas, images?: ImageDataMap): string {
+  const first = canvas.frames[0]
+  if (!first) throw new Error('Nothing to export: the canvas has no frames')
+  const inches = (px: number) => `${(px / PX_PER_INCH).toFixed(3)}in`
+  const opts = renderOptions(canvas, images)
+  const pages = canvas.frames
+    .map(frame => `<section><img alt="" src="${svgDataUrl(renderFrameSvg(frame, opts))}"></section>`)
+    .join('')
+  const title = canvas.title.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${title}</title><style>@page{size:${inches(first.width)} ${inches(first.height)};margin:0}html,body{margin:0;padding:0;background:#fff}section{width:${inches(first.width)};height:${inches(first.height)};page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${pages}</body></html>`
+}
+
+/** Saves the canvas as a PDF, one page a frame, through the platform's printer. */
+export type SaveCanvasPdf = (options: { html: string; defaultFileName: string; title?: string; cssPageSize: true }) => Promise<unknown>
+
+export async function exportCanvasPdf(canvas: CompiledCanvas, savePdf: SaveCanvasPdf, images?: ImageDataMap): Promise<void> {
+  await savePdf({ html: buildCanvasPrintHtml(canvas, images), defaultFileName: `${fileStem(canvas.title)}.pdf`, title: canvas.title, cssPageSize: true })
+}

@@ -115,8 +115,8 @@ describe('what the guidance names', () => {
     }
   })
 
-  it('is what the Pages guide tells the agent', () => {
-    const guide = fs.readFileSync(path.join(REPO, 'apps', 'electron', 'resources', 'docs', 'pages.md'), 'utf8')
+  it('is what the artifacts guide tells the agent', () => {
+    const guide = fs.readFileSync(path.join(REPO, 'apps', 'electron', 'resources', 'docs', 'artifacts.md'), 'utf8')
     expect(guide).toContain(ARTIFACT_KIT_GUIDANCE)
   })
 })

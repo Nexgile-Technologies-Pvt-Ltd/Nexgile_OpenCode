@@ -1,6 +1,6 @@
 /**
  * ART-06 (#239): the look rules are one constant, used by UI Designer's instructions and by the
- * agent-facing guide (pages.md now, the artifacts guide of ART-15 after it), so the two never drift.
+ * agent-facing artifacts guide (artifacts.md, ART-15), so the two never drift.
  */
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ import {
 import { SPECIALIST_MODES } from '../../modes/specialist-modes.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
-const GUIDES = ['apps/electron/resources/docs/pages.md']
+const GUIDES = ['apps/electron/resources/docs/artifacts.md']
 const uiDesigner = () => SPECIALIST_MODES.find(m => m.slug === 'ui-designer')!
 
 describe('design guide constant (ART-06)', () => {

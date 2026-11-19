@@ -12,6 +12,7 @@ import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { MarkItDown } from 'markitdown-js'
+import { previewOfficeFile, OfficePreviewError } from '../../services/office-preview'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 // Previews open files from the workspace's session folders too (Windows QA run, F12)
@@ -29,6 +30,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.READ_USER_ATTACHMENT,
   RPC_CHANNELS.file.STORE_ATTACHMENT,
   RPC_CHANNELS.file.GENERATE_THUMBNAIL,
+  RPC_CHANNELS.file.OFFICE_PREVIEW,
   RPC_CHANNELS.fs.SEARCH,
   RPC_CHANNELS.fs.LIST_DIRECTORY,
 ] as const
@@ -128,6 +130,23 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('readFileBinary error:', message)
       throw new Error(`Failed to read file as binary: ${message}`)
+    }
+  })
+
+  // A Word, Excel or PowerPoint file as one read-only HTML page for the in-app preview (ART-02 #235).
+  // A file that can't be converted answers with its reason, so the preview shows its designed error
+  // state with "Open in system app" rather than failing the call.
+  server.handle(RPC_CHANNELS.file.OFFICE_PREVIEW, async (ctx, path: string) => {
+    const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
+    const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+    try {
+      const preview = await previewOfficeFile(safePath)
+      return { ok: true as const, html: preview.html, format: preview.format, parts: preview.parts }
+    } catch (error) {
+      const code = error instanceof OfficePreviewError ? error.code : 'unreadable'
+      const message = error instanceof Error ? error.message : String(error)
+      deps.platform.logger.warn('officePreview failed:', safePath, message)
+      return { ok: false as const, code, message }
     }
   })
 

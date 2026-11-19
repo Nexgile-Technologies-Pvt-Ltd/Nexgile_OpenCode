@@ -96,7 +96,7 @@ function renderTextHtml(el: TextElement, font: string): string {
 }
 
 function renderText(el: TextElement, opts: RenderOptions): string {
-  return `<g${transformAttr(el)}${opacityAttr(el)}><foreignObject x="${n(el.x)}" y="${n(el.y)}" width="${n(Math.max(el.w, 1))}" height="${n(Math.max(el.h, 1))}">${renderTextHtml(el, opts.fontFamily)}</foreignObject></g>`
+  return `<g${transformAttr(el)}${opacityAttr(el)}><foreignObject x="${n(el.x)}" y="${n(el.y)}" width="${n(Math.max(el.w, 1))}" height="${n(Math.max(el.h, 1))}">${renderTextHtml(el, el.fontFamily ?? opts.fontFamily)}</foreignObject></g>`
 }
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ function renderShape(el: ShapeElement, opts: RenderOptions, defs: string[]): str
       fontSize: el.fontSize, color: el.textColor, bold: el.bold, italic: false, align: 'center', valign: 'middle',
       lineHeight: 1.2, radius: 0, padding: Math.min(16, el.w / 8),
     }
-    body += `<foreignObject x="${n(el.x)}" y="${n(el.y)}" width="${n(Math.max(el.w, 1))}" height="${n(Math.max(el.h, 1))}">${renderTextHtml(label, opts.fontFamily)}</foreignObject>`
+    body += `<foreignObject x="${n(el.x)}" y="${n(el.y)}" width="${n(Math.max(el.w, 1))}" height="${n(Math.max(el.h, 1))}">${renderTextHtml(label, el.fontFamily ?? opts.fontFamily)}</foreignObject>`
   }
   return `<g${transformAttr(el)}${opacityAttr(el)}>${body}</g>`
 }

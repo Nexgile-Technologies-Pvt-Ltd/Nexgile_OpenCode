@@ -1,0 +1,212 @@
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { AlertTriangle, ExternalLink, FileSpreadsheet, FileText, Globe, Presentation } from 'lucide-react'
+import {
+  ContentFrame,
+  PreviewOverlay,
+  ShikiCodeViewer,
+  deliverableExtension,
+  htmlPreviewSandbox,
+  prepareHtmlPreview,
+} from '@nexgile/ui'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
+/**
+ * A delivered file shown the way the person reads it (ART-02, #235).
+ *
+ * - An **.html** page renders in a sandboxed frame: its own opaque origin (no `allow-same-origin`,
+ *   so its script cannot reach the app, `window.electronAPI` or this frame), and a no-network
+ *   policy first in its `<head>` (so `fetch()` fails). **View source** shows the code instead.
+ * - A **.docx / .xlsx / .pptx** is converted to one read-only page in the main process (cached by
+ *   digest) and drawn in a frame with no scripts at all. A file that cannot be converted shows a
+ *   designed error state with **Open in system app**.
+ */
+
+export type DeliverablePreviewProps =
+  | {
+      kind: 'html'
+      filePath: string
+      content: string | null
+      error?: string
+      isOpen: boolean
+      onClose: () => void
+      onOpenExternal: (path: string) => void
+      theme: 'light' | 'dark'
+    }
+  | {
+      kind: 'office'
+      filePath: string
+      isOpen: boolean
+      onClose: () => void
+      onOpenExternal: (path: string) => void
+      theme: 'light' | 'dark'
+    }
+
+type OfficeState =
+  | { status: 'loading' }
+  | { status: 'ready'; html: string; parts: number; format: 'docx' | 'xlsx' | 'pptx' }
+  | { status: 'error'; code: string; message: string }
+
+const FRAME_HEIGHT = 'calc(100vh - 200px)'
+
+function fileName(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath
+}
+
+function OpenExternalButton({ filePath, onOpenExternal }: { filePath: string; onOpenExternal: (path: string) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Button type="button" variant="secondary" size="md" onClick={() => onOpenExternal(filePath)}>
+      <ExternalLink className="size-3.5" />
+      {t('deliverables.openInSystemApp')}
+    </Button>
+  )
+}
+
+export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
+  return props.kind === 'html' ? <HtmlDeliverable {...props} /> : <OfficeDeliverable {...props} />
+}
+
+function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' }>) {
+  const { t } = useTranslation()
+  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme } = props
+  const [view, setView] = React.useState<'rendered' | 'source'>('rendered')
+  React.useEffect(() => { setView('rendered') }, [filePath])
+  const framed = React.useMemo(() => (content ? prepareHtmlPreview(content, true) : null), [content])
+
+  const headerActions = (
+    <div className="flex items-center gap-2">
+      <div role="tablist" aria-label={t('deliverables.viewMode')} className="flex items-center rounded-md bg-foreground/5 p-0.5">
+        {(['rendered', 'source'] as const).map(mode => (
+          <button
+            key={mode}
+            type="button"
+            role="tab"
+            aria-selected={view === mode}
+            onClick={() => setView(mode)}
+            className={cn(
+              'h-7 rounded px-2.5 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              view === mode ? 'bg-background font-medium text-foreground shadow-minimal' : 'text-secondary hover:text-foreground',
+            )}
+          >
+            {mode === 'rendered' ? t('deliverables.rendered') : t('deliverables.viewSource')}
+          </button>
+        ))}
+      </div>
+      <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+    </div>
+  )
+
+  return (
+    <PreviewOverlay
+      isOpen={isOpen}
+      onClose={onClose}
+      theme={theme}
+      typeBadge={{ icon: Globe, label: 'HTML', variant: 'blue' }}
+      filePath={filePath}
+      headerActions={headerActions}
+      error={error ? { label: t('deliverables.readFailed'), message: error } : undefined}
+      className="bg-foreground-3"
+    >
+      {view === 'source' ? (
+        <ContentFrame title={t('overlay.code')}>
+          <div data-testid="deliverable-source">
+            <ShikiCodeViewer code={content ?? ''} filePath={filePath} language="html" theme={theme} />
+          </div>
+        </ContentFrame>
+      ) : framed ? (
+        <div className="px-6 pb-6">
+          {/* The page's own canvas: white, like Pages, whatever the app theme */}
+          {/* eslint-disable-next-line craft-styles/no-raw-palette-colors -- the delivered page's own canvas */}
+          <div className="mx-auto overflow-hidden rounded-[12px] bg-white shadow-minimal">
+            <iframe
+              sandbox={htmlPreviewSandbox(true)}
+              srcDoc={framed}
+              title={fileName(filePath)}
+              data-testid="deliverable-frame"
+              className="block w-full border-0"
+              style={{ height: FRAME_HEIGHT, minHeight: 400 }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </PreviewOverlay>
+  )
+}
+
+function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'office' }>) {
+  const { t } = useTranslation()
+  const { filePath, isOpen, onClose, onOpenExternal, theme } = props
+  const [state, setState] = React.useState<OfficeState>({ status: 'loading' })
+
+  React.useEffect(() => {
+    let stale = false
+    setState({ status: 'loading' })
+    window.electronAPI
+      .previewOfficeFile(filePath)
+      .then(result => {
+        if (stale) return
+        setState(result.ok
+          ? { status: 'ready', html: result.html, parts: result.parts, format: result.format }
+          : { status: 'error', code: result.code, message: result.message })
+      })
+      .catch(err => {
+        if (!stale) setState({ status: 'error', code: 'unreadable', message: err instanceof Error ? err.message : String(err) })
+      })
+    return () => { stale = true }
+  }, [filePath])
+
+  const ext = deliverableExtension(filePath)
+  const badge = ext === 'xlsx'
+    ? { icon: FileSpreadsheet, label: 'Excel', variant: 'green' as const }
+    : ext === 'pptx'
+      ? { icon: Presentation, label: 'PowerPoint', variant: 'orange' as const }
+      : { icon: FileText, label: 'Word', variant: 'blue' as const }
+
+  const subtitle = state.status === 'ready' && state.format !== 'docx'
+    ? t(state.format === 'xlsx' ? 'deliverables.sheets' : 'deliverables.slides', { count: state.parts })
+    : undefined
+
+  return (
+    <PreviewOverlay
+      isOpen={isOpen}
+      onClose={onClose}
+      theme={theme}
+      typeBadge={badge}
+      filePath={filePath}
+      subtitle={subtitle}
+      headerActions={<OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />}
+      className="bg-foreground-3"
+    >
+      {state.status === 'loading' ? (
+        <div className="py-12 text-center text-sm text-muted-foreground">{t('deliverables.converting')}</div>
+      ) : state.status === 'error' ? (
+        <div className="flex flex-col items-center gap-2 px-6 py-16 text-center" data-testid="deliverable-office-error">
+          <AlertTriangle className="size-6 text-tertiary" aria-hidden />
+          <span className="text-label font-medium text-foreground">{t('deliverables.cannotPreviewTitle')}</span>
+          <span className="max-w-md text-label-sm text-tertiary">
+            {state.code === 'too_large' ? t('deliverables.cannotPreviewTooLarge') : t('deliverables.cannotPreviewDescription')}
+          </span>
+          <div className="mt-2">
+            <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+          </div>
+        </div>
+      ) : (
+        <div className="px-6 pb-6">
+          {/* eslint-disable-next-line craft-styles/no-raw-palette-colors -- the document's own paper */}
+          <div className="mx-auto overflow-hidden rounded-[12px] bg-white shadow-minimal">
+            <iframe
+              sandbox=""
+              srcDoc={state.html}
+              title={fileName(filePath)}
+              data-testid="deliverable-office-frame"
+              className="block w-full border-0"
+              style={{ height: FRAME_HEIGHT, minHeight: 400 }}
+            />
+          </div>
+        </div>
+      )}
+    </PreviewOverlay>
+  )
+}
