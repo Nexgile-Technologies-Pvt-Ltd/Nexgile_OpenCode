@@ -69,6 +69,14 @@ import {
   handleDeletePage,
 } from './handlers/pages.ts';
 import {
+  handleCreateArtifact,
+  handleUpdateArtifact,
+  handleReadArtifact,
+  handleListArtifacts,
+  handleDeleteArtifact,
+  handleWriteArtifactData,
+} from './handlers/artifacts.ts';
+import {
   handlePrStatus,
   handlePrBind,
   handlePrUnbind,
@@ -827,6 +835,57 @@ export const DeletePageSchema = z.object({
   slug: z.string().describe('Slug of the page to delete'),
 });
 
+// Artifact tools (ART-13)
+const ArtifactTypeEnum = z.enum(['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard']);
+
+export const CreateArtifactSchema = z.object({
+  type: ArtifactTypeEnum.describe('The artifact type. With only a type (no content or src), nothing is made and the type\'s guide comes back: read it first when unsure.'),
+  name: z.string().optional().describe('Short name, 2 to 4 words ("Launch plan").'),
+  description: z.string().optional().describe('One sentence on what it is.'),
+  icon: z.string().optional().describe('One generic icon word ("chart", "calendar", "rocket").'),
+  content: z.string().optional().describe('The whole content of version 1 (Markdown for doc, source for code, a full HTML document for html, …). At most 5 MB.'),
+  src: z.string().optional().describe('Instead of content: a file you wrote (absolute, or relative to the working folder) whose text becomes version 1.'),
+  language: z.string().optional().describe('For code: the language ("typescript").'),
+});
+
+export const UpdateArtifactSchema = z.object({
+  id: z.string().describe('The artifact id (from create_artifact, read_artifact or list_artifacts).'),
+  base: z.number().int().describe('The version you read and built this change on. If another version was written since, nothing is written and the current content comes back to merge.'),
+  edits: z.array(z.object({
+    old: z.string().describe('Exact text in the base version; must appear exactly once.'),
+    new: z.string().describe('Its replacement.'),
+  })).optional().describe('Small changes as exact old/new pairs, applied in order. Prefer these over content.'),
+  content: z.string().optional().describe('The whole new content, for a rewrite. Give edits or content, not both.'),
+  changeNote: z.string().describe('One line on what changed ("Shorter intro").'),
+});
+
+export const ReadArtifactSchema = z.object({
+  id: z.string().describe('The artifact id.'),
+  version: z.number().int().optional().describe('A version number; the current version when left out.'),
+});
+
+export const ListArtifactsSchema = z.object({
+  projectId: z.string().optional().describe('Only this project\'s artifacts. In a thread, its project is the default.'),
+  threadId: z.string().optional().describe('Only those a thread made.'),
+  type: ArtifactTypeEnum.optional().describe('Only this type.'),
+  query: z.string().optional().describe('Words to find in the name or description.'),
+});
+
+export const DeleteArtifactSchema = z.object({
+  id: z.string().describe('The artifact id to delete with all its versions.'),
+});
+
+export const WriteArtifactDataSchema = z.object({
+  id: z.string().describe('The html or data artifact whose data store to write.'),
+  set: z.record(z.string(), z.unknown()).optional().describe('KV upserts: key → any JSON value'),
+  delete: z.array(z.string()).optional().describe('KV keys to delete'),
+  appendSeries: z.record(z.string(), z.array(z.object({
+    t: z.number().optional().describe('Timestamp epoch ms (defaults to now); an existing (series, t) is overwritten.'),
+    v: z.number().describe('Numeric value'),
+  }))).optional().describe('Timeseries appends: series name → points'),
+  pruneSeries: z.record(z.string(), z.number()).optional().describe('Timeseries prunes: series name → deleteBefore timestamp'),
+});
+
 // PR tools (Coding mode)
 export const PrStatusSchema = z.object({
   session_id: z.string().optional().describe("Another session whose pinned PRs to read (cache-only, no live fetch). Omit for the current session's live status."),
@@ -1444,6 +1503,24 @@ Create a task only when the person asked for scheduled or recurring work. Write 
 
 action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
 
+  create_artifact: `Make an artifact: a typed, versioned document the person sees as a card in the chat and in the Artifacts gallery, kept outside their project folder. Types: doc (Markdown), code, html (a full self-contained page), svg, mermaid, slides, design, sheet, data, whiteboard.
+
+With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
+
+Make an artifact when the person asks for a document, page, deck, sheet or diagram to keep, or the answer is long, standalone content they will reuse. Answer in chat for short answers.`,
+
+  update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
+
+If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.`,
+
+  read_artifact: `Read an artifact's record and content: the current version, or the version you name. Use it before update_artifact to know the base version and the exact text for edits.`,
+
+  list_artifacts: `List artifacts: id, type, name, description, current version, place and project. Filter by projectId, threadId, type or query (words in the name or description). In a thread, the project's artifacts are listed unless you name another project.`,
+
+  delete_artifact: `Delete an artifact and all its versions. DESTRUCTIVE: only when the person asked for it. The app asks the person to confirm before anything is deleted, and refuses in runs no one watches (scheduled tasks, automations).`,
+
+  write_artifact_data: `Write to an html or data artifact's data store (the same model as write_page_data): KV upserts/deletes plus numeric timeseries appends/prunes, in one transaction. Open views of the artifact get the new data without a new version.`,
+
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
@@ -1654,6 +1731,15 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'add_folder', description: TOOL_DESCRIPTIONS.add_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleAddFolder },
   { name: 'remove_folder', description: TOOL_DESCRIPTIONS.remove_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleRemoveFolder },
   { name: 'schedule_task', description: TOOL_DESCRIPTIONS.schedule_task, inputSchema: ScheduleTaskSchema, executionMode: 'registry', safeMode: 'block', handler: handleScheduleTask },
+  // Artifact tools (ART-13, registry — grouped ctx.artifacts callbacks from SessionManager). Writes stay
+  // outside the person's folders (the workspace data folder), so read-only modes may still make an
+  // artifact the person asked for; deleting asks the person (always-ask class).
+  { name: 'create_artifact', description: TOOL_DESCRIPTIONS.create_artifact, inputSchema: CreateArtifactSchema, executionMode: 'registry', safeMode: 'allow', handler: handleCreateArtifact },
+  { name: 'update_artifact', description: TOOL_DESCRIPTIONS.update_artifact, inputSchema: UpdateArtifactSchema, executionMode: 'registry', safeMode: 'allow', handler: handleUpdateArtifact },
+  { name: 'read_artifact', description: TOOL_DESCRIPTIONS.read_artifact, inputSchema: ReadArtifactSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleReadArtifact },
+  { name: 'list_artifacts', description: TOOL_DESCRIPTIONS.list_artifacts, inputSchema: ListArtifactsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListArtifacts },
+  { name: 'delete_artifact', description: TOOL_DESCRIPTIONS.delete_artifact, inputSchema: DeleteArtifactSchema, executionMode: 'registry', safeMode: 'block', handler: handleDeleteArtifact },
+  { name: 'write_artifact_data', description: TOOL_DESCRIPTIONS.write_artifact_data, inputSchema: WriteArtifactDataSchema, executionMode: 'registry', safeMode: 'allow', handler: handleWriteArtifactData },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },
@@ -1737,6 +1823,13 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   browser_handle_dialog: 'always',
   // Computer use (still behind its setting) checks the native desktop apps being built.
   computer_use: 'always',
+  // Artifacts (ART-13): every profile, both backends
+  create_artifact: 'always',
+  update_artifact: 'always',
+  read_artifact: 'always',
+  list_artifacts: 'always',
+  delete_artifact: 'always',
+  write_artifact_data: 'always',
   list_pages: 'always',
   get_page: 'always',
   create_page: 'always',

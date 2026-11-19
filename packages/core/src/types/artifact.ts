@@ -143,7 +143,8 @@ export interface ArtifactVersionContent {
 }
 
 /** Change kinds the `artifacts:changed` push carries (ART-08). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned';
+/** 'data' = write_artifact_data changed the data store (no new version). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {
@@ -205,3 +206,25 @@ export interface ArtifactUpdateRequest {
 export type ArtifactVersionResult =
   | ArtifactVersionContent
   | { error: 'unreadable'; config: ArtifactConfig; version: number };
+
+/**
+ * What an artifact tool call did, recorded by the server on the tool's message (ART-13), so the
+ * chat card (ART-21) is driven by the result, never by the model's text.
+ */
+export interface ArtifactToolRef {
+  id: string;
+  version: number;
+  action: 'created' | 'updated' | 'deleted';
+  type?: ArtifactType;
+  name?: string;
+}
+
+/** The artifact tools a session can call (ART-13). */
+export const ARTIFACT_TOOL_NAMES = [
+  'create_artifact',
+  'update_artifact',
+  'read_artifact',
+  'list_artifacts',
+  'delete_artifact',
+  'write_artifact_data',
+] as const;

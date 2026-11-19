@@ -112,6 +112,7 @@ export {
 // Data writes (Node-safe: the SQLite work happens in a spawned Bun one-shot)
 export {
   applyPageDataPatch,
+  applyDataPatchAt,
   writePageData,
   validatePageDataPatch,
   buildPageDataWriterScript,

@@ -218,6 +218,16 @@ export type {
   CardToolResult,
   StartThreadToolResult,
   ThreadListToolRow,
+  // Artifact types (ART-13)
+  ArtifactsToolCallbacks,
+  ArtifactToolType,
+  CreateArtifactToolInput,
+  UpdateArtifactToolInput,
+  ArtifactToolWriteResult,
+  ArtifactToolStaleResult,
+  ArtifactToolSummary,
+  ArtifactToolReadResult,
+  ArtifactDataToolPatch,
   // Pages types
   PagesToolCallbacks,
   OfficeHost,
@@ -269,6 +279,7 @@ export type {
 } from './context.ts';
 
 export { createNodeFileSystem } from './context.ts';
+export { ARTIFACT_TOOL_TYPES } from './context.ts';
 
 // Memory policy, sensitive-topic filter and memory types
 export {

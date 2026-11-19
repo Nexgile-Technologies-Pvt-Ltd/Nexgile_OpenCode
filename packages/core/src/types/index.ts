@@ -113,5 +113,6 @@ export type {
   ArtifactCreateRequest,
   ArtifactUpdateRequest,
   ArtifactVersionResult,
+  ArtifactToolRef,
 } from './artifact.ts';
-export { ARTIFACT_TYPES, ARTIFACT_LIMITS, isArtifactType } from './artifact.ts';
+export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';

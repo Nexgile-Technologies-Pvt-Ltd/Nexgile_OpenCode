@@ -36,6 +36,7 @@ import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice 
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { artifactRefFromDelete, artifactRefFromToolResult } from '../../artifacts/tool-callbacks'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
@@ -369,7 +370,15 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? await toolCallChangeStats(getSessionStoragePath(managed.workspace.rootPath, sessionId), event.toolUseId, existingToolMsg.toolName || toolName, existingToolMsg.toolInput).catch(() => null)
         : null
 
+      // ART-13: what an artifact tool wrote, from its result (never the model's text), for the chat card
+      const artifactRef = wasAlreadyComplete
+        ? undefined
+        : artifactRefFromToolResult(existingToolMsg?.toolName || toolName, event.result ?? '', inferredError)
+          ?? artifactRefFromDelete(existingToolMsg?.toolName || toolName, existingToolMsg?.toolInput, inferredError)
+          ?? undefined
+
       if (existingToolMsg) {
+        if (artifactRef) existingToolMsg.artifact = artifactRef
         // Keep lightweight status text in `content` and store full payload in `toolResult` only.
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
@@ -402,6 +411,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           toolDisplayMeta: fallbackToolDisplayMeta,
           parentToolUseId,
           isError: inferredError,
+          ...(artifactRef ? { artifact: artifactRef } : {}),
         }
         managed.messages.push(toolMessage)
       }
@@ -425,6 +435,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           timestamp: toolResultTimestamp,
           ...(redactedToolInput ? { toolInput: redactedToolInput } : {}),
           ...(toolDiffStats ? { toolDiffStats } : {}),
+          ...(artifactRef ? { artifact: artifactRef } : {}),
         }, workspaceId)
       }
 

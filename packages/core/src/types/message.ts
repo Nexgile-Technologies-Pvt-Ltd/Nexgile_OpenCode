@@ -403,6 +403,8 @@ export interface Message {
    * call (a rewrite of an existing file sends only the new text, which counted every line as added)
    */
   toolDiffStats?: { additions: number; deletions: number };
+  /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
+  artifact?: import('./artifact.ts').ArtifactToolRef;
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -583,6 +585,8 @@ export interface StoredMessage {
   steered?: boolean;
   /** Lines a Write / MultiEdit call really added and removed (from its baseline) */
   toolDiffStats?: { additions: number; deletions: number };
+  /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
+  artifact?: import('./artifact.ts').ArtifactToolRef;
 }
 
 /**

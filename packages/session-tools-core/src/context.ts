@@ -494,6 +494,13 @@ export interface SessionToolContext {
   pages?: PagesToolCallbacks;
 
   /**
+   * Artifact tools (ART-13): create_artifact / update_artifact / read_artifact / list_artifacts /
+   * delete_artifact / write_artifact_data. Bound by the backend (SessionManager) to the invoking
+   * session, which supplies the provenance; undefined where no artifact service runs.
+   */
+  artifacts?: ArtifactsToolCallbacks;
+
+  /**
    * Threads tools (THR-03): `start_thread` / `list_threads` of a project's coordinator. Bound by
    * the backend to the project whose coordinator chat this session is; absent (or refusing) in
    * any other session.
@@ -892,6 +899,91 @@ export interface PagesToolCallbacks {
   updatePage(slug: string, patch: UpdatePageToolPatch): Promise<PageToolDetails>;
   writePageData(slug: string, patch: PageDataToolPatch): Promise<PageDataWriteSummary>;
   deletePage(slug: string): Promise<DeletePageToolResult>;
+}
+
+// ============================================================
+// Artifact tools (ART-13)
+// ============================================================
+
+/** The artifact types the tools take (same list as @nexgile/core's ARTIFACT_TYPES). */
+export const ARTIFACT_TOOL_TYPES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard'] as const;
+export type ArtifactToolType = (typeof ARTIFACT_TOOL_TYPES)[number];
+
+export interface CreateArtifactToolInput {
+  type: ArtifactToolType;
+  name: string;
+  description: string;
+  icon: string;
+  /** The whole content of version 1, or… */
+  content?: string;
+  /** …a file (absolute, or relative to the working folder) whose text is version 1. */
+  src?: string;
+  language?: string;
+}
+
+export interface UpdateArtifactToolInput {
+  id: string;
+  base: number;
+  content?: string;
+  edits?: Array<{ old: string; new: string }>;
+  changeNote: string;
+}
+
+/** What create/update return to the model: the server also records it on the turn (the chat card). */
+export interface ArtifactToolWriteResult {
+  id: string;
+  version: number;
+  type: string;
+  name: string;
+  action: 'created' | 'updated';
+}
+
+/** An update built on an old version: nothing written; the current version comes back to merge. */
+export interface ArtifactToolStaleResult {
+  stale_base: true;
+  id: string;
+  base: number;
+  currentVersion: number;
+  content: string;
+}
+
+export interface ArtifactToolSummary {
+  id: string;
+  type: string;
+  name: string;
+  description: string;
+  icon: string;
+  currentVersion: number;
+  updatedAt: string;
+  place: string;
+  projectId?: string;
+  threadId?: string;
+  pinned?: boolean;
+}
+
+export interface ArtifactToolReadResult {
+  artifact: ArtifactToolSummary & { language?: string; owner: unknown; createdAt: string };
+  version: { n: number; createdAt: string; author: string; changeNote?: string; sizeBytes: number };
+  content: string;
+}
+
+export interface ArtifactDataToolPatch {
+  set?: Record<string, unknown>;
+  delete?: string[];
+  appendSeries?: Record<string, Array<{ t?: number; v: number }>>;
+  pruneSeries?: Record<string, number>;
+}
+
+export interface ArtifactsToolCallbacks {
+  /** The type's guide (create_artifact with only a type): writes nothing. */
+  quickstart(type: ArtifactToolType): Promise<string>;
+  create(input: CreateArtifactToolInput): Promise<ArtifactToolWriteResult>;
+  update(input: UpdateArtifactToolInput): Promise<ArtifactToolWriteResult | ArtifactToolStaleResult>;
+  read(id: string, version?: number): Promise<ArtifactToolReadResult>;
+  list(filters: { projectId?: string; threadId?: string; type?: ArtifactToolType; query?: string }): Promise<ArtifactToolSummary[]>;
+  /** Asks the person first; refused where no one can answer (scheduled runs, automations). */
+  delete(id: string): Promise<{ deleted: boolean; message: string }>;
+  writeData(id: string, patch: ArtifactDataToolPatch): Promise<{ kvCount: number; seriesCount: number; generatedAt: number }>;
 }
 
 // ============================================================
