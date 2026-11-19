@@ -1193,6 +1193,22 @@ export const RPC_CHANNELS = {
     REGENERATE_THUMBNAIL: 'pages:regenerateThumbnail',
     CHANGED: 'pages:changed',
   },
+  // Artifacts (ART-08): typed, versioned artifacts of the workspace, one service for every surface
+  artifacts: {
+    LIST: 'artifacts:list',
+    GET: 'artifacts:get',
+    GET_VERSION: 'artifacts:getVersion',
+    LIST_VERSIONS: 'artifacts:listVersions',
+    CREATE: 'artifacts:create',
+    UPDATE: 'artifacts:update',
+    RESTORE_VERSION: 'artifacts:restoreVersion',
+    RENAME: 'artifacts:rename',
+    PIN: 'artifacts:pin',
+    DUPLICATE: 'artifacts:duplicate',
+    DELETE: 'artifacts:delete',
+    /** Push to every window of the workspace: { id, version, change } after each write */
+    CHANGED: 'artifacts:changed',
+  },
   // OpenTelemetry export of agent activity (#80)
   /** Managed settings an organization sets with MDM / Group Policy / a policy file (issue #79) */
   managedSettings: {
@@ -1205,6 +1221,12 @@ export const RPC_CHANNELS = {
     SET_OTEL_SETTINGS: 'telemetry:setOtelSettings',
     GET_OTEL_STATUS: 'telemetry:getOtelStatus',
     SEND_OTEL_TEST: 'telemetry:sendOtelTest',
+  },
+  // Design systems for artifacts (ART-32, #265): Settings → Artifacts → Design system
+  designSystem: {
+    GET: 'designSystem:get',
+    SAVE_AS_DEFAULT: 'designSystem:saveAsDefault',
+    EDIT: 'designSystem:edit',
   },
   // Office add-ins for Excel and PowerPoint (#71)
   office: {

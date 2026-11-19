@@ -942,6 +942,20 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.REGENERATE_THUMBNAIL,
   RPC_CHANNELS.pages.CHANGED,
 
+  // artifacts — the store lives in the workspace data folder on the workspace server (ART-08)
+  RPC_CHANNELS.artifacts.LIST,
+  RPC_CHANNELS.artifacts.GET,
+  RPC_CHANNELS.artifacts.GET_VERSION,
+  RPC_CHANNELS.artifacts.LIST_VERSIONS,
+  RPC_CHANNELS.artifacts.CREATE,
+  RPC_CHANNELS.artifacts.UPDATE,
+  RPC_CHANNELS.artifacts.RESTORE_VERSION,
+  RPC_CHANNELS.artifacts.RENAME,
+  RPC_CHANNELS.artifacts.PIN,
+  RPC_CHANNELS.artifacts.DUPLICATE,
+  RPC_CHANNELS.artifacts.DELETE,
+  RPC_CHANNELS.artifacts.CHANGED,
+
   // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory
   RPC_CHANNELS.chatContext.RESOLVE,
   RPC_CHANNELS.chatContext.STATUS,
