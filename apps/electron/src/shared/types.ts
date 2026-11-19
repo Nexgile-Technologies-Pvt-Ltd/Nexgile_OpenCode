@@ -1696,6 +1696,8 @@ export interface ElectronAPI {
   /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
   exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */
+  /** Save as artifact on a chat answer or inline block (ART-31): makes the artifact, or its next version on a save again */
+  saveArtifactFromChat(workspaceId: string, input: import('@nexgile/core/types').ArtifactSaveFromChatRequest): Promise<import('@nexgile/core/types').ArtifactSaveFromChatResult>
   importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
   /** The gallery thumbnail of the current version (ART-28): data URLs per scheme, or null until one is captured. */

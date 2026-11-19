@@ -976,6 +976,8 @@ export interface ArtifactToolReadResult {
   untrusted?: 'another_owner' | 'imported' | 'person_edited';
   /** A sheet's cells, one line each with its input and computed value (ART-43). */
   cells?: string;
+  /** A whiteboard's nodes by frame and its edges, with ids, places and texts (ART-50). */
+  board?: string;
 }
 
 export interface ArtifactDataToolPatch {

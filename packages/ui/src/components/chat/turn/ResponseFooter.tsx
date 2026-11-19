@@ -1,6 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, FileText } from 'lucide-react'
+import { BookmarkPlus, Check, Copy, FileText, MoreHorizontal } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from '../../ui/StyledDropdown'
 import { cn } from '../../../lib/utils'
 import { MessageTime } from '../MessageTime'
 import { TurnIconButton } from './TurnIconButton'
@@ -24,6 +30,8 @@ export interface ResponseFooterProps {
   variant: 'answer' | 'plan'
   /** Right-aligned content (the plan's choices, Accept plan) */
   trailing?: React.ReactNode
+  /** Save as artifact (ART-31): in the answer's menu; no menu without it */
+  onSaveAsArtifact?: () => void
 }
 
 /** Response footer (spec §7.4 "Turn footer"): Copy and the time, and a closed plan's Open preview. */
@@ -34,6 +42,7 @@ export function ResponseFooter({
   onOpenPreview,
   variant,
   trailing,
+  onSaveAsArtifact,
 }: ResponseFooterProps) {
   const { t } = useTranslation()
   const copyLabel = copied ? t('common.copied') : t('common.copy')
@@ -56,6 +65,24 @@ export function ResponseFooter({
         onClick={onCopy}
         className="turn-action-btn select-none"
       />
+      {onSaveAsArtifact && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <TurnIconButton
+              aria-label={t('chat.messageActions')}
+              icon={<MoreHorizontal />}
+              data-testid="message-actions"
+              className="turn-action-btn select-none"
+            />
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="start" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
+            <StyledDropdownMenuItem onSelect={onSaveAsArtifact}>
+              <BookmarkPlus className="size-3.5" aria-hidden />
+              <span>{t('artifacts.save.action')}</span>
+            </StyledDropdownMenuItem>
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+      )}
       {timestamp !== undefined && (
         <MessageTime at={timestamp} className="select-none px-1 text-caption text-tertiary" />
       )}

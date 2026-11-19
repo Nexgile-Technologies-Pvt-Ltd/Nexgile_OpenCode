@@ -11,6 +11,8 @@ interface TurnFrameProps {
   /** This turn holds any search match */
   isAnyMatch: boolean
   className?: string
+  /** The answer's message id (Open in chat finds it) */
+  messageId?: string
   children: React.ReactNode
 }
 
@@ -20,7 +22,7 @@ interface TurnFrameProps {
  * turn, in the column gutter, so it frames the text instead of touching it (like row fills, it
  * bleeds past the text edge). It fades in and out on box-shadow only (100ms).
  */
-export function TurnFrame({ turnKey, registerRef, isCurrentMatch, isAnyMatch, className, children }: TurnFrameProps) {
+export function TurnFrame({ turnKey, registerRef, isCurrentMatch, isAnyMatch, className, messageId, children }: TurnFrameProps) {
   const ref = React.useCallback(
     (element: HTMLDivElement | null) => registerRef(turnKey, element),
     [registerRef, turnKey]
@@ -28,6 +30,8 @@ export function TurnFrame({ turnKey, registerRef, isCurrentMatch, isAnyMatch, cl
   return (
     <div
       ref={ref}
+      data-message-id={messageId}
+      data-current={isCurrentMatch || undefined}
       className={cn(
         "min-w-0 rounded-lg transition-[box-shadow] duration-micro ease-out-subtle",
         isCurrentMatch && "ring-2 ring-info ring-offset-8 ring-offset-paper",

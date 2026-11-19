@@ -14,6 +14,7 @@ import { OfficeFileCards } from './OfficeFileCards'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand } from '../markdown'
+import { ChatSaveAsArtifactContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
 import { type IslandTransitionConfig } from '../ui'
 import { AnnotationIslandMenu } from '../annotations/AnnotationIslandMenu'
 import {
@@ -1444,6 +1445,16 @@ export function ResponseCard({
   const isCompleted = !isStreaming
   const runCommand = useRunCommand()
 
+  // Save as artifact (ART-31): the answer's menu and its blocks' toolbars, once the answer is settled
+  const saver = React.useContext(ChatSaveAsArtifactContext)
+  const saveTarget = saver && (isCompleted || variant === 'plan') && sessionId && messageId && text.trim() ? { sessionId, messageId, text } : null
+  const saveAnswer = saveTarget ? () => saver!.saveAnswer(saveTarget) : undefined
+  const saveBlock = React.useMemo(
+    () => (saver && saveTarget ? (request: SaveBlockRequest) => saver.saveBlock(saveTarget, request) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
+  )
+
   // While buffering, return null - TurnCard will show a subtle indicator instead
   if (isBuffering) {
     return null
@@ -1453,6 +1464,7 @@ export function ResponseCard({
   // Completed responses and plans get the full text, the footer actions and the fullscreen
   // reader; a streaming response shows the throttled text only.
   const isSettled = isCompleted || isPlan
+
   const acceptLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.acceptPlan')
   const acceptOptionLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.accept')
   const canAcceptPlan = isPlan && !planExit && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
@@ -1502,15 +1514,17 @@ export function ResponseCard({
       className={cn(ANSWER_PROSE, isPlan && 'px-4 py-3', !isSettled && hasMountedRef.current && ANSWER_BLOCK_IN)}
     >
       <div ref={contentLayerRef} className="relative">
-        <Markdown
-          mode="minimal"
-          onUrlClick={onOpenUrl}
-          onFileClick={onOpenFile}
-          hideFirstMermaidExpand={false}
-          streamingFade={!isSettled && hasMountedRef.current}
-        >
-          {isSettled ? text : displayedText}
-        </Markdown>
+        <MarkdownBlockSaveContext.Provider value={saveBlock}>
+          <Markdown
+            mode="minimal"
+            onUrlClick={onOpenUrl}
+            onFileClick={onOpenFile}
+            hideFirstMermaidExpand={false}
+            streamingFade={!isSettled && hasMountedRef.current}
+          >
+            {isSettled ? text : displayedText}
+          </Markdown>
+        </MarkdownBlockSaveContext.Provider>
         {annotationOverlayLayer}
       </div>
     </div>
@@ -1525,6 +1539,7 @@ export function ResponseCard({
       copied={copied}
       onCopy={handleCopy}
       timestamp={timestamp}
+      onSaveAsArtifact={saveAnswer}
       onOpenPreview={isPlan && !isPreviewOpen ? () => {
         if (planExitActive && !planPreviewDock) setPlanReviewOpen(true)
         if (messageId && planPreviewDock) planPreviewDock.open(messageId)

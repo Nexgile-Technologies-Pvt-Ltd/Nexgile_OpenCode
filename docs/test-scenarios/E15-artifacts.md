@@ -272,8 +272,8 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 **Acceptance criteria**
 
 - An SVG containing `<script>` and `onload` renders with both removed; no dialog, no console error (unit test on the sanitiser + e2e).
-- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each). *Waits for ART-10 #243.*
-- An `html` artifact with a live data store updates after `write_artifact_data` while open. *Waits for ART-10 #243.*
+- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each).
+- An `html` artifact with a live data store updates after `write_artifact_data` while open.
 - Invalid Mermaid in `create_artifact` returns the validation error and stores nothing; invalid Mermaid in an old version shows the error and source.
 - Mermaid and SVG follow the theme switch.
 
@@ -291,11 +291,17 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 251.8 | The viewer's theme switch | The SVG's frame and ink and the diagram's colours change with it; axe finds nothing; baselines match | e2e artifacts-visual |
 | 251.9 | The diagram renderer's Google Fonts `@import` | Taken out, in chats too: an artifact loads nothing from the network | unit mermaid-font-imports.test.ts, e2e artifacts-visual |
 | 251.10 | Export hooks for ART-36 | `mermaidExportSvg` (colours written in, cleaned) and `svgToPng` | unit mermaid-export.test.ts, svg-frame.test.ts |
-| 251.11 | `html` artifacts (pages as artifacts) | Not built yet: waits for ART-10 #243 | |
+| 251.11 | A page (html artifact with `page.json`) probes `window.parent`, the app's `localStorage` and `electronAPI` from its script | All three blocked: the frame is `sandbox="allow-scripts allow-forms"` with an opaque origin; the app's storage value is unchanged; no dialog | e2e artifacts-visual |
+| 251.12 | A plain html artifact (no page record) and an older version of a page | Drawn from the version's own content in the same sandbox (`data-mode="static"`), with no data bridge; the same probes are blocked | e2e artifacts-visual |
+| 251.13 | `write_artifact_data` on a live page while it is open | The new value shows in the same document (not reloaded), through the bridge's data message | e2e artifacts-visual |
+| 251.14 | The viewer's theme switch on an html artifact | The frame's `data-theme` changes and the page's `prefers-color-scheme` answers dark or light without a reload | e2e artifacts-visual |
+| 251.15 | A page's render lease cannot be had | The invalid state ("This page could not be opened for viewing") with the source | |
+| 251.16 | A page opens from **Artifacts**; **Back to artifacts** by click and by Enter; the header button is no-drag | Back on the list each time; a static page's frame has `sandbox=""` | e2e pages-navigation |
 
 **End-to-end tests (real app)**
 
 - `e2e/artifacts-visual.e2e.ts`
+- `e2e/pages-navigation.e2e.ts` (the walk through Artifacts)
 
 **Unit and integration tests**
 
@@ -706,16 +712,27 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 263.4 | Pinning moves the card to the front; it survives restart. | ⏳ Open |
 | 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ⏳ Open |
 
-## #264 [ART-31] Save a long answer as an artifact, and open earlier inline output as one
+## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done. e2e `apps/electron/e2e/artifacts-save-from-chat.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`, `apps/electron/src/renderer/components/artifacts/__tests__/save-as-artifact-model.test.ts`, `packages/server-core/src/artifacts/__tests__/service.test.ts` ("save from chat").
 
-| ID | Acceptance criterion | Test |
+| ID | Acceptance criterion / corner case | Test |
 |---|---|---|
-| 264.1 | Save as artifact on a 40-line Markdown answer creates a doc with the same text and a card under the message. | ⏳ Open |
-| 264.2 | Save on a `slides` block creates a `slides` artifact with the same canvas JSON; saving again makes v2. | ⏳ Open |
-| 264.3 | The artifact's Open in chat (ART-30) returns to that message. | ⏳ Open |
-| 264.4 | Works on a chat restored from before this release. | ⏳ Open |
+| 264.1 | Save as artifact on a 40-line Markdown answer creates a doc with the same text and a card under the message. | ✅ e2e step 1: answer's … menu → Save as artifact; v1 content equals the answer; card under that answer |
+| 264.2 | Save on a `slides` block creates a `slides` artifact with the same canvas JSON; saving again makes v2. | ✅ e2e step 2: block toolbar; JSON equal; second save shows "Save version 2", same id, one slides artifact |
+| 264.3 | The artifact's Open in chat returns to that message. | ✅ e2e step 3: viewer → Open in chat; the answer's turn is in view and ringed |
+| 264.4 | Works on a chat restored from before this release. | ✅ e2e step 4: app restart, the chat is read from disk, Save again on the old answer writes v2 (nothing is stored on the answer) |
+| 264.5 | Name: first heading, else first words; one word gets a type noun; always 2 to 4 words; the dialog refuses other lengths. | ✅ unit (deriveSavedArtifactName); e2e (Save disabled for "Summary") |
+| 264.6 | Block to type: slides→slides, design→design, mermaid→mermaid, datatable/spreadsheet→sheet, html-preview→html. | ✅ unit |
+| 264.7 | A table becomes sheet content (labels in row 1, currency/percent formats, frozen header) that the sheet type reads; a table read from a file saves the rows the block shows. | ✅ unit |
+| 264.8 | An html preview saves its page, never its file path; a block with nothing loaded saves nothing. | ✅ unit |
+| 264.9 | A block and its answer are separate artifacts; a new name on a save again renames. | ✅ unit (service) |
+| 264.10 | Provenance: the chat, the turn that wrote the answer, and the thread or project (owner thread for a thread). | ✅ unit (service) |
+| 264.11 | Save as artifact is not offered while the answer streams, nor on blocks outside a chat answer. | ✅ by design (context bound only for a settled answer) |
+| 264.12 | The prompt's Artifacts section tells the agent the person can save answers. | ✅ unit (artifacts-section snapshot) |
+| 264.13 | axe on the dialog, light and dark. | ✅ e2e |
+
+Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.png`, `art31-dialog-dark.png`.
 
 ## #265 [ART-32] Design systems: the project's tokens first, then the person's and the machine's default
 
@@ -1001,15 +1018,25 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 ## #283 [ART-50] Whiteboard artifacts (Beta): stickies, shapes, connectors, frames and auto-layout
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 283.1 | "Map our release flow" scripted as a 6-node board renders with no overlapping nodes after auto-layout. | ⏳ Open |
-| 283.2 | Dragging a node keeps its edges attached; after restart the moved position shows. | ⏳ Open |
-| 283.3 | Adding a sticky and typing is saved and appears in the next scripted `read_artifact`. | ⏳ Open |
-| 283.4 | Keyboard: Tab moves between nodes, Enter edits text, Delete removes the selection; nodes have accessible names. | ⏳ Open |
-| 283.5 | PNG export shows the whole board. | ⏳ Open |
+| 283.1 | "Map our release flow" scripted as a 6-node board renders with no overlapping nodes after auto-layout. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (scripted create_artifact with no positions; stored v1 and the drawn boxes overlap nowhere); `whiteboard.test.ts` › lays out a board the agent wrote without positions; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.2 | Dragging a node keeps its edges attached; after restart the moved position shows. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (mouse drag of Ship: e4 ends and e6 starts on its border; leaving the board writes v2 by the person; same position after `app.close()` and a new launch) |
+| 283.3 | Adding a sticky and typing is saved and appears in the next scripted `read_artifact`. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (Add sticky note, type, v3 by the person; read_artifact's board of version 3 lists it and Ship's new place) |
+| 283.4 | Keyboard: Tab moves between nodes, Enter edits text, Delete removes the selection; nodes have accessible names. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (names "Shape: Plan the release", "Sticky note: …"; Tab plan → branch; Enter opens the editor, Escape leaves it; Delete removes the node and its connectors) |
+| 283.5 | PNG export shows the whole board. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (PNG pixel size = the board's bounds at 2x; SVG from the viewer's Export menu holds every node's text) |
+| 283.6 | Corner: the agent edits by id (`nodes.<id>…`, `edges.<id>`, `layout`); the person's moved node and sticky stay; a node added without a place goes where nothing is; a connector to a missing node, or a mix of id and text edits, writes nothing. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (v4 keeps Ship and the sticky, `followup` overlaps nothing); `packages/shared/src/artifact-types/whiteboard/__tests__/tool-edits.test.ts`; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.7 | Corner: the guide's `items` form (frames, `tone`, connectors, `layout`) is read and stored as nodes and edges, title kept. | ✅ `whiteboard.test.ts` › reads the guide's items form; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.8 | Corner: sticky colours come from the artifact tokens and keep text contrast at 4.5:1 in light and dark. | ✅ `tool-edits.test.ts` › whiteboard palette (ART-12 tokens); `no-raw-colours.test.ts` |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-whiteboard.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/shared/src/artifact-types/whiteboard/__tests__/whiteboard.test.ts`
+- `packages/shared/src/artifact-types/whiteboard/__tests__/tool-edits.test.ts`
 
 ## #284 [ART-51] End-to-end acceptance: artifacts work as in Claude, every acceptance criterion together on one build
 

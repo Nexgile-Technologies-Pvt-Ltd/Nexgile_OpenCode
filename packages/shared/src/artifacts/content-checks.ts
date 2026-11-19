@@ -13,6 +13,8 @@
  *   sheet's to show, not a refusal.
  * - `design`: canvas JSON (ART-42): `frames`, each an object with a unique id, or one frame's
  *   `elements`. The design rules (text size, safe area, contrast) are the viewer's findings.
+ * - `whiteboard`: `{ nodes, edges }` (or the guide's `items` form) with unique ids, edges between
+ *   nodes on the board and frames that exist (ART-50, `artifact-types/whiteboard`).
  * - Every other type passes here; its own rules are its issue's.
  *
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
@@ -23,6 +25,7 @@ import { checkSvg } from './svg.ts'
 import { compileDataArtifact } from './data.ts'
 import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
 import { parseDesignContent } from '../artifact-types/design/index.ts'
+import { parseWhiteboardContent } from '../artifact-types/whiteboard/whiteboard.ts'
 
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
@@ -82,6 +85,12 @@ export function checkDesignArtifact(content: string): ArtifactContentCheck {
   return parsed.ok ? { ok: true } : { ok: false, message: `The design is not in the design format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/design.md.` }
 }
 
+/** Reads a `whiteboard` artifact (either form the guide gives); one that does not read comes back with the problem. */
+export function checkWhiteboardArtifact(content: string): ArtifactContentCheck {
+  const parsed = parseWhiteboardContent(content)
+  return parsed.ok ? { ok: true } : { ok: false, message: `The board is not in the whiteboard format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/whiteboard.md.` }
+}
+
 export async function validateArtifactContent(type: ArtifactType, content: string): Promise<ArtifactContentCheck> {
   switch (type) {
     case 'mermaid':
@@ -94,6 +103,8 @@ export async function validateArtifactContent(type: ArtifactType, content: strin
       return checkSheetArtifact(content)
     case 'design':
       return checkDesignArtifact(content)
+    case 'whiteboard':
+      return checkWhiteboardArtifact(content)
     default:
       return { ok: true }
   }

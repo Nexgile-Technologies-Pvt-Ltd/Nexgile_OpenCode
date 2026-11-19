@@ -20,6 +20,7 @@ import { MarkdownLatexBlock } from './MarkdownLatexBlock'
 import { MarkdownPdfBlock } from './LazyMarkdownPdfBlock'
 import { MarkdownDocBlock } from './MarkdownDocBlock'
 import { MarkdownDesignBlock, MarkdownSlidesBlock } from './MarkdownCanvasBlock'
+import { MarkdownBlockPathContext } from './save-as-artifact'
 import { MarkdownDashboardBlock } from './MarkdownDashboardBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
@@ -187,7 +188,7 @@ function createComponents(
         data-ca-block-path={path}
         data-ca-block-id={blockId}
       >
-        {child}
+        <MarkdownBlockPathContext.Provider value={path}>{child}</MarkdownBlockPathContext.Provider>
       </div>
     )
   }

@@ -12,6 +12,7 @@ import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/util
 import { RPC_CHANNELS, type WindowCloseRequestSource } from '../shared/types'
 import type { SavedWindow } from './window-state'
 import { TITLE_BAR_OVERLAY_HEIGHT } from '../shared/window-chrome'
+import { shouldRecoverRendererLoad } from './renderer-load-recovery'
 
 // Vite dev server URL for hot reload
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
@@ -391,7 +392,12 @@ export class WindowManager {
     // In dev mode, retry the Vite dev server (it may not be ready yet) instead of falling back
     // to file:// which doesn't exist during development.
     let failLoadRetries = 0
-    window.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      // A frame inside the window (an artifact's sandbox) or an aborted load is not the app failing to load
+      if (!shouldRecoverRendererLoad(errorCode, isMainFrame)) {
+        windowLog.info('Load did not finish (no recovery):', errorCode, errorDescription, isMainFrame ? 'window' : 'frame', validatedURL.slice(0, 80))
+        return
+      }
       windowLog.warn('Failed to load renderer:', errorCode, errorDescription)
       if (VITE_DEV_SERVER_URL && failLoadRetries < 5) {
         failLoadRetries++

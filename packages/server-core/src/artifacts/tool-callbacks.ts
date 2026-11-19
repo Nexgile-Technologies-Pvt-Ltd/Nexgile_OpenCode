@@ -34,6 +34,7 @@ import { artifactChangeRefusal, credentialFormRefusal, untrustedReadReason, wrap
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
 import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/artifacts/selection'
+import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
@@ -158,6 +159,35 @@ function designEdits(content: string, edits: readonly { old: string; new: string
   return { ok: true, content: JSON.stringify(applied.spec, null, 2) }
 }
 
+/** Node and edge edits on a whiteboard's content, by id (ART-50). */
+function whiteboardEdits(content: string, edits: readonly { old: string; new: string }[]): StructuredEditResult {
+  const parsed = parseWhiteboardContent(content)
+  if (!parsed.ok) return { ok: false, error: parsed.error, unreadable: true }
+  const applied = applyWhiteboardToolEdits(parsed.content, edits)
+  if (!applied?.ok) return { ok: false, error: applied ? applied.error : 'no board edits' }
+  return { ok: true, content: JSON.stringify(applied.content, null, 2) }
+}
+
+/**
+ * A whiteboard as it is stored (ART-50): the `{ nodes, edges }` form (the guide's `items` form is
+ * turned into it), laid out when the agent gave no positions (the guide asks it not to), so every
+ * version has the places the person sees and edits by id keep them. Other types are stored as written.
+ */
+function storedContent(type: ArtifactType, content: string): string {
+  if (type !== 'whiteboard') return content
+  const parsed = parseWhiteboardContent(content)
+  // A board already in the stored form with its places is kept as written
+  const rewrite = parsed.ok && (parsed.laidOut || !/"nodes"\s*:/.test(content))
+  return rewrite ? JSON.stringify(parsed.content, null, 2) : content
+}
+
+/** A whiteboard's nodes and edges as the agent reads them (read_artifact on a whiteboard). */
+function boardText(type: string, content: string): { board?: string } {
+  if (type !== 'whiteboard') return {}
+  const parsed = parseWhiteboardContent(content)
+  return parsed.ok ? { board: describeWhiteboardForAgent(parsed.content) } : {}
+}
+
 /** A sheet's cells with their computed values, as the person sees them (read_artifact on a sheet). */
 function sheetCells(type: string, content: string): { cells?: string } {
   if (type !== 'sheet') return {}
@@ -217,8 +247,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
 
     async create(input: CreateArtifactToolInput) {
       await allowed(input.type)
-      const content = input.src !== undefined ? await readSource(input.src, deps.workingDirectory(), deps.workspace.rootPath) : input.content ?? ''
-      await check(input.type, content)
+      const written0 = input.src !== undefined ? await readSource(input.src, deps.workingDirectory(), deps.workspace.rootPath) : input.content ?? ''
+      await check(input.type, written0)
+      const content = storedContent(input.type, written0)
       const written = await service.create(
         deps.workspace,
         {
@@ -247,7 +278,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             ? { what: 'cell', format: 'sheet', apply: sheetEdits }
             : current?.type === 'design' && input.edits?.some((edit) => isDesignFramePath(edit.old))
               ? { what: 'frame', format: 'design', apply: designEdits }
-              : null
+              : current?.type === 'whiteboard' && input.edits?.some((edit) => isWhiteboardPath(edit.old))
+                ? { what: 'board', format: 'whiteboard', apply: whiteboardEdits }
+                : null
         if (current && structured && input.edits) {
           assertMayChange(current)
           await allowed(current.type)
@@ -278,7 +311,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           await allowed(current.type)
           if (input.content !== undefined) {
             await check(current.type, input.content)
-            guarded = await guardSelection(current, input.base, input.content)
+            input = { ...input, content: storedContent(current.type, input.content) }
+            guarded = await guardSelection(current, input.base, input.content!)
           } else if (input.edits !== undefined && input.base === current.currentVersion) {
             // The version the edits would write is checked too; edits that do not apply are left
             // for the store to refuse with its own message.
@@ -339,6 +373,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         content: reason ? wrapUntrustedArtifactContent(result.content, result.config, result.version.n, reason) : result.content,
         ...(reason ? { untrusted: reason } : {}),
         ...sheetCells(result.config.type, result.content),
+        ...boardText(result.config.type, result.content),
       }
     },
 

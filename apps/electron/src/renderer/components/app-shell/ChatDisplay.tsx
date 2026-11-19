@@ -64,6 +64,9 @@ import {
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
+import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-as-artifact-model"
+import { artifactsAtom } from "@/atoms/artifacts"
+import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
@@ -1475,6 +1478,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   // An MCP server's request for input (MCP-07): shown after permissions and credentials
   const pendingElicitation = useAtomValue(pendingElicitationsAtom)[session?.id ?? '']?.[0]
+  // Artifacts saved from answers (ART-31) show as cards under them
+  const artifacts = useAtomValue(artifactsAtom)
   const removePendingElicitation = useSetAtom(removePendingElicitationAtom)
   // The agent's question to the user (ask_followup_question / ask_questions): shown after MCP requests for input
   const pendingUserQuestion = useAtomValue(pendingUserQuestionsAtom)[session?.id ?? '']?.[0]
@@ -1670,6 +1675,23 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
   }, [assistantTurnIndexByMessageId, allTurns, visibleTurnCount])
+
+  // Open in chat from an artifact saved from an answer (ART-31): bring that answer into view and
+  // ring it for a moment
+  const [scrollTarget, setScrollTarget] = useAtom(chatScrollTargetAtom)
+  const [scrolledTo, setScrolledTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (!scrollTarget || !session || scrollTarget.sessionId !== session.id) return
+    if (!assistantTurnIndexByMessageId.has(scrollTarget.messageId)) return
+    scrollToFollowUpTurn({ messageId: scrollTarget.messageId, annotationId: '' })
+    setScrolledTo(scrollTarget.messageId)
+    setScrollTarget(null)
+  }, [scrollTarget, session, assistantTurnIndexByMessageId, scrollToFollowUpTurn, setScrollTarget])
+  useEffect(() => {
+    if (!scrolledTo) return
+    const timer = setTimeout(() => setScrolledTo(null), 2400)
+    return () => clearTimeout(timer)
+  }, [scrolledTo])
 
   const handleFollowUpChipClick = useCallback((item: {
     messageId: string
@@ -1935,8 +1957,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         key={turnKey}
                         turnKey={turnKey}
                         registerRef={registerTurnRef}
-                        isCurrentMatch={isCurrentMatch}
+                        isCurrentMatch={isCurrentMatch || (!!scrolledTo && scrolledTo === turn.response?.messageId)}
                         isAnyMatch={isAnyMatch}
+                        messageId={turn.response?.messageId}
                       >
                       <TurnCard
                         sessionId={session.id}
@@ -2108,7 +2131,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         ) : undefined}
                       />
                       {/* ART-21: a card for each artifact the turn made or changed */}
-                      <ArtifactCards cards={turnArtifactCards(turn.activities)} />
+                      {/* ART-31: and one for each artifact saved from its answer or the answer's blocks */}
+                      <ArtifactCards cards={withSavedCards(turnArtifactCards(turn.activities), turn.response?.messageId ? savedArtifactCards(artifacts, session.id, turn.response.messageId) : [])} />
                       {/* Files changed without an edit the turn shows (a command): no changes card to hold Undo */}
                       {canRevertTurn && turnFileChanges(turn.activities).length === 0 && (
                         <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} />

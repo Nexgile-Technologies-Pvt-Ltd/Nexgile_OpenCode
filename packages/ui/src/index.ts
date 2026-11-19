@@ -115,6 +115,10 @@ export {
   type RunCommandHandler,
   shellCommandFromBlock,
   consoleSnippetCommand,
+  ChatSaveAsArtifactContext,
+  MarkdownBlockSaveContext,
+  type ChatSaveAsArtifact,
+  type SaveBlockRequest,
 } from './components/markdown'
 
 // UI primitives

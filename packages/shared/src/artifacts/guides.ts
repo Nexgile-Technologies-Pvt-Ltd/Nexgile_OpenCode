@@ -25,6 +25,13 @@ import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { designGuideMarkdown } from './design-guide.ts';
 import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
+import {
+  ARTIFACT_CHART_PALETTE_SIZE,
+  ARTIFACT_COLOR_TOKEN_NAMES,
+  ARTIFACT_COLOR_TOKENS,
+  ARTIFACT_STATIC_TOKENS,
+  type ArtifactColorToken,
+} from './design-tokens.ts';
 
 /** Every artifact type has a guide: the record's types (ART-07, #240), in the guide's order. */
 export const ARTIFACT_GUIDE_TYPES = ARTIFACT_TYPES;
@@ -93,9 +100,72 @@ export function getArtifactTemplate(name: ArtifactTemplateName, options: Artifac
  * #239) and the kit's contents (ART-09, #242). `scripts/sync-artifacts-guide.ts`
  * rewrites them; a unit test fails when the file is behind.
  */
+/** What each `--art-*` colour token is for, in the guide's words. */
+const ARTIFACT_TOKEN_ROLES: Readonly<Record<ArtifactColorToken, string>> = {
+  paper: 'The page background (set it on `body`).',
+  well: 'A recessed surface: a code block, a figure, a table header.',
+  ink: 'Body text and headings.',
+  'ink-muted': 'Secondary text: captions, dates, axis labels.',
+  rule: 'Borders and dividers.',
+  accent: 'The one accent: links, the focus ring, the first chart series.',
+  'accent-ink': 'Text on an accent fill.',
+  'accent-soft': 'A tinted background for a highlight or a selected row.',
+  focus: 'The keyboard focus ring.',
+  danger: 'Errors and losses.',
+  'danger-soft': 'A tinted background behind an error.',
+  skeleton: 'A placeholder while something loads.',
+  'chart-1': 'Chart series, in this order.',
+  'chart-2': '',
+  'chart-3': '',
+  'chart-4': '',
+  'chart-5': '',
+  'chart-6': '',
+  'chart-7': '',
+  'chart-8': '',
+  'shadow-sm': 'A small lift: a card, a menu.',
+  'shadow-md': 'A larger lift: a popover, a dialog.',
+};
+
+/**
+ * The guide's "Design tokens" list, written from `ARTIFACT_COLOR_TOKENS` and `ARTIFACT_STATIC_TOKENS`
+ * (ART-12): the same names and values `kit:artifact-theme.css` and the app's own renderers use.
+ */
+export function artifactTokensGuideMarkdown(): string {
+  const colours = ARTIFACT_COLOR_TOKEN_NAMES.filter(name => !name.startsWith('shadow-'))
+  const chart = Array.from({ length: ARTIFACT_CHART_PALETTE_SIZE }, (_, index) => `chart-${index + 1}`)
+  const rows = colours
+    .filter(name => !chart.includes(name) || name === 'chart-1')
+    .map(name => {
+      if (name === 'chart-1') {
+        const light = chart.map(token => `\`${ARTIFACT_COLOR_TOKENS.light[token as ArtifactColorToken]}\``).join(' ');
+        const dark = chart.map(token => `\`${ARTIFACT_COLOR_TOKENS.dark[token as ArtifactColorToken]}\``).join(' ');
+        return `| \`--art-chart-1\` … \`--art-chart-${ARTIFACT_CHART_PALETTE_SIZE}\` | ${ARTIFACT_TOKEN_ROLES['chart-1']} | ${light} | ${dark} |`;
+      }
+      const token = name as ArtifactColorToken;
+      return `| \`--art-${token}\` | ${ARTIFACT_TOKEN_ROLES[token]} | \`${ARTIFACT_COLOR_TOKENS.light[token]}\` | \`${ARTIFACT_COLOR_TOKENS.dark[token]}\` |`;
+    });
+  const shadows = ARTIFACT_COLOR_TOKEN_NAMES.filter(name => name.startsWith('shadow-'))
+    .map(name => `\`--art-${name}\` (${ARTIFACT_TOKEN_ROLES[name].replace(/\.$/, '').toLowerCase()})`);
+  const statics = (prefix: string) => Object.entries(ARTIFACT_STATIC_TOKENS)
+    .filter(([name]) => name.startsWith(prefix))
+    .map(([name, value]) => `\`--art-${name}\` ${value}`)
+    .join(', ');
+  return [
+    '| Token | For | Light | Dark |',
+    '| --- | --- | --- | --- |',
+    ...rows,
+    '',
+    `- Shadows: ${shadows.join(', ')}; a different value in each theme.`,
+    `- Type: \`--art-font-display\` (titles only), \`--art-font-text\`, \`--art-font-mono\`; sizes ${statics('size-')}; line height \`--art-leading\` ${ARTIFACT_STATIC_TOKENS.leading} (\`--art-leading-tight\` ${ARTIFACT_STATIC_TOKENS['leading-tight']} for headings); reading width \`--art-measure\` ${ARTIFACT_STATIC_TOKENS.measure}.`,
+    `- Spacing: ${statics('space-')}.`,
+    `- Radii: ${statics('radius-')}. Motion: \`--art-duration\` ${ARTIFACT_STATIC_TOKENS.duration} with \`--art-ease\`, only inside \`@media (prefers-reduced-motion: no-preference)\`.`,
+  ].join('\n');
+}
+
 export const ARTIFACTS_GUIDE_GENERATED_BLOCKS: Record<string, { source: string; text: () => string }> = {
   'design-look': { source: '@nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads', text: () => designGuideMarkdown().trimEnd() },
   kit: { source: '@nexgile/shared/artifacts/kit-catalog (ARTIFACT_KIT_GUIDANCE), the list the kit is checked against', text: () => ARTIFACT_KIT_GUIDANCE.trimEnd() },
+  tokens: { source: '@nexgile/shared/artifacts/design-tokens (ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS), the tokens kit:artifact-theme.css and the app\'s renderers use', text: artifactTokensGuideMarkdown },
 };
 
 /** `text` with every generated block rewritten from its source. Throws when a block's markers are missing. */

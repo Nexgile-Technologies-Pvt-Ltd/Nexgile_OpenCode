@@ -37,6 +37,7 @@ import {
   type ArtifactConfig,
   type ArtifactOwner,
   type ArtifactProvenance,
+  type ArtifactSavedFrom,
   type ArtifactType,
   type ArtifactVersion,
   type ArtifactVersionContent,
@@ -423,6 +424,8 @@ export interface CreateArtifactInput {
   /** Who wrote version 1; the provenance's `createdBy` when left out. */
   author?: ArtifactAuthor;
   changeNote?: string;
+  /** The chat answer or block it was saved from (Save as artifact, ART-31). */
+  savedFrom?: ArtifactSavedFrom;
 }
 
 export interface UpdateArtifactInput {
@@ -544,6 +547,7 @@ export async function createArtifact(
       owner: input.owner,
       origin: input.origin ?? 'local',
       ...(input.importedFrom ? { importedFrom: input.importedFrom } : {}),
+      ...(input.savedFrom ? { savedFrom: input.savedFrom } : {}),
     };
     // Last: a folder with no record is one that was never finished.
     await writeConfig(workspaceRootPath, config, options);
