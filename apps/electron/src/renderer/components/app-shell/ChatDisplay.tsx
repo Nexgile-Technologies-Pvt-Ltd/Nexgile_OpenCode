@@ -1605,24 +1605,31 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return map
   }, [allTurns])
 
-  const scrollToFollowUpTurn = useCallback((item: {
-    messageId: string
-    annotationId: string
-  }) => {
-    const targetTurnIndex = assistantTurnIndexByMessageId.get(item.messageId)
-    if (targetTurnIndex == null) return
-
+  /**
+   * Brings a turn into view (showing older turns first when it is not drawn yet). With `within`,
+   * the first of the turns from `index` up to `lastIndex` holding an element that matches it is
+   * scrolled to that element instead (an artifact's card, ART-30).
+   */
+  const scrollToTurnIndex = useCallback((targetTurnIndex: number, options?: { lastIndex?: number; within?: string }) => {
     const ensureVisibleCount = allTurns.length - targetTurnIndex
+    const lastIndex = Math.max(targetTurnIndex, options?.lastIndex ?? targetTurnIndex)
 
     const scrollToTurn = () => {
-      const targetTurn = allTurns[targetTurnIndex]
-      if (!targetTurn) return false
-
-      const turnKey = getTurnKey(targetTurn)
-      const turnContainer = turnRefs.current.get(turnKey)
+      const containerAt = (index: number) => {
+        const turn = allTurns[index]
+        return turn ? turnRefs.current.get(getTurnKey(turn)) ?? null : null
+      }
+      const turnContainer = containerAt(targetTurnIndex)
       if (!turnContainer) return false
 
-      turnContainer.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      let target: Element = turnContainer
+      if (options?.within) {
+        for (let index = targetTurnIndex; index <= lastIndex; index++) {
+          const found = containerAt(index)?.querySelector(options.within)
+          if (found) { target = found; break }
+        }
+      }
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return true
     }
 
@@ -1645,19 +1652,77 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         void scrollToTurn()
       })
     }
-  }, [assistantTurnIndexByMessageId, allTurns, visibleTurnCount])
+  }, [allTurns, visibleTurnCount])
+
+  const scrollToFollowUpTurn = useCallback((item: {
+    messageId: string
+    annotationId: string
+  }) => {
+    const targetTurnIndex = assistantTurnIndexByMessageId.get(item.messageId)
+    if (targetTurnIndex == null) return
+    scrollToTurnIndex(targetTurnIndex)
+  }, [assistantTurnIndexByMessageId, scrollToTurnIndex])
 
   // Open in chat from an artifact saved from an answer (ART-31): bring that answer into view and
   // ring it for a moment
   const [scrollTarget, setScrollTarget] = useAtom(chatScrollTargetAtom)
   const [scrolledTo, setScrolledTo] = useState<string | null>(null)
+  // ART-30: or the turn that made an artifact's version (its user message), at that version's card
   useEffect(() => {
     if (!scrollTarget || !session || scrollTarget.sessionId !== session.id) return
-    if (!assistantTurnIndexByMessageId.has(scrollTarget.messageId)) return
-    scrollToFollowUpTurn({ messageId: scrollTarget.messageId, annotationId: '' })
-    setScrolledTo(scrollTarget.messageId)
+    if (scrollTarget.messageId) {
+      if (!assistantTurnIndexByMessageId.has(scrollTarget.messageId)) return
+      scrollToFollowUpTurn({ messageId: scrollTarget.messageId, annotationId: '' })
+      setScrolledTo(scrollTarget.messageId)
+      setScrollTarget(null)
+      return
+    }
+    if (!scrollTarget.turnId) return
+    const userIndex = allTurns.findIndex(turn => turn.type === 'user' && turn.message.id === scrollTarget.turnId)
+    if (userIndex < 0) return
+    let lastIndex = userIndex
+    while (lastIndex + 1 < allTurns.length && allTurns[lastIndex + 1]!.type !== 'user') lastIndex++
+    const firstAnswer = allTurns.slice(userIndex + 1, lastIndex + 1).findIndex(turn => turn.type === 'assistant')
+    const answerIndex = firstAnswer < 0 ? userIndex : userIndex + 1 + firstAnswer
+    const card = scrollTarget.artifactId
+      ? `[data-testid="artifact-card"][data-artifact-id="${CSS.escape(scrollTarget.artifactId)}"]${scrollTarget.version ? `[data-artifact-version="${scrollTarget.version}"]` : ''}`
+      : undefined
+    scrollToTurnIndex(answerIndex, { lastIndex, within: card })
+    // Cards above it draw their previews after this and push it down: bring it back while they
+    // settle, unless the person has scrolled meanwhile
+    if (card) {
+      let touched = false
+      const stop = () => { touched = true }
+      window.addEventListener('wheel', stop, { once: true, passive: true })
+      window.addEventListener('keydown', stop, { once: true })
+      const timers = [400, 900, 1600].map(delay => setTimeout(() => {
+        if (touched) return
+        let element: Element | null = null
+        for (let index = answerIndex; index <= lastIndex && !element; index++) {
+          const turn = allTurns[index]
+          element = turn ? turnRefs.current.get(getTurnKey(turn))?.querySelector(card) ?? null : null
+        }
+        const viewport = scrollViewportRef.current
+        if (!element || !viewport) return
+        const rect = element.getBoundingClientRect()
+        const view = viewport.getBoundingClientRect()
+        if (rect.top < view.top || rect.bottom > view.bottom) element.scrollIntoView({ block: 'center' })
+      }, delay))
+      setTimeout(() => {
+        timers.forEach(clearTimeout)
+        window.removeEventListener('wheel', stop)
+        window.removeEventListener('keydown', stop)
+      }, 2000)
+    }
+    // Ring the turn's answer for a moment, as a search match is
+    let ring: string | undefined
+    for (let index = lastIndex; index > userIndex && !ring; index--) {
+      const turn = allTurns[index]!
+      if (turn.type === 'assistant' && turn.response?.messageId) ring = turn.response.messageId
+    }
+    if (ring) setScrolledTo(ring)
     setScrollTarget(null)
-  }, [scrollTarget, session, assistantTurnIndexByMessageId, scrollToFollowUpTurn, setScrollTarget])
+  }, [scrollTarget, session, allTurns, assistantTurnIndexByMessageId, scrollToFollowUpTurn, scrollToTurnIndex, setScrollTarget])
   useEffect(() => {
     if (!scrolledTo) return
     const timer = setTimeout(() => setScrolledTo(null), 2400)

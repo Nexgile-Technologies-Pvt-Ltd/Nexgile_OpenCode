@@ -721,15 +721,18 @@ The row sits at the top of the gallery and of a project's Artifacts panel or tab
 
 ## #263 [ART-30] Find artifacts fast: search palette, Ctrl+] reopens the latest, pins, Open in chat
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux (macOS and Windows not run). E2E `apps/electron/e2e/artifacts-navigation.e2e.ts` (two tests) and `keybindings.e2e.ts` (the binding's row); unit `apps/electron/src/renderer/components/artifacts/__tests__/artifact-navigation-model.test.ts`.
+
+The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists artifacts in All too: type icon, name, then type, project and age; it matches name and description. Pinned artifacts show in a **Pinned** group (with or without a query). Enter opens the viewer; Alt+Enter opens it beside the chat on screen (the footer's hint says so on an artifact row). `artifacts.openLatest` is `ctrl+]` (Control on macOS too), `when: '!inputFocus'`, and the terminal keeps it: it opens the artifact with the latest `updatedAt` beside the focused chat (`artifactPanelBySessionAtom`), else in the viewer, and closes the Settings pop-up first. Go Forward (`mod+]`) is the same key off macOS, so its default there is now none (Ctrl+→ still goes forward; Ctrl+] can be given back in Settings > Shortcuts); on macOS it stays ⌘]. Pin is on the chat card's menu too (the viewer header and gallery menu had it). **Open in chat** (viewer, gallery menu; `artifact-navigation.ts`) reads the current version: its session and turn (else where it was saved from, else the chat that made it); a thread's artifact opens the project with the thread's pane, a project chat's opens the project chat, others the session. The chat scrolls to that turn's card for the version (`chatScrollTargetAtom.turnId`), keeps it in view while cards above draw, and rings the answer. Note: pinning or renaming changes `updatedAt`, so it counts as a change for Ctrl+].
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 263.1 | Typing "launch" in the palette lists the "Launch plan" artifact; Enter opens it. | ⏳ Open |
-| 263.2 | `Ctrl+]` opens the latest updated artifact; inside the composer it types nothing and does nothing. | ⏳ Open |
-| 263.3 | Rebinding the key in settings works and persists. | ⏳ Open |
-| 263.4 | Pinning moves the card to the front; it survives restart. | ⏳ Open |
-| 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ⏳ Open |
+| 263.1 | Typing "launch" in the palette lists the "Launch plan" artifact; Enter opens it. | ✅ e2e: listed with "Document" and its age; found by a word of its description too; the Artifacts tab lists only the 3 artifacts, newest first; Enter opens the viewer; axe clean; baselines `art30-palette-{light,dark}` |
+| 263.2 | `Ctrl+]` opens the latest updated artifact; inside the composer it types nothing and does nothing. | ✅ e2e: from Settings the pop-up closes and the newest opens in the viewer; in the composer nothing is typed, the panel and the route stay; outside it the newest opens beside the chat. Alt+Enter in the palette opens one beside the chat. Unit: no other default key is Ctrl+] |
+| 263.3 | Rebinding the key in settings works and persists. | ✅ e2e: Settings > Shortcuts lists Open Latest Artifact with Ctrl+]; rebound to Ctrl+Alt+J with no conflict, Ctrl+] then does nothing and the new key opens; after a restart the new key still opens |
+| 263.4 | Pinning moves the card to the front; it survives restart. | ✅ e2e: Pin from the chat card's menu puts it first in the gallery and in the palette's Pinned group; both after a restart |
+| 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ✅ e2e: a thread writes v1, then v2 on a second message, then a long answer; from the viewer, Open in chat opens the project with the thread's pane, v2's card in view (the later answer out of view). In a chat: the v1 card comes back into view past three long answers |
+| 263.6 | Open in chat for a project chat or a scheduled run lands in that place. | ✅ unit (`artifactChatTarget`): project chat → the project chat, scheduled → the run's session, a version from another chat → that chat, saved from an answer (also when saved again) → the answer, an agent's later update of it → that turn, none known → a message instead. e2e `artifacts-save-from-chat` (ART-31) still returns to the saved answer |
 
 ## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 

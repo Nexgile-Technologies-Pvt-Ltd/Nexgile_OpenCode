@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { chatScrollTargetAtom } from '@/atoms/artifact-panel'
+import { useOpenArtifactInChat } from './artifact-navigation'
 import { useTranslation } from 'react-i18next'
 import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
@@ -568,15 +568,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, t])
 
+  // Open in chat (ART-30): the session and turn that made the current version, at its card (or
+  // the answer it was saved from, ART-31), in the chat, project chat or thread pane it was made in
   const sessionId = config?.savedFrom?.sessionId || config?.provenance?.sessionId
-  const savedFromMessage = config?.savedFrom?.messageId
-  const setChatScrollTarget = useSetAtom(chatScrollTargetAtom)
+  const openArtifactInChat = useOpenArtifactInChat(activeWorkspaceId)
   const openInChat = React.useCallback(() => {
-    if (!sessionId) return
-    // Saved from an answer (ART-31): the chat brings that answer into view
-    if (savedFromMessage) setChatScrollTarget({ sessionId, messageId: savedFromMessage })
-    navigate(routes.view.allSessions(sessionId))
-  }, [sessionId, savedFromMessage, setChatScrollTarget, navigate])
+    if (config) void openArtifactInChat(config)
+  }, [config, openArtifactInChat])
 
   const goToGallery = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 

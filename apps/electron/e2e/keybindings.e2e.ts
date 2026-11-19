@@ -74,6 +74,9 @@ test('rebinds New Chat, keeps it after a restart, applies hand edits live, and r
   await expect(dialog.getByRole('button', { name: /^Change shortcut for / })).toHaveCount(ACTION_COUNT)
   await expect(shortcutCell(window, 'app.newChat')).toContainText('N')
   await expect(shortcutCell(window, 'editor.splitRight')).toContainText('\\')
+  // ART-30: Open Latest Artifact is Ctrl+], the Control key on macOS too
+  await expect(shortcutCell(window, 'artifacts.openLatest')).toContainText(']')
+  await expect(shortcutCell(window, 'artifacts.openLatest')).toContainText(process.platform === 'darwin' ? '⌃' : 'Ctrl')
 
   // Record a new shortcut. A combination another action uses shows a conflict warning.
   await dialog.getByRole('button', { name: 'Change shortcut for New Chat', exact: true }).click()

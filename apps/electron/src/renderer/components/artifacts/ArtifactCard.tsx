@@ -17,7 +17,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Upload } from 'lucide-react'
+import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff, Upload } from 'lucide-react'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import type { TurnArtifactCard } from '@nexgile/ui'
 import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/artifacts/registry'
@@ -236,6 +236,15 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
     }
   }, [activeWorkspaceId, config, shown, exporters, t])
 
+  const togglePin = React.useCallback(async () => {
+    if (!activeWorkspaceId || !config) return
+    try {
+      await window.electronAPI.pinArtifact(activeWorkspaceId, config.id, !config.pinned)
+    } catch (err) {
+      toast.error(t('artifacts.viewer.pinFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [activeWorkspaceId, config, t])
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || event.key === ' ') {
@@ -323,6 +332,11 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                 <StyledDropdownMenuItem disabled={!config} onClick={() => setRenaming(true)}>
                   <Pencil />
                   {t('artifacts.viewer.rename')}
+                </StyledDropdownMenuItem>
+                {/* ART-30: pinned artifacts show first in the gallery and in the search palette */}
+                <StyledDropdownMenuItem disabled={!config} onClick={() => void togglePin()}>
+                  {config?.pinned ? <PinOff /> : <Pin />}
+                  {config?.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
                 </StyledDropdownMenuItem>
               </StyledDropdownMenuContent>
             </DropdownMenu>

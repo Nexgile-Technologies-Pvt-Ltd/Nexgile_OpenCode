@@ -48,7 +48,7 @@ import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
-import { chatScrollTargetAtom } from '@/atoms/artifact-panel'
+import { useOpenArtifactInChat } from './artifact-navigation'
 import { projectsAtom } from '@/atoms/projects'
 import { formatShortAge } from '@/utils/session'
 import { Button, IconButton } from '@/components/ui/button'
@@ -617,8 +617,7 @@ function NewArtifactMenu({ types, onStart, label }: { types: readonly MakeNewTyp
 /** One item's menu, on its card and on its row. */
 function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, className }: GalleryItemProps & { className?: string }) {
   const { t } = useTranslation()
-  const { navigate } = useNavigation()
-  const setChatScrollTarget = useSetAtom(chatScrollTargetAtom)
+  const openArtifactInChat = useOpenArtifactInChat(workspaceId)
   const sessionId = artifact.savedFrom?.sessionId || artifact.provenance?.sessionId
   const exporters = artifactExportersFor(artifact.type)
   const fail = (key: string) => (err: unknown) =>
@@ -630,11 +629,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
     return result
   }
 
-  const openInChat = () => {
-    if (!sessionId) return
-    if (artifact.savedFrom?.messageId) setChatScrollTarget({ sessionId, messageId: artifact.savedFrom.messageId })
-    navigate(routes.view.allSessions(sessionId))
-  }
+  const openInChat = () => void openArtifactInChat(artifact)
   const togglePin = () => window.electronAPI.pinArtifact(workspaceId, artifact.id, !artifact.pinned).catch(fail('artifacts.viewer.pinFailed'))
   const duplicate = () =>
     window.electronAPI.duplicateArtifact(workspaceId, artifact.id)

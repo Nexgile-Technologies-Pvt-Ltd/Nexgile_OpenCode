@@ -1,4 +1,5 @@
 import type { ActionDefinition } from './types'
+import { isMac } from '../lib/platform'
 
 export const actions = {
   // ═══════════════════════════════════════════
@@ -35,7 +36,7 @@ export const actions = {
   'app.search': {
     id: 'app.search',
     label: 'Search',
-    description: 'Search sessions, projects, pages and scheduled automations',
+    description: 'Search sessions, projects, pages, artifacts and scheduled automations',
     defaultHotkey: 'mod+k',
     category: 'General',
   },
@@ -262,6 +263,16 @@ export const actions = {
     category: 'Navigation',
     when: '!inputFocus',  // Tab should work normally in text inputs
   },
+  // ART-30 #263: Ctrl+] on every platform (Control on macOS too), outside text fields and the
+  // terminal: the artifact made or changed last, beside the current chat or in the viewer.
+  'artifacts.openLatest': {
+    id: 'artifacts.openLatest',
+    label: 'Open Latest Artifact',
+    description: 'Open the artifact made or changed last, beside the current chat',
+    defaultHotkey: 'ctrl+]',
+    category: 'Navigation',
+    when: '!inputFocus',
+  },
   'nav.goBack': {
     id: 'nav.goBack',
     label: 'Go Back',
@@ -269,11 +280,13 @@ export const actions = {
     defaultHotkey: 'mod+[',
     category: 'Navigation',
   },
+  // Off macOS, mod+] is Ctrl+], the key of Open Latest Artifact (ART-30, as Claude Code): Go Forward
+  // keeps Ctrl+→ there (nav.goForwardAlt) and can be given Ctrl+] back in Settings > Shortcuts.
   'nav.goForward': {
     id: 'nav.goForward',
     label: 'Go Forward',
     description: 'Navigate to next session',
-    defaultHotkey: 'mod+]',
+    defaultHotkey: isMac ? 'mod+]' : null,
     category: 'Navigation',
   },
   'nav.goBackAlt': {

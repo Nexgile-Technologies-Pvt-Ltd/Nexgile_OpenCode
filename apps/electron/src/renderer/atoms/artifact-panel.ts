@@ -50,7 +50,16 @@ export function openInPanel(
 }
 
 /**
- * The answer a chat should bring into view once it shows (ART-31): an artifact's Open in chat
- * returns to the message it was saved from. The chat clears it when it has scrolled there.
+ * Where a chat should scroll once it shows; the chat clears it when it has scrolled there.
+ * `messageId`: the answer an artifact was saved from (ART-31). `turnId`: the user message of the
+ * turn that made an artifact's version, scrolled to that version's card (Open in chat, ART-30).
  */
-export const chatScrollTargetAtom = atom<{ sessionId: string; messageId: string } | null>(null)
+export interface ChatScrollTarget {
+  sessionId: string
+  messageId?: string
+  turnId?: string
+  artifactId?: string
+  version?: number
+}
+
+export const chatScrollTargetAtom = atom<ChatScrollTarget | null>(null)

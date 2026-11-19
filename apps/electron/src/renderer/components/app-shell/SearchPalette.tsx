@@ -1,15 +1,18 @@
 /**
  * SearchPalette — the sidebar's "Search" (⌘K / Ctrl+K): one place to find and open anything.
  *
- * Types (tabs, ← / → to switch): All · Pages · Sessions · Code · Projects · Scheduled.
+ * Types (tabs, ← / → to switch): All · Pages · Artifacts · Sessions · Code · Projects · Scheduled.
  * "Sessions" are regular sessions, "Code" the ones in Coding mode; "Scheduled" are scheduled
- * automations. Archived sessions are found too (tagged).
+ * automations. Archived sessions are found too (tagged). Artifacts (ART-30) match on their name
+ * and description and show their type, project and when they changed.
  *
- * Empty query: Needs attention (sessions waiting on the user) · Recents · Actions (New session).
- * With a query: Results (title match, newest first) · Actions (start a session with the query).
+ * Empty query: Needs attention (sessions waiting on the user) · Pinned (pinned artifacts) · Recents
+ * · Actions (New session).
+ * With a query: Pinned (pinned artifacts that match) · Results (title match, newest first) ·
+ * Actions (start a session with the query).
  *
- * Keys: ↑ / ↓ move · ↵ open · Alt+↵ the row's actions · Tab compose (new session with the query
- * as its draft) · Esc close.
+ * Keys: ↑ / ↓ move · ↵ open · Alt+↵ the row's actions (on an artifact: open it beside the current
+ * chat) · Tab compose (new session with the query as its draft) · Esc close.
  */
 
 import { searchItems } from '@nexgile/shared/search'
@@ -31,17 +34,22 @@ import { getSessionTitle, hasUnreadMeta } from "@/utils/session"
 import type { SessionMeta } from "@/atoms/sessions"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
 import type { LoadedPage } from "@nexgile/shared/pages/types"
+import type { ArtifactConfig } from "@nexgile/core/types"
+import { artifactTypeIcon } from "@/components/artifacts/artifact-icons"
+import { artifactTime } from "@/components/artifacts/artifact-view-model"
+import { formatShortAge } from "@/utils/session"
 import type { AutomationListItem } from "@/components/automations/types"
 import { HistorySessionMenu } from "./HistorySessionMenu"
 import type { HistorySessionActions } from "./SidebarHistory"
 
-type PaletteTab = "all" | "pages" | "sessions" | "code" | "projects" | "scheduled"
-const TABS: PaletteTab[] = ["all", "pages", "sessions", "code", "projects", "scheduled"]
+type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
+const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
 
 type PaletteItem =
   | { kind: "session"; key: string; title: string; ts: number; meta: SessionMeta; needsYou: boolean }
   | { kind: "project"; key: string; title: string; ts: number; project: LoadedProject }
   | { kind: "page"; key: string; title: string; ts: number; page: LoadedPage }
+  | { kind: "artifact"; key: string; title: string; ts: number; artifact: ArtifactConfig; projectName?: string }
   | { kind: "scheduled"; key: string; title: string; ts: number; automation: AutomationListItem }
   | { kind: "action"; key: string; title: string; ts: number }
 
@@ -58,11 +66,15 @@ interface SearchPaletteProps {
   sessions: SessionMeta[]
   projects: LoadedProject[]
   pages: LoadedPage[]
+  /** The workspace's artifacts (ART-30) */
+  artifacts: ArtifactConfig[]
   automations: AutomationListItem[]
   hasPendingPrompt: (sessionId: string) => boolean
   onOpenSession: (sessionId: string) => void
   onOpenProject: (projectSlug: string) => void
   onOpenPage: (pageSlug: string) => void
+  /** Opens an artifact in the viewer, or (Alt+Enter) beside the current chat */
+  onOpenArtifact: (artifactId: string, beside: boolean) => void
   onOpenAutomation: (automationId: string) => void
   /** New session, optionally with a draft */
   onNewSession: (draft?: string) => void
@@ -94,11 +106,13 @@ function SearchPaletteBody({
   sessions,
   projects,
   pages,
+  artifacts,
   automations,
   hasPendingPrompt,
   onOpenSession,
   onOpenProject,
   onOpenPage,
+  onOpenArtifact,
   onOpenAutomation,
   onNewSession,
   sessionActions,
@@ -114,6 +128,7 @@ function SearchPaletteBody({
   const tabLabel: Record<PaletteTab, string> = {
     all: t("searchPalette.tabAll"),
     pages: t("sidebar.pages"),
+    artifacts: t("sidebar.artifacts"),
     sessions: t("searchPalette.tabSessions"),
     code: t("searchPalette.tabCode"),
     projects: t("sidebar.projects"),
@@ -140,17 +155,30 @@ function SearchPaletteBody({
     for (const p of pages) {
       result.push({ kind: "page", key: `page:${p.config.id}`, title: p.config.name, ts: p.config.updatedAt ?? p.config.createdAt, page: p })
     }
+    const projectNames = new Map(projects.map(p => [p.config.id, p.config.name]))
+    for (const a of artifacts) {
+      const projectId = a.provenance?.projectId
+      result.push({
+        kind: "artifact",
+        key: `artifact:${a.id}`,
+        title: a.name,
+        ts: artifactTime(a.updatedAt),
+        artifact: a,
+        ...(projectId && projectNames.has(projectId) ? { projectName: projectNames.get(projectId) } : {}),
+      })
+    }
     for (const a of automations) {
       if (a.event !== "SchedulerTick") continue
       result.push({ kind: "scheduled", key: `scheduled:${a.id}`, title: a.name, ts: 0, automation: a })
     }
     return result.sort((a, b) => b.ts - a.ts)
-  }, [sessions, projects, pages, automations, hasPendingPrompt])
+  }, [sessions, projects, pages, artifacts, automations, hasPendingPrompt])
 
   const inTab = React.useCallback((item: PaletteItem): boolean => {
     switch (tab) {
       case "all": return true
       case "pages": return item.kind === "page"
+      case "artifacts": return item.kind === "artifact"
       case "sessions": return item.kind === "session" && !item.meta.codingMode
       case "code": return item.kind === "session" && !!item.meta.codingMode
       case "projects": return item.kind === "project"
@@ -164,10 +192,14 @@ function SearchPaletteBody({
   const sections = React.useMemo((): PaletteSection[] => {
     const out: PaletteSection[] = []
     const scoped = items.filter(inTab)
+    // Pinned artifacts (ART-30) show in their own group, first after anything waiting on the user
+    const isPinned = (i: PaletteItem) => i.kind === "artifact" && !!i.artifact.pinned
     if (!trimmed) {
       const attention = scoped.filter(i => i.kind === "session" && i.needsYou)
       if (attention.length > 0) out.push({ id: "attention", title: t("searchPalette.needsAttention"), items: attention })
-      const recents = scoped.filter(i => !(i.kind === "session" && (i.needsYou || i.meta.isArchived)))
+      const pinned = scoped.filter(isPinned)
+      if (pinned.length > 0) out.push({ id: "pinned", title: t("artifacts.gallery.pinned"), items: pinned })
+      const recents = scoped.filter(i => !isPinned(i) && !(i.kind === "session" && (i.needsYou || i.meta.isArchived)))
       const limited = recents.slice(0, tab === "all" ? RECENTS_LIMIT_ALL : LIST_LIMIT)
       if (limited.length > 0) out.push({ id: "recents", title: t("sidebar.recents"), items: limited })
       if (sessionTab) {
@@ -176,8 +208,10 @@ function SearchPaletteBody({
       return out
     }
     const q = trimmed.toLowerCase()
-    const matches = searchItems(scoped, q, i => [i.title])
-      .slice(0, LIST_LIMIT)
+    const all = searchItems(scoped, q, i => (i.kind === "artifact" ? [i.title, i.artifact.description] : [i.title]))
+    const pinned = all.filter(isPinned)
+    if (pinned.length > 0) out.push({ id: "pinned", title: t("artifacts.gallery.pinned"), items: pinned })
+    const matches = all.filter(i => !isPinned(i)).slice(0, LIST_LIMIT)
     if (matches.length > 0) out.push({ id: "results", title: t("searchPalette.results"), items: matches })
     if (sessionTab) {
       out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:compose", title: t("searchPalette.composeWith", { query: trimmed }), ts: 0 }] })
@@ -196,13 +230,14 @@ function SearchPaletteBody({
 
   const close = () => onOpenChange(false)
 
-  const activate = (item: PaletteItem | undefined) => {
+  const activate = (item: PaletteItem | undefined, beside = false) => {
     if (!item) return
     close()
     switch (item.kind) {
       case "session": onOpenSession(item.meta.id); break
       case "project": onOpenProject(item.project.config.slug); break
       case "page": onOpenPage(item.page.config.slug); break
+      case "artifact": onOpenArtifact(item.artifact.id, beside); break
       case "scheduled": onOpenAutomation(item.automation.id); break
       case "action": onNewSession(trimmed || undefined); break
     }
@@ -236,6 +271,7 @@ function SearchPaletteBody({
         const item = flat[activeIndex]
         if (e.altKey) {
           if (item?.kind === "session") setMenuFor(item.key)
+          else if (item?.kind === "artifact") activate(item, true)
         } else {
           activate(item)
         }
@@ -333,7 +369,7 @@ function SearchPaletteBody({
       <div className="flex items-center gap-5 border-t border-subtle px-5 py-2.5 text-label text-tertiary">
         <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
         <Hint label={t("searchPalette.hintChangeType")} keys={["←", "→"]} />
-        <Hint label={t("searchPalette.hintActions")} keys={["Alt", "↵"]} />
+        <Hint label={flat[activeIndex]?.kind === "artifact" ? t("searchPalette.hintOpenBeside") : t("searchPalette.hintActions")} keys={["Alt", "↵"]} />
         <span className="flex-1" />
         <Hint label={t("searchPalette.hintCompose")} keys={["Tab"]} />
       </div>
@@ -413,6 +449,14 @@ function PaletteRow({
         {item.kind === "scheduled" && !item.automation.enabled && (
           <span className="shrink-0 text-label-sm text-tertiary">{t("searchPalette.paused")}</span>
         )}
+        {item.kind === "artifact" && (
+          <span className="flex shrink-0 items-center gap-1.5 text-label-sm text-tertiary" data-testid="search-palette-artifact-meta">
+            <span>{t(`artifacts.type.${item.artifact.type}`, { defaultValue: item.artifact.type })}</span>
+            {item.projectName && <><span aria-hidden="true">·</span><span className="max-w-40 truncate">{item.projectName}</span></>}
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{t("searchPalette.updated", { when: formatShortAge(item.ts) })}</span>
+          </span>
+        )}
       </div>
       <span className={cn("flex shrink-0 items-center gap-1 text-secondary", !(active || menuOpen) && "invisible")}>
         {item.kind === "session" && (
@@ -469,6 +513,10 @@ function ItemIcon({ item }: { item: PaletteItem }) {
       return <ProjectIcon icon={item.project.config.icon} color={item.project.config.color} fallbackColor={null} className="size-[18px]" />
     case "page":
       return <PanelsTopLeft className="size-[18px]" />
+    case "artifact": {
+      const Icon = artifactTypeIcon(item.artifact.type)
+      return <Icon className="size-[18px]" />
+    }
     case "scheduled":
       return <Clock className="size-[18px]" />
     case "action":

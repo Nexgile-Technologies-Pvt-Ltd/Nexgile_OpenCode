@@ -122,6 +122,8 @@ import { useFocusZone } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
 import { getSessionTitle } from "@/utils/session"
 import { useSetAtom } from "jotai"
+import { artifactsAtom } from "@/atoms/artifacts"
+import { latestArtifact, useOpenArtifactBeside } from "@/components/artifacts/artifact-navigation"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import { sourcesAtom } from "@/atoms/sources"
@@ -1244,6 +1246,18 @@ function AppShellContent({
   // History navigation (arrow key alternatives)
   useAction('nav.goBackAlt', goBack)
   useAction('nav.goForwardAlt', goForward)
+
+  // ART-30 #263: Ctrl+] opens the artifact made or changed last, beside the chat on screen (else
+  // in the viewer); the search palette's Alt+Enter opens one there too
+  const allArtifacts = useAtomValue(artifactsAtom)
+  const openArtifactBeside = useOpenArtifactBeside(isAutoCompact)
+  useAction('artifacts.openLatest', () => {
+    const latest = latestArtifact(allArtifacts)
+    if (!latest) return
+    // From Settings too: the pop-up closes so the artifact shows
+    setSettingsModalPage(null)
+    openArtifactBeside({ id: latest.id })
+  })
 
   // Search match navigation (CMD+G next, CMD+SHIFT+G prev)
   useAction('chat.nextSearchMatch', () => chatDisplayRef.current?.goToNextMatch(), {
@@ -3380,11 +3394,13 @@ function AppShellContent({
         sessions={workspaceSessionMetas}
         projects={projects}
         pages={pages}
+        artifacts={allArtifacts}
         automations={automations}
         hasPendingPrompt={hasPendingPrompt}
         onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
         onOpenProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
         onOpenPage={(pageSlug) => navigate(routes.view.pages(pageSlug))}
+        onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}
         onOpenAutomation={(automationId) => navigate(routes.view.automations({ automationId, type: 'scheduled' }))}
         onNewSession={(draft) => {
           navigate(routes.action.newSession(draft ? { input: draft } : undefined))

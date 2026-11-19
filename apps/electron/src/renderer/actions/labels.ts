@@ -26,6 +26,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'nav.focusNavigator': 'shortcuts.action.focusNavigator',
   'nav.focusChat': 'shortcuts.action.focusChat',
   'nav.nextZone': 'shortcuts.action.focusNextZone',
+  'artifacts.openLatest': 'shortcuts.action.openLatestArtifact',
   'nav.goBack': 'shortcuts.action.goBack',
   'nav.goForward': 'shortcuts.action.goForward',
   'nav.goBackAlt': 'shortcuts.action.goBackAlt',
