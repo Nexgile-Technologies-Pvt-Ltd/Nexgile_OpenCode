@@ -20,6 +20,7 @@
     "./artifacts/renderers": "./src/components/artifacts/renderers/index.ts",
     "./artifacts/code-extensions": "./src/components/artifacts/renderers/code-extensions.ts",
     "./artifacts/renderers/doc-and-code": "./src/components/artifacts/renderers/doc-and-code.ts",
+    "./artifacts/renderers/svg-and-mermaid": "./src/components/artifacts/renderers/svg-and-mermaid.ts",
     "./annotations/follow-up-state": "./src/components/annotations/follow-up-state.ts",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./context": "./src/context/index.ts",

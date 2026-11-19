@@ -225,3 +225,39 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 - `packages/ui/src/components/artifacts/renderers/__tests__/` (`doc-contents`, `code-extensions`, `code-tokens`)
 - `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
+
+## #251 [ART-18] HTML, SVG and Mermaid artifacts in one sandboxed viewer
+
+**Acceptance criteria**
+
+- An SVG containing `<script>` and `onload` renders with both removed; no dialog, no console error (unit test on the sanitiser + e2e).
+- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each). *Waits for ART-10 #243.*
+- An `html` artifact with a live data store updates after `write_artifact_data` while open. *Waits for ART-10 #243.*
+- Invalid Mermaid in `create_artifact` returns the validation error and stores nothing; invalid Mermaid in an old version shows the error and source.
+- Mermaid and SVG follow the theme switch.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 251.1 | An SVG with `<script>`, `onload` and `onclick` | Drawn without them in a frame with `sandbox=""` and a no-network CSP; a note says what was removed; no dialog, no console error, nothing fetched | e2e artifacts-visual, unit svg.test.ts |
+| 251.2 | Outside links, `javascript:`, `<foreignObject>`, `@import`, CSS `url()`, `xml:base`, entities and DOCTYPEs | Removed or kept inert | unit svg.test.ts |
+| 251.3 | An SVG that does not parse | The designed invalid state with the parser's message and the source | unit svg.test.ts |
+| 251.4 | **Fit** and **100%** | Fit fills the well's width; 100% draws it at its own size | e2e artifacts-visual |
+| 251.5 | A scripted agent calls `create_artifact` with Mermaid that does not parse | The tool returns "The Mermaid diagram does not parse … Check it with mermaid_validate"; nothing is stored; the valid retry is stored | e2e artifacts-visual |
+| 251.6 | A stored Mermaid version that does not parse | The error and its source, never a blank block | e2e artifacts-visual |
+| 251.7 | **Source** and **Diagram** | The source with highlighting; back to the picture | e2e artifacts-visual |
+| 251.8 | The viewer's theme switch | The SVG's frame and ink and the diagram's colours change with it; axe finds nothing; baselines match | e2e artifacts-visual |
+| 251.9 | The diagram renderer's Google Fonts `@import` | Taken out, in chats too: an artifact loads nothing from the network | unit mermaid-font-imports.test.ts, e2e artifacts-visual |
+| 251.10 | Export hooks for ART-36 | `mermaidExportSvg` (colours written in, cleaned) and `svgToPng` | unit mermaid-export.test.ts, svg-frame.test.ts |
+| 251.11 | `html` artifacts (pages as artifacts) | Not built yet: waits for ART-10 #243 | |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-visual.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/svg.test.ts`
+- `packages/ui/src/components/artifacts/renderers/__tests__/` (`svg-frame`, `mermaid-export`)
+- `packages/ui/src/components/markdown/__tests__/mermaid-font-imports.test.ts`

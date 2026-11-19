@@ -9,6 +9,8 @@
 
 import { registerDocAndCodeRenderers } from '@nexgile/ui/artifacts/renderers/doc-and-code'
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
+import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/svg-and-mermaid'
 
 registerDocAndCodeRenderers()
+registerSvgAndMermaidRenderers()
 registerSlidesAndDataRenderers()
