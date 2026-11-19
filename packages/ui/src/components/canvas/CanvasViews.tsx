@@ -65,9 +65,11 @@ export interface CanvasExportMenuProps extends CanvasViewProps {
   frameIndex: number
   /** Trigger look: the transcript's 24px header button, or the overlay's 28px one */
   variant?: 'block' | 'overlay'
+  /** PNG scale: 2 (sharper, the chat's default) or 1 (the frame's own pixel size, design artifacts) */
+  pngScale?: number
 }
 
-export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block' }: CanvasExportMenuProps) {
+export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block', pngScale = 2 }: CanvasExportMenuProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -110,7 +112,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
           <Presentation />
           {t('canvas.downloadPptx')}
         </StyledDropdownMenuItem>
-        <StyledDropdownMenuItem onSelect={() => run(() => exportFramePng(canvas, frameIndex, images))}>
+        <StyledDropdownMenuItem onSelect={() => run(() => exportFramePng(canvas, frameIndex, images, pngScale))}>
           <Download />
           {slides ? t('canvas.downloadSlidePng') : t('canvas.downloadFramePng')}
         </StyledDropdownMenuItem>

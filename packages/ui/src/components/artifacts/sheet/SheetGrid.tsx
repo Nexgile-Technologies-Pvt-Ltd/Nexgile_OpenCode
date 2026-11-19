@@ -1,0 +1,573 @@
+/**
+ * SheetGrid: the editable grid of a sheet artifact (ART-43, #276).
+ *
+ * Column letters, row numbers, frozen header rows, selection (click, drag, Shift+arrows),
+ * typing, a formula bar, copy and paste of ranges as TSV, fill down (Ctrl/⌘+D), sort by
+ * column, number formats, sheet tabs, and rows rendered virtually so a 5,000-row sheet
+ * scrolls without long tasks. Formulas compute with the shared engine
+ * (`@nexgile/shared/artifact-types/sheet`).
+ *
+ * The grid owns no storage: `onChange` receives each new content, and `onCommit` fires
+ * (debounced) when focus leaves the grid after a change, which the host saves as a version
+ * authored by the person (ART-39 rules). Without `onChange` the grid is read-only.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowDownAZ, ArrowDownZA, ArrowDownToLine, FileSpreadsheet, FileText, Plus } from 'lucide-react'
+import {
+  addSheet,
+  cellFromInput,
+  cellInputText,
+  cellKey,
+  clearRange,
+  columnLetter,
+  computeSheetContent,
+  fillDown,
+  formatCellValue,
+  isSheetError,
+  normalizeRange,
+  pasteTsv,
+  rangeContains,
+  rangeKey,
+  rangeToTsv,
+  SHEET_FORMATS,
+  setCell,
+  setRangeFormat,
+  sheetExtent,
+  sortByColumn,
+  type CellAddress,
+  type CellRange,
+  type SheetContent,
+  type SheetFormat,
+} from '@nexgile/shared/artifact-types/sheet'
+import { cn } from '../../../lib/utils'
+import { TurnIconButton } from '../../chat/turn/TurnIconButton'
+
+export const SHEET_ROW_HEIGHT = 26
+const HEADER_HEIGHT = 26
+const ROW_HEADER_WIDTH = 52
+const DEFAULT_COL_WIDTH = 104
+const OVERSCAN = 8
+/** Empty rows and columns shown past the used area, so there is room to type. */
+const EXTRA_ROWS = 20
+const EXTRA_COLS = 4
+const MIN_COLS = 8
+const COMMIT_DEBOUNCE_MS = 400
+
+export interface SheetGridProps {
+  content: SheetContent
+  /** New content after each edit. Omit for a read-only grid. */
+  onChange?: (content: SheetContent) => void
+  /** Focus left the grid after edits: save them as the person's version. */
+  onCommit?: (content: SheetContent) => void
+  onExportCsv?: (sheetIndex: number) => void
+  onExportXlsx?: () => void
+  /** Accessible name of the grid, usually the artifact's title */
+  label: string
+  className?: string
+  /** Fixed height of the scroll area in px (default 420) */
+  height?: number
+  /** Locale for number formats (default: the app's) */
+  locale?: string
+}
+
+interface Editing {
+  text: string
+  /** Where the person types: in the cell, or in the formula bar */
+  in: 'cell' | 'bar'
+}
+
+export function SheetGrid({
+  content,
+  onChange,
+  onCommit,
+  onExportCsv,
+  onExportXlsx,
+  label,
+  className,
+  height = 420,
+  locale,
+}: SheetGridProps) {
+  const { t } = useTranslation()
+  const readOnly = !onChange
+  const [sheetIndex, setSheetIndex] = React.useState(0)
+  const sheet = content.sheets[Math.min(sheetIndex, content.sheets.length - 1)]!
+  const activeIndex = content.sheets.indexOf(sheet)
+  const [anchor, setAnchor] = React.useState<CellAddress>({ row: 0, col: 0 })
+  const [focus, setFocus] = React.useState<CellAddress>({ row: 0, col: 0 })
+  const [editing, setEditing] = React.useState<Editing | null>(null)
+  const [scrollTop, setScrollTop] = React.useState(0)
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const gridRef = React.useRef<HTMLDivElement>(null)
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const dirty = React.useRef(false)
+  const latest = React.useRef(content)
+  latest.current = content
+  const dragging = React.useRef(false)
+  const gridId = React.useId()
+
+  const computed = React.useMemo(() => computeSheetContent(content), [content])
+  const values = computed.get(sheet.name)
+  const extent = React.useMemo(() => sheetExtent(sheet), [sheet])
+  const rowCount = Math.max(extent.rows + EXTRA_ROWS, focus.row + 1 + EXTRA_ROWS)
+  const colCount = Math.max(extent.cols + EXTRA_COLS, MIN_COLS, focus.col + 2)
+  const frozenRows = Math.min(sheet.frozen?.rows ?? 0, 20)
+  const selection: CellRange = normalizeRange(anchor, focus)
+
+  const colWidth = React.useCallback((col: number) => sheet.colWidths?.[columnLetter(col)] ?? DEFAULT_COL_WIDTH, [sheet.colWidths])
+  const colLefts = React.useMemo(() => {
+    const lefts: number[] = []
+    let x = ROW_HEADER_WIDTH
+    for (let c = 0; c < colCount; c++) {
+      lefts.push(x)
+      x += colWidth(c)
+    }
+    lefts.push(x)
+    return lefts
+  }, [colCount, colWidth])
+  const totalWidth = colLefts[colCount]!
+
+  // ── Editing ────────────────────────────────────────────────────────────────
+
+  const change = React.useCallback(
+    (next: SheetContent) => {
+      if (!onChange) return
+      dirty.current = true
+      onChange(next)
+    },
+    [onChange],
+  )
+
+  const commitTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleCommit = React.useCallback(() => {
+    if (!onCommit || !dirty.current) return
+    if (commitTimer.current) clearTimeout(commitTimer.current)
+    commitTimer.current = setTimeout(() => {
+      commitTimer.current = null
+      if (!dirty.current) return
+      dirty.current = false
+      onCommit(latest.current)
+    }, COMMIT_DEBOUNCE_MS)
+  }, [onCommit])
+  React.useEffect(
+    () => () => {
+      if (commitTimer.current) {
+        clearTimeout(commitTimer.current)
+        if (dirty.current) onCommit?.(latest.current)
+      }
+    },
+    [onCommit],
+  )
+
+  const select = React.useCallback((at: CellAddress, extend = false) => {
+    const clamped = { row: Math.max(0, at.row), col: Math.max(0, at.col) }
+    setFocus(clamped)
+    if (!extend) setAnchor(clamped)
+  }, [])
+
+  const startEdit = (text: string | undefined, where: Editing['in'] = 'cell') => {
+    if (readOnly) return
+    setEditing({ text: text ?? cellInputText(sheet.cells[cellKey(focus.row, focus.col)]), in: where })
+  }
+
+  const commitEdit = (move?: { dRow: number; dCol: number }) => {
+    if (!editing) return
+    const key = cellKey(focus.row, focus.col)
+    const previous = sheet.cells[key]
+    if (editing.text !== cellInputText(previous)) change(setCell(content, activeIndex, key, cellFromInput(editing.text, previous)))
+    setEditing(null)
+    if (move) select({ row: focus.row + move.dRow, col: focus.col + move.dCol })
+    gridRef.current?.focus()
+  }
+
+  const cancelEdit = () => {
+    setEditing(null)
+    gridRef.current?.focus()
+  }
+
+  // Keep the focused cell in view (below the header and frozen rows).
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    if (focus.row >= frozenRows) {
+      const y = HEADER_HEIGHT + focus.row * SHEET_ROW_HEIGHT
+      const visibleTop = el.scrollTop + HEADER_HEIGHT + frozenRows * SHEET_ROW_HEIGHT
+      if (y < visibleTop) el.scrollTop = y - HEADER_HEIGHT - frozenRows * SHEET_ROW_HEIGHT
+      else if (y + SHEET_ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = y + SHEET_ROW_HEIGHT - el.clientHeight
+    }
+    const left = colLefts[focus.col]!
+    const right = colLefts[focus.col + 1]!
+    if (left - ROW_HEADER_WIDTH < el.scrollLeft) el.scrollLeft = left - ROW_HEADER_WIDTH
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth
+  }, [focus, frozenRows, colLefts])
+
+  // ── Keyboard and clipboard ────────────────────────────────────────────────
+
+  const onGridKeyDown = (e: React.KeyboardEvent) => {
+    if (editing) return
+    const mod = e.metaKey || e.ctrlKey
+    const move = (dRow: number, dCol: number) => {
+      e.preventDefault()
+      select({ row: focus.row + dRow, col: focus.col + dCol }, e.shiftKey)
+    }
+    switch (e.key) {
+      case 'ArrowUp':
+        return move(mod ? -focus.row : -1, 0)
+      case 'ArrowDown':
+        return move(mod ? Math.max(extent.rows - 1 - focus.row, 1) : 1, 0)
+      case 'ArrowLeft':
+        return move(0, mod ? -focus.col : -1)
+      case 'ArrowRight':
+        return move(0, 1)
+      case 'PageDown':
+        return move(Math.floor(height / SHEET_ROW_HEIGHT) - 2, 0)
+      case 'PageUp':
+        return move(-(Math.floor(height / SHEET_ROW_HEIGHT) - 2), 0)
+      case 'Home':
+        e.preventDefault()
+        return select({ row: mod ? 0 : focus.row, col: 0 })
+      case 'Tab':
+        e.preventDefault()
+        return select({ row: focus.row, col: focus.col + (e.shiftKey ? -1 : 1) })
+      case 'Enter':
+        e.preventDefault()
+        if (readOnly) return select({ row: focus.row + (e.shiftKey ? -1 : 1), col: focus.col })
+        return startEdit(undefined)
+      case 'F2':
+        e.preventDefault()
+        return startEdit(undefined)
+      case 'Delete':
+      case 'Backspace':
+        if (readOnly) return
+        e.preventDefault()
+        return change(clearRange(content, activeIndex, selection))
+    }
+    if (mod && e.key.toLowerCase() === 'd' && !readOnly) {
+      e.preventDefault()
+      return change(fillDown(content, activeIndex, selection))
+    }
+    if (mod && e.key.toLowerCase() === 'a') {
+      e.preventDefault()
+      setAnchor({ row: 0, col: 0 })
+      setFocus({ row: extent.rows - 1, col: extent.cols - 1 })
+      return
+    }
+    if (!mod && !e.altKey && e.key.length === 1 && !readOnly) {
+      e.preventDefault()
+      startEdit(e.key)
+    }
+  }
+
+  const onCopy = (e: React.ClipboardEvent) => {
+    if (editing) return
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', rangeToTsv(content, activeIndex, selection, computed))
+  }
+
+  const onCut = (e: React.ClipboardEvent) => {
+    if (editing || readOnly) return
+    onCopy(e)
+    change(clearRange(content, activeIndex, selection))
+  }
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (editing || readOnly) return
+    const text = e.clipboardData.getData('text/plain')
+    if (!text) return
+    e.preventDefault()
+    const result = pasteTsv(content, activeIndex, selection.start, text)
+    change(result.content)
+    setAnchor(result.range.start)
+    setFocus(result.range.end)
+  }
+
+  const onBlurWithin = (e: React.FocusEvent) => {
+    if (rootRef.current && e.relatedTarget instanceof Node && rootRef.current.contains(e.relatedTarget)) return
+    scheduleCommit()
+  }
+
+  // ── Mouse ─────────────────────────────────────────────────────────────────
+
+  React.useEffect(() => {
+    const up = () => {
+      dragging.current = false
+    }
+    window.addEventListener('mouseup', up)
+    return () => window.removeEventListener('mouseup', up)
+  }, [])
+
+  const onCellMouseDown = (e: React.MouseEvent, at: CellAddress) => {
+    if (e.button !== 0) return
+    if (editing) commitEdit()
+    e.preventDefault()
+    gridRef.current?.focus()
+    select(at, e.shiftKey)
+    dragging.current = true
+  }
+
+  const onCellMouseEnter = (at: CellAddress) => {
+    if (dragging.current) setFocus(at)
+  }
+
+  const selectColumn = (col: number) => {
+    if (editing) commitEdit()
+    setAnchor({ row: frozenRows, col })
+    setFocus({ row: Math.max(extent.rows - 1, frozenRows), col })
+    gridRef.current?.focus()
+  }
+
+  // ── Toolbar actions ───────────────────────────────────────────────────────
+
+  const activeCell = sheet.cells[cellKey(focus.row, focus.col)]
+  const activeFormat: SheetFormat = activeCell?.fmt ?? 'general'
+  const sort = (direction: 'asc' | 'desc') => change(sortByColumn(content, activeIndex, focus.col, direction, computed))
+  const onAddSheet = () => {
+    const next = addSheet(content)
+    change(next.content)
+    setSheetIndex(next.index)
+    select({ row: 0, col: 0 })
+  }
+
+  // ── Rows in view ──────────────────────────────────────────────────────────
+
+  const bodyHeight = height - HEADER_HEIGHT - frozenRows * SHEET_ROW_HEIGHT
+  const first = Math.max(frozenRows, Math.floor(scrollTop / SHEET_ROW_HEIGHT) + frozenRows - OVERSCAN)
+  const last = Math.min(rowCount - 1, Math.ceil((scrollTop + bodyHeight) / SHEET_ROW_HEIGHT) + frozenRows + OVERSCAN)
+
+  /** A row, absolutely placed: body rows in the grid, frozen rows inside the sticky frozen block. */
+  const renderRow = (row: number, frozen: boolean) => {
+    const top = frozen ? row * SHEET_ROW_HEIGHT : HEADER_HEIGHT + row * SHEET_ROW_HEIGHT
+    const cells: React.ReactNode[] = []
+    for (let col = 0; col < colCount; col++) {
+      const key = cellKey(row, col)
+      const cell = sheet.cells[key]
+      const value = values?.get(key)
+      const selected = rangeContains(selection, { row, col })
+      const isFocus = focus.row === row && focus.col === col
+      const isNumber = typeof value === 'number'
+      const isError = isSheetError(value)
+      const text = formatCellValue(value, cell?.fmt, { locale })
+      cells.push(
+        <div
+          key={col}
+          id={`${gridId}-${key}`}
+          role="gridcell"
+          aria-colindex={col + 2}
+          aria-selected={selected}
+          aria-label={isFocus ? `${key} ${text}` : undefined}
+          data-cell={key}
+          className={cn(
+            'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]',
+            isNumber && 'text-right tabular-nums',
+            isError && 'text-destructive',
+            row < frozenRows && 'bg-sunken font-medium',
+            selected && !isFocus && 'bg-accent/10',
+          )}
+          style={{ left: colLefts[col], width: colWidth(col) }}
+          onMouseDown={(e) => onCellMouseDown(e, { row, col })}
+          onMouseEnter={() => onCellMouseEnter({ row, col })}
+          onDoubleClick={() => startEdit(undefined)}
+          title={cell?.f !== undefined ? `=${cell.f}` : undefined}
+        >
+          {isFocus && editing?.in === 'cell' ? null : text}
+        </div>,
+      )
+    }
+    return (
+      <div
+        key={row}
+        role="row"
+        aria-rowindex={row + 2}
+        className="absolute left-0"
+        style={{ top, height: SHEET_ROW_HEIGHT, width: totalWidth }}
+      >
+        <div
+          role="rowheader"
+          className={cn(
+            'sticky left-0 z-[1] h-full border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary',
+            row >= selection.start.row && row <= selection.end.row && 'text-foreground font-medium',
+          )}
+          style={{ width: ROW_HEADER_WIDTH }}
+        >
+          {row + 1}
+        </div>
+        {cells}
+      </div>
+    )
+  }
+
+  const bodyRows: React.ReactNode[] = []
+  for (let row = first; row <= last; row++) bodyRows.push(renderRow(row, false))
+
+  const focusKey = cellKey(focus.row, focus.col)
+  const editorStyle: React.CSSProperties | undefined =
+    editing?.in === 'cell'
+      ? {
+          left: colLefts[focus.col],
+          top: HEADER_HEIGHT + focus.row * SHEET_ROW_HEIGHT,
+          width: Math.max(colWidth(focus.col), 160),
+          height: SHEET_ROW_HEIGHT,
+        }
+      : undefined
+
+  const onEditorKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      commitEdit({ dRow: e.shiftKey ? -1 : 1, dCol: 0 })
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      commitEdit({ dRow: 0, dCol: e.shiftKey ? -1 : 1 })
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      cancelEdit()
+    }
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-background', className)}
+      onBlur={onBlurWithin}
+      data-sheet-grid=""
+    >
+      <div className="flex h-9 items-center gap-1 border-b border-subtle px-2">
+        <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
+          {rangeKey(selection)}
+        </span>
+        <span aria-hidden className="text-tertiary italic">
+          fx
+        </span>
+        <input
+          aria-label={t('sheet.formulaBar')}
+          data-sheet-formula-bar=""
+          className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[12px] outline-none focus:border-accent"
+          value={editing ? editing.text : cellInputText(activeCell)}
+          readOnly={readOnly}
+          onFocus={() => {
+            if (!editing && !readOnly) setEditing({ text: cellInputText(activeCell), in: 'bar' })
+          }}
+          onChange={(e) => setEditing({ text: e.target.value, in: 'bar' })}
+          onKeyDown={onEditorKeyDown}
+        />
+        {!readOnly && (
+          <>
+            <select
+              aria-label={t('sheet.numberFormat')}
+              className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[12px]"
+              value={activeFormat}
+              onChange={(e) => change(setRangeFormat(content, activeIndex, selection, e.target.value as SheetFormat))}
+            >
+              {SHEET_FORMATS.map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {t(`sheet.format.${fmt}`)}
+                </option>
+              ))}
+            </select>
+            <TurnIconButton aria-label={t('sheet.sortAscending')} tooltip icon={<ArrowDownAZ />} onClick={() => sort('asc')} />
+            <TurnIconButton aria-label={t('sheet.sortDescending')} tooltip icon={<ArrowDownZA />} onClick={() => sort('desc')} />
+            <TurnIconButton aria-label={t('sheet.fillDown')} tooltip icon={<ArrowDownToLine />} onClick={() => change(fillDown(content, activeIndex, selection))} />
+          </>
+        )}
+        {onExportCsv && <TurnIconButton aria-label={t('sheet.exportCsv')} tooltip icon={<FileText />} onClick={() => onExportCsv(activeIndex)} />}
+        {onExportXlsx && <TurnIconButton aria-label={t('sheet.exportXlsx')} tooltip icon={<FileSpreadsheet />} onClick={onExportXlsx} />}
+      </div>
+
+      <div
+        ref={scrollRef}
+        className="relative overflow-auto"
+        style={{ height }}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      >
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label={label}
+          aria-readonly={readOnly}
+          aria-rowcount={rowCount + 1}
+          aria-colcount={colCount + 1}
+          aria-multiselectable
+          aria-activedescendant={`${gridId}-${focusKey}`}
+          tabIndex={0}
+          className="relative outline-none"
+          style={{ width: totalWidth, height: HEADER_HEIGHT + rowCount * SHEET_ROW_HEIGHT }}
+          onKeyDown={onGridKeyDown}
+          onCopy={onCopy}
+          onCut={onCut}
+          onPaste={onPaste}
+        >
+          <div role="row" aria-rowindex={1} className="sticky top-0 z-[3] flex" style={{ height: HEADER_HEIGHT, width: totalWidth }}>
+            <div className="sticky left-0 z-[1] border-b border-r border-subtle bg-sunken" style={{ width: ROW_HEADER_WIDTH }} />
+            {Array.from({ length: colCount }, (_, col) => (
+              <div
+                key={col}
+                role="columnheader"
+                aria-colindex={col + 2}
+                className={cn(
+                  'flex-none cursor-pointer select-none border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary hover:text-foreground',
+                  col >= selection.start.col && col <= selection.end.col && 'text-foreground font-medium',
+                )}
+                style={{ width: colWidth(col) }}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  selectColumn(col)
+                }}
+              >
+                {columnLetter(col)}
+              </div>
+            ))}
+          </div>
+          {frozenRows > 0 && (
+            <div className="sticky z-[2] bg-background" style={{ top: HEADER_HEIGHT, height: frozenRows * SHEET_ROW_HEIGHT, width: totalWidth }}>
+              {Array.from({ length: frozenRows }, (_, row) => renderRow(row, true))}
+            </div>
+          )}
+          {bodyRows}
+          {editing?.in === 'cell' && (
+            <input
+              autoFocus
+              aria-label={t('sheet.editCell', { cell: focusKey })}
+              data-sheet-cell-editor=""
+              className="absolute z-[4] rounded-none border-2 border-accent bg-background px-1 font-mono text-[13px] outline-none"
+              style={editorStyle}
+              value={editing.text}
+              onChange={(e) => setEditing({ text: e.target.value, in: 'cell' })}
+              onKeyDown={onEditorKeyDown}
+              onBlur={() => commitEdit()}
+            />
+          )}
+          {!editing && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute z-[1] border-2 border-accent"
+              style={{ left: colLefts[focus.col], top: HEADER_HEIGHT + focus.row * SHEET_ROW_HEIGHT, width: colWidth(focus.col) + 1, height: SHEET_ROW_HEIGHT + 1 }}
+            />
+          )}
+        </div>
+      </div>
+
+      <div role="tablist" aria-label={t('sheet.sheets')} className="flex h-8 items-center gap-0.5 border-t border-subtle bg-sunken px-1">
+        {content.sheets.map((s, i) => (
+          <button
+            key={s.name}
+            type="button"
+            role="tab"
+            aria-selected={i === activeIndex}
+            className={cn(
+              'h-6 rounded-sm px-2.5 text-[12px] text-secondary hover:bg-fill-hover',
+              i === activeIndex && 'bg-background text-foreground shadow-minimal',
+            )}
+            onClick={() => {
+              if (editing) commitEdit()
+              setSheetIndex(i)
+              select({ row: 0, col: 0 })
+            }}
+          >
+            {s.name}
+          </button>
+        ))}
+        {!readOnly && <TurnIconButton aria-label={t('sheet.addSheet')} tooltip icon={<Plus />} onClick={onAddSheet} />}
+      </div>
+    </div>
+  )
+}

@@ -105,6 +105,7 @@
     "./threads/auto-resolve": "./src/threads/auto-resolve.ts",
     "./threads/setup": "./src/threads/setup.ts",
     "./memory": "./src/memory/index.ts",
+    "./artifact-types/sheet": "./src/artifact-types/sheet/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",
     "./pages/data-store": "./src/pages/data-store.ts",

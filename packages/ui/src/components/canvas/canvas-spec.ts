@@ -50,6 +50,8 @@ interface ElementBase {
   rotate: number
   /** 0..1 */
   opacity: number
+  /** The name the spec gave the element (`"name": "headline"`), for edits and design-rule findings */
+  name?: string
 }
 
 export interface TextElement extends ElementBase {
@@ -67,6 +69,8 @@ export interface TextElement extends ElementBase {
   fill?: string
   radius: number
   padding: number
+  /** A font family of this element only (else the theme's) */
+  fontFamily?: string
 }
 
 export type ShapeKind = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow'
@@ -82,6 +86,8 @@ export interface ShapeElement extends ElementBase {
   textColor: string
   fontSize: number
   bold: boolean
+  /** A font family of this element's text only (else the theme's) */
+  fontFamily?: string
 }
 
 export interface ImageElement extends ElementBase {
@@ -128,6 +134,8 @@ export interface TableElement extends ElementBase {
 export type CanvasElement = TextElement | ShapeElement | ImageElement | ChartElement | TableElement
 
 export interface CanvasFrame {
+  /** Stable id: the spec's `"id"`, else `frame-1`, `frame-2`… (`slide-N` for slides). Edits target frames by it. */
+  id: string
   /** Slide title or design frame name (navigation labels, file names) */
   name: string
   width: number
@@ -290,6 +298,17 @@ function color(value: unknown, fallback: string | undefined): string | undefined
   return normalizeColor(value) ?? fallback
 }
 
+/** A font family list that can go into CSS and XML: letters, digits, spaces, commas, quotes and dashes. */
+export function safeFontFamily(value: unknown): string | undefined {
+  const font = str(value, 200)?.trim()
+  return font && /^[\w\s,'"-]+$/.test(font) ? font : undefined
+}
+
+/** A frame or element id from the spec: letters, digits, `-` and `_`, at most 64. */
+function safeId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : undefined
+}
+
 // ── Theme resolution ─────────────────────────────────────────────────────────
 
 export function resolveTheme(value: unknown): CanvasTheme {
@@ -364,6 +383,7 @@ function parseBox(raw: Json, ctx: ElementContext) {
     h: num(raw.h ?? raw.height, H / 4, 0, H * 4),
     rotate: num(raw.rotate, 0, -360, 360),
     opacity: num(raw.opacity, 1, 0, 1),
+    ...(safeId(raw.name) ? { name: raw.name as string } : {}),
   }
 }
 
@@ -413,6 +433,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         fill: color(raw.fill, undefined),
         radius: num(raw.radius, 0, 0, 1000),
         padding: num(raw.padding, raw.fill ? 16 : 0, 0, 400),
+        ...(safeFontFamily(raw.fontFamily ?? raw.font) ? { fontFamily: safeFontFamily(raw.fontFamily ?? raw.font) } : {}),
       }
     }
     case 'shape': {
@@ -433,6 +454,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         textColor: color(raw.textColor ?? raw.color, theme.foreground),
         fontSize: num(raw.fontSize, 20, 6, 400),
         bold: bool(raw.bold, false),
+        ...(safeFontFamily(raw.fontFamily ?? raw.font) ? { fontFamily: safeFontFamily(raw.fontFamily ?? raw.font) } : {}),
       }
     }
     case 'image': {
@@ -744,6 +766,7 @@ function compileSlides(spec: Json, theme: CanvasTheme): CanvasFrame[] {
     }
     const title = str(raw.title, 200)
     return {
+      id: safeId(raw.id) ?? `slide-${index + 1}`,
       name: title || `Slide ${index + 1}`,
       width: W,
       height: H,
@@ -770,6 +793,7 @@ function compileDesign(spec: Json, theme: CanvasTheme): CanvasFrame[] {
     const width = num(raw.width ?? preset?.width, 1440, CANVAS_LIMITS.minFrameSize, CANVAS_LIMITS.maxFrameSize)
     const height = num(raw.height ?? preset?.height, 900, CANVAS_LIMITS.minFrameSize, CANVAS_LIMITS.maxFrameSize)
     return {
+      id: safeId(raw.id) ?? `frame-${index + 1}`,
       name: str(raw.name, 200) || `Frame ${index + 1}`,
       width,
       height,

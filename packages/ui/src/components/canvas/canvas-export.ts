@@ -50,10 +50,16 @@ function frameFileName(canvas: CompiledCanvas, index: number, ext: string): stri
   return `${fileStem(canvas.title)}-${label}.${ext}`
 }
 
-export async function exportFramePng(canvas: CompiledCanvas, index: number, images?: ImageDataMap): Promise<void> {
+/** PNG bytes of one frame; `scale` 1 gives the frame's own pixel size (design artifacts), 2 a sharper image (chat). */
+export async function frameToPng(canvas: CompiledCanvas, index: number, images?: ImageDataMap, scale = 2): Promise<Uint8Array | undefined> {
   const frame = canvas.frames[index]
-  if (!frame) return
-  const png = await svgToPng(renderFrameSvg(frame, renderOptions(canvas, images)), frame.width, frame.height)
+  if (!frame) return undefined
+  return svgToPng(renderFrameSvg(frame, renderOptions(canvas, images)), frame.width, frame.height, scale)
+}
+
+export async function exportFramePng(canvas: CompiledCanvas, index: number, images?: ImageDataMap, scale = 2): Promise<void> {
+  const png = await frameToPng(canvas, index, images, scale)
+  if (!png) return
   downloadBytes(png, frameFileName(canvas, index, 'png'), 'image/png')
 }
 

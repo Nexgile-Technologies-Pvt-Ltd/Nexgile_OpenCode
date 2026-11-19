@@ -1,0 +1,546 @@
+/**
+ * Sheet artifacts (ART-43, #276): the content, number formats, and the grid's operations
+ * (typing, paste of a TSV range, fill down, sort by column), CSV export and the agent's
+ * cell-addressed edits.
+ *
+ * Content: `{ sheets: [{ name, cells: { A1: { v, f?, fmt? } }, colWidths, frozen }] }`.
+ *
+ * Pure and browser-safe.
+ */
+
+import { z } from 'zod'
+import {
+  computeWorkbook,
+  dateToSerial,
+  formatGeneralNumber,
+  isSheetError,
+  serialToDate,
+  shiftFormula,
+  type CellValue,
+  type ComputedSheet,
+  type Scalar,
+} from './formula.ts'
+import { cellKey, columnLetter, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, type CellAddress, type CellRange } from './refs.ts'
+
+// ── Content ──────────────────────────────────────────────────────────────────
+
+export const SHEET_FORMATS = ['general', 'number', 'currency', 'percent', 'date', 'text'] as const
+export type SheetFormat = (typeof SHEET_FORMATS)[number]
+
+export interface SheetCell {
+  v?: Scalar
+  /** A formula without the leading `=` (a leading `=` is accepted and dropped). */
+  f?: string
+  fmt?: SheetFormat
+}
+
+export interface SheetFrozen {
+  rows: number
+  cols: number
+}
+
+export interface SheetTab {
+  name: string
+  cells: Record<string, SheetCell>
+  /** Column widths in px, by column letter. */
+  colWidths?: Record<string, number>
+  frozen?: SheetFrozen
+}
+
+export interface SheetContent {
+  sheets: SheetTab[]
+}
+
+const scalar = z.union([z.number().finite(), z.string().max(32_000), z.boolean(), z.null()])
+
+const cellSchema = z
+  .object({
+    v: scalar.optional(),
+    f: z.string().max(8_000).optional(),
+    fmt: z.enum(SHEET_FORMATS).optional(),
+  })
+  .strict()
+
+const sheetSchema = z.object({
+  name: z.string().min(1).max(31),
+  cells: z.record(z.string(), cellSchema),
+  colWidths: z.record(z.string(), z.number().min(16).max(2_000)).optional(),
+  frozen: z.object({ rows: z.number().int().min(0).max(100), cols: z.number().int().min(0).max(26) }).optional(),
+})
+
+export const sheetContentSchema = z.object({ sheets: z.array(sheetSchema).min(1).max(50) })
+
+export type SheetParseResult = { ok: true; content: SheetContent } | { ok: false; error: string }
+
+/** Parses and checks sheet content (JSON text or a value): A1 keys, unique sheet names, limits. */
+export function parseSheetContent(input: unknown): SheetParseResult {
+  let data = input
+  if (typeof input === 'string') {
+    try {
+      data = JSON.parse(input)
+    } catch (e) {
+      return { ok: false, error: `not JSON: ${(e as Error).message}` }
+    }
+  }
+  const parsed = sheetContentSchema.safeParse(data)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!
+    return { ok: false, error: `${issue.path.join('.') || 'content'}: ${issue.message}` }
+  }
+  const seen = new Set<string>()
+  for (const sheet of parsed.data.sheets) {
+    const lower = sheet.name.toLowerCase()
+    if (seen.has(lower)) return { ok: false, error: `two sheets are named "${sheet.name}"` }
+    seen.add(lower)
+    for (const key of Object.keys(sheet.cells)) {
+      const at = parseCellKey(key)
+      if (!at || key.includes('$')) return { ok: false, error: `sheets.${sheet.name}.cells: "${key}" is not a cell like A1` }
+      if (at.row >= SHEET_MAX_ROWS || at.col >= SHEET_MAX_COLS) return { ok: false, error: `${key} is outside the sheet` }
+    }
+  }
+  const sheets: SheetTab[] = parsed.data.sheets.map((sheet) => ({
+    ...sheet,
+    cells: Object.fromEntries(
+      Object.entries(sheet.cells).map(([key, cell]) => [
+        key.toUpperCase(),
+        cell.f !== undefined ? { ...cell, f: cell.f.replace(/^=/, '') } : cell,
+      ]),
+    ),
+  }))
+  return { ok: true, content: { sheets } }
+}
+
+export function emptySheetContent(name = 'Sheet1'): SheetContent {
+  return { sheets: [{ name, cells: {} }] }
+}
+
+/** Every formula of the workbook computed: sheet name → cell key → value. */
+export function computeSheetContent(content: SheetContent, now?: () => Date): Map<string, ComputedSheet> {
+  return computeWorkbook(
+    content.sheets.map((s) => ({ name: s.name, cells: s.cells })),
+    now,
+  )
+}
+
+/** The rows and columns a sheet uses (its bounding box), at least 1×1. */
+export function sheetExtent(sheet: SheetTab): { rows: number; cols: number } {
+  let rows = 0
+  let cols = 0
+  for (const key of Object.keys(sheet.cells)) {
+    const at = parseCellKey(key)
+    if (!at) continue
+    rows = Math.max(rows, at.row + 1)
+    cols = Math.max(cols, at.col + 1)
+  }
+  return { rows: Math.max(rows, 1), cols: Math.max(cols, 1) }
+}
+
+// ── Display ──────────────────────────────────────────────────────────────────
+
+export interface SheetFormatOptions {
+  locale?: string
+  currency?: string
+}
+
+/** A computed value as the grid shows it in its format. */
+export function formatCellValue(value: CellValue | undefined, fmt: SheetFormat = 'general', options: SheetFormatOptions = {}): string {
+  if (value === undefined || value === null) return ''
+  if (isSheetError(value)) return value.code
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+  if (typeof value === 'string') return value
+  const locale = options.locale
+  switch (fmt) {
+    case 'number':
+      return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+    case 'currency':
+      return new Intl.NumberFormat(locale, { style: 'currency', currency: options.currency ?? 'USD' }).format(value)
+    case 'percent':
+      return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(value)
+    case 'date': {
+      const d = serialToDate(value)
+      return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10)
+    }
+    default:
+      return formatGeneralNumber(value)
+  }
+}
+
+/** What the formula bar and an edit start with: `=formula` or the raw value. */
+export function cellInputText(cell: SheetCell | undefined): string {
+  if (!cell) return ''
+  if (cell.f !== undefined) return `=${cell.f}`
+  if (cell.v === undefined || cell.v === null) return ''
+  if (typeof cell.v === 'boolean') return cell.v ? 'TRUE' : 'FALSE'
+  if (typeof cell.v === 'number' && cell.fmt === 'date') return formatCellValue(cell.v, 'date')
+  return String(cell.v)
+}
+
+/**
+ * What a person typed into a cell, read as a cell: `=…` a formula, numbers (with `,`,
+ * a currency sign or a trailing % that also sets the format), TRUE/FALSE, ISO dates,
+ * else text. An empty input clears the cell (undefined). Keeps the cell's format.
+ */
+export function cellFromInput(text: string, previous?: SheetCell): SheetCell | undefined {
+  const fmt = previous?.fmt
+  const keep = (cell: SheetCell): SheetCell => (fmt && !cell.fmt ? { ...cell, fmt } : cell)
+  if (text === '') return fmt ? { fmt } : undefined
+  if (fmt === 'text') return { v: text, fmt }
+  if (text.startsWith('=') && text.length > 1) return keep({ f: text.slice(1) })
+  const trimmed = text.trim()
+  const upper = trimmed.toUpperCase()
+  if (upper === 'TRUE' || upper === 'FALSE') return keep({ v: upper === 'TRUE' })
+  const pct = /^(-?[\d,]*\.?\d+)\s*%$/.exec(trimmed)
+  if (pct) {
+    const n = Number(pct[1]!.replace(/,/g, ''))
+    if (Number.isFinite(n)) return { v: n / 100, fmt: fmt ?? 'percent' }
+  }
+  const money = /^(-?)[$€£¥]\s?([\d,]*\.?\d+)$/.exec(trimmed)
+  if (money) {
+    const n = Number(`${money[1]}${money[2]!.replace(/,/g, '')}`)
+    if (Number.isFinite(n)) return { v: n, fmt: fmt ?? 'currency' }
+  }
+  if (/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed) || /^-?\.\d+$/.test(trimmed)) {
+    return keep({ v: Number(trimmed.replace(/,/g, '')) })
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  if (iso) {
+    const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])))
+    if (!Number.isNaN(d.getTime())) return { v: dateToSerial(d), fmt: fmt ?? 'date' }
+  }
+  return keep({ v: text })
+}
+
+// ── Edits ────────────────────────────────────────────────────────────────────
+
+/** A copy of the content with one sheet replaced. */
+function withSheet(content: SheetContent, index: number, sheet: SheetTab): SheetContent {
+  return { sheets: content.sheets.map((s, i) => (i === index ? sheet : s)) }
+}
+
+export function setCell(content: SheetContent, sheetIndex: number, key: string, cell: SheetCell | undefined): SheetContent {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return content
+  const cells = { ...sheet.cells }
+  if (cell === undefined || (cell.v === undefined && cell.f === undefined && !cell.fmt)) delete cells[key]
+  else cells[key] = cell
+  return withSheet(content, sheetIndex, { ...sheet, cells })
+}
+
+/** Rows of a TSV clipboard (Excel, Sheets and the grid's own copy): tabs and newlines, quoted fields. */
+export function parseTsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let i = 0
+  let quoted = false
+  const src = text.replace(/\r\n?/g, '\n')
+  while (i < src.length) {
+    const ch = src[i]!
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"'
+        i += 2
+        continue
+      }
+      if (ch === '"') {
+        quoted = false
+        i++
+        continue
+      }
+      field += ch
+      i++
+      continue
+    }
+    if (ch === '"' && field === '') {
+      quoted = true
+      i++
+      continue
+    }
+    if (ch === '\t') {
+      row.push(field)
+      field = ''
+    } else if (ch === '\n') {
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+    } else field += ch
+    i++
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows
+}
+
+function quoteDelimited(text: string, delimiter: string): string {
+  return text.includes(delimiter) || text.includes('\n') || text.includes('"') ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** A range as TSV for the clipboard: what the cells show (formulas' values), like a spreadsheet's copy. */
+export function rangeToTsv(content: SheetContent, sheetIndex: number, range: CellRange, computed?: Map<string, ComputedSheet>): string {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return ''
+  const values = (computed ?? computeSheetContent(content)).get(sheet.name)
+  const lines: string[] = []
+  for (let r = range.start.row; r <= range.end.row; r++) {
+    const cols: string[] = []
+    for (let c = range.start.col; c <= range.end.col; c++) {
+      const key = cellKey(r, c)
+      const cell = sheet.cells[key]
+      cols.push(quoteDelimited(formatCellValue(values?.get(key), cell?.fmt === 'date' ? 'date' : 'general'), '\t'))
+    }
+    lines.push(cols.join('\t'))
+  }
+  return lines.join('\n')
+}
+
+/** Pastes TSV text with its top-left at `at`; each field is read as typed input. */
+export function pasteTsv(content: SheetContent, sheetIndex: number, at: CellAddress, text: string): { content: SheetContent; range: CellRange } {
+  const rows = parseTsv(text)
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet || rows.length === 0) return { content, range: { start: at, end: at } }
+  const cells = { ...sheet.cells }
+  let maxCol = 0
+  rows.forEach((fields, r) => {
+    fields.forEach((field, c) => {
+      const key = cellKey(at.row + r, at.col + c)
+      const cell = cellFromInput(field, cells[key])
+      if (cell) cells[key] = cell
+      else delete cells[key]
+      maxCol = Math.max(maxCol, c)
+    })
+  })
+  return {
+    content: withSheet(content, sheetIndex, { ...sheet, cells }),
+    range: { start: at, end: { row: at.row + rows.length - 1, col: at.col + maxCol } },
+  }
+}
+
+/** Fill down: each column of the range takes its first row, formulas shifted per row. */
+export function fillDown(content: SheetContent, sheetIndex: number, range: CellRange): SheetContent {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet || range.end.row <= range.start.row) return content
+  const cells = { ...sheet.cells }
+  for (let c = range.start.col; c <= range.end.col; c++) {
+    const source = sheet.cells[cellKey(range.start.row, c)]
+    for (let r = range.start.row + 1; r <= range.end.row; r++) {
+      const key = cellKey(r, c)
+      if (!source) delete cells[key]
+      else if (source.f !== undefined) cells[key] = { ...source, f: shiftFormula(source.f, r - range.start.row, 0), v: undefined }
+      else cells[key] = { ...source }
+    }
+  }
+  for (const key of Object.keys(cells)) if (cells[key]!.v === undefined && cells[key]!.f === undefined && !cells[key]!.fmt) delete cells[key]
+  return withSheet(content, sheetIndex, { ...sheet, cells })
+}
+
+/** Clears every cell of a range (formats too). */
+export function clearRange(content: SheetContent, sheetIndex: number, range: CellRange): SheetContent {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return content
+  const cells = { ...sheet.cells }
+  for (let r = range.start.row; r <= range.end.row; r++) for (let c = range.start.col; c <= range.end.col; c++) delete cells[cellKey(r, c)]
+  return withSheet(content, sheetIndex, { ...sheet, cells })
+}
+
+export function setRangeFormat(content: SheetContent, sheetIndex: number, range: CellRange, fmt: SheetFormat): SheetContent {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return content
+  const cells = { ...sheet.cells }
+  for (let r = range.start.row; r <= range.end.row; r++) {
+    for (let c = range.start.col; c <= range.end.col; c++) {
+      const key = cellKey(r, c)
+      const cell = cells[key]
+      if (fmt === 'general') {
+        if (cell) {
+          const { fmt: _drop, ...rest } = cell
+          if (rest.v === undefined && rest.f === undefined) delete cells[key]
+          else cells[key] = rest
+        }
+      } else cells[key] = { ...(cell ?? {}), fmt }
+    }
+  }
+  return withSheet(content, sheetIndex, { ...sheet, cells })
+}
+
+/**
+ * Sorts the rows below the frozen header by one column (computed values: numbers before
+ * text, blanks last). Rows move whole; formulas in moved rows are shifted by the distance
+ * they moved, as a spreadsheet's sort does.
+ */
+export function sortByColumn(content: SheetContent, sheetIndex: number, col: number, direction: 'asc' | 'desc', computed?: Map<string, ComputedSheet>): SheetContent {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return content
+  const values = (computed ?? computeSheetContent(content)).get(sheet.name) ?? new Map()
+  const header = sheet.frozen?.rows ?? 0
+  const { rows, cols } = sheetExtent(sheet)
+  const order = Array.from({ length: Math.max(rows - header, 0) }, (_, i) => header + i)
+  const keyOf = (row: number) => values.get(cellKey(row, col)) ?? null
+  const rank = (v: CellValue) => (v === null || v === '' ? 2 : typeof v === 'number' ? 0 : 1)
+  order.sort((a, b) => {
+    const va = keyOf(a)
+    const vb = keyOf(b)
+    const ra = rank(va)
+    const rb = rank(vb)
+    if (ra !== rb || ra === 2) return ra - rb
+    let c = 0
+    if (typeof va === 'number' && typeof vb === 'number') c = va - vb
+    else c = String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' })
+    return direction === 'asc' ? c : -c
+  })
+  const cells: Record<string, SheetCell> = {}
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    const at = parseCellKey(key)
+    if (at && at.row < header) cells[key] = cell
+  }
+  order.forEach((fromRow, i) => {
+    const toRow = header + i
+    for (let c = 0; c < cols; c++) {
+      const cell = sheet.cells[cellKey(fromRow, c)]
+      if (!cell) continue
+      cells[cellKey(toRow, c)] = cell.f !== undefined ? { ...cell, f: shiftFormula(cell.f, toRow - fromRow, 0) } : cell
+    }
+  })
+  return withSheet(content, sheetIndex, { ...sheet, cells })
+}
+
+export function addSheet(content: SheetContent): { content: SheetContent; index: number } {
+  const names = new Set(content.sheets.map((s) => s.name.toLowerCase()))
+  let n = content.sheets.length + 1
+  while (names.has(`sheet${n}`)) n++
+  return { content: { sheets: [...content.sheets, { name: `Sheet${n}`, cells: {} }] }, index: content.sheets.length }
+}
+
+// ── CSV ──────────────────────────────────────────────────────────────────────
+
+/** One sheet as CSV (RFC 4180): computed values in each cell's format, CRLF line ends. */
+export function sheetToCsv(content: SheetContent, sheetIndex: number, computed?: Map<string, ComputedSheet>): string {
+  const sheet = content.sheets[sheetIndex]
+  if (!sheet) return ''
+  const values = (computed ?? computeSheetContent(content)).get(sheet.name)
+  const { rows, cols } = sheetExtent(sheet)
+  const lines: string[] = []
+  for (let r = 0; r < rows; r++) {
+    const fields: string[] = []
+    for (let c = 0; c < cols; c++) {
+      const key = cellKey(r, c)
+      const cell = sheet.cells[key]
+      const v = values?.get(key)
+      // Numbers stay plain (no grouping) so the CSV reads back as numbers; dates as ISO.
+      const text = typeof v === 'number' && cell?.fmt !== 'date' ? formatGeneralNumber(v) : formatCellValue(v, cell?.fmt === 'date' ? 'date' : 'general')
+      fields.push(quoteDelimited(text, ','))
+    }
+    lines.push(fields.join(','))
+  }
+  return `${lines.join('\r\n')}\r\n`
+}
+
+/** A file name for a sheet's CSV: the artifact's title and the sheet's name. */
+export function csvFileName(title: string, sheetName: string): string {
+  const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'
+  return `${safe(title)} - ${safe(sheetName)}.csv`
+}
+
+// ── Agent edits ──────────────────────────────────────────────────────────────
+
+/**
+ * One cell-addressed edit from the agent: `{ path: "cells.B3", cell: { v | f | fmt } }`,
+ * optionally on a named sheet (`sheet`, else the first). `cell: null` clears it. Agents
+ * edit cells, never rewrite the whole sheet (ART-43).
+ */
+export const sheetCellEditSchema = z.object({
+  sheet: z.string().min(1).max(31).optional(),
+  path: z.string().regex(/^cells\.[A-Za-z]{1,3}\d{1,6}$/, 'path is cells.<A1 key>'),
+  cell: cellSchema.nullable(),
+})
+export type SheetCellEdit = z.infer<typeof sheetCellEditSchema>
+
+export type SheetEditResult = { ok: true; content: SheetContent; changed: string[] } | { ok: false; error: string }
+
+export function applySheetCellEdits(content: SheetContent, edits: readonly SheetCellEdit[]): SheetEditResult {
+  let next = content
+  const changed: string[] = []
+  for (const raw of edits) {
+    const parsed = sheetCellEditSchema.safeParse(raw)
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message }
+    const edit = parsed.data
+    const index = edit.sheet ? next.sheets.findIndex((s) => s.name.toLowerCase() === edit.sheet!.toLowerCase()) : 0
+    if (index < 0) return { ok: false, error: `no sheet named "${edit.sheet}"` }
+    const key = edit.path.slice('cells.'.length).toUpperCase()
+    const cell = edit.cell ? (edit.cell.f !== undefined ? { ...edit.cell, f: edit.cell.f.replace(/^=/, '') } : edit.cell) : undefined
+    next = setCell(next, index, key, cell)
+    changed.push(`${next.sheets[index]!.name}!${key}`)
+  }
+  return { ok: true, content: next, changed }
+}
+
+/**
+ * The cells of a sheet as the agent reads them: one line per cell with its key, input and
+ * computed value (`B4 =SUM(B2:B3) → 300`), so `read_artifact` shows what the person sees.
+ */
+export function describeSheetForAgent(content: SheetContent, maxCells = 2_000): string {
+  const computed = computeSheetContent(content)
+  const lines: string[] = []
+  let count = 0
+  for (const sheet of content.sheets) {
+    const { rows, cols } = sheetExtent(sheet)
+    lines.push(`Sheet "${sheet.name}" (${rows} rows × ${cols} columns, ${columnLetter(0)}1:${cellKey(rows - 1, cols - 1)})`)
+    const values = computed.get(sheet.name)
+    const keys = Object.keys(sheet.cells).sort((a, b) => {
+      const pa = parseCellKey(a)!
+      const pb = parseCellKey(b)!
+      return pa.row - pb.row || pa.col - pb.col
+    })
+    for (const key of keys) {
+      if (count++ >= maxCells) {
+        lines.push(`… ${Object.keys(sheet.cells).length - (count - 1)} more cells`)
+        break
+      }
+      const cell = sheet.cells[key]!
+      const value = formatCellValue(values?.get(key), cell.fmt)
+      lines.push(cell.f !== undefined ? `${key} =${cell.f} → ${value}` : `${key} ${value}${cell.fmt && cell.fmt !== 'general' ? ` (${cell.fmt})` : ''}`)
+    }
+  }
+  return lines.join('\n')
+}
+
+// ── XLSX ─────────────────────────────────────────────────────────────────────
+
+const XLSX_NUMBER_FORMATS: Record<Exclude<SheetFormat, 'general'>, string> = {
+  number: 'decimal',
+  currency: 'currency',
+  percent: 'percent2',
+  date: 'date',
+  text: 'text',
+}
+
+/**
+ * The workbook spec `xlsx_tool.py build` writes (`xlsx-tool schema`): every cell with its
+ * value or its formula (kept as a formula), number formats, column widths and frozen panes.
+ */
+export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<string, unknown>> } {
+  return {
+    sheets: content.sheets.map((sheet) => {
+      const cells: Record<string, unknown> = {}
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const style = cell.fmt && cell.fmt !== 'general' ? { number_format: XLSX_NUMBER_FORMATS[cell.fmt] } : {}
+        if (cell.f !== undefined) cells[key] = { value: `=${cell.f}`, type: 'formula', ...style }
+        else if (cell.fmt === 'date' && typeof cell.v === 'number') cells[key] = { value: formatCellValue(cell.v, 'date'), type: 'date' }
+        else if (cell.fmt === 'text') cells[key] = { value: cell.v === null || cell.v === undefined ? '' : String(cell.v), type: 'text' }
+        else if (cell.v !== undefined && cell.v !== null) cells[key] = { value: cell.v, ...(typeof cell.v === 'string' ? { type: 'string' } : {}), ...style }
+      }
+      const columns: Record<string, number> = {}
+      for (const [col, px] of Object.entries(sheet.colWidths ?? {})) columns[col.toUpperCase()] = Math.round((px / 7) * 10) / 10
+      const frozen = sheet.frozen
+      const freeze = frozen && (frozen.rows > 0 || frozen.cols > 0) ? cellKey(frozen.rows, frozen.cols) : undefined
+      return {
+        name: sheet.name,
+        cells,
+        ...(Object.keys(columns).length > 0 ? { columns } : {}),
+        ...(freeze ? { freeze } : {}),
+      }
+    }),
+  }
+}
