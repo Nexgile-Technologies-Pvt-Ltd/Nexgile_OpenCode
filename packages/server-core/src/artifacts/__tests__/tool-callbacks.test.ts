@@ -1,127 +1,345 @@
 /**
- * ART-08 (#241): a session's artifact callbacks, the way both backends' tools reach the one
- * artifact service. Provenance is the session's, whatever the tool input says.
+ * ART-13 (#246): the agent artifact tools end to end through the registry
+ * handlers and the server callbacks, over a real store in a temp workspace.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ArtifactChangedEvent } from '@nexgile/core/types'
+import { ARTIFACT_TYPES, type ArtifactChangedEvent, type ArtifactType } from '@nexgile/core/types'
+import { getSessionToolRegistry, type SessionToolContext } from '@nexgile/session-tools-core'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
+import { artifactRefFromDelete, artifactRefFromToolResult, buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
 import type { ArtifactSessionFacts } from '../provenance'
-import { artifactSessionFacts } from '../session-facts'
-import { buildArtifactsToolCallbacks } from '../tool-callbacks'
 
-let root: string
 let workspace: ArtifactWorkspace
 let service: ArtifactService
-let pushed: Array<{ workspaceId: string; event: ArtifactChangedEvent }>
+let events: ArtifactChangedEvent[]
+let confirmations: string[]
+
+const registry = getSessionToolRegistry()
+const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+
+function ctxFor(facts: ArtifactSessionFacts, overrides: Partial<ArtifactToolDeps> = {}): SessionToolContext {
+  const artifacts = buildArtifactToolCallbacks({
+    workspace,
+    facts: () => facts,
+    workingDirectory: () => workspace.rootPath,
+    isAttended: () => true,
+    confirm: async (question) => { confirmations.push(question); return true },
+    service,
+    quickstart: (type) => defaultArtifactQuickstart(type, DOCS_DIR),
+    ...overrides,
+  })
+  return { artifacts } as unknown as SessionToolContext
+}
+
+async function call(ctx: SessionToolContext, tool: string, args: Record<string, unknown>) {
+  const def = registry.get(tool)
+  if (!def?.handler) throw new Error(`no handler for ${tool}`)
+  const result = await def.handler(ctx, args as never)
+  const text = result.content.map((c) => ('text' in c ? c.text : '')).join('')
+  return { isError: !!result.isError, text }
+}
+
+const SAMPLE: Record<ArtifactType, string> = {
+  doc: '# Brief\n\nThe intro.',
+  code: 'export const answer = 42\n',
+  html: '<!doctype html><html><head><title>Board</title></head><body><h1>Board</h1></body></html>',
+  svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+  mermaid: 'flowchart LR\n  A --> B',
+  slides: '# Title slide\n\n---\n\n# Second slide',
+  design: '<!doctype html><html><body><main>Design</main></body></html>',
+  sheet: 'name,value\nalpha,1\n',
+  data: '{"rows":[]}',
+  whiteboard: '{"elements":[]}',
+}
+
+const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'artifact-callbacks-'))
-  workspace = { id: 'ws-1', rootPath: root }
+  workspace = { id: 'ws-1', rootPath: mkdtempSync(join(tmpdir(), 'artifact-tools-')) }
   service = new ArtifactService()
-  pushed = []
-  service.onChanged((workspaceId, event) => pushed.push({ workspaceId, event }))
+  events = []
+  confirmations = []
+  service.onChanged((_ws, event) => events.push(event))
 })
 
 afterEach(() => {
-  rmSync(root, { recursive: true, force: true })
+  rmSync(workspace.rootPath, { recursive: true, force: true })
 })
 
-const doc = (name: string) => ({ type: 'doc' as const, name, description: 'One sentence about it.', icon: 'note', content: `# ${name}\n` })
-
-describe("a session's artifact callbacks", () => {
-  it("a thread's artifact records its thread and project, whatever the input says", async () => {
-    const facts: ArtifactSessionFacts = { sessionId: 'thread-sess', turnId: 'u1', projectId: 'p1', thread: { projectId: 'p1', threadId: 'thr_7' } }
-    const callbacks = buildArtifactsToolCallbacks({ service, workspace, facts: () => facts })
-    // Fields a model might add to name another place are not part of the input and change nothing
-    const input = { ...doc('Health endpoint notes'), projectId: 'p-other', threadId: 'thr_other', sessionId: 'someone-else', provenance: { place: 'chat' } }
-    const created = await callbacks.createArtifact(input)
-    expect(created.ok).toBe(true)
-    if (!created.ok) return
-    expect(created.artifact).toMatchObject({ projectId: 'p1', threadId: 'thr_7', sessionId: 'thread-sess' })
-    const config = await service.get(workspace, created.artifact.id)
-    expect(config?.provenance).toMatchObject({ place: 'thread', projectId: 'p1', threadId: 'thr_7', sessionId: 'thread-sess', turnId: 'u1', createdBy: 'agent' })
-    expect(config?.owner).toEqual({ kind: 'thread', projectId: 'p1', threadId: 'thr_7', sessionId: 'thread-sess' })
-    // The tools' writes reach the windows through the same push as the app's
-    expect(pushed).toEqual([{ workspaceId: 'ws-1', event: expect.objectContaining({ id: created.artifact.id, version: 1, change: 'created' }) }])
+describe('create_artifact', () => {
+  it('stores v1 of each of the 10 types and returns { id, version, type, name }', async () => {
+    const ctx = ctxFor(chat)
+    for (const type of ARTIFACT_TYPES) {
+      const result = await call(ctx, 'create_artifact', {
+        type,
+        name: `Sample ${type} artifact`,
+        description: `A sample ${type} artifact.`,
+        icon: 'file',
+        content: SAMPLE[type],
+        ...(type === 'code' ? { language: 'typescript' } : {}),
+      })
+      expect(result.isError).toBe(false)
+      const parsed = JSON.parse(result.text)
+      expect(parsed).toMatchObject({ version: 1, type, name: `Sample ${type} artifact`, action: 'created' })
+      expect(typeof parsed.id).toBe('string')
+      const read = await service.getVersion(workspace, parsed.id)
+      expect('content' in read && read.content).toBe(SAMPLE[type])
+    }
+    expect((await service.list(workspace)).length).toBe(10)
+    expect(events.filter((e) => e.change === 'created').length).toBe(10)
   })
 
-  it('an update records the turn at that moment; a stale base hands back the current version', async () => {
-    const facts: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'u1' }
-    const callbacks = buildArtifactsToolCallbacks({ service, workspace, facts: () => facts })
-    const created = await callbacks.createArtifact({ ...doc('Status page'), content: 'GET /health returns 200.\n' })
-    if (!created.ok) throw new Error(created.message)
-
-    facts.turnId = 'u2'
-    const updated = await callbacks.updateArtifact({ id: created.artifact.id, base: 1, edits: [{ old: '200', new: '200 OK' }], changeNote: 'Exact status' })
-    expect(updated).toMatchObject({ ok: true, version: 2 })
-    expect(await callbacks.readArtifact(created.artifact.id)).toMatchObject({ version: 2, content: 'GET /health returns 200 OK.\n', changeNote: 'Exact status' })
-    expect((await callbacks.readArtifact(created.artifact.id, 1))?.content).toBe('GET /health returns 200.\n')
-    const versions = await service.listVersions(workspace, created.artifact.id)
-    expect(versions[1]).toMatchObject({ author: 'agent', sessionId: 'chat-1', turnId: 'u2' })
-
-    const stale = await callbacks.updateArtifact({ id: created.artifact.id, base: 1, content: 'older idea\n' })
-    expect(stale).toMatchObject({ ok: false, problem: 'stale_base', currentVersion: 2, currentContent: 'GET /health returns 200 OK.\n' })
-    expect((await service.get(workspace, created.artifact.id))?.currentVersion).toBe(2)
+  it('with only a type returns that type\'s guide and writes nothing', async () => {
+    const result = await call(ctxFor(chat), 'create_artifact', { type: 'slides' })
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('GUIDE FOR A SLIDES ARTIFACT')
+    expect(result.text).toContain('Nothing is made yet')
+    expect(existsSync(join(workspace.rootPath, 'artifacts')) ? readdirSync(join(workspace.rootPath, 'artifacts')) : []).toEqual([])
+    expect(events).toEqual([])
   })
 
-  it('of two writes on the same base at once, one is written and the other refused', async () => {
-    const a = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 'a', turnId: 't' }) })
-    const b = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 'b', turnId: 't' }) })
-    const created = await a.createArtifact(doc('Shared plan'))
-    if (!created.ok) throw new Error(created.message)
-    const results = await Promise.all([
-      a.updateArtifact({ id: created.artifact.id, base: 1, content: 'from a\n' }),
-      b.updateArtifact({ id: created.artifact.id, base: 1, content: 'from b\n' }),
-    ])
-    expect(results.filter(r => r.ok)).toHaveLength(1)
-    expect(results.filter(r => !r.ok)).toMatchObject([{ problem: 'stale_base', currentVersion: 2 }])
+  it('the guide answers for every type, from the bundled docs or a short note without them', async () => {
+    for (const type of ARTIFACT_TYPES) {
+      const guide = await defaultArtifactQuickstart(type, DOCS_DIR)
+      expect(guide).toContain(`type "${type}"`)
+      expect(guide.length).toBeGreaterThan(400)
+      expect(await defaultArtifactQuickstart(type, join(workspace.rootPath, 'no-docs'))).toContain('Nothing is made yet')
+    }
   })
 
-  it('refusals come back as results, not throws; an unknown id reads as null', async () => {
-    const callbacks = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 's' }) })
-    expect(await callbacks.createArtifact({ ...doc('x'), name: 'x' })).toMatchObject({ ok: false, problem: 'invalid' })
-    expect(await callbacks.updateArtifact({ id: 'no-such-thing-1234', base: 1, content: 'x' })).toMatchObject({ ok: false, problem: 'not_found' })
-    expect(await callbacks.updateArtifact({ id: '../x', base: 1, content: 'x' })).toMatchObject({ ok: false, problem: 'bad_id' })
-    expect(await callbacks.readArtifact('no-such-thing-1234')).toBeNull()
-    await expect(callbacks.readArtifact('../x')).rejects.toThrow('is not an artifact id')
+  it('refuses a 6-word name and a two-sentence description, naming the field', async () => {
+    const ctx = ctxFor(chat)
+    const longName = await call(ctx, 'create_artifact', { type: 'doc', name: 'One two three four five six', description: 'A doc.', icon: 'file', content: 'x' })
+    expect(longName.isError).toBe(true)
+    expect(longName.text).toContain('name')
+    expect(longName.text).toContain('6 words')
+    const twoSentences = await call(ctx, 'create_artifact', { type: 'doc', name: 'Project brief', description: 'A brief. It has two sentences.', icon: 'file', content: 'x' })
+    expect(twoSentences.isError).toBe(true)
+    expect(twoSentences.text).toContain('description')
+    expect(await service.list(workspace)).toEqual([])
   })
 
-  it('list: a project session sees its project by default; session and workspace scopes on request', async () => {
-    const make = (sessionId: string, projectId: string | undefined, name: string) =>
-      buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId, ...(projectId ? { projectId } : {}) }) }).createArtifact(doc(name))
-    await make('mine', 'p1', 'Launch plan')
-    await make('other', 'p1', 'Pricing table')
-    await make('other', 'p2', 'Team roster')
-
-    const inProject = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 'mine', projectId: 'p1' }) })
-    expect((await inProject.listArtifacts()).map(a => a.name).sort()).toEqual(['Launch plan', 'Pricing table'])
-    expect((await inProject.listArtifacts({ scope: 'session' })).map(a => a.name)).toEqual(['Launch plan'])
-    expect(await inProject.listArtifacts({ scope: 'workspace' })).toHaveLength(3)
-    expect((await inProject.listArtifacts({ query: 'pricing' })).map(a => a.name)).toEqual(['Pricing table'])
-
-    const plain = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 'mine' }) })
-    expect(await plain.listArtifacts()).toHaveLength(3)
-    expect((await plain.listArtifacts({ scope: 'project' })).map(a => a.name)).toEqual(['Launch plan'])
-
-    // A thread lists its project's artifacts by default
-    const thread = buildArtifactsToolCallbacks({ service, workspace, facts: () => ({ sessionId: 'thr-s', thread: { projectId: 'p2', threadId: 'thr_1' } }) })
-    expect((await thread.listArtifacts()).map(a => a.name)).toEqual(['Team roster'])
+  it('refuses missing fields and content with src together', async () => {
+    const ctx = ctxFor(chat)
+    expect((await call(ctx, 'create_artifact', { type: 'doc', content: 'x' })).text).toContain('name is required')
+    expect((await call(ctx, 'create_artifact', { type: 'doc', name: 'A b', description: 'A b.', icon: 'x', content: 'x', src: 'a.md' })).text).toContain('not both')
+    expect((await call(ctx, 'create_artifact', { type: 'pdf', content: 'x' })).text).toContain('type must be one of')
   })
 
-  it("the session's facts are read at each call", async () => {
-    const managed: { id: string; projectId?: string; messages: Array<{ id: string; role: string }> } = { id: 'chat-9', messages: [{ id: 'u1', role: 'user' }] }
-    const callbacks = buildArtifactsToolCallbacks({ service, workspace, facts: () => artifactSessionFacts(managed) })
-    const first = await callbacks.createArtifact(doc('Before the move'))
-    managed.projectId = 'p5'
-    managed.messages.push({ id: 'a1', role: 'assistant' }, { id: 'u2', role: 'user' })
-    const second = await callbacks.createArtifact(doc('After the move'))
-    if (!first.ok || !second.ok) throw new Error('not written')
-    expect((await service.get(workspace, first.artifact.id))?.provenance).toMatchObject({ place: 'chat', turnId: 'u1' })
-    expect((await service.get(workspace, first.artifact.id))?.provenance.projectId).toBeUndefined()
-    expect((await service.get(workspace, second.artifact.id))?.provenance).toMatchObject({ place: 'chat', projectId: 'p5', turnId: 'u2' })
+  it('reads src, a file the agent wrote, relative to the working folder', async () => {
+    writeFileSync(join(workspace.rootPath, 'brief.md'), '# From a file')
+    const result = await call(ctxFor(chat), 'create_artifact', { type: 'doc', name: 'File brief', description: 'From a file.', icon: 'file', src: 'brief.md' })
+    const { id } = JSON.parse(result.text)
+    const read = await service.getVersion(workspace, id)
+    expect('content' in read && read.content).toBe('# From a file')
+  })
+
+  it('a failed content check writes nothing', async () => {
+    const ctx = ctxFor(chat, { checkContent: async () => ({ ok: false, message: 'The mermaid does not parse.' }) })
+    const result = await call(ctx, 'create_artifact', { type: 'mermaid', name: 'Bad flow', description: 'A flow.', icon: 'flow', content: 'nope' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('does not parse')
+    expect(await service.list(workspace)).toEqual([])
+  })
+
+  it('the real content check refuses a mermaid that does not parse and an svg that is not one', async () => {
+    const ctx = ctxFor(chat)
+    const badFlow = await call(ctx, 'create_artifact', { type: 'mermaid', name: 'Broken flow', description: 'A flow.', icon: 'flow', content: 'loginflow\n  Sign in --> Home\n' })
+    expect(badFlow.isError).toBe(true)
+    expect(badFlow.text).toContain('The Mermaid diagram does not parse')
+    expect(badFlow.text).toContain('Nothing was written')
+    const badSvg = await call(ctx, 'create_artifact', { type: 'svg', name: 'Two roots', description: 'An image.', icon: 'image', content: '<div/>' })
+    expect(badSvg.isError).toBe(true)
+    expect(await service.list(workspace)).toEqual([])
+  })
+
+  it('an edit that would break a mermaid is refused before anything is written', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'mermaid', name: 'Good flow', description: 'A flow.', icon: 'flow', content: SAMPLE.mermaid })).text)
+    const broken = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'flowchart LR', new: 'loginflow' }], changeNote: 'Break it' })
+    expect(broken.isError).toBe(true)
+    expect(broken.text).toContain('does not parse')
+    expect((await service.get(workspace, id))?.currentVersion).toBe(1)
+    const fine = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'A --> B', new: 'A --> C' }], changeNote: 'Point at C' })
+    expect(JSON.parse(fine.text)).toMatchObject({ version: 2 })
+  })
+
+  it('a policy refusal names the setting and writes nothing', async () => {
+    const ctx = ctxFor(chat, { policy: (type) => (type === 'html' ? 'html artifacts are not allowed (Settings > Artifacts > Allowed types).' : null) })
+    const refused = await call(ctx, 'create_artifact', { type: 'html', name: 'Some page', description: 'A page.', icon: 'page', content: SAMPLE.html })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('Allowed types')
+    expect((await call(ctx, 'create_artifact', { type: 'doc', name: 'Some doc', description: 'A doc.', icon: 'file', content: 'x' })).isError).toBe(false)
+  })
+
+  it('records provenance from the session, never from input', async () => {
+    const thread = ctxFor({ sessionId: 'th-1', turnId: 'm2', thread: { projectId: 'p1', threadId: 't1' } })
+    const { id } = JSON.parse((await call(thread, 'create_artifact', { type: 'doc', name: 'Thread note', description: 'A note.', icon: 'file', content: 'x', projectId: 'other' })).text)
+    const config = await service.get(workspace, id)
+    expect(config?.provenance).toMatchObject({ place: 'thread', projectId: 'p1', threadId: 't1', sessionId: 'th-1', turnId: 'm2', createdBy: 'agent' })
+  })
+})
+
+describe('update_artifact', () => {
+  async function seed(ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctx, 'create_artifact', { type: 'doc', name: 'Project brief', description: 'A one-page brief.', icon: 'file', content: '# Brief\n\nThe intro is long and rambling.\n\nThe end.' })
+    return JSON.parse(result.text).id
+  }
+
+  it('edits change only the matched text and write v2', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seed(ctx)
+    const result = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'The intro is long and rambling.', new: 'A short intro.' }], changeNote: 'Shorter intro' })
+    expect(JSON.parse(result.text)).toMatchObject({ id, version: 2, action: 'updated' })
+    const read = await service.getVersion(workspace, id)
+    expect('content' in read && read.content).toBe('# Brief\n\nA short intro.\n\nThe end.')
+    const v1 = await service.getVersion(workspace, id, 1)
+    expect('content' in v1 && v1.content).toContain('long and rambling')
+  })
+
+  it('a stale base returns stale_base with the latest content; the retry with the right base succeeds', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seed(ctx)
+    await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'The end.', new: 'Fin.' }], changeNote: 'Ending' })
+    const stale = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'The intro is long and rambling.', new: 'Short.' }], changeNote: 'Intro' })
+    expect(stale.isError).toBe(true)
+    expect(stale.text).toContain('stale_base: version 1 is not the current version')
+    expect(stale.text).toContain('Fin.')
+    expect(stale.text).toContain('base 2')
+    const retry = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'The intro is long and rambling.', new: 'Short.' }], changeNote: 'Intro' })
+    expect(JSON.parse(retry.text)).toMatchObject({ version: 3 })
+    const read = await service.getVersion(workspace, id)
+    expect('content' in read && read.content).toBe('# Brief\n\nShort.\n\nFin.')
+  })
+
+  it('an edit whose old text is missing or repeated writes nothing', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seed(ctx)
+    const missing = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'not there', new: 'x' }], changeNote: 'x' })
+    expect(missing.isError).toBe(true)
+    const repeated = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'The', new: 'x' }], changeNote: 'x' })
+    expect(repeated.isError).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(1)
+  })
+
+  it('needs base, a changeNote and exactly one of content or edits', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seed(ctx)
+    expect((await call(ctx, 'update_artifact', { id, content: 'x', changeNote: 'x' })).text).toContain('base is required')
+    expect((await call(ctx, 'update_artifact', { id, base: 1, content: 'x' })).text).toContain('changeNote is required')
+    expect((await call(ctx, 'update_artifact', { id, base: 1, changeNote: 'x' })).text).toContain('either content')
+    expect((await call(ctx, 'update_artifact', { id, base: 1, content: 'x', edits: [], changeNote: 'x' })).text).toContain('either content')
+  })
+})
+
+describe('read_artifact and list_artifacts', () => {
+  it('read returns the record, the version and its content', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'code', name: 'Answer module', description: 'The answer.', icon: 'code', content: SAMPLE.code, language: 'typescript' })).text)
+    const read = await call(ctx, 'read_artifact', { id })
+    expect(read.isError).toBe(false)
+    expect(read.text).toContain('"language": "typescript"')
+    expect(read.text).toContain('update_artifact with base 1')
+    expect(read.text).toContain(SAMPLE.code)
+    expect((await call(ctx, 'read_artifact', { id: '../etc' })).isError).toBe(true)
+  })
+
+  it('a thread lists its project\'s artifacts unless it names another project', async () => {
+    const threadA = ctxFor({ sessionId: 'a', thread: { projectId: 'p1', threadId: 't1' } })
+    const threadB = ctxFor({ sessionId: 'b', thread: { projectId: 'p1', threadId: 't2' } })
+    const other = ctxFor({ sessionId: 'c', thread: { projectId: 'p2', threadId: 't3' } })
+    await call(threadA, 'create_artifact', { type: 'doc', name: 'Alpha notes', description: 'Notes.', icon: 'file', content: 'a' })
+    await call(threadB, 'create_artifact', { type: 'sheet', name: 'Beta table', description: 'A table.', icon: 'table', content: 'b' })
+    await call(other, 'create_artifact', { type: 'doc', name: 'Gamma notes', description: 'Notes.', icon: 'file', content: 'c' })
+    const listed = JSON.parse((await call(threadA, 'list_artifacts', {})).text)
+    expect(listed.total).toBe(2)
+    expect(listed.artifacts.map((a: { name: string }) => a.name).sort()).toEqual(['Alpha notes', 'Beta table'])
+    expect(JSON.parse((await call(threadA, 'list_artifacts', { projectId: 'p2' })).text).total).toBe(1)
+    expect(JSON.parse((await call(threadA, 'list_artifacts', { type: 'sheet' })).text).total).toBe(1)
+    expect(JSON.parse((await call(threadA, 'list_artifacts', { query: 'alpha' })).text).total).toBe(1)
+    expect(JSON.parse((await call(threadA, 'list_artifacts', { threadId: 't2' })).text).total).toBe(1)
+  })
+
+  it('the coordinator lists its project\'s artifacts', async () => {
+    const coordinator = ctxFor({ sessionId: 'co', projectId: 'p1', coordinatorOf: 'p1' })
+    await call(coordinator, 'create_artifact', { type: 'doc', name: 'Project plan', description: 'The plan.', icon: 'file', content: 'x' })
+    await call(ctxFor(chat), 'create_artifact', { type: 'doc', name: 'Loose note', description: 'A note.', icon: 'file', content: 'y' })
+    const listed = JSON.parse((await call(coordinator, 'list_artifacts', {})).text)
+    expect(listed.artifacts.map((a: { name: string; place: string }) => [a.name, a.place])).toEqual([['Project plan', 'project-chat']])
+  })
+})
+
+describe('delete_artifact', () => {
+  it('asks the person and deletes on yes', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Old notes', description: 'Notes.', icon: 'file', content: 'x' })).text)
+    const result = await call(ctx, 'delete_artifact', { id })
+    expect(result.isError).toBe(false)
+    expect(confirmations[0]).toContain('Delete the artifact "Old notes"')
+    expect(await service.get(workspace, id)).toBeNull()
+    expect(events.at(-1)).toMatchObject({ id, change: 'deleted' })
+  })
+
+  it('keeps the artifact when the person says no', async () => {
+    const ctx = ctxFor(chat, { confirm: async () => false })
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Old notes', description: 'Notes.', icon: 'file', content: 'x' })).text)
+    const result = await call(ctx, 'delete_artifact', { id })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('kept')
+    expect(await service.get(workspace, id)).not.toBeNull()
+  })
+
+  it('a scheduled run cannot delete: no one is there to confirm', async () => {
+    const scheduled = ctxFor({ sessionId: 'run', triggeredBy: { automationId: 'daily', event: 'SchedulerTick' } }, { isAttended: () => false, confirm: async () => { throw new Error('must not ask') } })
+    const { id } = JSON.parse((await call(scheduled, 'create_artifact', { type: 'doc', name: 'Daily report', description: 'The report.', icon: 'file', content: 'x' })).text)
+    expect((await service.get(workspace, id))?.provenance.place).toBe('scheduled')
+    const result = await call(scheduled, 'delete_artifact', { id })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('nothing was deleted')
+    expect(await service.get(workspace, id)).not.toBeNull()
+  })
+})
+
+describe('write_artifact_data', () => {
+  it('writes an html artifact\'s data store without a new version and pushes a data change', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'html', name: 'Build board', description: 'A board.', icon: 'chart', content: SAMPLE.html })).text)
+    const result = await call(ctx, 'write_artifact_data', { id, set: { status: 'green' }, appendSeries: { builds: [{ t: 1, v: 3 }] } })
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(result.text)).toMatchObject({ id, kvCount: 1, seriesCount: 1 })
+    expect(existsSync(join(workspace.rootPath, 'artifacts', id, 'data', 'snapshot.json'))).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(1)
+    expect(events.at(-1)).toMatchObject({ id, version: 1, change: 'data' })
+  })
+
+  it('refuses other types and an empty patch', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Plain doc', description: 'A doc.', icon: 'file', content: 'x' })).text)
+    expect((await call(ctx, 'write_artifact_data', { id, set: { a: 1 } })).text).toContain('html and data artifacts')
+    expect((await call(ctx, 'write_artifact_data', { id })).text).toContain('at least one of')
+  })
+})
+
+describe('the chat card follows the tool result', () => {
+  it('reads { id, version, action } from a create or update result', () => {
+    const result = JSON.stringify({ id: 'brief', version: 2, type: 'doc', name: 'Brief', action: 'updated' })
+    expect(artifactRefFromToolResult('mcp__session__update_artifact', result, false)).toEqual({ id: 'brief', version: 2, action: 'updated', type: 'doc', name: 'Brief' })
+    expect(artifactRefFromToolResult('create_artifact', JSON.stringify({ id: 'a', version: 1 }), false)).toEqual({ id: 'a', version: 1, action: 'created' })
+  })
+
+  it('ignores errors, reads, guides and other tools', () => {
+    expect(artifactRefFromToolResult('create_artifact', '{"id":"a","version":1}', true)).toBeNull()
+    expect(artifactRefFromToolResult('create_artifact', '# slides guide', false)).toBeNull()
+    expect(artifactRefFromToolResult('read_artifact', '{"id":"a","version":1}', false)).toBeNull()
+    expect(artifactRefFromToolResult('Write', '{"id":"a","version":1}', false)).toBeNull()
+  })
+
+  it('records a delete from its input', () => {
+    expect(artifactRefFromDelete('mcp__session__delete_artifact', { id: 'a' }, false)).toEqual({ id: 'a', version: 0, action: 'deleted' })
+    expect(artifactRefFromDelete('delete_artifact', { id: 'a' }, true)).toBeNull()
   })
 })

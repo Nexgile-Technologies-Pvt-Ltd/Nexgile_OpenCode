@@ -9,7 +9,7 @@
  * - Compound: {filter}[/session/{sessionId}] - View routes for full navigation state
  */
 
-import { HOOK_ROUTE_SCOPES } from './types'
+import { HOOK_ROUTE_SCOPES, parseArtifactRouteSegments } from './types'
 import type {
   HookScope,
   NavigationState,
@@ -37,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'workflows' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'artifacts' | 'workflows' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -65,7 +65,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'workflows', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'settings'
 ]
 
 /** `{scope}/{name}` id of a steering file route. */
@@ -274,6 +274,19 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     return null
   }
 
+  // Artifacts navigator: the gallery, `artifacts/<id>` or `artifacts/<id>/v/<n>`
+  if (first === 'artifacts') {
+    if (segments.length === 1) {
+      return { navigator: 'artifacts', details: null }
+    }
+    const details = parseArtifactRouteSegments(segments.slice(1))
+    if (!details) return null
+    return {
+      navigator: 'artifacts',
+      details: { type: 'artifact', id: details.version ? `${details.artifactId}/v/${details.version}` : details.artifactId },
+    }
+  }
+
   // Automations navigator - supports type filters (scheduled, event, agentic)
   if (first === 'automations') {
     if (segments.length === 1) {
@@ -424,6 +437,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
   if (parsed.navigator === 'pages') {
     if (!parsed.details) return 'pages'
     return `pages/page/${parsed.details.id}`
+  }
+
+  if (parsed.navigator === 'artifacts') {
+    if (!parsed.details) return 'artifacts'
+    return `artifacts/${parsed.details.id}`
   }
 
   if (parsed.navigator === 'workflows') {
@@ -602,6 +620,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
       return { type: 'view', name: 'pages', params: {} }
     }
     return { type: 'view', name: 'page-info', id: compound.details.id, params: {} }
+  }
+
+  // Artifacts
+  if (compound.navigator === 'artifacts') {
+    if (!compound.details) {
+      return { type: 'view', name: 'artifacts', params: {} }
+    }
+    return { type: 'view', name: 'artifact', id: compound.details.id, params: {} }
   }
 
   // Sessions
@@ -800,6 +826,12 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     }
   }
 
+  // Artifacts
+  if (compound.navigator === 'artifacts') {
+    const details = compound.details ? parseArtifactRouteSegments(compound.details.id.split('/')) : null
+    return { navigator: 'artifacts', details }
+  }
+
   // Sessions
   const filter = compound.sessionFilter || { kind: 'allSessions' as const }
   if (compound.details) {
@@ -924,6 +956,10 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'pages', details: null }
+    case 'artifacts':
+      return { navigator: 'artifacts', details: null }
+    case 'artifact':
+      return { navigator: 'artifacts', details: parsed.id ? parseArtifactRouteSegments(parsed.id.split('/')) : null }
     case 'session':
       if (parsed.id) {
         // Reconstruct filter from params
@@ -1070,6 +1106,15 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     return {
       navigator: 'pages',
       details: state.details ? { type: 'page', id: state.details.pageSlug } : null,
+    }
+  }
+
+  if (state.navigator === 'artifacts') {
+    return {
+      navigator: 'artifacts',
+      details: state.details
+        ? { type: 'artifact', id: state.details.version ? `${state.details.artifactId}/v/${state.details.version}` : state.details.artifactId }
+        : null,
     }
   }
 

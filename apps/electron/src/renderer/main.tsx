@@ -14,6 +14,8 @@ import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexg
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import './index.css'
+// Artifact renderers register themselves with the viewer's registry (ART-16 #249)
+import './components/artifacts/renderers'
 
 // Initialize i18n before any React rendering
 setupI18n([LanguageDetector, initReactI18next])

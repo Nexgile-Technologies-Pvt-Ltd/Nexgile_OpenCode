@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, ArrowLeft, Check, ExternalLink, FileCode, FileText, FolderKanban, FolderOpen, KeyRound, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, FileCode, FileText, FolderKanban, FolderOpen, KeyRound, Moon, MoreHorizontal, Pencil, RefreshCw, Sparkles, Sun, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,16 @@ import { routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
+import {
+  ArtifactState,
+  ensureArtifactFonts,
+  ensureArtifactTheme,
+  otherArtifactTheme,
+  resolveArtifactTheme,
+} from '@nexgile/ui/artifacts'
+import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
+import { ARTIFACT_LIMITS } from '@nexgile/core'
+import { useTheme } from '@/context/ThemeContext'
 import { Info_Alert } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +42,13 @@ import { PageGrantsDialog } from './PageGrantsDialog'
 import { PageSourceAuthBanner } from './PageSourceAuthBanner'
 import { isClaudeAccountConnection } from '@config/llm-connections'
 import claudeIcon from '@/assets/provider-icons/claude.svg'
+
+/** The most a page view renders: an artifact version's own limit (ART-07). Larger shows the too-large state. */
+export const PAGE_VIEW_MAX_BYTES = ARTIFACT_LIMITS.maxVersionBytes
+
+function contentBytes(content: string): number {
+  return new TextEncoder().encode(content).length
+}
 
 interface PageViewProps {
   pageSlug: string
@@ -82,12 +99,32 @@ export function PageView({ pageSlug }: PageViewProps) {
   // ------------------------------------------------------------------
   // Render lease (keyed by content digest; released on cleanup)
   // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Theme (ART-12): the page follows the app's light/dark unless this view picked one
+  // ------------------------------------------------------------------
+  const { isDark } = useTheme()
+  const [themeOverride, setThemeOverride] = React.useState<{ slug: string; theme: ArtifactTheme } | null>(null)
+  const frameTheme = resolveArtifactTheme(isDark, themeOverride?.slug === pageSlug ? themeOverride.theme : null)
+  React.useEffect(() => {
+    ensureArtifactTheme()
+    ensureArtifactFonts()
+  }, [])
+  // Sandboxed frames run in a process of their own: the main process sets what they answer to
+  // prefers-color-scheme, so pages switch with the app (or this view's toggle) without a reload
+  React.useEffect(() => {
+    void window.electronAPI.setArtifactFrameTheme?.(frameTheme)?.catch(() => {})
+  }, [frameTheme])
+  React.useEffect(() => () => {
+    void window.electronAPI.setArtifactFrameTheme?.(null)?.catch(() => {})
+  }, [])
+
   const contentDigest = page?.config.contentDigest
   const hasContent = Boolean(contentDigest)
   const pageLoaded = Boolean(page)
   const [leaseState, setLeaseState] = React.useState<LeaseState | null>(null)
   const [leaseError, setLeaseError] = React.useState<string | null>(null)
   const [leaseRetry, setLeaseRetry] = React.useState(0)
+  const leaseBytes = React.useMemo(() => (leaseState ? contentBytes(leaseState.content) : 0), [leaseState])
 
   React.useEffect(() => {
     if (!activeWorkspaceId || !pageLoaded || !hasContent) return
@@ -370,6 +407,17 @@ export function PageView({ pageSlug }: PageViewProps) {
               </span>
             </Button>
           )}
+          {/* Light/dark for this view only; the app's theme otherwise */}
+          {hasContent && (
+            <IconButton
+              icon={frameTheme === 'dark' ? <Sun /> : <Moon />}
+              aria-label={frameTheme === 'dark' ? t('artifacts.theme.showLight') : t('artifacts.theme.showDark')}
+              tooltip
+              data-testid="page-theme-toggle"
+              data-theme-now={frameTheme}
+              onClick={() => setThemeOverride({ slug: pageSlug, theme: otherArtifactTheme(frameTheme) })}
+            />
+          )}
           {/* Export: an offline HTML file or a PDF, saved where the user picks (issue #4) */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -491,34 +539,54 @@ export function PageView({ pageSlug }: PageViewProps) {
       {/* Body: the sandboxed frame as a raised card on the paper */}
       <div className="relative min-h-0 flex-1 p-3">
         {!hasContent ? (
-          <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
-            <span className="text-label font-medium text-foreground">{t('pages.noContentTitle')}</span>
-            <span className="max-w-md text-label-sm text-tertiary">{t('pages.noContentDescription')}</span>
-            <div className="mt-3 flex items-center gap-2">
-              <Button type="button" variant="primary" onClick={handleDesignWithAgent}>
-                <Sparkles />
-                {t('pages.designWithAgent')}
+          <ArtifactState
+            kind="empty"
+            theme={frameTheme}
+            title={t('pages.noContentTitle')}
+            description={t('pages.noContentDescription')}
+            className="rounded-lg"
+            actions={
+              <>
+                <Button type="button" variant="primary" onClick={handleDesignWithAgent}>
+                  <Sparkles />
+                  {t('pages.designWithAgent')}
+                </Button>
+                <Button type="button" variant="secondary" onClick={handleOpenFolder}>
+                  <FolderOpen />
+                  {t('pages.openFolder')}
+                </Button>
+              </>
+            }
+          />
+        ) : leaseError ? (
+          <ArtifactState
+            kind="invalid"
+            theme={frameTheme}
+            title={t('pages.loadFailed')}
+            error={leaseError}
+            className="rounded-lg"
+            actions={
+              <Button type="button" variant="secondary" onClick={() => setLeaseRetry(n => n + 1)}>
+                {t('common.retry')}
               </Button>
+            }
+          />
+        ) : !leaseState || !snapshotReady || !activeWorkspaceId ? (
+          <ArtifactState kind="loading" theme={frameTheme} className="rounded-lg" />
+        ) : leaseBytes > PAGE_VIEW_MAX_BYTES ? (
+          <ArtifactState
+            kind="too-large"
+            theme={frameTheme}
+            size={leaseBytes}
+            limit={PAGE_VIEW_MAX_BYTES}
+            className="rounded-lg"
+            actions={
               <Button type="button" variant="secondary" onClick={handleOpenFolder}>
                 <FolderOpen />
                 {t('pages.openFolder')}
               </Button>
-            </div>
-          </div>
-        ) : leaseError ? (
-          <div className="mx-auto max-w-xl pt-8">
-            <Info_Alert variant="error" icon={<AlertTriangle className="h-4 w-4" />}>
-              <Info_Alert.Title>{t('pages.loadFailed')}</Info_Alert.Title>
-              <Info_Alert.Description className="break-all">{leaseError}</Info_Alert.Description>
-            </Info_Alert>
-            <Button type="button" variant="secondary" className="mt-3" onClick={() => setLeaseRetry(n => n + 1)}>
-              {t('common.retry')}
-            </Button>
-          </div>
-        ) : !leaseState || !snapshotReady || !activeWorkspaceId ? (
-          <div className="flex h-full items-center justify-center">
-            <LoadingIndicator label={t('common.loading')} />
-          </div>
+            }
+          />
         ) : (
           <div className="h-full w-full overflow-hidden rounded-lg shadow-elev-1">
             <PageFrame
@@ -528,6 +596,7 @@ export function PageView({ pageSlug }: PageViewProps) {
               lease={leaseState.lease}
               content={leaseState.content}
               snapshot={snapshotState.data}
+              theme={frameTheme}
             />
           </div>
         )}

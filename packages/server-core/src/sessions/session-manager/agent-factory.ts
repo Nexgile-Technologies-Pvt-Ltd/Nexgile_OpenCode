@@ -45,9 +45,9 @@ import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shar
 import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
 import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
-import { buildArtifactsToolCallbacks } from '../../artifacts/tool-callbacks'
-import { getArtifactService } from '../../artifacts/service'
+import { buildArtifactToolCallbacks } from '../../artifacts/tool-callbacks'
 import { artifactSessionFacts } from '../../artifacts/session-facts'
+import { isThreadSession } from '@nexgile/shared/agent'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
 import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
@@ -1510,13 +1510,23 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
       }),
-      // Artifacts (ART-08): the process's one artifact service, the one the artifacts RPC uses,
-      // so an agent's writes are queued with the app's and pushed as artifacts:changed. The
-      // session's facts (read at each call) fill where an artifact came from; tool input never does.
-      artifacts: buildArtifactsToolCallbacks({
-        service: getArtifactService(),
+      // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
+      // through the one ArtifactService. Provenance is read from this session at each call.
+      artifacts: buildArtifactToolCallbacks({
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
+        workingDirectory: () => managed.workingDirectory,
+        // Same rule as a question's: a thread, a background sub-task or a run nobody watches cannot confirm.
+        isAttended: () => isAttendedSession(managed) && !isThreadSession(managed.id) && !isBackgroundSubtask(managed.id),
+        confirm: async (question, yes, no) => {
+          const answer = await this.askUserQuestion(managed, {
+            kind: 'followup',
+            question,
+            suggestions: [{ answer: yes }, { answer: no }],
+            approval: true,
+          })
+          return answer.action === 'answer' && answer.text?.trim() === yes
+        },
       }),
       // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
       // call: only a session the coordinator is running has them (Coordinator mode offers them).

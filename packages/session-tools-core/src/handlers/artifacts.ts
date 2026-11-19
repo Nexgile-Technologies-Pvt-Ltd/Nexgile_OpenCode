@@ -1,0 +1,219 @@
+/**
+ * Artifact tool handlers (ART-13, #246): create_artifact / update_artifact /
+ * read_artifact / list_artifacts / delete_artifact / write_artifact_data.
+ *
+ * Every write goes through the injected `ctx.artifacts` callbacks (the server's
+ * ArtifactService), bound to the invoking session: provenance comes from that
+ * session, never from tool input. This package stays dependency-free of
+ * @nexgile/shared (same rule as pages).
+ */
+
+import type {
+  SessionToolContext,
+  ArtifactToolType,
+  ArtifactDataToolPatch,
+} from '../context.ts';
+import { ARTIFACT_TOOL_TYPES } from '../context.ts';
+import type { ToolResult } from '../types.ts';
+import { successResponse, errorResponse } from '../response.ts';
+
+const ARTIFACTS_UNAVAILABLE = 'Artifact tools are not available in this context.';
+
+function toError(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown error';
+}
+
+const json = (value: unknown) => successResponse(JSON.stringify(value, null, 2));
+
+// ============================================================
+// create_artifact
+// ============================================================
+
+export interface CreateArtifactArgs {
+  type: ArtifactToolType;
+  name?: string;
+  description?: string;
+  icon?: string;
+  content?: string;
+  src?: string;
+  language?: string;
+}
+
+export async function handleCreateArtifact(ctx: SessionToolContext, args: CreateArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!ARTIFACT_TOOL_TYPES.includes(args.type)) {
+    return errorResponse(`type must be one of ${ARTIFACT_TOOL_TYPES.join(', ')}.`);
+  }
+
+  // With only a type (no content and no src): nothing is made; the type's guide comes back.
+  if (args.content === undefined && args.src === undefined) {
+    try {
+      const guide = await ctx.artifacts.quickstart(args.type);
+      const given = (['name', 'description', 'icon'] as const).filter((field) => args[field] !== undefined);
+      // The guide itself says nothing was made and how to call again.
+      const note = given.length > 0 ? `Nothing was made: give content (or src) to make the artifact.\n\n` : '';
+      return successResponse(note + guide);
+    } catch (error) {
+      return errorResponse(`Failed to read the ${args.type} guide: ${toError(error)}`);
+    }
+  }
+  if (args.content !== undefined && args.src !== undefined) {
+    return errorResponse('Give either content or src, not both.');
+  }
+  for (const field of ['name', 'description', 'icon'] as const) {
+    if (typeof args[field] !== 'string' || !args[field]!.trim()) {
+      return errorResponse(`${field} is required: ${field === 'name' ? '2 to 4 words' : field === 'description' ? 'one sentence' : 'one generic word, such as "chart"'}.`);
+    }
+  }
+
+  try {
+    const result = await ctx.artifacts.create({
+      type: args.type,
+      name: args.name!,
+      description: args.description!,
+      icon: args.icon!,
+      ...(args.content !== undefined ? { content: args.content } : {}),
+      ...(args.src !== undefined ? { src: args.src } : {}),
+      ...(args.language ? { language: args.language } : {}),
+    });
+    return json(result);
+  } catch (error) {
+    return errorResponse(`create_artifact refused: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// update_artifact
+// ============================================================
+
+export interface UpdateArtifactArgs {
+  id: string;
+  base: number;
+  content?: string;
+  edits?: Array<{ old: string; new: string }>;
+  changeNote: string;
+}
+
+export async function handleUpdateArtifact(ctx: SessionToolContext, args: UpdateArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!Number.isInteger(args.base) || args.base < 1) return errorResponse('base is required: the version you read (read_artifact returns it).');
+  if ((args.content === undefined) === (args.edits === undefined)) {
+    return errorResponse('Give either content (the whole new version) or edits ({old, new} pairs), not both or neither. Prefer edits for small changes.');
+  }
+  if (typeof args.changeNote !== 'string' || !args.changeNote.trim()) {
+    return errorResponse('changeNote is required: one line on what changed.');
+  }
+
+  try {
+    const result = await ctx.artifacts.update({
+      id: args.id,
+      base: args.base,
+      ...(args.content !== undefined ? { content: args.content } : {}),
+      ...(args.edits !== undefined ? { edits: args.edits } : {}),
+      changeNote: args.changeNote,
+    });
+    if ('stale_base' in result) {
+      return errorResponse(
+        `stale_base: version ${result.base} is not the current version of "${result.id}"; version ${result.currentVersion} is. Nothing was written. ` +
+        `Apply your change to the content below and call update_artifact again with base ${result.currentVersion}.\n\n` +
+        `--- version ${result.currentVersion} ---\n${result.content}`,
+      );
+    }
+    return json(result);
+  } catch (error) {
+    return errorResponse(`update_artifact refused: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// read_artifact
+// ============================================================
+
+export interface ReadArtifactArgs {
+  id: string;
+  version?: number;
+}
+
+export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  try {
+    const read = await ctx.artifacts.read(args.id, args.version);
+    return successResponse(
+      `${JSON.stringify({ artifact: read.artifact, version: read.version }, null, 2)}\n\n` +
+      `To change it, call update_artifact with base ${read.version.n}${read.version.n !== read.artifact.currentVersion ? ` (note: the current version is ${read.artifact.currentVersion})` : ''}.\n\n` +
+      `--- content of version ${read.version.n} ---\n${read.content}`,
+    );
+  } catch (error) {
+    return errorResponse(`read_artifact failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// list_artifacts
+// ============================================================
+
+export interface ListArtifactsArgs {
+  projectId?: string;
+  threadId?: string;
+  type?: ArtifactToolType;
+  query?: string;
+}
+
+export async function handleListArtifacts(ctx: SessionToolContext, args: ListArtifactsArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  try {
+    const artifacts = await ctx.artifacts.list({
+      ...(args.projectId ? { projectId: args.projectId } : {}),
+      ...(args.threadId ? { threadId: args.threadId } : {}),
+      ...(args.type ? { type: args.type } : {}),
+      ...(args.query ? { query: args.query } : {}),
+    });
+    return json({ total: artifacts.length, artifacts });
+  } catch (error) {
+    return errorResponse(`list_artifacts failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// delete_artifact
+// ============================================================
+
+export interface DeleteArtifactArgs {
+  id: string;
+}
+
+export async function handleDeleteArtifact(ctx: SessionToolContext, args: DeleteArtifactArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  try {
+    const result = await ctx.artifacts.delete(args.id);
+    return result.deleted ? successResponse(result.message) : errorResponse(result.message);
+  } catch (error) {
+    return errorResponse(`delete_artifact failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// write_artifact_data
+// ============================================================
+
+export interface WriteArtifactDataArgs extends ArtifactDataToolPatch {
+  id: string;
+}
+
+export async function handleWriteArtifactData(ctx: SessionToolContext, args: WriteArtifactDataArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  const { id, ...patch } = args;
+  if (!patch.set && !patch.delete && !patch.appendSeries && !patch.pruneSeries) {
+    return errorResponse('Give at least one of set, delete, appendSeries or pruneSeries.');
+  }
+  try {
+    const result = await ctx.artifacts.writeData(id, patch);
+    return json({ id, ...result });
+  } catch (error) {
+    return errorResponse(`write_artifact_data failed: ${toError(error)}`);
+  }
+}

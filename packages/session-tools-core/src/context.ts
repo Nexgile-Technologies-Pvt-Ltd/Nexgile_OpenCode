@@ -494,10 +494,9 @@ export interface SessionToolContext {
   pages?: PagesToolCallbacks;
 
   /**
-   * Artifacts (ART-08): the session's way to the artifact service, the same one the app uses, so
-   * both backends write through one queue per artifact. Bound by the backend to the session:
-   * where an artifact came from (session, turn, project, thread, place) is filled there, never
-   * from tool input. Undefined in backends that do not run alongside it.
+   * Artifact tools (ART-13): create_artifact / update_artifact / read_artifact / list_artifacts /
+   * delete_artifact / write_artifact_data. Bound by the backend (SessionManager) to the invoking
+   * session, which supplies the provenance; undefined where no artifact service runs.
    */
   artifacts?: ArtifactsToolCallbacks;
 
@@ -903,91 +902,88 @@ export interface PagesToolCallbacks {
 }
 
 // ============================================================
-// Artifacts (ART-08)
+// Artifact tools (ART-13)
 // ============================================================
-// Self-contained copies of the shapes in @nexgile/core artifact types (this package has no
-// dependency on core); the backend maps between them.
 
-/** An artifact's type (core `ArtifactType`). */
-export type ArtifactToolType =
-  | 'doc' | 'code' | 'html' | 'svg' | 'mermaid' | 'slides' | 'design' | 'sheet' | 'data' | 'whiteboard';
-
-/** One artifact as a tool lists it. */
-export interface ArtifactToolSummary {
-  id: string;
-  type: ArtifactToolType;
-  name: string;
-  description: string;
-  icon: string;
-  language?: string;
-  currentVersion: number;
-  createdAt: string;
-  updatedAt: string;
-  projectId?: string;
-  threadId?: string;
-  /** The session that made it. */
-  sessionId: string;
-  pinned?: boolean;
-}
-
-/** One version with its content. */
-export interface ArtifactToolVersion {
-  artifact: ArtifactToolSummary;
-  version: number;
-  content: string;
-  changeNote?: string;
-}
-
-/** What a session may ask for when listing: its own, its project's, or the workspace's. */
-export interface ArtifactToolListFilters {
-  scope?: 'session' | 'project' | 'workspace';
-  type?: ArtifactToolType | ArtifactToolType[];
-  query?: string;
-}
+/** The artifact types the tools take (same list as @nexgile/core's ARTIFACT_TYPES). */
+export const ARTIFACT_TOOL_TYPES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard'] as const;
+export type ArtifactToolType = (typeof ARTIFACT_TOOL_TYPES)[number];
 
 export interface CreateArtifactToolInput {
   type: ArtifactToolType;
   name: string;
   description: string;
   icon: string;
+  /** The whole content of version 1, or… */
+  content?: string;
+  /** …a file (absolute, or relative to the working folder) whose text is version 1. */
+  src?: string;
   language?: string;
-  content: string;
-  changeNote?: string;
 }
 
 export interface UpdateArtifactToolInput {
   id: string;
-  /** The version the change was made on; another writer's newer version refuses it (`stale_base`). */
   base: number;
   content?: string;
-  edits?: { old: string; new: string }[];
-  changeNote?: string;
+  edits?: Array<{ old: string; new: string }>;
+  changeNote: string;
 }
 
-/** A write's outcome: the version written, or why nothing was written. */
-export type ArtifactToolWriteResult =
-  | { ok: true; artifact: ArtifactToolSummary; version: number }
-  | {
-      ok: false;
-      /** The store's refusal code (`stale_base`, `edit_mismatch`, `too_large`, `invalid`, `not_found`, …). */
-      problem: string;
-      message: string;
-      field?: string;
-      /** With `stale_base`: the current version and its content, to merge onto. */
-      currentVersion?: number;
-      currentContent?: string;
-    };
+/** What create/update return to the model: the server also records it on the turn (the chat card). */
+export interface ArtifactToolWriteResult {
+  id: string;
+  version: number;
+  type: string;
+  name: string;
+  action: 'created' | 'updated';
+}
 
-/**
- * Artifact callbacks, injected by the backend (SessionManager) and bound to the session.
- * Provenance and owner are the session's: no input field can set them.
- */
+/** An update built on an old version: nothing written; the current version comes back to merge. */
+export interface ArtifactToolStaleResult {
+  stale_base: true;
+  id: string;
+  base: number;
+  currentVersion: number;
+  content: string;
+}
+
+export interface ArtifactToolSummary {
+  id: string;
+  type: string;
+  name: string;
+  description: string;
+  icon: string;
+  currentVersion: number;
+  updatedAt: string;
+  place: string;
+  projectId?: string;
+  threadId?: string;
+  pinned?: boolean;
+}
+
+export interface ArtifactToolReadResult {
+  artifact: ArtifactToolSummary & { language?: string; owner: unknown; createdAt: string };
+  version: { n: number; createdAt: string; author: string; changeNote?: string; sizeBytes: number };
+  content: string;
+}
+
+export interface ArtifactDataToolPatch {
+  set?: Record<string, unknown>;
+  delete?: string[];
+  appendSeries?: Record<string, Array<{ t?: number; v: number }>>;
+  pruneSeries?: Record<string, number>;
+}
+
 export interface ArtifactsToolCallbacks {
-  listArtifacts(filters?: ArtifactToolListFilters): Promise<ArtifactToolSummary[]>;
-  /** The current version when `version` is left out; null for an unknown id. */
-  readArtifact(id: string, version?: number): Promise<ArtifactToolVersion | null>;
-  createArtifact(input: CreateArtifactToolInput): Promise<ArtifactToolWriteResult>;
-  updateArtifact(input: UpdateArtifactToolInput): Promise<ArtifactToolWriteResult>;
+  /** The type's guide (create_artifact with only a type): writes nothing. */
+  quickstart(type: ArtifactToolType): Promise<string>;
+  create(input: CreateArtifactToolInput): Promise<ArtifactToolWriteResult>;
+  update(input: UpdateArtifactToolInput): Promise<ArtifactToolWriteResult | ArtifactToolStaleResult>;
+  read(id: string, version?: number): Promise<ArtifactToolReadResult>;
+  list(filters: { projectId?: string; threadId?: string; type?: ArtifactToolType; query?: string }): Promise<ArtifactToolSummary[]>;
+  /** Asks the person first; refused where no one can answer (scheduled runs, automations). */
+  delete(id: string): Promise<{ deleted: boolean; message: string }>;
+  writeData(id: string, patch: ArtifactDataToolPatch): Promise<{ kvCount: number; seriesCount: number; generatedAt: number }>;
 }
 
 // ============================================================

@@ -32,6 +32,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.notification.SHOW,
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
   RPC_CHANNELS.dialog.SAVE_PDF_FILE,
+  RPC_CHANNELS.theme.SET_FRAME_THEME,
   RPC_CHANNELS.feedback.SUBMIT,
   RPC_CHANNELS.feedback.GET_STATUS,
   RPC_CHANNELS.notification.GET_ENABLED,
@@ -274,6 +275,16 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     await writeFile(result.filePath, options.content, 'utf-8')
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
+  })
+
+  // Light or dark for the window's artifact frames (ART-12): sandboxed pages answer prefers-color-scheme with it
+  server.handle(RPC_CHANNELS.theme.SET_FRAME_THEME, async (ctx, theme: unknown) => {
+    if (theme !== 'light' && theme !== 'dark' && theme !== null) throw new Error('setArtifactFrameTheme takes light, dark or null')
+    const { webContents } = await import('electron')
+    const contents = ctx.webContentsId != null ? webContents.fromId(ctx.webContentsId) : undefined
+    if (!contents) return false
+    const { setArtifactFrameTheme } = await import('../artifact-frame-theme')
+    return setArtifactFrameTheme(contents, theme)
   })
 
   // Print an exported HTML document (chat or Page) to a PDF where the user picks (issue #4)

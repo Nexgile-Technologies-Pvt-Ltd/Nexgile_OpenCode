@@ -2,6 +2,42 @@
 
 Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #284). See [README.md](README.md) for how to run them and what each result means. Each lane adds its issue's section when the issue lands.
 
+## #234 [ART-01] A document a thread delivers is not shown on its report card
+
+**Acceptance criteria**
+
+- A thread scripted to deliver `summary.md`, `page.html` and `chart.png` shows three rows on its report card, each with name, icon and size.
+- Opening `summary.md` shows rendered Markdown (headings, tables, Mermaid) inside the app, not the system editor.
+- Opening `page.html` renders it in a sandboxed frame; a `fetch()` in the page fails (no network).
+- A missing delivered file shows the row with "File no longer available" and no crash.
+- Rows are keyboard reachable and have accessible names ("Open summary.md").
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 234.1 | A thread reports `delivered: [out/summary.md, out/page.html, out/chart.png]` | The report card's **Delivered** list has three rows: type icon, name, size, Open | e2e artifacts-delivered-row |
+| 234.2 | Open `summary.md` | Rendered in the app: heading, table, Mermaid drawn as a diagram | e2e artifacts-delivered-row |
+| 234.3 | Open `page.html` | Sandboxed frame (`allow-scripts`, no `allow-same-origin`); the page's `fetch()` fails and it cannot reach the app window; View source shows the code | e2e artifacts-delivered-row |
+| 234.4 | Open `chart.png` | The image viewer | e2e artifacts-delivered-row |
+| 234.5 | The Library copy of `summary.md` is removed, then the window reloads | Its row says "File no longer available", no Open; the other rows still open | e2e artifacts-delivered-row |
+| 234.6 | Keyboard and screen readers | Each Open is a focusable button named "Open <file>"; Enter opens; axe finds nothing on the list | e2e artifacts-delivered-row |
+| 234.7 | The thread pane | Shows the same Delivered list for the thread's latest report | e2e artifacts-delivered-row |
+| 234.8 | The card opens the copy the report delivered | `report.deliveredCopies` (set by the app, never by the model) names the Library item; reports written before it match by thread and source path | unit deliverables.test.ts |
+| 234.9 | Corner: Windows paths (`docs\summary.md`, `C:\wt\…`) | Matched to the right copy | unit deliverables.test.ts › matches Windows paths |
+| 234.10 | Corner: the same file listed twice | One row | unit deliverables.test.ts › lists each delivered file once |
+| 234.11 | A real model (DeepSeek) in a project: a thread writes `summary.md` and lists it as delivered | The card shows the row; Open renders it; looks right in light and dark | manual, Linux, 2026-11-19 |
+| 234.12 | Regression: THR-19 Library row for a delivered file | Still listed "From thread …" | e2e project-thread-library |
+
+**End-to-end tests (real app)**
+
+- Delivered rows on the report card and in the thread pane (`e2e/artifacts-delivered-row.e2e.ts`)
+- THR-19 Library tab (`e2e/project-thread-library.e2e.ts`)
+
+**Unit and integration tests**
+
+- `packages/shared/src/projects/__tests__/deliverables.test.ts`
+
 ## #235 [ART-02] The Library opens an HTML deliverable as source code, and Office files leave the app
 
 **Acceptance criteria**
@@ -34,3 +70,39 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 - `packages/server-core/src/services/office-preview.test.ts`
 - `packages/ui/src/lib/__tests__/deliverable-classification.test.ts`
+
+## #249 [ART-16] The artifact viewer: full page view with header, theme switch, zoom, fullscreen and renderer registry
+
+**Acceptance criteria**
+
+- Opening a seeded artifact of each registered type shows the header and content; an unknown type shows the designed state.
+- An agent update while the viewer is open updates it within 1 s without losing scroll; viewing v1 while v2 lands shows the banner.
+- Rename from the header persists and shows everywhere (gallery, card).
+- Delete asks for confirmation; after delete, the route shows "This artifact was deleted" and links to the gallery.
+- Every header control has an accessible name and is keyboard reachable; axe passes in light and dark.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 249.1 | Open an artifact of each of the 10 types | Header with name and "v1 of 1"; a registered type draws its content, any other shows "Can't show this type" with Download | e2e artifacts-viewer › every type opens |
+| 249.2 | An update lands while following the latest | "v2 of 2" within 1 s, no banner | e2e artifacts-viewer › a live update shows in place |
+| 249.3 | An update lands while viewing v1 | "Version 3 is newer" + Show latest; Show latest goes to v3 | e2e artifacts-viewer › a live update shows in place |
+| 249.4 | Scrolled down when an update lands | Scroll position kept | e2e artifacts-viewer › the scroll position survives (runs once a doc renderer is registered, #250) |
+| 249.5 | Rename from the header | Stored, shown in the header and the list | e2e artifacts-viewer › rename persists |
+| 249.6 | Delete → Cancel, then Delete → Delete | Nothing deleted, then "This artifact was deleted" with Back to artifacts | e2e artifacts-viewer › rename persists; delete confirms |
+| 249.7 | Tab through the header; arrows on the version control; Esc in fullscreen | Every control reached in order; arrows move versions; Esc leaves fullscreen | e2e artifacts-viewer › header controls |
+| 249.8 | axe on the viewer in the artifact's light and dark | No violations | e2e artifacts-viewer › header controls |
+| 249.9 | Corner: a version over 5 MB, a missing version file | "Too large to show" with Download; "Version N can't be read" | unit artifact-view-model.test.ts |
+| 249.10 | Corner: route `artifacts/../x`, `artifacts/a/v/0` | Not an artifact route | unit route-parser-artifacts.test.ts |
+| 249.11 | Corner: a renderer registered after the viewer opened | The viewer re-renders with it | unit renderer-registry.test.ts |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-viewer.e2e.ts` (5 tests)
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-view-model.test.ts`
+- `apps/electron/src/shared/__tests__/route-parser-artifacts.test.ts`

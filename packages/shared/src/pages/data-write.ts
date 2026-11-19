@@ -266,6 +266,26 @@ export async function applyPageDataPatch(
   patch: PageDataPatch,
   options?: { maxPointsPerSeries?: number },
 ): Promise<Omit<PageDataWriteResult, 'pageSlug'>> {
+  return applyDataPatchAt(
+    {
+      cwd: workspaceRootPath,
+      dbPath: getPageStorePath(workspaceRootPath, pageSlug),
+      snapshotPath: getPageSnapshotPath(workspaceRootPath, pageSlug),
+    },
+    patch,
+    options,
+  );
+}
+
+/**
+ * Apply a data patch to the store at `dbPath` and regenerate the snapshot at
+ * `snapshotPath` (the engine behind page data and ART-13's artifact data).
+ */
+export async function applyDataPatchAt(
+  target: { cwd: string; dbPath: string; snapshotPath: string },
+  patch: PageDataPatch,
+  options?: { maxPointsPerSeries?: number },
+): Promise<Omit<PageDataWriteResult, 'pageSlug'>> {
   const validationError = validatePageDataPatch(patch);
   if (validationError) {
     throw new Error(`Invalid page data patch: ${validationError}`);
@@ -273,8 +293,8 @@ export async function applyPageDataPatch(
 
   const runtime = resolveScriptRuntime('bun');
   const script = buildPageDataWriterScript({
-    dbPath: getPageStorePath(workspaceRootPath, pageSlug),
-    snapshotPath: getPageSnapshotPath(workspaceRootPath, pageSlug),
+    dbPath: target.dbPath,
+    snapshotPath: target.snapshotPath,
     patch,
     maxPointsPerSeries: options?.maxPointsPerSeries ?? DEFAULT_SNAPSHOT_MAX_POINTS_PER_SERIES,
     maxKvKeys: PAGE_DATA_MAX_KV_KEYS,
@@ -289,7 +309,7 @@ export async function applyPageDataPatch(
 
     const output = await new Promise<string>((resolve, reject) => {
       const child = spawn(runtime.command, [...runtime.argsPrefix, scriptPath], {
-        cwd: workspaceRootPath,
+        cwd: target.cwd,
         env: buildWriterEnv(),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -338,7 +358,7 @@ export async function applyPageDataPatch(
             kvCount: parsed.kvCount ?? 0,
             seriesCount: parsed.seriesCount ?? 0,
             generatedAt: parsed.generatedAt ?? Date.now(),
-            snapshotPath: getPageSnapshotPath(workspaceRootPath, pageSlug),
+            snapshotPath: target.snapshotPath,
             durationMs: Date.now() - startTime,
           };
         }
