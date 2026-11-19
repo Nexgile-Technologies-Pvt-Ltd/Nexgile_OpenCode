@@ -1018,15 +1018,25 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #283 [ART-50] Whiteboard artifacts (Beta): stickies, shapes, connectors, frames and auto-layout
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 283.1 | "Map our release flow" scripted as a 6-node board renders with no overlapping nodes after auto-layout. | ⏳ Open |
-| 283.2 | Dragging a node keeps its edges attached; after restart the moved position shows. | ⏳ Open |
-| 283.3 | Adding a sticky and typing is saved and appears in the next scripted `read_artifact`. | ⏳ Open |
-| 283.4 | Keyboard: Tab moves between nodes, Enter edits text, Delete removes the selection; nodes have accessible names. | ⏳ Open |
-| 283.5 | PNG export shows the whole board. | ⏳ Open |
+| 283.1 | "Map our release flow" scripted as a 6-node board renders with no overlapping nodes after auto-layout. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (scripted create_artifact with no positions; stored v1 and the drawn boxes overlap nowhere); `whiteboard.test.ts` › lays out a board the agent wrote without positions; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.2 | Dragging a node keeps its edges attached; after restart the moved position shows. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (mouse drag of Ship: e4 ends and e6 starts on its border; leaving the board writes v2 by the person; same position after `app.close()` and a new launch) |
+| 283.3 | Adding a sticky and typing is saved and appears in the next scripted `read_artifact`. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (Add sticky note, type, v3 by the person; read_artifact's board of version 3 lists it and Ship's new place) |
+| 283.4 | Keyboard: Tab moves between nodes, Enter edits text, Delete removes the selection; nodes have accessible names. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (names "Shape: Plan the release", "Sticky note: …"; Tab plan → branch; Enter opens the editor, Escape leaves it; Delete removes the node and its connectors) |
+| 283.5 | PNG export shows the whole board. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (PNG pixel size = the board's bounds at 2x; SVG from the viewer's Export menu holds every node's text) |
+| 283.6 | Corner: the agent edits by id (`nodes.<id>…`, `edges.<id>`, `layout`); the person's moved node and sticky stay; a node added without a place goes where nothing is; a connector to a missing node, or a mix of id and text edits, writes nothing. | ✅ `artifacts-whiteboard.e2e.ts` › whiteboard artifacts (ART-50) (v4 keeps Ship and the sticky, `followup` overlaps nothing); `packages/shared/src/artifact-types/whiteboard/__tests__/tool-edits.test.ts`; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.7 | Corner: the guide's `items` form (frames, `tone`, connectors, `layout`) is read and stored as nodes and edges, title kept. | ✅ `whiteboard.test.ts` › reads the guide's items form; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
+| 283.8 | Corner: sticky colours come from the artifact tokens and keep text contrast at 4.5:1 in light and dark. | ✅ `tool-edits.test.ts` › whiteboard palette (ART-12 tokens); `no-raw-colours.test.ts` |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-whiteboard.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/shared/src/artifact-types/whiteboard/__tests__/whiteboard.test.ts`
+- `packages/shared/src/artifact-types/whiteboard/__tests__/tool-edits.test.ts`
 
 ## #284 [ART-51] End-to-end acceptance: artifacts work as in Claude, every acceptance criterion together on one build
 

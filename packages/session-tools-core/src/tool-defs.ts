@@ -1513,6 +1513,7 @@ Make an artifact when the person asks for a document, page, deck, sheet or diagr
   update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
 
 On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
+On a whiteboard, edits address nodes and edges by id: {old: "nodes.s3.text", new: "Ship"} sets a field; {old: "nodes.s7", new: "<node JSON>"} replaces or adds a node; new "" removes it; "edges.<id>" the same; {old: "layout", new: "LR"} lays the board out.
 On a design, edits address one frame by id: {old: "frames.post-2.elements[name=headline].fontSize", new: "96"} sets a value; {old: "frames.post-2", new: "<frame JSON>"} replaces or adds a frame; new "" removes it. Only those frames change.
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.`,
 

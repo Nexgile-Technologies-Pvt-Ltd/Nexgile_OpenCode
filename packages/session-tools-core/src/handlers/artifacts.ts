@@ -148,6 +148,10 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
         ? `\n\n--- cells of version ${read.version.n}, as the person sees them ---\n${read.cells}\n\n` +
           'Edit a sheet by cell: edits [{"old": "cells.B3", "new": "1200"}] (new is what a person types: a number, text, 12%, =SUM(B2:B10); "" clears it; "Budget!cells.B3" for another sheet).'
         : '') +
+      (read.board !== undefined
+        ? `\n\n--- the board of version ${read.version.n} ---\n${read.board}\n\n` +
+          'Edit a whiteboard by id: edits [{"old": "nodes.s3.text", "new": "Ship on Friday"}] sets one field; {"old": "nodes.s7", "new": "<node JSON>"} replaces or adds a node (no x/y: placed where it overlaps nothing); "" removes it with its edges; "edges.e2" the same for an edge; {"old": "layout", "new": "LR"} lays it out again. Keep the person\'s positions otherwise.'
+        : '') +
       (read.artifact.type === 'design'
         ? '\n\nEdit a design by frame id: edits [{"old": "frames.post-2.elements[name=headline].fontSize", "new": "96"}] sets one value; {"old": "frames.post-2", "new": "<frame JSON>"} replaces or adds a frame; "" removes it. Only the frames you name change.'
         : ''),

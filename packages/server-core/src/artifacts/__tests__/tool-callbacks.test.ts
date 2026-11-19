@@ -13,6 +13,7 @@ import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { artifactRefFromDelete, artifactRefFromToolResult, buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
 import type { ArtifactSessionFacts } from '../provenance'
 import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
+import { overlappingNodes, type WhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -54,7 +55,7 @@ const SAMPLE: Record<ArtifactType, string> = {
   design: '{"title":"Sample","frames":[{"id":"a","preset":"social-square","elements":[]}]}',
   sheet: '{"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"name"},"B1":{"v":"value"},"A2":{"v":"alpha"},"B2":{"v":1}}}]}',
   data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'kpi', label: 'Paid conversion', value: '4.2%' }] }),
-  whiteboard: '{"elements":[]}',
+  whiteboard: '{"nodes":[{"id":"a","kind":"sticky","x":0,"y":0,"text":"Idea"}],"edges":[]}',
 }
 
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
@@ -389,6 +390,95 @@ describe('design artifacts (ART-42)', () => {
     const badPath = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'frames.post-1.elements[name=nope].fontSize', new: '9' }], changeNote: 'x' })
     expect(badPath.isError).toBe(true)
     expect((await service.get(workspace, id))?.currentVersion).toBe(1)
+  })
+})
+
+describe('whiteboard artifacts (ART-50)', () => {
+  const RELEASE = {
+    nodes: [
+      { id: 'plan', kind: 'shape', text: 'Plan the release' },
+      { id: 'branch', kind: 'shape', text: 'Cut the branch' },
+      { id: 'test', kind: 'shape', text: 'Run the tests' },
+      { id: 'notes', kind: 'sticky', text: 'Write release notes' },
+      { id: 'ship', kind: 'shape', text: 'Ship' },
+      { id: 'announce', kind: 'text', text: 'Announce' },
+    ],
+    edges: [
+      { id: 'e1', from: 'plan', to: 'branch' },
+      { id: 'e2', from: 'branch', to: 'test' },
+      { id: 'e3', from: 'branch', to: 'notes' },
+      { id: 'e4', from: 'test', to: 'ship' },
+      { id: 'e5', from: 'notes', to: 'ship' },
+      { id: 'e6', from: 'ship', to: 'announce' },
+    ],
+  }
+
+  async function board(id: string, n?: number): Promise<WhiteboardContent> {
+    const read = await service.getVersion(workspace, id, n)
+    return JSON.parse('content' in read ? read.content : '{}')
+  }
+
+  it('"map our release flow": a 6-node board without positions is stored laid out, nothing overlapping', async () => {
+    const ctx = ctxFor(chat)
+    const created = await call(ctx, 'create_artifact', { type: 'whiteboard', name: 'Release flow', description: 'How a release goes out.', icon: 'board', content: JSON.stringify(RELEASE) })
+    expect(created.isError).toBe(false)
+    const id = JSON.parse(created.text).id
+    const stored = await board(id)
+    expect(stored.nodes).toHaveLength(6)
+    expect(overlappingNodes(stored)).toEqual([])
+    const x = (nodeId: string) => stored.nodes.find((n) => n.id === nodeId)!.x
+    expect(x('plan')).toBeLessThan(x('ship'))
+    // read_artifact shows the board by id and how to edit it
+    const read = await call(ctx, 'read_artifact', { id })
+    expect(read.text).toContain('Whiteboard: 6 nodes, 6 edges.')
+    expect(read.text).toContain('Edit a whiteboard by id')
+  })
+
+  it("the guide's items form is stored as nodes and edges", async () => {
+    const ctx = ctxFor(chat)
+    const items = { title: 'Retro', layout: 'columns', items: [{ id: 'f1', type: 'frame', label: 'Went well' }, { id: 's1', type: 'sticky', frame: 'f1', text: 'Flags', tone: 'good' }, { id: 's2', type: 'sticky', text: 'Slow CI', tone: 'bad' }, { id: 'c1', type: 'connector', from: 's1', to: 's2' }] }
+    const res = await call(ctx, 'create_artifact', { type: 'whiteboard', name: 'Checkout retro', description: 'Retro.', icon: 'board', content: JSON.stringify(items) })
+    expect(res.isError ? res.text : '').toBe('')
+    const created = JSON.parse(res.text)
+    const stored = await board(created.id)
+    expect(stored.nodes.map((n) => [n.id, n.kind, n.color ?? null])).toEqual([['f1', 'frame', null], ['s1', 'sticky', 'green'], ['s2', 'sticky', 'pink']])
+    expect(stored.edges).toEqual([{ id: 'c1', from: 's1', to: 's2' }])
+  })
+
+  it('edits by id change what they name and keep the person\'s places; bad ones write nothing', async () => {
+    const ctx = ctxFor(chat)
+    const id = JSON.parse((await call(ctx, 'create_artifact', { type: 'whiteboard', name: 'Release flow', description: 'x', icon: 'board', content: JSON.stringify(RELEASE) })).text).id
+    // The person moves "ship" (a user version)
+    const v1 = await board(id)
+    const moved = { ...v1, nodes: v1.nodes.map((n) => (n.id === 'ship' ? { ...n, x: n.x + 300, y: n.y + 200 } : n)) }
+    await service.update(workspace, id, { base: 1, content: JSON.stringify(moved, null, 2) }, { kind: 'user' })
+    const result = await call(ctx, 'update_artifact', {
+      id, base: 2, changeNote: 'Add a rollback step',
+      edits: [
+        { old: 'nodes.rollback', new: JSON.stringify({ kind: 'sticky', text: 'Roll back if errors spike', color: 'orange' }) },
+        { old: 'edges.e7', new: JSON.stringify({ from: 'ship', to: 'rollback', label: 'if needed' }) },
+        { old: 'nodes.notes.text', new: 'Write and post release notes' },
+      ],
+    })
+    expect(result.isError).toBe(false)
+    const v3 = await board(id, 3)
+    expect(v3.nodes.find((n) => n.id === 'ship')).toEqual(moved.nodes.find((n) => n.id === 'ship'))
+    expect(v3.nodes.find((n) => n.id === 'notes')!.text).toBe('Write and post release notes')
+    expect(v3.edges.map((e) => e.id)).toContain('e7')
+    expect(overlappingNodes(v3)).toEqual([])
+
+    const mixed = await call(ctx, 'update_artifact', { id, base: 3, edits: [{ old: 'nodes.ship.text', new: 'Go' }, { old: '"Plan the release"', new: '"Plan"' }], changeNote: 'x' })
+    expect(mixed.isError).toBe(true)
+    expect(mixed.text).toContain('mix of board edits')
+    const dangling = await call(ctx, 'update_artifact', { id, base: 3, edits: [{ old: 'edges.e9', new: JSON.stringify({ from: 'ship', to: 'nowhere' }) }], changeNote: 'x' })
+    expect(dangling.isError).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(3)
+  })
+
+  it('a board with an edge to a node that is not there is refused', async () => {
+    const result = await call(ctxFor(chat), 'create_artifact', { type: 'whiteboard', name: 'Bad board', description: 'x', icon: 'board', content: JSON.stringify({ nodes: [{ id: 'a', kind: 'sticky' }], edges: [{ id: 'e', from: 'a', to: 'b' }] }) })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('not in the whiteboard format')
   })
 })
 

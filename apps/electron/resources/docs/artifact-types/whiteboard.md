@@ -4,7 +4,7 @@ A `whiteboard` artifact is a board to think on: stickies, shapes, connectors and
 
 ## Content format
 
-Whiteboard JSON: a `title` and `items`. Each item has an `id`, a `type` (`sticky`, `shape`, `text`, `frame`, `connector`) and its content:
+Whiteboard JSON. Write it either as `items` (below) or as `nodes` and `edges` (the form the app keeps). Each item has an `id` (letters, digits, `_`, `-`), a `type` (`sticky`, `shape`, `text`, `frame`, `connector`) and its content:
 
 ```json
 {
@@ -18,7 +18,26 @@ Whiteboard JSON: a `title` and `items`. Each item has an `id`, a `type` (`sticky
 }
 ```
 
-With `layout` (`columns`, `grid`, `tree`, `flow`) the app places items; give `x`, `y`, `w`, `h` only when the position carries meaning.
+- `tone` picks the sticky's colour: `good` (green), `problem` (pink), `idea` (yellow), `risk` (orange), `question` (blue), `action` (purple), `neutral` (grey). `color` names one directly: `yellow`, `orange`, `pink`, `purple`, `blue`, `teal`, `green`, `gray`.
+- A shape may have `shape`: `rect`, `roundRect`, `ellipse` or `diamond`.
+- **Leave positions out.** When a node has no `x` and `y`, the app lays the whole board out so nothing overlaps: connected nodes left to right (`layout` `flow`, `columns`, `grid`), or top down (`tree`); frames are sized around their stickies. Give `x`, `y`, `w`, `h` only when the position carries meaning.
+
+The app stores the board as `nodes` (each with `id`, `kind`, `x`, `y`, `w`, `h`, `text`, and `color`, `shape`, `frame` when set) and `edges` (`id`, `from`, `to`, `label`). `read_artifact` shows every node and edge with its id and place.
+
+## Changing a board
+
+The person moves and adds things on the board, so never rewrite it whole: `update_artifact` with edits that name nodes and edges by id. What you do not name stays as the person left it.
+
+| `old` | `new` | Does |
+|---|---|---|
+| `nodes.s3.text` | `Ship on Friday` | sets one field (text as written) |
+| `nodes.s3.color` | `green` | sets a field's value |
+| `nodes.s7` | `{ "kind": "sticky", "text": "…", "frame": "f1" }` | adds a node (a new id), or replaces the given fields of an existing one |
+| `nodes.s3` | (empty) | removes it and its connectors |
+| `edges.e2` | `{ "from": "s1", "to": "s3", "label": "blocks" }` | adds or changes a connector; empty removes it |
+| `layout` | `LR` or `TB` | lays the whole board out again (only when asked: it moves the person's things) |
+
+A node added without `x` and `y` goes inside its frame (the frame grows) or in a column to the right of the board. A connector must join two nodes that exist.
 
 ## Rules
 

@@ -31,3 +31,9 @@ registerSheetRenderer({
 })
 registerSheetExporters()
 registerDesignRenderer()
+// Whiteboards (ART-50): the board's PDF button and the viewer's PNG / SVG / PDF exports
+import { registerWhiteboardRenderer } from '@nexgile/ui/artifacts/renderers/whiteboard'
+import { registerWhiteboardExporters, saveWhiteboardPdf } from './whiteboard-files'
+
+registerWhiteboardRenderer({ savePdf: (board) => saveWhiteboardPdf(board) })
+registerWhiteboardExporters()

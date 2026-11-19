@@ -119,6 +119,7 @@
     "./artifact-types/office": "./src/artifact-types/office/index.ts",
     "./artifact-types/sheet": "./src/artifact-types/sheet/index.ts",
     "./artifact-types/design": "./src/artifact-types/design/index.ts",
+    "./artifact-types/whiteboard": "./src/artifact-types/whiteboard/index.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
