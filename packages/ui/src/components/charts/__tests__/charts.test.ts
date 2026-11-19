@@ -120,7 +120,7 @@ describe('the palette', () => {
   })
 
   it("puts the design system's colours first where they keep 3:1, and skips the rest", () => {
-    expect(chartPalette('light', ['#0f766e', '#FDE68A']).slice(0, 2)).toEqual(['#0F766E', '#4F46E5'])
+    expect(chartPalette('light', ['#9a3412', '#FDE68A']).slice(0, 2)).toEqual(['#9A3412', '#0B6B63'])
     expect(chartPalette('dark', ['#334155', '#5EEAD4'])[0]).toBe('#5EEAD4')
     expect(chartPalette('light')).toHaveLength(8)
   })

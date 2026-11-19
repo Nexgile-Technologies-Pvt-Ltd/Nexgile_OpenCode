@@ -14,6 +14,9 @@ export const ARTIFACT_RENDERER_PATHS = [
   'packages/ui/src/components/artifacts',
   'apps/electron/src/renderer/components/artifacts',
   'packages/shared/src/artifacts/design-samples.ts',
+  // Charts and dashboards (ART-34), the slides viewer (ART-33); gallery cards (ART-28) are under artifacts/
+  'packages/ui/src/components/charts',
+  'packages/ui/src/components/canvas/SlidesArtifactRenderer.tsx',
 ]
 
 const SOURCE = /\.(?:tsx?|css|html)$/

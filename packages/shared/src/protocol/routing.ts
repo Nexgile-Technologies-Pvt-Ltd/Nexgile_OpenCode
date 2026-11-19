@@ -958,6 +958,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.DELETE,
   RPC_CHANNELS.artifacts.CHANGED,
 
+  // designSystem — the folder's .nexgile/design-system and the config folder of the workspace's server (ART-32)
+  RPC_CHANNELS.designSystem.GET,
+  RPC_CHANNELS.designSystem.SAVE_AS_DEFAULT,
+  RPC_CHANNELS.designSystem.EDIT,
+
   // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory
   RPC_CHANNELS.chatContext.RESOLVE,
   RPC_CHANNELS.chatContext.STATUS,
