@@ -95,3 +95,23 @@ export type {
   PageConfig,
 } from './page.ts';
 
+
+// Artifact types (ART-07: typed, versioned artifacts)
+export type {
+  ArtifactType,
+  ArtifactPlace,
+  ArtifactAuthor,
+  ArtifactProvenance,
+  ArtifactOwner,
+  ArtifactVersion,
+  ArtifactVersionCheck,
+  ArtifactConfig,
+  ArtifactVersionContent,
+  ArtifactChangeKind,
+  ArtifactChangedEvent,
+  ArtifactListFilters,
+  ArtifactCreateRequest,
+  ArtifactUpdateRequest,
+  ArtifactVersionResult,
+} from './artifact.ts';
+export { ARTIFACT_TYPES, ARTIFACT_LIMITS, isArtifactType } from './artifact.ts';

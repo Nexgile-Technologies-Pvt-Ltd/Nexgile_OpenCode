@@ -1,0 +1,320 @@
+/*
+ * Nexgile artifact kit: tokens and components (version 1.0.0, Apache-2.0).
+ *
+ * A page links it by the name kit:kit.css and the viewer puts it inline. Every
+ * colour is a token: light values on :root, dark values under
+ * prefers-color-scheme (unless data-theme="light") and again under
+ * data-theme="dark". A page applies its own design system by setting the
+ * --kit-* tokens on its own :root, after this file.
+ *
+ * Components: .kit-table (in .kit-table-wrap), .kit-tiles / .kit-tile (metric
+ * tiles), .kit-pill (status), .kit-timeline, .kit-callout and .kit-tabs.
+ * data-tone="good" | "warn" | "bad" | "info" picks a semantic colour.
+ */
+
+:root {
+	color-scheme: light;
+	--kit-bg: #f6f7f9;
+	--kit-surface: #ffffff;
+	--kit-surface-2: #eef0f4;
+	--kit-text: #1b1f27;
+	--kit-muted: #596273;
+	--kit-border: #d9dde5;
+	--kit-accent: #2b59c3;
+	--kit-accent-text: #ffffff;
+	--kit-accent-soft: #e6ecfa;
+	--kit-good: #1e7a4c;
+	--kit-good-soft: #e2f3ea;
+	--kit-warn: #8a5b00;
+	--kit-warn-soft: #fbf0d6;
+	--kit-bad: #b3261e;
+	--kit-bad-soft: #fbe7e5;
+	--kit-info: #2b59c3;
+	--kit-info-soft: #e6ecfa;
+	--kit-focus: #2b59c3;
+	--kit-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.1);
+	--kit-font-display: Georgia, "Times New Roman", serif;
+	--kit-font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--kit-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	--kit-radius: 8px;
+	--kit-radius-sm: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--kit-bg: #0f1218;
+		--kit-surface: #171b23;
+		--kit-surface-2: #1e232d;
+		--kit-text: #e6e9ef;
+		--kit-muted: #9aa3b2;
+		--kit-border: #2c3340;
+		--kit-accent: #7ea2ff;
+		--kit-accent-text: #0f1218;
+		--kit-accent-soft: #1c2a4d;
+		--kit-good: #5fd39a;
+		--kit-good-soft: #10301f;
+		--kit-warn: #f2c063;
+		--kit-warn-soft: #3a2c0c;
+		--kit-bad: #ff8a80;
+		--kit-bad-soft: #3d1715;
+		--kit-info: #7ea2ff;
+		--kit-info-soft: #1c2a4d;
+		--kit-focus: #7ea2ff;
+		--kit-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.5);
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--kit-bg: #0f1218;
+	--kit-surface: #171b23;
+	--kit-surface-2: #1e232d;
+	--kit-text: #e6e9ef;
+	--kit-muted: #9aa3b2;
+	--kit-border: #2c3340;
+	--kit-accent: #7ea2ff;
+	--kit-accent-text: #0f1218;
+	--kit-accent-soft: #1c2a4d;
+	--kit-good: #5fd39a;
+	--kit-good-soft: #10301f;
+	--kit-warn: #f2c063;
+	--kit-warn-soft: #3a2c0c;
+	--kit-bad: #ff8a80;
+	--kit-bad-soft: #3d1715;
+	--kit-info: #7ea2ff;
+	--kit-info-soft: #1c2a4d;
+	--kit-focus: #7ea2ff;
+	--kit-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* A semantic colour for one component, picked with data-tone (the default weighs nothing, so data-tone wins). */
+:where(.kit-pill, .kit-callout, .kit-timeline > li, .kit-tile-note) {
+	--kit-tone: var(--kit-muted);
+	--kit-tone-soft: var(--kit-surface-2);
+}
+[data-tone="good"] {
+	--kit-tone: var(--kit-good);
+	--kit-tone-soft: var(--kit-good-soft);
+}
+[data-tone="warn"] {
+	--kit-tone: var(--kit-warn);
+	--kit-tone-soft: var(--kit-warn-soft);
+}
+[data-tone="bad"] {
+	--kit-tone: var(--kit-bad);
+	--kit-tone-soft: var(--kit-bad-soft);
+}
+[data-tone="info"] {
+	--kit-tone: var(--kit-info);
+	--kit-tone-soft: var(--kit-info-soft);
+}
+
+/* Tables: the wrapper scrolls sideways, never the page. */
+.kit-table-wrap {
+	max-width: 100%;
+	min-width: 0;
+	overflow-x: auto;
+	border: 1px solid var(--kit-border);
+	border-radius: var(--kit-radius);
+	background: var(--kit-surface);
+}
+.kit-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.875rem;
+	color: var(--kit-text);
+}
+.kit-table th,
+.kit-table td {
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--kit-border);
+	text-align: left;
+	vertical-align: top;
+}
+.kit-table thead th {
+	background: var(--kit-surface-2);
+	color: var(--kit-muted);
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+.kit-table tbody tr:last-child > * {
+	border-bottom: 0;
+}
+.kit-table .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Metric tiles: for figures that are the point of the page. */
+.kit-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+	gap: 12px;
+}
+.kit-tile {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 16px;
+	border: 1px solid var(--kit-border);
+	border-radius: var(--kit-radius);
+	background: var(--kit-surface);
+	color: var(--kit-text);
+}
+.kit-tile-label {
+	color: var(--kit-muted);
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.kit-tile-value {
+	font-size: 1.75rem;
+	font-weight: 600;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+.kit-tile-note {
+	color: var(--kit-tone);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Status pills. */
+.kit-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: var(--kit-tone-soft);
+	color: var(--kit-tone);
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1.6;
+	white-space: nowrap;
+}
+.kit-pill::before {
+	content: "";
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+/* Timeline: an ordered list, newest or oldest first as the page says. */
+.kit-timeline {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--kit-text);
+}
+.kit-timeline > li {
+	position: relative;
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	padding: 0 0 16px 24px;
+}
+.kit-timeline > li::before {
+	content: "";
+	position: absolute;
+	top: 5px;
+	left: 3px;
+	box-sizing: border-box;
+	width: 11px;
+	height: 11px;
+	border: 2px solid var(--kit-tone);
+	border-radius: 50%;
+	background: var(--kit-surface);
+}
+.kit-timeline > li:not([data-tone])::before {
+	border-color: var(--kit-accent);
+}
+.kit-timeline > li::after {
+	content: "";
+	position: absolute;
+	top: 18px;
+	bottom: 2px;
+	left: 8px;
+	width: 1px;
+	background: var(--kit-border);
+}
+.kit-timeline > li:last-child {
+	padding-bottom: 0;
+}
+.kit-timeline > li:last-child::after {
+	display: none;
+}
+.kit-timeline time {
+	color: var(--kit-muted);
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Callouts: a note that stands apart from the running text. */
+.kit-callout {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+	padding: 12px 16px;
+	border: 1px solid var(--kit-border);
+	border-radius: var(--kit-radius);
+	background: var(--kit-tone-soft);
+	color: var(--kit-text);
+}
+.kit-callout[data-tone] {
+	border-color: var(--kit-tone);
+}
+.kit-callout-title {
+	color: var(--kit-tone);
+	font-weight: 600;
+}
+.kit-callout:not([data-tone]) .kit-callout-title {
+	color: var(--kit-text);
+}
+
+/* Tabs: role="tablist" / "tab" / "tabpanel"; the page's script sets aria-selected and hidden. */
+.kit-tabs [role="tablist"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	border-bottom: 1px solid var(--kit-border);
+}
+.kit-tabs [role="tab"] {
+	margin-bottom: -1px;
+	padding: 8px 12px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--kit-muted);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.kit-tabs [role="tab"]:hover {
+	color: var(--kit-text);
+}
+.kit-tabs [role="tab"][aria-selected="true"] {
+	border-bottom-color: var(--kit-accent);
+	color: var(--kit-text);
+}
+.kit-tabs [role="tab"]:focus-visible {
+	outline: 2px solid var(--kit-focus);
+	outline-offset: 2px;
+	border-radius: var(--kit-radius-sm);
+}
+.kit-tabs [role="tabpanel"] {
+	padding-top: 16px;
+}
+.kit-tabs [role="tabpanel"][hidden] {
+	display: none;
+}

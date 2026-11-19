@@ -1,0 +1,170 @@
+/**
+ * The bundled artifact kit (ART-09, #242): the libraries, stylesheets and fonts a page can use with
+ * nothing fetched. Claude's pages load pinned libraries from CDNs and fonts from Google Fonts; ours run
+ * offline and on small models, so the app ships a pinned, licence-checked set.
+ *
+ * A page names a kit file as `kit:<file>`: a `<script src>`, a `<link rel="stylesheet" href>`, a CSS
+ * `@import` or a CSS `url()`. In the desktop app the read-only `kit:` protocol serves exactly the files
+ * `manifest.json` lists, each checked against its sha256 (apps/electron `main/artifact-kit-protocol.ts`);
+ * an export puts the files into the page itself (`artifacts/kit.ts` `inlineArtifactKit`), so exported
+ * HTML works anywhere. The files live in `apps/electron/resources/artifact-kit/` with their licences.
+ *
+ * Ported from the Coding Agent (AR-8, #1099, branch feat/artifacts: `packages/types/src/artifact-kit.ts`).
+ * `ARTIFACT_KIT_GUIDANCE` is the model-facing text, written once: the Pages guide and the artifacts guide
+ * (ART-15) carry it, and a test checks every `kit:` file it names is in the manifest. Browser-safe.
+ */
+
+/** What a page writes before a kit file's path. */
+export const ARTIFACT_KIT_SCHEME = 'kit:'
+
+/** The scheme's name, as Electron registers it. */
+export const ARTIFACT_KIT_PROTOCOL = 'kit'
+
+/** One entry of `manifest.json`. */
+export interface ArtifactKitManifestEntry {
+  /** The file's path in the kit, forward slashes: what a page writes after `kit:`. */
+  file: string
+  name: string
+  /** Exact version. */
+  version: string
+  /** SPDX id: MIT, Apache-2.0, BSD-3-Clause or OFL-1.1. */
+  license: string
+  /** The licence text in the kit (`licenses/...`). */
+  licenseFile?: string
+  /** Where the bytes come from: `npm:<package>@<version>/<path>` or `nexgile-code ...`. */
+  source: string
+  /** For files copied from an installed dependency at build time: its path under node_modules. */
+  copiedFrom?: string
+  sha256: string
+}
+
+export interface ArtifactKitManifest {
+  name: string
+  description?: string
+  files: ArtifactKitManifestEntry[]
+}
+
+/** Licences the kit may ship. */
+export const ARTIFACT_KIT_LICENCES = ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'OFL-1.1'] as const
+
+/**
+ * The problems of a manifest, empty when it is valid: every entry has a safe path, a name, an exact
+ * version, a shippable licence and a sha256, and no file is listed twice.
+ */
+export function validateArtifactKitManifest(value: unknown): string[] {
+  const problems: string[] = []
+  if (!value || typeof value !== 'object') return ['the manifest is not an object']
+  const files = (value as { files?: unknown }).files
+  if (!Array.isArray(files) || files.length === 0) return ['the manifest lists no files']
+  const seen = new Set<string>()
+  for (const [index, entry] of files.entries()) {
+    const at = `files[${index}]`
+    if (!entry || typeof entry !== 'object') {
+      problems.push(`${at} is not an object`)
+      continue
+    }
+    const e = entry as Partial<ArtifactKitManifestEntry>
+    if (typeof e.file !== 'string' || !isSafeKitPath(e.file)) problems.push(`${at}: unsafe or missing file path`)
+    else if (seen.has(e.file.toLowerCase())) problems.push(`${at}: ${e.file} is listed twice`)
+    else seen.add(e.file.toLowerCase())
+    if (typeof e.name !== 'string' || !e.name.trim()) problems.push(`${at}: no name`)
+    if (typeof e.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(e.version)) problems.push(`${at}: version is not exact`)
+    if (!ARTIFACT_KIT_LICENCES.includes(e.license as (typeof ARTIFACT_KIT_LICENCES)[number])) problems.push(`${at}: licence ${String(e.license)} is not one the kit may ship`)
+    if (e.licenseFile !== undefined && (typeof e.licenseFile !== 'string' || !isSafeKitPath(e.licenseFile))) problems.push(`${at}: unsafe licence file path`)
+    if (typeof e.source !== 'string' || !e.source.trim()) problems.push(`${at}: no source`)
+    if (typeof e.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(e.sha256)) problems.push(`${at}: sha256 is not 64 hex characters`)
+  }
+  return problems
+}
+
+/**
+ * True for a path that stays inside the kit: relative, forward slashes, no `.` or `..` segment, no
+ * backslash, colon, percent sign or control character, at most 200 characters.
+ */
+export function isSafeKitPath(file: string): boolean {
+  if (!file || file.length > 200) return false
+  if (/[\\:%?#\u0000-\u001f]/.test(file)) return false
+  if (file.startsWith('/')) return false
+  return file.split('/').every(part => part !== '' && part !== '.' && part !== '..')
+}
+
+/**
+ * The kit path a reference names (`kit:chart.js`, `KIT:/fonts/x.css`, `kit://chart.js`), or undefined for
+ * any other reference. Not a security check by itself: the server looks the result up in the manifest.
+ */
+export function kitFileOf(reference: string | undefined): string | undefined {
+  const match = /^\s*kit:\/*(?:\.\/)?([^?#\s"'()]+)\s*$/i.exec(reference ?? '')
+  return match ? match[1] : undefined
+}
+
+export interface ArtifactKitLibrary {
+  name: string
+  version: string
+  /** The kit files a page loads for it, in order: stylesheets first. */
+  files: readonly string[]
+  license: string
+}
+
+export const ARTIFACT_KIT_LIBRARIES = {
+  stylesheet: { name: 'Nexgile kit stylesheet', version: '1.0.0', files: ['kit.css'], license: 'Apache-2.0' },
+  chart: { name: 'Chart.js', version: '4.5.1', files: ['chart.js'], license: 'MIT' },
+  mermaid: { name: 'Mermaid', version: '11.10.0', files: ['mermaid.js'], license: 'MIT' },
+  katex: { name: 'KaTeX', version: '0.16.33', files: ['katex.css', 'katex.js', 'katex-auto-render.js'], license: 'MIT' },
+  highlight: { name: 'highlight.js', version: '11.12.0', files: ['highlight.css', 'highlight.js'], license: 'BSD-3-Clause' },
+} as const satisfies Record<string, ArtifactKitLibrary>
+
+export type ArtifactKitFontRole = 'display' | 'body' | 'data'
+
+export interface ArtifactKitFont {
+  family: string
+  /** The stylesheet that declares the family's faces, in the kit. */
+  file: string
+  role: ArtifactKitFontRole
+  /** The whole `font-family` value to write: the family first, then its fallbacks. */
+  stack: string
+  /** Said when the family lacks the full weight range or italics. */
+  faces?: string
+}
+
+const SERIF = `Georgia, "Times New Roman", serif`
+const SANS = `"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
+const MONO = `ui-monospace, Menlo, Consolas, monospace`
+
+/** The twelve OFL families, Latin subset, as woff2. */
+export const ARTIFACT_KIT_FONTS: readonly ArtifactKitFont[] = [
+  { family: 'Fraunces', file: 'fonts/fraunces.css', role: 'display', stack: `"Fraunces", ${SERIF}` },
+  { family: 'Instrument Serif', file: 'fonts/instrument-serif.css', role: 'display', stack: `"Instrument Serif", ${SERIF}`, faces: 'regular and italic only' },
+  { family: 'Bricolage Grotesque', file: 'fonts/bricolage-grotesque.css', role: 'display', stack: `"Bricolage Grotesque", ${SANS}`, faces: 'no italic' },
+  { family: 'IBM Plex Sans', file: 'fonts/ibm-plex-sans.css', role: 'body', stack: `"IBM Plex Sans", ${SANS}` },
+  { family: 'Source Sans 3', file: 'fonts/source-sans-3.css', role: 'body', stack: `"Source Sans 3", ${SANS}` },
+  { family: 'Public Sans', file: 'fonts/public-sans.css', role: 'body', stack: `"Public Sans", ${SANS}` },
+  { family: 'Work Sans', file: 'fonts/work-sans.css', role: 'body', stack: `"Work Sans", ${SANS}` },
+  { family: 'Atkinson Hyperlegible Next', file: 'fonts/atkinson-hyperlegible-next.css', role: 'body', stack: `"Atkinson Hyperlegible Next", ${SANS}` },
+  { family: 'Source Serif 4', file: 'fonts/source-serif-4.css', role: 'body', stack: `"Source Serif 4", ${SERIF}` },
+  { family: 'Literata', file: 'fonts/literata.css', role: 'body', stack: `"Literata", ${SERIF}` },
+  { family: 'JetBrains Mono', file: 'fonts/jetbrains-mono.css', role: 'data', stack: `"JetBrains Mono", ${MONO}` },
+  { family: 'IBM Plex Mono', file: 'fonts/ibm-plex-mono.css', role: 'data', stack: `"IBM Plex Mono", ${MONO}`, faces: '400, 500 and 700, italic at 400' },
+]
+
+function fontLine(role: ArtifactKitFontRole, label: string): string {
+  const fonts = ARTIFACT_KIT_FONTS.filter(font => font.role === role).map(
+    font => `${font.family} (kit:${font.file}${font.faces ? `; ${font.faces}` : ''}): ${font.stack}`,
+  )
+  return `  ${label}: ${fonts.join('. ')}.`
+}
+
+const { stylesheet, chart, mermaid, katex, highlight } = ARTIFACT_KIT_LIBRARIES
+
+/** The model-facing description of the kit: what is in it, by name, and how a page loads it. */
+export const ARTIFACT_KIT_GUIDANCE = `THE BUNDLED KIT (libraries and fonts, offline):
+Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline \`<style>\` and \`<script>\` comes from the kit that ships with Nexgile Code, named with \`kit:\` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
+- Tokens and components: \`<link rel="stylesheet" href="kit:${stylesheet.files[0]}">\`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
+- Charts: \`<script src="kit:${chart.files[0]}"></script>\`, ${chart.name} ${chart.version} (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
+- Diagrams: \`<script src="kit:${mermaid.files[0]}"></script>\`, ${mermaid.name} ${mermaid.version} (global mermaid): each diagram's source in \`<pre class="mermaid">\`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
+- Maths: \`<link rel="stylesheet" href="kit:${katex.files[0]}">\` and \`<script src="kit:${katex.files[1]}"></script>\`, ${katex.name} ${katex.version} (global katex): katex.render("E = mc^2", element). Add \`<script src="kit:${katex.files[2]}"></script>\` and call renderMathInElement(document.body) to typeset $$…$$, \\(…\\) and \\[…\\] written in the text.
+- Code: \`<link rel="stylesheet" href="kit:${highlight.files[0]}">\` and \`<script src="kit:${highlight.files[1]}"></script>\`, ${highlight.name} ${highlight.version} with the common languages (global hljs): \`<pre><code class="language-ts">…</code></pre>\`, then hljs.highlightAll().
+- Fonts, twelve open-licence families as woff2 (Latin): one \`<link rel="stylesheet" href="kit:fonts/<family>.css">\` per family used, then font-family with exactly the stack given:
+${fontLine('display', 'Display')}
+${fontLine('body', 'Body')}
+${fontLine('data', 'Data and code')}
+  Pair a display face used with restraint, a body face and a face for figures or code. A family not listed here has no face in the kit: one the person or the project names is still named first, as written, and falls back to the rest of its stack; for your own choice, use one that is listed, or a system stack.`

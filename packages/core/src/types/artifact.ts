@@ -1,0 +1,207 @@
+/**
+ * Artifact Types (ART-07, #240)
+ *
+ * An artifact is a typed, versioned thing an agent (or the person) makes:
+ * a document, a page, a deck, a sheet. Every artifact has a short name, a
+ * one-sentence description, an icon word, a type and a list of immutable
+ * versions. A follow-up writes a new version; earlier versions stay readable.
+ *
+ * File structure (under the workspace data folder, outside the person's project):
+ * {workspaceRootPath}/artifacts/{id}/
+ *   ├── artifact.json            ArtifactConfig. Written LAST on every change, so it
+ *   │                            never names a version whose files are not complete.
+ *   ├── versions/
+ *   │   ├── 0001/
+ *   │   │   ├── content          the version's content, never modified once written
+ *   │   │   └── version.json     ArtifactVersion
+ *   │   └── 0002/ …
+ *   ├── data/                    page data (html and data types, write_artifact_data)
+ *   └── thumbnail.jpg            gallery poster (ART-28)
+ *
+ * These types are environment-agnostic (renderer/main/webui safe). Storage and
+ * validation live in @nexgile/shared/artifacts/store.
+ */
+
+/** Every artifact type. A type decides the renderer, the guide and the exports. */
+export const ARTIFACT_TYPES = [
+  'doc',
+  'code',
+  'html',
+  'svg',
+  'mermaid',
+  'slides',
+  'design',
+  'sheet',
+  'data',
+  'whiteboard',
+] as const;
+
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+
+export function isArtifactType(value: unknown): value is ArtifactType {
+  return typeof value === 'string' && (ARTIFACT_TYPES as readonly string[]).includes(value);
+}
+
+/** Where the session that made an artifact runs. */
+export type ArtifactPlace = 'chat' | 'project-chat' | 'thread' | 'scheduled' | 'automation';
+
+/** Who wrote an artifact or one of its versions. */
+export type ArtifactAuthor = 'agent' | 'user';
+
+/**
+ * Where an artifact came from. Filled server-side from the calling session
+ * (ART-08): tool input can never set or override it.
+ */
+export interface ArtifactProvenance {
+  /** The session that made it (for scheduled/automation runs: the run's session). */
+  sessionId: string;
+  /** The turn of that session that made it. */
+  turnId: string;
+  projectId?: string;
+  threadId?: string;
+  /** The session's mode when it was made (e.g. 'code', 'ask'). */
+  mode?: string;
+  place: ArtifactPlace;
+  createdBy: ArtifactAuthor;
+  /** The scheduled task or automation run, when `place` is 'scheduled' or 'automation'. */
+  runId?: string;
+}
+
+/**
+ * Who may change an artifact. The chat that made it, the coordinator of a
+ * project chat, a thread, or the person (made from the UI).
+ */
+export type ArtifactOwner =
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'coordinator'; projectId: string; sessionId: string }
+  | { kind: 'thread'; projectId: string; threadId: string; sessionId: string }
+  | { kind: 'user' };
+
+/** One immutable version. Stored as `versions/{nnnn}/version.json`. */
+export interface ArtifactVersion {
+  /** Version number, from 1. */
+  n: number;
+  createdAt: string;
+  author: ArtifactAuthor;
+  sessionId?: string;
+  turnId?: string;
+  /** One line on what changed ("Shorter intro"). */
+  changeNote?: string;
+  /** sha256 of the content bytes, hex. */
+  digest: string;
+  sizeBytes: number;
+  /** The render check's result for this version (ART-20); absent until checked. */
+  check?: ArtifactVersionCheck;
+  /** Set when this version is a Restore of an earlier one. */
+  restoredFrom?: number;
+}
+
+/** What the render check (ART-20) found for a version. */
+export interface ArtifactVersionCheck {
+  ok: boolean;
+  checkedAt: string;
+  problems?: string[];
+}
+
+/** The record of an artifact. Stored as `artifact.json`. */
+export interface ArtifactConfig {
+  /** Folder name: lowercase words and digits joined by '-' (never path-like). */
+  id: string;
+  type: ArtifactType;
+  /** 2 to 4 words. */
+  name: string;
+  /** One sentence. */
+  description: string;
+  /** One icon word ("chart", "calendar"). */
+  icon: string;
+  /** Source language, for `code` artifacts. */
+  language?: string;
+  createdAt: string;
+  updatedAt: string;
+  /** The latest version's number. */
+  currentVersion: number;
+  provenance: ArtifactProvenance;
+  owner: ArtifactOwner;
+  origin: 'imported' | 'local';
+  /** Where an imported artifact came from (a file name or a link). */
+  importedFrom?: string;
+  pinned?: boolean;
+  /**
+   * Versions something still shows (a chat card, ART-21): pruning never
+   * removes them. Keyed by the referrer (e.g. `card:<sessionId>:<messageId>`).
+   */
+  references?: Record<string, number>;
+  /** Comments on the artifact (ART-40). Shape owned by that issue. */
+  comments?: unknown[];
+}
+
+/** An artifact version read with its content. */
+export interface ArtifactVersionContent {
+  config: ArtifactConfig;
+  version: ArtifactVersion;
+  content: string;
+}
+
+/** Change kinds the `artifacts:changed` push carries (ART-08). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned';
+
+/** Payload of the `artifacts:changed` push (ART-08). */
+export interface ArtifactChangedEvent {
+  id: string;
+  version: number;
+  change: ArtifactChangeKind;
+  /** The record after the change; absent for 'deleted'. */
+  artifact?: ArtifactConfig;
+}
+
+/** Limits every write is checked against. */
+export const ARTIFACT_LIMITS = {
+  /** Bytes per version, `data:` URIs included. */
+  maxVersionBytes: 5 * 1024 * 1024,
+  /** Versions kept per artifact before the oldest unreferenced ones are pruned. */
+  maxVersions: 200,
+  /** Name length in words. */
+  minNameWords: 2,
+  maxNameWords: 4,
+} as const;
+
+/** Filters of `artifacts:list` (ART-08). Every given filter must match. */
+export interface ArtifactListFilters {
+  type?: ArtifactType | ArtifactType[];
+  projectId?: string;
+  threadId?: string;
+  sessionId?: string;
+  origin?: 'imported' | 'local';
+  /** Matches name and description, case-insensitively. */
+  query?: string;
+  /** 'updated' (newest change first, the default), 'created' (newest first) or 'name' (A to Z). */
+  sort?: 'updated' | 'created' | 'name';
+  pinned?: boolean;
+}
+
+/** Input of `artifacts:create` from the app. Provenance is set by the server, never by the caller. */
+export interface ArtifactCreateRequest {
+  type: ArtifactType;
+  name: string;
+  description: string;
+  icon: string;
+  language?: string;
+  content: string;
+  /** The chat the person made it from ("Save as artifact"); its provenance is looked up on the server. */
+  sessionId?: string;
+  origin?: 'imported' | 'local';
+  importedFrom?: string;
+}
+
+/** Input of `artifacts:update` from the app (the person's own edit). */
+export interface ArtifactUpdateRequest {
+  base: number;
+  content?: string;
+  edits?: { old: string; new: string }[];
+  changeNote?: string;
+}
+
+/** Result of `artifacts:getVersion`: the version, or why it cannot be read. */
+export type ArtifactVersionResult =
+  | ArtifactVersionContent
+  | { error: 'unreadable'; config: ArtifactConfig; version: number };
