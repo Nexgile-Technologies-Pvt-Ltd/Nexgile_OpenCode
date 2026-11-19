@@ -353,3 +353,15 @@ describe('validation helpers', () => {
     expect(applyTextEdits('a', [{ old: '', new: 'x' }])).toEqual({ ok: false, index: 0, found: 0 });
   });
 });
+
+describe('version list marks unreadable versions (ART-38)', () => {
+  it('lists a version whose content is gone as unreadable, and refuses to restore it', async () => {
+    const { config } = await make('# v1\n');
+    await updateArtifact(root, config.id, { base: 1, content: '# v2\n', author: 'agent', changeNote: 'Second' });
+    rmSync(artifactPaths(root, config.id).version(1).content);
+    const versions = await listArtifactVersions(root, config.id);
+    expect(versions.map(v => [v.n, v.unreadable ?? false])).toEqual([[1, true], [2, false]]);
+    await expect(restoreArtifactVersion(root, config.id, 1, { author: 'user' })).rejects.toMatchObject({ problem: 'version_unreadable' });
+    expect((await readArtifactConfig(root, config.id)).currentVersion).toBe(2);
+  });
+});

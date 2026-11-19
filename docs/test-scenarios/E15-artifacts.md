@@ -809,17 +809,43 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 270.4 | Deleting a project asks about its artifacts; choosing keep leaves them in the gallery with "project deleted". | ⏳ Open |
 | 270.5 | Settings shows managed values locked with "Set by your organisation". | ⏳ Open |
 
-## #271 [ART-38] Version history: list, compare and restore
+## #271 ART-38: Version history: list, compare and restore
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Acceptance criteria**
 
-| ID | Acceptance criterion | Test |
-|---|---|---|
-| 271.1 | Three agent versions and one user edit show four entries with the right authors. | ⏳ Open |
-| 271.2 | Restore v1 makes v5 equal to v1; v2-v4 unchanged. | ⏳ Open |
-| 271.3 | Compare v1 and v2 of a doc highlights the changed paragraph; of a deck marks the changed slide. | ⏳ Open |
-| 271.4 | Keyboard: history list navigable with arrows, Enter opens. | ⏳ Open |
-| 271.5 | Light and dark baselines of the compare view. | ⏳ Open |
+- Three agent versions and one user edit show four entries with the right authors.
+- Restore v1 makes v5 equal to v1; v2-v4 unchanged.
+- Compare v1 and v2 of a doc highlights the changed paragraph; of a deck marks the changed slide.
+- Keyboard: history list navigable with arrows, Enter opens.
+- Light and dark baselines of the compare view.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 271.1 | Three scripted agent versions, then an edit of yours; History | Four rows, newest first: v4 You (Latest), v3/v2/v1 Agent, change notes, the chat's name with Open the chat | e2e artifacts-versions |
+| 271.2 | ↓, ↑, End, Enter on the list | Focus moves row to row; Enter opens that version ("Viewing v2 of 4") | e2e artifacts-versions |
+| 271.3 | Compare on v1, then To = v2 | Side by side: one changed row (Friday → Monday), the rest same; Inline: the removed and the added line | e2e artifacts-versions; unit version-diff.test.ts |
+| 271.4 | Swap, Back to history | From and To change places; the list is back | e2e artifacts-versions |
+| 271.5 | Restore v1 | v5 "Restored from v1" by You, content equal to v1; v2 to v4 digests unchanged; the view follows v5 | e2e artifacts-versions |
+| 271.6 | Restore on the latest | Disabled | e2e artifacts-versions |
+| 271.7 | Compare a deck after one slide changed | Slide 2 Changed, slides 1 and 3 Same | e2e artifacts-versions; unit version-diff.test.ts |
+| 271.8 | Compare a sheet, a dashboard, a whiteboard | Changed cells; changed tiles and data rows; nodes added, moved, edited, removed and edges | unit version-diff.test.ts |
+| 271.9 | Corner: a version's content file is gone | Listed "Cannot be read", Compare and Restore disabled; restore through the API refused | unit store.test.ts (version list marks unreadable versions) |
+| 271.10 | Corner: a large file with one changed line in the middle | Only that line marked | unit version-diff.test.ts |
+| 271.11 | Corner: JSON that is not the type's shape | Line diff of the pretty-printed JSON | unit version-diff.test.ts |
+| 271.12 | axe on the list and the compare view, light and dark | No violations | e2e artifacts-versions |
+| 271.13 | History in the side panel | The clock button in the panel header shows the same list | ArtifactView panel header |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-versions.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/version-diff.test.ts`
+- `packages/shared/src/artifacts/__tests__/store.test.ts` (unreadable versions)
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-history-model.test.ts`
 
 ## #272 [ART-39] The person edits an artifact directly, and an agent update never loses their edits
 

@@ -22,6 +22,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 14. [The artifact viewer](#the-artifact-viewer)
 15. [Artifact cards in the chat](#artifact-cards-in-the-chat)
 16. [The artifact beside the chat](#the-artifact-beside-the-chat)
+17. [Version history](#version-history)
 
 ## Which type
 
@@ -251,3 +252,12 @@ An artifact opens in a panel to the right of the chat, so you can read it while 
 ### "Looking at" goes with your message
 
 While the panel is open, the message box shows a chip such as **Looking at: Launch plan v3**. Each message you send then tells the agent which artifact and version you are looking at, so "make this shorter" applies to it. Remove the chip with its **×** to send your messages without it. Opening another artifact brings the chip back.
+
+## Version history
+
+Every change to an artifact is a new version; nothing is ever overwritten. Open **History** (a tab in the full page view, the clock button in the side panel) to see them, newest first: the number, when it was written, who wrote it (**Agent** or **You**), the chat that wrote it, its change note and its check.
+
+- **↑/↓** move through the list and **Enter** opens a version. An older version shows "Viewing v2 of 5" with **Show latest**.
+- **Compare** shows that version against the latest; pick any two in **From** and **To**. Documents, code, HTML, SVG and diagrams show the changed lines **Side by side** or **Inline**. Slides are listed slide by slide (same, changed, added, removed). A sheet lists its changed cells, a dashboard its changed tiles and data rows, a whiteboard the notes added, moved, edited or removed.
+- **Restore** writes a new version equal to the one you chose, by you ("Restored from v1"). The versions in between stay as they were.
+- A version whose file is gone is listed as **Cannot be read** and cannot be restored.
