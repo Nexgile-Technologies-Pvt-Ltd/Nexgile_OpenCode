@@ -115,6 +115,8 @@
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
+    "./artifacts/content-checks": "./src/artifacts/content-checks.ts",
+    "./artifacts/svg": "./src/artifacts/svg.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",
     "./mcp-config/types": "./src/mcp-config/types.ts",
@@ -287,7 +289,8 @@
     "@earendil-works/pi-agent-core": "1.1.0",
     "@earendil-works/pi-ai": "1.1.0",
     "@earendil-works/pi-codemode": "1.1.0",
-    "@earendil-works/pi-coding-agent": "1.1.0"
+    "@earendil-works/pi-coding-agent": "1.1.0",
+    "beautiful-mermaid": "*"
   },
   "peerDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.321",
