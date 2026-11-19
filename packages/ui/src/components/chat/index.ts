@@ -23,3 +23,5 @@ export { FileTypeIcon, getFileTypeLabel, type FileTypeIconProps } from './attach
 export { AcceptPlanDropdown } from './AcceptPlanDropdown'
 export { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
 export { uiPreviewFiles, uiPreviewName, UI_PREVIEW_FILE_PATTERN } from './ui-preview-files'
+export { turnOfficeFiles, officeFileKind, formatFileSize, OFFICE_FILE_PATTERN } from './office-files'
+export { OfficeFileCards } from './OfficeFileCards'

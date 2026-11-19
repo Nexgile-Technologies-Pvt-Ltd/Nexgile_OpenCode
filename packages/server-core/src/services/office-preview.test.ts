@@ -84,6 +84,8 @@ describe('Office previews (ART-02 #235)', () => {
     const second = await previewOfficeFile(fixture('report.docx'))
     expect(second).toBe(first)
     expect(first.digest).toMatch(/^docx:[0-9a-f]{64}$/)
+    // The file's size, for the card under a turn (ART-44)
+    expect(first.size).toBe((await import('node:fs')).statSync(fixture('report.docx')).size)
   })
 
   it('reads XML entities, CDATA and self-closing tags', () => {

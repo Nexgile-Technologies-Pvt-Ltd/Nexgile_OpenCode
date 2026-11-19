@@ -20,6 +20,8 @@ import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nex
 import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
 import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
+import { validateFilePath } from '@nexgile/server-core/handlers'
+import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 
@@ -130,7 +132,9 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
     async (_ctx, workspaceId: string, path: string, sessionId?: string): Promise<{ config: ArtifactConfig; dropped: string[] }> => {
-      const { dropped, ...input } = await officeFileToArtifactInput(path)
+      // Only a file the app may open (the folders the file preview reads), never any path the caller names.
+      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+      const { dropped, ...input } = await officeFileToArtifactInput(safePath)
       const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
       return { config: written.config, dropped }
     },

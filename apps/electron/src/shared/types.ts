@@ -531,7 +531,7 @@ export interface ElectronAPI {
   storeAttachment(sessionId: string, attachment: FileAttachment): Promise<import('../../../../packages/core/src/types/index.ts').StoredAttachment>
   generateThumbnail(base64: string, mimeType: string): Promise<string | null>
   /** A .docx, .xlsx or .pptx drawn as one read-only HTML page (no scripts, no network), cached by digest (ART-02 #235). */
-  previewOfficeFile(path: string): Promise<{ ok: true; html: string; format: 'docx' | 'xlsx' | 'pptx'; parts: number } | { ok: false; code: 'unsupported' | 'too_large' | 'unreadable'; message: string }>
+  previewOfficeFile(path: string): Promise<{ ok: true; html: string; format: 'docx' | 'xlsx' | 'pptx'; parts: number; size: number } | { ok: false; code: 'unsupported' | 'too_large' | 'unreadable'; message: string }>
   /** Returns the absolute filesystem path for a File (only works for file-picker / OS-drag Files). */
   getFilePath(file: File): string | null
 

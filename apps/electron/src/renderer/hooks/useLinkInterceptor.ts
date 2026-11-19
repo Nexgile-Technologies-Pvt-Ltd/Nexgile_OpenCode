@@ -167,12 +167,14 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
    * (e.g., @uiw/react-json-view crashes on null value).
    */
   const handleOpenFile = useCallback(async (path: string, options?: OpenFileOptions) => {
+    const deliverable = classifyDeliverable(path)
+    // An Office file previews in the app wherever it opens: chat links, file rows, cards (ART-44 #277)
+    if (deliverable === 'office') {
+      setPreviewState({ type: 'office', filePath: path })
+      return
+    }
     if (options?.intent === 'deliverable') {
-      const kind = classifyDeliverable(path)
-      if (kind === 'office') {
-        setPreviewState({ type: 'office', filePath: path })
-        return
-      }
+      const kind = deliverable
       if (kind === 'html') {
         try {
           const content = await optionsRef.current.readFile(path)
