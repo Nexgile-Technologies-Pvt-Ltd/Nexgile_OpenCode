@@ -24,6 +24,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 16. [The artifact beside the chat](#the-artifact-beside-the-chat)
 17. [Version history](#version-history)
 18. [Save as artifact](#save-as-artifact)
+19. [Visuals inside a reply](#visuals-inside-a-reply)
 
 ## Which type
 
@@ -299,7 +300,7 @@ Every change to an artifact is a new version; nothing is ever overwritten. Open 
 Keep an answer from the chat, or one of its decks, designs, diagrams or tables, as an artifact you can open, share and change later.
 
 - **An answer**: hover it, open its **…** menu (beside Copy) and choose **Save as artifact**. It becomes a document with the answer's text.
-- **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), and an `html-preview` the page it shows.
+- **A block** in an answer: **Save as artifact** on the block's toolbar. A `slides` block becomes slides, `design` a design, `mermaid` a diagram, a `datatable` or `spreadsheet` a sheet (column names in row 1), an `html-preview` the page it shows, and an inline visual ([below](#visuals-inside-a-reply)): `chart` a data dashboard with that chart, `table` a sheet, `timeline` a document with the timeline in it.
 - The name starts from the first heading (or the block's title) and you can change it before saving: 2 to 4 words.
 - A card then shows under the answer, and the artifact is listed in Artifacts (and under the project for a project chat or a thread).
 - Saving the same answer or block again makes its next version ("Save version 2"), never a second artifact.
@@ -307,3 +308,13 @@ Keep an answer from the chat, or one of its decks, designs, diagrams or tables, 
 - It works on any chat, including ones from before artifacts.
 
 The agent knows you can do this, so it does not re-create an answer as an artifact unless you ask.
+
+## Visuals inside a reply
+
+Not every chart needs an artifact. For a quick, one-off look at a few numbers, rows or dated events, draw it in the reply with a fenced block whose language is `chart`, `table` or `timeline` and whose body is one JSON object (the system prompt's **Inline visuals** section has the exact form):
+
+- `chart`: `type` (`bar`, `line`, `pie`, `doughnut`), `title`, `labels` and `datasets` (`label`, `data`, one number per label). Drawn by the same chart renderer as dashboards: values on hover and with the arrow keys, **View data**, in the app's light or dark.
+- `table`: `title`, `columns` and `rows`; numbers are aligned right.
+- `timeline`: `title` and `items` (`time`, `title`, `text`, `tone`: `good`, `warn`, `bad`, `info`).
+
+A block that is not valid JSON in its form shows the error over its source. The person keeps a visual with **Save as artifact** on its toolbar; saving it again makes the next version. Finished work someone will keep (a report, a dashboard, a plan) is an artifact from the start.

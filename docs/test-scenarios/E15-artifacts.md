@@ -995,15 +995,25 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #281 [ART-48] Visuals inside a reply (chart, table, timeline), kept with Save as artifact
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 281.1 | A reply with a `chart` fence draws it; hover shows values; dark mode legible. | ⏳ Open |
-| 281.2 | Save as artifact creates a `data` artifact with the same chart; saving again makes v2. | ⏳ Open |
-| 281.3 | A `timeline` with 8 events renders without overlap at 480 px wide. | ⏳ Open |
-| 281.4 | Invalid JSON shows the error and source. | ⏳ Open |
-| 281.5 | The recorded prompt includes the inline visuals section. | ⏳ Open |
+| 281.1 | A reply with a `chart` fence draws it; hover shows values; dark mode legible. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (bar chart by the shared renderer; hover tooltip "Business, USD a month: 45"; `data-art-theme="dark"` and the tooltip in dark); `packages/ui/src/components/markdown/__tests__/inline-visuals.test.tsx` |
+| 281.2 | Save as artifact creates a `data` artifact with the same chart; saving again makes v2. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (dashboard with one chart tile of the same labels and series; second save "Save version 2", one data artifact; the viewer draws the bar chart); `save-from-chat.test.ts` › inline visuals (ART-48) |
+| 281.3 | A `timeline` with 8 events renders without overlap at 480 px wide. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (8 list items stacked, none wider than the block); `inline-visuals.test.tsx` |
+| 281.4 | Invalid JSON shows the error and source. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) ("This chart block could not be drawn: not JSON …" over the source, no Save); `inline-visual.test.ts` › parseInlineVisualResult |
+| 281.5 | The recorded prompt includes the inline visuals section. | ✅ `artifacts-inline-visuals.e2e.ts` › inline visuals (ART-48) (the fake model's request carries "## Inline visuals"); `system.test.ts` › includes the inline visuals section in both backends (ART-48) |
+| 281.6 | Corner: a `table` saves as a sheet (columns in row 1), a `timeline` as a doc embedding the same timeline; a visual that does not parse saves nothing. | ✅ `save-from-chat.test.ts` › inline visuals (ART-48) |
+| 281.7 | Corner: every example in the prompt section parses; limits (labels, datasets, rows, items, source size) refuse with a reason. | ✅ `packages/shared/src/artifact-types/inline-visual/__tests__/inline-visual.test.ts` |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-inline-visuals.e2e.ts`
+- `packages/shared/src/artifact-types/inline-visual/__tests__/inline-visual.test.ts`
+- `packages/shared/src/artifacts/__tests__/save-from-chat.test.ts`
+- `packages/shared/src/prompts/__tests__/system.test.ts`
+- `packages/ui/src/components/markdown/__tests__/inline-visuals.test.tsx`
 
 ## #282 [ART-49] Select part of an artifact and have the agent change only that part
 
