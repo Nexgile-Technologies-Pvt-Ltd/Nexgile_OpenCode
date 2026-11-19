@@ -11,18 +11,28 @@
  * - The document chrome and the four states (loading, invalid, empty, too large): accessible names, axe, and
  *   visual baselines in light and dark (the playground's Artifacts sheet).
  *
+ * - Design artifacts (ART-42, #275), the type part: the scripted agent makes a design of three frames;
+ *   the viewer shows them side by side, zoom to fit fits all, selecting one shows it alone; 9 px text
+ *   on a 1080 × 1080 frame is a design-rule finding; each frame's PNG has the frame's pixel size and
+ *   the PPTX has three slides; "make the second frame's headline bigger" is a frame edit, so v2
+ *   changes only that frame. Light and dark screenshots.
+ *
  * Baselines live in artifacts-design.e2e.ts-snapshots/ per platform. A platform without its baselines yet
  * writes them on its first run and says so in the test's annotations, instead of failing.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { ElectronApplication, Frame, Locator, Page, TestInfo } from '@playwright/test'
 import { ARTIFACT_DESIGN_SAMPLES } from '@nexgile/shared/artifacts/design-samples'
 import { ARTIFACT_COLOR_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
+import { unzipSync } from 'fflate'
+import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { sendPrompt, setUpFakeModel } from './support/chat'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { AXE_TAGS, FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
 import type { ElectronAPI } from '../src/shared/types'
 
@@ -254,4 +264,152 @@ test('document chrome and the four states: names, axe and baselines in light and
     }
   }
   await sheet.screenshot({ path: testInfo.outputPath('artifact-design-sheet.png') })
+})
+
+// ── Design artifacts (ART-42, #275) ─────────────────────────────────────────
+
+const LAUNCH_POSTS = {
+  title: 'Launch posts',
+  frames: [
+    {
+      id: 'post-1', name: 'Post 1', preset: 'social-square', background: '#F4EFE6',
+      elements: [
+        { type: 'text', name: 'headline', x: 96, y: 160, w: 888, h: 240, text: 'Nexgile Code 1.0 is here', fontSize: 88, bold: true, color: '#1F2A24' },
+        { type: 'text', name: 'fine-print', x: 96, y: 900, w: 600, h: 40, text: 'Terms apply', fontSize: 9, color: '#1F2A24' },
+      ],
+    },
+    {
+      id: 'post-2', name: 'Post 2', preset: 'social-square', background: '#1F2A24',
+      elements: [{ type: 'text', name: 'headline', x: 96, y: 160, w: 888, h: 240, text: 'Plans, threads, artifacts', fontSize: 64, bold: true, color: '#F4EFE6' }],
+    },
+    {
+      id: 'post-3', name: 'Story', preset: 'social-story', background: '#C8553D',
+      elements: [{ type: 'text', name: 'headline', x: 96, y: 320, w: 888, h: 400, text: 'Download today', fontSize: 120, bold: true, color: '#FFFFFF' }],
+    },
+  ],
+}
+
+const DESIGN_TOOL = (name: string) => `mcp__session__${name}`
+
+test('design artifacts: three frames side by side, design rules, PNG per frame, PPTX, a frame edit (ART-42)', async ({ launch, profile }, testInfo) => {
+  test.setTimeout(300_000)
+  let designId = ''
+  const llm: FakeLlmServer = await startFakeLlmServer({
+    reply: 'Hello from the fake model.',
+    respond: (body: any) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+      const last = messages[messages.length - 1]
+      if (last?.role === 'tool') return { content: 'Done with the design.' }
+      if (last?.role !== 'user') return undefined
+      const text = lastUserText(body)
+      if (text.includes('three Instagram posts')) {
+        return { toolCalls: [{ name: DESIGN_TOOL('create_artifact'), arguments: { type: 'design', name: 'Launch posts', description: 'Three posts announcing the launch.', icon: 'palette', content: JSON.stringify(LAUNCH_POSTS) } }] }
+      }
+      if (text.includes("second frame's headline bigger")) {
+        return { toolCalls: [{ name: DESIGN_TOOL('update_artifact'), arguments: { id: designId, base: 1, changeNote: 'Bigger headline on post 2', edits: [{ old: 'frames.post-2.elements[name=headline].fontSize', new: '96' }] } }] }
+      }
+      return undefined
+    },
+  })
+  try {
+    const { window, app, pageErrors } = await launch()
+    await setUpFakeModel(window, llm)
+    const downloads = join(profile.home, 'Downloads-design')
+    mkdirSync(downloads, { recursive: true })
+    await app.evaluate(({ session, BrowserWindow }, target) => {
+      const sessions = new Set([session.defaultSession, ...BrowserWindow.getAllWindows().map(w => w.webContents.session)])
+      for (const ses of sessions) ses.on('will-download', (_event, item) => item.setSavePath(`${target}/${item.getFilename()}`))
+    }, downloads)
+
+    const toolResults = () => llm.requests.flatMap(r => toolResultTexts(r.body))
+    await sendPrompt(window, 'Design three Instagram posts announcing our launch')
+    await expect.poll(() => toolResults().find(t => t.includes('"action": "created"')) ?? '', { timeout: 90_000 }).toContain('"type": "design"')
+    designId = JSON.parse(toolResults().find(t => t.includes('"action": "created"'))!).id
+    const ws = await window.evaluate(async () => (await (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI.getWorkspaces())[0]!.id)
+
+    // "Make the second frame's headline bigger": a frame edit, so v2 changes only post-2
+    await sendPrompt(window, "Make the second frame's headline bigger")
+    await expect.poll(() => toolResults().find(t => t.includes('"version": 2')) ?? '', { timeout: 90_000 }).toContain('"action": "updated"')
+    const [v1, v2] = await window.evaluate(async ({ ws, id }) => {
+      const api = (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI
+      const one = await api.getArtifactVersion(ws, id, 1)
+      const two = await api.getArtifactVersion(ws, id, 2)
+      return ['content' in one ? one.content : '', 'content' in two ? two.content : '']
+    }, { ws, id: designId })
+    expect(changedDesignFrames(JSON.parse(v1), JSON.parse(v2))).toEqual(['post-2'])
+    expect(JSON.parse(v2).frames[1].elements[0].fontSize).toBe(96)
+
+    await window.evaluate((id) => {
+      globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: `artifacts/${id}` }, bubbles: true }))
+    }, designId)
+    const view = window.locator('[data-testid="artifact-view"][data-surface="viewer"]')
+    await expect(view).toHaveAttribute('data-artifact-id', designId)
+    const design = view.getByTestId('design-artifact')
+    const canvas = design.getByTestId('design-artifact-canvas')
+    await expect(design.getByText('Frames: 3')).toBeVisible()
+
+    // Side by side: one row, left to right, and zoom to fit shows all three inside the canvas
+    const frames = design.locator('[data-design-frame]')
+    await expect(frames).toHaveCount(3)
+    const insideCanvas = async () => {
+      const area = (await canvas.boundingBox())!
+      const boxes = await Promise.all([0, 1, 2].map(async i => (await frames.nth(i).boundingBox())!))
+      const row = boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x + boxes[i - 1]!.width)
+      const fits = boxes.every(b => b.x >= area.x - 1 && b.y >= area.y - 1 && b.x + b.width <= area.x + area.width + 1 && b.y + b.height <= area.y + area.height + 1)
+      return row && fits
+    }
+    await expect.poll(insideCanvas).toBe(true)
+    await design.getByTitle('Zoom in (⌘+)').click()
+    await design.getByTitle('Zoom in (⌘+)').click()
+    await design.getByTitle('Zoom in (⌘+)').click()
+    await expect.poll(insideCanvas).toBe(false)
+    await design.getByTitle('Zoom presets').click()
+    await design.getByRole('button', { name: 'Zoom to Fit' }).click()
+    await expect.poll(insideCanvas).toBe(true)
+
+    // 9 px text on the 1080 × 1080 frame is a finding
+    await design.locator('[data-design-findings] summary').click()
+    await expect(design.locator('[data-design-finding="text-size"]')).toHaveText('Post 1: text is too small for this size')
+    await window.waitForTimeout(300)
+    await window.screenshot({ path: testInfo.outputPath('design-light.png') })
+
+    // Each frame alone, and its PNG at the frame's pixel size
+    const sizes: Record<string, [number, number]> = { 'Post 1': [1080, 1080], 'Post 2': [1080, 1080], Story: [1080, 1920] }
+    for (const [name, [w, h]] of Object.entries(sizes)) {
+      await design.getByRole('button', { name: `View ${name} alone` }).click()
+      await expect(frames).toHaveCount(1)
+      await expect(design.getByRole('button', { name: 'All frames' })).toBeVisible()
+      await expect(design.getByText(`${name} · ${w}×${h}`)).toBeVisible()
+      await design.getByRole('button', { name: 'Export' }).click()
+      await window.getByRole('menuitem', { name: 'Download frame as PNG' }).click()
+      const file = `Launch-posts-${name.replace(/\s+/g, '-')}.png`
+      await expect.poll(() => existsSync(join(downloads, file)) && readFileSync(join(downloads, file)).length > 24, { timeout: 20_000 }).toBe(true)
+      const png = readFileSync(join(downloads, file))
+      expect(Array.from(png.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47])
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([w, h])
+      if (name === 'Post 2') await window.screenshot({ path: testInfo.outputPath('design-frame-alone.png') })
+      await design.getByRole('button', { name: 'All frames' }).click()
+      await expect(frames).toHaveCount(3)
+    }
+
+    // PowerPoint: one frame per slide
+    await design.getByRole('button', { name: 'Export' }).click()
+    await window.getByRole('menuitem', { name: 'Download PowerPoint (.pptx)' }).click()
+    let pptxName: string | undefined
+    await expect.poll(() => (pptxName = readdirSync(downloads).find(n => n.endsWith('.pptx'))) !== undefined && readFileSync(join(downloads, pptxName!)).length > 0, { timeout: 20_000 }).toBe(true)
+    const pptx = unzipSync(new Uint8Array(readFileSync(join(downloads, pptxName!))))
+    expect(Object.keys(pptx).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))).toHaveLength(3)
+
+    // Dark: the design's own backgrounds stay, the chrome follows
+    await setAppTheme(app, 'dark')
+    await expect(window.locator('html')).toHaveClass(/dark/)
+    await expect.poll(insideCanvas).toBe(true)
+    await window.waitForTimeout(300)
+    await window.screenshot({ path: testInfo.outputPath('design-dark.png') })
+
+    expect(pageErrors).toEqual([])
+  } finally {
+    await llm.close()
+  }
 })

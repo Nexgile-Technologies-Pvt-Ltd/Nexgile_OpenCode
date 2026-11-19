@@ -884,14 +884,23 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 ## #275 [ART-42] Design artifacts: frames on a pan and zoom canvas, design rules, PNG, SVG and PPTX
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 275.1 | A scripted design with three frames shows them side by side; zoom to fit fits all; selecting one shows it alone. | ⏳ Open |
-| 275.2 | Text at 9 px on a 1080×1080 frame gets the design-rule finding. | ⏳ Open |
-| 275.3 | PNG export of each frame has the frame's pixel size; PPTX has three slides. | ⏳ Open |
-| 275.4 | "Make the second frame's headline bigger" scripted as an edit changes only that frame in v2. | ⏳ Open |
+| 275.1 | A scripted design with three frames shows them side by side; zoom to fit fits all; selecting one shows it alone. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (frames in one row inside the canvas after Zoom to Fit, after zooming in; View … alone) |
+| 275.2 | Text at 9 px on a 1080×1080 frame gets the design-rule finding. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42); `packages/ui/src/components/canvas/__tests__/design-artifact.test.ts` |
+| 275.3 | PNG export of each frame has the frame's pixel size; PPTX has three slides. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (PNG IHDR 1080×1080, 1080×1080, 1080×1920; 3 slide parts) |
+| 275.4 | "Make the second frame's headline bigger" scripted as an edit changes only that frame in v2. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (scripted update_artifact, changedDesignFrames = post-2); `tool-callbacks.test.ts` › design artifacts (ART-42) |
+| 275.5 | Corner: HTML or two frames with one id are refused; mixed, unknown-frame and bad-path edits write nothing. | ✅ `tool-callbacks.test.ts` › design artifacts (ART-42); `packages/shared/src/artifact-types/design/__tests__/tool-edits.test.ts` |
+| 275.6 | Corner: focusing a frame partly outside the view (Tab) does not scroll the canvas; zoom to fit stays right. | ✅ `artifacts-design.e2e.ts` › design artifacts (ART-42) (dark pass after each frame was viewed alone) |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-design.e2e.ts`
+- `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`
+- `packages/shared/src/artifact-types/design/__tests__/tool-edits.test.ts`
+- `packages/ui/src/components/canvas/__tests__/design-artifact.test.ts`
 
 ## #276 [ART-43] Sheet artifacts: an editable grid with formulas, XLSX and CSV
 

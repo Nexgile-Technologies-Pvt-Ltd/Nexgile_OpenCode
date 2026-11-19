@@ -6,6 +6,25 @@ A `design` artifact is a visual design on a pan and zoom canvas: screens of an a
 
 Design JSON, the same shape as the app's `design` block (full reference in `~/.nexgile/docs/slides-and-designs.md`): a `title` and `frames`, each frame with a `name`, a `preset` (`mobile` 390 × 844, `desktop` 1440 × 900, `social-square` 1080 × 1080 …) or `width` and `height`, and positioned `elements` (`text`, `shape`, `image`, `chart`, `table`) in px from the frame's top-left corner.
 
+Give every frame an `id` (letters, digits, `-` and `_`, unique in the design: `post-1`, `checkout`) and name the elements you will change later (`"name": "headline"`). A frame without an `id` is `frame-1`, `frame-2` … by its place. At most 50 frames; HTML is refused.
+
+## Changing a design
+
+Change one frame at a time with `update_artifact` edits addressed by frame id, never by rewriting the whole design. Only the frames an edit names change in the new version.
+
+| Edit | `old` | `new` |
+| --- | --- | --- |
+| Set one value | `frames.post-2.elements[name=headline].fontSize` | `96` (JSON, or plain text for a string) |
+| Replace a frame | `frames.post-2` | the whole frame as JSON |
+| Add a frame | `frames.post-4` (a new id) | the frame as JSON |
+| Remove a frame | `frames.post-2` | `""` |
+
+Paths are dot segments with `[n]` (an index) or `[name=x]` (the element named x); `null` deletes a key. Every edit of one call is a frame edit, or none is.
+
+## Design checks
+
+The viewer lists what the design rules find in each frame: text outside the safe area, text too small for the frame's size (under 20 px on a frame whose short side is 1000 px or more, 14 px from 600 px, 12 px below), text below 4.5:1 contrast, more than three font faces, and images with no `alt`. Fix them before you finish.
+
 ## Rules
 
 - **The project's design system first**: its colours, type and radii when it has them. Otherwise name the palette you chose from the subject in one line of your reply.
