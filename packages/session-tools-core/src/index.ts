@@ -119,6 +119,9 @@ export {
   validateJsonFileHasFields,
   zodErrorToIssues,
 
+  // Mermaid source (front matter and leading comments removed), as mermaid_validate reads it
+  normalizeMermaidSource,
+
   // Slug validation
   SLUG_REGEX,
   validateSlug,
