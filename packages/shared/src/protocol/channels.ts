@@ -110,6 +110,8 @@ export const RPC_CHANNELS = {
     GENERATE_THUMBNAIL: 'file:generateThumbnail',
     /** A .docx, .xlsx or .pptx as one read-only HTML page for the in-app preview (ART-02 #235) */
     OFFICE_PREVIEW: 'file:officePreview',
+    /** ART-05: a grant for a previewed page's folder, for its relative files (local only). */
+    GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
   },
   fs: {
     SEARCH: 'fs:search',

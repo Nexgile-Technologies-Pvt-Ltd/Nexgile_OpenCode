@@ -94,6 +94,7 @@ export const CHANNEL_MAP = {
   storeAttachment: invoke(RPC_CHANNELS.file.STORE_ATTACHMENT),
   generateThumbnail: invoke(RPC_CHANNELS.file.GENERATE_THUMBNAIL),
   previewOfficeFile: invoke(RPC_CHANNELS.file.OFFICE_PREVIEW),
+  grantHtmlPreviewFolder: invoke(RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER),
 
   // Theme
   getSystemTheme: invoke(RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE),

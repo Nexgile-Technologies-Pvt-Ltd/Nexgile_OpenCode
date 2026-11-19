@@ -33,6 +33,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
   RPC_CHANNELS.dialog.SAVE_PDF_FILE,
   RPC_CHANNELS.theme.SET_FRAME_THEME,
+  RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER,
   RPC_CHANNELS.feedback.SUBMIT,
   RPC_CHANNELS.feedback.GET_STATUS,
   RPC_CHANNELS.notification.GET_ENABLED,
@@ -285,6 +286,13 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     if (!contents) return false
     const { setArtifactFrameTheme } = await import('../artifact-frame-theme')
     return setArtifactFrameTheme(contents, theme)
+  })
+
+  // ART-05: a grant for a previewed page's folder; its frame loads its relative files from it, read-only
+  server.handle(RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER, async (_ctx, folder: unknown) => {
+    if (typeof folder !== 'string' || !folder.trim()) throw new Error('grantHtmlPreviewFolder takes a folder path')
+    const { htmlPreviewGrants } = await import('../html-preview-protocol')
+    return htmlPreviewGrants.grant(folder)
   })
 
   // Print an exported HTML document (chat or Page) to a PDF where the user picks (issue #4)

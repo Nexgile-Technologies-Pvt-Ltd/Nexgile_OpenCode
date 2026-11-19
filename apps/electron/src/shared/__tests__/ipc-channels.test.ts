@@ -233,6 +233,7 @@ const EXPECTED_CHANNELS: string[] = [
   'feedback:submit',
   'file:exists',
   'file:generateThumbnail',
+  'file:grantHtmlPreviewFolder',
   'file:officePreview',
   'file:openDialog',
   'file:read',

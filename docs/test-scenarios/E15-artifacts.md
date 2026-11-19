@@ -111,6 +111,47 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/shared/src/projects/__tests__/deliverables.test.ts` (ART-03)
 - `packages/session-tools-core/src/handlers/project-library.test.ts`
 
+## #238 [ART-05] A rendered Preview for any HTML file the agent writes
+
+**Acceptance criteria**
+
+- A scripted turn that writes `site/index.html` (with `site/style.css`) in a coding session shows Preview; it renders with the stylesheet applied.
+- An image referenced as `../secret.png` (outside the file's folder) does not load.
+- A `fetch('https://example.com')` in the page fails and the request log has no such request.
+- A turn that writes 7 HTML files shows 5 buttons and "+2 more".
+- UI Designer previews (ART-04) still get exactly one Preview button, not two.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 238.1 | A turn writes `site/index.html` and `site/style.css` | One button "Preview index.html" (CSS is no page); axe finds nothing on the buttons | e2e outputs-preview |
+| 238.2 | Preview | Sandboxed frame (`allow-scripts`, no `allow-same-origin`); the stylesheet applies; `logo.png` next to the page loads through `nexgile-preview://<grant>/` | e2e outputs-preview |
+| 238.3 | The page shows `../secret.png` | Fails to load: the grant reaches nothing above the page's folder | e2e outputs-preview; unit html-preview-request.test.ts |
+| 238.4 | The page calls `fetch('https://example.com/')` | Fails ("blocked"); no request to example.com in the window's request log | e2e outputs-preview |
+| 238.5 | View source / Open in browser | The source shows; the header button reads "Open in browser" and opens the file with the system's default app | e2e outputs-preview |
+| 238.6 | The file changed after the turn | The preview shows the turn's text with "This page changed after this turn…"; **Show current** shows the file now | e2e outputs-preview |
+| 238.7 | A turn writes 7 pages | 5 buttons and "+2 more" listing the other two; each opens its page | e2e outputs-preview |
+| 238.8 | UI Designer writes `agent_generated/ui-preview/login-screen.html` | Exactly one Preview button (`data-ui-preview`), opening as before | e2e specialist-modes; unit ui-preview-files.test.ts |
+| 238.9 | Corner: the same page as `C:\work\site\index.html` and `C:/work/site/index.html` | One button | unit ui-preview-files.test.ts |
+| 238.10 | Corner: the turn only edited a page it did not write, or an edit did not match | The preview shows the file as it is now, with no "changed" note (the turn's text is not known) | unit ui-preview-files.test.ts |
+| 238.11 | Corner: encoded `..`, `%5c`, an absolute path, a link leading out of the folder, `.env`, an unknown grant, POST | Refused (404/405) | unit html-preview-request.test.ts |
+| 238.12 | A link inside the page (`about.html`) is clicked | It does not navigate the app window (url-safety blocks `nexgile-preview:`) | unit url-safety.test.ts |
+| 238.13 | Regression: ART-02 Library HTML preview | Still sandboxed with no network; its folder's files load too | e2e artifacts-library-open, artifacts-delivered-row |
+| 238.14 | A real model (DeepSeek) in a coding session: "make a one-page HTML site in site/" | Preview renders the page with `style.css` applied (stylesheet from `nexgile-preview://`); light and dark | manual, Linux, 2026-11-19 |
+
+**End-to-end tests (real app)**
+
+- Preview for pages a turn writes (`e2e/outputs-preview.e2e.ts`)
+- UI Designer preview still one button (`e2e/specialist-modes.e2e.ts`)
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/chat/__tests__/ui-preview-files.test.ts`
+- `packages/ui/src/components/overlay/__tests__/html-preview-frame.test.ts`
+- `apps/electron/src/main/__tests__/html-preview-request.test.ts`
+- `packages/shared/src/utils/__tests__/url-safety.test.ts`
+
 ## #249 [ART-16] The artifact viewer: full page view with header, theme switch, zoom, fullscreen and renderer registry
 
 **Acceptance criteria**

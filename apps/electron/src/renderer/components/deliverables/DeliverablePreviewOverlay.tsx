@@ -7,6 +7,7 @@ import {
   PreviewOverlay,
   ShikiCodeViewer,
   deliverableExtension,
+  htmlPreviewAssetBase,
   htmlPreviewSandbox,
   prepareHtmlPreview,
 } from '@nexgile/ui'
@@ -24,6 +25,10 @@ import { cn } from '@/lib/utils'
  *   designed error state with **Open in system app**. The header also has **Reveal** and
  *   **Save as artifact** (ART-44 #277): a doc, slides or sheet made from the file, best effort,
  *   with a one-line note on what did not come across.
+ * - ART-05 (#238): a page's relative files (its stylesheet, images, scripts, fonts) load from its own
+ *   folder through a read-only grant (`nexgile-preview://<grant>/`), nothing above it and nothing from
+ *   the network. A page a turn wrote opens as the turn left it (`snapshot`); when the file changed
+ *   since, a note says so and **Show current** shows the file as it is now.
  */
 
 export type DeliverablePreviewProps =
@@ -36,6 +41,10 @@ export type DeliverablePreviewProps =
       onClose: () => void
       onOpenExternal: (path: string) => void
       theme: 'light' | 'dark'
+      /** ART-05: the text a turn left the page with, when known; `content` is the file now. */
+      snapshot?: string
+      /** ART-05: the external button opens the page in the browser ("Open in browser"). */
+      externalLabel?: 'system' | 'browser'
     }
   | {
       kind: 'office'
@@ -61,14 +70,44 @@ function fileName(filePath: string): string {
   return filePath.split(/[\\/]/).pop() ?? filePath
 }
 
-function OpenExternalButton({ filePath, onOpenExternal }: { filePath: string; onOpenExternal: (path: string) => void }) {
+function OpenExternalButton({ filePath, onOpenExternal, label = 'system' }: { filePath: string; onOpenExternal: (path: string) => void; label?: 'system' | 'browser' }) {
   const { t } = useTranslation()
   return (
-    <Button type="button" variant="secondary" size="md" onClick={() => onOpenExternal(filePath)}>
+    <Button type="button" variant="secondary" size="md" onClick={() => onOpenExternal(filePath)} data-testid="deliverable-open-external">
       <ExternalLink className="size-3.5" />
-      {t('deliverables.openInSystemApp')}
+      {label === 'browser' ? t('deliverables.openInBrowser') : t('deliverables.openInSystemApp')}
     </Button>
   )
+}
+
+/** The folder a file is in, from a POSIX or Windows path. */
+function folderOf(filePath: string): string | undefined {
+  const at = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+  if (at < 0) return undefined
+  return at === 0 ? filePath.slice(0, 1) : filePath.slice(0, at)
+}
+
+/**
+ * ART-05: the grant's base address for the page's folder, once the main process gave one; null
+ * while asking, undefined when there is none (no desktop app, or the folder is gone).
+ */
+function usePreviewAssetBase(filePath: string): string | undefined | null {
+  const [base, setBase] = React.useState<string | undefined | null>(null)
+  React.useEffect(() => {
+    let stale = false
+    const folder = folderOf(filePath)
+    const grant = typeof window !== 'undefined' ? window.electronAPI?.grantHtmlPreviewFolder : undefined
+    if (!folder || !grant) {
+      setBase(undefined)
+      return
+    }
+    setBase(null)
+    grant(folder)
+      .then(token => { if (!stale) setBase(htmlPreviewAssetBase(token)) })
+      .catch(() => { if (!stale) setBase(undefined) })
+    return () => { stale = true }
+  }, [filePath])
+  return base
 }
 
 export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
@@ -77,10 +116,18 @@ export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
 
 function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' }>) {
   const { t } = useTranslation()
-  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme } = props
+  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme, snapshot, externalLabel } = props
   const [view, setView] = React.useState<'rendered' | 'source'>('rendered')
-  React.useEffect(() => { setView('rendered') }, [filePath])
-  const framed = React.useMemo(() => (content ? prepareHtmlPreview(content, true) : null), [content])
+  // ART-05: the page as the turn left it, until the person asks for the file as it is now.
+  const changedSince = snapshot !== undefined && content !== null && snapshot !== content
+  const [showCurrent, setShowCurrent] = React.useState(false)
+  React.useEffect(() => { setView('rendered'); setShowCurrent(false) }, [filePath, snapshot])
+  const shown = changedSince && !showCurrent ? snapshot : (content ?? snapshot ?? null)
+  const assetBase = usePreviewAssetBase(filePath)
+  const framed = React.useMemo(
+    () => (shown && assetBase !== null ? prepareHtmlPreview(shown, true, { assetBase }) : null),
+    [shown, assetBase],
+  )
 
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -101,9 +148,19 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
           </button>
         ))}
       </div>
-      <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+      <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} label={externalLabel} />
     </div>
   )
+
+  const changedNote = changedSince ? (
+    <div className="mx-6 mb-3 flex flex-wrap items-center gap-2 rounded-md bg-info-tint px-3 py-2 text-label-sm text-foreground" role="status" data-testid="html-preview-changed">
+      <AlertTriangle className="size-3.5 shrink-0 text-info" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{showCurrent ? t('deliverables.showingCurrent') : t('deliverables.changedSince')}</span>
+      <Button type="button" variant="secondary" size="sm" onClick={() => setShowCurrent(value => !value)} data-testid="html-preview-show-current">
+        {showCurrent ? t('deliverables.showTurnVersion') : t('deliverables.showCurrent')}
+      </Button>
+    </div>
+  ) : null
 
   return (
     <PreviewOverlay
@@ -116,10 +173,11 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
       error={error ? { label: t('deliverables.readFailed'), message: error } : undefined}
       className="bg-foreground-3"
     >
+      {changedNote}
       {view === 'source' ? (
         <ContentFrame title={t('overlay.code')}>
           <div data-testid="deliverable-source">
-            <ShikiCodeViewer code={content ?? ''} filePath={filePath} language="html" theme={theme} />
+            <ShikiCodeViewer code={shown ?? ''} filePath={filePath} language="html" theme={theme} />
           </div>
         </ContentFrame>
       ) : framed ? (

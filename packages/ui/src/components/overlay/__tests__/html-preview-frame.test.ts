@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  HTML_PREVIEW_ASSET_SCHEME,
+  htmlPreviewAssetBase,
+  htmlPreviewCsp,
   HTML_PREVIEW_SCRIPTED_CSP,
   HTML_PREVIEW_SIZE_MESSAGE,
   htmlPreviewSandbox,
@@ -52,3 +55,29 @@ describe('framing an HTML preview', () => {
     }
   })
 })
+
+describe('a page with the files of its folder (ART-05)', () => {
+  const grant = '0123456789abcdef0123456789abcdef'
+
+  it('points relative files at the grant, and lets only that scheme load besides inline and the kit', () => {
+    const base = htmlPreviewAssetBase(grant)!
+    expect(base).toBe(`${HTML_PREVIEW_ASSET_SCHEME}://${grant}/`)
+    const framed = prepareHtmlPreview('<html><head><link rel="stylesheet" href="style.css"></head><body></body></html>', true, { assetBase: base })
+    expect(framed).toContain(`<base href="${base}" target="_top">`)
+    expect(framed.indexOf('Content-Security-Policy')).toBeLessThan(framed.indexOf('style.css'))
+    const csp = htmlPreviewCsp(true)
+    expect(csp).toContain("default-src 'none'")
+    expect(csp).toContain('img-src data: nexgile-preview:')
+    expect(csp).not.toMatch(/connect-src|https?:/)
+  })
+
+  it('keeps the old policy without a grant, and refuses a grant that is not one', () => {
+    expect(htmlPreviewCsp(false)).toBe(HTML_PREVIEW_SCRIPTED_CSP)
+    expect(htmlPreviewAssetBase('../x')).toBeUndefined()
+    expect(htmlPreviewAssetBase(undefined)).toBeUndefined()
+    expect(prepareHtmlPreview('<p>x</p>', true, { assetBase: 'https://example.com/' })).not.toContain('example.com')
+    // A script-free preview never gets a base address for files.
+    expect(prepareHtmlPreview('<p>x</p>', false, { assetBase: htmlPreviewAssetBase(grant) })).toContain('<base target="_top">')
+  })
+})
+
