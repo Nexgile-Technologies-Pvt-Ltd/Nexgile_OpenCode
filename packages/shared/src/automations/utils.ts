@@ -6,6 +6,7 @@
  */
 
 import { join } from 'node:path';
+import { getPagePath } from '../pages/storage.ts';
 import type { BaseEventPayload } from './event-bus.ts';
 import type { AutomationEvent, AutomationMatcher, PromptReferences, AgentEvent, SdkAutomationInput } from './types.ts';
 import { matchesCron } from './cron-matcher.ts';
@@ -359,7 +360,7 @@ function applyWorkspaceAndPageEnv(env: Record<string, string>, options: ScriptEn
   env.NEXGILE_WORKSPACE_PATH = options.workspaceRootPath;
 
   if (options.page) {
-    const pageDir = join(options.workspaceRootPath, 'pages', options.page);
+    const pageDir = getPagePath(options.workspaceRootPath, options.page);
     env.NEXGILE_PAGE_SLUG = options.page;
     env.NEXGILE_PAGE_DIR = pageDir;
     env.NEXGILE_PAGE_DATA_DIR = join(pageDir, 'data');

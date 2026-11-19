@@ -1521,29 +1521,29 @@ If a newer version was written since your base (the person edited it, or another
 
   write_artifact_data: `Write to an html or data artifact's data store (the same model as write_page_data): KV upserts/deletes plus numeric timeseries appends/prunes, in one transaction. Open views of the artifact get the new data without a new version.`,
 
-  list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
+  list_pages: `DEPRECATED: use list_artifacts with type "html" instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
 
-  get_page: `Get full details for one Page by slug: config, content digest/length/path, a data summary (KV keys + per-series point counts and latest values), source-action grants, and share state.
+  get_page: `DEPRECATED: use read_artifact instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. Get full details for one Page by slug: config, content digest/length/path, a data summary (KV keys + per-series point counts and latest values), source-action grants, and share state.
 
 The response includes absolute paths (contentPath, data.snapshotPath) — Read those files for the full HTML or the complete data snapshot. Pass includeContent: true only when you need the HTML inline.`,
 
-  create_page: `Create a new Page: a persistent, self-contained HTML document stored at pages/{slug}/ in the workspace, shown as a tile in the app's Pages section, and rendered in a sandboxed iframe.
+  create_page: `DEPRECATED: use create_artifact with type "html" instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. Create a new Page: a persistent, self-contained HTML document stored as an html artifact at artifacts/{slug}/ in the workspace, shown as a tile in the app's Pages section, and rendered in a sandboxed iframe.
 
 IMPORTANT — read ~/.nexgile/docs/artifacts.md (how the page must look: page contract, design guide, starter templates) and ~/.nexgile/docs/pages.md (data bridge, grants) BEFORE authoring page HTML. Key rules: provide a FULL standalone HTML document with ALL CSS/JS inline (no external requests — shared copies get network egress blocked); every colour a token with light and dark values; works at 390 px wide; to display data from the page's data store, listen for the 'craft-pages/v1' bridge messages (init/data) documented there; kind 'live' pages receive replacement data snapshots automatically while open.
 
 Use Pages (instead of chat previews) when the user wants something persistent: a dashboard that an automation refreshes, a report they'll revisit or share, a tracker fed by write_page_data. Returns the created page details including the slug.`,
 
-  update_page: `Update an existing Page: metadata (name, description, kind, projectId), the scheduled refresh spec, and/or replace its HTML content.
+  update_page: `DEPRECATED: use update_artifact instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. Update an existing Page: metadata (name, description, kind, projectId), the scheduled refresh spec, and/or replace its HTML content.
 
 Only provided fields change; pass null to clear description/projectId/refresh. Replacing content re-computes the content digest, so existing source-action grants go stale by design (the user must re-approve them). The slug never changes.`,
 
-  write_page_data: `Write to a Page's data store: KV upserts/deletes plus numeric timeseries appends/prunes, applied in one transaction. The data snapshot (data/snapshot.json) is regenerated and pushed to open renders — 'live' pages update on screen without a reload.
+  write_page_data: `DEPRECATED: use write_artifact_data instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. Write to a Page's data store: KV upserts/deletes plus numeric timeseries appends/prunes, applied in one transaction. The data snapshot (data/snapshot.json) is regenerated and pushed to open renders — 'live' pages update on screen without a reload.
 
 Data model: kv is key → any JSON value; series are named lists of { t: epoch ms, v: number } points with idempotent (series, t) upserts — re-running the same write is safe. Use timeseries for anything you may want charted over time (metrics, counts, prices). Composes with scheduled refresh scripts writing the same store.`,
 
-  delete_page: `Delete a Page permanently — removes its folder including content, data store, and grants. DESTRUCTIVE: confirm with the user first unless they explicitly asked for the deletion.
+  delete_page: `DEPRECATED: use delete_artifact instead; this tool stays for one release. Pages are html artifacts: a page's slug is its artifact id. Delete a Page permanently — removes its folder including content, data store, and grants. DESTRUCTIVE: confirm with the user first unless they explicitly asked for the deletion.
 
 publicCopyMayRemain is true for a page published online by an earlier version: that old copy can't be removed from here, so tell the user.`,
 

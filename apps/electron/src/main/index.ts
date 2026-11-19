@@ -765,7 +765,7 @@ app.whenReady().then(async () => {
           const pageThumbnailer = new PageThumbnailer({
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceRootPath, slug }) => {
-              sm.notifyConfigFileChange(workspaceRootPath, `pages/${slug}/page.json`)
+              sm.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`)
             },
           })
           sm.setPageThumbnailer((req) => pageThumbnailer.enqueue(req))

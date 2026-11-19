@@ -202,7 +202,7 @@ test('exports a Page with its data to offline HTML and to PDF (CW-21)', async ({
     const api = (globalThis as unknown as { electronAPI: { createPage(id: string, input: unknown): Promise<{ slug: string }> } }).electronAPI
     return api.createPage(workspaceId, { name: 'Sales Board', kind: 'live', content })
   }, { workspaceId: workspace.id, content })
-  const dataDir = join(workspace.rootPath, 'pages', created.slug, 'data')
+  const dataDir = join(workspace.rootPath, 'artifacts', created.slug, 'data')
   mkdirSync(dataDir, { recursive: true })
   writeFileSync(join(dataDir, 'snapshot.json'), JSON.stringify({ version: 1, generatedAt: Date.now(), kv: { revenue: 4200 }, series: {} }))
 

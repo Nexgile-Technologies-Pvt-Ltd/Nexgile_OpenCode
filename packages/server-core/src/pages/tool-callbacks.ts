@@ -25,6 +25,8 @@ import type {
 } from '@nexgile/session-tools-core'
 import type { LoadedPage, PageConfig, PageDataSnapshot, PageKind, PageRefreshSpec, UpdatePagePatch } from '@nexgile/shared/pages'
 import { isPageGrantUsable } from '@nexgile/shared/pages/types'
+import { getArtifactService, type ArtifactService } from '../artifacts/service'
+import type { ArtifactSessionFacts } from '../artifacts/provenance'
 
 export interface PagesToolCallbacksDeps {
   workspaceId: string
@@ -42,6 +44,10 @@ export interface PagesToolCallbacksDeps {
    * Not fired for data-only writes (those don't change the content digest).
    */
   onContentChanged?: (pageSlug: string) => void
+  /** The calling session, for the provenance of a page's artifact (ART-10). */
+  artifactFacts?: () => ArtifactSessionFacts
+  /** The artifact service (tests give their own). */
+  artifactService?: ArtifactService
 }
 
 const PAGE_KINDS: readonly string[] = ['static', 'interactive', 'live']
@@ -145,6 +151,23 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
     })
   }
 
+  /**
+   * ART-10: a page is an html artifact. After a page write its artifact follows (record, next
+   * version, rename) and open artifact views are told; a data write pushes a `data` change.
+   */
+  async function artifactFollows(pageSlug: string, change: 'page' | 'data' | 'deleted'): Promise<void> {
+    try {
+      const service = deps.artifactService ?? getArtifactService()
+      const workspace = { id: workspaceId, rootPath: workspaceRootPath }
+      if (change === 'deleted') return service.pageDeleted(workspace, pageSlug)
+      const facts = deps.artifactFacts?.()
+      const config = await service.syncPage(workspace, pageSlug, facts ? { kind: 'agent', facts } : { kind: 'agent', facts: { sessionId: '' } })
+      if (change === 'data' && config) service.notifyData(workspace, config)
+    } catch (error) {
+      deps.log?.(`pages tool: the artifact of ${pageSlug} did not follow: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   async function mutated(pageSlug: string): Promise<void> {
     try {
       await deps.onPagesMutated?.(pageSlug)
@@ -173,6 +196,7 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
         content: input.content,
         refresh: input.refresh as PageRefreshSpec | undefined,
       })
+      await artifactFollows(config.slug, 'page')
       await mutated(config.slug)
       if (input.content !== undefined) deps.onContentChanged?.(config.slug)
       deps.log?.(`pages tool: created page ${config.slug} in workspace ${workspaceId}`)
@@ -203,6 +227,7 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
         savePageContent(workspaceRootPath, existing.config.slug, patch.content)
       }
 
+      await artifactFollows(existing.config.slug, 'page')
       await mutated(existing.config.slug)
       if (patch.content !== undefined) deps.onContentChanged?.(existing.config.slug)
       const details = await loadDetails(existing.config.slug)
@@ -213,6 +238,7 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
     async writePageData(slug: string, patch: PageDataToolPatch) {
       const { writePageData } = await import('@nexgile/shared/pages')
       const { result } = await writePageData(workspaceRootPath, slug, patch)
+      await artifactFollows(slug, 'data')
       await mutated(slug)
       return {
         slug: result.pageSlug,
@@ -229,6 +255,7 @@ export function buildPagesToolCallbacks(deps: PagesToolCallbacksDeps): PagesTool
       const existing = loadPage(workspaceRootPath, slug)
       if (!existing) throw new Error(`Page not found: ${slug}`)
       const outcome = await deleteLocalPage(workspaceRootPath, existing.config.slug)
+      await artifactFollows(existing.config.slug, 'deleted')
       await mutated(existing.config.slug)
       deps.log?.(`pages tool: deleted page ${existing.config.slug}`)
       return { deleted: true as const, publicCopyMayRemain: outcome.publicCopyMayRemain }

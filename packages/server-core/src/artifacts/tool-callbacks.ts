@@ -50,6 +50,8 @@ export interface ArtifactToolDeps {
    * Asked before every create and update; until those settings land nothing is refused here.
    */
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
+  /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
+  onPageDataWritten?: (slug: string) => void
   service?: ArtifactService
 }
 
@@ -233,13 +235,18 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (!DATA_TYPES.has(config.type)) {
         throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
       }
-      const { applyDataPatchAt } = await import('@nexgile/shared/pages')
+      const { applyDataPatchAt, loadPageConfig, writePageData } = await import('@nexgile/shared/pages')
       const paths = artifactPaths(deps.workspace.rootPath, id)
-      const applied = await applyDataPatchAt(
-        { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
-        patch,
-      )
+      // A page's artifact (ART-10): write_page_data's write, which also stamps page.json so the
+      // page view and its refresh status follow.
+      const applied = loadPageConfig(deps.workspace.rootPath, id)
+        ? (await writePageData(deps.workspace.rootPath, id, patch)).result
+        : await applyDataPatchAt(
+          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          patch,
+        )
       service.notifyData(deps.workspace, config)
+      if (loadPageConfig(deps.workspace.rootPath, id)) deps.onPageDataWritten?.(id)
       return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
     },
   }
