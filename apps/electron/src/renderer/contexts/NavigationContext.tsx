@@ -788,12 +788,14 @@ export function NavigationProvider({
             const shouldSend = parsed.params.send === 'true'
             if (shouldSend) {
               setTimeout(() => {
+                // A "Make something new" tile's Start carries its type (ART-29)
+                const artifactType = parsed.params.artifactType
                 window.electronAPI.sendMessage(
                   session.id,
                   parsed.params.input!,
                   undefined,
                   undefined,
-                  badges ? { badges } : undefined
+                  badges || artifactType ? { ...(badges ? { badges } : {}), ...(artifactType ? { artifactType } : {}) } : undefined
                 )
               }, 100)
             } else if (onInputChange) {

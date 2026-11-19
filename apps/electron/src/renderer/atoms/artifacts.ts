@@ -13,3 +13,9 @@ export const artifactsAtom = atom<ArtifactConfig[]>([])
 
 /** True once the first `artifacts:list` for the workspace has answered. */
 export const artifactsLoadedAtom = atom(false)
+
+/**
+ * An artifact to open straight into editing (ART-29 #262: Blank Doc). The viewer starts editing
+ * when it opens this id and can edit it, then clears it.
+ */
+export const artifactEditOnOpenAtom = atom<string | null>(null)

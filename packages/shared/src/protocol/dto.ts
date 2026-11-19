@@ -736,6 +736,11 @@ export interface SendMessageOptions {
    * composer's "Looking at" chip: the turn's context names it (`openArtifactTurnNote`).
    */
   openArtifact?: { id: string; version: number; name: string }
+  /**
+   * The artifact type a "Make something new" tile's Start chose (ART-29): the turn's context asks
+   * the agent to read that type's guide and make one (`artifactQuickstartTurnNote`).
+   */
+  artifactType?: string
 }
 
 // ---------------------------------------------------------------------------

@@ -1,14 +1,15 @@
 {
-  "filename": "trip-budget",
-  "sheetName": "Budget",
-  "columns": [
-    { "key": "item", "label": "Item", "type": "text" },
-    { "key": "cost", "label": "Cost", "type": "currency" },
-    { "key": "paid", "label": "Paid", "type": "boolean" }
-  ],
-  "rows": [
-    { "item": "Flights", "cost": 640, "paid": true },
-    { "item": "Hotel", "cost": 410, "paid": false },
-    { "item": "Total", "cost": "=SUM(B2:B3)", "paid": false }
+  "sheets": [
+    {
+      "name": "Budget",
+      "cells": {
+        "A1": { "v": "Item" }, "B1": { "v": "Cost" }, "C1": { "v": "Paid" },
+        "A2": { "v": "Flights" }, "B2": { "v": 640, "fmt": "currency" }, "C2": { "v": true },
+        "A3": { "v": "Hotel" }, "B3": { "v": 410, "fmt": "currency" }, "C3": { "v": false },
+        "A4": { "v": "Total" }, "B4": { "f": "SUM(B2:B3)", "fmt": "currency" }, "C4": { "v": false }
+      },
+      "colWidths": { "A": 140, "B": 110, "C": 80 },
+      "frozen": { "rows": 1, "cols": 0 }
+    }
   ]
 }
