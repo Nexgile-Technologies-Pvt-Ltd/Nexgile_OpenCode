@@ -912,15 +912,26 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #273 [ART-40] Comments with pins that reach the agent that made the artifact, and watching
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Verified on Linux.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 273.1 | Two pinned comments sent together reach the originating chat as one message naming both references; the scripted update resolves both and the pins show resolved on v2. | ⏳ Open |
-| 273.2 | A comment on a thread's artifact goes to that thread, not the project chat. | ⏳ Open |
-| 273.3 | Held comments survive restart and are sent later as one batch. | ⏳ Open |
-| 273.4 | A comment containing a key is refused by the secret check. | ⏳ Open |
-| 273.5 | Watching: a scheduled update to a watched artifact shows a notification. | ⏳ Open |
+| 273.1 | Two pinned comments sent together reach the originating chat as one message naming both references; the scripted update resolves both and the pins show resolved on v2. | ✅ `artifacts-comments.e2e.ts` › held comments survive a restart… (one message with both `comment xxxxxxxx` references, the id, "2 comments sent together", the selected text as data; the scripted `update_artifact` writes v2 and both rows and pins read Resolved in v2; on v1 they read Sent); `artifacts-comments.test.ts` (resolution rule through the real `update_artifact` callbacks) |
+| 273.2 | A comment on a thread's artifact goes to that thread, not the project chat. | ✅ `artifacts-comments.e2e.ts` › a comment on a thread's artifact… (the thread's session gets it and answers with v2; no coordinator request carries it); `artifacts-comments.test.ts` (thread, coordinator, chat, scheduled run) |
+| 273.3 | Held comments survive restart and are sent later as one batch. | ✅ `artifacts-comments.e2e.ts` › held comments survive a restart… (two held in the side panel; after a restart the full viewer lists both as Held; Send all sends one message) |
+| 273.4 | A comment containing a key is refused by the secret check. | ✅ `artifacts-comments.e2e.ts` ("The comment was not saved", "Refused: the comment holds what looks like…", still two rows, no model request carries the key); `artifacts-comments.test.ts` (nothing kept) |
+| 273.5 | Watching: a scheduled update to a watched artifact shows a notification. | ✅ `artifacts-comments.e2e.ts` › a scheduled update to a watched artifact… (Watch on; a SchedulerTick run updates it; the notice "“Team status” has a new version (v2)" with its change note; Open shows v2); `artifact-comments-model.test.ts` (a version the person wrote never notifies) |
+| 273.6 | Corner: a scheduled run's artifact: comments go to a new chat linked to the run, never to the run; later comments go to the same chat, which may change the artifact. | ✅ `artifacts-comments.test.ts` |
+| 273.7 | Corner: the agent names a comment in `unanswered`: it stays open ("Left open in vN") and no later version resolves it; a comment queued but not yet in the conversation is not resolved; a version by another chat or the person resolves nothing. | ✅ `artifacts-comments.test.ts`, `comments.test.ts` |
+| 273.8 | Corner: a thread the app resolved is reopened for a comment; one the person resolved refuses it ("Reopen it"); the chat that made it gone refuses and keeps the comments held. | ✅ `artifacts-comments.test.ts` |
+| 273.9 | Corner: pins keep their place as the view's width changes; a comment on an older version shows only from that version on, with its status as of the version shown. | ✅ `artifact-comments-model.test.ts` |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-comments.e2e.ts`
+- `packages/server-core/src/handlers/rpc/artifacts-comments.test.ts`
+- `packages/shared/src/artifacts/__tests__/comments.test.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-comments-model.test.ts`
 
 ## #274 [ART-41] Share: send a copy as a .nexgile-artifact file, "Shared with you", and Publish to Claude for every type
 

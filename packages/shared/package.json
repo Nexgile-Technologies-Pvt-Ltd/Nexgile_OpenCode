@@ -123,6 +123,7 @@
     "./artifact-types/inline-visual": "./src/artifact-types/inline-visual/index.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/selection": "./src/artifacts/selection.ts",
+    "./artifacts/comments": "./src/artifacts/comments.ts",
     "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
     "./artifacts/policy": "./src/artifacts/policy.ts",
     "./artifacts/retention": "./src/artifacts/retention.ts",

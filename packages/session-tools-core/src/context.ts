@@ -931,6 +931,8 @@ export interface UpdateArtifactToolInput {
   content?: string;
   edits?: Array<{ old: string; new: string }>;
   changeNote: string;
+  /** ART-40: references of the person's comments this version does not do ("comment 4d4dc4c9"): they stay open. */
+  unanswered?: string[];
 }
 
 /** What create/update return to the model: the server also records it on the turn (the chat card). */
@@ -942,6 +944,8 @@ export interface ArtifactToolWriteResult {
   action: 'created' | 'updated';
   /** For a data artifact: the dashboard check of the version just saved (advice only; ART-34). */
   check?: string;
+  /** ART-40: the person's comments this version resolves, or leaves open. */
+  comments?: string;
 }
 
 /** An update built on an old version: nothing written; the current version comes back to merge. */

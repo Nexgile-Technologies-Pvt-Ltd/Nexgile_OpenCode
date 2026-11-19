@@ -145,8 +145,20 @@ export interface ArtifactConfig {
    * removes them. Keyed by the referrer (e.g. `card:<sessionId>:<messageId>`).
    */
   references?: Record<string, number>;
-  /** Comments on the artifact (ART-40). Shape owned by that issue. */
+  /**
+   * The person's comments on the artifact (ART-40, #273), oldest first: held for a batch, sent to
+   * whoever may change it, or resolved by the version that answered them. Entries that do not read
+   * as `ArtifactComment` are kept as they are and left out of every list.
+   */
   comments?: unknown[];
+  /** The person watches it (ART-40): a version someone else writes shows a notification. */
+  watched?: boolean;
+  /**
+   * The chat comments go to when nobody owns a chat that can take them (ART-40): a scheduled or
+   * automation run's artifact (no person-less run is woken), or the person's own artifact that is
+   * not open beside a chat. Made at the first comment sent; it may change the artifact.
+   */
+  commentsChat?: { sessionId: string; createdAt: string };
   /**
    * The chat answer or inline block the person saved it from (Save as artifact, ART-31). Saving
    * the same one again writes a new version of this artifact, never a second one.
@@ -203,6 +215,51 @@ export interface ArtifactSavedFrom {
   block?: string;
 }
 
+/** When a comment goes: at once, or held for the person's batch (ART-40). */
+export type ArtifactCommentSend = 'now' | 'hold';
+
+/** A point or a box in the drawn content, in CSS pixels from its top left, and the width it was drawn at. */
+export interface ArtifactCommentRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * What a comment is on (ART-40):
+ * - `part`: what ART-49 selects: text in a doc or code, a slide, a range of cells, a design frame;
+ * - `element`: one element of a page (html, svg, mermaid, whiteboard, data), by a CSS path and its
+ *   own text;
+ * - `region`: an area of the drawn artifact, clicked or dragged out;
+ * - `whole`: the artifact as a whole.
+ */
+export type ArtifactCommentTarget =
+  | { kind: 'part'; selection: { kind: string; [key: string]: unknown } }
+  | { kind: 'element'; selector: string; text: string }
+  | { kind: 'region' }
+  | { kind: 'whole' };
+
+/** One comment, as the record keeps it (ART-40). */
+export interface ArtifactComment {
+  /** A UUID; its first 8 characters are its reference ("comment 4d4dc4c9"). */
+  id: string;
+  /** The version it was made on. */
+  version: number;
+  createdAt: string;
+  text: string;
+  target: ArtifactCommentTarget;
+  /** Where its pin goes: the box in the drawn content, and how wide the view was then. */
+  at?: ArtifactCommentRect & { viewWidth: number };
+  /** When it went to the agent, and to which session; none while it is held. */
+  sentAt?: string;
+  sentTo?: { sessionId: string; place: 'chat' | 'thread' | 'coordinator' };
+  /** The version that answers it (the next one its agent wrote after it was given the comment). */
+  resolvedBy?: number;
+  /** The version whose agent said it does not do it (update_artifact `unanswered`): it stays open. */
+  leftOpenBy?: number;
+}
+
 /** An artifact version read with its content. */
 export interface ArtifactVersionContent {
   config: ArtifactConfig;
@@ -214,7 +271,8 @@ export interface ArtifactVersionContent {
 /** 'data' = write_artifact_data changed the data store (no new version). */
 /** 'permissions' = the person allowed, refused or reset one of the page's capabilities (ART-45). */
 /** 'rows' = the rows the page keeps changed (ART-46, `db.json`; no new version). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows';
+/** 'comments' = the person's comments changed, or their watching (ART-40; no new version). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows' | 'comments';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {

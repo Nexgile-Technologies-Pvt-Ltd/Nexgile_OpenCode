@@ -1,3 +1,4 @@
+import { useArtifactWatchNotices } from '@/components/artifacts/ArtifactComments'
 import * as React from "react"
 import { useTranslation, Trans } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
@@ -790,6 +791,8 @@ function AppShellContent({
   const { pages } = usePages(activeWorkspaceId)
   // One list of artifacts for every surface, kept current by the artifacts:changed push (#249)
   useArtifacts(activeWorkspaceId)
+  // ART-40: a version someone else writes of a watched artifact shows a notification with Open
+  useArtifactWatchNotices(activeWorkspaceId)
   const projectMenuOptions = useMemo(
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],

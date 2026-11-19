@@ -123,5 +123,9 @@ export type {
   ArtifactSaveFromChatResult,
   ArtifactCapability,
   ArtifactCapabilityGrant,
+  ArtifactComment,
+  ArtifactCommentRect,
+  ArtifactCommentSend,
+  ArtifactCommentTarget,
 } from './artifact.ts';
 export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_DRAFT_INTERVAL_MS, ARTIFACT_TOOL_NAMES, ARTIFACT_CAPABILITIES, isArtifactType, isArtifactCapability } from './artifact.ts';

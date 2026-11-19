@@ -72,6 +72,7 @@ import { DeleteArtifactDialog } from './DeleteArtifactDialog'
 import { ArtifactPermissions } from './ArtifactPermissions'
 import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
+import { ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, ArtifactCommentsToggle } from './ArtifactComments'
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 
@@ -397,6 +398,26 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [activeWorkspaceId, artifactId, t])
 
   const editing = edit !== null
+  // Comment mode (ART-40): pins on the content, a side list, and a click or selection makes a comment
+  const [commentMode, setCommentMode] = React.useState(false)
+  const [focusedComment, setFocusedComment] = React.useState<string | null>(null)
+  const [wholeRequest, setWholeRequest] = React.useState(0)
+  React.useEffect(() => {
+    setCommentMode(false)
+    setFocusedComment(null)
+  }, [artifactId])
+  React.useEffect(() => {
+    if (editing) setCommentMode(false)
+  }, [editing])
+  const toggleComments = React.useCallback(() => {
+    setCommentMode(on => !on)
+    setTab('preview')
+    setCompare(null)
+  }, [])
+  const focusComment = React.useCallback((id: string) => {
+    setFocusedComment(id)
+    document.querySelector(`[data-testid="artifact-comment-pin"][data-comment-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, [])
   React.useEffect(() => {
     if (!editing) return
     const timer = setInterval(() => { void writeDraft() }, ARTIFACT_DRAFT_INTERVAL_MS)
@@ -752,10 +773,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         <div
           ref={contentRef}
           className={cn(
-            'artifact-paper h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
+            'artifact-paper relative h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
             fullscreen ? '' : 'rounded-lg shadow-elev-1',
           )}
           data-art-theme={artifactTheme}
+          data-comment-mode={commentMode ? 'true' : undefined}
           data-testid="artifact-content"
           data-artifact-type={config.type}
           data-artifact-version={shown.version.n}
@@ -771,16 +793,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             isLatest={shown.version.n === current}
             onEdit={shown.version.n === current ? editArtifact : undefined}
           />
+          {commentMode && (
+            <ArtifactCommentPins artifact={config} shown={shown.version.n} contentRef={contentRef} focused={focusedComment} onFocus={focusComment} />
+          )}
         </div>
-        <ArtifactAskToChange
-          workspaceId={activeWorkspaceId ?? ''}
-          artifact={config}
-          version={shown.version.n}
-          isLatest={shown.version.n === current}
-          contentRef={contentRef}
-          boundsRef={bodyRef}
-          besideSessionId={besideSessionId}
-        />
+        {commentMode ? (
+          <ArtifactCommentCapture
+            workspaceId={activeWorkspaceId ?? ''}
+            artifact={config}
+            version={shown.version.n}
+            contentRef={contentRef}
+            boundsRef={bodyRef}
+            besideSessionId={besideSessionId}
+            wholeRequest={wholeRequest}
+          />
+        ) : (
+          <ArtifactAskToChange
+            workspaceId={activeWorkspaceId ?? ''}
+            artifact={config}
+            version={shown.version.n}
+            isLatest={shown.version.n === current}
+            contentRef={contentRef}
+            boundsRef={bodyRef}
+            besideSessionId={besideSessionId}
+          />
+        )}
         </>
       ) : (
         <ArtifactStateMessage state={state} typeLabel={config.type} onDownload={() => void download()} />
@@ -788,13 +825,33 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     </div>
   )
 
+  // Comment mode: the list beside the content (below it in the narrow panel)
+  const withComments = commentMode && tab === 'preview' ? (
+    <div className={cn('flex min-h-0 flex-1', inPanel ? 'flex-col' : 'flex-row')}>
+      {body}
+      <ArtifactCommentsList
+        workspaceId={activeWorkspaceId ?? ''}
+        artifact={config}
+        shown={viewing}
+        besideSessionId={besideSessionId}
+        focused={focusedComment}
+        onFocus={focusComment}
+        onCommentWhole={() => setWholeRequest(n => n + 1)}
+        onClose={() => setCommentMode(false)}
+        surface={inPanel ? 'panel' : 'viewer'}
+      />
+    </div>
+  ) : body
+
   return (
     <div className="flex h-full min-w-0 flex-col" data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
       {/* Header: back, icon, name, versions, byline, actions */}
       <div
         data-panel-header=""
-        className={cn('flex shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 border-b border-subtle' : 'h-12')}
-        style={compensateForStoplight && !inPanel ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
+        className={cn('flex shrink-0 items-center px-2.5 @max-mobile/shell:px-1.5', inPanel ? 'h-11 gap-1 border-b border-subtle' : 'h-12 gap-1.5')}
+        // The side panel sits under its page's header row, not in the title bar, so it needs no
+        // room for the window actions there ([data-panel-edge-right] in index.css).
+        style={inPanel ? { paddingRight: '10px' } : compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
       >
         {!inPanel && <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={goToGallery} />}
         <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
@@ -814,7 +871,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         ) : (
           <button
             type="button"
-            className="titlebar-no-drag min-w-0 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="titlebar-no-drag min-w-8 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={t('artifacts.viewer.rename')}
             aria-label={t('artifacts.viewer.renameNamed', { name: config.name })}
             onClick={() => { if (writable) setNameDraft(config.name) }}
@@ -860,6 +917,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
         {inPanel ? (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            {writable && (
+              <ArtifactCommentsToggle artifact={config} shown={viewing} active={commentMode} onToggle={toggleComments} disabled={editing} />
+            )}
             {canEdit && (
               <IconButton icon={<PenLine />} aria-label={t('artifacts.edit.edit')} tooltip onClick={startEditing} data-testid="artifact-edit" />
             )}
@@ -897,6 +957,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             <Button type="button" variant="secondary" className="h-7 px-2.5 text-label-sm" onClick={startEditing} data-testid="artifact-edit">
               <PenLine /> {t('artifacts.edit.edit')}
             </Button>
+          )}
+          {writable && (
+            <ArtifactCommentsToggle artifact={config} shown={viewing} active={commentMode} onToggle={toggleComments} disabled={editing} />
           )}
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
           {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
@@ -1112,9 +1175,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <div className="absolute right-3 top-3 z-10">
             <IconButton icon={<Minimize2 />} aria-label={t('artifacts.viewer.exitFullscreen')} tooltip autoFocus onClick={() => setFullscreen(false)} />
           </div>
-          {body}
+          {withComments}
         </div>
-      ) : body}
+      ) : withComments}
 
       <DeleteArtifactDialog
         artifactName={confirmingDelete ? config.name : null}

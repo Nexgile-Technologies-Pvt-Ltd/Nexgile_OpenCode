@@ -1532,6 +1532,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
+        // ART-40: what this session was sent; a comment whose reference is in it was given to it
+        conversationText: () => managed.messages.filter(m => m.role === 'user').map(m => m.content ?? '').join('\n'),
         // ART-24: a refusal names the owning chat or thread by its title
         ownerLabel: (owner) => {
           if (owner.kind === 'user') return undefined

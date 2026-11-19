@@ -1,0 +1,97 @@
+/**
+ * Comment mode (ART-40, #273): what the viewer and the side panel draw from an artifact's comments.
+ * Pure, so the numbering, the pins' places and the watch rule are unit tested.
+ */
+
+import type { ArtifactComment, ArtifactCommentRect, ArtifactConfig, ArtifactType } from '@nexgile/core/types'
+import { artifactCommentStatus, artifactCommentsOf, type ArtifactCommentStatus } from '@nexgile/shared/artifacts/comments'
+
+/**
+ * Types drawn in a frame or a canvas the viewer cannot select in: a comment is a click (an element,
+ * where the drawing is in the page) or a dragged region, over a layer that catches the pointer.
+ */
+const LAYER_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'svg', 'mermaid', 'whiteboard', 'data'])
+
+export function commentNeedsLayer(type: ArtifactType): boolean {
+  return LAYER_TYPES.has(type)
+}
+
+/** One comment as the list and the pins show it, numbered in the order it was made. */
+export interface CommentRow {
+  comment: ArtifactComment
+  number: number
+  /** Its status as of the version shown (a later version has not answered it yet). */
+  status: ArtifactCommentStatus
+}
+
+/** The comments to show beside version `shown`: those made on it or an earlier one, numbered from 1. */
+export function commentRows(config: Pick<ArtifactConfig, 'comments'>, shown: number): CommentRow[] {
+  return artifactCommentsOf(config)
+    .map((comment, index) => ({ comment, number: index + 1, status: artifactCommentStatus(comment, shown) }))
+    .filter(row => row.comment.version <= shown)
+}
+
+/** How many wait to be sent. */
+export function heldCount(rows: readonly CommentRow[]): number {
+  return rows.filter(row => row.status === 'held').length
+}
+
+/** The i18n key and values of a row's status chip. */
+export function commentStatusLabel(row: Pick<CommentRow, 'status' | 'comment'>): { key: string; values?: Record<string, number> } {
+  switch (row.status) {
+    case 'held': return { key: 'artifacts.comments.status.held' }
+    case 'sent': return { key: 'artifacts.comments.status.sent' }
+    case 'resolved': return { key: 'artifacts.comments.status.resolved', values: { n: row.comment.resolvedBy ?? 0 } }
+    case 'left-open': return { key: 'artifacts.comments.status.leftOpen', values: { n: row.comment.leftOpenBy ?? 0 } }
+  }
+}
+
+/**
+ * Where a pin goes in the content now drawn `viewWidth` wide: its box's top right corner, the x
+ * scaled when the view is wider or narrower than when it was made. Null without a place.
+ */
+export function pinPlace(at: (ArtifactCommentRect & { viewWidth: number }) | undefined, viewWidth: number): { left: number; top: number } | null {
+  if (!at) return null
+  const scale = viewWidth > 0 && at.viewWidth > 0 ? viewWidth / at.viewWidth : 1
+  return { left: Math.max(0, (at.x + at.width) * scale), top: Math.max(0, at.y) }
+}
+
+/** A box from two points of a drag, in content pixels. */
+export function boxFrom(a: { x: number; y: number }, b: { x: number; y: number }): ArtifactCommentRect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }
+}
+
+/** A drag shorter than this many pixels is a click. */
+export const DRAG_THRESHOLD = 6
+
+/**
+ * A short CSS path to `element` under `root` (tag, then `:nth-of-type` where it has siblings of
+ * its kind), for an element comment. At most 8 steps, nearest last.
+ */
+export function cssPath(element: Element, root: Element): string {
+  const steps: string[] = []
+  for (let node: Element | null = element; node && node !== root && steps.length < 8; node = node.parentElement) {
+    const tag = node.tagName.toLowerCase()
+    const id = node.getAttribute('id')
+    if (id && /^[A-Za-z][\w-]{0,60}$/.test(id)) {
+      steps.unshift(`${tag}#${id}`)
+      break
+    }
+    const parent: Element | null = node.parentElement
+    const same = parent ? Array.from(parent.children).filter(child => child.tagName === node!.tagName) : []
+    steps.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(node) + 1})` : tag)
+  }
+  return steps.join(' > ')
+}
+
+/**
+ * Whether a change of a watched artifact is one to tell the person about: a new version (not the
+ * first) that someone else wrote: an agent, a thread, a schedule. A version the person wrote is
+ * theirs to know about.
+ */
+export function isWatchedNewVersion(
+  event: { change: string; version: number; artifact?: Pick<ArtifactConfig, 'watched' | 'currentVersion'> },
+  versionAuthor: 'agent' | 'user' | undefined,
+): boolean {
+  return event.change === 'updated' && !!event.artifact?.watched && event.version > 1 && versionAuthor === 'agent'
+}
