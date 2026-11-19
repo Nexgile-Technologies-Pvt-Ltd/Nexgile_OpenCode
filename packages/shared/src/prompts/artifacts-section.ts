@@ -26,8 +26,8 @@ export interface ArtifactsPromptContext {
 
 const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `delete_artifact`.';
 
-/** Claude's rules for making one without being asked (auto-create on). */
-const WHEN_TABLE = `| Situation | What to do |
+/** Claude's rules for making one without being asked (auto-create on); the artifacts guide has the same table. */
+export const WHEN_TABLE = `| Situation | What to do |
 | --- | --- |
 | A page would be clearer than text, or people would use it (input, tracking, live data) | Make an artifact without asking |
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |

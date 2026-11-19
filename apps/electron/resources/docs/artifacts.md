@@ -6,23 +6,42 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 
 ## Contents
 
-1. [Which type](#which-type)
-2. [Name, description and icon](#name-description-and-icon)
-3. [Content rules, and artifacts you did not write](#content-rules-and-artifacts-you-did-not-write)
-4. [The page contract](#the-page-contract)
-5. [Design: the look](#design-the-look)
-6. [Fundamentals for every page](#fundamentals-for-every-page)
-7. [The process: plan, build, look once](#the-process-plan-build-look-once)
-8. [Diagrams](#diagrams)
-9. [Accessibility](#accessibility)
-10. [The bundled kit](#the-bundled-kit)
-11. [Design tokens](#design-tokens)
-12. [Starter templates](#starter-templates)
-13. [Types](#types)
-14. [Opening a delivered file](#opening-a-delivered-file)
-15. [The artifact viewer](#the-artifact-viewer)
-16. [Artifact cards in the chat](#artifact-cards-in-the-chat)
-17. [The artifact beside the chat](#the-artifact-beside-the-chat)
+1. [When to make one](#when-to-make-one)
+2. [Which type](#which-type)
+3. [Name, description and icon](#name-description-and-icon)
+4. [Content rules, and artifacts you did not write](#content-rules-and-artifacts-you-did-not-write)
+5. [The page contract](#the-page-contract)
+6. [Design: the look](#design-the-look)
+7. [Fundamentals for every page](#fundamentals-for-every-page)
+8. [The process: plan, build, look once](#the-process-plan-build-look-once)
+9. [Diagrams](#diagrams)
+10. [Accessibility](#accessibility)
+11. [The bundled kit](#the-bundled-kit)
+12. [Design tokens](#design-tokens)
+13. [Starter templates](#starter-templates)
+14. [Types](#types)
+15. [Opening a delivered file](#opening-a-delivered-file)
+16. [The artifact viewer](#the-artifact-viewer)
+17. [Artifact cards in the chat](#artifact-cards-in-the-chat)
+18. [The artifact beside the chat](#the-artifact-beside-the-chat)
+
+## When to make one
+
+Make an artifact when the person asks for one, and without being asked when this table says so (unless Create artifacts automatically is off; with artifacts turned off, make none and promise none):
+
+| Situation | What to do |
+| --- | --- |
+| A page would be clearer than text, or people would use it (input, tracking, live data) | Make an artifact without asking |
+| Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
+| The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
+| It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
+| Only a verdict, or advice on the code in front of the person | Answer in chat, no artifact |
+| A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
+| A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
+
+- One artifact per deliverable. After making or changing one, reply in one line naming it; its card opens it.
+- A follow-up updates the same artifact (`update_artifact` with the version you read as `base`, `edits` over a rewrite). `<open_artifact>` with a message is the one the person has open: "this" and "it" mean that one.
+- In a project, a thread names what it made in `report_to_project`'s `artifacts`; the coordinator points the person to it by name. A scheduled or automation run ends its last reply with each artifact it made or changed (name, id, version).
 
 ## Which type
 

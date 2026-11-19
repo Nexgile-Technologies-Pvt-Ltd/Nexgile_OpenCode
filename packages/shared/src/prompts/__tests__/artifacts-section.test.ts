@@ -3,7 +3,9 @@
  */
 import { describe, expect, it } from 'bun:test'
 import type { ArtifactPlace } from '@nexgile/core/types'
-import { getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { WHEN_TABLE, getArtifactsPromptSection, type ArtifactsPolicy } from '../artifacts-section.ts'
 import { getSystemPrompt } from '../system.ts'
 
 const POLICIES: ArtifactsPolicy[] = ['auto', 'on_request', 'off']
@@ -73,5 +75,13 @@ describe('in the system prompt', () => {
   it('is left out in Explore, which cannot make one', () => {
     expect(prompt({ policy: 'auto', place: 'chat' }, 'coding', 'explore')).not.toContain('## Artifacts')
     expect(prompt({ policy: 'auto', place: 'chat' }, 'coding', 'code')).toContain('## Artifacts')
+  })
+})
+
+describe('the artifacts guide', () => {
+  it('has the same when-to-make table, word for word', () => {
+    const guide = readFileSync(join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs', 'artifacts.md'), 'utf-8')
+    expect(guide).toContain('## When to make one')
+    expect(guide).toContain(WHEN_TABLE)
   })
 })
