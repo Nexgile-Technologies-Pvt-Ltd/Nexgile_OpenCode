@@ -1273,6 +1273,8 @@ export interface ReportToProjectToolInput {
   delivered?: string[] | null;
   /** THR-14: the screenshots it took of the pages it changed (files the browser saved). */
   screenshots?: string[] | null;
+  /** ART-14: ids of the artifacts it made or changed. */
+  artifacts?: string[] | null;
 }
 
 /** THR-14: what `run_app` is given. */

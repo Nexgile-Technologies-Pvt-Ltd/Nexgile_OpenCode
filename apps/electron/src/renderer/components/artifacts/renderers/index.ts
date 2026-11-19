@@ -10,6 +10,7 @@
 import { registerDocAndCodeRenderers } from '@nexgile/ui/artifacts/renderers/doc-and-code'
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
 import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/svg-and-mermaid'
+import { registerDesignRenderer } from '@nexgile/ui/artifacts/renderers/design'
 import { registerSheetRenderer } from '@nexgile/ui/artifacts/renderers/sheet'
 import { registerSheetExporters, saveSheetCsv, saveSheetXlsx } from './sheet-files'
 
@@ -25,3 +26,4 @@ registerSheetRenderer({
   exportXlsx: ({ workspaceId, artifactId, version, content }) => saveSheetXlsx(workspaceId, artifactId, version, content),
 })
 registerSheetExporters()
+registerDesignRenderer()

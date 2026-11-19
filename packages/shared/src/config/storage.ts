@@ -126,6 +126,9 @@ export {
   getRunSlashCommandEnabled,
   getSkillShellEnabled,
   setSkillShellEnabled,
+  getArtifactsSettings,
+  setArtifactsSettings,
+  getArtifactsPolicy,
   getSkillSuggestionsEnabled,
   setSkillSuggestionsEnabled,
   setRunSlashCommandEnabled,
@@ -139,7 +142,7 @@ export {
   setGitBashPath,
   clearGitBashPath,
 } from './storage/preferences.ts';
-export type { SubagentModel, HookModel, CrashReportingConsent, AgentBrowser } from './storage/preferences.ts';
+export type { SubagentModel, HookModel, CrashReportingConsent, AgentBrowser, ArtifactsSettings } from './storage/preferences.ts';
 export {
   generateWorkspaceId,
   findWorkspaceIcon,

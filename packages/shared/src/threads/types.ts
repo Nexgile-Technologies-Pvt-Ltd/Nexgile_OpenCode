@@ -111,6 +111,11 @@ export const threadReportSchema = z.object({
   screenshots: z.array(z.string()).max(20).optional(),
   /** THR-14: the recordings of the journeys its own reruns passed (never from its words). */
   recordings: z.array(threadRecordingSchema).max(20).optional(),
+  /**
+   * ART-14: the artifacts it made or changed, by the ids it named, as the app found them when the
+   * report was recorded (an id no artifact has is left out).
+   */
+  artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty })).max(50).optional().catch(undefined),
 })
 export type ThreadReport = z.infer<typeof threadReportSchema>
 

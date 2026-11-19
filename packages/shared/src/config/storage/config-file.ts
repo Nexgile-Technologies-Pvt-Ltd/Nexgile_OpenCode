@@ -84,6 +84,11 @@ export interface StoredConfig {
   defaultTerminalProfile?: import('../../terminal/profiles.ts').TerminalProfileId;  // Default terminal profile (#32): the shell of the integrated terminal and the agents' commands. Unset: automatic. See terminal/profiles.ts
   // Slash commands (Settings → Slash Commands, MSH-11)
   runSlashCommand?: boolean;  // Enable model-initiated slash commands: the run_slash_command tool runs your commands. Default: true (unset)
+  // Artifacts (ART-14; Settings → Artifacts is ART-35, the managed switches ART-37). See prompts/artifacts-section.ts.
+  artifacts?: {
+    enabled?: boolean;     // Artifacts on at all. Off: no artifact tools, and the prompt says there are none. Default: true (unset)
+    autoCreate?: boolean;  // Create artifacts automatically: the agent makes one unasked when a page beats text. Default: true (unset)
+  };
   skillShellEnabled?: boolean;  // Settings → Skills → Run commands in skills and commands (SKL-07): `!`cmd`` lines run before the agent reads them. Default: true (unset)
   skillSuggestionsEnabled?: boolean;  // Settings → Skills → Suggest skills from my work (SKL-08): after a task, a suggested skill to review. Default: true (unset)
   // Skills (Settings → Skills, SKL-05). See skills/overrides.ts and skills/skill-list.ts.

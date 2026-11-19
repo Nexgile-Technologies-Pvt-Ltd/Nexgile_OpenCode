@@ -252,6 +252,8 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
   if (report.question) lines.push(`Asks the person (on its question card): ${report.question.text}${report.question.suggestions.length ? ` Suggested answers: ${report.question.suggestions.join('; ')}` : ''}`)
   if (report.nothingNew) lines.push('Nothing new: a run of a scheduled task that found nothing new. Its history says so and the person is not notified: do not tell the person about it unless they ask.')
   if (report.delivered?.length) lines.push(`Delivered (copied into the project's Library): ${report.delivered.join('; ')}`)
+  // ART-14: point the person to these by name (their cards open them); never paste their content.
+  if (report.artifacts?.length) lines.push(`Artifacts: ${report.artifacts.map(a => `"${a.name}" (id ${a.id}, version ${a.version})`).join('; ')}`)
   // THR-14: what the person can look at on the report card.
   if (report.screenshots?.length) lines.push(`Screenshots (on its report card): ${report.screenshots.length}`)
   if (report.recordings?.length) lines.push(`Recordings of passing journeys (on its report card): ${report.recordings.map(r => `${r.journey} (${r.environment})`).join('; ')}`)

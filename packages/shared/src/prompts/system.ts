@@ -1,11 +1,13 @@
 import { specAgentIdForMode } from '../modes/builtin.ts';
+import { EXPLORE_MODE_SLUG } from '../modes/prompts/explore-prompt.ts';
 import { getSessionModePromptSection, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { isSpecWritingAgentId } from '../agents/builtin.ts';
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -450,6 +452,8 @@ Use config_validate to verify changes match the expected schema.
  *   get the "Check UI changes in the browser" section from it. Undefined adds none.
  * @param subtask - The session is a sub-task (it has a parent session): its mode's `skills:` are
  *   loaded into the prompt as PRELOADED SKILLS (Coding Agent G6).
+ * @param artifacts - The `## Artifacts` section's policy and place (ART-14), pinned per session.
+ *   Undefined: the app's policy, as a chat.
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -467,6 +471,7 @@ export function getSystemPrompt(
   modeSlug?: string,
   modeBrowser?: SessionBrowserContext,
   subtask?: boolean,
+  artifacts?: ArtifactsPromptContext,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -488,12 +493,17 @@ export function getSystemPrompt(
   // so forgetting the argument can't silently re-enable the co-author trailer (see #576).
   const resolvedIncludeCoAuthoredBy = includeCoAuthoredBy ?? getCoAuthorPreference();
 
+  // ## Artifacts (ART-14): by policy and place; none in Explore, which cannot make one.
+  const artifactsSection = modeSlug === EXPLORE_MODE_SLUG
+    ? ''
+    : getArtifactsPromptSection(artifacts ?? { policy: getArtifactsPolicy(), place: 'chat' });
+
   // Note: Date/time context is now added to user messages instead of system prompt
   // to enable prompt caching. The system prompt stays static and cacheable.
   // Safe Mode context is also in user messages for the same reason.
   const basePrompt = agentProfile === 'coding'
-    ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy)
-    : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy);
+    ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection)
+    : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection);
   const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
@@ -786,23 +796,6 @@ To fix a bug that shows only in the app's UI: reproduce it on the screen, fix th
 
 ${COMPUTER_USE_SAFETY_RULES}`;
 
-/** `## Pages` (both base prompts). */
-const PAGES_SECTION = `## Pages
-
-Pages are persistent HTML mini apps/reports in the app's Pages sidebar. Use them for dashboards, reports, trackers, or tools the user will revisit/share; use chat previews for one-off inline rendering.
-
-Tools: \`list_pages\`, \`get_page\`, \`create_page\`, \`update_page\`, \`write_page_data\`, \`delete_page\`.
-
-Rules:
-- Read both references below before creating/updating Pages or their HTML.
-- Do not edit \`pages/{slug}/\` files directly; use Page tools so digests/watchers/UI stay consistent.
-- Full standalone HTML only: inline CSS/JS, no external network requests.
-- Live/interactive pages receive data through the \`craft-pages/v1\` bridge documented in the guide.
-- Pages never hold credentials; source actions require user-approved grants.
-- Confirm before \`delete_page\`. Publishing/sharing is the user's action.
-
-Reference: \`${DOC_REFS.pages}\`, \`${DOC_REFS.artifacts}\``;
-
 /** `## Preview Blocks` (both base prompts): the inline file renderers are code fences, not tools. */
 const PREVIEW_BLOCKS_SECTION = `## Preview Blocks
 
@@ -933,7 +926,7 @@ Mode switching is normal. Apply the latest \`<session_state>\` immediately; \`mo
  * @param backendName - Backend name for "powered by X" text (default: 'Claude Code')
  * @param includeCoAuthoredBy - Whether to include the Co-Authored-By git trailer instruction (default: true)
  */
-function getCraftAssistantPrompt(workspaceRootPath?: string, backendName: string = 'Claude Code', includeCoAuthoredBy: boolean = true): string {
+function getCraftAssistantPrompt(workspaceRootPath?: string, backendName: string = 'Claude Code', includeCoAuthoredBy: boolean = true, artifactsSection: string = ''): string {
   // Default to ${APP_ROOT}/workspaces/{id} if no path provided
   const workspacePath = workspaceRootPath || `${APP_ROOT}/workspaces/{id}`;
 
@@ -1206,7 +1199,7 @@ Rules:
 
 Reference: \`${DOC_REFS.hooks}\`
 
-${PAGES_SECTION}
+${artifactsSection}
 
 ${DIAGRAMS_SECTION}
 
@@ -1240,7 +1233,7 @@ ${DEVELOPER_FEEDBACK_SECTION}` : ''}`;
  * table, preferences), whose tools the coding profile does not register either. The
  * `claude_code` preset already covers general coding behavior.
  */
-function getCodingAssistantPrompt(workspaceRootPath?: string, backendName: string = 'Claude Code', includeCoAuthoredBy: boolean = true): string {
+function getCodingAssistantPrompt(workspaceRootPath?: string, backendName: string = 'Claude Code', includeCoAuthoredBy: boolean = true, artifactsSection: string = ''): string {
   const workspacePath = workspaceRootPath || `${APP_ROOT}/workspaces/{id}`;
   const rtkActive = getRtkEnabled() && getRtkPath() !== null;
   const mode = (id: keyof typeof PERMISSION_MODE_CONFIG) => PERMISSION_MODE_CONFIG[id].displayName;
@@ -1305,7 +1298,7 @@ ${SUBAGENTS_SECTION}
 ` : ''}
 ${LLM_TOOL_SECTION}
 ${browserToolsSection}${computerUseSection}
-${PAGES_SECTION}
+${artifactsSection}
 
 ${DOCUMENT_TOOLS_SECTION}
 ${rtkActive ? `

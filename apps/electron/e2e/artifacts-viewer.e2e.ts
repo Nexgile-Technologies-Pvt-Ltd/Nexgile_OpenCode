@@ -115,7 +115,7 @@ test('ART-16: a live update shows in place; on an older version the newer banner
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 2')
   await update(window, ws, id, 2, 'third')
   const banner = window.getByTestId('artifact-newer-banner')
-  await expect(banner).toContainText('Version 3 is newer', { timeout: 1000 })
+  await expect(banner).toContainText('Viewing v1 of 3', { timeout: 1000 })
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 3')
   await banner.getByRole('button', { name: 'Show latest' }).click()
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v3 of 3')

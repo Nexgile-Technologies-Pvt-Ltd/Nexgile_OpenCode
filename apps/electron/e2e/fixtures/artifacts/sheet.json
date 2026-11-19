@@ -1,0 +1,14 @@
+{
+  "filename": "trip-budget",
+  "sheetName": "Budget",
+  "columns": [
+    { "key": "item", "label": "Item", "type": "text" },
+    { "key": "cost", "label": "Cost", "type": "currency" },
+    { "key": "paid", "label": "Paid", "type": "boolean" }
+  ],
+  "rows": [
+    { "item": "Flights", "cost": 640, "paid": true },
+    { "item": "Hotel", "cost": 410, "paid": false },
+    { "item": "Total", "cost": "=SUM(B2:B3)", "paid": false }
+  ]
+}

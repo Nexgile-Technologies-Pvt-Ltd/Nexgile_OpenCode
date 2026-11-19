@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Harbor logo">
+  <title>Harbor logo</title>
+  <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="8"/>
+  <path d="M30 70 Q60 40 90 70" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+</svg>

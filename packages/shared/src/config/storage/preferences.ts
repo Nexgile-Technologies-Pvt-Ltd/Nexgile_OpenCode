@@ -790,6 +790,41 @@ export function setRunSlashCommandEnabled(enabled: boolean): void {
   saveConfig(config);
 }
 
+/** Settings → Artifacts (ART-14): artifacts on at all, and made unasked when a page beats text. */
+export interface ArtifactsSettings {
+  enabled: boolean;
+  autoCreate: boolean;
+}
+
+/** config.json `artifacts`; unset reads as on and on. */
+export function getArtifactsSettings(): ArtifactsSettings {
+  const stored = loadStoredConfig()?.artifacts;
+  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false };
+}
+
+export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): ArtifactsSettings {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the artifact settings: config.json is not initialized');
+  config.artifacts = {
+    ...config.artifacts,
+    ...(patch.enabled !== undefined ? { enabled: !!patch.enabled } : {}),
+    ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
+  };
+  saveConfig(config);
+  return getArtifactsSettings();
+}
+
+/**
+ * The prompt's artifact policy (ART-14): `off` when artifacts are turned off, else `auto` or
+ * `on_request` from Create artifacts automatically. `projectAutoCreate` is a project's own choice
+ * (ART-35's per-project override); undefined inherits the app's.
+ */
+export function getArtifactsPolicy(projectAutoCreate?: boolean): import('../../prompts/artifacts-section.ts').ArtifactsPolicy {
+  const settings = getArtifactsSettings();
+  if (!settings.enabled) return 'off';
+  return (projectAutoCreate ?? settings.autoCreate) ? 'auto' : 'on_request';
+}
+
 /**
  * Settings → Skills → Run commands in skills and commands (SKL-07): the `` !`cmd` `` lines and
  * ```` ```! ```` blocks of a skill or command run before the agent reads it. Unset reads as on.

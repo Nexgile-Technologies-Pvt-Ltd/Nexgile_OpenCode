@@ -11,6 +11,8 @@
  * - `sheet`: JSON in the sheet format (`artifact-types/sheet`, ART-43): A1 cell keys, unique sheet
  *   names, formulas that parse. A formula's computed error (`#DIV/0!`, a circular reference) is the
  *   sheet's to show, not a refusal.
+ * - `design`: canvas JSON (ART-42): `frames`, each an object with a unique id, or one frame's
+ *   `elements`. The design rules (text size, safe area, contrast) are the viewer's findings.
  * - Every other type passes here; its own rules are its issue's.
  *
  * Runs where the artifact tools run (the server). Model-facing messages, so English.
@@ -20,6 +22,7 @@ import { normalizeMermaidSource } from '@nexgile/session-tools-core'
 import { checkSvg } from './svg.ts'
 import { compileDataArtifact } from './data.ts'
 import { parseFormula, parseSheetContent } from '../artifact-types/sheet/index.ts'
+import { parseDesignContent } from '../artifact-types/design/index.ts'
 
 export type ArtifactContentCheck = { ok: true } | { ok: false; message: string }
 
@@ -73,6 +76,12 @@ export function checkSheetArtifact(content: string): ArtifactContentCheck {
   return { ok: true }
 }
 
+/** Reads a `design` artifact; one that does not read comes back with the problem. */
+export function checkDesignArtifact(content: string): ArtifactContentCheck {
+  const parsed = parseDesignContent(content)
+  return parsed.ok ? { ok: true } : { ok: false, message: `The design is not in the design format: ${parsed.error}. See ~/.nexgile/docs/artifact-types/design.md.` }
+}
+
 export async function validateArtifactContent(type: ArtifactType, content: string): Promise<ArtifactContentCheck> {
   switch (type) {
     case 'mermaid':
@@ -83,6 +92,8 @@ export async function validateArtifactContent(type: ArtifactType, content: strin
       return checkDataArtifact(content)
     case 'sheet':
       return checkSheetArtifact(content)
+    case 'design':
+      return checkDesignArtifact(content)
     default:
       return { ok: true }
   }

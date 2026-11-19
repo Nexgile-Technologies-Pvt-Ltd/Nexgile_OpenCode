@@ -761,6 +761,7 @@ export const ReportToProjectSchema = z.object({
     how: z.string().describe('How you checked it.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it; plus, when your first message says so, a "Page health of <path>" row (and an "Accessibility of <path>" row) for each changed page you opened in the browser.'),
   delivered: z.array(z.string()).max(50).nullable().optional().describe("Paths of files you made for the person to keep (a document, an export, a data file), where you work: they are copied into the project's Library. Not the code you changed. null when none."),
+  artifacts: z.array(z.string()).max(50).nullable().optional().describe('Ids of the artifacts you made or changed for this task (create_artifact and update_artifact return them): the coordinator points the person to them. null when none.'),
   screenshots: z.array(z.string()).max(20).nullable().optional().describe('The screenshot files the browser saved of each page you changed (screenshot --name), two a page: one at a desktop size and one as a phone, each taken after your last change. They show on your report card and are copied into the project\'s Library. null when you changed no page.'),
 });
 
@@ -1512,6 +1513,7 @@ Make an artifact when the person asks for a document, page, deck, sheet or diagr
   update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
 
 On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
+On a design, edits address one frame by id: {old: "frames.post-2.elements[name=headline].fontSize", new: "96"} sets a value; {old: "frames.post-2", new: "<frame JSON>"} replaces or adds a frame; new "" removes it. Only those frames change.
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.`,
 
   read_artifact: `Read an artifact's record and content: the current version, or the version you name. Use it before update_artifact to know the base version and the exact text for edits.`,

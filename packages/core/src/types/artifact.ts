@@ -94,6 +94,11 @@ export interface ArtifactVersion {
   check?: ArtifactVersionCheck;
   /** Set when this version is a Restore of an earlier one. */
   restoredFrom?: number;
+  /**
+   * Set by the version list when the version's content file is gone (ART-38): listed, but it
+   * cannot be opened or restored. Never stored.
+   */
+  unreadable?: true;
 }
 
 /** What the render check (ART-20) found for a version. */

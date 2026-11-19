@@ -1,0 +1,86 @@
+/**
+ * `## Artifacts` (ART-14, #247): when the agent makes an artifact, with or without being asked.
+ *
+ * One section for both base prompts, in place of `## Pages`. What it says depends on
+ * - the policy: `auto` (Settings → Artifacts → Create artifacts automatically, the default) gives
+ *   Claude's table of when to make one unasked; `on_request` keeps only "make one when asked";
+ *   `off` (artifacts turned off, ART-37) tells the model it has none, so it promises none;
+ * - the place the session runs in: a chat, a project's coordinator, a thread, or a scheduled or
+ *   automation run, each with its own last paragraph.
+ *
+ * No I/O: the host resolves the policy (`getArtifactsPolicy` in config storage) and the place (the
+ * session's artifact provenance) and passes them in.
+ */
+
+import type { ArtifactPlace } from '@nexgile/core/types';
+import { DOC_REFS } from '../docs/index.ts';
+
+/** How freely the agent makes artifacts. */
+export type ArtifactsPolicy = 'auto' | 'on_request' | 'off';
+
+/** What the section is built from: pinned with the session's system prompt. */
+export interface ArtifactsPromptContext {
+  policy: ArtifactsPolicy;
+  place: ArtifactPlace;
+}
+
+const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `delete_artifact`.';
+
+/** Claude's rules for making one without being asked (auto-create on). */
+const WHEN_TABLE = `| Situation | What to do |
+| --- | --- |
+| A page would be clearer than text, or people would use it (input, tracking, live data) | Make an artifact without asking |
+| Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
+| The request names readers or a place (team, manager, channel, meeting) | Make it; for a short write-up also give the text to paste |
+| It might be passed on, but nothing says so | Answer in chat; offer the page in one line |
+| Only a verdict, or advice on the code in front of the person | Answer in chat, no artifact |
+| A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
+| A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |`;
+
+/** Only when asked (auto-create off). */
+const ON_REQUEST = `Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.`;
+
+const RULES = `Rules:
+- One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
+- First artifact of a type in this session: read its guide (\`create_artifact\` with only \`type\`).
+- To change one: \`read_artifact\` for its version, then \`update_artifact\` with it as \`base\`; prefer \`edits\` over a rewrite.
+- \`<open_artifact>\` with a message is the artifact the person has open: "this" and "it" mean that one.
+- Pages are html artifacts; the page tools are aliases kept for one release. Confirm before \`delete_artifact\`.
+
+Reference: \`${DOC_REFS.artifacts}\`, type guides in \`${DOC_REFS.artifactTypes}\``;
+
+/** The paragraph for where the session runs. */
+function placeNote(place: ArtifactPlace): string {
+  switch (place) {
+    case 'thread':
+      return 'You are a thread of a project. Name every artifact you made or changed in `report_to_project`\'s `artifacts` (their ids): the coordinator points the person to them.';
+    case 'project-chat':
+      return 'You coordinate a project: its threads make most deliverables, and a thread\'s report names the artifacts it made by id. Point the person to an artifact by its name (its card opens it) rather than pasting its content. Make one yourself only when the person asks you for it here.';
+    case 'scheduled':
+    case 'automation':
+      return 'No one is watching this run. Make the artifacts the task asks for, and update the same ones on later runs (`list_artifacts` finds them) rather than making new ones. End your final reply with one line per artifact you made or changed, its name, id and version, so the person finds them in the run\'s result.';
+    default:
+      return '';
+  }
+}
+
+/** The `## Artifacts` section for a policy and place (empty never: `off` says artifacts are unavailable). */
+export function getArtifactsPromptSection(context: ArtifactsPromptContext): string {
+  if (context.policy === 'off') {
+    return `## Artifacts
+
+Artifacts are turned off in this app: you cannot make, change or list them, so never offer or promise one. Answer in chat, or write a file when the person asks for one.`;
+  }
+  // The coordinator makes one only when asked, whatever the policy: threads make the deliverables.
+  const policy = context.place === 'project-chat' ? 'on_request' : context.policy;
+  const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
+  const when = policy === 'auto' ? `${intro} When to make one:\n\n${WHEN_TABLE}` : `${intro}\n\n${ON_REQUEST}`;
+  const note = placeNote(context.place);
+  return `## Artifacts
+
+${when}
+
+${TOOLS}
+
+${RULES}${note ? `\n\n${note}` : ''}`;
+}

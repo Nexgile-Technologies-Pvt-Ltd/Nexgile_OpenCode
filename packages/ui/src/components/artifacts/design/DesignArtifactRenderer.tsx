@@ -13,7 +13,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, LayoutTemplate } from 'lucide-react'
 import { cn } from '../../../lib/utils'
-import { compileCanvasSpec, CanvasSpecError, type CompiledCanvas } from '../../canvas/canvas-spec'
+import { compileCanvasSpec, CanvasSpecError, type CanvasTheme, type CompiledCanvas } from '../../canvas/canvas-spec'
 import { CanvasExportMenu, CanvasFrameImage } from '../../canvas/CanvasViews'
 import { measureDesignCanvas, type DesignRuleFinding } from '../../canvas/design-rules'
 import { ZoomControls } from '../../overlay/ZoomControls'
@@ -31,24 +31,28 @@ export interface DesignArtifactRendererProps {
   images?: ReadonlyMap<string, string>
   /** Height of the canvas area in px (default 560) */
   height?: number
+  /** Fill the parent's height instead (the artifact viewer and side panel); refits when it resizes */
+  fill?: boolean
+  /** The theme a design without its own `"theme"` is drawn in (the viewer's light or dark, or the design system's) */
+  defaultTheme?: CanvasTheme
   className?: string
 }
 
 export type CompiledDesign = { ok: true; canvas: CompiledCanvas; findings: DesignRuleFinding[] } | { ok: false; error: string }
 
-export function compileDesignContent(content: unknown): CompiledDesign {
+export function compileDesignContent(content: unknown, defaultTheme?: CanvasTheme): CompiledDesign {
   try {
     const raw = typeof content === 'string' ? JSON.parse(content) : content
-    const canvas = compileCanvasSpec(raw, 'design')
+    const canvas = compileCanvasSpec(raw, 'design', undefined, { defaultTheme })
     return { ok: true, canvas, findings: measureDesignCanvas(canvas) }
   } catch (e) {
     return { ok: false, error: e instanceof CanvasSpecError || e instanceof SyntaxError ? e.message : String(e) }
   }
 }
 
-export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 560, className }: DesignArtifactRendererProps) {
+export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 560, fill = false, defaultTheme, className }: DesignArtifactRendererProps) {
   const { t } = useTranslation()
-  const compiled = React.useMemo(() => compileDesignContent(content), [content])
+  const compiled = React.useMemo(() => compileDesignContent(content, defaultTheme), [content, defaultTheme])
   const [selected, setSelected] = React.useState(0)
   const [alone, setAlone] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -69,6 +73,28 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey])
 
+  // Filling the viewer: fit again when the pane is resized (the side panel's edge, the window).
+  const fitRef = React.useRef(fit)
+  fitRef.current = fit
+  React.useEffect(() => {
+    const el = containerRef.current
+    if (!fill || !el || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    let last = ''
+    const observer = new ResizeObserver(([entry]) => {
+      const size = `${Math.round(entry!.contentRect.width)}x${Math.round(entry!.contentRect.height)}`
+      if (size === last) return
+      last = size
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => fitRef.current())
+    })
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [fill, compiled.ok])
+
   if (!compiled.ok) {
     return (
       <div role="alert" className={cn('rounded-md border border-subtle bg-sunken p-4 text-sm', className)}>
@@ -85,8 +111,9 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
   const findingsFor = (id: string) => findings.filter((f) => f.frameId === id).length
 
   return (
-    <div className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-sunken', className)} data-design-artifact="">
-      <div className="flex h-10 items-center gap-2 border-b border-subtle bg-background px-2">
+    <div className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-sunken', fill && 'h-full', className)} data-design-artifact="">
+      {/* Above the canvas, so the zoom presets menu opens over it */}
+      <div className="relative z-10 flex h-10 shrink-0 items-center gap-2 border-b border-subtle bg-background px-2">
         {alone ? (
           <button
             type="button"
@@ -124,10 +151,15 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
       <div
         ref={containerRef}
         data-testid="design-artifact-canvas"
-        className="relative flex select-none items-center justify-center overflow-hidden"
-        style={{ height, cursor: isDragging ? 'grabbing' : 'grab' }}
+        className={cn('relative flex select-none items-center justify-center overflow-hidden', fill && 'min-h-0 flex-1')}
+        style={{ height: fill ? undefined : height, cursor: isDragging ? 'grabbing' : 'grab' }}
         onMouseDown={onMouseDown}
         onDoubleClick={onDoubleClick}
+        // Pan and zoom place the frames; focusing a frame that is partly outside (Tab) must not scroll the view
+        onScroll={(e) => {
+          e.currentTarget.scrollTop = 0
+          e.currentTarget.scrollLeft = 0
+        }}
       >
         <div
           onTransitionEnd={() => setIsAnimating(false)}
@@ -174,7 +206,7 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
             <AlertTriangle className="mr-1 inline size-3.5 text-info" aria-hidden />
             {t('designArtifact.findings', { count: findings.length })}
           </summary>
-          <ul className="mt-2 space-y-1 text-tertiary">
+          <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-tertiary">
             {findings.map((f, i) => (
               <li key={i} data-design-finding={f.kind}>
                 {t(`designArtifact.rule.${f.kind}`, { frame: frames.find((x) => x.id === f.frameId)?.name ?? '' })}

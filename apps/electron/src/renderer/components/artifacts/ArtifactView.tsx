@@ -8,6 +8,7 @@ import {
   CopyPlus,
   Download,
   FileQuestion,
+  History,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -36,6 +37,9 @@ import { routes } from '@/lib/navigate'
 import { useTheme } from '@/hooks/useTheme'
 import { artifactsAtom } from '@/atoms/artifacts'
 import { Button, IconButton } from '@/components/ui/button'
+import { ArtifactHistory } from './ArtifactHistory'
+import { ArtifactCompare } from './ArtifactCompare'
+import { comparePairFor } from './artifact-history-model'
 import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
@@ -216,7 +220,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
   const [fullscreen, setFullscreen] = React.useState(false)
-  const [tab, setTab] = React.useState<'preview' | 'checks'>('preview')
+  const [tab, setTab] = React.useState<'preview' | 'history' | 'checks'>('preview')
+  // History's compare view (ART-38): the two versions compared, or null for the list
+  const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
+  React.useEffect(() => { setCompare(null) }, [artifactId])
   const ChecksPanel = useArtifactChecksPanel()
 
   React.useEffect(() => {
@@ -334,6 +341,27 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, navigate, t])
 
+  // Restore (ART-38): a new version equal to the chosen one, written as the person's
+  const [restoring, setRestoring] = React.useState<number | null>(null)
+  const restore = React.useCallback(async (n: number) => {
+    if (!activeWorkspaceId || !config) return
+    setRestoring(n)
+    try {
+      const next = await window.electronAPI.restoreArtifactVersion(activeWorkspaceId, config.id, n, config.currentVersion)
+      setChosen(null)
+      toast.success(t('artifacts.history.restored', { n, version: next.currentVersion }))
+    } catch (err) {
+      toast.error(t('artifacts.history.restoreFailed', { n }), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setRestoring(null)
+    }
+  }, [activeWorkspaceId, config, t])
+
+  const openCompare = React.useCallback((n: number) => {
+    const pair = comparePairFor(n, versionList, current)
+    if (pair) setCompare(pair)
+  }, [versionList, current])
+
   const [confirmingDelete, setConfirmingDelete] = React.useState(false)
   const confirmDelete = React.useCallback(async () => {
     setConfirmingDelete(false)
@@ -412,7 +440,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
-      {tab === 'checks' ? (
+      {tab === 'history' ? (
+        <div className="h-full overflow-auto px-1" data-tab-scope="local">
+          {compare ? (
+            <ArtifactCompare
+              workspaceId={activeWorkspaceId ?? ''}
+              artifact={config}
+              versions={versionList}
+              from={compare.from}
+              to={compare.to}
+              onChange={setCompare}
+              onBack={() => setCompare(null)}
+            />
+          ) : (
+            <ArtifactHistory
+              artifact={config}
+              versions={versionList}
+              viewing={viewing}
+              onOpen={(n) => { goToVersion(n); setTab('preview') }}
+              onCompare={openCompare}
+              onRestore={(n) => void restore(n)}
+              restoring={restoring}
+            />
+          )}
+        </div>
+      ) : tab === 'checks' ? (
         <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
           {ChecksPanel && shown ? (
             <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
@@ -528,6 +580,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
         {inPanel ? (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <IconButton
+              icon={<History />}
+              aria-label={t('artifacts.history.tab')}
+              aria-pressed={tab === 'history'}
+              tooltip
+              onClick={() => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }}
+            />
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
             <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
             <IconButton
@@ -597,7 +656,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       {!inPanel && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
-          {(['preview', 'checks'] as const).map(id => (
+          {(['preview', 'history', 'checks'] as const).map(id => (
             <button
               key={id}
               type="button"
@@ -609,7 +668,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 tab === id ? 'bg-foreground/8 font-medium text-foreground' : 'text-secondary hover:text-foreground',
               )}
             >
-              {id === 'preview' ? t('artifacts.viewer.previewTab') : t('artifacts.viewer.checksTab')}
+              {id === 'preview' ? t('artifacts.viewer.previewTab') : id === 'history' ? t('artifacts.history.tab') : t('artifacts.viewer.checksTab')}
             </button>
           ))}
         </div>
@@ -649,7 +708,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           className="mx-3 my-1 flex items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"
           data-testid="artifact-newer-banner"
         >
-          <span className="flex-1">{t('artifacts.viewer.newerVersion', { n: banner })}</span>
+          <span className="flex-1">{t('artifacts.viewer.viewingOlder', { viewing, n: banner })}</span>
           <Button type="button" variant="secondary" className="h-7" onClick={() => setChosen(null)}>
             {t('artifacts.viewer.showLatest')}
           </Button>
