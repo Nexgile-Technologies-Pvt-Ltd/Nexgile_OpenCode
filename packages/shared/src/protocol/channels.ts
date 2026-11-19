@@ -1212,6 +1212,8 @@ export const RPC_CHANNELS = {
     DISCARD_DRAFT: 'artifacts:discardDraft',
     /** Three-way merge of the draft with the version the agent saved meanwhile */
     MERGE_DRAFT: 'artifacts:mergeDraft',
+    /** A sheet artifact's version as an Excel workbook, built by the bundled xlsx tool (ART-43) */
+    EXPORT_XLSX: 'artifacts:exportXlsx',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
   },

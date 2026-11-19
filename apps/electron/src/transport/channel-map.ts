@@ -953,6 +953,7 @@ export const CHANNEL_MAP = {
   saveArtifactDraft: invoke(RPC_CHANNELS.artifacts.SAVE_DRAFT),
   discardArtifactDraft: invoke(RPC_CHANNELS.artifacts.DISCARD_DRAFT),
   mergeArtifactDraft: invoke(RPC_CHANNELS.artifacts.MERGE_DRAFT),
+  exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
 
   // Automations

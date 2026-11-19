@@ -18,6 +18,7 @@ import type {
 } from '@nexgile/core/types'
 import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nexgile/core/types'
 import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
+import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 
@@ -37,6 +38,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.SAVE_DRAFT,
   RPC_CHANNELS.artifacts.DISCARD_DRAFT,
   RPC_CHANNELS.artifacts.MERGE_DRAFT,
+  RPC_CHANNELS.artifacts.EXPORT_XLSX,
 ] as const
 
 function workspaceOf(workspaceId: string): ArtifactWorkspace {
@@ -110,6 +112,18 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.artifacts.DELETE, async (_ctx, workspaceId: string, id: string): Promise<void> => {
     await service.delete(workspaceOf(workspaceId), id)
   })
+
+  server.handle(
+    RPC_CHANNELS.artifacts.EXPORT_XLSX,
+    async (_ctx, workspaceId: string, id: string, n?: number): Promise<{ base64: string; fileName: string }> => {
+      const version = await service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
+      if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
+      if (version.config.type !== 'sheet') throw new Error(`"${version.config.name}" is not a sheet.`)
+      const bytes = await exportSheetXlsx(version.content)
+      const fileName = `${version.config.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'}.xlsx`
+      return { base64: Buffer.from(bytes).toString('base64'), fileName }
+    },
+  )
 
   // Drafts (ART-39): the person's unsaved edits, written by the editor every few seconds.
   server.handle(RPC_CHANNELS.artifacts.GET_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<ArtifactDraftState | null> => {
