@@ -167,5 +167,8 @@ describe("the Settings view", () => {
 		const view = designSystemView(lookupIn(empty), { userDir: dir, hasUserDefault: true, machineDir: "/m" })
 		expect(view.found!.level).toBe("user")
 		expect(view.found!.colours[0]).toEqual({ name: "brand", value: "#B45309", source: path.join(dir, "tokens.json") })
+		// The theme artifacts are drawn with travels with the view (a deck's default theme)
+		expect(view.artifactTheme?.light.accent).toBe("#B45309")
+		expect(view.appArtifactTheme?.light.accent).toBe("#B45309")
 	})
 })

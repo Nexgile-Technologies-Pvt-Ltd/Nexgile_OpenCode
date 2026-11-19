@@ -10,8 +10,8 @@
  * HTML works anywhere. The files live in `apps/electron/resources/artifact-kit/` with their licences.
  *
  * Ported from the Coding Agent (AR-8, #1099, branch feat/artifacts: `packages/types/src/artifact-kit.ts`).
- * `ARTIFACT_KIT_GUIDANCE` is the model-facing text, written once: the Pages guide and the artifacts guide
- * (ART-15) carry it, and a test checks every `kit:` file it names is in the manifest. Browser-safe.
+ * `ARTIFACT_KIT_GUIDANCE` is the model-facing text, written once: the artifacts guide (`artifacts.md`,
+ * ART-15) carries it, and a test checks every `kit:` file it names is in the manifest. Browser-safe.
  */
 
 /** What a page writes before a kit file's path. */

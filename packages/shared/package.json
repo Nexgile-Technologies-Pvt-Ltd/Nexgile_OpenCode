@@ -121,6 +121,7 @@
     "./artifacts/form-state": "./src/artifacts/form-state.ts",
     "./artifacts/merge3": "./src/artifacts/merge3.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
+    "./artifacts/guides": "./src/artifacts/guides.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",
     "./mcp-config/types": "./src/mcp-config/types.ts",

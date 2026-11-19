@@ -296,7 +296,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
     if (result.canceled || !result.filePath) return null
     const { printHtmlToPdf } = await import('../export-pdf')
-    await writeFile(result.filePath, await printHtmlToPdf(options.html))
+    await writeFile(result.filePath, await printHtmlToPdf(options.html, { cssPageSize: options.cssPageSize === true }))
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
   })

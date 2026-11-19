@@ -30,6 +30,7 @@
   "dependencies": {
     "@nexgile/core": "workspace:*",
     "@nexgile/shared": "workspace:*",
+    "fflate": "^0.8.2",
     "heic-convert": "^2.1.0",
     "jose": "^6.0.0",
     "node-html-parser": "^6.1.0",

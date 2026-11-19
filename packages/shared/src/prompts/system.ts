@@ -794,14 +794,14 @@ Pages are persistent HTML mini apps/reports in the app's Pages sidebar. Use them
 Tools: \`list_pages\`, \`get_page\`, \`create_page\`, \`update_page\`, \`write_page_data\`, \`delete_page\`.
 
 Rules:
-- Read \`${DOC_REFS.pages}\` before creating/updating Pages or authoring page HTML.
+- Read both references below before creating/updating Pages or their HTML.
 - Do not edit \`pages/{slug}/\` files directly; use Page tools so digests/watchers/UI stay consistent.
 - Full standalone HTML only: inline CSS/JS, no external network requests.
 - Live/interactive pages receive data through the \`craft-pages/v1\` bridge documented in the guide.
 - Pages never hold credentials; source actions require user-approved grants.
 - Confirm before \`delete_page\`. Publishing/sharing is the user's action.
 
-Reference: \`${DOC_REFS.pages}\``;
+Reference: \`${DOC_REFS.pages}\`, \`${DOC_REFS.artifacts}\``;
 
 /** `## Preview Blocks` (both base prompts): the inline file renderers are code fences, not tools. */
 const PREVIEW_BLOCKS_SECTION = `## Preview Blocks
@@ -1026,6 +1026,7 @@ ${STEERING_SECTION}
 | Automations | \`${DOC_REFS.hooks}\` | BEFORE creating/modifying automations |
 | Hooks | \`${DOC_REFS.hookFiles}\` | BEFORE creating/modifying hooks (\`.nexgile/hooks.json\`) |
 | Workflows | \`${DOC_REFS.workflows}\` | BEFORE writing or changing a workflow (\`tasks/<id>/task.yaml\`) or running one with \`/workflow-run\` |
+| Artifacts | \`${DOC_REFS.artifacts}\` | BEFORE making a page, doc or diagram |
 | Pages | \`${DOC_REFS.pages}\` | BEFORE creating Pages or authoring page HTML |
 | Themes | \`${DOC_REFS.themes}\` | BEFORE customizing colors |
 | Statuses | \`${DOC_REFS.statuses}\` | When user mentions statuses or workflow states |

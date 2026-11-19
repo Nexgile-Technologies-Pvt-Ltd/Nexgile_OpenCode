@@ -111,6 +111,13 @@ export interface PlatformActions {
   onReadFileBinary?: (path: string) => Promise<Uint8Array>
 
   /**
+   * Print a complete HTML document to a PDF where the person picks (slide decks, ART-33).
+   * `cssPageSize`: the document's `@page` size and no margins, instead of A4.
+   * Resolves null when the person cancels. Absent: the PDF export is not offered.
+   */
+  onSavePdf?: (options: { html: string; defaultFileName: string; title?: string; cssPageSize?: boolean }) => Promise<{ filePath: string } | null>
+
+  /**
    * Reveal a file in the system file manager (Electron: shell.showItemInFolder)
    * Web: Not available (menu items hidden when undefined)
    */

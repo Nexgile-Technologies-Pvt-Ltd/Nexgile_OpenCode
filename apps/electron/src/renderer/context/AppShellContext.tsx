@@ -117,6 +117,11 @@ export interface AppShellContextType {
 
   // File/URL handlers - these can open in tabs or external apps
   onOpenFile: (path: string) => void
+  /**
+   * Open a file someone delivered (a Library item, a thread report's Delivered row) the way the
+   * person reads it: a page rendered, an Office file previewed in the app (ART-02 #235).
+   */
+  onOpenDeliverable: (path: string) => void
   onOpenUrl: (url: string) => void
 
   // Workspace

@@ -6,7 +6,7 @@
 import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, Download, LayoutTemplate, Play, Presentation, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, FileText, LayoutTemplate, Play, Presentation, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import {
   DropdownMenu,
@@ -21,7 +21,9 @@ import { RICH_BLOCK_DEFAULTS } from '../overlay/rich-block-interaction-spec'
 import { useRichBlockInteractions } from '../overlay/useRichBlockInteractions'
 import type { CanvasFrame, CompiledCanvas } from './canvas-spec'
 import { renderFrameSvg, svgDataUrl } from './canvas-svg'
-import { exportCanvasPptx, exportFramePng, exportFrameSvg, frameLabel, renderOptions } from './canvas-export'
+import { exportCanvasPdf, exportCanvasPptx, exportFramePng, exportFrameSvg, frameLabel, renderOptions } from './canvas-export'
+import { usePlatform } from '../../context/PlatformContext'
+import { SlidesArtifactRenderer } from './SlidesArtifactRenderer'
 
 export interface CanvasViewProps {
   canvas: CompiledCanvas
@@ -74,6 +76,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const slides = canvas.kind === 'slides'
+  const { onSavePdf } = usePlatform()
 
   const run = React.useCallback(async (task: () => Promise<void> | void) => {
     setBusy(true)
@@ -112,6 +115,12 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
           <Presentation />
           {t('canvas.downloadPptx')}
         </StyledDropdownMenuItem>
+        {slides && onSavePdf && (
+          <StyledDropdownMenuItem onSelect={() => run(() => exportCanvasPdf(canvas, onSavePdf, images))}>
+            <FileText />
+            {t('canvas.downloadPdf')}
+          </StyledDropdownMenuItem>
+        )}
         <StyledDropdownMenuItem onSelect={() => run(() => exportFramePng(canvas, frameIndex, images, pngScale))}>
           <Download />
           {slides ? t('canvas.downloadSlidePng') : t('canvas.downloadFramePng')}
@@ -128,7 +137,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
 // ── Slide navigation keys ────────────────────────────────────────────────────
 
 /** Arrow/Page/Home/End navigation shared by the slide viewer and the presenter. */
-function useSlideKeys(enabled: boolean, count: number, setIndex: React.Dispatch<React.SetStateAction<number>>, includeSpace: boolean) {
+export function useSlideKeys(enabled: boolean, count: number, setIndex: React.Dispatch<React.SetStateAction<number>>, includeSpace: boolean) {
   React.useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
@@ -213,7 +222,11 @@ export function SlidePresenter({ canvas, images, open, startIndex, onClose }: Sl
               <PresenterButton label={t('overlay.previousItem')} onClick={() => setIndex(i => Math.max(0, i - 1))} disabled={index === 0}><ChevronLeft /></PresenterButton>
               <PresenterButton label={t('overlay.nextItem')} onClick={() => setIndex(i => Math.min(count - 1, i + 1))} disabled={index === count - 1}><ChevronRight /></PresenterButton>
             </div>
-            <span className="text-label tabular-nums" aria-live="polite">{t('canvas.slidePosition', { current: index + 1, total: count })}</span>
+            {/* Announced on every change: the position, and the slide's title for screen readers */}
+            <span role="status" aria-live="polite" aria-atomic="true" className="text-label tabular-nums" data-testid="presenter-position">
+              {t('canvas.slidePosition', { current: index + 1, total: count })}
+              <span className="sr-only">{`: ${frame.name}`}</span>
+            </span>
             <div className="pointer-events-auto">
               <PresenterButton label={t('canvas.exitPresentation')} onClick={close}><X /></PresenterButton>
             </div>
@@ -250,32 +263,11 @@ export interface SlidesOverlayProps extends CanvasViewProps {
   onPresent: () => void
 }
 
-/** Slide sorter on the left, the slide, and its speaker notes. */
+/** The deck in a fullscreen overlay: the slides viewer (filmstrip, slide, notes, Present, Export). */
 export function SlidesOverlay({ canvas, images, isOpen, onClose, index, onIndexChange, onPresent }: SlidesOverlayProps) {
   const { t } = useTranslation()
   const frames = canvas.frames
-  const frame = frames[index] ?? frames[0]!
-  const setIndex = React.useCallback<React.Dispatch<React.SetStateAction<number>>>(
-    value => onIndexChange(typeof value === 'function' ? value(index) : value),
-    [index, onIndexChange],
-  )
-  useSlideKeys(isOpen, frames.length, setIndex, false)
   const items = React.useMemo(() => frames.map((f, i) => ({ label: frameLabel(canvas, f, i) })), [canvas, frames])
-
-  const headerActions = (
-    <div className="flex items-center gap-1.5">
-      <ItemNavigator items={items} activeIndex={index} onSelect={onIndexChange} size="md" />
-      <button
-        type="button"
-        onClick={onPresent}
-        className="motion-press inline-flex h-control items-center gap-1.5 rounded-md bg-background px-2.5 text-label shadow-minimal hover:bg-fill-hover"
-      >
-        <Play aria-hidden className="size-3.5" />
-        {t('canvas.present')}
-      </button>
-      <CanvasExportMenu canvas={canvas} images={images} frameIndex={index} variant="overlay" />
-    </div>
-  )
 
   return (
     <PreviewOverlay
@@ -283,34 +275,19 @@ export function SlidesOverlay({ canvas, images, isOpen, onClose, index, onIndexC
       onClose={onClose}
       typeBadge={{ icon: Presentation, label: t('canvas.slides'), variant: 'orange' }}
       title={canvas.title}
-      subtitle={t('canvas.slidePosition', { current: index + 1, total: frames.length })}
-      headerActions={headerActions}
+      subtitle={t('canvas.slidePosition', { current: Math.min(index, frames.length - 1) + 1, total: frames.length })}
+      headerActions={<ItemNavigator items={items} activeIndex={index} onSelect={onIndexChange} size="md" />}
     >
-      <div className="flex gap-4 px-6 pb-6">
-        <nav aria-label={t('canvas.slides')} className="hidden w-40 shrink-0 flex-col gap-2 md:flex">
-          {frames.map((f, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={t('canvas.goToSlide', { number: i + 1, name: f.name })}
-              aria-current={i === index ? 'true' : undefined}
-              onClick={() => onIndexChange(i)}
-              className={cn('flex items-start gap-1.5 rounded-md p-1 text-left text-caption text-tertiary hover:bg-fill-hover', i === index && 'bg-fill-hover text-foreground')}
-            >
-              <span className="w-4 shrink-0 tabular-nums">{i + 1}</span>
-              <CanvasFrameImage canvas={canvas} images={images} frame={f} className={cn('w-full rounded-sm border border-subtle', i === index && 'ring-2 ring-accent')} />
-            </button>
-          ))}
-        </nav>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="mx-auto w-full overflow-hidden rounded-lg shadow-minimal" style={{ maxWidth: `calc(70vh * ${frame.width / frame.height})` }}>
-            <CanvasFrameImage canvas={canvas} images={images} frame={frame} className="w-full" />
-          </div>
-          <section aria-label={t('canvas.speakerNotes')} className="rounded-md border border-subtle bg-background p-3">
-            <h3 className="mb-1 text-label-sm text-tertiary">{t('canvas.speakerNotes')}</h3>
-            <p className="whitespace-pre-wrap text-body text-secondary">{frame.notes || t('canvas.noNotes')}</p>
-          </section>
-        </div>
+      <div className="px-6 pb-6">
+        <SlidesArtifactRenderer
+          canvas={canvas}
+          images={images}
+          index={index}
+          onIndexChange={onIndexChange}
+          onPresent={onPresent}
+          keyboard={isOpen ? 'window' : 'none'}
+          slideMaxHeight="70vh"
+        />
       </div>
     </PreviewOverlay>
   )

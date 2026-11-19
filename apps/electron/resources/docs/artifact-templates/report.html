@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout Outage Review</title>
+<meta name="description" content="Post-incident report on the 14 October checkout outage for the payments and platform teams.">
+<link rel="stylesheet" href="kit:fonts/source-serif-4.css">
+<link rel="stylesheet" href="kit:fonts/ibm-plex-sans.css">
+<link rel="stylesheet" href="kit:fonts/ibm-plex-mono.css">
+<style>
+  /* layout: one reading column of 720 px; a summary band of three facts, then sections in document order */
+  :root {
+    --paper: #f7f8f9;
+    --surface: #ffffff;
+    --ink: #17212b;
+    --ink-muted: #4d5b68;
+    --rule: #d5dbe1;
+    --accent: #0e6e6b;
+    --accent-ink: #0b5654;
+    --alert: #a3341f;
+    --alert-wash: #fbece8;
+    --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --font-text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #11171c;
+      --surface: #182027;
+      --ink: #e4e9ed;
+      --ink-muted: #a3afb9;
+      --rule: #2c3741;
+      --accent: #4fb8b2;
+      --accent-ink: #7fd0cb;
+      --alert: #f0907a;
+      --alert-wash: #2b1d1a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #11171c;
+    --surface: #182027;
+    --ink: #e4e9ed;
+    --ink-muted: #a3afb9;
+    --rule: #2c3741;
+    --accent: #4fb8b2;
+    --accent-ink: #7fd0cb;
+    --alert: #f0907a;
+    --alert-wash: #2b1d1a;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.6 var(--font-text);
+    padding-block: 40px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: 40px; }
+  header { display: grid; gap: 8px; }
+  .eyebrow { font: 600 12px/1.4 var(--font-text); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-ink); }
+  h1 { font: 600 32px/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+  h2 { font: 600 22px/1.3 var(--font-display); margin: 0 0 12px; text-wrap: balance; }
+  p { margin: 0; }
+  .byline { color: var(--ink-muted); font-size: 13px; }
+  section { display: grid; gap: 12px; min-width: 0; }
+
+  .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+  .fact { background: var(--surface); padding: 16px; display: grid; gap: 4px; }
+  .fact dt { font-size: 13px; color: var(--ink-muted); }
+  .fact dd { margin: 0; font: 600 22px/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+
+  .callout { background: var(--alert-wash); border: 1px solid var(--alert); border-radius: 8px; padding: 16px; }
+  .callout strong { color: var(--alert); }
+
+  ol.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  ol.timeline li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; padding-block: 10px; border-top: 1px solid var(--rule); }
+  ol.timeline time { font: 500 13px/1.6 var(--font-mono); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+  figure { margin: 0; display: grid; gap: 8px; }
+  .diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 16px; }
+  .diagram svg { display: block; width: 100%; min-width: 520px; height: auto; color: var(--ink); }
+  .diagram .node { fill: var(--surface); stroke: currentColor; stroke-width: 1.5; }
+  .diagram .node-failed { fill: var(--alert-wash); stroke: var(--alert); stroke-width: 2; }
+  .diagram .edge { fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .diagram .edge-failed { fill: none; stroke: var(--alert); stroke-width: 2; stroke-dasharray: 6 4; }
+  .diagram .head { fill: currentColor; }
+  .diagram .head-failed { fill: var(--alert); }
+  .diagram text { font: 13px var(--font-text); fill: var(--ink); }
+  .diagram .label { font-size: 12px; fill: var(--ink-muted); }
+  figcaption { font-size: 13px; color: var(--ink-muted); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-muted); font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 13px var(--font-mono); }
+
+  @media (max-width: 560px) {
+    .summary { grid-template-columns: minmax(0, 1fr); }
+    h1 { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Incident review · INC-2291</p>
+    <h1>Checkout Outage Review</h1>
+    <p class="byline">14 October 2026 · Payments and Platform teams</p>
+  </header>
+
+  <dl class="summary" aria-label="Incident summary">
+    <div class="fact"><dt>Duration</dt><dd>47 min</dd></div>
+    <div class="fact"><dt>Failed orders</dt><dd>3,120</dd></div>
+    <div class="fact"><dt>Revenue delayed</dt><dd>$184,600</dd></div>
+  </dl>
+
+  <section aria-labelledby="what">
+    <h2 id="what">What happened</h2>
+    <p>A configuration change lowered the payment service's connection pool from 200 to 20. Under the evening peak, card authorisations queued behind the pool, the checkout API timed out after 10 seconds, and customers saw "Payment could not be completed".</p>
+    <div class="callout"><p><strong>Root cause:</strong> the pool size moved from a per-instance value to a per-cluster value, and the change was reviewed as a rename.</p></div>
+  </section>
+
+  <section aria-labelledby="timeline">
+    <h2 id="timeline">Timeline</h2>
+    <ol class="timeline">
+      <li><time datetime="2026-10-14T18:02">18:02</time><p>Config change <code>payments.pool.max = 20</code> deployed to all regions.</p></li>
+      <li><time datetime="2026-10-14T18:19">18:19</time><p>Checkout error rate passes 5%; the on-call engineer is paged.</p></li>
+      <li><time datetime="2026-10-14T18:41">18:41</time><p>Pool exhaustion found in the payment service's connection metrics.</p></li>
+      <li><time datetime="2026-10-14T19:06">19:06</time><p>Change rolled back; error rate back under 0.1% two minutes later.</p></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="path">
+    <h2 id="path">Where requests failed</h2>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 640 120" role="img" aria-label="Checkout API calls the payment service, whose pool of 20 connections to the card network was exhausted">
+          <rect class="node" x="8" y="36" width="140" height="48" rx="8"/>
+          <text x="78" y="65" text-anchor="middle">Checkout API</text>
+          <path class="edge" d="M148 60h96"/>
+          <polygon class="head" points="244,55 254,60 244,65"/>
+          <text class="label" x="200" y="50" text-anchor="middle">authorise</text>
+          <rect class="node-failed" x="256" y="36" width="160" height="48" rx="8"/>
+          <text x="336" y="57" text-anchor="middle">Payment service</text>
+          <text class="label" x="336" y="74" text-anchor="middle">pool: 20 of 20 busy</text>
+          <path class="edge-failed" d="M416 60h96"/>
+          <polygon class="head-failed" points="512,55 522,60 512,65"/>
+          <text class="label" x="468" y="50" text-anchor="middle">queued 10 s</text>
+          <rect class="node" x="524" y="36" width="108" height="48" rx="8"/>
+          <text x="578" y="65" text-anchor="middle">Card network</text>
+        </svg>
+      </div>
+      <figcaption>The dashed hop is where authorisations waited for a free connection until the checkout API gave up.</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="actions">
+    <h2 id="actions">Actions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Action</th><th scope="col">Owner</th><th scope="col">Due</th></tr></thead>
+        <tbody>
+          <tr><td>Alert when the payment pool is over 80% busy for 2 minutes</td><td>Platform</td><td>21 Oct</td></tr>
+          <tr><td>Name config keys by scope (<code>per_instance</code>, <code>per_cluster</code>)</td><td>Payments</td><td>28 Oct</td></tr>
+          <tr><td>Roll config changes out one region at a time</td><td>Platform</td><td>4 Nov</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>
