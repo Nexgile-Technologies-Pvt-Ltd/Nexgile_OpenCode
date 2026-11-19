@@ -142,6 +142,25 @@ export interface SheetFormatOptions {
   currency?: string
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+/** One formatter per locale and format: a grid formats thousands of cells per frame. */
+function numberFormat(locale: string | undefined, kind: 'number' | 'currency' | 'percent', currency = 'USD'): Intl.NumberFormat {
+  const key = `${locale ?? ''}|${kind}|${currency}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    const options: Intl.NumberFormatOptions =
+      kind === 'number'
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        : kind === 'currency'
+          ? { style: 'currency', currency }
+          : { style: 'percent', maximumFractionDigits: 2 }
+    format = new Intl.NumberFormat(locale, options)
+    numberFormats.set(key, format)
+  }
+  return format
+}
+
 /** A computed value as the grid shows it in its format. */
 export function formatCellValue(value: CellValue | undefined, fmt: SheetFormat = 'general', options: SheetFormatOptions = {}): string {
   if (value === undefined || value === null) return ''
@@ -151,11 +170,11 @@ export function formatCellValue(value: CellValue | undefined, fmt: SheetFormat =
   const locale = options.locale
   switch (fmt) {
     case 'number':
-      return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+      return numberFormat(locale, 'number').format(value)
     case 'currency':
-      return new Intl.NumberFormat(locale, { style: 'currency', currency: options.currency ?? 'USD' }).format(value)
+      return numberFormat(locale, 'currency', options.currency ?? 'USD').format(value)
     case 'percent':
-      return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(value)
+      return numberFormat(locale, 'percent').format(value)
     case 'date': {
       const d = serialToDate(value)
       return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10)
@@ -474,6 +493,59 @@ export function applySheetCellEdits(content: SheetContent, edits: readonly Sheet
     changed.push(`${next.sheets[index]!.name}!${key}`)
   }
   return { ok: true, content: next, changed }
+}
+
+/** `cells.B3`, or `Budget!cells.B3` for a named sheet: an `update_artifact` edit that addresses a cell. */
+const TOOL_CELL_PATH = /^\s*(?:(.{1,31})!)?cells\.([A-Za-z]{1,3}\d{1,6})\s*$/
+
+/** Whether an `update_artifact` edit's `old` addresses a cell (`cells.B3`) rather than quoting text. */
+export function isSheetCellPath(old: string): boolean {
+  return TOOL_CELL_PATH.test(old)
+}
+
+/**
+ * The agent's `update_artifact` edits on a sheet, addressed by cell (ART-43): `old` is the cell
+ * (`cells.B3`, `Budget!cells.B3`) and `new` what a person would type there (`1200`, `=SUM(B2:B10)`,
+ * `Rent`, `12%`; `""` clears it, keeping its format) or a cell as JSON (`{"v": 1200, "fmt": "currency"}`).
+ * Null when no edit addresses a cell (they are text edits of the JSON); an error when only some do.
+ */
+export function applySheetToolEdits(content: SheetContent, edits: readonly { old: string; new: string }[]): SheetEditResult | null {
+  const cellEdits = edits.filter((e) => isSheetCellPath(e.old))
+  if (cellEdits.length === 0) return null
+  if (cellEdits.length !== edits.length) {
+    return { ok: false, error: 'mix of cell edits (old "cells.B3") and text edits; on a sheet, give every edit as a cell' }
+  }
+  const resolved: SheetCellEdit[] = []
+  let working = content
+  for (const edit of edits) {
+    const match = TOOL_CELL_PATH.exec(edit.old)!
+    const sheetName = match[1]?.trim()
+    const key = match[2]!.toUpperCase()
+    const index = sheetName ? working.sheets.findIndex((s) => s.name.toLowerCase() === sheetName.toLowerCase()) : 0
+    if (index < 0) return { ok: false, error: `no sheet named "${sheetName}" (sheets: ${working.sheets.map((s) => s.name).join(', ')})` }
+    const previous = working.sheets[index]!.cells[key]
+    let cell: SheetCell | undefined
+    const text = edit.new
+    if (text.trim().startsWith('{')) {
+      let raw: unknown
+      try {
+        raw = JSON.parse(text)
+      } catch {
+        return { ok: false, error: `${key}: new starts with "{" but is not JSON; give a cell like {"v": 120} or what a person types` }
+      }
+      const parsed = cellSchema.safeParse(raw)
+      if (!parsed.success) return { ok: false, error: `${key}: ${parsed.error.issues[0]!.message} (a cell is {"v"?, "f"?, "fmt"?})` }
+      cell = parsed.data
+    } else {
+      cell = cellFromInput(text, previous)
+    }
+    const one: SheetCellEdit = { path: `cells.${key}`, cell: cell ?? null, ...(sheetName ? { sheet: working.sheets[index]!.name } : {}) }
+    const applied = applySheetCellEdits(working, [one])
+    if (!applied.ok) return applied
+    working = applied.content
+    resolved.push(one)
+  }
+  return applySheetCellEdits(content, resolved)
 }
 
 /**

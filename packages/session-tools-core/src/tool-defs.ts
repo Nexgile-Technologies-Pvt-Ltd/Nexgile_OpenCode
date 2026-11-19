@@ -1511,6 +1511,7 @@ Make an artifact when the person asks for a document, page, deck, sheet or diagr
 
   update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
 
+On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is what a person types; "" clears it; "Budget!cells.B3" for another sheet).
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.`,
 
   read_artifact: `Read an artifact's record and content: the current version, or the version you name. Use it before update_artifact to know the base version and the exact text for edits.`,

@@ -51,8 +51,8 @@ const SAMPLE: Record<ArtifactType, string> = {
   mermaid: 'flowchart LR\n  A --> B',
   slides: '# Title slide\n\n---\n\n# Second slide',
   design: '<!doctype html><html><body><main>Design</main></body></html>',
-  sheet: 'name,value\nalpha,1\n',
-  data: '{"rows":[]}',
+  sheet: '{"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"name"},"B1":{"v":"value"},"A2":{"v":"alpha"},"B2":{"v":1}}}]}',
+  data: '{"title":"Signups","tiles":[{"kind":"table","title":"Monthly","table":"monthly"}],"data":{"tables":{"monthly":{"columns":["month","n"],"rows":[["Jan",1]]}}}}',
   whiteboard: '{"elements":[]}',
 }
 
@@ -82,7 +82,7 @@ describe('create_artifact', () => {
         content: SAMPLE[type],
         ...(type === 'code' ? { language: 'typescript' } : {}),
       })
-      expect(result.isError).toBe(false)
+      expect(result.isError ? `${type}: ${result.text}` : false).toBe(false)
       const parsed = JSON.parse(result.text)
       expect(parsed).toMatchObject({ version: 1, type, name: `Sample ${type} artifact`, action: 'created' })
       expect(typeof parsed.id).toBe('string')
@@ -236,6 +236,89 @@ describe('update_artifact', () => {
   })
 })
 
+describe('sheet artifacts (ART-43)', () => {
+  const BUDGET = JSON.stringify({
+    sheets: [
+      {
+        name: 'Budget',
+        cells: {
+          A1: { v: 'Item' }, B1: { v: 'Amount' },
+          A2: { v: 'Rent' }, B2: { v: 1200, fmt: 'currency' },
+          A3: { v: 'Food' }, B3: { v: 450, fmt: 'currency' },
+          A4: { v: 'Total' }, B4: { f: 'SUM(B2:B3)', fmt: 'currency' },
+        },
+      },
+      { name: 'Inputs', cells: { A1: { v: 'Rate' }, B1: { v: 0.1, fmt: 'percent' } } },
+    ],
+  })
+
+  async function seedSheet(ctx: SessionToolContext): Promise<string> {
+    const result = await call(ctx, 'create_artifact', { type: 'sheet', name: 'Monthly budget', description: 'Spending by item.', icon: 'table', content: BUDGET })
+    expect(result.isError).toBe(false)
+    return JSON.parse(result.text).id
+  }
+
+  it('content that is not in the sheet format, or a formula that does not parse, is refused', async () => {
+    const ctx = ctxFor(chat)
+    const csv = await call(ctx, 'create_artifact', { type: 'sheet', name: 'Bad sheet', description: 'CSV.', icon: 'table', content: 'a,b\n1,2' })
+    expect(csv.isError).toBe(true)
+    expect(csv.text).toContain('not in the sheet format')
+    const formula = await call(ctx, 'create_artifact', {
+      type: 'sheet', name: 'Bad formula', description: 'Broken.', icon: 'table',
+      content: JSON.stringify({ sheets: [{ name: 'S', cells: { A1: { f: 'SUM(A2:' } } }] }),
+    })
+    expect(formula.isError).toBe(true)
+    expect(formula.text).toContain('S!A1')
+    expect((await service.list(workspace)).length).toBe(0)
+  })
+
+  it('edits address cells: what a person types, a cell as JSON, another sheet, and "" to clear', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seedSheet(ctx)
+    const result = await call(ctx, 'update_artifact', {
+      id, base: 1, changeNote: 'Rent up, savings row',
+      edits: [
+        { old: 'cells.B2', new: '1250' },
+        { old: 'cells.A5', new: 'Savings' },
+        { old: 'cells.B5', new: '=B4*Inputs!B1' },
+        { old: 'Inputs!cells.B1', new: '{"v": 0.2, "fmt": "percent"}' },
+        { old: 'cells.A3', new: '' },
+      ],
+    })
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(result.text)).toMatchObject({ id, version: 2, action: 'updated' })
+    const read = await service.getVersion(workspace, id)
+    const content = JSON.parse('content' in read ? read.content : '{}')
+    expect(content.sheets[0].cells.B2).toEqual({ v: 1250, fmt: 'currency' })
+    expect(content.sheets[0].cells.B5).toEqual({ f: 'B4*Inputs!B1' })
+    expect(content.sheets[0].cells.A3).toBeUndefined()
+    expect(content.sheets[1].cells.B1).toEqual({ v: 0.2, fmt: 'percent' })
+    // read_artifact shows the computed values the person sees
+    const shown = await call(ctx, 'read_artifact', { id })
+    expect(shown.text).toContain('B4 =SUM(B2:B3) →')
+    expect(shown.text).toContain('1,700')
+    expect(shown.text).toContain('Edit a sheet by cell')
+  })
+
+  it('a stale base still comes back as stale_base; mixed and unknown-sheet edits write nothing', async () => {
+    const ctx = ctxFor(chat)
+    const id = await seedSheet(ctx)
+    await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'cells.B2', new: '1300' }], changeNote: 'Rent' })
+    const stale = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: 'cells.B3', new: '500' }], changeNote: 'Food' })
+    expect(stale.isError).toBe(true)
+    expect(stale.text).toContain('stale_base')
+    const mixed = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'cells.B3', new: '500' }, { old: '"Food"', new: '"Groceries"' }], changeNote: 'x' })
+    expect(mixed.isError).toBe(true)
+    expect(mixed.text).toContain('mix of cell edits')
+    const noSheet = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'Costs!cells.B3', new: '500' }], changeNote: 'x' })
+    expect(noSheet.isError).toBe(true)
+    expect(noSheet.text).toContain('no sheet named "Costs"')
+    const badFormula = await call(ctx, 'update_artifact', { id, base: 2, edits: [{ old: 'cells.B4', new: '=SUM(' }], changeNote: 'x' })
+    expect(badFormula.isError).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(2)
+  })
+})
+
 describe('read_artifact and list_artifacts', () => {
   it('read returns the record, the version and its content', async () => {
     const ctx = ctxFor(chat)
@@ -253,7 +336,7 @@ describe('read_artifact and list_artifacts', () => {
     const threadB = ctxFor({ sessionId: 'b', thread: { projectId: 'p1', threadId: 't2' } })
     const other = ctxFor({ sessionId: 'c', thread: { projectId: 'p2', threadId: 't3' } })
     await call(threadA, 'create_artifact', { type: 'doc', name: 'Alpha notes', description: 'Notes.', icon: 'file', content: 'a' })
-    await call(threadB, 'create_artifact', { type: 'sheet', name: 'Beta table', description: 'A table.', icon: 'table', content: 'b' })
+    await call(threadB, 'create_artifact', { type: 'sheet', name: 'Beta table', description: 'A table.', icon: 'table', content: SAMPLE.sheet })
     await call(other, 'create_artifact', { type: 'doc', name: 'Gamma notes', description: 'Notes.', icon: 'file', content: 'c' })
     const listed = JSON.parse((await call(threadA, 'list_artifacts', {})).text)
     expect(listed.total).toBe(2)

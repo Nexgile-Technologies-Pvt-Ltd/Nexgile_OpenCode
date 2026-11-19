@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./chat": "./src/components/chat/index.ts",
     "./artifacts/registry": "./src/components/artifacts/renderer-registry.ts",
+    "./artifacts/renderers/sheet": "./src/components/artifacts/renderers/sheet.tsx",
     "./artifacts/renderers/slides-and-data": "./src/components/artifacts/renderers/slides-and-data.tsx",
     "./chat/SessionViewer": "./src/components/chat/SessionViewer.tsx",
     "./chat/TurnCard": "./src/components/chat/TurnCard.tsx",

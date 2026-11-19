@@ -8,5 +8,12 @@
  */
 
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
+import { registerSheetRenderer } from '@nexgile/ui/artifacts/renderers/sheet'
+import { registerSheetExporters, saveSheetCsv, saveSheetXlsx } from './sheet-files'
 
 registerSlidesAndDataRenderers()
+registerSheetRenderer({
+  saveCsv: ({ fileName, text }) => saveSheetCsv(fileName, text),
+  exportXlsx: ({ workspaceId, artifactId, version, content }) => saveSheetXlsx(workspaceId, artifactId, version, content),
+})
+registerSheetExporters()

@@ -28,7 +28,6 @@ import {
   isSheetError,
   normalizeRange,
   pasteTsv,
-  rangeContains,
   rangeKey,
   rangeToTsv,
   SHEET_FORMATS,
@@ -38,6 +37,8 @@ import {
   sortByColumn,
   type CellAddress,
   type CellRange,
+  type ComputedSheet,
+  type SheetCell,
   type SheetContent,
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
@@ -55,6 +56,98 @@ const EXTRA_COLS = 4
 const MIN_COLS = 8
 const COMMIT_DEBOUNCE_MS = 400
 
+interface SheetRowProps {
+  row: number
+  top: number
+  cells: Record<string, SheetCell>
+  values: ComputedSheet | undefined
+  colCount: number
+  colLefts: number[]
+  width: number
+  /** A frozen (header) row: drawn on the sunken fill */
+  frozen: boolean
+  /** The selected columns of this row (-1 when the row is outside the selection) */
+  selStart: number
+  selEnd: number
+  /** The focused cell's column on this row, else -1 */
+  focusCol: number
+  /** The focused cell is being edited in place: its text is under the editor */
+  hideFocusText: boolean
+  gridId: string
+  locale?: string
+}
+
+/**
+ * One row of cells. Memoised on primitive props, so scrolling mounts only the rows coming into
+ * view and leaves the others alone (ART-43: 5,000 × 20 scrolls without long tasks). Mouse
+ * handling is delegated to the grid (`data-row`/`data-col`).
+ */
+const SheetRow = React.memo(function SheetRow({
+  row,
+  top,
+  cells,
+  values,
+  colCount,
+  colLefts,
+  width,
+  frozen,
+  selStart,
+  selEnd,
+  focusCol,
+  hideFocusText,
+  gridId,
+  locale,
+}: SheetRowProps) {
+  const items: React.ReactNode[] = []
+  for (let col = 0; col < colCount; col++) {
+    const key = cellKey(row, col)
+    const cell = cells[key]
+    const value = values?.get(key)
+    const selected = col >= selStart && col <= selEnd
+    const isFocus = col === focusCol
+    const text = formatCellValue(value, cell?.fmt, locale ? { locale } : undefined)
+    items.push(
+      <div
+        key={col}
+        id={isFocus ? `${gridId}-${key}` : undefined}
+        role="gridcell"
+        aria-colindex={col + 2}
+        aria-selected={selected}
+        aria-label={isFocus ? `${key} ${text}` : undefined}
+        data-cell={key}
+        data-row={row}
+        data-col={col}
+        className={cn(
+          'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]',
+          typeof value === 'number' && 'text-right tabular-nums',
+          isSheetError(value) && 'text-destructive',
+          frozen && 'bg-sunken font-medium',
+          selected && !isFocus && 'bg-accent/10',
+        )}
+        style={{ left: colLefts[col], width: colLefts[col + 1]! - colLefts[col]! }}
+        title={cell?.f !== undefined ? `=${cell.f}` : undefined}
+      >
+        {isFocus && hideFocusText ? null : text}
+      </div>,
+    )
+  }
+  return (
+    <div role="row" aria-rowindex={row + 2} className="absolute left-0" style={{ top, height: SHEET_ROW_HEIGHT, width }}>
+      <div
+        role="rowheader"
+        className={cn(
+          'sticky left-0 z-[1] h-full border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary',
+          selStart >= 0 && 'text-foreground font-medium',
+        )}
+        style={{ width: ROW_HEADER_WIDTH }}
+      >
+        {row + 1}
+      </div>
+      {items}
+    </div>
+  )
+})
+
 export interface SheetGridProps {
   content: SheetContent
   /** New content after each edit. Omit for a read-only grid. */
@@ -66,8 +159,10 @@ export interface SheetGridProps {
   /** Accessible name of the grid, usually the artifact's title */
   label: string
   className?: string
-  /** Fixed height of the scroll area in px (default 420) */
+  /** Fixed height of the scroll area in px (default 420). Ignored with `fill`. */
   height?: number
+  /** Fill the parent's height (the viewer): the grid measures its scroll area. */
+  fill?: boolean
   /** Locale for number formats (default: the app's) */
   locale?: string
 }
@@ -86,7 +181,8 @@ export function SheetGrid({
   onExportXlsx,
   label,
   className,
-  height = 420,
+  height: fixedHeight = 420,
+  fill = false,
   locale,
 }: SheetGridProps) {
   const { t } = useTranslation()
@@ -106,6 +202,18 @@ export function SheetGrid({
   latest.current = content
   const dragging = React.useRef(false)
   const gridId = React.useId()
+  // The scroll area's height: fixed, or measured when the grid fills its parent
+  const [measured, setMeasured] = React.useState<number | null>(null)
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!fill || !el) return
+    const read = () => setMeasured(el.clientHeight || null)
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fill])
+  const height = fill ? (measured ?? fixedHeight) : fixedHeight
 
   const computed = React.useMemo(() => computeSheetContent(content), [content])
   const values = computed.get(sheet.name)
@@ -154,7 +262,11 @@ export function SheetGrid({
     () => () => {
       if (commitTimer.current) {
         clearTimeout(commitTimer.current)
-        if (dirty.current) onCommit?.(latest.current)
+        commitTimer.current = null
+        if (dirty.current) {
+          dirty.current = false
+          onCommit?.(latest.current)
+        }
       }
     },
     [onCommit],
@@ -297,8 +409,16 @@ export function SheetGrid({
     return () => window.removeEventListener('mouseup', up)
   }, [])
 
-  const onCellMouseDown = (e: React.MouseEvent, at: CellAddress) => {
-    if (e.button !== 0) return
+  /** The cell under a mouse event on the grid (rows draw cells with data-row/data-col). */
+  const cellAt = (e: React.MouseEvent): CellAddress | null => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-col]')
+    if (!el?.dataset.col || !el.dataset.row) return null
+    return { row: Number(el.dataset.row), col: Number(el.dataset.col) }
+  }
+
+  const onGridMouseDown = (e: React.MouseEvent) => {
+    const at = cellAt(e)
+    if (!at || e.button !== 0) return
     if (editing) commitEdit()
     e.preventDefault()
     gridRef.current?.focus()
@@ -306,8 +426,14 @@ export function SheetGrid({
     dragging.current = true
   }
 
-  const onCellMouseEnter = (at: CellAddress) => {
-    if (dragging.current) setFocus(at)
+  const onGridMouseOver = (e: React.MouseEvent) => {
+    if (!dragging.current) return
+    const at = cellAt(e)
+    if (at && (at.row !== focus.row || at.col !== focus.col)) setFocus(at)
+  }
+
+  const onGridDoubleClick = (e: React.MouseEvent) => {
+    if (cellAt(e)) startEdit(undefined)
   }
 
   const selectColumn = (col: number) => {
@@ -337,63 +463,25 @@ export function SheetGrid({
 
   /** A row, absolutely placed: body rows in the grid, frozen rows inside the sticky frozen block. */
   const renderRow = (row: number, frozen: boolean) => {
-    const top = frozen ? row * SHEET_ROW_HEIGHT : HEADER_HEIGHT + row * SHEET_ROW_HEIGHT
-    const cells: React.ReactNode[] = []
-    for (let col = 0; col < colCount; col++) {
-      const key = cellKey(row, col)
-      const cell = sheet.cells[key]
-      const value = values?.get(key)
-      const selected = rangeContains(selection, { row, col })
-      const isFocus = focus.row === row && focus.col === col
-      const isNumber = typeof value === 'number'
-      const isError = isSheetError(value)
-      const text = formatCellValue(value, cell?.fmt, { locale })
-      cells.push(
-        <div
-          key={col}
-          id={`${gridId}-${key}`}
-          role="gridcell"
-          aria-colindex={col + 2}
-          aria-selected={selected}
-          aria-label={isFocus ? `${key} ${text}` : undefined}
-          data-cell={key}
-          className={cn(
-            'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]',
-            isNumber && 'text-right tabular-nums',
-            isError && 'text-destructive',
-            row < frozenRows && 'bg-sunken font-medium',
-            selected && !isFocus && 'bg-accent/10',
-          )}
-          style={{ left: colLefts[col], width: colWidth(col) }}
-          onMouseDown={(e) => onCellMouseDown(e, { row, col })}
-          onMouseEnter={() => onCellMouseEnter({ row, col })}
-          onDoubleClick={() => startEdit(undefined)}
-          title={cell?.f !== undefined ? `=${cell.f}` : undefined}
-        >
-          {isFocus && editing?.in === 'cell' ? null : text}
-        </div>,
-      )
-    }
+    const inSelection = row >= selection.start.row && row <= selection.end.row
     return (
-      <div
+      <SheetRow
         key={row}
-        role="row"
-        aria-rowindex={row + 2}
-        className="absolute left-0"
-        style={{ top, height: SHEET_ROW_HEIGHT, width: totalWidth }}
-      >
-        <div
-          role="rowheader"
-          className={cn(
-            'sticky left-0 z-[1] h-full border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary',
-            row >= selection.start.row && row <= selection.end.row && 'text-foreground font-medium',
-          )}
-          style={{ width: ROW_HEADER_WIDTH }}
-        >
-          {row + 1}
-        </div>
-        {cells}
-      </div>
+        row={row}
+        top={frozen ? row * SHEET_ROW_HEIGHT : HEADER_HEIGHT + row * SHEET_ROW_HEIGHT}
+        cells={sheet.cells}
+        values={values}
+        colCount={colCount}
+        colLefts={colLefts}
+        width={totalWidth}
+        frozen={row < frozenRows}
+        selStart={inSelection ? selection.start.col : -1}
+        selEnd={inSelection ? selection.end.col : -1}
+        focusCol={focus.row === row ? focus.col : -1}
+        hideFocusText={focus.row === row && editing?.in === 'cell'}
+        gridId={gridId}
+        locale={locale}
+      />
     )
   }
 
@@ -427,11 +515,11 @@ export function SheetGrid({
   return (
     <div
       ref={rootRef}
-      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-background', className)}
+      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-background', fill && 'h-full', className)}
       onBlur={onBlurWithin}
       data-sheet-grid=""
     >
-      <div className="flex h-9 items-center gap-1 border-b border-subtle px-2">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle px-2">
         <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
           {rangeKey(selection)}
         </span>
@@ -475,8 +563,8 @@ export function SheetGrid({
 
       <div
         ref={scrollRef}
-        className="relative overflow-auto"
-        style={{ height }}
+        className={cn('relative overflow-auto', fill && 'min-h-0 flex-1')}
+        style={fill ? undefined : { height }}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       >
         <div
@@ -492,6 +580,9 @@ export function SheetGrid({
           className="relative outline-none"
           style={{ width: totalWidth, height: HEADER_HEIGHT + rowCount * SHEET_ROW_HEIGHT }}
           onKeyDown={onGridKeyDown}
+          onMouseDown={onGridMouseDown}
+          onMouseOver={onGridMouseOver}
+          onDoubleClick={onGridDoubleClick}
           onCopy={onCopy}
           onCut={onCut}
           onPaste={onPaste}
@@ -546,7 +637,7 @@ export function SheetGrid({
         </div>
       </div>
 
-      <div role="tablist" aria-label={t('sheet.sheets')} className="flex h-8 items-center gap-0.5 border-t border-subtle bg-sunken px-1">
+      <div role="tablist" aria-label={t('sheet.sheets')} className="flex h-8 shrink-0 items-center gap-0.5 border-t border-subtle bg-sunken px-1">
         {content.sheets.map((s, i) => (
           <button
             key={s.name}

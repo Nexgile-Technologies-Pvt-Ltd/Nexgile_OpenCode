@@ -6,7 +6,44 @@ A spreadsheet that belongs in the person's project (data a program reads) is a f
 
 ## Content format
 
-Sheet JSON, the same shape as the app's `spreadsheet` block (see `~/.nexgile/docs/data-tables.md`): a `filename`, a `sheetName`, `columns` with `key`, `label` and `type` (`text`, `number`, `currency`, `percent`, `date`, `boolean`), and `rows` of values. A cell whose value is a string starting with `=` is a formula (`"=SUM(C2:C13)"`).
+JSON with one or more sheets; each cell is keyed by its A1 address:
+
+```json
+{
+  "sheets": [
+    {
+      "name": "Budget",
+      "cells": {
+        "A1": { "v": "Category" }, "B1": { "v": "Amount (USD)" },
+        "A2": { "v": "Rent" },     "B2": { "v": 1200, "fmt": "currency" },
+        "A3": { "v": "Food" },     "B3": { "v": 450, "fmt": "currency" },
+        "A4": { "v": "Total" },    "B4": { "f": "SUM(B2:B3)", "fmt": "currency" }
+      },
+      "colWidths": { "A": 160, "B": 120 },
+      "frozen": { "rows": 1, "cols": 0 }
+    }
+  ]
+}
+```
+
+- `v` is a number, text, `true`/`false` or `null`; `f` is a formula without the `=`; `fmt` is `general`, `number`, `currency`, `percent` (0.12 shows 12%), `date` (a serial day number, or write the cell as `"2026-11-19"` with an edit) or `text`.
+- Functions: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `IF`, `AND`, `OR`, `ROUND`, `ABS`, `CONCAT`, `TODAY`; ranges (`B2:B10`), other sheets (`Inputs!B2`, `'Q1 plan'!C3`), `+ - * / ^ &` and comparisons. Errors show in the cell: `#REF!`, `#DIV/0!`, `#NAME?`, `#VALUE!`, and `#CIRC!` for a circular reference.
+- `colWidths` are pixels by column letter; `frozen.rows` keeps header rows in view.
+
+## Changing a sheet
+
+Change cells, never rewrite the whole sheet: `update_artifact` with `edits` whose `old` is the cell and `new` what a person would type there:
+
+```json
+{ "id": "…", "base": 3, "changeNote": "Rent to 1,250", "edits": [
+  { "old": "cells.B2", "new": "1250" },
+  { "old": "cells.A5", "new": "Savings" },
+  { "old": "cells.B5", "new": "=B4*10%" },
+  { "old": "Inputs!cells.B1", "new": "" }
+] }
+```
+
+`""` clears a cell (its format stays); `{"v": 1250, "fmt": "currency"}` sets a cell exactly. `read_artifact` lists each cell with its computed value. The person edits the grid too, and each of their edits is a version: read before you change it.
 
 ## Rules
 

@@ -71,6 +71,8 @@ export interface SaveTextFileOptions {
   title?: string
   /** File type filters, e.g. [{ name: 'Markdown', extensions: ['md'] }] */
   filters?: Array<{ name: string; extensions: string[] }>
+  /** `base64`: `content` is a binary file's bytes in base64 (an .xlsx export). Default utf8 text. */
+  encoding?: 'utf8' | 'base64'
 }
 export interface SavePdfFileOptions {
   /** Suggested file name, e.g. "my-chat.pdf" */
@@ -1689,9 +1691,9 @@ export interface ElectronAPI {
   getArtifactDraft(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactDraftState | null>
   saveArtifactDraft(workspaceId: string, id: string, base: number, content: string): Promise<import('@nexgile/core/types').ArtifactDraft>
   discardArtifactDraft(workspaceId: string, id: string): Promise<void>
+  /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
+  exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
   /** The draft merged with the current version from its base; conflicting regions keep both texts between markers. */
-  /** A sheet artifact's version (current when `n` is left out) as an .xlsx workbook, base64. */
-  exportArtifactXlsx(workspaceId: string, id: string, n?: number): Promise<{ base64: string; fileName: string }>
   mergeArtifactDraft(workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<import('@nexgile/core/types').ArtifactDraftMerge>
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */
   importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>

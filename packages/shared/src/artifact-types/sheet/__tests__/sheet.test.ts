@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import {
   applySheetCellEdits,
+  applySheetToolEdits,
+  isSheetCellPath,
   cellFromInput,
   computeSheetContent,
   describeSheetForAgent,
@@ -132,4 +134,67 @@ describe('exports and agent edits', () => {
     expect(text).toContain('Sheet "Budget" (5 rows × 2 columns, A1:B5)')
     expect(text).toContain('B5 =SUM(B2:B4) → $1,650.00')
   })
+})
+
+describe('applySheetToolEdits (update_artifact on a sheet)', () => {
+  const content: SheetContent = {
+    sheets: [
+      { name: 'Budget', cells: { A1: { v: 'Rent' }, B1: { v: 1200, fmt: 'currency' }, B2: { f: 'SUM(B1:B1)' } } },
+      { name: 'Q1 plan', cells: { A1: { v: 3 } } },
+    ],
+  }
+
+  it('reads old as a cell and new as what a person types', () => {
+    const result = applySheetToolEdits(content, [
+      { old: 'cells.B1', new: '1,500' },
+      { old: 'cells.c3', new: '=B2*2' },
+      { old: "Q1 plan!cells.A1", new: '12%' },
+    ])
+    expect(result?.ok).toBe(true)
+    if (!result?.ok) return
+    expect(result.content.sheets[0]!.cells.B1).toEqual({ v: 1500, fmt: 'currency' })
+    expect(result.content.sheets[0]!.cells.C3).toEqual({ f: 'B2*2' })
+    expect(result.content.sheets[1]!.cells.A1).toEqual({ v: 0.12, fmt: 'percent' })
+    expect(result.changed).toEqual(['Budget!B1', 'Budget!C3', 'Q1 plan!A1'])
+    expect(computeSheetContent(result.content).get('Budget')!.get('C3')).toBe(3000)
+  })
+
+  it('a JSON cell is set exactly; "" clears and keeps the format', () => {
+    const result = applySheetToolEdits(content, [
+      { old: 'cells.A1', new: '{"v": "Mortgage", "fmt": "text"}' },
+      { old: 'cells.B1', new: '' },
+    ])
+    expect(result?.ok && result.content.sheets[0]!.cells).toMatchObject({ A1: { v: 'Mortgage', fmt: 'text' }, B1: { fmt: 'currency' } })
+  })
+
+  it('text edits are not cell edits; a mix, an unknown sheet or a bad JSON cell is an error', () => {
+    expect(applySheetToolEdits(content, [{ old: '"Rent"', new: '"Mortgage"' }])).toBeNull()
+    expect(isSheetCellPath('cells.B3')).toBe(true)
+    expect(isSheetCellPath('Budget!cells.B3')).toBe(true)
+    expect(isSheetCellPath('"cells"')).toBe(false)
+    const mixed = applySheetToolEdits(content, [{ old: 'cells.B1', new: '1' }, { old: '"Rent"', new: '"x"' }])
+    expect(mixed && !mixed.ok && mixed.error).toContain('mix of cell edits')
+    const noSheet = applySheetToolEdits(content, [{ old: 'Costs!cells.A1', new: '1' }])
+    expect(noSheet && !noSheet.ok && noSheet.error).toContain('no sheet named "Costs"')
+    const badJson = applySheetToolEdits(content, [{ old: 'cells.A1', new: '{"value": 1}' }])
+    expect(badJson?.ok).toBe(false)
+  })
+})
+
+describe('the sheet content check', () => {
+  it('passes a sheet, refuses another format and a formula that does not parse', async () => {
+    const { validateArtifactContent } = await import('../../../artifacts/content-checks.ts')
+    expect(await validateArtifactContent('sheet', JSON.stringify(content()))).toEqual({ ok: true })
+    const csv = await validateArtifactContent('sheet', 'a,b\n1,2')
+    expect(csv.ok).toBe(false)
+    const broken = await validateArtifactContent('sheet', JSON.stringify({ sheets: [{ name: 'S', cells: { B2: { f: 'SUM(A1:' } } }] }))
+    expect(!broken.ok && broken.message).toContain('S!B2')
+    // A computed error (circular) is the sheet's to show, not a refusal
+    const circular = await validateArtifactContent('sheet', JSON.stringify({ sheets: [{ name: 'S', cells: { A1: { f: 'B1' }, B1: { f: 'A1' } } }] }))
+    expect(circular).toEqual({ ok: true })
+  })
+
+  function content(): SheetContent {
+    return { sheets: [{ name: 'Budget', cells: { A1: { v: 1 }, A2: { f: 'A1*2' } } }] }
+  }
 })

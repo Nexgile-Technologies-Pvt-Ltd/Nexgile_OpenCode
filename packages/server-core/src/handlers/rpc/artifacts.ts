@@ -119,11 +119,12 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(
     RPC_CHANNELS.artifacts.EXPORT_XLSX,
-    async (_ctx, workspaceId: string, id: string, n?: number): Promise<{ base64: string; fileName: string }> => {
+    async (_ctx, workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }> => {
       const version = await service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
       if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
       if (version.config.type !== 'sheet') throw new Error(`"${version.config.name}" is not a sheet.`)
-      const bytes = await exportSheetXlsx(version.content)
+      // The grid's own content when it has edits not saved yet, else the version's
+      const bytes = await exportSheetXlsx(typeof content === 'string' ? content : version.content)
       const fileName = `${version.config.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'}.xlsx`
       return { base64: Buffer.from(bytes).toString('base64'), fileName }
     },
