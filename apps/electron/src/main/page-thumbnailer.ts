@@ -13,6 +13,7 @@
  * `enqueuePageThumbnail` becomes a no-op there and tiles fall back.
  */
 
+import { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } from '@nexgile/shared/artifacts/kit'
 import { BrowserWindow } from 'electron'
 import { renameSync, writeFileSync } from 'node:fs'
 import {
@@ -107,7 +108,9 @@ export class PageThumbnailer {
     if (config.thumbnail?.digest === digest) return
 
     const snapshot = readPageDataSnapshot(workspaceRootPath, slug)
-    const html = buildThumbnailHostHtml({ content, slug, kind: config.kind, snapshot })
+    // The kit files the page names go in place (ART-09), so the poster draws its charts and fonts
+    const withKit = await inlineArtifactKit(content, kitReaderOf(bundledArtifactKitStore()))
+    const html = buildThumbnailHostHtml({ content: withKit, slug, kind: config.kind, snapshot })
 
     const win = new BrowserWindow({
       show: false,

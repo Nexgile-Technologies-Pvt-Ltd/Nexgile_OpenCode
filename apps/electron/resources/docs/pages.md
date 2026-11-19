@@ -59,9 +59,24 @@ Series are ascending by `t`, capped at the newest 1000 points per series. The st
 
 Rules that make pages work everywhere (the app's sandbox AND exported copies):
 
-1. **One full standalone HTML document.** Inline ALL CSS and JS. No external requests of any kind — exported copies carry a Content-Security-Policy that blocks all network access, so CDN scripts, fonts, or fetch() calls would break them. Render charts with inline SVG/canvas you draw yourself.
+1. **One full standalone HTML document.** Inline your own CSS and JS. No external requests of any kind — the app and exported copies block all network access, so CDN scripts, Google Fonts or fetch() calls would break them. For charts, maths, diagrams, code highlighting and fonts, load the bundled kit by name (`kit:chart.js`, `kit:fonts/fraunces.css`; see **The offline kit** below): the app serves it offline and an export puts it into the file.
 2. **Data arrives via the bridge, not fetch.** The host injects the data snapshot through `postMessage`; `live` pages get replacement snapshots automatically whenever the data changes.
 3. **The iframe is opaque-origin** (`sandbox` without `allow-same-origin`): no cookies, no localStorage, no parent DOM access. Keep state in JS variables.
+
+### The offline kit
+
+THE BUNDLED KIT (libraries and fonts, offline):
+Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline `<style>` and `<script>` comes from the kit that ships with Nexgile Code, named with `kit:` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
+- Tokens and components: `<link rel="stylesheet" href="kit:kit.css">`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
+- Charts: `<script src="kit:chart.js"></script>`, Chart.js 4.5.1 (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
+- Diagrams: `<script src="kit:mermaid.js"></script>`, Mermaid 11.10.0 (global mermaid): each diagram's source in `<pre class="mermaid">`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
+- Maths: `<link rel="stylesheet" href="kit:katex.css">` and `<script src="kit:katex.js"></script>`, KaTeX 0.16.33 (global katex): katex.render("E = mc^2", element). Add `<script src="kit:katex-auto-render.js"></script>` and call renderMathInElement(document.body) to typeset $$…$$, \(…\) and \[…\] written in the text.
+- Code: `<link rel="stylesheet" href="kit:highlight.css">` and `<script src="kit:highlight.js"></script>`, highlight.js 11.12.0 with the common languages (global hljs): `<pre><code class="language-ts">…</code></pre>`, then hljs.highlightAll().
+- Fonts, twelve open-licence families as woff2 (Latin): one `<link rel="stylesheet" href="kit:fonts/<family>.css">` per family used, then font-family with exactly the stack given:
+  Display: Fraunces (kit:fonts/fraunces.css): "Fraunces", Georgia, "Times New Roman", serif. Instrument Serif (kit:fonts/instrument-serif.css; regular and italic only): "Instrument Serif", Georgia, "Times New Roman", serif. Bricolage Grotesque (kit:fonts/bricolage-grotesque.css; no italic): "Bricolage Grotesque", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif.
+  Body: IBM Plex Sans (kit:fonts/ibm-plex-sans.css): "IBM Plex Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Sans 3 (kit:fonts/source-sans-3.css): "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Public Sans (kit:fonts/public-sans.css): "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Work Sans (kit:fonts/work-sans.css): "Work Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Atkinson Hyperlegible Next (kit:fonts/atkinson-hyperlegible-next.css): "Atkinson Hyperlegible Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Serif 4 (kit:fonts/source-serif-4.css): "Source Serif 4", Georgia, "Times New Roman", serif. Literata (kit:fonts/literata.css): "Literata", Georgia, "Times New Roman", serif.
+  Data and code: JetBrains Mono (kit:fonts/jetbrains-mono.css): "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace. IBM Plex Mono (kit:fonts/ibm-plex-mono.css; 400, 500 and 700, italic at 400): "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace.
+  Pair a display face used with restraint, a body face and a face for figures or code. A family not listed here has no face in the kit: one the person or the project names is still named first, as written, and falls back to the rest of its stack; for your own choice, use one that is listed, or a system stack.
 
 ### Bridge snippet (copy-paste)
 
@@ -222,6 +237,39 @@ CREATE TABLE IF NOT EXISTS timeseries (series TEXT NOT NULL, t INTEGER NOT NULL,
 ```
 
 (kv `value` is JSON-encoded; snapshot shape as shown above. Simpler alternative: skip the script and update the page yourself with `write_page_data`.)
+
+## Design: the look
+
+### Treatment
+
+Choose the treatment from the request before anything else:
+- Utilitarian, for tools, settings, forms, reports, plans, memos and dashboards: polished, a real type hierarchy, considered spacing, a proper palette, no gigantic hero, few flourishes.
+- Editorial, for a landing page, a launch, a game or a page people keep or share: a distinctive point of view and one real aesthetic risk, with the boldness in one place and the rest quiet.
+- When unsure, utilitarian: a well-composed page is always acceptable; an over-designed visual identity sometimes isn't.
+
+### Palette
+
+Who decides the look: the person's own words first, then the project's own tokens, then your own choices for this subject.
+- Project tokens first: a Tailwind config (`theme.colors` or `theme.extend.colors`, an `@theme` block in Tailwind v4), CSS variables in a global stylesheet, or a theme or tokens file. Where the project has them, use their names and values exactly and add only what is missing.
+- Otherwise choose the palette from the subject: its world, its audience and its job (a bakery's flour, crust and oven; a clinic's calm; a trading desk's density). Name the choice in one line of your reply, in plain words and without hex values, for example "Palette: warm flour neutrals with a crust-brown accent, from the bakery itself."
+- There is no default palette: never fall back to slate with an indigo or violet accent. Neutrals are chosen too: a grey with a slight bias toward the accent's hue; pure white or near-black only on purpose.
+
+### Typography
+
+Type: one display face for titles, used with restraint, and one text face for everything else (a mono face only for code and figures), each with a real fallback stack. Take every size from one scale, never an ad-hoc value; keep running text near 65 characters wide; balance headings (`text-wrap: balance`) and give uppercase labels a little letter-spacing.
+
+### Avoid the AI look
+
+Before you write the page, check your plan against this list and change anything that matches, unless the person asked for it (their direction always wins):
+- [ ] Not a purple-to-blue gradient hero on white
+- [ ] Not slate or zinc greys with one indigo or violet accent on everything
+- [ ] Not warm cream (#F4F1EA) with a serif and terracotta as the default look
+- [ ] Not near-black with one acid-green or vermilion pop
+- [ ] Not broadsheet hairlines with dense columns
+- [ ] Not emoji as section markers
+- [ ] Not everything centred
+- [ ] Not large rounded corners on everything
+- [ ] Not an accent rail on rounded cards (a coloured left border on a rounded box, callouts and notes included)
 
 ## Sharing
 

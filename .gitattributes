@@ -1,0 +1,2 @@
+# The artifact kit is checked by sha256 (ART-09): never convert its line endings
+apps/electron/resources/artifact-kit/** -text

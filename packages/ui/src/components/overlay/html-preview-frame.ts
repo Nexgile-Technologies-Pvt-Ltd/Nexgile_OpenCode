@@ -13,9 +13,12 @@
 /** The message the page's size report sends to the overlay. */
 export const HTML_PREVIEW_SIZE_MESSAGE = 'nexgile-html-preview-size'
 
-/** Nothing from the network: inline styles and scripts, and data: images only. */
+/**
+ * Nothing from the network: inline styles and scripts, data: images, and the app's bundled artifact kit
+ * (`kit:chart.js`, `kit:fonts/fraunces.css`; ART-09), which the desktop app serves offline.
+ */
 export const HTML_PREVIEW_SCRIPTED_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+  "default-src 'none'; style-src 'unsafe-inline' kit:; script-src 'unsafe-inline' kit:; font-src kit: data:; img-src data:"
 
 const SIZE_REPORTER = `(function () {
   var width = 0;

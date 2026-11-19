@@ -46,6 +46,7 @@ const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; descri
   failure: { label: 'settings.notifications.failure', description: 'settings.notifications.failureDesc' },
 }
 import { ComputerUseSettings } from './ComputerUseSettings'
+import { ArtifactKitLicences } from './ArtifactKitLicences'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -525,6 +526,7 @@ export default function AppSettingsPage() {
               </Button>
             </SettingsRow>
           )}
+          <ArtifactKitLicences />
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>

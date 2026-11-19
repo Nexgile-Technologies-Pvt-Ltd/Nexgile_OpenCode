@@ -380,11 +380,14 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const content = loadPageContent(workspace.rootPath, pageSlug)
     if (content === null) throw new Error(`Page ${pageSlug} has no content yet`)
     const { buildPageExportHtml } = await import('@nexgile/shared/export')
+    // The kit files the page names go into the file itself, so the export works offline anywhere (ART-09)
+    const { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } = await import('@nexgile/shared/artifacts/kit')
+    const withKit = await inlineArtifactKit(content, kitReaderOf(bundledArtifactKitStore(), failure => log.warn(`[pages] export of ${pageSlug}: ${failure.message}`)))
     return buildPageExportHtml({
       slug: config.slug,
       title: config.name,
       kind: config.kind,
-      content,
+      content: withKit,
       snapshot: config.kind === 'static' ? null : readPageDataSnapshot(workspace.rootPath, pageSlug),
     })
   })

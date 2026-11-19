@@ -127,6 +127,7 @@ import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
+import { registerArtifactKitHandler } from './artifact-kit-protocol'
 import { createComputerUseHost } from './computer-use'
 import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logger'
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
@@ -507,6 +508,9 @@ app.whenReady().then(async () => {
 
   // Register thumbnail:// protocol handler (scheme was registered earlier, before app.whenReady)
   registerThumbnailHandler()
+
+  // Register the read-only kit: protocol: artifact frames load the bundled kit by name (ART-09)
+  registerArtifactKitHandler()
 
   // Re-apply proxy settings now that Electron sessions are available
   // (first call before app.whenReady only configured Node-level proxy)

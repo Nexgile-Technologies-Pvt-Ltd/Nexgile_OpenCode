@@ -63,3 +63,29 @@ try {
 } catch (err) {
   console.log(`⚠ mermaid copy failed: the architect modes will say the runtime is missing (${err instanceof Error ? err.message : String(err)})`);
 }
+
+// The artifact kit's files copied from installed dependencies (ART-09, #242): KaTeX and Mermaid, named in
+// resources/artifact-kit/manifest.json with `copiedFrom` (a path under node_modules) and the sha256 the
+// copy must have. A mismatch fails the build: the kit: protocol would refuse the file at run time.
+{
+  const { createHash } = require('crypto') as typeof import('crypto');
+  const { readFileSync } = require('fs') as typeof import('fs');
+  const kitDir = join('dist', 'resources', 'artifact-kit');
+  const manifest = JSON.parse(readFileSync(join('resources', 'artifact-kit', 'manifest.json'), 'utf8')) as {
+    files: Array<{ file: string; copiedFrom?: string; sha256: string }>;
+  };
+  const copied = manifest.files.filter(entry => entry.copiedFrom);
+  for (const entry of copied) {
+    const from = require.resolve(entry.copiedFrom!);
+    const bytes = readFileSync(from);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    if (sha !== entry.sha256) {
+      console.error(`✗ artifact kit: ${entry.copiedFrom} has sha256 ${sha}, the manifest says ${entry.sha256} for ${entry.file}. Update the manifest with the dependency.`);
+      process.exit(1);
+    }
+    const to = join(kitDir, ...entry.file.split('/'));
+    mkdirSync(join(to, '..'), { recursive: true });
+    copyFileSync(from, to);
+  }
+  console.log(`✓ Copied ${copied.length} artifact kit files (KaTeX, Mermaid) → dist/resources/artifact-kit/`);
+}

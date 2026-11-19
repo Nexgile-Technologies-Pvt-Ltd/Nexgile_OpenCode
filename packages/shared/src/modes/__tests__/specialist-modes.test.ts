@@ -78,9 +78,12 @@ describe('specialist modes (MSH-03)', () => {
   it('preserves imported mode text and the maintained Merge Resolver snapshot', () => {
     for (const expected of EXPECTED) {
       const actual = mode(expected.slug);
+      // UI Designer's instructions are maintained since ART-06 (#239): its fixed default look was replaced
+      // by the shared look rules (artifacts/design-guide.ts), checked in ui-designer-look.test.ts.
+      const maintainedRole = expected.slug === 'ui-designer';
       expect({
         slug: actual.slug,
-        roleDefinition: SESSION_FOLDER_MODES.has(expected.slug) ? expected.sha256.roleDefinition : sha(codingAgentText(actual.roleDefinition)),
+        roleDefinition: maintainedRole || SESSION_FOLDER_MODES.has(expected.slug) ? expected.sha256.roleDefinition : sha(codingAgentText(actual.roleDefinition)),
         whenToUse: sha(codingAgentText(actual.whenToUse)),
         description: sha(codingAgentText(actual.description)),
       }).toEqual({
