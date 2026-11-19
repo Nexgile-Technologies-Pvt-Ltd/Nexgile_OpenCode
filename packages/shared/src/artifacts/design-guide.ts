@@ -4,8 +4,8 @@
  *
  * One source for every prompt and guide that tells the agent how a page should
  * look: UI Designer's instructions (`modes/specialist-modes.ts`) take
- * `DESIGN_LOOK_RULES`, and the agent-facing guides (today `pages.md`, the
- * artifacts guide of ART-15 after it) embed `designGuideMarkdown()` verbatim,
+ * `DESIGN_LOOK_RULES`, and the agent-facing artifacts guide (`artifacts.md`,
+ * ART-15) embeds `designGuideMarkdown()` verbatim (`scripts/sync-artifacts-guide.ts`),
  * which `__tests__/design-guide.test.ts` checks, so the two never drift.
  *
  * Adapted from Claude's artifact-design guidance as the Coding Agent wrote it up
@@ -66,9 +66,9 @@ AVOID THE AI LOOK:
 ${AVOID_CHECKLIST}`
 
 /**
- * The same rules as a Markdown section, for the agent-facing guides (`pages.md`
- * now, `artifacts.md` from ART-15). A guide embeds this text exactly; the test
- * fails when a guide's copy differs.
+ * The same rules as a Markdown section, for the agent-facing artifacts guide
+ * (`artifacts.md`, ART-15). The guide embeds this text exactly; the test fails
+ * when its copy differs.
  */
 export function designGuideMarkdown(): string {
   return `## Design: the look

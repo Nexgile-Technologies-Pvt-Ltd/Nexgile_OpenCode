@@ -8,8 +8,8 @@
  * Source content lives in apps/electron/resources/docs/*.md for easier editing.
  */
 
-import { join } from 'path';
-import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync, statSync } from 'fs';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -35,30 +35,49 @@ function getAssetsDir(): string {
  * Returns empty strings if files don't exist (graceful degradation).
  */
 function loadBundledDocs(): Record<string, string> {
-  const assetsDir = getAssetsDir();
+  return loadBundledDocsFrom(getAssetsDir());
+}
+
+/**
+ * Read every bundled doc under `assetsDir`, keyed by its POSIX relative path.
+ * Exported for tests.
+ */
+export function loadBundledDocsFrom(assetsDir: string): Record<string, string> {
   const docs: Record<string, string> = {};
 
-  // Auto-discover all files in the bundled docs directory.
+  // Auto-discover all files in the bundled docs directory, one level of
+  // subfolders included (artifact-types/, artifact-templates/). Keys are
+  // POSIX-style relative paths ("artifact-types/doc.md") on every platform.
   // No hardcoded list — any file dropped into resources/docs/ is synced automatically.
-  let files: string[];
-  try {
-    files = existsSync(assetsDir) ? readdirSync(assetsDir) : [];
-  } catch {
-    console.warn(`[docs] Could not read assets dir: ${assetsDir}`);
-    return docs;
-  }
-
-  for (const filename of files) {
-    const filePath = join(assetsDir, filename);
+  const walk = (dir: string, prefix: string, depth: number): void => {
+    let entries: string[];
     try {
-      docs[filename] = readFileSync(filePath, 'utf-8');
-    } catch (error) {
-      console.error(`[docs] Failed to load ${filename}:`, error);
+      entries = existsSync(dir) ? readdirSync(dir) : [];
+    } catch {
+      console.warn(`[docs] Could not read assets dir: ${dir}`);
+      return;
     }
-  }
+    for (const name of entries) {
+      const filePath = join(dir, name);
+      const key = prefix ? `${prefix}/${name}` : name;
+      try {
+        if (statSync(filePath).isDirectory()) {
+          if (depth < BUNDLED_DOCS_MAX_DEPTH) walk(filePath, key, depth + 1);
+          continue;
+        }
+        docs[key] = readFileSync(filePath, 'utf-8');
+      } catch (error) {
+        console.error(`[docs] Failed to load ${key}:`, error);
+      }
+    }
+  };
+  walk(assetsDir, '', 0);
 
   return docs;
 }
+
+/** Subfolder levels of resources/docs/ that are synced (1 = `artifact-types/doc.md`). */
+const BUNDLED_DOCS_MAX_DEPTH = 1;
 
 // Lazy-loaded bundled docs cache.
 // IMPORTANT: Must NOT load at module initialization because setBundledAssetsRoot()
@@ -119,6 +138,9 @@ export const DOC_REFS = {
   tasks: `${APP_ROOT}/docs/automations.md`,
   workflows: `${APP_ROOT}/docs/workflows.md`,
   pages: `${APP_ROOT}/docs/pages.md`,
+  artifacts: `${APP_ROOT}/docs/artifacts.md`,
+  artifactTypes: `${APP_ROOT}/docs/artifact-types/`,
+  artifactTemplates: `${APP_ROOT}/docs/artifact-templates/`,
   mermaid: `${APP_ROOT}/docs/mermaid.md`,
   dataTables: `${APP_ROOT}/docs/data-tables.md`,
   spreadsheets: `${APP_ROOT}/docs/spreadsheets.md`,
@@ -201,7 +223,8 @@ export function initializeDocs(): void {
   // This ensures consistent behavior between debug and release modes —
   // docs are always up-to-date with the running version.
   for (const [filename, content] of Object.entries(bundledDocs)) {
-    const docPath = join(DOCS_DIR, filename);
+    const docPath = join(DOCS_DIR, ...filename.split('/'));
+    mkdirSync(dirname(docPath), { recursive: true });
     writeFileSync(docPath, content, 'utf-8');
   }
 

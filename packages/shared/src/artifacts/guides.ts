@@ -1,0 +1,139 @@
+/**
+ * The artifacts guide, the type guides and the starter templates (ART-15, #248).
+ *
+ * The text lives in files the agent can also read on disk, synced to
+ * `~/.nexgile/docs/` with the other bundled docs (`docs/index.ts`):
+ *
+ * - `resources/docs/artifacts.md`: the page contract, the design guide, the
+ *   process, diagrams, accessibility, the kit and the tokens.
+ * - `resources/docs/artifact-types/<type>.md`: one guide per artifact type,
+ *   each with its content format, its rules and three good examples.
+ * - `resources/docs/artifact-templates/<name>.html`: five starter pages that
+ *   keep the contract in light and dark at 390 and 1280 px.
+ *
+ * `artifactQuickstart(type)` is what `create_artifact { type }` returns when it
+ * is called with only a type (ART-13, #246): that type's guide, and nothing is
+ * made. It reads the same files, so the tool and the files never drift
+ * (`__tests__/guides.test.ts`).
+ *
+ * Node-only (reads files). Model-facing text, so English and not translated.
+ */
+
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
+import { getBundledAssetsDir } from '../utils/paths.ts';
+import { designGuideMarkdown } from './design-guide.ts';
+import { ARTIFACT_KIT_GUIDANCE } from './kit-catalog.ts';
+
+/** Every artifact type has a guide: the record's types (ART-07, #240), in the guide's order. */
+export const ARTIFACT_GUIDE_TYPES = ARTIFACT_TYPES;
+
+export type ArtifactGuideType = ArtifactType;
+
+/** The five starter pages, by file name without `.html`. */
+export const ARTIFACT_TEMPLATE_NAMES = ['report', 'one-pager', 'dashboard', 'comparison', 'tracker'] as const;
+
+export type ArtifactTemplateName = (typeof ARTIFACT_TEMPLATE_NAMES)[number];
+
+/** Paths inside the docs folder (POSIX separators, as `getBundledDocs` keys them). */
+export const ARTIFACTS_GUIDE_FILE = 'artifacts.md';
+export const artifactTypeGuideFile = (type: ArtifactGuideType): string => `artifact-types/${type}.md`;
+export const artifactTemplateFile = (name: ArtifactTemplateName): string => `artifact-templates/${name}.html`;
+
+/** Types whose quickstart carries the whole artifacts guide too: they are pages (the contract applies in full). */
+const PAGE_TYPES: ReadonlySet<ArtifactGuideType> = new Set(['html', 'data']);
+
+export const isArtifactGuideType = isArtifactType;
+
+export function isArtifactTemplateName(value: unknown): value is ArtifactTemplateName {
+  return typeof value === 'string' && (ARTIFACT_TEMPLATE_NAMES as readonly string[]).includes(value);
+}
+
+export interface ArtifactGuideOptions {
+  /** The bundled docs folder. Defaults to the app's `resources/docs`. */
+  docsDir?: string;
+}
+
+function docsDirOf(options: ArtifactGuideOptions): string {
+  const dir = options.docsDir ?? getBundledAssetsDir('docs');
+  if (!dir) throw new Error('The bundled docs folder was not found, so the artifacts guide cannot be read.');
+  return dir;
+}
+
+function readDoc(relativePath: string, options: ArtifactGuideOptions): string {
+  const path = join(docsDirOf(options), ...relativePath.split('/'));
+  if (!existsSync(path)) throw new Error(`The artifacts guide file ${relativePath} is missing from the app.`);
+  return readFileSync(path, 'utf-8');
+}
+
+/** The whole artifacts guide (`artifacts.md`). */
+export function getArtifactsGuide(options: ArtifactGuideOptions = {}): string {
+  return readDoc(ARTIFACTS_GUIDE_FILE, options);
+}
+
+/** One type's guide, exactly as its file has it. */
+export function getArtifactTypeGuide(type: ArtifactGuideType, options: ArtifactGuideOptions = {}): string {
+  if (!isArtifactGuideType(type)) throw new Error(`Unknown artifact type "${String(type)}".`);
+  return readDoc(artifactTypeGuideFile(type), options);
+}
+
+/** One starter template's HTML, exactly as its file has it. */
+export function getArtifactTemplate(name: ArtifactTemplateName, options: ArtifactGuideOptions = {}): string {
+  if (!isArtifactTemplateName(name)) throw new Error(`Unknown starter template "${String(name)}".`);
+  return readDoc(artifactTemplateFile(name), options);
+}
+
+/**
+ * The blocks of `artifacts.md` that are written from code, so the guide and the
+ * rest of the app say the same thing: the design look UI Designer reads (ART-06,
+ * #239) and the kit's contents (ART-09, #242). `scripts/sync-artifacts-guide.ts`
+ * rewrites them; a unit test fails when the file is behind.
+ */
+export const ARTIFACTS_GUIDE_GENERATED_BLOCKS: Record<string, { source: string; text: () => string }> = {
+  'design-look': { source: '@nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads', text: () => designGuideMarkdown().trimEnd() },
+  kit: { source: '@nexgile/shared/artifacts/kit-catalog (ARTIFACT_KIT_GUIDANCE), the list the kit is checked against', text: () => ARTIFACT_KIT_GUIDANCE.trimEnd() },
+};
+
+/** `text` with every generated block rewritten from its source. Throws when a block's markers are missing. */
+export function withGeneratedGuideBlocks(text: string): string {
+  let out = text;
+  for (const [name, block] of Object.entries(ARTIFACTS_GUIDE_GENERATED_BLOCKS)) {
+    const start = `<!-- generated:${name}:start -->`;
+    const end = `<!-- generated:${name}:end -->`;
+    const from = out.indexOf(start);
+    const to = out.indexOf(end);
+    if (from < 0 || to < from) throw new Error(`The artifacts guide has no generated block "${name}".`);
+    const body = [
+      start,
+      `<!-- Written from ${block.source}. Do not edit by hand: run \`bun run scripts/sync-artifacts-guide.ts\`. -->`,
+      '',
+      block.text(),
+      '',
+      end,
+    ].join('\n');
+    out = out.slice(0, from) + body + out.slice(to + end.length);
+  }
+  return out;
+}
+
+/**
+ * What `create_artifact` returns when it is called with only a type: the
+ * type's guide, and for a page type the whole artifacts guide after it.
+ * Nothing is made.
+ */
+export function artifactQuickstart(type: ArtifactGuideType, options: ArtifactGuideOptions = {}): string {
+  const typeGuide = getArtifactTypeGuide(type, options);
+  const header = [
+    `GUIDE FOR A ${type.toUpperCase()} ARTIFACT (type "${type}")`,
+    `Nothing is made yet. Write the ${type} by this guide, then call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content.`,
+  ].join('\n');
+  if (PAGE_TYPES.has(type)) {
+    return [header, typeGuide, getArtifactsGuide(options)].join('\n\n');
+  }
+  return [
+    header,
+    typeGuide,
+    'The artifacts guide (~/.nexgile/docs/artifacts.md) holds the rules every type shares: name, description and icon, the design guide, diagrams and accessibility.',
+  ].join('\n\n');
+}

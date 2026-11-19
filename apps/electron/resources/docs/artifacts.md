@@ -1,13 +1,200 @@
-# Artifacts and delivered files
+# Artifacts guide
 
-## Opening a delivered file
+Read this before you make or change an artifact: a page, a doc, code, a diagram, a deck, a design, a sheet, a dashboard or a whiteboard. The rules here are why an artifact looks finished instead of generated. Each type has its own short guide (see [Types](#types)) and there are five starter pages to build from (see [Starter templates](#starter-templates)).
 
-Files a thread or a session delivers to a project's **Library** open the way you read them, inside Nexgile:
+An artifact is kept in the app, outside the person's project folder, and opens in the app's viewer. It is private to this computer until the person exports it.
 
-- **Web pages** (`.html`, `.htm`) open rendered. The page runs in a sandbox: it can't reach the app, your files or the network, so a page that loads data from the internet shows without it. **View source** shows the page's code.
-- **Word, Excel and PowerPoint files** (`.docx`, `.xlsx`, `.pptx`) open in a read-only preview: a document's headings, text and tables; each sheet of a workbook as a grid (a formula shows its last saved value, or the formula when none was saved); each slide of a deck in order. The preview is made on your computer, with nothing sent anywhere. **Open in system app** opens the file in Word, Excel or PowerPoint.
-- Markdown, PDF and pictures open as before.
+## Contents
 
-A file that can't be previewed (damaged, or larger than 30 MB) says so and offers **Open in system app**.
+1. [Which type](#which-type)
+2. [Name, description and icon](#name-description-and-icon)
+3. [The page contract](#the-page-contract)
+4. [Design: the look](#design-the-look)
+5. [Fundamentals for every page](#fundamentals-for-every-page)
+6. [The process: plan, build, look once](#the-process-plan-build-look-once)
+7. [Diagrams](#diagrams)
+8. [Accessibility](#accessibility)
+9. [The bundled kit](#the-bundled-kit)
+10. [Design tokens](#design-tokens)
+11. [Starter templates](#starter-templates)
+12. [Types](#types)
 
-File links in a chat still open the way a developer reads them: an `.html` link opens as code.
+## Which type
+
+| Type | Use it for | Content |
+| --- | --- | --- |
+| `doc` | Writing people keep editing or pass on as text: a plan, a spec, a memo, a report written as prose, notes | GitHub-flavoured Markdown |
+| `code` | A script, a config file or a module handed over as a deliverable | Source text plus its `language` |
+| `html` | Anything to look at or use: a report page, a comparison, an explainer, a small tool, a tracker | One standalone HTML document |
+| `svg` | A logo concept, an icon, an illustration, a precise diagram | One SVG document |
+| `mermaid` | A flow, a sequence, a state machine, an entity diagram | Mermaid source |
+| `slides` | A deck, also one that will be emailed or presented | Deck JSON |
+| `design` | A visual design of screens, a poster, a social image | Design JSON |
+| `sheet` | A table people sort, filter and calculate with | Sheet JSON |
+| `data` | A dashboard of numbers: KPIs, charts and tables from data | Dashboard JSON plus its data |
+| `whiteboard` | Stickies, shapes and connectors to think on (Beta) | Whiteboard JSON |
+
+A doc is Markdown. Everything else that is designed is HTML or one of the typed formats. A Markdown document the person shares and asks to make into a page becomes a designed HTML page, never the Markdown copied into one.
+
+## Name, description and icon
+
+Every artifact has:
+
+- **A name of 2 to 4 words**, specific enough to pick it out of a list of dozens of artifacts. Never a category alone ("Report", "Dashboard") and never "Name: explanation". When the person already calls the thing by a name, use it. For a page that answers one question, the question itself can be the name. An `html` artifact's `<title>` is its name.
+- **A description of one sentence**: what it is and who it is for. The explanation goes here, never in the name.
+- **An icon of one generic word** (chart, calendar, map, report, code, flow), never a brand and never an emoji. It stays the same for the artifact's life.
+
+## The page contract
+
+The viewer holds every `html` artifact to this contract, and the app checks each version you save against it. The same contract covers the HTML that `slides`, `design` and `data` artifacts export.
+
+- **Format.** One complete, standalone HTML document: `<!doctype html>`, `<html lang="…">`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, the `<title>`, one inline `<style>`, then the content and any inline `<script>`. Keep the `<title>` within the first 8 KB.
+- **Nothing from the network, ever.** The frame blocks every address outside the page silently, and the page shows without what it asked for. No `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`; no remote image, script, stylesheet, font or frame; no CDN; no web font service. Libraries and fonts come only from the [bundled kit](#the-bundled-kit). Images go in as `data:` URIs.
+- **Themes.** Every colour is a token. Light values on bare `:root`. Dark values under `@media (prefers-color-scheme: dark)` on `:root:not([data-theme="light"])`, and again on `:root[data-theme="dark"]`, both with `color-scheme: dark`. The viewer sets `data-theme` to the reader's choice; a saved copy opened elsewhere has none, and then only `prefers-color-scheme` decides. `body` sets an explicit `background` from a token. No colour written in place outside the token blocks, and no token defined only inside a dark block.
+- **Phone width.** The page works at **390 px** and at **1280 px**, and the body never scrolls sideways. Give `body` (or one wrapper) a side gutter of `max(16px, env(safe-area-inset-left, 0px))` on the left and `max(16px, env(safe-area-inset-right, 0px))` on the right, with vertical padding as `padding-block`. Rows wrap; children holding text, code or tables get `min-width: 0`; only a table, a diagram or a code block may be wider than the screen, each inside its own `overflow-x: auto` box. Nothing has a fixed width over 390 px outside a media query.
+- **Frame limits.** No `alert`, `confirm` or `prompt` (build the confirmation into the page). No `window.print()` and no "Save as PDF" button: the viewer has Export. No download the page starts by itself. Forms are handled in script with `preventDefault()`. Links to other sites do not open from the frame, so write an address the reader needs as selectable text. No camera, microphone, location or other device API. Sound only after a click.
+- **Scripts.** A page without scripts renders as a static page, with no JavaScript at all. A page that needs JavaScript (a chart, a filter, a tracker) is interactive. Everything meant to be read must still show at rest (see [Make the page complete at rest](#fundamentals-for-every-page)).
+- **Browser storage.** The frame has an opaque origin: `localStorage`, `sessionStorage`, cookies and IndexedDB are not there or throw. Keep state in script variables; wrap any storage call in `try`/`catch`; never rely on it for what must be kept.
+- **Size.** At most **5 MB** for the file, `data:` URIs included. The viewer does not open a larger one.
+
+<!-- generated:design-look:start -->
+<!-- Written from @nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
+
+## Design: the look
+
+### Treatment
+
+Choose the treatment from the request before anything else:
+- Utilitarian, for tools, settings, forms, reports, plans, memos and dashboards: polished, a real type hierarchy, considered spacing, a proper palette, no gigantic hero, few flourishes.
+- Editorial, for a landing page, a launch, a game or a page people keep or share: a distinctive point of view and one real aesthetic risk, with the boldness in one place and the rest quiet.
+- When unsure, utilitarian: a well-composed page is always acceptable; an over-designed visual identity sometimes isn't.
+
+### Palette
+
+Who decides the look: the person's own words first, then the project's own tokens, then your own choices for this subject.
+- Project tokens first: a Tailwind config (`theme.colors` or `theme.extend.colors`, an `@theme` block in Tailwind v4), CSS variables in a global stylesheet, or a theme or tokens file. Where the project has them, use their names and values exactly and add only what is missing.
+- Otherwise choose the palette from the subject: its world, its audience and its job (a bakery's flour, crust and oven; a clinic's calm; a trading desk's density). Name the choice in one line of your reply, in plain words and without hex values, for example "Palette: warm flour neutrals with a crust-brown accent, from the bakery itself."
+- There is no default palette: never fall back to slate with an indigo or violet accent. Neutrals are chosen too: a grey with a slight bias toward the accent's hue; pure white or near-black only on purpose.
+
+### Typography
+
+Type: one display face for titles, used with restraint, and one text face for everything else (a mono face only for code and figures), each with a real fallback stack. Take every size from one scale, never an ad-hoc value; keep running text near 65 characters wide; balance headings (`text-wrap: balance`) and give uppercase labels a little letter-spacing.
+
+### Avoid the AI look
+
+Before you write the page, check your plan against this list and change anything that matches, unless the person asked for it (their direction always wins):
+- [ ] Not a purple-to-blue gradient hero on white
+- [ ] Not slate or zinc greys with one indigo or violet accent on everything
+- [ ] Not warm cream (#F4F1EA) with a serif and terracotta as the default look
+- [ ] Not near-black with one acid-green or vermilion pop
+- [ ] Not broadsheet hairlines with dense columns
+- [ ] Not emoji as section markers
+- [ ] Not everything centred
+- [ ] Not large rounded corners on everything
+- [ ] Not an accent rail on rounded cards (a coloured left border on a rounded box, callouts and notes included)
+
+<!-- generated:design-look:end -->
+
+Work the way the design lead at a small, versatile studio would: give each subject a visual identity at the level of treatment the task calls for. Who decides the look is always, in order: the person's own words, then the project's design system, then your own choices for this subject. There is no house palette.
+
+## Fundamentals for every page
+
+- **Ground it in the subject.** Name one concrete subject, its audience and the page's single job. Distinctive choices come from the subject's own world: its materials, instruments and vocabulary. Include at least one detail only this subject would have (its real units, its document conventions, its terms of art) as content, not ornament. Use real content, never lorem ipsum.
+- **Pair typefaces.** One display face used with restraint, one text face, and a face for figures or code where the page needs one, each from the [kit](#the-bundled-kit) with its full stack. Keep running text near 65 characters wide. Set a type scale and keep to it. Give headings `text-wrap: balance`, body text a line height near 1.6, and uppercase labels a little letter-spacing.
+- **Choose neutrals deliberately.** A pure mid-grey looks unconsidered; a grey with a slight bias toward the accent's hue looks intentional. White and near-black grounds are fine when you chose them.
+- **Design both themes.** Give the dark theme the same care as the light one: do not simply invert it, keep contrast legible and keep the accent working on both grounds. A design that deliberately commits to one visual world may stay single-theme, but then it still sets the background and every colour itself.
+- **Use layout for spacing.** Lay out sibling groups with flex or grid and `gap` instead of per-element margins. Let rows stack to one column at 390 px. Give images `max-width: 100%`. Use `font-variant-numeric: tabular-nums` wherever digits line up in columns.
+- **Make repeated elements consistent.** Cards in a row, label/value pairs and badges share the same edges, baselines and padding. Let content set a container's height and pick a column count the items fill.
+- **Use card styling selectively.** Border, fill, radius and shadow each mark something as a separate object: apply them by role, not to every block. Open with big-number tiles only when those figures are the point of the page. A callout stands apart with a fill or a full border, never a coloured left border on a rounded box.
+- **Draw charts to scale.** One scale for marks, ticks and labels; every label names a value the chart reaches. Colour chart text and marks from tokens. Keep labels inside the drawing's bounds.
+- **Make the page complete at rest.** Everything meant to be read is visible once the page has loaded, with no scroll, hover or click to reveal it; that first frame is what the thumbnail, the check and a skimming reader see. An entrance animation starts from a readable state (opacity 0.6 or more), never from 0. Size a hero to its content, not to `100vh`. A tool opens in a realistic working state with example rows marked as examples, never an empty shell.
+- **Build cleanly.** Close every element, double-quote attributes, give keyboard focus a visible state, respect `prefers-reduced-motion`, and watch selector specificity so classes do not cancel each other's spacing.
+- **Write the copy as design material.** Name things the way the reader knows them. Active voice; a button says exactly what happens ("Export", then "Exported"). Errors say what went wrong and how to fix it. Short, plain sentences, no mannered devices.
+- **Structure is information.** Numbering, eyebrows and dividers encode something true about the content. Numbered markers (01 / 02 / 03) only for a real sequence.
+- **When the page is a tool or a dashboard**, it is scanned, not read: summary before detail, state shown by form as well as number (a pill, a chip, a severity stripe), semantic colours (good, warning, critical) kept apart from the accent, and controls that look like controls.
+
+## The process: plan, build, look once
+
+1. **Decide what the reader should be able to do**, not only read. A page that only shows needs no script.
+2. **Plan the tokens first**, and write the plan into the page as its `:root` block: 4 to 6 named colour tokens chosen for this subject, font tokens for two or more roles, and the layout concept as a one-line comment (`/* layout: … */`). Mention the plan in at most one plain sentence of your reply, with no hex values and no font names.
+3. **Build everything from those tokens.**
+4. **Look once.** After a version is saved, the app renders it once at 390 px and 1280 px in light and dark and reports overflow, clipped text, colours outside the tokens, contrast below WCAG AA, console errors and blocked loads.
+5. **Fix once.** Fix every finding in one update of the same artifact. No second look, no loops: never update an artifact only to check it again. Further polish is the person's call.
+
+## Diagrams
+
+- A diagram earns its place only when it shows a mechanism a reader would otherwise assemble from prose. If a sentence says it faster, write the sentence.
+- Draw the mechanism, not its name: the path a request takes, the boundary it crosses. To compare options, draw the difference.
+- Label every node, and label arrows with what flows or happens ("writes", "polls every 30 s"). A legend only when an encoding repeats.
+- Inline SVG: size it by `viewBox` and let CSS scale it; strokes and text in `currentColor` or tokens so both themes work; one hue only for the element that carries the meaning; text 11 to 13 px; shapes on a grid; every shape with an explicit fill.
+- One `<figure>` per claim with a `<figcaption>`; the `<svg>` has `role="img"` and an `aria-label` that says what it shows. No `<script>`, `<style>` with remote content, or `<foreignObject>` inside an SVG.
+- A flow, a sequence or a state machine may be a `mermaid` artifact, or a Mermaid diagram from the kit inside a page, its edges labelled the same way.
+- Check that it is legible in both themes: no black text on a dark ground, no pale lines on white.
+
+## Accessibility
+
+- **Contrast**: body text at least 4.5:1 against its ground in both themes; large text, icons and chart marks at least 3:1.
+- **Alternatives**: every `<img>` has `alt` (empty only when decorative); every chart has a caption and its numbers in a table or in text nearby; every SVG diagram has `role="img"` and an `aria-label`.
+- **Structure**: one `<h1>`, headings in order, `<main>`, real `<table>` with `<th scope>` for tables, `<button>` for actions and `<a>` only for in-page `#name` links.
+- **Keyboard**: every control reachable by Tab with a visible `:focus-visible` style; nothing works only on hover.
+- **Motion**: wrap animation in `@media (prefers-reduced-motion: no-preference)`.
+- **Language**: set `<html lang>`.
+
+## The bundled kit
+
+<!-- generated:kit:start -->
+<!-- Written from @nexgile/shared/artifacts/kit-catalog (ARTIFACT_KIT_GUIDANCE), the list the kit is checked against. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
+
+THE BUNDLED KIT (libraries and fonts, offline):
+Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline `<style>` and `<script>` comes from the kit that ships with Nexgile Code, named with `kit:` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
+- Tokens and components: `<link rel="stylesheet" href="kit:kit.css">`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
+- Charts: `<script src="kit:chart.js"></script>`, Chart.js 4.5.1 (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
+- Diagrams: `<script src="kit:mermaid.js"></script>`, Mermaid 11.10.0 (global mermaid): each diagram's source in `<pre class="mermaid">`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
+- Maths: `<link rel="stylesheet" href="kit:katex.css">` and `<script src="kit:katex.js"></script>`, KaTeX 0.16.33 (global katex): katex.render("E = mc^2", element). Add `<script src="kit:katex-auto-render.js"></script>` and call renderMathInElement(document.body) to typeset $$…$$, \(…\) and \[…\] written in the text.
+- Code: `<link rel="stylesheet" href="kit:highlight.css">` and `<script src="kit:highlight.js"></script>`, highlight.js 11.12.0 with the common languages (global hljs): `<pre><code class="language-ts">…</code></pre>`, then hljs.highlightAll().
+- Fonts, twelve open-licence families as woff2 (Latin): one `<link rel="stylesheet" href="kit:fonts/<family>.css">` per family used, then font-family with exactly the stack given:
+  Display: Fraunces (kit:fonts/fraunces.css): "Fraunces", Georgia, "Times New Roman", serif. Instrument Serif (kit:fonts/instrument-serif.css; regular and italic only): "Instrument Serif", Georgia, "Times New Roman", serif. Bricolage Grotesque (kit:fonts/bricolage-grotesque.css; no italic): "Bricolage Grotesque", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif.
+  Body: IBM Plex Sans (kit:fonts/ibm-plex-sans.css): "IBM Plex Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Sans 3 (kit:fonts/source-sans-3.css): "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Public Sans (kit:fonts/public-sans.css): "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Work Sans (kit:fonts/work-sans.css): "Work Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Atkinson Hyperlegible Next (kit:fonts/atkinson-hyperlegible-next.css): "Atkinson Hyperlegible Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif. Source Serif 4 (kit:fonts/source-serif-4.css): "Source Serif 4", Georgia, "Times New Roman", serif. Literata (kit:fonts/literata.css): "Literata", Georgia, "Times New Roman", serif.
+  Data and code: JetBrains Mono (kit:fonts/jetbrains-mono.css): "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace. IBM Plex Mono (kit:fonts/ibm-plex-mono.css; 400, 500 and 700, italic at 400): "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace.
+  Pair a display face used with restraint, a body face and a face for figures or code. A family not listed here has no face in the kit: one the person or the project names is still named first, as written, and falls back to the rest of its stack; for your own choice, use one that is listed, or a system stack.
+
+<!-- generated:kit:end -->
+
+Load a library only when it does real work for the page; most pages need none. Never inline a library's source and never hand-draw what a kit library already does well (a chart with axes, maths, highlighted code).
+
+## Design tokens
+
+The app draws its own artifact chrome (the header, the paper around a doc, the states) from one token set, in light and dark: paper, well, ink, muted ink, rule, one accent, an 8-colour chart palette, radii, shadows and an 8 px spacing grid, with a type scale of 32 / 22 / 17 / 15 / 13 px and a reading width of 640 to 720 px.
+
+When a design system is in force (the folder's `.nexgile/design-system/`, its code's tokens, or the person's default; see `~/.nexgile/docs/design-systems.md`), its colours, fonts, radius and spacing are the page's tokens: use its names and values and add only what is missing. Otherwise an `html` page defines its own tokens in its own `:root` (the contract), chosen for its subject. When the page should sit quietly beside the app's own documents (a report that accompanies a doc, a page the person asked to match the app), take the same roles and scale: name the tokens by role (`--paper`, `--ink`, `--ink-muted`, `--rule`, `--accent`, `--chart-1` …), keep the 8 px grid and the 32 / 22 / 17 / 15 / 13 scale. The [starter templates](#starter-templates) are built this way.
+
+## Starter templates
+
+Five complete pages that already keep the contract and the design guide, in light and dark, at 390 and 1280 px. Read the one closest to the request, keep its structure and token discipline, and replace its subject, palette and type pairing with ones chosen for this subject. Never ship a template with its example content.
+
+| Template | Treatment | Use it for | File |
+| --- | --- | --- | --- |
+| Report | Utilitarian | A findings report, an audit, a post-mortem | `~/.nexgile/docs/artifact-templates/report.html` |
+| One-pager | Editorial | A proposal, a brief, a launch summary | `~/.nexgile/docs/artifact-templates/one-pager.html` |
+| Dashboard | Utilitarian, scanned | KPIs, a chart and a table of numbers | `~/.nexgile/docs/artifact-templates/dashboard.html` |
+| Comparison | Utilitarian | Two to four options side by side with a recommendation | `~/.nexgile/docs/artifact-templates/comparison.html` |
+| Tracker | Tool | A list of items with status, owner and filters | `~/.nexgile/docs/artifact-templates/tracker.html` |
+
+## Types
+
+Each type has a guide with its content format, its rules and three good examples. Read the type's guide before the first artifact of that type in a session.
+
+| Type | Guide |
+| --- | --- |
+| `doc` | `~/.nexgile/docs/artifact-types/doc.md` |
+| `code` | `~/.nexgile/docs/artifact-types/code.md` |
+| `html` | `~/.nexgile/docs/artifact-types/html.md` |
+| `svg` | `~/.nexgile/docs/artifact-types/svg.md` |
+| `mermaid` | `~/.nexgile/docs/artifact-types/mermaid.md` |
+| `slides` | `~/.nexgile/docs/artifact-types/slides.md` |
+| `design` | `~/.nexgile/docs/artifact-types/design.md` |
+| `sheet` | `~/.nexgile/docs/artifact-types/sheet.md` |
+| `data` | `~/.nexgile/docs/artifact-types/data.md` |
+| `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
+
+Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
