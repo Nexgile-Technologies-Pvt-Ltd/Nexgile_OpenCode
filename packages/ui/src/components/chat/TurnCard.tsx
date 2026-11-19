@@ -8,6 +8,8 @@ import { motion, AnimatePresence } from 'motion/react'
 import { FileDiff, ListTodo, MonitorPlay } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { uiPreviewFiles, uiPreviewName } from './ui-preview-files'
+import { turnOfficeFiles } from './office-files'
+import { OfficeFileCards } from './OfficeFileCards'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand } from '../markdown'
@@ -1924,6 +1926,9 @@ export const TurnCard = React.memo(function TurnCard({
   // UI Designer's preview files, each with a Preview button once the turn is done (MSH-03)
   const previewFiles = isComplete && onOpenUiPreview ? uiPreviewFiles(activities) : []
 
+  // The Word, PowerPoint and Excel files the finished turn wrote, each as a card (ART-44)
+  const officeFiles = isComplete ? turnOfficeFiles(activities) : []
+
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`), on the left of
   // the column with the right side free, as the person's bubble leaves the left side free
   return (
@@ -2072,6 +2077,8 @@ export const TurnCard = React.memo(function TurnCard({
       {!animateResponse && response && !isBuffering && (
         <div className="select-text">{renderResponse(response, changesCard)}</div>
       )}
+
+      {officeFiles.length > 0 && <OfficeFileCards paths={officeFiles} />}
 
       {previewFiles.length > 0 && (
         <div role="group" aria-label={t('chat.uiPreview.label')} className="flex flex-wrap gap-1.5">

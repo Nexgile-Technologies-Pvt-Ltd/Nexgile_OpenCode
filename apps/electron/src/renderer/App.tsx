@@ -1902,6 +1902,17 @@ export default function App() {
   }, [focusedSessionId, windowWorkspaceId, handleCreateSession, handleSendMessage, t])
   const reviewSendTarget = focusedSessionId ? 'current' : 'new'
 
+  // The Office preview's Reveal and Save as artifact (ART-44 #277)
+  const revealInFileManager = useCallback((path: string) => {
+    window.electronAPI.showInFolder(path).catch(() => {})
+  }, [])
+  const saveOfficeAsArtifact = useMemo(() => windowWorkspaceId
+    ? async (path: string) => {
+        const { config, dropped } = await window.electronAPI.importOfficeFileAsArtifact(windowWorkspaceId, path, focusedSessionId ?? undefined)
+        return { name: config.name, dropped }
+      }
+    : undefined, [windowWorkspaceId, focusedSessionId])
+
   const openFilePreview = linkInterceptor.handleOpenFile
   const handleOpenFile = useCallback((path: string) => {
     if (focusedSessionId && isMarkdownReviewPath(path)) {
@@ -2219,6 +2230,8 @@ export default function App() {
     // Bypass link interceptor — opens file directly in system editor.
     // Used by overlay header badges (when already viewing a file, "Open" should launch editor).
     onOpenFileExternal: linkInterceptor.openFileExternal,
+    // An Office file drawn as one read-only page, for the file cards under a turn (ART-44 #277)
+    onPreviewOfficeFile: (path: string) => window.electronAPI.previewOfficeFile(path),
     onOpenImageInSidePanel: focusedSessionId ? (image: { filePath: string; dataUrl: string; title?: string }) => {
       const event = new CustomEvent('nexgile:open-image-preview', { detail: { ...image, sessionId: focusedSessionId }, cancelable: true })
       window.dispatchEvent(event)
@@ -2386,6 +2399,8 @@ export default function App() {
               onSendReviewMessage={sendReviewMessage}
               reviewSendTarget={reviewSendTarget}
               onOpenExternal={linkInterceptor.openFileExternal}
+              onReveal={revealInFileManager}
+              onSaveOfficeAsArtifact={saveOfficeAsArtifact}
             />
             </AppShellProvider>
           )}
@@ -2448,6 +2463,8 @@ function FilePreviewRenderer({
   onSendReviewMessage,
   reviewSendTarget,
   onOpenExternal,
+  onReveal,
+  onSaveOfficeAsArtifact,
 }: {
   state: FilePreviewState
   onClose: () => void
@@ -2457,6 +2474,8 @@ function FilePreviewRenderer({
   onSendReviewMessage: (message: string) => Promise<void>
   reviewSendTarget: 'current' | 'new'
   onOpenExternal: (path: string) => void
+  onReveal: (path: string) => void
+  onSaveOfficeAsArtifact?: (path: string) => Promise<{ name: string; dropped: string[] }>
 }) {
   const theme = isDark ? 'dark' : 'light' as const
 
@@ -2484,6 +2503,8 @@ function FilePreviewRenderer({
           onClose={onClose}
           filePath={state.filePath}
           onOpenExternal={onOpenExternal}
+          onReveal={onReveal}
+          onSaveAsArtifact={onSaveOfficeAsArtifact}
           theme={theme}
         />
       )

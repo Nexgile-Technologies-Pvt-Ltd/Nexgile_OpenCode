@@ -115,6 +115,8 @@
     "./pages/types": "./src/pages/types.ts",
     "./pages/data-store": "./src/pages/data-store.ts",
     "./pages/claude-artifact": "./src/pages/claude-artifact.ts",
+    "./artifact-types/office": "./src/artifact-types/office/index.ts",
+    "./artifact-types/sheet": "./src/artifact-types/sheet/index.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",

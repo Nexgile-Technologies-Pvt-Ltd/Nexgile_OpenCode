@@ -41,6 +41,8 @@ export interface OfficePreview {
   digest: string
   /** Sheets in a workbook, slides in a deck, 1 for a document. */
   parts: number
+  /** The file's size in bytes (the file card under a turn shows it, ART-44). */
+  size: number
 }
 
 /** The Office format of `filePath` by its extension, or null. */
@@ -74,7 +76,7 @@ export async function previewOfficeFile(filePath: string): Promise<OfficePreview
   const digest = createHash('sha256').update(bytes).digest('hex')
   const cached = cache.get(`${format}:${digest}`)
   if (cached) return cached
-  const preview = { ...convertOfficeBytes(bytes, format, fileTitle(filePath)), digest: `${format}:${digest}` }
+  const preview = { ...convertOfficeBytes(bytes, format, fileTitle(filePath)), digest: `${format}:${digest}`, size: bytes.length }
   remember(preview)
   return preview
 }
@@ -84,7 +86,7 @@ export function convertOfficeBytes(
   bytes: Uint8Array,
   format: OfficePreviewFormat,
   title = '',
-): Omit<OfficePreview, 'digest'> {
+): Omit<OfficePreview, 'digest' | 'size'> {
   let files: Record<string, Uint8Array>
   try {
     files = unzipSync(bytes)

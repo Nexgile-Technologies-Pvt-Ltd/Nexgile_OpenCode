@@ -141,7 +141,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
     try {
       const preview = await previewOfficeFile(safePath)
-      return { ok: true as const, html: preview.html, format: preview.format, parts: preview.parts }
+      return { ok: true as const, html: preview.html, format: preview.format, parts: preview.parts, size: preview.size }
     } catch (error) {
       const code = error instanceof OfficePreviewError ? error.code : 'unreadable'
       const message = error instanceof Error ? error.message : String(error)

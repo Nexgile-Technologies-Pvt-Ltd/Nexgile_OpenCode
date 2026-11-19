@@ -16,6 +16,9 @@ import type {
   ArtifactVersion,
   ArtifactVersionResult,
 } from '@nexgile/core/types'
+import { officeFileToArtifactInput } from '../../artifacts/office-import'
+import { validateFilePath } from '@nexgile/server-core/handlers'
+import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 
@@ -31,6 +34,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
   RPC_CHANNELS.artifacts.DELETE,
+  RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
 ] as const
 
 function workspaceOf(workspaceId: string): ArtifactWorkspace {
@@ -104,4 +108,15 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.artifacts.DELETE, async (_ctx, workspaceId: string, id: string): Promise<void> => {
     await service.delete(workspaceOf(workspaceId), id)
   })
+
+  server.handle(
+    RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+    async (_ctx, workspaceId: string, path: string, sessionId?: string): Promise<{ config: ArtifactConfig; dropped: string[] }> => {
+      // Only a file the app may open (the folders the file preview reads), never any path the caller names.
+      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+      const { dropped, ...input } = await officeFileToArtifactInput(safePath)
+      const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
+      return { config: written.config, dropped }
+    },
+  )
 }
