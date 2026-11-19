@@ -494,6 +494,14 @@ export interface SessionToolContext {
   pages?: PagesToolCallbacks;
 
   /**
+   * Artifacts (ART-08): the session's way to the artifact service, the same one the app uses, so
+   * both backends write through one queue per artifact. Bound by the backend to the session:
+   * where an artifact came from (session, turn, project, thread, place) is filled there, never
+   * from tool input. Undefined in backends that do not run alongside it.
+   */
+  artifacts?: ArtifactsToolCallbacks;
+
+  /**
    * Threads tools (THR-03): `start_thread` / `list_threads` of a project's coordinator. Bound by
    * the backend to the project whose coordinator chat this session is; absent (or refusing) in
    * any other session.
@@ -892,6 +900,94 @@ export interface PagesToolCallbacks {
   updatePage(slug: string, patch: UpdatePageToolPatch): Promise<PageToolDetails>;
   writePageData(slug: string, patch: PageDataToolPatch): Promise<PageDataWriteSummary>;
   deletePage(slug: string): Promise<DeletePageToolResult>;
+}
+
+// ============================================================
+// Artifacts (ART-08)
+// ============================================================
+// Self-contained copies of the shapes in @nexgile/core artifact types (this package has no
+// dependency on core); the backend maps between them.
+
+/** An artifact's type (core `ArtifactType`). */
+export type ArtifactToolType =
+  | 'doc' | 'code' | 'html' | 'svg' | 'mermaid' | 'slides' | 'design' | 'sheet' | 'data' | 'whiteboard';
+
+/** One artifact as a tool lists it. */
+export interface ArtifactToolSummary {
+  id: string;
+  type: ArtifactToolType;
+  name: string;
+  description: string;
+  icon: string;
+  language?: string;
+  currentVersion: number;
+  createdAt: string;
+  updatedAt: string;
+  projectId?: string;
+  threadId?: string;
+  /** The session that made it. */
+  sessionId: string;
+  pinned?: boolean;
+}
+
+/** One version with its content. */
+export interface ArtifactToolVersion {
+  artifact: ArtifactToolSummary;
+  version: number;
+  content: string;
+  changeNote?: string;
+}
+
+/** What a session may ask for when listing: its own, its project's, or the workspace's. */
+export interface ArtifactToolListFilters {
+  scope?: 'session' | 'project' | 'workspace';
+  type?: ArtifactToolType | ArtifactToolType[];
+  query?: string;
+}
+
+export interface CreateArtifactToolInput {
+  type: ArtifactToolType;
+  name: string;
+  description: string;
+  icon: string;
+  language?: string;
+  content: string;
+  changeNote?: string;
+}
+
+export interface UpdateArtifactToolInput {
+  id: string;
+  /** The version the change was made on; another writer's newer version refuses it (`stale_base`). */
+  base: number;
+  content?: string;
+  edits?: { old: string; new: string }[];
+  changeNote?: string;
+}
+
+/** A write's outcome: the version written, or why nothing was written. */
+export type ArtifactToolWriteResult =
+  | { ok: true; artifact: ArtifactToolSummary; version: number }
+  | {
+      ok: false;
+      /** The store's refusal code (`stale_base`, `edit_mismatch`, `too_large`, `invalid`, `not_found`, …). */
+      problem: string;
+      message: string;
+      field?: string;
+      /** With `stale_base`: the current version and its content, to merge onto. */
+      currentVersion?: number;
+      currentContent?: string;
+    };
+
+/**
+ * Artifact callbacks, injected by the backend (SessionManager) and bound to the session.
+ * Provenance and owner are the session's: no input field can set them.
+ */
+export interface ArtifactsToolCallbacks {
+  listArtifacts(filters?: ArtifactToolListFilters): Promise<ArtifactToolSummary[]>;
+  /** The current version when `version` is left out; null for an unknown id. */
+  readArtifact(id: string, version?: number): Promise<ArtifactToolVersion | null>;
+  createArtifact(input: CreateArtifactToolInput): Promise<ArtifactToolWriteResult>;
+  updateArtifact(input: UpdateArtifactToolInput): Promise<ArtifactToolWriteResult>;
 }
 
 // ============================================================

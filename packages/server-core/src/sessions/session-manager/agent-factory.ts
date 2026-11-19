@@ -45,6 +45,9 @@ import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shar
 import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
 import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
+import { buildArtifactsToolCallbacks } from '../../artifacts/tool-callbacks'
+import { getArtifactService } from '../../artifacts/service'
+import { artifactSessionFacts } from '../../artifacts/session-facts'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
 import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
@@ -1506,6 +1509,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         onContentChanged: (pageSlug: string) => {
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
+      }),
+      // Artifacts (ART-08): the process's one artifact service, the one the artifacts RPC uses,
+      // so an agent's writes are queued with the app's and pushed as artifacts:changed. The
+      // session's facts (read at each call) fill where an artifact came from; tool input never does.
+      artifacts: buildArtifactsToolCallbacks({
+        service: getArtifactService(),
+        workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
+        facts: () => artifactSessionFacts(managed),
       }),
       // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
       // call: only a session the coordinator is running has them (Coordinator mode offers them).

@@ -184,6 +184,7 @@ import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
+import { useArtifacts } from "@/hooks/useArtifacts"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
@@ -783,6 +784,8 @@ function AppShellContent({
 
   const { projects } = useProjects(activeWorkspaceId)
   const { pages } = usePages(activeWorkspaceId)
+  // ART-08: keeps artifactsAtom (every artifact surface's one list) current in this window
+  useArtifacts(activeWorkspaceId)
   const projectMenuOptions = useMemo(
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],
