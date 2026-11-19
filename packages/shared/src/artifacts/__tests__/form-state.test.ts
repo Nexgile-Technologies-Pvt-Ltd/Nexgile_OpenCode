@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { FORM_STATE_GET, FORM_STATE_REPLY, FORM_STATE_RESTORED, isEmptyFormState, withFormStateScript, type FormState } from '../form-state'
 
 type Browser = import('playwright').Browser
+// The callbacks below run in the page; this package has no DOM types.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+declare const window: any, document: any
 let browser: Browser | null = null
 beforeAll(async () => {
   try {
@@ -39,9 +42,9 @@ async function inFrame(html: string, act?: (frame: import('playwright').Frame) =
   const page = await browser!.newPage()
   await page.setContent('<iframe sandbox="allow-scripts" style="width:600px;height:400px"></iframe>')
   await page.evaluate((srcdoc) => {
-    ;(window as unknown as { posted: unknown[] }).posted = []
-    window.addEventListener('message', (e) => (window as unknown as { posted: unknown[] }).posted.push(e.data))
-    document.querySelector('iframe')!.srcdoc = srcdoc
+    window.posted = []
+    window.addEventListener('message', (e: { data: unknown }) => window.posted.push(e.data))
+    document.querySelector('iframe').srcdoc = srcdoc
   }, html)
   const frame = await (await page.waitForSelector('iframe')).contentFrame()
   await frame!.waitForLoadState()
@@ -66,8 +69,8 @@ describe('html form state (ART-39)', () => {
     const state = (await page.evaluate(
       ([GET, REPLY]) =>
         new Promise((resolve) => {
-          window.addEventListener('message', (e) => e.data?.type === REPLY && e.data.nonce === 'n1' && resolve(e.data.state))
-          document.querySelector('iframe')!.contentWindow!.postMessage({ type: GET, nonce: 'n1' }, '*')
+          window.addEventListener('message', (e: { data: { type?: string; nonce?: string; state: FormState } }) => e.data?.type === REPLY && e.data.nonce === 'n1' && resolve(e.data.state))
+          document.querySelector('iframe').contentWindow.postMessage({ type: GET, nonce: 'n1' }, '*')
         }),
       [FORM_STATE_GET, FORM_STATE_REPLY],
     )) as FormState
@@ -86,8 +89,8 @@ describe('html form state (ART-39)', () => {
 
     const v2 = V1.replace('<input id="dropped" value="">', '').replace('<p id="echo">', '<h1>Version 2</h1><p id="echo">')
     const next = await inFrame(withFormStateScript(v2, state))
-    await next.page.waitForFunction((type) => (window as unknown as { posted: Array<{ type: string }> }).posted.some((m) => m.type === type), FORM_STATE_RESTORED)
-    const restored = await next.page.evaluate((type) => (window as unknown as { posted: Array<{ type: string }> }).posted.find((m) => m.type === type), FORM_STATE_RESTORED)
+    await next.page.waitForFunction((type) => window.posted.some((m: { type: string }) => m.type === type), FORM_STATE_RESTORED)
+    const restored = await next.page.evaluate((type) => window.posted.find((m: { type: string }) => m.type === type) as unknown, FORM_STATE_RESTORED)
     expect(restored).toEqual({ type: FORM_STATE_RESTORED, restored: 7, missing: ['#dropped'], unkeyed: 1 })
     expect(await next.frame.inputValue('#name')).toBe('Ada')
     expect(await next.frame.textContent('#echo')).toBe('Ada') // the page's own input handler ran
