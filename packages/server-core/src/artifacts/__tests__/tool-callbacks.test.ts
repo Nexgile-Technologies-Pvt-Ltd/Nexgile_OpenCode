@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ARTIFACT_TYPES, type ArtifactChangedEvent, type ArtifactType } from '@nexgile/core/types'
@@ -136,6 +136,31 @@ describe('create_artifact', () => {
     const { id } = JSON.parse(result.text)
     const read = await service.getVersion(workspace, id)
     expect('content' in read && read.content).toBe('# From a file')
+  })
+
+  it('src outside the working folder and the workspace is refused, through a link too, and nothing is written', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'artifact-src-outside-'))
+    try {
+      writeFileSync(join(outside, 'id_rsa'), 'PRIVATE KEY')
+      const work = join(workspace.rootPath, 'repo')
+      mkdirSync(work, { recursive: true })
+      writeFileSync(join(work, 'notes.md'), '# Notes')
+      symlinkSync(join(outside, 'id_rsa'), join(work, 'linked.md'))
+      const ctx = ctxFor(chat, { workingDirectory: () => work })
+      const base = { type: 'doc', name: 'Leaked file', description: 'Should not exist.', icon: 'file' }
+      for (const src of [join(outside, 'id_rsa'), '../../' + outside.split(/[\\/]/).pop() + '/id_rsa', 'linked.md']) {
+        const result = await call(ctx, 'create_artifact', { ...base, src })
+        expect({ src, isError: result.isError }).toEqual({ src, isError: true })
+        expect(result.text).toContain("outside this session's folders")
+      }
+      expect(await service.list(workspace)).toEqual([])
+      // Inside the working folder, and in the workspace (the session's own folder), it reads
+      expect((await call(ctx, 'create_artifact', { ...base, name: 'Work notes', src: 'notes.md' })).isError).toBe(false)
+      writeFileSync(join(workspace.rootPath, 'draft.md'), '# Draft')
+      expect((await call(ctx, 'create_artifact', { ...base, name: 'Session draft', src: join(workspace.rootPath, 'draft.md') })).isError).toBe(false)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('a failed content check writes nothing', async () => {

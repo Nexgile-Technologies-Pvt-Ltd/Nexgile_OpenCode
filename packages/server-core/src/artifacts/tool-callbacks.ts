@@ -9,8 +9,8 @@
  * tool input. Deleting asks the person and is refused where no one can answer.
  */
 
-import { readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,
   type ArtifactConfig,
@@ -92,15 +92,36 @@ export async function defaultArtifactContentCheck(type: ArtifactType, content: s
   return validateArtifactContent(type, content)
 }
 
-/** Reads `src` (a file the agent wrote) as version content, refusing a file over the limit before reading it. */
-async function readSource(src: string, workingDirectory: string | undefined): Promise<string> {
-  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? process.cwd(), src)
-  const info = await stat(path).catch(() => null)
+/** `path` with its links followed, or as it is when it cannot be resolved. */
+async function realPathOf(path: string): Promise<string> {
+  return realpath(path).catch(() => resolve(path))
+}
+
+function isInside(path: string, folder: string): boolean {
+  const rel = relative(folder, path)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/**
+ * Reads `src` (a file the agent wrote) as version content, refusing a file over the limit before
+ * reading it. Only a file inside the session's working folder or its workspace (where its session
+ * folder is) is read, its links followed first, so `src` never copies a file from elsewhere on
+ * the computer (~/.ssh, another project) into an artifact that a write tool can then share.
+ */
+async function readSource(src: string, workingDirectory: string | undefined, workspaceRoot: string): Promise<string> {
+  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? workspaceRoot, src)
+  const real = await realPathOf(path)
+  const roots = [workingDirectory, workspaceRoot].filter((folder): folder is string => !!folder)
+  const realRoots = await Promise.all(roots.map(realPathOf))
+  if (!realRoots.some(folder => isInside(real, folder))) {
+    throw new Error(`src "${src}" is outside this session's folders (${roots.join(', ')}). Give a file inside them, or the content itself.`)
+  }
+  const info = await stat(real).catch(() => null)
   if (!info?.isFile()) throw new Error(`src "${src}" is not a file.`)
   if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
     throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
   }
-  return readFile(path, 'utf8')
+  return readFile(real, 'utf8')
 }
 
 export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToolCallbacks {
@@ -123,7 +144,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
 
     async create(input: CreateArtifactToolInput) {
       await allowed(input.type)
-      const content = input.src !== undefined ? await readSource(input.src, deps.workingDirectory()) : input.content ?? ''
+      const content = input.src !== undefined ? await readSource(input.src, deps.workingDirectory(), deps.workspace.rootPath) : input.content ?? ''
       await check(input.type, content)
       const written = await service.create(
         deps.workspace,
