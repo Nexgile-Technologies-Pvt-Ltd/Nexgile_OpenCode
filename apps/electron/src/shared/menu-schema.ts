@@ -424,6 +424,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   'mcp-marketplace': 'Server',
   'skills-marketplace': 'Store',
   office: 'FileSpreadsheet',
+  artifacts: 'SwatchBook',
   enterprise: 'Activity',
   account: 'BadgeCheck',
   shortcuts: 'Keyboard',

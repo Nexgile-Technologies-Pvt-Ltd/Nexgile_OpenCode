@@ -1206,6 +1206,12 @@ export const RPC_CHANNELS = {
     GET_OTEL_STATUS: 'telemetry:getOtelStatus',
     SEND_OTEL_TEST: 'telemetry:sendOtelTest',
   },
+  // Design systems for artifacts (ART-32, #265): Settings → Artifacts → Design system
+  designSystem: {
+    GET: 'designSystem:get',
+    SAVE_AS_DEFAULT: 'designSystem:saveAsDefault',
+    EDIT: 'designSystem:edit',
+  },
   // Office add-ins for Excel and PowerPoint (#71)
   office: {
     GET_STATE: 'office:getState',

@@ -1156,6 +1156,12 @@ export interface ElectronAPI {
   getMcpApprovedEnvVars(): Promise<McpApprovedEnvVarSettings>
   setMcpApprovedEnvVars(variables: string[] | null): Promise<McpApprovedEnvVarSettings>
 
+  // Design systems for artifacts (ART-32, #265): the one in force for a folder, every token with its file
+  getDesignSystem(folder?: string): Promise<import('@nexgile/shared/design-system/browser').DesignSystemView>
+  saveDesignSystemAsDefault(folder?: string): Promise<import('@nexgile/shared/design-system/browser').DesignSystemView>
+  /** The tokens.json to open for editing (the code's tokens are first written into the folder's .nexgile/design-system/) */
+  editDesignSystem(folder?: string): Promise<{ file: string; view: import('@nexgile/shared/design-system/browser').DesignSystemView }>
+
   // Office add-ins for Excel and PowerPoint (#71)
   getOfficeState(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
   setOfficeSettings(patch: Partial<import('@nexgile/shared/office').OfficeBridgeSettings>): Promise<import('@nexgile/shared/office').OfficeBridgeState>

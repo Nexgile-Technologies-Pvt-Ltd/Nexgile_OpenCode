@@ -24,6 +24,7 @@ import { getPreloadedSkillsSection, type PreloadedSkill } from './delegated-agen
 import { loadAllSkills } from '../skills/storage.ts';
 import { skillOverrideResolver } from '../skills/override-store.ts';
 import { isSkillAvailableInMode } from '../skills/mode-availability.ts';
+import { designSystemFor, getDesignSystemSection } from '../design-system/prompt';
 
 export interface ModePromptContext {
   /** Workspace folder */
@@ -144,7 +145,28 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
     });
     if (check) notes.push(getBrowserCheckSection(check));
   }
+  const designSystem = designSystemNote(mode, ctx);
+  if (designSystem) notes.push(designSystem);
   return { appNotes: notes, globalInstructions: loadGlobalModeInstructions(), modeRules: modeRulesFor(mode, ctx) };
+}
+
+/**
+ * DESIGN SYSTEM (ART-32, #265; Coding Agent AR-10): the design system in force for the chat's
+ * folder (a thread's worktree, a project's folder), for the built-in UI Designer. Looked up when the
+ * prompt is built; nothing when the session has no folder or the lookup fails.
+ */
+function designSystemNote(mode: ModeConfig, ctx: ModePromptContext): string | undefined {
+  if (!ctx.workingDirectory) return undefined;
+  try {
+    const settings = designSystemFor({
+      mode: mode.slug,
+      customModes: mode.source ? [{ slug: mode.slug }] : [],
+      cwd: ctx.workingDirectory,
+    });
+    return settings ? getDesignSystemSection(settings) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The system-prompt section of a session's mode. */

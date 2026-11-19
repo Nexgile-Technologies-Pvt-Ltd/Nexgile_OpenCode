@@ -54,6 +54,7 @@ const AccountSettingsPage = lazyPage(() => import('./AccountSettingsPage'))
 const MemorySettingsPage = lazyPage(() => import('./MemorySettingsPage'))
 const ThreadsSettingsPage = lazyPage(() => import('./ThreadsSettingsPage'))
 const OfficeSettingsPage = lazyPage(() => import('./OfficeSettingsPage'))
+const ArtifactsSettingsPage = lazyPage(() => import('./ArtifactsSettingsPage'))
 
 
 /**
@@ -89,6 +90,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   memory: MemorySettingsPage,
   threads: ThreadsSettingsPage,
   office: OfficeSettingsPage,
+  artifacts: ArtifactsSettingsPage,
 }
 
 /**

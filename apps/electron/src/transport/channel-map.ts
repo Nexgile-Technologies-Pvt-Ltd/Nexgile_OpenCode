@@ -228,6 +228,11 @@ export const CHANNEL_MAP = {
   getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),
   sendOpenTelemetryTest: invoke(RPC_CHANNELS.telemetry.SEND_OTEL_TEST),
 
+  // Design systems for artifacts (ART-32, #265)
+  getDesignSystem: invoke(RPC_CHANNELS.designSystem.GET),
+  saveDesignSystemAsDefault: invoke(RPC_CHANNELS.designSystem.SAVE_AS_DEFAULT),
+  editDesignSystem: invoke(RPC_CHANNELS.designSystem.EDIT),
+
   // Office add-ins (#71)
   getOfficeState: invoke(RPC_CHANNELS.office.GET_STATE),
   setOfficeSettings: invoke(RPC_CHANNELS.office.SET_SETTINGS),

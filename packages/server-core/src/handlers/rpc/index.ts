@@ -46,6 +46,7 @@ import { registerTelemetryHandlers } from './telemetry'
 import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
 import { registerOfficeHandlers } from './office'
+import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { registerChatContextHandlers } from './chat-context'
@@ -96,6 +97,7 @@ export function registerCoreRpcHandlers(
   registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerOfficeHandlers(server, deps)
+  registerDesignSystemHandlers(server)
   registerWorkbenchHandlers(server, deps)
   registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)

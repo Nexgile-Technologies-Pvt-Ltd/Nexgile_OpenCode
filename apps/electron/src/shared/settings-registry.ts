@@ -61,6 +61,7 @@ export const SETTINGS_PAGES = [
   // Opened from MCP Servers (Add MCP): part of that section, not a row of its own
   { id: 'mcp-marketplace' as const, labelKey: 'settings.mcpMarketplace.title', descriptionKey: 'settings.mcpMarketplace.description', parent: 'mcp' as const },
   { id: 'skills-marketplace' as const, labelKey: 'settings.skillsMarketplace.title', descriptionKey: 'settings.skillsMarketplace.description' },
+  { id: 'artifacts' as const, labelKey: 'settings.artifacts.title', descriptionKey: 'settings.artifacts.description' },
   { id: 'office' as const, labelKey: 'settings.office.title', descriptionKey: 'settings.office.description' },
   { id: 'account' as const, labelKey: 'settings.account.title', descriptionKey: 'settings.account.description' },
   { id: 'enterprise' as const, labelKey: 'settings.enterprise.title', descriptionKey: 'settings.enterprise.description' },
