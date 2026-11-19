@@ -126,7 +126,8 @@ All elements take `x`, `y`, `w`, `h` (pixels), and optionally `rotate` (degrees)
 { "chart": "line", "title": "Weekly active users", "labels": ["W1", "W2", "W3"], "series": [{ "name": "2026", "values": [12, 15, 21] }], "showValues": false }
 ```
 
-- `chart`: `bar`, `line`, `pie`, `donut`
+- `chart`: `bar`, `line`, `area`, `scatter` (`x`: the x value of each point), `stacked-bar`, `pie`, `donut`. Charts here, on dashboards (`data` artifacts) and in ```chart blocks are drawn by one renderer, so they look the same
+- `xLabel`, `yLabel`: axis titles with their unit (`"Signups (thousands)"`); `unit` is added to values
 - `series`: `[{ "name", "values", "color"? }]`, or `values` for a single series
 - Pie and donut charts use the first series; `labels` name the slices
 - `showLegend` (default on for several series and for pies), `showValues`, `fontSize`

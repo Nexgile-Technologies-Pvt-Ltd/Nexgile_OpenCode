@@ -1,0 +1,202 @@
+/**
+ * Data and dashboards (ART-34, #267), end to end.
+ *
+ * Until the artifact tools (ART-13) and the artifact viewer (ART-16) are on main, the dashboard
+ * reaches its viewer from a ```dashboard block in the chat; the viewer (`DataArtifactRenderer`) is
+ * the one a `data` artifact opens in. The test checks:
+ * - the scripted dashboard (3 KPIs, a line chart and a bar chart over one table, and the table)
+ *   renders, with each tile's source line;
+ * - hovering the line chart shows a value; the arrow keys read the values, announced politely;
+ * - View data shows the chart's rows; a legend toggle turns a series off;
+ * - the table's CSV download;
+ * - a chart with 10 series gets the dashboard-rule finding;
+ * - light and dark screenshots.
+ * Appending points (`write_artifact_data`) is covered by the unit tests of `appendSeriesPoints`;
+ * the tool itself is ART-13's.
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
+
+const DASHBOARD = {
+  title: 'Signups',
+  tiles: [
+    { kind: 'kpi', label: 'Signups in June', table: 'monthly', column: 'signups', agg: 'last', delta: '+18%', source: 'signups.csv', asOf: '2026-07-01T09:00:00Z' },
+    { kind: 'kpi', label: 'Signups this year', table: 'monthly', column: 'signups', agg: 'sum', source: 'signups.csv', asOf: '2026-07-01T09:00:00Z' },
+    { kind: 'kpi', label: 'Paid conversion', value: '4.2%', delta: '-0.3 pt' },
+    { kind: 'chart', id: 'trend', chart: 'line', title: 'Signups by month', takeaway: 'Up every month since February.', table: 'monthly', x: 'month', y: ['signups'], xLabel: 'Month', yLabel: 'Signups', source: 'signups.csv' },
+    { kind: 'chart', id: 'plans', chart: 'bar', title: 'Signups by plan', takeaway: 'Team grows fastest.', table: 'monthly', x: 'month', y: ['free', 'team'], xLabel: 'Month', yLabel: 'Signups', source: 'signups.csv' },
+    { kind: 'table', title: 'Monthly', table: 'monthly', source: 'signups.csv' },
+  ],
+  data: {
+    tables: {
+      monthly: {
+        columns: ['month', 'signups', 'free', 'team'],
+        rows: [['Jan', 120, 100, 20], ['Feb', 110, 90, 20], ['Mar', 150, 115, 35], ['Apr', 190, 140, 50], ['May', 230, 165, 65], ['Jun', 272, 190, 82]],
+      },
+    },
+  },
+}
+
+/** One chart with 10 series: the dashboard check finds it. */
+const CROWDED = {
+  title: 'Regions',
+  tiles: [{
+    kind: 'chart',
+    chart: 'line',
+    title: 'Signups by region',
+    takeaway: 'Too many lines to read.',
+    xLabel: 'Month',
+    yLabel: 'Signups',
+    labels: MONTHS,
+    series: Array.from({ length: 10 }, (_, i) => ({ name: `Region ${i + 1}`, values: MONTHS.map((_, m) => 10 + i * 3 + m * 2) })),
+  }],
+}
+
+const DASHBOARD_PROMPT = 'Dashboard of monthly signups DATA_E2E'
+const CROWDED_PROMPT = 'Chart every region DATA_E2E'
+
+let llm: FakeLlmServer
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({
+    reply: 'Done.',
+    respond: body => {
+      const text = lastUserText(body)
+      if (text.includes(DASHBOARD_PROMPT)) return { content: `Here is the dashboard.\n\n\`\`\`dashboard\n${JSON.stringify(DASHBOARD, null, 2)}\n\`\`\`\n` }
+      if (text.includes(CROWDED_PROMPT)) return { content: `Here it is.\n\n\`\`\`dashboard\n${JSON.stringify(CROWDED, null, 2)}\n\`\`\`\n` }
+      return undefined
+    },
+  })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+async function saveDownloadsTo(app: ElectronApplication, dir: string): Promise<void> {
+  mkdirSync(dir, { recursive: true })
+  await app.evaluate(({ session, BrowserWindow }, target) => {
+    const sessions = new Set([session.defaultSession, ...BrowserWindow.getAllWindows().map(w => w.webContents.session)])
+    for (const ses of sessions) {
+      ses.on('will-download', (_event, item) => item.setSavePath(`${target}/${item.getFilename()}`))
+    }
+  }, dir)
+}
+
+async function waitForFile(dir: string, suffix: string): Promise<string> {
+  let found: string | undefined
+  await expect.poll(() => {
+    found = readdirSync(dir).find(name => name.endsWith(suffix))
+    return found && existsSync(join(dir, found)) && readFileSync(join(dir, found)).length > 0
+  }, { timeout: 30_000 }).toBeTruthy()
+  return join(dir, found!)
+}
+
+test('dashboard: 3 KPIs, line and bar charts, hover, View data, CSV and the series rule (ART-34)', async ({ launch, profile }, testInfo) => {
+  test.setTimeout(240_000)
+  const running = await launch()
+  const { window, app } = running
+  const downloads = join(profile.home, 'Downloads-e2e')
+  await saveDownloadsTo(app, downloads)
+
+  await completeOnboardingWithFakeLlm(window, llm)
+  await sendPrompt(window, DASHBOARD_PROMPT)
+  const block = window.getByTestId('dashboard-block')
+  await expect(block).toBeVisible({ timeout: 90_000 })
+  const dashboard = block.getByTestId('data-artifact')
+  await expect(dashboard).toHaveAttribute('aria-label', 'Signups')
+
+  // Three KPIs in one row, worked out from the table
+  const kpis = dashboard.getByTestId('data-kpi')
+  await expect(kpis).toHaveCount(3)
+  await expect(kpis.nth(0)).toContainText('Signups in June')
+  await expect(kpis.nth(0)).toContainText('272')
+  await expect(kpis.nth(1)).toContainText('1,072')
+  await expect(kpis.nth(2)).toContainText('4.2%')
+  await expect(dashboard.getByRole('list', { name: 'Key figures' })).toHaveCount(1)
+  await expect(dashboard.getByTestId('data-source').first()).toContainText('Source: signups.csv')
+
+  // A line chart and a bar chart, each with its title and takeaway
+  const charts = dashboard.getByTestId('data-chart-tile')
+  await expect(charts).toHaveCount(2)
+  const trend = charts.filter({ hasText: 'Signups by month' })
+  const plans = charts.filter({ hasText: 'Signups by plan' })
+  await expect(trend.getByTestId('artifact-chart')).toHaveAttribute('data-chart-kind', 'line')
+  await expect(plans.getByTestId('artifact-chart')).toHaveAttribute('data-chart-kind', 'bar')
+  await expect(trend).toContainText('Up every month since February.')
+  await expect(dashboard.getByTestId('dashboard-findings')).toHaveCount(0)
+
+  // Hovering a point shows its value
+  const plot = trend.getByTestId('artifact-chart-plot')
+  await expect(plot.locator('img')).toBeVisible()
+  await trend.scrollIntoViewIfNeeded()
+  const box = (await plot.boundingBox())!
+  await window.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2)
+  const tooltip = trend.getByTestId('artifact-chart-tooltip')
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveText(/^(Jan|Feb|Mar|Apr|May|Jun), signups: \d+$/)
+  await window.screenshot({ path: testInfo.outputPath('dashboard-hover-light.png') })
+  await window.mouse.move(box.x + box.width / 2, box.y - 60)
+  await expect(tooltip).toHaveCount(0)
+
+  // The keyboard reads the values one by one, and a screen reader hears them
+  await plot.focus()
+  await window.keyboard.press('ArrowRight')
+  await expect(tooltip).toHaveText('Jan, signups: 120')
+  await window.keyboard.press('End')
+  await expect(tooltip).toHaveText('Jun, signups: 272')
+  await expect(plot.locator('[aria-live="polite"]')).toHaveText('Jun, signups: 272')
+  await window.keyboard.press('Escape')
+  await expect(tooltip).toHaveCount(0)
+
+  // View data shows the chart's table
+  await trend.getByRole('button', { name: 'View data' }).click()
+  const data = trend.getByTestId('artifact-chart-data')
+  await expect(data).toBeVisible()
+  await expect(data.locator('tbody tr')).toHaveCount(6)
+  await expect(data.locator('tbody tr').last()).toContainText('272')
+  await trend.getByRole('button', { name: 'Hide data' }).click()
+  await expect(data).toHaveCount(0)
+
+  // A legend toggle turns a series off
+  const team = plans.getByRole('group', { name: 'Series' }).getByRole('button', { name: 'team' })
+  await expect(team).toHaveAttribute('aria-pressed', 'true')
+  await team.click()
+  await expect(team).toHaveAttribute('aria-pressed', 'false')
+  await team.click()
+
+  // The table, and its CSV
+  const table = dashboard.getByTestId('data-table-tile')
+  await expect(table.locator('tbody tr')).toHaveCount(6)
+  await table.getByRole('button', { name: 'Download data as CSV' }).click()
+  const csv = readFileSync(await waitForFile(downloads, '.csv'), 'utf8')
+  expect(csv.split(/\r?\n/)[0]).toBe('month,signups,free,team')
+  expect(csv).toContain('Jun,272,190,82')
+
+  // Light and dark, in a window tall enough for the whole dashboard
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 1900))
+  await block.scrollIntoViewIfNeeded()
+  await block.screenshot({ path: testInfo.outputPath('dashboard-light.png') })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await expect(window.locator('html')).toHaveClass(/dark/)
+  await window.waitForTimeout(400)
+  await block.screenshot({ path: testInfo.outputPath('dashboard-dark.png') })
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
+
+  // A chart with 10 series gets the dashboard-rule finding
+  await sendPrompt(window, CROWDED_PROMPT)
+  const crowded = window.getByTestId('dashboard-block').filter({ hasText: 'Signups by region' })
+  await expect(crowded).toBeVisible({ timeout: 90_000 })
+  const findings = crowded.getByTestId('dashboard-findings')
+  await expect(findings).toBeVisible()
+  await expect(findings.locator('li[data-rule="series"]')).toHaveCount(1)
+  await expect(findings.locator('li[data-rule="series"]')).toContainText('10 series')
+
+  expect(running.pageErrors).toEqual([])
+})

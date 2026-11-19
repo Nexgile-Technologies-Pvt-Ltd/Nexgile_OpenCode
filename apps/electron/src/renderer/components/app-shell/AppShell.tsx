@@ -159,6 +159,7 @@ import {
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isArtifactsNavigation,
   isHooksNavigation,
   isWorkflowsNavigation,
   type NavigationState,
@@ -183,6 +184,7 @@ import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { useArtifacts } from '@/hooks/useArtifacts'
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -431,6 +433,8 @@ function AppShellContent({
   // Pages behaves the same way: both the library grid and an open page render
   // full-width in the content area — there is no pages navigator list.
   const isPagesView = isPagesNavigation(navState)
+  // Artifacts too: the gallery and the full page viewer (ART-16 #249)
+  const isArtifactsView = isArtifactsNavigation(navState)
   // Workflows too: the workflow / run list and the run's step tree share the content area.
   const isWorkflowsView = isWorkflowsNavigation(navState)
 
@@ -439,7 +443,7 @@ function AppShellContent({
   // archived) keep the list. Projects render as a full-width grid / project page.
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
-  const isNavigatorCollapsed = isBoardView || isPagesView || isWorkflowsView || isHistoryView || isProjectsView
+  const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isHistoryView || isProjectsView
   // The title row's browser actions (globe, open browser windows) appear in session views only;
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
@@ -783,6 +787,8 @@ function AppShellContent({
 
   const { projects } = useProjects(activeWorkspaceId)
   const { pages } = usePages(activeWorkspaceId)
+  // One list of artifacts for every surface, kept current by the artifacts:changed push (#249)
+  useArtifacts(activeWorkspaceId)
   const projectMenuOptions = useMemo(
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],
@@ -1011,10 +1017,11 @@ function AppShellContent({
   useAction('nav.focusNavigator', () => focusZone('navigator', { intent: 'keyboard' }))
   useAction('nav.focusChat', () => focusZone('chat', { intent: 'keyboard' }))
 
-  // Tab navigation between zones
+  // Tab navigation between zones. A view whose controls Tab walks one by one (the artifact
+  // viewer, ART-16 #249) marks itself data-tab-scope="local": Tab stays native inside it.
   useAction('nav.nextZone', () => {
     focusNextZone()
-  }, { enabled: () => !document.querySelector('[role="dialog"]') })
+  }, { enabled: () => !document.querySelector('[role="dialog"]') && !document.activeElement?.closest('[data-tab-scope="local"]') })
 
   // Shift+Tab cycles permission mode through enabled modes (textarea handles its own, this handles when focus is elsewhere)
   // In multi-panel, targets the focused panel's session
@@ -2394,6 +2401,11 @@ function AppShellContent({
     // Pages navigator
     if (isPagesNavigation(navState)) {
       return t("sidebar.allPages")
+    }
+
+    // Artifacts navigator
+    if (isArtifactsNavigation(navState)) {
+      return t("sidebar.artifacts")
     }
 
     // Automations navigator

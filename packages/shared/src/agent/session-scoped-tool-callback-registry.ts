@@ -171,6 +171,8 @@ export interface SessionScopedToolCallbacks {
    * SessionManager to the invoking session's workspace.
    */
   pages?: import('@nexgile/session-tools-core').PagesToolCallbacks;
+  /** ART-13: artifact tools bound to the invoking session (its provenance comes from the server). */
+  artifacts?: import('@nexgile/session-tools-core').ArtifactsToolCallbacks;
   /**
    * MCP source resources & prompts tools (source_list_resources/read_resource/
    * list_prompts/get_prompt). Wired by SessionManager to the session's MCP pool,

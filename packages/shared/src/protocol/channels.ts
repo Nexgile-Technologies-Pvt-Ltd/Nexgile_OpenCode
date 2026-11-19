@@ -131,6 +131,8 @@ export const RPC_CHANNELS = {
     GET_ALL_WORKSPACE_THEMES: 'theme:getAllWorkspaceThemes',
     BROADCAST_WORKSPACE_THEME: 'theme:broadcastWorkspaceTheme',
     WORKSPACE_THEME_CHANGED: 'theme:workspaceThemeChanged',
+    /** Light or dark for this window's artifact frames, or null to follow the system (local only, ART-12). */
+    SET_FRAME_THEME: 'theme:setFrameTheme',
   },
   system: {
     VERSIONS: 'system:versions',

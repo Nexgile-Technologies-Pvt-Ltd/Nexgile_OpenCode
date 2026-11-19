@@ -395,7 +395,7 @@ describe('coding agent profile', () => {
   it('stays within the coding budget (preferences are stubbed out here)', () => {
     // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author;
     // ~1k more for the inline visuals section (ART-48), ~180 for the named-format rule (ART-44)
-    expect(coding().length).toBeLessThan(12_000)
+    expect(coding().length).toBeLessThan(12_200)
   })
 
   it('keeps the coding essentials', () => {

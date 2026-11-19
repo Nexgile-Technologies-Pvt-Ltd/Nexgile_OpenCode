@@ -129,6 +129,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.theme.GET_ALL_WORKSPACE_THEMES,
   RPC_CHANNELS.theme.BROADCAST_WORKSPACE_THEME,
   RPC_CHANNELS.theme.WORKSPACE_THEME_CHANGED,
+  RPC_CHANNELS.theme.SET_FRAME_THEME,
 
   // update — local auto-update
   RPC_CHANNELS.update.CHECK,
@@ -962,6 +963,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.CHANGED,
+
+  // designSystem — the folder's .nexgile/design-system and the config folder of the workspace's server (ART-32)
+  RPC_CHANNELS.designSystem.GET,
+  RPC_CHANNELS.designSystem.SAVE_AS_DEFAULT,
+  RPC_CHANNELS.designSystem.EDIT,
 
   // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory
   RPC_CHANNELS.chatContext.RESOLVE,

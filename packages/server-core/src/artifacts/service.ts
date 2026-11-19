@@ -250,6 +250,11 @@ export class ArtifactService {
     return written.config;
   }
 
+  /** Tells open views an html or data artifact's live data changed (write_artifact_data); no new version. */
+  notifyData(workspace: ArtifactWorkspace, config: ArtifactConfig): void {
+    this.emit(workspace.id, config.id, config.currentVersion, 'data', config);
+  }
+
   async delete(workspace: ArtifactWorkspace, id: string): Promise<void> {
     assertArtifactId(id);
     const config = await readArtifactConfig(workspace.rootPath, id);

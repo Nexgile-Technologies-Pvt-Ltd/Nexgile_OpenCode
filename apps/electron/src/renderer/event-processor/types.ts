@@ -99,6 +99,8 @@ export interface ToolResultEvent {
   toolInput?: Record<string, unknown>
   /** Lines a Write / MultiEdit really added and removed (from the file's baseline) */
   toolDiffStats?: { additions: number; deletions: number }
+  /** What an artifact tool wrote (ART-13), read by the server from the tool's result */
+  artifact?: import('@nexgile/core/types').ArtifactToolRef
 }
 
 /**

@@ -57,6 +57,13 @@ export const threadRecordingSchema = z.object({
 })
 export type ThreadRecording = z.infer<typeof threadRecordingSchema>
 
+/** ART-01: a delivered file (as the report wrote it) and the Library item it was copied to. */
+export const threadDeliveredCopySchema = z.object({
+  file: z.string(),
+  libraryId: z.string(),
+})
+export type ThreadDeliveredCopy = z.infer<typeof threadDeliveredCopySchema>
+
 /** A thread's report: how it ended first, then what it did (the reference's `threadReportSchema`, its core fields). */
 export const threadReportSchema = z.object({
   outcome: threadOutcomeSchema,
@@ -90,6 +97,11 @@ export const threadReportSchema = z.object({
   doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
   /** THR-19: files it made for the person, where it works; copied into the project's Library. */
   delivered: z.array(z.string()).max(50).optional(),
+  /**
+   * ART-01: the Library copy each delivered file became (set by the app when the report is
+   * recorded, never by the thread), so its report card opens that copy.
+   */
+  deliveredCopies: z.array(threadDeliveredCopySchema).max(50).optional().catch(undefined),
   /**
    * THR-14: screenshots of the pages it changed (a desktop and a phone one each), as files; once
    * copied into the project's Library, the copies.

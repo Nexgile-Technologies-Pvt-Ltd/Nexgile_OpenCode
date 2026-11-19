@@ -1,6 +1,6 @@
 # Slides artifacts (`slides`)
 
-A `slides` artifact is a deck: a briefing, a review, a pitch, a lesson. It opens with a filmstrip, a presenter view with speaker notes, and exports to PowerPoint and PDF. A deck that will be emailed or presented is still a `slides` artifact; it becomes a .pptx when the person exports it.
+A `slides` artifact is a deck: a briefing, a review, a pitch, a lesson. It opens with a filmstrip, a presenter view with speaker notes, and exports to PowerPoint and PDF. A deck that will be emailed or presented is still a `slides` artifact; it becomes a .pptx when the person exports it. A PowerPoint file asked for by name ("as PowerPoint", "a .pptx") is that file instead, made with `pptx-tool` at an absolute path: the app shows it under your answer and previews it. Offer Save as artifact afterwards in one line at most.
 
 When nothing says what the deck is about ("make me a deck"), ask the person what it is about and make nothing until they answer.
 

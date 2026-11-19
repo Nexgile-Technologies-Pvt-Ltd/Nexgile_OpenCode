@@ -97,6 +97,7 @@ export const CHANNEL_MAP = {
 
   // Theme
   getSystemTheme: invoke(RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE),
+  setArtifactFrameTheme: invoke(RPC_CHANNELS.theme.SET_FRAME_THEME),
   onSystemThemeChange: listener(RPC_CHANNELS.theme.SYSTEM_CHANGED),
 
   // System

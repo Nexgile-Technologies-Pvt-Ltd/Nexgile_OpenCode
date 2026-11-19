@@ -10,6 +10,8 @@
  * Pure and browser-safe: no DOM, no Node APIs.
  */
 
+import { chartKindOf, type ChartKind } from '../charts/chart-spec'
+
 // ── Public types ─────────────────────────────────────────────────────────────
 
 export type CanvasKind = 'slides' | 'design'
@@ -99,7 +101,7 @@ export interface ImageElement extends ElementBase {
   alt?: string
 }
 
-export type ChartKind = 'bar' | 'line' | 'pie' | 'donut'
+export type { ChartKind }
 
 export interface ChartSeries {
   name: string
@@ -118,6 +120,10 @@ export interface ChartElement extends ElementBase {
   textColor: string
   gridColor: string
   fontSize: number
+  /** Axis titles with their unit, and a unit for values */
+  xLabel?: string
+  yLabel?: string
+  unit?: string
 }
 
 export interface TableElement extends ElementBase {
@@ -466,7 +472,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
     }
     case 'chart': {
       const data = parseChartData(raw, ctx)
-      const chart = oneOf(raw.chart ?? raw.chartType ?? raw.kind, ['bar', 'line', 'pie', 'donut'] as const, 'bar')
+      const chart = chartKindOf(raw.chart ?? raw.chartType ?? raw.kind) ?? 'bar'
       return {
         ...box,
         type: 'chart',
@@ -478,6 +484,9 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         textColor: color(raw.textColor ?? raw.color, theme.foreground),
         gridColor: color(raw.gridColor, theme.muted + '40'),
         fontSize: num(raw.fontSize, 18, 6, 120),
+        ...(str(raw.xLabel, 200) && { xLabel: str(raw.xLabel, 200) }),
+        ...(str(raw.yLabel, 200) && { yLabel: str(raw.yLabel, 200) }),
+        ...(str(raw.unit, 20) && { unit: str(raw.unit, 20) }),
       }
     }
     case 'table': {

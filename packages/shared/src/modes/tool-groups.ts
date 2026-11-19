@@ -64,6 +64,8 @@ const KEPT_WITHOUT_LISTING: ReadonlySet<string> = new Set([
   'start_thread', 'message_thread', 'list_threads', 'resolve_thread', 'schedule_task', 'recommend_setup',
   'plan_threads', 'propose_threads', 'ask_person', 'change_instructions', 'add_folder', 'start_attempts',
   'remove_folder', 'stop_thread',
+  // ART-13: every mode delivers documents and pages as artifacts, whatever tools it names
+  'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data',
 ]);
 
 /** App tools offered only in planning modes (Plan), as in the Coding Agent. */
@@ -84,7 +86,18 @@ export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads
  * left out like an edit or a command: the coordinator reads, routes and reports (FR-CHAT-06), and
  * hands work to threads only through the project tools.
  */
-const COORDINATOR_APP_TOOLS = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read']);
+const COORDINATOR_APP_TOOLS = new Set([
+  ...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read',
+  // ART-13: the coordinator makes, reads, lists and updates the artifacts it owns (the project chat's)
+  'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts',
+]);
+
+/**
+ * The artifact tools that write (ART-13). Every mode has them, read-only ones included (an
+ * artifact lives in the workspace data folder, never in the person's files), except the Explore
+ * helper, which only reads (`read_artifact`, `list_artifacts`).
+ */
+export const ARTIFACT_WRITE_APP_TOOLS = new Set(['create_artifact', 'update_artifact', 'delete_artifact', 'write_artifact_data']);
 
 /** Whether a tool is one of the app's own (on the app's MCP servers, `mcp__session__<name>`). */
 function isAppServerTool(toolName: string): boolean {
@@ -304,6 +317,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
   if (SPEC_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === SPEC_MODE_SLUG;
   if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
   if (DELEGATION_APP_TOOLS.has(appToolName(toolName)) && mode.slug === EXPLORE_MODE_SLUG) return false;
+  if (ARTIFACT_WRITE_APP_TOOLS.has(appToolName(toolName)) && mode.slug === EXPLORE_MODE_SLUG) return false;
   // Coordinator mode: only the app tools it is meant to have, whatever group they are in.
   if (mode.slug === COORDINATOR_MODE_SLUG && isAppServerTool(toolName) && !COORDINATOR_APP_TOOLS.has(appToolName(toolName))) return false;
   const cls = classifyModeTool(toolName);
@@ -337,7 +351,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
 export function claudeDisallowedToolsForMode(mode: ModeConfig, sessionToolNames: Iterable<string> = []): string[] {
   const names = [...new Set([
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...SPEC_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...SPEC_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS, ...ARTIFACT_WRITE_APP_TOOLS, ...sessionToolNames].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
   ])];
   return names.filter(name => !isToolOfferedInMode(mode, name));

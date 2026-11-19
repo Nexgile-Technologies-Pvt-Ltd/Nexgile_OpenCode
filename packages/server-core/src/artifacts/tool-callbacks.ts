@@ -1,0 +1,281 @@
+/**
+ * Artifact tool callbacks (ART-13, #246): the server side of create_artifact,
+ * update_artifact, read_artifact, list_artifacts, delete_artifact and
+ * write_artifact_data. SessionManager binds one set per session; both backends
+ * (Claude Agent SDK and Pi) reach them through the same session-tools-core
+ * handlers.
+ *
+ * Provenance is read from the session at each call (`facts()`), never from
+ * tool input. Deleting asks the person and is refused where no one can answer.
+ */
+
+import { readFile, stat } from 'node:fs/promises'
+import { isAbsolute, join, resolve } from 'node:path'
+import {
+  ARTIFACT_LIMITS,
+  type ArtifactConfig,
+  type ArtifactToolRef,
+  type ArtifactType,
+} from '@nexgile/core/types'
+import type {
+  ArtifactDataToolPatch,
+  ArtifactsToolCallbacks,
+  ArtifactToolSummary,
+  ArtifactToolType,
+  CreateArtifactToolInput,
+  UpdateArtifactToolInput,
+} from '@nexgile/session-tools-core'
+import { ArtifactStaleError, applyTextEdits, artifactPaths } from '@nexgile/shared/artifacts/store'
+import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
+import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
+import type { ArtifactSessionFacts } from './provenance'
+import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
+
+export interface ArtifactToolDeps {
+  workspace: ArtifactWorkspace
+  /** What the server knows about the calling session, read at each call. */
+  facts: () => ArtifactSessionFacts
+  /** The session's working folder (a relative `src` resolves against it). */
+  workingDirectory: () => string | undefined
+  /** Whether a person watches the session and can answer a question (not a scheduled run or automation). */
+  isAttended: () => boolean
+  /** Asks the person to confirm; resolves true only on an explicit yes. */
+  confirm: (question: string, yes: string, no: string) => Promise<boolean>
+  /** The type's guide (create_artifact with only a type). */
+  quickstart?: (type: ArtifactType) => Promise<string>
+  /** A content check run before anything is written (mermaid parses, svg has one root…). */
+  checkContent?: (type: ArtifactType, content: string) => Promise<{ ok: true } | { ok: false; message: string }>
+  /**
+   * Policy hook (ART-35 allowed types, ART-37 artifacts off): a refusal naming the setting, or null.
+   * Asked before every create and update; until those settings land nothing is refused here.
+   */
+  policy?: (type: ArtifactType) => string | null | Promise<string | null>
+  service?: ArtifactService
+}
+
+function summary(config: ArtifactConfig): ArtifactToolSummary {
+  return {
+    id: config.id,
+    type: config.type,
+    name: config.name,
+    description: config.description,
+    icon: config.icon,
+    currentVersion: config.currentVersion,
+    updatedAt: config.updatedAt,
+    place: config.provenance.place,
+    ...(config.provenance.projectId ? { projectId: config.provenance.projectId } : {}),
+    ...(config.provenance.threadId ? { threadId: config.provenance.threadId } : {}),
+    ...(config.pinned ? { pinned: true } : {}),
+  }
+}
+
+const DATA_TYPES: ReadonlySet<string> = new Set(['html', 'data'])
+
+/**
+ * The guide `create_artifact { type }` returns: the ART-15 artifacts guide for that type, or a
+ * short note when the app's bundled docs cannot be read, so the tool always answers.
+ */
+export async function defaultArtifactQuickstart(type: ArtifactType, docsDir?: string): Promise<string> {
+  try {
+    return artifactQuickstart(type, docsDir ? { docsDir } : {})
+  } catch {
+    return [
+      `GUIDE FOR A ${type.toUpperCase()} ARTIFACT (type "${type}")`,
+      `Nothing is made yet. Call create_artifact again with type "${type}", a name of 2 to 4 words, a one-sentence description, a one-word icon and the content (or src, a file you wrote).`,
+      `At most ${ARTIFACT_LIMITS.maxVersionBytes / (1024 * 1024)} MB per version. Change it later with update_artifact (base plus edits).`,
+    ].join('\n')
+  }
+}
+
+/** The ART-18 content check (mermaid parses, svg has one well-formed root; other types pass). */
+export async function defaultArtifactContentCheck(type: ArtifactType, content: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  return validateArtifactContent(type, content)
+}
+
+/** Reads `src` (a file the agent wrote) as version content, refusing a file over the limit before reading it. */
+async function readSource(src: string, workingDirectory: string | undefined): Promise<string> {
+  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? process.cwd(), src)
+  const info = await stat(path).catch(() => null)
+  if (!info?.isFile()) throw new Error(`src "${src}" is not a file.`)
+  if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
+    throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
+  }
+  return readFile(path, 'utf8')
+}
+
+export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToolCallbacks {
+  const service = deps.service ?? getArtifactService()
+  const quickstart = deps.quickstart ?? ((type: ArtifactType) => defaultArtifactQuickstart(type))
+  const checkContent = deps.checkContent ?? defaultArtifactContentCheck
+
+  async function allowed(type: ArtifactType): Promise<void> {
+    const refusal = deps.policy ? await deps.policy(type) : null
+    if (refusal) throw new Error(`${refusal} Nothing was written.`)
+  }
+
+  async function check(type: ArtifactType, content: string): Promise<void> {
+    const result = await checkContent(type, content)
+    if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
+  }
+
+  return {
+    quickstart: (type: ArtifactToolType) => quickstart(type),
+
+    async create(input: CreateArtifactToolInput) {
+      await allowed(input.type)
+      const content = input.src !== undefined ? await readSource(input.src, deps.workingDirectory()) : input.content ?? ''
+      await check(input.type, content)
+      const written = await service.create(
+        deps.workspace,
+        {
+          type: input.type,
+          name: input.name,
+          description: input.description,
+          icon: input.icon,
+          ...(input.language ? { language: input.language } : {}),
+          content,
+        },
+        { kind: 'agent', facts: deps.facts() },
+      )
+      return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+    },
+
+    async update(input: UpdateArtifactToolInput) {
+      try {
+        const current = await service.get(deps.workspace, input.id)
+        if (current) {
+          await allowed(current.type)
+          if (input.content !== undefined) await check(current.type, input.content)
+          else if (input.edits !== undefined && input.base === current.currentVersion) {
+            // The version the edits would write is checked too; edits that do not apply are left
+            // for the store to refuse with its own message.
+            const base = await service.getVersion(deps.workspace, input.id, input.base)
+            const applied = 'content' in base ? applyTextEdits(base.content, input.edits) : null
+            if (applied?.ok) await check(current.type, applied.content)
+          }
+        }
+        const written = await service.update(
+          deps.workspace,
+          input.id,
+          {
+            base: input.base,
+            ...(input.content !== undefined ? { content: input.content } : {}),
+            ...(input.edits !== undefined ? { edits: input.edits } : {}),
+            changeNote: input.changeNote,
+          },
+          { kind: 'agent', facts: deps.facts() },
+        )
+        return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+      } catch (error) {
+        if (error instanceof ArtifactStaleError) {
+          return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }
+        }
+        throw error
+      }
+    },
+
+    async read(id: string, version?: number) {
+      const result = await service.getVersion(deps.workspace, id, version)
+      if ('error' in result) {
+        throw new Error(`Version ${result.version} of artifact "${id}" cannot be read; its current version is ${result.config.currentVersion}.`)
+      }
+      return {
+        artifact: {
+          ...summary(result.config),
+          ...(result.config.language ? { language: result.config.language } : {}),
+          owner: result.config.owner,
+          createdAt: result.config.createdAt,
+        },
+        version: {
+          n: result.version.n,
+          createdAt: result.version.createdAt,
+          author: result.version.author,
+          ...(result.version.changeNote ? { changeNote: result.version.changeNote } : {}),
+          sizeBytes: result.version.sizeBytes,
+        },
+        content: result.content,
+      }
+    },
+
+    async list(filters) {
+      const facts = deps.facts()
+      // A thread (or the coordinator) sees its project's artifacts unless it names another project.
+      const projectId = filters.projectId ?? facts.thread?.projectId ?? facts.coordinatorOf
+      const list = await service.list(deps.workspace, {
+        ...(projectId ? { projectId } : {}),
+        ...(filters.threadId ? { threadId: filters.threadId } : {}),
+        ...(filters.type ? { type: filters.type } : {}),
+        ...(filters.query ? { query: filters.query } : {}),
+      })
+      return list.map(summary)
+    },
+
+    async delete(id: string) {
+      if (!deps.isAttended()) {
+        return { deleted: false, message: 'No one is here to confirm a delete in this run (a scheduled task, an automation or a thread), so nothing was deleted.' }
+      }
+      const config = await service.get(deps.workspace, id)
+      if (!config) return { deleted: false, message: `There is no artifact "${id}".` }
+      const yes = 'Delete it'
+      const confirmed = await deps.confirm(
+        `Delete the artifact "${config.name}" and all ${config.currentVersion} of its versions? This cannot be undone.`,
+        yes,
+        'Keep it',
+      )
+      if (!confirmed) return { deleted: false, message: `The person kept "${config.name}"; nothing was deleted.` }
+      await service.delete(deps.workspace, id)
+      return { deleted: true, message: `Deleted "${config.name}" (${id}) and its versions.` }
+    },
+
+    async writeData(id: string, patch: ArtifactDataToolPatch) {
+      const config = await service.get(deps.workspace, id)
+      if (!config) throw new Error(`There is no artifact "${id}".`)
+      if (!DATA_TYPES.has(config.type)) {
+        throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
+      }
+      const { applyDataPatchAt } = await import('@nexgile/shared/pages')
+      const paths = artifactPaths(deps.workspace.rootPath, id)
+      const applied = await applyDataPatchAt(
+        { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+        patch,
+      )
+      service.notifyData(deps.workspace, config)
+      return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
+    },
+  }
+}
+
+/** Bare tool name (`mcp__session__create_artifact` → `create_artifact`). */
+function bareToolName(toolName: string): string {
+  return toolName.replace(/^mcp__session__/, '').replace(/^session__/, '')
+}
+
+/**
+ * What an artifact tool call wrote, read from its result (ART-13): the server
+ * records it on the tool's message so the chat card (ART-21) follows the
+ * result, never the model's text. Null for any other tool, a failure or a read.
+ */
+export function artifactRefFromToolResult(toolName: string, result: string, isError: boolean): ArtifactToolRef | null {
+  if (isError) return null
+  const name = bareToolName(toolName)
+  if (name !== 'create_artifact' && name !== 'update_artifact') return null
+  try {
+    const parsed = JSON.parse(result) as Partial<ArtifactToolRef> & { action?: string }
+    if (typeof parsed.id !== 'string' || typeof parsed.version !== 'number') return null
+    return {
+      id: parsed.id,
+      version: parsed.version,
+      action: name === 'create_artifact' ? 'created' : 'updated',
+      ...(typeof parsed.type === 'string' ? { type: parsed.type as ArtifactType } : {}),
+      ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** The delete's ref, from its input (its result is text). */
+export function artifactRefFromDelete(toolName: string, input: Record<string, unknown> | undefined, isError: boolean): ArtifactToolRef | null {
+  if (isError || bareToolName(toolName) !== 'delete_artifact' || typeof input?.id !== 'string') return null
+  return { id: input.id, version: 0, action: 'deleted' }
+}

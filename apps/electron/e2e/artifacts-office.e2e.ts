@@ -140,6 +140,7 @@ test('ART-44: Office files a turn wrote get cards, preview in the app and save a
     const [workspace] = await api.getWorkspaces()
     return api.getArtifactVersion(workspace!.id, id)
   }, artifacts[0]!.id)
+  if ('error' in version) throw new Error('The new doc could not be read')
   expect(version.content).toMatch(/^#{1,2} Quarterly report$/m)
   expect(version.content).toMatch(/^#{1,3} Details$/m)
   await window.screenshot({ path: test.info().outputPath('art44-saved.png') })

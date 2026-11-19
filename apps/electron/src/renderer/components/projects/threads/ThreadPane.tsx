@@ -23,6 +23,7 @@
  * window runs it) nothing typed here is sent.
  */
 
+import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -225,6 +226,10 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       )}
       {thread.movedToFolderAt && (
         <div className="text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
+      )}
+      {/* ART-01: what its latest report delivered, each with Open. */}
+      {(thread.lastReport?.report.delivered?.length ?? 0) > 0 && (
+        <DeliveredFiles report={thread.lastReport!.report} threadId={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} />
       )}
       {/* Pinned above its chat, open: what it is checked against stays in view while the chat scrolls. */}
       {showsChat && <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} framed />}

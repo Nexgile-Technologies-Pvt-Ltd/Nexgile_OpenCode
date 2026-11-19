@@ -62,6 +62,7 @@ How a page **looks** (page contract, design guide, light and dark tokens, phone 
 1. **One full standalone HTML document.** Inline your own CSS and JS. No external requests of any kind — the app and exported copies block all network access, so CDN scripts, Google Fonts or fetch() calls would break them. For charts, maths, diagrams, code highlighting and fonts, load the bundled kit by name (`kit:chart.js`, `kit:fonts/fraunces.css`; see **The offline kit** below): the app serves it offline and an export puts it into the file.
 2. **Data arrives via the bridge, not fetch.** The host injects the data snapshot through `postMessage`; `live` pages get replacement snapshots automatically whenever the data changes.
 3. **The iframe is opaque-origin** (`sandbox` without `allow-same-origin`): no cookies, no localStorage, no parent DOM access. Keep state in JS variables.
+4. **Light and dark.** The page shows in the app's theme, or the one the viewer picks with the page's light/dark button: inside the page, `prefers-color-scheme` answers with it and switches live, without a reload. Write every colour as a token with light values on `:root` and dark values under `@media (prefers-color-scheme: dark)`, or link `kit:artifact-theme.css` and use its `--art-*` tokens. A page that sets its own colours and no dark ones keeps them in both themes.
 
 ### The offline kit
 

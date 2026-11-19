@@ -139,10 +139,11 @@ describe('session tool filtering helpers', () => {
 
     it('keeps only the always-on coding tools in a bare coding session', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
+      const artifacts = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
         'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'message_task', 'attempt_completion', 'run_slash_command', 'batch_start_workers', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
-        'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
+        'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...artifacts, ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));
     });
@@ -178,6 +179,25 @@ describe('session tool filtering helpers', () => {
     it('lists only tools that exist in the registry', () => {
       const registered = new Set(SESSION_TOOL_DEFS.map(d => d.name));
       expect(Object.keys(CODING_PROFILE_TOOLS).filter(name => !registered.has(name))).toEqual([]);
+    });
+
+    it('offers the same artifact tools to the Claude Agent SDK and Pi in each profile (ART-13)', () => {
+      const artifactTools = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data'];
+      for (const profile of ['default', 'coding'] as const) {
+        for (const extra of [{}, { includeThreadReport: true }, { hasProject: true }, { includeBrowser: false }]) {
+          const claude = names({ profile, ...extra }).filter(name => name.includes('artifact'));
+          const pi = getToolDefsAsJsonSchema({ prefix: 'mcp__session__', profile, ...extra }).map(d => d.name).filter(name => name.includes('artifact'));
+          expect(claude).toEqual(artifactTools);
+          expect(pi).toEqual(artifactTools.map(name => `mcp__session__${name}`));
+        }
+      }
+      // Creating, updating and writing data are offered in read-only permission modes (a requested
+      // artifact is workspace data, not a project file); deleting is not. Reads are read-only.
+      const allowed = getSessionSafeAllowedToolNames();
+      const blocked = getSessionSafeBlockedToolNames();
+      for (const name of ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'write_artifact_data']) expect(allowed.has(name)).toBe(true);
+      expect(blocked.has('delete_artifact')).toBe(true);
+      expect(SESSION_TOOL_DEFS.filter(d => d.readOnly && d.name.includes('artifact')).map(d => d.name)).toEqual(['read_artifact', 'list_artifacts']);
     });
 
     it('applies the same filter to the JSON Schema view (Pi)', () => {

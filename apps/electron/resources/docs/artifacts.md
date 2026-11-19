@@ -18,6 +18,8 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 10. [Design tokens](#design-tokens)
 11. [Starter templates](#starter-templates)
 12. [Types](#types)
+13. [Opening a delivered file](#opening-a-delivered-file)
+14. [The artifact viewer](#the-artifact-viewer)
 
 ## Which type
 
@@ -148,6 +150,7 @@ Work the way the design lead at a small, versatile studio would: give each subje
 THE BUNDLED KIT (libraries and fonts, offline):
 Nothing loads from the network: a CDN script, Google Fonts or any http(s) address is blocked, and the page shows without it. What a page needs beyond its own inline `<style>` and `<script>` comes from the kit that ships with Nexgile Code, named with `kit:` exactly as written here: the app serves the file by that name, and an export puts it into the page. Each library is pinned to the version shown, so write code for that version. Load a library only when it does real work: most pages need none.
 - Tokens and components: `<link rel="stylesheet" href="kit:kit.css">`. Colour tokens (--kit-bg, --kit-surface, --kit-text, --kit-muted, --kit-border, --kit-accent, --kit-good, --kit-warn, --kit-bad, --kit-info) for light and dark, keyed to prefers-color-scheme and data-theme, and components: .kit-table inside .kit-table-wrap (td.num for figures), .kit-tiles of .kit-tile (.kit-tile-label, .kit-tile-value, .kit-tile-note) for metric tiles, .kit-pill for a status, ol.kit-timeline, .kit-callout (.kit-callout-title), and .kit-tabs with role="tablist", "tab" and "tabpanel" (your script sets aria-selected and hidden). data-tone="good", "warn", "bad" or "info" picks a semantic colour. Set the --kit-* tokens on your own :root to give them the page's design.
+- The Nexgile artifact look: `<link rel="stylesheet" href="kit:artifact-theme.css">` with the three faces it names (kit:fonts/fraunces.css, kit:fonts/ibm-plex-sans.css, kit:fonts/ibm-plex-mono.css), then `<body class="art-document">` and `<main class="art-measure">`. Tokens --art-paper, --art-well, --art-ink, --art-ink-muted, --art-rule, --art-accent, --art-accent-ink, --art-accent-soft, --art-danger, --art-chart-1 to --art-chart-8, spacing --art-space-1 to --art-space-8 (8 px steps) and sizes --art-size-1 to --art-size-5 (32, 22, 17, 15, 13 px), light and dark the same way as kit.css; classes .art-table (td.num for figures) and .art-slide. Use it when the page has no look of its own to follow.
 - Charts: `<script src="kit:chart.js"></script>`, Chart.js 4.5.1 (global Chart): new Chart(canvas, { type, data, options }), the canvas inside a box with a set height; take the chart's colours from the page's tokens (getComputedStyle).
 - Diagrams: `<script src="kit:mermaid.js"></script>`, Mermaid 11.10.0 (global mermaid): each diagram's source in `<pre class="mermaid">`, then mermaid.initialize({ startOnLoad: true }) (theme: "dark" on a dark page).
 - Maths: `<link rel="stylesheet" href="kit:katex.css">` and `<script src="kit:katex.js"></script>`, KaTeX 0.16.33 (global katex): katex.render("E = mc^2", element). Add `<script src="kit:katex-auto-render.js"></script>` and call renderMathInElement(document.body) to typeset $$…$$, \(…\) and \[…\] written in the text.
@@ -198,3 +201,25 @@ Each type has a guide with its content format, its rules and three good examples
 | `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
 
 Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
+
+## Opening a delivered file
+
+Files a thread or a session delivers to a project's **Library** open the way you read them, inside Nexgile:
+
+- **Web pages** (`.html`, `.htm`) open rendered. The page runs in a sandbox: it can't reach the app, your files or the network, so a page that loads data from the internet shows without it. **View source** shows the page's code.
+- **Word, Excel and PowerPoint files** (`.docx`, `.xlsx`, `.pptx`) open in a read-only preview: a document's headings, text and tables; each sheet of a workbook as a grid (a formula shows its last saved value, or the formula when none was saved); each slide of a deck in order. The preview is made on your computer, with nothing sent anywhere. **Open in system app** opens the file in Word, Excel or PowerPoint.
+- Markdown, PDF and pictures open as before.
+
+A file that can't be previewed (damaged, or larger than 30 MB) says so and offers **Open in system app**.
+
+File links in a chat still open the way a developer reads them: an `.html` link opens as code.
+
+## The artifact viewer
+
+Every artifact opens in one full page view, whatever its type and wherever it was made.
+
+- **Header:** the artifact's name (click it to rename), its versions ("v3 of 3", with arrows; the arrow keys work too while the arrows have focus), who made it and when it last changed, and **Copy**, **Download**, **Export**, **Open in chat** (the chat that made it), **Pin** and **More** (Duplicate, Delete).
+- **Light or dark:** the moon / sun button shows the artifact in its light or dark look, whatever the app's theme.
+- **Fit / 100% / Full screen:** Esc leaves full screen.
+- **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
+- An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.

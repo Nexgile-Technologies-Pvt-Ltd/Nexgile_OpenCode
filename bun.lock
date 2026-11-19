@@ -298,6 +298,7 @@
         "@nexgile/core": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
         "bash-parser": "^0.5.0",
+        "beautiful-mermaid": "*",
         "croner": "^10.0.1",
         "date-fns": "^4.1.0",
         "fflate": "^0.8.2",

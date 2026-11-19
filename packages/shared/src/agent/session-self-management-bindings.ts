@@ -274,6 +274,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'artifacts', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.artifacts;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'mcpSources', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.mcpSources;

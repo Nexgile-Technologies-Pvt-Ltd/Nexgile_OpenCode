@@ -2,7 +2,7 @@
 
 A `sheet` artifact is a table people sort, filter and calculate with: a budget, a simple tracker, a list of records, a small model. It opens as an editable grid with formulas, and exports to XLSX and CSV.
 
-A spreadsheet that belongs in the person's project (data a program reads) is a file, not an artifact; an Excel file the person asks for by name is made with the Office file tools.
+A spreadsheet that belongs in the person's project (data a program reads) is a file, not an artifact; an Excel file the person asks for by name is made with the Office file tools (`xlsx-tool`, at an absolute path), not as a sheet: the app shows it under your answer and previews it. Offer Save as artifact afterwards in one line at most.
 
 ## Content format
 

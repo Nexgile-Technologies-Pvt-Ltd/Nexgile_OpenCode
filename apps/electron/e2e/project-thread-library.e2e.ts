@@ -99,7 +99,8 @@ test('a file a thread delivers appears in the Library with its thread, and the l
   await input.fill('Write the quarterly report, please.')
   await input.press('Enter')
   await expect(reportUnder(window, 'Quarterly report')).toHaveAttribute('data-outcome', 'finished', { timeout: 60_000 })
-  await expect(reportUnder(window, 'Quarterly report').getByTestId('thread-report-delivered')).toHaveText('Delivered to the Library: out/report.md')
+  // ART-01: a Delivered row for it, which opens the Library copy.
+  await expect(reportUnder(window, 'Quarterly report').getByTestId('thread-report-delivered').getByRole('button', { name: 'Open report.md', exact: true })).toBeVisible()
 
   // The Library panel lists what threads delivered
   await openProjectPanel(window, 'library')

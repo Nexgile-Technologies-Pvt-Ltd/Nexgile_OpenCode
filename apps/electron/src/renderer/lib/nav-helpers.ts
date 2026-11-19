@@ -38,6 +38,7 @@ export function isDetailNavState(navState: NavigationState | null): boolean {
     case 'projects':
       return navState.details !== null
     case 'pages':
+    case 'artifacts':
     case 'workflows':
       return true
   }

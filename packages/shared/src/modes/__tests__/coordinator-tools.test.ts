@@ -45,7 +45,8 @@ describe('Threads coordinator tools (THR-03)', () => {
   it('are the only app tools the coordinator gets, besides project memory', () => {
     // Delegation, sessions, pages, preferences and feedback tools went to the coordinator because
     // app tools skip a mode's tool list: it must hand work to threads only through its project tools.
-    const kept = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read'])
+    // ART-13: and making, reading, listing and updating the project chat's artifacts (not deleting).
+    const kept = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read', 'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts'])
     for (const name of SESSION_TOOL_NAMES) {
       expect({ name, offered: isToolOfferedInMode(coordinator, `mcp__session__${name}`) }).toEqual({ name, offered: kept.has(name) })
     }

@@ -43,6 +43,7 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
 import { useSetAtom } from 'jotai'
 import { projectSettingsOpenAtom } from '@/atoms/project-page'
@@ -748,9 +749,8 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
           </ReportSection>
         )}
         {report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: report.waitsOn })}</div>}
-        {(report.delivered?.length ?? 0) > 0 && (
-          <div className="break-words text-secondary" data-testid="thread-report-delivered">{t('threads.report.delivered', { files: report.delivered!.join(', ') })}</div>
-        )}
+        {/* ART-01: each file it delivered, with Open (inside the app). */}
+        <DeliveredFiles report={report} threadId={entry.threadId} workspaceId={workspaceId} projectSlug={projectSlug} />
         {open
           ? <ReportDoneWhen doneWhen={lines} />
           : lines.length > 0 && (

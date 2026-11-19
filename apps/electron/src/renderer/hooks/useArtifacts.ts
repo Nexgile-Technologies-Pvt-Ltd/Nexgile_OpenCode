@@ -1,0 +1,81 @@
+/**
+ * useArtifacts (ART-08 #241, ART-16 #249)
+ *
+ * Loads the workspace's artifacts into `artifactsAtom` and keeps them current from the
+ * `artifacts:changed` push: an event that carries the record replaces it in place, a delete
+ * removes it, anything else re-reads the list. Mounted once by the app shell; every surface
+ * reads the atom.
+ */
+
+import { useCallback, useEffect } from 'react'
+import { useAtomValue, useSetAtom } from 'jotai'
+import type { ArtifactChangedEvent, ArtifactConfig } from '@nexgile/core/types'
+import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
+
+export interface UseArtifactsResult {
+  artifacts: ArtifactConfig[]
+  refresh: () => Promise<void>
+}
+
+/** The list after `event`, or null when the event does not carry enough to patch it (re-read). */
+export function applyArtifactChange(list: ArtifactConfig[], event: ArtifactChangedEvent): ArtifactConfig[] | null {
+  if (event.change === 'deleted') return list.filter(a => a.id !== event.id)
+  const next = event.artifact
+  if (!next) return null
+  const index = list.findIndex(a => a.id === next.id)
+  if (index < 0) return [next, ...list]
+  const copy = list.slice()
+  copy[index] = next
+  return copy
+}
+
+export function useArtifacts(activeWorkspaceId: string | null | undefined): UseArtifactsResult {
+  const artifacts = useAtomValue(artifactsAtom)
+  const setArtifacts = useSetAtom(artifactsAtom)
+  const setLoaded = useSetAtom(artifactsLoadedAtom)
+
+  const refresh = useCallback(async () => {
+    if (!activeWorkspaceId) {
+      setArtifacts([])
+      setLoaded(false)
+      return
+    }
+    try {
+      const result = await window.electronAPI.listArtifacts(activeWorkspaceId)
+      setArtifacts(Array.isArray(result) ? result : [])
+    } catch (err) {
+      console.error('[useArtifacts] Failed to load artifacts:', err)
+      setArtifacts([])
+    } finally {
+      setLoaded(true)
+    }
+  }, [activeWorkspaceId, setArtifacts, setLoaded])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return
+    const off = window.electronAPI.onArtifactsChanged((wsId, event) => {
+      if (wsId !== activeWorkspaceId) {
+        // The push may name the workspace by another id form; re-read rather than drop it.
+        void refresh()
+        return
+      }
+      let reread = false
+      setArtifacts(list => {
+        const next = applyArtifactChange(list, event)
+        if (next) return next
+        reread = true
+        return list
+      })
+      if (reread) void refresh()
+    })
+    return () => {
+      if (typeof off === 'function') off()
+    }
+  }, [activeWorkspaceId, setArtifacts, refresh])
+
+  return { artifacts, refresh }
+}

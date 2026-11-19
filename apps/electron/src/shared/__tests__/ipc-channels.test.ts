@@ -704,6 +704,7 @@ const EXPECTED_CHANNELS: string[] = [
   'theme:loadPreset',
   'theme:preferencesChanged',
   'theme:setColorTheme',
+  'theme:setFrameTheme',
   'theme:setWorkspaceColorTheme',
   'theme:systemChanged',
   'theme:workspaceThemeChanged',
