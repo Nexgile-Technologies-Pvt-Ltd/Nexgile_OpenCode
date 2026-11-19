@@ -107,10 +107,11 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   const sessions = await api<Array<{ id: string; hidden?: boolean }>>(window, 'getSessions')
   const sessionId = sessions.find(s => !s.hidden)!.id
 
-  // The card is reached with Tab and opened with Enter (the full page until the side panel lands)
+  // The card is reached with Tab and opened with Enter, in the side panel beside the chat (ART-22)
   await first.focus()
   await window.keyboard.press('Enter')
   await expect(window.getByTestId('artifact-view')).toHaveAttribute('data-artifact-id', planId)
+  await expect(window.getByTestId('artifact-view')).toHaveAttribute('data-surface', 'panel')
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   await openSession(window, sessionId)
   await expect(cards(window)).toHaveCount(1)

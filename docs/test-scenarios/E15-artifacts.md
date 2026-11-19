@@ -192,7 +192,7 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 
 **Acceptance criteria**
 
-- After a scripted `create_artifact`, the card appears under the reply with name, type and preview; Open opens it (the side panel once ART-22 lands, the full page view until then).
+- After a scripted `create_artifact`, the card appears under the reply with name, type and preview; Open opens it in the side panel (ART-22).
 - After a scripted `update_artifact`, a second card shows "Version 2"; the first still opens v1.
 - Reload and app restart keep both cards.
 - A turn that creates two artifacts shows two cards.
@@ -302,3 +302,43 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/shared/src/artifacts/__tests__/svg.test.ts`
 - `packages/ui/src/components/artifacts/renderers/__tests__/` (`svg-frame`, `mermaid-export`)
 - `packages/ui/src/components/markdown/__tests__/mermaid-font-imports.test.ts`
+
+## #255 ART-22: The artifact side panel beside the chat, with the open artifact sent to the agent
+
+**Acceptance criteria**
+
+- Clicking a card opens the panel with the same content as the full page.
+- With the panel on "Launch plan v3", the request the fake server receives includes its id and version; removing the chip removes it.
+- Resizing persists across reload; `Ctrl/Cmd+\` toggles; Esc closes.
+- At 800 px wide the panel opens as an overlay sheet.
+- A scripted update while open shows v4 in place.
+- The composer keeps focus when an artifact opens automatically.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 255.1 | The agent creates a doc (setting "Open new artifacts in the side panel" on, the default) | The panel opens beside the chat at v1; the composer keeps the keyboard | e2e artifacts-side-panel |
+| 255.2 | The panel's header | Name, "v1 of 1" arrows, Copy, Download, Open full page, Close artifact; no toolbar | e2e artifacts-side-panel |
+| 255.3 | Send a message with the panel open | The turn's message has `<open_artifact id version name />`; the chip reads "Looking at: Launch plan v1" | e2e artifacts-side-panel; unit open-artifact.test.ts |
+| 255.4 | The agent updates the artifact while it is open | "v2 of 2" in place; the chip follows to v2 | e2e artifacts-side-panel |
+| 255.5 | Remove the chip, send again | No `open_artifact` in that turn's message; reopening the same artifact keeps it removed, another artifact brings it back | e2e artifacts-side-panel; unit artifact-panel.test.ts |
+| 255.6 | Ctrl/Cmd+\ twice | Hides, then shows the panel (Split Editor Right wins while the editor has a tab) | e2e artifacts-side-panel |
+| 255.7 | Esc with the focus in the panel | The panel closes and the composer gets the keyboard; a menu or the rename field takes Esc first | e2e artifacts-side-panel |
+| 255.8 | Open an older card | The panel at that version with "Version 2 is newer"; the panel gets the keyboard | e2e artifacts-side-panel |
+| 255.9 | Open full page from the panel | The full page view at the same version with the same content | e2e artifacts-side-panel |
+| 255.10 | Drag the edge 100 px left, reload, open again | 620 px (default 520), kept in `nexgile.artifactPanel.width` | e2e artifacts-side-panel |
+| 255.11 | Window 800 px wide | The panel is a sheet over the transcript (absolute, right edge) | e2e artifacts-side-panel |
+| 255.12 | axe on the panel | No violations | e2e artifacts-side-panel |
+| 255.13 | Corner: a name with quotes or `</system-reminder>` | Escaped in the note; malformed ids or versions send nothing | unit open-artifact.test.ts |
+| 255.14 | Corner: the artifact is deleted while open | "This artifact was deleted" with Close; no chip | ArtifactView gone state |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-side-panel.e2e.ts`
+- `e2e/artifacts-chat-card.e2e.ts` (Enter on a card opens the panel)
+
+**Unit and integration tests**
+
+- `packages/shared/src/artifacts/__tests__/open-artifact.test.ts`
+- `apps/electron/src/renderer/atoms/__tests__/artifact-panel.test.ts`

@@ -37,6 +37,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'view.showExplorer': 'shortcuts.action.showExplorer',
   'view.showSearch': 'shortcuts.action.showSearch',
   'view.toggleFocusMode': 'shortcuts.action.toggleFocusMode',
+  'view.toggleArtifactPanel': 'shortcuts.action.toggleArtifactPanel',
   'editor.addSelectionToChat': 'shortcuts.action.addSelectionToChat',
   'editor.newChatWithSelection': 'shortcuts.action.newChatWithSelection',
   'editor.splitRight': 'shortcuts.action.splitRight',
