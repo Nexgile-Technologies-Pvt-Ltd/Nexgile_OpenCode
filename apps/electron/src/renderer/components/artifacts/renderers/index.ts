@@ -7,6 +7,8 @@
  * A type with no line here shows the viewer's "Can't show this type" state with Download.
  */
 
+import { registerDocAndCodeRenderers } from '@nexgile/ui/artifacts/renderers/doc-and-code'
 import { registerSlidesAndDataRenderers } from '@nexgile/ui/artifacts/renderers/slides-and-data'
 
+registerDocAndCodeRenderers()
 registerSlidesAndDataRenderers()

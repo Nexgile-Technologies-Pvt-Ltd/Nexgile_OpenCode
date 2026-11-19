@@ -186,3 +186,42 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/ui/src/components/chat/__tests__/turn-artifact-cards.test.ts`
 - `packages/shared/src/sessions/__tests__/markdown-export-artifacts.test.ts`
 - `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` (chat card version references)
+
+## #250 [ART-17] Doc and code artifacts: document renderer with contents, and code renderer
+
+**Acceptance criteria**
+
+- A 3,000-word doc with 30 headings, two tables, a Mermaid block and a formula renders in under 1 s after open; the contents list jumps to each heading.
+- Copy places the raw Markdown on the clipboard; Download saves `<name>.md`.
+- A 2,000-line `code` artifact scrolls smoothly (no long task over 50 ms in the trace) and downloads with its extension.
+- Both render correctly in light and dark (baselines) and pass axe.
+- Invalid Mermaid inside a doc shows its error and source, not a blank block.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 250.1 | A scripted agent calls `create_artifact` for a doc and a `bash` code artifact | Both are stored with their type, name and language | e2e artifacts-doc-code |
+| 250.2 | Open the 3,000-word doc | Title, byline (date, author, version), summary; drawn to its last heading in under 1 s; two tables, the formula and the diagram show | e2e artifacts-doc-code |
+| 250.3 | Click **Section 17** in the contents list | The heading is at the top of the view, has focus and is marked current (`aria-current="location"`) | e2e artifacts-doc-code |
+| 250.4 | A link written in the doc, `[the risks](#risks)` | Scrolls to that heading in the doc, not the app's URL | unit doc-contents.test.tsx |
+| 250.5 | Narrow view (390 px) | The contents list folds into a **Contents** menu at the top of the page | harness screenshot doc-light-390 |
+| 250.6 | **Copy** and **Download** on the doc | The clipboard and the saved `<name>.md` hold the raw Markdown | e2e artifacts-doc-code |
+| 250.7 | Open the 2,000-line script and scroll it to the end | Language badge "bash", "2000 lines", line numbers; no long task over 50 ms; the last line is drawn | e2e artifacts-doc-code |
+| 250.8 | **Copy** and **Download** on the script | The clipboard holds the source; the file is saved as `.sh` | e2e artifacts-doc-code |
+| 250.9 | **Wrap lines** | Long lines wrap; off again, the view scrolls sideways | harness |
+| 250.10 | Theme colours that fall under 4.5:1 on the artifact's paper (github-light red, github-dark comments) | Nudged toward black or white until they read, keeping their hue | unit code-tokens.test.ts |
+| 250.11 | Language names and aliases (`bash`, `py`, `.ts`, `Dockerfile`, unknown) | `.sh`, `.py`, `.ts`, `Dockerfile`, `.txt` | unit code-extensions.test.ts, renderer-registry.test.ts |
+| 250.12 | Source text with `<`, `&` and quotes | Shown as written, never as HTML | unit code-tokens.test.ts › codeChunkHtml |
+| 250.13 | A doc whose Mermaid block does not parse | "This diagram has an error and could not be drawn", the parser's line and the source; the text after it still shows | e2e artifacts-doc-code |
+| 250.14 | Light and dark, with the viewer's theme switch | Paper, ink, tables, code and diagrams follow the artifact's theme, not the app's; axe finds nothing; baselines match | e2e artifacts-doc-code |
+| 250.15 | The live update keeps the scroll position (ART-16) | Passes now that `doc` is registered | e2e artifacts-viewer |
+
+**End-to-end tests (real app)**
+
+- `e2e/artifacts-doc-code.e2e.ts`
+
+**Unit and integration tests**
+
+- `packages/ui/src/components/artifacts/renderers/__tests__/` (`doc-contents`, `code-extensions`, `code-tokens`)
+- `packages/ui/src/components/artifacts/__tests__/renderer-registry.test.ts`

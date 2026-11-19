@@ -24,6 +24,7 @@ import { MarkdownDashboardBlock } from './MarkdownDashboardBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
+import remarkHeadingIds from './remarkHeadingIds'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
 import { CollapsibleSection } from './CollapsibleSection'
@@ -107,6 +108,16 @@ export interface MarkdownProps {
    * Claude's apps. Text the first render shows (a card mounted mid-stream) appears at once.
    */
   streamingFade?: boolean
+  /**
+   * Give every heading an id from its text, with this prefix (`remarkHeadingIds`), so a
+   * contents list and in-document `#links` reach it. A doc artifact passes `doc-`.
+   */
+  headingIdPrefix?: string
+  /**
+   * An invalid Mermaid block shows its error above its source instead of only the source.
+   * Doc artifacts turn it on (ART-17), so a broken diagram says why.
+   */
+  showMermaidErrors?: boolean
 }
 
 /** Context for collapsible sections */
@@ -152,6 +163,7 @@ function createComponents(
   firstMermaidCodeRef?: React.RefObject<string | null>,
   hideFirstMermaidExpand: boolean = true,
   disablePreviewBlocks?: ReadonlySet<DisablablePreviewBlock>,
+  showMermaidErrors: boolean = false,
 ): Partial<Components> {
   const isPreviewEnabled = (name: DisablablePreviewBlock) => !disablePreviewBlocks?.has(name)
   let blockIndex = 0
@@ -376,7 +388,7 @@ function createComponents(
             return wrapBlock(
               'mermaid',
               code,
-              <MarkdownMermaidBlock code={code} className="my-2" showExpandButton={!isFirstBlock} />,
+              <MarkdownMermaidBlock code={code} className="my-2" showExpandButton={!isFirstBlock} showError={showMermaidErrors} />,
               props.node?.position,
             )
           }
@@ -433,9 +445,9 @@ function createComponents(
         <td className="py-2 px-3 border-b border-subtle">{children}</td>
       ),
       // Headings - 16/24 (spec §7.4), differentiated by weight and spacing
-      h1: ({ children }) => <h1 className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
-      h2: ({ children }) => <h2 className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-2">{children}</h2>,
-      h3: ({ children }) => <h3 className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-1.5">{children}</h3>,
+      h1: ({ children, id }) => <h1 id={id} className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
+      h2: ({ children, id }) => <h2 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-2">{children}</h2>,
+      h3: ({ children, id }) => <h3 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-1.5">{children}</h3>,
       // Blockquotes
       blockquote: ({ children }) => (
         <blockquote className="border-l-2 border-strong pl-3 my-2 text-secondary italic">
@@ -521,7 +533,7 @@ function createComponents(
           return wrapBlock(
             'mermaid',
             code,
-            <MarkdownMermaidBlock code={code} className="my-2" showExpandButton={!isFirstBlock} />,
+            <MarkdownMermaidBlock code={code} className="my-2" showExpandButton={!isFirstBlock} showError={showMermaidErrors} />,
             props.node?.position,
           )
         }
@@ -568,17 +580,17 @@ function createComponents(
       <tr className="transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant">{children}</tr>
     ),
     // Rich headings - H1/H2 same size, differentiated by weight
-    h1: ({ children }) => (
-      <h1 className="font-sans text-copy-lg leading-6 font-bold mt-7 mb-4">{children}</h1>
+    h1: ({ children, id }) => (
+      <h1 id={id} className="font-sans text-copy-lg leading-6 font-bold mt-7 mb-4">{children}</h1>
     ),
-    h2: ({ children }) => (
-      <h2 className="font-sans text-copy-lg leading-6 font-semibold mt-6 mb-3">{children}</h2>
+    h2: ({ children, id }) => (
+      <h2 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-6 mb-3">{children}</h2>
     ),
-    h3: ({ children }) => (
-      <h3 className="font-sans text-copy leading-6 font-semibold mt-5 mb-3">{children}</h3>
+    h3: ({ children, id }) => (
+      <h3 id={id} className="font-sans text-copy leading-6 font-semibold mt-5 mb-3">{children}</h3>
     ),
-    h4: ({ children }) => (
-      <h4 className="text-label-lg font-semibold mt-3 mb-1">{children}</h4>
+    h4: ({ children, id }) => (
+      <h4 id={id} className="text-label-lg font-semibold mt-3 mb-1">{children}</h4>
     ),
     // Styled blockquotes
     blockquote: ({ children }) => (
@@ -633,6 +645,8 @@ export function Markdown({
   hideFirstMermaidExpand = true,
   disablePreviewBlocks,
   streamingFade = false,
+  headingIdPrefix,
+  showMermaidErrors = false,
 }: MarkdownProps) {
   // Get collapsible context if enabled
   const collapsibleContext = useCollapsibleMarkdown()
@@ -651,8 +665,8 @@ export function Markdown({
   }
 
   const components = React.useMemo(
-    () => wrapWithSafeProxy(createComponents(mode, onUrlClick, onFileClick, collapsible ? collapsibleContext : null, firstMermaidCodeRef, hideFirstMermaidExpand, disablePreviewBlocks)),
-    [mode, onUrlClick, onFileClick, collapsible, collapsibleContext, hideFirstMermaidExpand, disablePreviewBlocks]
+    () => wrapWithSafeProxy(createComponents(mode, onUrlClick, onFileClick, collapsible ? collapsibleContext : null, firstMermaidCodeRef, hideFirstMermaidExpand, disablePreviewBlocks, showMermaidErrors)),
+    [mode, onUrlClick, onFileClick, collapsible, collapsibleContext, hideFirstMermaidExpand, disablePreviewBlocks, showMermaidErrors]
   )
 
   // Preprocess to convert raw URLs and file paths to markdown links
@@ -670,11 +684,12 @@ export function Markdown({
         remarkMath,
         MARKDOWN_MATH_OPTIONS
       ]
-      return collapsible
-        ? [remarkGfm, remarkSpecTaskMarkers, mathPlugin, remarkCollapsibleSections]
-        : [remarkGfm, remarkSpecTaskMarkers, mathPlugin]
+      const plugins: PluggableList = [remarkGfm, remarkSpecTaskMarkers, mathPlugin]
+      if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
+      if (collapsible) plugins.push(remarkCollapsibleSections)
+      return plugins
     },
-    [collapsible]
+    [collapsible, headingIdPrefix]
   )
 
   // While an answer streams, what the previous render showed (rehypeStreamFade fades the rest in)
@@ -714,14 +729,18 @@ export const MemoizedMarkdown = React.memo(
         prevProps.id === nextProps.id &&
         prevProps.children === nextProps.children &&
         prevProps.mode === nextProps.mode &&
-        prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks
+        prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
+        prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
+        prevProps.showMermaidErrors === nextProps.showMermaidErrors
       )
     }
     // Otherwise compare content and mode
     return (
       prevProps.children === nextProps.children &&
       prevProps.mode === nextProps.mode &&
-      prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks
+      prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
+      prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
+      prevProps.showMermaidErrors === nextProps.showMermaidErrors
     )
   }
 )

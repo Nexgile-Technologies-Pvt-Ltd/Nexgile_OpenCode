@@ -58,3 +58,12 @@ export function looksLikeMermaidSource(code: string): boolean {
   if (!firstMeaningful) return false
   return MERMAID_DIAGRAM_PREFIXES.some(prefix => firstMeaningful.startsWith(prefix))
 }
+
+/**
+ * The renderer's SVG without its web-font `@import`s. beautiful-mermaid adds one for its font
+ * (Google Fonts), which a chat or an artifact must not fetch: the app already has Inter, and
+ * an artifact loads nothing from the network.
+ */
+export function withoutMermaidFontImports(svg: string): string {
+  return svg.replace(/@import\s+url\(\s*(['"]?)[^)'"]*\1\s*\)\s*;?/gi, '')
+}

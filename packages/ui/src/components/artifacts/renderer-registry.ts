@@ -21,6 +21,7 @@
 
 import type { ComponentType } from 'react'
 import { useSyncExternalStore } from 'react'
+import { codeFileExtension } from './renderers/code-extensions'
 
 /**
  * The types an artifact can have (ART-07, #240). Kept as a string union here so this file
@@ -169,51 +170,14 @@ export function registeredArtifactTypes(): string[] {
   return [...registrations.keys()]
 }
 
-/** The extension Download saves an artifact of `type` (and, for code, `language`) as. */
+/** The extension Download saves an artifact of `type` (and, for code, `language`, by ART-17's `codeFileExtension`) as. */
 export function artifactDownloadExtension(type: string, language?: string): string {
   const registered = registrations.get(type)?.extension
   if (registered) return registered
-  if (type === 'code' && language) return CODE_EXTENSIONS[language.toLowerCase()] ?? 'txt'
+  if (type === 'code' && language) return codeFileExtension(language)
   return (ARTIFACT_DOWNLOAD_EXTENSIONS as Record<string, string>)[type] ?? 'txt'
 }
 
-const CODE_EXTENSIONS: Record<string, string> = {
-  typescript: 'ts',
-  ts: 'ts',
-  tsx: 'tsx',
-  javascript: 'js',
-  js: 'js',
-  jsx: 'jsx',
-  python: 'py',
-  py: 'py',
-  rust: 'rs',
-  go: 'go',
-  java: 'java',
-  kotlin: 'kt',
-  swift: 'swift',
-  ruby: 'rb',
-  php: 'php',
-  c: 'c',
-  cpp: 'cpp',
-  'c++': 'cpp',
-  csharp: 'cs',
-  'c#': 'cs',
-  shell: 'sh',
-  bash: 'sh',
-  sh: 'sh',
-  powershell: 'ps1',
-  sql: 'sql',
-  json: 'json',
-  yaml: 'yaml',
-  yml: 'yaml',
-  toml: 'toml',
-  css: 'css',
-  scss: 'scss',
-  html: 'html',
-  xml: 'xml',
-  markdown: 'md',
-  md: 'md',
-}
 
 /** Remove every registration. Tests only. */
 export function resetArtifactRenderersForTests(): void {
