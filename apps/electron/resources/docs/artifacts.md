@@ -64,6 +64,10 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 - **Browser storage.** The frame has an opaque origin: `localStorage`, `sessionStorage`, cookies and IndexedDB are not there or throw. Keep state in script variables; wrap any storage call in `try`/`catch`; never rely on it for what must be kept.
 - **Size.** At most **5 MB** for the file, `data:` URIs included. The viewer does not open a larger one.
 
+**How the app checks it.** Each `create_artifact` and `update_artifact` of an `html` artifact runs the contract lint, and the result says what it found ("Page contract check of version 2: 1 finding …").
+- Three findings refuse the write, so nothing is saved: a file over 5 MB; a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url(...)`); and `alert`, `confirm` or `prompt` (named by line). Fix them and save again.
+- Every other finding is kept on the version and shown on the viewer's **Checks** tab. Fix them all in one update. That update is your one fix pass: if it still has findings, it is saved as it is and you are not asked again in that turn.
+
 <!-- generated:design-look:start -->
 <!-- Written from @nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
 

@@ -114,7 +114,7 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
                     check.ok ? (
                       <span className="inline-flex items-center gap-1 text-success"><CheckCircle2 className="size-3" aria-hidden /> {t('artifacts.history.checkOk')}</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-warning"><AlertTriangle className="size-3" aria-hidden /> {t('artifacts.history.checkProblems', { count: check.problems?.length ?? 1 })}</span>
+                      <span className="inline-flex items-center gap-1 text-warning"><AlertTriangle className="size-3" aria-hidden /> {t('artifacts.history.checkProblems', { count: (check.problems?.length ?? 0) + (check.lint?.length ?? 0) || 1 })}</span>
                     )
                   ) : null}
                 </span>

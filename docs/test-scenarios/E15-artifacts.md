@@ -572,21 +572,25 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/shared/src/artifacts/__tests__/design-guide.test.ts`
 - `packages/shared/src/artifacts/__tests__/guides.test.ts`
 
-## #252 [ART-19] The page contract, linted on every create and update
+## #252 ART-19: The page contract, linted on every create and update
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done. e2e `apps/electron/e2e/artifacts-contract.e2e.ts`; unit `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts` (the CodingAgent spec, ported), `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` ("the page contract lint of an html artifact (ART-19)"). The lint is `packages/server-core/src/artifacts/contract-lint.ts`.
 
-| ID | Acceptance criterion | Test |
+| ID | Acceptance criterion / corner case | Test |
 |---|---|---|
-| 252.1 | A page with a colour set only in its dark block gets the "light value missing" finding; the scripted fix makes v2 with no finding. | ⏳ Open |
-| 252.2 | A page loading `https://cdn.example.com/x.js` is refused; nothing is stored. | ⏳ Open |
-| 252.3 | A page with `alert('hi')` is refused naming the line. | ⏳ Open |
-| 252.4 | A clean starter template from ART-15 has zero findings. | ⏳ Open |
-| 252.5 | Unit tests port the CodingAgent spec cases (including different letter case for the same value not reported). | ⏳ Open |
+| 252.1 | A page with a colour set only in its dark block gets the "light value missing" finding; the scripted fix makes v2 with no finding. | ✅ e2e step 1: the create result says "1 finding. Version 1 is saved as it is." and names `--banner`; the agent's edit makes v2 "no findings"; v1's `check.lint` is `[darkOnly]` |
+| 252.2 | A page loading `https://cdn.example.com/x.js` is refused; nothing is stored. | ✅ e2e step 3 and unit: "nothing was written", still one artifact at v2 |
+| 252.3 | A page with `alert('hi')` is refused naming the line. | ✅ e2e step 3 ("alert() on line …") and unit (line 4, on create and on update; the update leaves the current version) |
+| 252.4 | A clean starter template from ART-15 has zero findings. | ✅ unit contract-lint.test.ts › the five starter templates |
+| 252.5 | Unit tests port the CodingAgent spec cases (including different letter case for the same value not reported). | ✅ unit contract-lint.test.ts (51 cases) |
+| 252.6 | Which findings block | Size over 5 MB, a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url`) and `alert`/`confirm`/`prompt` refuse the write; every other finding is kept on the version | ✅ unit › blocking split |
+| 252.7 | One fix pass | A later version in the same turn that still has findings is saved with them, and the agent is told not to fix again; a new turn asks again | ✅ unit tool-callbacks |
+| 252.8 | The viewer's Checks tab | Shows "Page contract, version N" with each finding (area, then text) or "No findings", for the version on show; History counts findings as problems | ✅ e2e step 2 (v2 none, v1 one `darkOnly`); axe light and dark |
+| 252.9 | Other types | `doc`, `code` and the rest are not linted | ✅ unit |
+| 252.10 | Corner: a page without the viewport meta | Finding `viewport` | ✅ unit |
+| 252.11 | Corner: a click on a created link inside an event handler | Not a self-started download; only a `.click()` at the top level of a script is | ✅ unit |
 
-**Tests that name this issue**
-
-- `packages/shared/src/artifacts/__tests__/guides.test.ts`
+Screenshots: `art19-checks-v2-light.png`, `art19-checks-v1-light.png`, `art19-checks-v1-dark.png`.
 
 ## #253 [ART-20] One look before replying: the render check at phone and desktop width, light and dark
 

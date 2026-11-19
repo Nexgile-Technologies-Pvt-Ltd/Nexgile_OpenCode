@@ -21,6 +21,7 @@ import type {
   ArtifactSaveFromChatResult,
   ArtifactType,
   ArtifactVersion,
+  ArtifactVersionCheck,
   ArtifactVersionResult,
 } from '@nexgile/core/types';
 import {
@@ -264,7 +265,7 @@ export class ArtifactService {
   /** Makes an artifact. Provenance comes from `writer`, never from `input`. */
   async create(
     workspace: ArtifactWorkspace,
-    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string },
+    input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     const { provenance, owner } = writer.facts
@@ -283,6 +284,7 @@ export class ArtifactService {
       ...(input.importedFrom ? { importedFrom: input.importedFrom } : {}),
       ...(input.savedFrom ? { savedFrom: input.savedFrom } : {}),
       ...(input.changeNote ? { changeNote: input.changeNote } : {}),
+      ...(input.check ? { check: input.check } : {}),
       author: writer.kind,
     };
     const written = await createArtifact(workspace.rootPath, storeInput);
@@ -331,7 +333,7 @@ export class ArtifactService {
   async update(
     workspace: ArtifactWorkspace,
     id: string,
-    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string },
+    input: { base: number; content?: string; edits?: readonly ArtifactTextEdit[]; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     assertArtifactId(id);
@@ -343,6 +345,7 @@ export class ArtifactService {
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
       changeNote: input.changeNote,
+      ...(input.check ? { check: input.check } : {}),
     });
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
     await this.pageFollows(workspace, id);
