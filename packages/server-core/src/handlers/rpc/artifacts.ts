@@ -7,6 +7,7 @@
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { pageConfigRelativePath } from '@nexgile/shared/pages'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type {
   ArtifactConfig,
@@ -21,6 +22,8 @@ import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
+import { readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
@@ -35,7 +38,31 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.DUPLICATE,
   RPC_CHANNELS.artifacts.DELETE,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+  RPC_CHANNELS.artifacts.GET_THUMBNAIL,
 ] as const
+
+/** A capture to make: the artifact's current version, in the schemes its type needs (ART-28). */
+export interface ArtifactThumbnailRequest {
+  workspaceId: string
+  workspaceRootPath: string
+  id: string
+}
+
+let enqueueThumbnail: ((req: ArtifactThumbnailRequest) => void) | null = null
+let thumbnailPush: ((workspaceId: string, event: { id: string; version: number }) => void) | null = null
+
+/**
+ * Installs the capturer (Electron main only, as for pages). Without one, created and updated
+ * artifacts get no thumbnail and gallery cards keep their placeholder.
+ */
+export function setArtifactThumbnailer(fn: ((req: ArtifactThumbnailRequest) => void) | null): void {
+  enqueueThumbnail = fn
+}
+
+/** Tells every window of the workspace that an artifact has a new thumbnail. */
+export function notifyArtifactThumbnail(workspaceId: string, id: string, version: number): void {
+  thumbnailPush?.(workspaceId, { id, version })
+}
 
 function workspaceOf(workspaceId: string): ArtifactWorkspace {
   const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -49,7 +76,19 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // One push per change, to every window of the workspace (the tools' writes go through here too).
   service.onChanged((workspaceId, event) => {
     pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, event)
+    // A new version of a visual type gets a thumbnail; an unchanged one is skipped by the capturer
+    if ((event.change === 'created' || event.change === 'updated') && event.artifact && artifactHasThumbnail(event.artifact.type) && enqueueThumbnail) {
+      const workspace = getWorkspaceByNameOrId(workspaceId)
+      if (workspace) enqueueThumbnail({ workspaceId: workspace.id, workspaceRootPath: workspace.rootPath, id: event.id })
+    }
   })
+  // A page's files the service changed (ART-10): poke the watcher so pages:changed goes out too.
+  service.onPageChanged((workspace, slug) => {
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, pageConfigRelativePath(slug))
+  })
+  thumbnailPush = (workspaceId, event) => {
+    pushTyped(server, RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED, { to: 'workspace', workspaceId }, workspaceId, event)
+  }
 
   /** The person writing, from a chat when `sessionId` names one (its provenance is looked up, never taken from input). */
   function userWriter(sessionId: string | undefined): ArtifactWriter {
@@ -119,4 +158,38 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       return { config: written.config, dropped }
     },
   )
+
+  // The current version's thumbnail, when one is captured for it; null otherwise (the card shows its placeholder)
+  server.handle(RPC_CHANNELS.artifacts.GET_THUMBNAIL, async (_ctx, workspaceId: string, id: string): Promise<ArtifactThumbnailImages | null> => {
+    const workspace = workspaceOf(workspaceId)
+    let current: { n: number; digest: string }
+    try {
+      current = (await readArtifactVersion(workspace.rootPath, id)).version
+    } catch {
+      return null
+    }
+    const digest = current.digest
+    // A page (ART-10) keeps the poster the page thumbnailer draws with its data: that is its thumbnail
+    const { loadPageConfig, getPageThumbnailPath, isThumbnailFresh } = await import('@nexgile/shared/pages')
+    const page = loadPageConfig(workspace.rootPath, id)
+    if (page) {
+      if (!isThumbnailFresh(page)) {
+        deps.sessionManager.enqueuePageThumbnail(workspace.id, workspace.rootPath, id)
+        return null
+      }
+      try {
+        const { readFileSync } = await import('node:fs')
+        return { version: current.n, digest, light: `data:image/jpeg;base64,${readFileSync(getPageThumbnailPath(workspace.rootPath, id)).toString('base64')}` }
+      } catch {
+        return null
+      }
+    }
+    const images = readArtifactThumbnailImages(workspace.rootPath, id, digest)
+    // A thumbnail made by an older version: ask for one of this version
+    if (!images && enqueueThumbnail) {
+      const config = await service.get(workspace, id)
+      if (config && artifactHasThumbnail(config.type)) enqueueThumbnail({ workspaceId: workspace.id, workspaceRootPath: workspace.rootPath, id })
+    }
+    return images
+  })
 }

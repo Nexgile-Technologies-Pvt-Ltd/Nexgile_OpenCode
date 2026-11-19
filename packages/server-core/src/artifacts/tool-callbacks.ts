@@ -9,6 +9,7 @@
  * tool input. Deleting asks the person and is refused where no one can answer.
  */
 
+import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
@@ -54,6 +55,8 @@ export interface ArtifactToolDeps {
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
   /** ART-24: the title of the session or thread that owns an artifact, for a refusal that names it. */
   ownerLabel?: (owner: ArtifactConfig['owner']) => string | undefined
+  /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
+  onPageDataWritten?: (slug: string) => void
   service?: ArtifactService
 }
 
@@ -174,7 +177,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         },
         { kind: 'agent', facts: deps.facts() },
       )
-      return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
+      return advice ? { ...result, check: advice } : result
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -203,7 +208,11 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           },
           { kind: 'agent', facts: deps.facts() },
         )
-        return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        if (written.config.type !== 'data') return result
+        const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
+        const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
+        return advice ? { ...result, check: advice } : result
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
           return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }
@@ -277,13 +286,18 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       assertMayChange(config)
       // ART-23: a data store is part of what a page shows and exports, so no credential goes in
       assertNoSecretInData(patch, id)
-      const { applyDataPatchAt } = await import('@nexgile/shared/pages')
+      const { applyDataPatchAt, loadPageConfig, writePageData } = await import('@nexgile/shared/pages')
       const paths = artifactPaths(deps.workspace.rootPath, id)
-      const applied = await applyDataPatchAt(
-        { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
-        patch,
-      )
+      // A page's artifact (ART-10): write_page_data's write, which also stamps page.json so the
+      // page view and its refresh status follow.
+      const applied = loadPageConfig(deps.workspace.rootPath, id)
+        ? (await writePageData(deps.workspace.rootPath, id, patch)).result
+        : await applyDataPatchAt(
+          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          patch,
+        )
       service.notifyData(deps.workspace, config)
+      if (loadPageConfig(deps.workspace.rootPath, id)) deps.onPageDataWritten?.(id)
       return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
     },
   }
@@ -313,6 +327,20 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
       ...(typeof parsed.type === 'string' ? { type: parsed.type as ArtifactType } : {}),
       ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
     }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The dashboard check of a data artifact's saved version (ART-34): what it holds and what to fix,
+ * as advice for the agent. Null for other types, or when the content does not compile.
+ */
+export function dashboardCheck(type: string, name: string, version: number, content: string): string | null {
+  if (type !== 'data') return null
+  try {
+    const compiled = compileDataArtifact(JSON.parse(content), name)
+    return dashboardCheckText(version, compiled, checkDashboard(compiled))
   } catch {
     return null
   }

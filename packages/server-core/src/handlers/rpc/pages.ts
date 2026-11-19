@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getArtifactService } from '../../artifacts/service'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -56,6 +57,17 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
   // independent of session pools. Clients live until the process exits
   // (same lifetime as the brokers above).
   const mcpPools = new Map<string, import('@nexgile/shared/mcp').McpClientPool>()
+
+  /** ART-10: a page is an html artifact; after a page write through this RPC its artifact follows. */
+  async function artifactFollows(workspaceId: string, workspaceRootPath: string, pageSlug: string, deleted = false): Promise<void> {
+    const workspace = { id: workspaceId, rootPath: workspaceRootPath }
+    try {
+      if (deleted) getArtifactService().pageDeleted(workspace, pageSlug)
+      else await getArtifactService().syncPage(workspace, pageSlug, { kind: 'user' })
+    } catch (error) {
+      log.warn(`The artifact of page ${pageSlug} did not follow: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   async function broadcastChanged(workspaceId: string, workspaceRootPath: string): Promise<void> {
     const { loadWorkspacePages } = await import('@nexgile/shared/pages')
@@ -208,7 +220,8 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
       content: input.content,
       refresh: input.refresh,
     })
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${page.slug}/page.json`)
+    await artifactFollows(workspace.id, workspace.rootPath, page.slug)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${page.slug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     // A page created with inline content gets a poster; empty pages wait for content.
     if (input.content !== undefined) {
@@ -229,7 +242,8 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { updatePage } = await import('@nexgile/shared/pages')
     const updated = updatePage(workspace.rootPath, pageSlug, patch)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+    await artifactFollows(workspace.id, workspace.rootPath, pageSlug)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     return updated
   })
@@ -241,7 +255,8 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { deleteLocalPage } = await import('@nexgile/shared/pages')
     const { publicCopyMayRemain } = await deleteLocalPage(workspace.rootPath, pageSlug)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+    await artifactFollows(workspace.id, workspace.rootPath, pageSlug, true)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Deleted page ${pageSlug}`)
     return { publicCopyMayRemain }
@@ -264,7 +279,8 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { savePageContent } = await import('@nexgile/shared/pages')
     const updated = savePageContent(workspace.rootPath, pageSlug, content)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+    await artifactFollows(workspace.id, workspace.rootPath, pageSlug)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     deps.sessionManager.enqueuePageThumbnail(workspaceId, workspace.rootPath, pageSlug)
     return updated
@@ -297,7 +313,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { addPageGrant } = await import('@nexgile/shared/pages')
     const grant = addPageGrant(workspace.rootPath, pageSlug, input)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     const target = grant.action.kind === 'script' ? grant.action.script : grant.action.sourceSlug
     log.info(`Issued page grant ${grant.id} on ${pageSlug} (${grant.action.kind}:${target})`)
@@ -311,7 +327,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { revokePageGrant } = await import('@nexgile/shared/pages')
     const removed = revokePageGrant(workspace.rootPath, pageSlug, grantId)
     if (removed) {
-      deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+      deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
       await broadcastChanged(workspaceId, workspace.rootPath)
       log.info(`Revoked page grant ${grantId} on ${pageSlug}`)
     }
@@ -420,7 +436,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
       authEnv: auth.envVars,
     })
     log.info(`[pages] published ${pageSlug} as Claude artifact ${updated.claudeArtifact?.url}`)
-    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `pages/${pageSlug}/page.json`)
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)
     return updated
   })

@@ -158,7 +158,7 @@ describe('script-executor', () => {
 
   describe('page refresh recording', () => {
     it('records the outcome on page.json after the run', async () => {
-      const pageDir = join(workspaceDir, 'pages', 'dash');
+      const pageDir = join(workspaceDir, 'artifacts', 'dash');
       mkdirSync(pageDir, { recursive: true });
       savePageConfig(workspaceDir, {
         schemaVersion: 1,
@@ -184,7 +184,7 @@ describe('script-executor', () => {
     });
 
     it('records failures with the captured stderr', async () => {
-      mkdirSync(join(workspaceDir, 'pages', 'dash'), { recursive: true });
+      mkdirSync(join(workspaceDir, 'artifacts', 'dash'), { recursive: true });
       savePageConfig(workspaceDir, {
         schemaVersion: 1,
         id: 'page_test0002',
@@ -256,8 +256,8 @@ describe('script-executor', () => {
         expect(env.NEXGILE_EVENT).toBe('SchedulerTick');
         expect(env.NEXGILE_WORKSPACE_PATH).toBe(workspaceDir);
         expect(env.NEXGILE_PAGE_SLUG).toBe('dash');
-        expect(env.NEXGILE_PAGE_DIR).toBe(join(workspaceDir, 'pages', 'dash'));
-        expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join(workspaceDir, 'pages', 'dash', 'data'));
+        expect(env.NEXGILE_PAGE_DIR).toBe(join(workspaceDir, 'artifacts', 'dash'));
+        expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join(workspaceDir, 'artifacts', 'dash', 'data'));
         expect(env.PATH).toBeUndefined();
         // Every key is NEXGILE_* or a documented essential
         const essentials = new Set(IS_WINDOWS

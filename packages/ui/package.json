@@ -17,11 +17,16 @@
     "./markdown": "./src/components/markdown/index.ts",
     "./artifacts": "./src/components/artifacts/index.ts",
     "./styles/artifact-theme.css": "./src/styles/artifact-theme.css",
+    "./artifacts/renderers": "./src/components/artifacts/renderers/index.ts",
+    "./artifacts/code-extensions": "./src/components/artifacts/renderers/code-extensions.ts",
+    "./artifacts/renderers/doc-and-code": "./src/components/artifacts/renderers/doc-and-code.ts",
+    "./artifacts/renderers/svg-and-mermaid": "./src/components/artifacts/renderers/svg-and-mermaid.ts",
     "./annotations/follow-up-state": "./src/components/annotations/follow-up-state.ts",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
+    "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
     "./styles": "./src/styles/index.css"
   },
   "dependencies": {
@@ -33,7 +38,9 @@
     "fflate": "^0.8.2",
     "nice-ticks": "^1.0.2",
     "unified": "^11.0.0",
-    "unist-util-visit": "^5.0.0"
+    "unist-util-visit": "^5.0.0",
+    "mdast-util-to-string": "^4.0.0",
+    "remark-parse": "^11.0.0"
   },
   "peerDependencies": {
     "@radix-ui/react-context-menu": ">=2.0.0",

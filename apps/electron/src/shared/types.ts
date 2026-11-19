@@ -1690,6 +1690,9 @@ export interface ElectronAPI {
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */
   importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
+  /** The gallery thumbnail of the current version (ART-28): data URLs per scheme, or null until one is captured. */
+  getArtifactThumbnail(workspaceId: string, id: string): Promise<{ version: number; digest: string; light?: string; dark?: string } | null>
+  onArtifactThumbnailChanged(callback: (workspaceId: string, event: { id: string; version: number }) => void): () => void
 
   // Automations
   getAutomations(workspaceId: string): Promise<unknown>

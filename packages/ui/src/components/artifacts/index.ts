@@ -22,3 +22,18 @@ export {
   resolveArtifactTheme,
   useArtifactTheme,
 } from './artifact-theme'
+export {
+  ArtifactGalleryCard,
+  useArtifactTypeLabel,
+  type ArtifactGalleryCardProps,
+  type ArtifactGalleryThumbnail,
+} from './gallery/ArtifactGalleryCard'
+export {
+  artifactTint,
+  galleryBadges,
+  galleryPreviewKind,
+  LIVE_PREVIEW_TYPES,
+  shortArtifactDate,
+  THUMBNAIL_TYPES,
+  type GalleryPreviewKind,
+} from './gallery/gallery-card'

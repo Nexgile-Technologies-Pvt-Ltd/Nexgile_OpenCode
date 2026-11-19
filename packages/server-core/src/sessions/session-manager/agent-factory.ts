@@ -1502,13 +1502,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspaceRootPath: managed.workspace.rootPath,
         log: (message: string) => sessionLog.info(message),
         onPagesMutated: async (pageSlug: string) => {
-          this.notifyConfigFileChange(managed.workspace.rootPath, `pages/${pageSlug}/page.json`)
+          this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${pageSlug}/page.json`)
           const { loadWorkspacePages } = await import('@nexgile/shared/pages')
           this.broadcastPagesChanged(managed.workspace.id, loadWorkspacePages(managed.workspace.rootPath))
         },
         onContentChanged: (pageSlug: string) => {
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
+        // ART-10: a page the agent makes is an html artifact; its provenance is this session's.
+        artifactFacts: () => artifactSessionFacts(managed),
       }),
       // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
       // through the one ArtifactService. Provenance is read from this session at each call.
@@ -1524,6 +1526,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         },
         // Same rule as a question's: a thread, a background sub-task or a run nobody watches cannot confirm.
         isAttended: () => isAttendedSession(managed) && !isThreadSession(managed.id) && !isBackgroundSubtask(managed.id),
+        onPageDataWritten: (slug) => {
+          this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${slug}/page.json`)
+        },
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

@@ -2,7 +2,10 @@
  * Page Storage
  *
  * CRUD operations for workspace-scoped pages.
- * Pages are stored at {workspaceRootPath}/pages/{pageSlug}/
+ * Pages are html artifacts (ART-10): a page's files live in its artifact's
+ * folder, {workspaceRootPath}/artifacts/{pageSlug}/, next to artifact.json and
+ * versions/. Pages made before ART-10 are moved there once
+ * (migrate-to-artifacts.ts); {workspaceRootPath}/pages/ is then left alone.
  *
  * Note: All functions take `workspaceRootPath` (absolute path to workspace
  * folder), NOT a workspace slug — same contract as projects/storage.ts.
@@ -37,6 +40,7 @@ import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
 import { validatePageConfig, assertValidPageSlug, isValidPageSlug } from './validation.ts';
 import type { CreatePageInput, LoadedPage } from './types.ts';
+import { ensurePagesMigrated } from './migrate-to-artifacts.ts';
 
 /** Filename of a page's config (also the watcher's completion marker) */
 export const PAGE_CONFIG_FILENAME = 'page.json';
@@ -64,10 +68,17 @@ const REFRESH_ERROR_MAX_LENGTH = 2000;
 // ============================================================
 
 /**
- * Get path to workspace pages directory.
+ * Get path to the folder that holds the workspace's pages: its artifacts
+ * folder (ART-10). Pages from before ART-10 are moved here first, once.
  */
 export function getWorkspacePagesPath(workspaceRootPath: string): string {
-  return join(workspaceRootPath, 'pages');
+  ensurePagesMigrated(workspaceRootPath);
+  return join(workspaceRootPath, 'artifacts');
+}
+
+/** A page's page.json relative to the workspace root (what the config watcher is told). */
+export function pageConfigRelativePath(pageSlug: string): string {
+  return `artifacts/${pageSlug}/${PAGE_CONFIG_FILENAME}`;
 }
 
 /**
@@ -76,7 +87,7 @@ export function getWorkspacePagesPath(workspaceRootPath: string): string {
 export function getPagePath(workspaceRootPath: string, pageSlug: string): string {
   // Single chokepoint: every page path (config/content/data/snapshot/store/
   // thumbnail, and thus delete/read/write) derives from here, so validating the
-  // slug once guarantees no on-disk path can escape {workspaceRoot}/pages/.
+  // slug once guarantees no on-disk path can escape {workspaceRoot}/artifacts/.
   assertValidPageSlug(pageSlug);
   return join(getWorkspacePagesPath(workspaceRootPath), pageSlug);
 }

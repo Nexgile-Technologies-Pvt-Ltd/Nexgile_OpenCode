@@ -94,6 +94,9 @@ import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
+import { ArtifactThumbnailer } from './artifact-thumbnailer'
+import { ThumbnailQueue } from './thumbnail-capture'
+import { notifyArtifactThumbnail, setArtifactThumbnailer } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
@@ -762,13 +765,23 @@ app.whenReady().then(async () => {
           // Page preview posters: offscreen capture is Electron-main-only. On
           // capture, nudge the watcher so the pages:changed push carries the
           // fresh thumbnail pointer to open grids.
+          // One capture queue for page and artifact posters (ART-28): one capture at a time
+          const thumbnailQueue = new ThumbnailQueue((m) => mainLog.info(m))
           const pageThumbnailer = new PageThumbnailer({
+            queue: thumbnailQueue,
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceRootPath, slug }) => {
-              sm.notifyConfigFileChange(workspaceRootPath, `pages/${slug}/page.json`)
+              sm.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`)
             },
           })
           sm.setPageThumbnailer((req) => pageThumbnailer.enqueue(req))
+          // Artifact gallery posters: after each version of a visual artifact, light and dark (ART-28)
+          const artifactThumbnailer = new ArtifactThumbnailer({
+            queue: thumbnailQueue,
+            log: (m) => mainLog.info(m),
+            onCaptured: ({ workspaceId, id }, version) => notifyArtifactThumbnail(workspaceId, id, version),
+          })
+          setArtifactThumbnailer((req) => artifactThumbnailer.enqueue(req))
           return sm
         },
         bindRpcServer: (sm, server) => sm.setRpcServer(server),

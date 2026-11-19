@@ -1,11 +1,12 @@
 # Pages
 
-Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and exportable as a self-contained HTML file or a PDF.
+Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Every page is an `html` artifact: its slug is its artifact id, and its folder is the artifact's folder. The page tools below are deprecated aliases kept for one release; prefer `create_artifact` (type `html`), `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data` and `delete_artifact`. Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and exportable as a self-contained HTML file or a PDF.
 
 ## Folder layout (managed — do not edit directly)
 
 ```
-{workspace}/pages/{slug}/
+{workspace}/artifacts/{slug}/
+├── artifact.json      # the artifact record (versions/ holds every version of index.html)
 ├── page.json          # config/manifest (watcher trigger — always written LAST)
 ├── index.html         # the page content (sha256 digest tracked in page.json)
 └── data/
@@ -174,7 +175,7 @@ A `script` grant lets a **local** page run a workspace-relative script on the ho
 
 ```js
 // Descriptor requested via grant-request:
-//   { kind: 'script', script: 'pages/<slug>/build.sh', runtime: 'bun'|'node'|'python3'?, args?: string[] }
+//   { kind: 'script', script: 'artifacts/<slug>/build.sh', runtime: 'bun'|'node'|'python3'?, args?: string[] }
 // The invocation is a BARE TRIGGER — script/runtime/args all come from the grant:
 window.parent.postMessage({
   protocol: 'craft-pages/v1', type: 'action',

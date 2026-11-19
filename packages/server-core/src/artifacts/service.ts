@@ -24,9 +24,14 @@ import type {
 } from '@nexgile/core/types';
 import {
   ArtifactStoreError,
+  changeArtifactConfig,
   createArtifact,
   deleteArtifact,
   listArtifactConfigs,
+  loadArtifactConfig,
+  serializeArtifactWrite,
+  artifactPaths,
+  sha256Of,
   listArtifactVersions,
   patchArtifactConfig,
   readArtifactConfig,
@@ -39,6 +44,15 @@ import {
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
 import { assertNoSecretInContent, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
+import {
+  ensurePagesMigrated,
+  importPageArtifactSync,
+  loadPageConfig,
+  loadPageContent,
+  loadWorkspacePages,
+  savePageContent,
+  updatePage,
+} from '@nexgile/shared/pages';
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
 
 /** The workspace an artifact call works in. */
@@ -53,6 +67,9 @@ export type ArtifactWriter =
   | { kind: 'user'; facts?: ArtifactSessionFacts };
 
 export type ArtifactChangeSink = (workspaceId: string, event: ArtifactChangedEvent) => void;
+
+/** Told when a page's files changed through the service (the config watcher's page.json marker). */
+export type ArtifactPageChangeSink = (workspace: ArtifactWorkspace, slug: string) => void;
 
 /** Rejects a path-like or malformed id with a clear error before it reaches the disk. */
 export function assertArtifactId(id: unknown): asserts id is string {
@@ -98,6 +115,98 @@ export function duplicateName(name: string): string {
 
 export class ArtifactService {
   private sinks = new Set<ArtifactChangeSink>();
+  private pageSinks = new Set<ArtifactPageChangeSink>();
+
+  /** Adds a listener for page files the service changed (ART-10). Returns a function that removes it. */
+  onPageChanged(sink: ArtifactPageChangeSink): () => void {
+    this.pageSinks.add(sink);
+    return () => this.pageSinks.delete(sink);
+  }
+
+  private pageChanged(workspace: ArtifactWorkspace, slug: string): void {
+    for (const sink of [...this.pageSinks]) {
+      try {
+        sink(workspace, slug);
+      } catch {
+        // A failing listener never stops a write.
+      }
+    }
+  }
+
+  /**
+   * Keeps a page's artifact in step with its page files (ART-10): gives a page
+   * with no record one (version 1 = index.html), writes the next version when
+   * index.html changed, and follows a rename. Called after every page write
+   * (page tools, pages RPC) and before a list. A page that is gone pushes
+   * `deleted` when it had a record. Returns the record, or null.
+   */
+  async syncPage(workspace: ArtifactWorkspace, slug: string, writer: ArtifactWriter = { kind: 'user' }): Promise<ArtifactConfig | null> {
+    if (!isArtifactId(slug)) return null;
+    ensurePagesMigrated(workspace.rootPath);
+    const folder = artifactPaths(workspace.rootPath, slug).folder;
+    const page = loadPageConfig(workspace.rootPath, slug);
+    if (!page) return null;
+
+    const existing = await loadArtifactConfig(workspace.rootPath, slug);
+    if (!existing) {
+      const created = await serializeArtifactWrite(folder, async () => {
+        if (await loadArtifactConfig(workspace.rootPath, slug)) return null;
+        // A page made through the page tools or the Pages screen: where it came from is the writer's.
+        const origin = writer.facts
+          ? { ...resolveArtifactProvenance(writer.facts, writer.kind), changeNote: undefined }
+          : undefined;
+        importPageArtifactSync(workspace.rootPath, page, loadPageContent(workspace.rootPath, slug) ?? '', origin);
+        return readArtifactConfig(workspace.rootPath, slug);
+      });
+      if (created) this.emit(workspace.id, slug, created.currentVersion, 'created', created);
+      return created ?? (await loadArtifactConfig(workspace.rootPath, slug));
+    }
+
+    let config = existing;
+    if (config.name !== page.name.trim()) {
+      config = await changeArtifactConfig(workspace.rootPath, slug, (c) => ({ ...c, name: page.name.trim(), updatedAt: new Date().toISOString() }));
+      this.emit(workspace.id, slug, config.currentVersion, 'renamed', config);
+    }
+    const content = loadPageContent(workspace.rootPath, slug);
+    if (content !== null) {
+      const current = await readArtifactVersion(workspace.rootPath, slug).catch(() => null);
+      if (!current || current.version.digest !== sha256Of(content)) {
+        const written = await updateArtifact(workspace.rootPath, slug, {
+          base: config.currentVersion,
+          content,
+          author: writer.kind,
+          sessionId: writer.facts?.sessionId || undefined,
+          turnId: writer.facts?.turnId || undefined,
+          changeNote: 'Page content changed',
+        });
+        config = written.config;
+        this.emit(workspace.id, slug, written.version.n, 'updated', config);
+      }
+    }
+    return config;
+  }
+
+  /** After a page was deleted through the pages tools or RPC: its artifact went with its folder. */
+  pageDeleted(workspace: ArtifactWorkspace, slug: string, version = 0): void {
+    this.emit(workspace.id, slug, version, 'deleted');
+  }
+
+  /** Gives every page of the workspace its record and current version (ART-10). */
+  private async syncPages(workspace: ArtifactWorkspace): Promise<void> {
+    ensurePagesMigrated(workspace.rootPath);
+    for (const page of loadWorkspacePages(workspace.rootPath)) {
+      await this.syncPage(workspace, page.config.slug).catch(() => null);
+    }
+  }
+
+  /** A page's index.html follows its artifact's current version (the page view, refresh and thumbnails read it). */
+  private async pageFollows(workspace: ArtifactWorkspace, id: string): Promise<void> {
+    if (!loadPageConfig(workspace.rootPath, id)) return;
+    const current = await readArtifactVersion(workspace.rootPath, id);
+    if (loadPageContent(workspace.rootPath, id) === current.content) return;
+    savePageContent(workspace.rootPath, id, current.content);
+    this.pageChanged(workspace, id);
+  }
 
   /** Adds a listener for every change (the RPC push). Returns a function that removes it. */
   onChanged(sink: ArtifactChangeSink): () => void {
@@ -117,11 +226,13 @@ export class ArtifactService {
   }
 
   async list(workspace: ArtifactWorkspace, filters: ArtifactListFilters = {}): Promise<ArtifactConfig[]> {
+    await this.syncPages(workspace);
     return filterArtifacts(await listArtifactConfigs(workspace.rootPath), filters);
   }
 
   async get(workspace: ArtifactWorkspace, id: string): Promise<ArtifactConfig | null> {
     assertArtifactId(id);
+    ensurePagesMigrated(workspace.rootPath);
     try {
       return await readArtifactConfig(workspace.rootPath, id);
     } catch (error) {
@@ -199,6 +310,7 @@ export class ArtifactService {
       changeNote: input.changeNote,
     });
     this.emit(workspace.id, id, written.version.n, 'updated', written.config);
+    await this.pageFollows(workspace, id);
     return written;
   }
 
@@ -217,7 +329,10 @@ export class ArtifactService {
       turnId: writer.facts?.turnId || undefined,
       ...(base !== undefined ? { base } : {}),
     });
-    if (written.restored) this.emit(workspace.id, id, written.version.n, 'updated', written.config);
+    if (written.restored) {
+      this.emit(workspace.id, id, written.version.n, 'updated', written.config);
+      await this.pageFollows(workspace, id);
+    }
     return written.config;
   }
 
@@ -225,6 +340,10 @@ export class ArtifactService {
     assertArtifactId(id);
     const config = await patchArtifactConfig(workspace.rootPath, id, { name });
     this.emit(workspace.id, id, config.currentVersion, 'renamed', config);
+    if (loadPageConfig(workspace.rootPath, id)) {
+      updatePage(workspace.rootPath, id, { name: config.name });
+      this.pageChanged(workspace, id);
+    }
     return config;
   }
 
@@ -266,8 +385,10 @@ export class ArtifactService {
   async delete(workspace: ArtifactWorkspace, id: string): Promise<void> {
     assertArtifactId(id);
     const config = await readArtifactConfig(workspace.rootPath, id);
+    const wasPage = !!loadPageConfig(workspace.rootPath, id);
     await deleteArtifact(workspace.rootPath, id);
     this.emit(workspace.id, id, config.currentVersion, 'deleted');
+    if (wasPage) this.pageChanged(workspace, id);
   }
 }
 

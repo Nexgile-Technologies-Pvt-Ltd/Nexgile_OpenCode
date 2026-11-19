@@ -61,8 +61,8 @@ describe('createPagesScriptExecutor', () => {
     expect(env.NEXGILE_WORKSPACE_PATH).toBe('/tmp/ws')
     expect(env.NEXGILE_PAGE_SLUG).toBe('dash')
     // Joined with the host's separator, as the runner builds them for the local workspace
-    expect(env.NEXGILE_PAGE_DIR).toBe(join('/tmp/ws', 'pages', 'dash'))
-    expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join('/tmp/ws', 'pages', 'dash', 'data'))
+    expect(env.NEXGILE_PAGE_DIR).toBe(join('/tmp/ws', 'artifacts', 'dash'))
+    expect(env.NEXGILE_PAGE_DATA_DIR).toBe(join('/tmp/ws', 'artifacts', 'dash', 'data'))
     // never leaks non-CRAFT secrets
     expect(env.ANTHROPIC_API_KEY).toBeUndefined()
   })
