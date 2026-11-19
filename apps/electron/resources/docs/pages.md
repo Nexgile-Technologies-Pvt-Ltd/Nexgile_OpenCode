@@ -223,6 +223,39 @@ CREATE TABLE IF NOT EXISTS timeseries (series TEXT NOT NULL, t INTEGER NOT NULL,
 
 (kv `value` is JSON-encoded; snapshot shape as shown above. Simpler alternative: skip the script and update the page yourself with `write_page_data`.)
 
+## Design: the look
+
+### Treatment
+
+Choose the treatment from the request before anything else:
+- Utilitarian, for tools, settings, forms, reports, plans, memos and dashboards: polished, a real type hierarchy, considered spacing, a proper palette, no gigantic hero, few flourishes.
+- Editorial, for a landing page, a launch, a game or a page people keep or share: a distinctive point of view and one real aesthetic risk, with the boldness in one place and the rest quiet.
+- When unsure, utilitarian: a well-composed page is always acceptable; an over-designed visual identity sometimes isn't.
+
+### Palette
+
+Who decides the look: the person's own words first, then the project's own tokens, then your own choices for this subject.
+- Project tokens first: a Tailwind config (`theme.colors` or `theme.extend.colors`, an `@theme` block in Tailwind v4), CSS variables in a global stylesheet, or a theme or tokens file. Where the project has them, use their names and values exactly and add only what is missing.
+- Otherwise choose the palette from the subject: its world, its audience and its job (a bakery's flour, crust and oven; a clinic's calm; a trading desk's density). Name the choice in one line of your reply, in plain words and without hex values, for example "Palette: warm flour neutrals with a crust-brown accent, from the bakery itself."
+- There is no default palette: never fall back to slate with an indigo or violet accent. Neutrals are chosen too: a grey with a slight bias toward the accent's hue; pure white or near-black only on purpose.
+
+### Typography
+
+Type: one display face for titles, used with restraint, and one text face for everything else (a mono face only for code and figures), each with a real fallback stack. Take every size from one scale, never an ad-hoc value; keep running text near 65 characters wide; balance headings (`text-wrap: balance`) and give uppercase labels a little letter-spacing.
+
+### Avoid the AI look
+
+Before you write the page, check your plan against this list and change anything that matches, unless the person asked for it (their direction always wins):
+- [ ] Not a purple-to-blue gradient hero on white
+- [ ] Not slate or zinc greys with one indigo or violet accent on everything
+- [ ] Not warm cream (#F4F1EA) with a serif and terracotta as the default look
+- [ ] Not near-black with one acid-green or vermilion pop
+- [ ] Not broadsheet hairlines with dense columns
+- [ ] Not emoji as section markers
+- [ ] Not everything centred
+- [ ] Not large rounded corners on everything
+- [ ] Not an accent rail on rounded cards (a coloured left border on a rounded box, callouts and notes included)
+
 ## Sharing
 
 Pages are not published online. Users export a page from its **Export** button, as one offline HTML file (the page plus its current data snapshot; scripts keep working, source actions are refused) or as a PDF. With a Claude account connected, the desktop app's **Publish as Claude artifact** puts the page on claude.ai (with its current data snapshot, view-only). You don't export or publish pages yourself — but remember: exported copies block all network egress and disable source actions, which is why inline-everything authoring matters.

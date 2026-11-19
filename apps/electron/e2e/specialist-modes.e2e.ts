@@ -4,6 +4,9 @@
  * - The `/` menu's Modes list them after the core modes, with the Coding Agent's names.
  * - UI Designer writes agent_generated/ui-preview/login-screen.html and is refused src/App.tsx;
  *   the turn then shows a Preview button that opens the preview rendered.
+ * - UI Designer's instructions (ART-06, #239) carry the looks to avoid and the project-tokens-first
+ *   rule, and no longer the fixed slate + indigo/violet palette; the folder has a Tailwind config with
+ *   `primary: '#0f766e'`, the scenario the rule is for.
  * - Translate's instructions reach the model.
  *
  * The app runs the Pi backend against the fake model; what the agent was offered and told is read
@@ -24,6 +27,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
 import { openSlashMenu, pickMode, slashMenu, slashModeRow } from './support/modes'
+import { AI_LOOKS_TO_AVOID } from '@nexgile/shared/artifacts/design-guide'
 
 let llm: FakeLlmServer | undefined
 
@@ -81,6 +85,8 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
   mkdirSync(join(project, 'src'), { recursive: true })
+  // The project's own tokens: what UI Designer is told to use first
+  writeFileSync(join(project, 'tailwind.config.js'), "module.exports = { theme: { extend: { colors: { primary: '#0f766e' } } } }\n")
 
   llm = await startFakeLlmServer({
     reply: 'Design ready.',
@@ -127,6 +133,15 @@ test('specialist modes: listed after the core modes, UI Designer previews, Trans
   const designTurn = await agentRequest('DESIGN_LOGIN', from)
   expect(systemPromptText(designTurn.body)).toContain('<mode slug="ui-designer" name="UI Designer">')
   expect(systemPromptText(designTurn.body)).toContain('In Nexgile\n  Code the app puts a Preview button')
+  // ART-06: the avoid list, the treatment, project tokens first; no fixed indigo/violet default
+  const designPrompt = systemPromptText(designTurn.body)
+  expect(designPrompt).toContain('AVOID THE AI LOOK')
+  for (const look of AI_LOOKS_TO_AVOID) expect(designPrompt).toContain(`- [ ] Not ${look}`)
+  expect(designPrompt).toContain("the person's own words first, then the project's own tokens, then your own choices for this subject")
+  expect(designPrompt).toContain('Project tokens first: a Tailwind config')
+  expect(designPrompt).toContain('use their names and values exactly')
+  expect(designPrompt).toContain('Utilitarian, for tools, settings, forms')
+  expect(designPrompt).not.toContain('indigo/violet accent')
   expect(offeredTools(designTurn)).toContain('write')
   expect(offeredTools(designTurn)).not.toContain('bash')
   const [preview, source] = await toolResults(from, 2)
