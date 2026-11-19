@@ -228,6 +228,11 @@ export const CHANNEL_MAP = {
   getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),
   sendOpenTelemetryTest: invoke(RPC_CHANNELS.telemetry.SEND_OTEL_TEST),
 
+  // Design systems for artifacts (ART-32, #265)
+  getDesignSystem: invoke(RPC_CHANNELS.designSystem.GET),
+  saveDesignSystemAsDefault: invoke(RPC_CHANNELS.designSystem.SAVE_AS_DEFAULT),
+  editDesignSystem: invoke(RPC_CHANNELS.designSystem.EDIT),
+
   // Office add-ins (#71)
   getOfficeState: invoke(RPC_CHANNELS.office.GET_STATE),
   setOfficeSettings: invoke(RPC_CHANNELS.office.SET_SETTINGS),
@@ -931,6 +936,20 @@ export const CHANNEL_MAP = {
   getPageThumbnail: invoke(RPC_CHANNELS.pages.GET_THUMBNAIL),
   regeneratePageThumbnail: invoke(RPC_CHANNELS.pages.REGENERATE_THUMBNAIL),
   onPagesChanged: listener(RPC_CHANNELS.pages.CHANGED),
+
+  // Artifacts (ART-08)
+  listArtifacts: invoke(RPC_CHANNELS.artifacts.LIST),
+  getArtifact: invoke(RPC_CHANNELS.artifacts.GET),
+  getArtifactVersion: invoke(RPC_CHANNELS.artifacts.GET_VERSION),
+  listArtifactVersions: invoke(RPC_CHANNELS.artifacts.LIST_VERSIONS),
+  createArtifact: invoke(RPC_CHANNELS.artifacts.CREATE),
+  updateArtifact: invoke(RPC_CHANNELS.artifacts.UPDATE),
+  restoreArtifactVersion: invoke(RPC_CHANNELS.artifacts.RESTORE_VERSION),
+  renameArtifact: invoke(RPC_CHANNELS.artifacts.RENAME),
+  pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
+  duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),
+  deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
+  onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
 
   // Automations
   getAutomations: invoke(RPC_CHANNELS.automations.GET),

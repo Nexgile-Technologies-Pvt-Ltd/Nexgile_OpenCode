@@ -25,6 +25,7 @@ import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
 import { registerPagesHandlers } from './pages'
+import { registerArtifactsHandlers } from './artifacts'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
 import { registerCatalogHandlers } from './catalog'
@@ -46,6 +47,7 @@ import { registerTelemetryHandlers } from './telemetry'
 import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
 import { registerOfficeHandlers } from './office'
+import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { registerChatContextHandlers } from './chat-context'
@@ -72,6 +74,7 @@ export function registerCoreRpcHandlers(
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerPagesHandlers(server, deps)
+  registerArtifactsHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
   registerCodingReposHandlers(server, deps)
   registerSourceControlHandlers(server, deps)
@@ -96,6 +99,7 @@ export function registerCoreRpcHandlers(
   registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerOfficeHandlers(server, deps)
+  registerDesignSystemHandlers(server)
   registerWorkbenchHandlers(server, deps)
   registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)

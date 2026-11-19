@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Sparkles,
   SquareTerminal,
+  SwatchBook,
   Tag,
   ToggleRight,
   UserCircle,
@@ -60,6 +61,7 @@ export const McpMarketplaceIcon = ({ className }: IconProps) => <Server classNam
 export const SkillsMarketplaceIcon = ({ className }: IconProps) => <Store className={className} />
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
+export const ArtifactsSettingsIcon = ({ className }: IconProps) => <SwatchBook className={className} />
 export const OfficeSettingsIcon = ({ className }: IconProps) => <FileSpreadsheet className={className} />
 export const EnterpriseSettingsIcon = ({ className }: IconProps) => <Activity className={className} />
 export const OutputIcon = ({ className }: IconProps) => <ScrollText className={className} />
@@ -98,4 +100,5 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   memory: MemoryIcon,
   threads: ThreadsSettingsIcon,
   office: OfficeSettingsIcon,
+  artifacts: ArtifactsSettingsIcon,
 }

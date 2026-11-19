@@ -1156,6 +1156,12 @@ export interface ElectronAPI {
   getMcpApprovedEnvVars(): Promise<McpApprovedEnvVarSettings>
   setMcpApprovedEnvVars(variables: string[] | null): Promise<McpApprovedEnvVarSettings>
 
+  // Design systems for artifacts (ART-32, #265): the one in force for a folder, every token with its file
+  getDesignSystem(folder?: string): Promise<import('@nexgile/shared/design-system/browser').DesignSystemView>
+  saveDesignSystemAsDefault(folder?: string): Promise<import('@nexgile/shared/design-system/browser').DesignSystemView>
+  /** The tokens.json to open for editing (the code's tokens are first written into the folder's .nexgile/design-system/) */
+  editDesignSystem(folder?: string): Promise<{ file: string; view: import('@nexgile/shared/design-system/browser').DesignSystemView }>
+
   // Office add-ins for Excel and PowerPoint (#71)
   getOfficeState(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
   setOfficeSettings(patch: Partial<import('@nexgile/shared/office').OfficeBridgeSettings>): Promise<import('@nexgile/shared/office').OfficeBridgeState>
@@ -1657,6 +1663,23 @@ export interface ElectronAPI {
   /** Request a (re)capture of a page's poster (no-op on hosts without a capturer). */
   regeneratePageThumbnail(workspaceId: string, pageSlug: string): Promise<boolean>
   onPagesChanged(callback: (workspaceId: string, pages: import('@nexgile/shared/pages/types').LoadedPage[]) => void): () => void
+
+  // Artifacts (ART-08): typed, versioned artifacts of the workspace
+  listArtifacts(workspaceId: string, filters?: import('@nexgile/core/types').ArtifactListFilters): Promise<import('@nexgile/core/types').ArtifactConfig[]>
+  getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
+  /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
+  getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
+  listArtifactVersions(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactVersion[]>
+  /** The person makes an artifact; with `sessionId`, its provenance is that chat's (looked up by the server). */
+  createArtifact(workspaceId: string, input: import('@nexgile/core/types').ArtifactCreateRequest): Promise<import('@nexgile/core/types').ArtifactConfig>
+  /** The person's own edit: refused with stale_base when `base` is not the current version. */
+  updateArtifact(workspaceId: string, id: string, input: import('@nexgile/core/types').ArtifactUpdateRequest): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; version: import('@nexgile/core/types').ArtifactVersion }>
+  restoreArtifactVersion(workspaceId: string, id: string, n: number, base?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
+  renameArtifact(workspaceId: string, id: string, name: string): Promise<import('@nexgile/core/types').ArtifactConfig>
+  pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
+  duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>
+  deleteArtifact(workspaceId: string, id: string): Promise<void>
+  onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
 
   // Automations
   getAutomations(workspaceId: string): Promise<unknown>

@@ -383,6 +383,8 @@ export interface ISessionManager {
    * placeholder tile.
    */
   enqueuePageThumbnail(workspaceId: string, workspaceRootPath: string, slug: string): void
+  /** ART-08: what the server knows about a session for artifact provenance; null for an unknown session. */
+  getArtifactSessionFacts(sessionId: string): import('../artifacts/provenance').ArtifactSessionFacts | null
 
   // ---------------------------------------------------------------------------
   // Server-level observability
