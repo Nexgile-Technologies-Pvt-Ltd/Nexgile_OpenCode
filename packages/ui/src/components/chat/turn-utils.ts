@@ -237,6 +237,84 @@ export function completedTaskResult(activities: readonly ActivityItem[]): { id: 
   return undefined
 }
 
+/** The artifact tools whose calls put a card under the reply (ART-21). */
+const ARTIFACT_WRITE_TOOL = /(?:^|__)(create_artifact|update_artifact)$/
+
+/** One card under a reply (ART-21): an artifact the turn made or changed, or one still being written. */
+export type TurnArtifactCard =
+  | {
+      kind: 'ref'
+      /** The tool activity that wrote it (stable key) */
+      key: string
+      id: string
+      /** The version this turn produced */
+      version: number
+      action: 'created' | 'updated'
+      type?: string
+      name?: string
+    }
+  | {
+      kind: 'writing'
+      key: string
+      /** The id an update names; absent on a create */
+      id?: string
+      type?: string
+      name?: string
+    }
+
+/**
+ * The cards a turn shows under its reply, in the order the calls ran (ART-21): one per artifact the
+ * turn made or changed, at the last version the turn wrote (a create then two updates of the same
+ * artifact is one card, "Version 3"), plus a "Writing…" card for each call still running. Failed
+ * calls, reads and type-only guide calls (no result ref) show nothing; a delete leaves the card,
+ * which then reads "Deleted" from the store.
+ */
+export function turnArtifactCards(activities: readonly ActivityItem[]): TurnArtifactCard[] {
+  const cards: TurnArtifactCard[] = []
+  const byId = new Map<string, number>()
+  for (const activity of activities) {
+    if (activity.type !== 'tool') continue
+    const ref = activity.artifact
+    if (ref) {
+      // A delete keeps the card: the card itself says "Deleted", from the store
+      if (ref.action === 'deleted') continue
+      const at = byId.get(ref.id)
+      const previous = at !== undefined ? cards[at] : undefined
+      const card: TurnArtifactCard = {
+        kind: 'ref',
+        key: previous?.key ?? activity.id,
+        id: ref.id,
+        version: ref.version,
+        action: previous?.kind === 'ref' && previous.action === 'created' ? 'created' : ref.action,
+        ...(ref.type ?? previous?.type ? { type: ref.type ?? previous?.type } : {}),
+        ...(ref.name ?? previous?.name ? { name: ref.name ?? previous?.name } : {}),
+      }
+      if (at !== undefined) cards[at] = card
+      else {
+        byId.set(ref.id, cards.length)
+        cards.push(card)
+      }
+      continue
+    }
+    if (activity.status !== 'running' && activity.status !== 'pending') continue
+    if (!ARTIFACT_WRITE_TOOL.test(activity.toolName ?? '')) continue
+    const input = (activity.toolInput ?? {}) as { id?: unknown; type?: unknown; name?: unknown; content?: unknown; edits?: unknown }
+    // create_artifact with only a type asks for the type's guide: nothing is being written
+    const isCreate = /create_artifact$/.test(activity.toolName ?? '')
+    if (isCreate && input.content === undefined) continue
+    const id = typeof input.id === 'string' ? input.id : undefined
+    if (id && byId.has(id)) continue
+    cards.push({
+      kind: 'writing',
+      key: activity.id,
+      ...(id ? { id } : {}),
+      ...(typeof input.type === 'string' ? { type: input.type } : {}),
+      ...(typeof input.name === 'string' ? { name: input.name } : {}),
+    })
+  }
+  return cards
+}
+
 function messageToActivity(message: Message, existingActivities: ActivityItem[] = []): ActivityItem {
   const activity: ActivityItem = {
     id: message.id,
@@ -249,6 +327,7 @@ function messageToActivity(message: Message, existingActivities: ActivityItem[] 
     intent: message.toolIntent,
     displayName: message.toolDisplayName,  // LLM-generated human-friendly name
     ...(message.toolDiffStats ? { diffStats: message.toolDiffStats } : {}),
+    ...(message.artifact ? { artifact: message.artifact } : {}),
     toolDisplayMeta: message.toolDisplayMeta,  // Embedded metadata with base64 icon for viewer
     timestamp: message.timestamp,
     error: message.isError && !isEmptyConflictMarkerResult(message.toolName, message.toolInput, message.toolResult) && !isEmptySearchResult(message.toolName, message.toolInput, message.toolResult)

@@ -25,7 +25,7 @@ import type {
   CreateArtifactToolInput,
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
-import { ArtifactStaleError, applyTextEdits, artifactPaths } from '@nexgile/shared/artifacts/store'
+import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
@@ -322,4 +322,28 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
 export function artifactRefFromDelete(toolName: string, input: Record<string, unknown> | undefined, isError: boolean): ArtifactToolRef | null {
   if (isError || bareToolName(toolName) !== 'delete_artifact' || typeof input?.id !== 'string') return null
   return { id: input.id, version: 0, action: 'deleted' }
+}
+
+/** The referrer a chat card registers its version under (ART-21): one per tool message. */
+export function artifactCardReferrer(sessionId: string, messageId: string): string {
+  return `chat:${sessionId}:${messageId}`
+}
+
+/**
+ * Registers the version a chat card shows (ART-21), so pruning (ART-07) never removes it.
+ * Best effort: a failure (the artifact was deleted meanwhile) leaves the card to say so.
+ */
+export async function referenceArtifactCardVersion(
+  workspaceRootPath: string,
+  sessionId: string,
+  messageId: string,
+  ref: ArtifactToolRef,
+): Promise<boolean> {
+  if (ref.action === 'deleted' || ref.version < 1) return false
+  try {
+    await setArtifactVersionReference(workspaceRootPath, ref.id, artifactCardReferrer(sessionId, messageId), ref.version)
+    return true
+  } catch {
+    return false
+  }
 }

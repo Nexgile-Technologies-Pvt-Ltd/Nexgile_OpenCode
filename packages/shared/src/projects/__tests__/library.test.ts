@@ -12,8 +12,12 @@ import {
   addProjectLibraryFolder,
   listProjectLibrary,
   pickFolderFiles,
+  LIBRARY_VERSIONS_KEPT,
+  copyProjectLibrary,
+  getLibraryVersionsPath,
   removeProjectLibraryItem,
   replaceProjectLibraryItem,
+  restoreProjectLibraryVersion,
   saveSessionOutputToLibrary,
   saveThreadDeliveriesToLibrary,
 } from '../library.ts';
@@ -176,7 +180,7 @@ describe('original changed, Replace', () => {
 });
 
 describe('a session output', () => {
-  it('appears with the session name; saving again replaces its copy', () => {
+  it('appears with the session name; saving again adds a version', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const work = join(tempDir, 'work');
     const sessionDir = join(tempDir, 'sessions', 's1');
@@ -202,7 +206,7 @@ describe('a session output', () => {
     write(join(sessionDir, 'data', 'chart.png'), 'png');
     expect(saveSessionOutputToLibrary(workspaceRoot, slug, { ...input, path: join(sessionDir, 'data', 'chart.png') }).entry.name).toBe('chart.png');
     // Replace is for the person's own files.
-    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, first.entry.id)).toThrow('report.csv came from a session: the session replaces it when it saves it again.');
+    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, first.entry.id)).toThrow('report.csv came from a session: the session adds a new version when it saves it again, and earlier versions are kept.');
   });
 
   it('refuses a file outside where the session works', () => {
@@ -237,7 +241,7 @@ describe('THR-19: the limits, in the Coding Agent\'s words', () => {
 });
 
 describe('THR-19: files a thread delivers', () => {
-  it('copies them in with the thread, and its next report of the same file replaces the copy', () => {
+  it('copies them in with the thread, and its next report of the same file adds a version', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const work = join(tempDir, 'worktree');
     write(join(work, 'out', 'report.pdf'), 'v1');
@@ -261,7 +265,7 @@ describe('THR-19: files a thread delivers', () => {
     // Another thread's file of the same name gets its own copy.
     expect(saveThreadDeliveriesToLibrary(workspaceRoot, slug, { ...input, threadId: 'thr_bbb', files: ['out/report.pdf'] }).copied[0]!.name).toBe('report (2).pdf');
     // Replace is for the person's own files.
-    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, report.id)).toThrow('report.pdf was delivered by a thread: its next report of the file replaces it.');
+    expect(() => replaceProjectLibraryItem(workspaceRoot, slug, report.id)).toThrow('report.pdf was delivered by a thread: its next report of the file adds a new version, and earlier versions are kept.');
   });
 
   it('skips a file outside where the thread works, a link, a folder and one over 480 MB', () => {
@@ -305,3 +309,133 @@ describe('files put in another way, and Remove', () => {
     expect(listProjectLibrary(workspaceRoot, slug)).toEqual([]);
   });
 });
+
+describe('ART-03: versions', () => {
+  function threadSetup() {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const work = join(tempDir, 'worktree');
+    const input = { threadId: 'thr_aaa', threadTitle: 'Report', where: work, files: ['report.md'] };
+    const deliver = (text: string) => {
+      write(join(work, 'report.md'), text);
+      return saveThreadDeliveriesToLibrary(workspaceRoot, slug, input).copied[0]!;
+    };
+    const row = () => listProjectLibrary(workspaceRoot, slug).find(e => e.name === 'report.md')!;
+    return { slug, deliver, row };
+  }
+
+  it('a thread delivering report.md twice with different text keeps one row with two versions', () => {
+    const { slug, deliver, row } = threadSetup();
+    deliver('# First');
+    deliver('# Second');
+    const entry = row();
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(1);
+    expect(entry.version).toBe(2);
+    expect(entry.versionList!.map(v => [v.n, v.current])).toEqual([[1, false], [2, true]]);
+    expect(readFileSync(entry.versionList![0]!.path, 'utf-8')).toBe('# First');
+    expect(readFileSync(entry.versionList![1]!.path, 'utf-8')).toBe('# Second');
+    expect(entry.versionList![1]!.path).toBe(entry.absolutePath);
+    expect(entry.versionList![0]!.size).toBe(Buffer.byteLength('# First'));
+    // Earlier versions are kept outside assets/, so no session's file list names them.
+    expect(entry.versionList![0]!.path.startsWith(getLibraryVersionsPath(workspaceRoot, slug, entry.id))).toBe(true);
+    expect(buildProjectPromptContext(workspaceRoot, loadProject(workspaceRoot, slug)!).assets.map(a => a.filename)).toEqual(['report.md']);
+  });
+
+  it('identical content adds no version', () => {
+    const { deliver, row } = threadSetup();
+    deliver('# Same');
+    const again = deliver('# Same');
+    expect(again.versions).toHaveLength(1);
+    expect(row().version).toBe(1);
+    expect(row().versionList).toHaveLength(1);
+  });
+
+  it('a session saving the same file again adds a version, and the same content none', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const work = join(tempDir, 'work');
+    write(join(work, 'out.csv'), 'a\n');
+    const input = { path: 'out.csv', baseDir: work, allowedRoots: [work], sessionId: 's1', sessionName: 'S' };
+    expect(saveSessionOutputToLibrary(workspaceRoot, slug, input)).toMatchObject({ replaced: false, version: 1, unchanged: false });
+    expect(saveSessionOutputToLibrary(workspaceRoot, slug, input)).toMatchObject({ replaced: true, version: 1, unchanged: true });
+    write(join(work, 'out.csv'), 'a\nb\n');
+    const second = saveSessionOutputToLibrary(workspaceRoot, slug, input);
+    expect(second).toMatchObject({ replaced: true, version: 2, unchanged: false });
+    expect(second.entry.versionList!.map(v => v.n)).toEqual([1, 2]);
+  });
+
+  it('Restore v1 creates v3 equal to v1', () => {
+    const { slug, deliver, row } = threadSetup();
+    deliver('# First');
+    deliver('# Second');
+    const { entry, added } = restoreProjectLibraryVersion(workspaceRoot, slug, row().id, 1);
+    expect(added).toBe(true);
+    expect(entry.version).toBe(3);
+    expect(entry.versionList!.map(v => v.n)).toEqual([1, 2, 3]);
+    expect(entry.versionList![2]!.restoredFrom).toBe(1);
+    expect(readFileSync(entry.absolutePath, 'utf-8')).toBe('# First');
+    expect(readFileSync(entry.versionList![1]!.path, 'utf-8')).toBe('# Second');
+    // Restoring the current version adds nothing; an unknown one is refused.
+    expect(restoreProjectLibraryVersion(workspaceRoot, slug, row().id, 3).added).toBe(false);
+    expect(() => restoreProjectLibraryVersion(workspaceRoot, slug, row().id, 9)).toThrow('Version 9 of report.md is no longer kept.');
+  });
+
+  it('the 21st version prunes v2, keeping v1 and v21', () => {
+    const { deliver, row } = threadSetup();
+    for (let n = 1; n <= LIBRARY_VERSIONS_KEPT + 1; n++) deliver(`# Version ${n}`);
+    const entry = row();
+    const numbers = entry.versionList!.map(v => v.n);
+    expect(numbers).toHaveLength(LIBRARY_VERSIONS_KEPT);
+    expect(numbers[0]).toBe(1);
+    expect(numbers).not.toContain(2);
+    expect(numbers.at(-1)).toBe(21);
+    expect(readFileSync(entry.versionList![0]!.path, 'utf-8')).toBe('# Version 1');
+    expect(existsSync(join(entry.versionList![0]!.path, '..', '..', 'v2'))).toBe(false);
+    expect(readFileSync(entry.absolutePath, 'utf-8')).toBe('# Version 21');
+  });
+
+  it('a library written before versions loads with every item at v1 and nothing lost', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const assets = getProjectAssetsPath(workspaceRoot, slug);
+    write(join(assets, 'report.md'), '# Old');
+    write(join(assets, 'notes.txt'), 'notes');
+    mkdirSync(join(assets, 'docs'), { recursive: true });
+    write(join(assets, 'docs', 'a.md'), 'a');
+    const fixture = {
+      version: 1,
+      items: [
+        { id: 'lib_report', name: 'report.md', kind: 'file', origin: 'produced', source: join(tempDir, 'wt', 'report.md'), threadId: 'thr_aaa', threadTitle: 'T', copiedAt: 1000 },
+        { id: 'lib_notes', name: 'notes.txt', kind: 'file', origin: 'added', source: join(outside, 'notes.txt'), sourceSize: 5, sourceMtimeMs: 1, copiedAt: 2000 },
+        { id: 'lib_docs', name: 'docs', kind: 'folder', origin: 'added', source: join(outside, 'docs'), files: 1, copiedAt: 3000 },
+      ],
+    };
+    writeFileSync(join(assets, '..', 'library.json'), JSON.stringify(fixture));
+    const entries = listProjectLibrary(workspaceRoot, slug);
+    expect(entries.map(e => [e.id, e.name, e.version])).toEqual([
+      ['lib_docs', 'docs', 1], ['lib_notes', 'notes.txt', 1], ['lib_report', 'report.md', 1],
+    ]);
+    const report = entries.find(e => e.id === 'lib_report')!;
+    expect(report.versionList).toEqual([{ n: 1, copiedAt: 1000, size: 5, path: report.absolutePath, current: true }]);
+    expect(entries.find(e => e.id === 'lib_docs')!.versionList).toBeUndefined();
+    // The thread's next report of the file makes it v2, keeping the old copy as v1.
+    write(join(tempDir, 'wt', 'report.md'), '# New');
+    saveThreadDeliveriesToLibrary(workspaceRoot, slug, { threadId: 'thr_aaa', threadTitle: 'T', where: join(tempDir, 'wt'), files: ['report.md'] });
+    const after = listProjectLibrary(workspaceRoot, slug).find(e => e.id === 'lib_report')!;
+    expect(after.version).toBe(2);
+    expect(readFileSync(after.versionList![0]!.path, 'utf-8')).toBe('# Old');
+    expect(readFileSync(after.absolutePath, 'utf-8')).toBe('# New');
+  });
+
+  it('Remove deletes the versions; Import from project copies the current version only', () => {
+    const { slug, deliver, row } = threadSetup();
+    deliver('# First');
+    deliver('# Second');
+    const { slug: other } = createProject(workspaceRoot, { name: 'Other' });
+    expect(copyProjectLibrary(workspaceRoot, slug, other)).toBe(1);
+    const copied = listProjectLibrary(workspaceRoot, other)[0]!;
+    expect(copied.version).toBe(1);
+    expect(readFileSync(copied.absolutePath, 'utf-8')).toBe('# Second');
+    const id = row().id;
+    removeProjectLibraryItem(workspaceRoot, slug, id);
+    expect(existsSync(getLibraryVersionsPath(workspaceRoot, slug, id))).toBe(false);
+  });
+});
+

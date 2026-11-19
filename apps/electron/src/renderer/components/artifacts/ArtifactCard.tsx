@@ -1,0 +1,473 @@
+/**
+ * The artifact card under a reply (ART-21, #254).
+ *
+ * One card for each artifact a turn made or changed (`turnArtifactCards`): its type icon in a well
+ * tinted per type, the name, "Created" or "Version 3" (with "newer v4 available" when the artifact
+ * moved on), a one-line description, a small live preview of the version that turn produced, and
+ * Open (beside the chat once the side panel is there, ART-22), Open full page (ART-16), Download
+ * and a menu (Copy, Export, Show in Artifacts, Rename).
+ *
+ * The card is drawn from the tool's recorded result (`message.artifact`), so it is the same live,
+ * after a reload and after a restart; what it says about the artifact now comes from the store.
+ * While the call still runs it shows the name with "Writing…". An artifact deleted since says
+ * "Deleted" with no actions; a version whose file is gone says it cannot be read.
+ */
+
+import * as React from 'react'
+import { useAtomValue } from 'jotai'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Upload } from 'lucide-react'
+import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
+import type { TurnArtifactCard } from '@nexgile/ui'
+import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/artifacts/registry'
+import { useArtifactTheme } from '@nexgile/ui/artifacts'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { useTheme } from '@/hooks/useTheme'
+import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
+import { navigate, routes } from '@/lib/navigate'
+import { cn } from '@/lib/utils'
+import { Button, IconButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+  StyledDropdownMenuSeparator,
+} from '@/components/ui/styled-dropdown'
+import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
+import { artifactExportersFor } from './artifact-exporters'
+import { artifactFileName } from './artifact-view-model'
+import { openArtifact, openArtifactPage } from './artifact-open'
+
+/** The version a card shows, read once per artifact and version. */
+type CardContent =
+  | { status: 'loading' }
+  | { status: 'ready'; version: ArtifactVersion; content: string }
+  | { status: 'unreadable' }
+  | { status: 'gone' }
+
+/** First lines a text preview keeps. */
+const PREVIEW_LINES = 8
+
+function useCardContent(workspaceId: string | null | undefined, id: string, version: number, deleted: boolean): CardContent {
+  const [state, setState] = React.useState<CardContent>({ status: 'loading' })
+  React.useEffect(() => {
+    if (!workspaceId || deleted) return
+    let stale = false
+    setState({ status: 'loading' })
+    window.electronAPI
+      .getArtifactVersion(workspaceId, id, version)
+      .then(result => {
+        if (stale) return
+        if ('error' in result) setState({ status: 'unreadable' })
+        else setState({ status: 'ready', version: result.version, content: result.content })
+      })
+      .catch(() => {
+        if (!stale) setState({ status: 'gone' })
+      })
+    return () => {
+      stale = true
+    }
+  }, [workspaceId, id, version, deleted])
+  return state
+}
+
+/** The artifact as the store has it now: undefined while loading, null once it is gone. */
+function useCardArtifact(workspaceId: string | null | undefined, id: string): ArtifactConfig | null | undefined {
+  const list = useAtomValue(artifactsAtom)
+  const loaded = useAtomValue(artifactsLoadedAtom)
+  const fromList = list.find(a => a.id === id)
+  // A card can be drawn before the list loads, or for an artifact made in another window: read it once
+  const [direct, setDirect] = React.useState<ArtifactConfig | null | undefined>(undefined)
+  React.useEffect(() => {
+    if (!workspaceId || fromList) return
+    let stale = false
+    window.electronAPI
+      .getArtifact(workspaceId, id)
+      .then(config => { if (!stale) setDirect(config ?? null) })
+      .catch(() => { if (!stale) setDirect(null) })
+    return () => { stale = true }
+  }, [workspaceId, id, fromList, loaded, list.length])
+  if (fromList) return fromList
+  return direct
+}
+
+export interface ArtifactCardProps {
+  card: TurnArtifactCard
+}
+
+export function ArtifactCard({ card }: ArtifactCardProps) {
+  if (card.kind === 'writing') return <WritingArtifactCard card={card} />
+  return <SavedArtifactCard card={card} />
+}
+
+function TypeWell({ type, dimmed }: { type: string; dimmed?: boolean }) {
+  const { isDark } = useTheme()
+  const Icon = artifactTypeIcon(type)
+  const tint = artifactTypeTint(type)
+  return (
+    <div
+      aria-hidden
+      data-art-theme={isDark ? 'dark' : 'light'}
+      className={cn('flex size-9 shrink-0 items-center justify-center rounded-md', dimmed && 'opacity-50')}
+      style={{ color: tint, background: `color-mix(in oklab, ${tint} 14%, transparent)` }}
+      data-testid="artifact-card-icon"
+    >
+      <Icon className="size-[18px]" />
+    </div>
+  )
+}
+
+function WritingArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: 'writing' }> }) {
+  const { t } = useTranslation()
+  useArtifactTheme()
+  const type = card.type ?? 'doc'
+  const name = card.name ?? t('artifacts.card.untitled')
+  return (
+    <article
+      className="my-1.5 overflow-hidden rounded-lg bg-raised shadow-elev-1"
+      data-testid="artifact-card"
+      data-state="writing"
+      aria-busy="true"
+      aria-label={t('artifacts.card.writingLabel', { name })}
+    >
+      <div className="flex items-center gap-3 p-3">
+        <TypeWell type={type} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-copy font-medium text-foreground" data-testid="artifact-card-name">{name}</div>
+          <div className="text-label-sm text-tertiary animate-shimmer-text" data-testid="artifact-card-status">
+            {t('artifacts.card.writing')}
+          </div>
+        </div>
+      </div>
+      <div className="mx-3 mb-3 h-16 rounded-md animate-shimmer-loading bg-foreground/5" />
+    </article>
+  )
+}
+
+function SavedArtifactCard({ card }: { card: Extract<TurnArtifactCard, { kind: 'ref' }> }) {
+  const { t } = useTranslation()
+  useArtifactTheme()
+  const { activeWorkspaceId } = useAppShellContext()
+  const config = useCardArtifact(activeWorkspaceId, card.id)
+  const deleted = config === null
+  const shown = useCardContent(activeWorkspaceId, card.id, card.version, deleted)
+  const gone = deleted || shown.status === 'gone'
+  const unreadable = !gone && shown.status === 'unreadable'
+
+  const name = config?.name ?? card.name ?? card.id
+  const type = config?.type ?? card.type ?? 'doc'
+  const typeLabel = t(`artifacts.type.${type}`, { defaultValue: type })
+  const current = config?.currentVersion ?? card.version
+  const newer = !gone && current > card.version ? current : null
+  const content = shown.status === 'ready' ? shown.content : null
+
+  const versionText = gone
+    ? t('artifacts.card.deleted')
+    : newer
+      ? t('artifacts.card.newerAvailable', { version: card.version, latest: newer })
+      : card.action === 'created' && card.version === 1
+        ? t('artifacts.card.created')
+        : t('artifacts.card.version', { version: card.version })
+
+  const [renaming, setRenaming] = React.useState(false)
+
+  const open = React.useCallback(() => {
+    if (gone) return
+    openArtifact({ id: card.id, version: card.version })
+  }, [gone, card.id, card.version])
+
+  const openPage = React.useCallback(() => {
+    if (gone) return
+    openArtifactPage({ id: card.id, version: card.version })
+  }, [gone, card.id, card.version])
+
+  const copy = React.useCallback(async () => {
+    if (content === null) return
+    try {
+      await navigator.clipboard.writeText(content)
+      toast.success(t('artifacts.viewer.copied'))
+    } catch (err) {
+      toast.error(t('artifacts.viewer.copyFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [content, t])
+
+  const extension = artifactDownloadExtension(type, config?.language)
+  const download = React.useCallback(async () => {
+    if (content === null) return
+    try {
+      const saved = await window.electronAPI.saveTextFile({
+        defaultFileName: artifactFileName(name, extension),
+        content,
+        title: t('artifacts.viewer.download'),
+        filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+      })
+      if (saved) toast.success(t('artifacts.viewer.downloaded'), { description: saved.filePath })
+    } catch (err) {
+      toast.error(t('artifacts.viewer.downloadFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [content, name, extension, t])
+
+  const exporters = artifactExportersFor(type)
+  const runExport = React.useCallback(async (exporterId: string) => {
+    if (!activeWorkspaceId || !config || shown.status !== 'ready') return
+    const exporter = exporters.find(e => e.id === exporterId)
+    if (!exporter) return
+    try {
+      await exporter.run({ workspaceId: activeWorkspaceId, artifact: config, version: shown.version, content: shown.content })
+    } catch (err) {
+      toast.error(t('toast.exportFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }, [activeWorkspaceId, config, shown, exporters, t])
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      open()
+    }
+  }
+
+  const status = gone ? 'deleted' : unreadable ? 'unreadable' : shown.status === 'loading' ? 'loading' : 'ready'
+
+  return (
+    <article
+      tabIndex={0}
+      className={cn(
+        'group/artifact-card my-1.5 overflow-hidden rounded-lg bg-raised shadow-elev-1 outline-none',
+        'focus-visible:ring-2 focus-visible:ring-accent',
+      )}
+      data-testid="artifact-card"
+      data-artifact-id={card.id}
+      data-artifact-version={card.version}
+      data-state={status}
+      aria-label={t('artifacts.card.label', { name, type: typeLabel, status: versionText })}
+      onKeyDown={onKeyDown}
+    >
+      <div className="flex items-start gap-3 p-3">
+        <TypeWell type={type} dimmed={gone} />
+        <div className="min-w-0 flex-1">
+          <div
+            className={cn('truncate text-copy font-medium', gone ? 'text-tertiary' : 'text-foreground')}
+            title={name}
+            data-testid="artifact-card-name"
+          >
+            {name}
+          </div>
+          <div className="text-label-sm text-tertiary" data-testid="artifact-card-status">
+            {typeLabel}
+            {' · '}
+            <span data-testid="artifact-card-version">{versionText}</span>
+          </div>
+          {!gone && config?.description && (
+            <div className="mt-0.5 truncate text-label-sm text-secondary" title={config.description} data-testid="artifact-card-description">
+              {config.description}
+            </div>
+          )}
+        </div>
+        {!gone && (
+          <div className="flex shrink-0 items-center gap-0.5" data-testid="artifact-card-actions">
+            <Button size="sm" variant="secondary" onClick={open} aria-label={t('artifacts.card.openNamed', { name })}>
+              {t('artifacts.card.open')}
+            </Button>
+            <IconButton icon={<Maximize2 />} aria-label={t('artifacts.card.openFullPage')} tooltip onClick={openPage} />
+            <IconButton
+              icon={<Download />}
+              aria-label={t('artifacts.viewer.download')}
+              tooltip
+              disabled={content === null}
+              onClick={() => void download()}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton icon={<MoreHorizontal />} aria-label={t('artifacts.card.more', { name })} />
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="end">
+                <StyledDropdownMenuItem disabled={content === null} onClick={() => void copy()}>
+                  <Copy />
+                  {t('artifacts.viewer.copy')}
+                </StyledDropdownMenuItem>
+                <StyledDropdownMenuItem disabled={content === null} onClick={() => void download()}>
+                  <Upload />
+                  {t('artifacts.viewer.downloadAs', { extension })}
+                </StyledDropdownMenuItem>
+                {exporters.map(exporter => (
+                  <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)}>
+                    <Upload />
+                    {t(exporter.labelKey)}
+                  </StyledDropdownMenuItem>
+                ))}
+                <StyledDropdownMenuSeparator />
+                <StyledDropdownMenuItem onClick={() => navigate(routes.view.artifacts())}>
+                  <FolderOpen />
+                  {t('artifacts.card.showInArtifacts')}
+                </StyledDropdownMenuItem>
+                <StyledDropdownMenuItem disabled={!config} onClick={() => setRenaming(true)}>
+                  <Pencil />
+                  {t('artifacts.viewer.rename')}
+                </StyledDropdownMenuItem>
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+      </div>
+      {!gone && (
+        unreadable ? (
+          <p className="mx-3 mb-3 text-label-sm text-tertiary" data-testid="artifact-card-unreadable">
+            {t('artifacts.card.unreadable')}
+          </p>
+        ) : (
+          <CardPreview
+            workspaceId={activeWorkspaceId ?? ''}
+            config={config ?? undefined}
+            fallbackType={type}
+            fallbackName={name}
+            shown={shown}
+            onOpen={open}
+          />
+        )
+      )}
+      {renaming && config && activeWorkspaceId && (
+        <RenameArtifactDialog
+          workspaceId={activeWorkspaceId}
+          artifact={config}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+    </article>
+  )
+}
+
+/**
+ * The small live preview: the type's own renderer at card size (scaled down, not interactive), or
+ * the first lines of a text type that has no renderer yet. Clicking it opens the artifact.
+ */
+function CardPreview({
+  workspaceId,
+  config,
+  fallbackType,
+  fallbackName,
+  shown,
+  onOpen,
+}: {
+  workspaceId: string
+  config: ArtifactConfig | undefined
+  fallbackType: string
+  fallbackName: string
+  shown: CardContent
+  onOpen: () => void
+}) {
+  const { isDark } = useTheme()
+  const registration = useArtifactRenderer(fallbackType)
+  if (shown.status === 'loading') {
+    return <div className="mx-3 mb-3 h-16 rounded-md bg-foreground/5" data-testid="artifact-card-preview" data-preview="loading" />
+  }
+  if (shown.status !== 'ready') return null
+  const theme = isDark ? 'dark' : 'light'
+  const Renderer = registration?.component
+  const textType = fallbackType === 'doc' || fallbackType === 'code' || fallbackType === 'mermaid'
+  if (!Renderer && !textType) return null
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      onClick={onOpen}
+      data-testid="artifact-card-preview"
+      data-preview={Renderer ? 'renderer' : 'text'}
+      data-art-theme={theme}
+      className="relative mx-3 mb-3 block h-28 w-[calc(100%-1.5rem)] cursor-pointer overflow-hidden rounded-md bg-[var(--art-paper)] text-left text-[var(--art-ink)] ring-1 ring-border/40"
+    >
+      {Renderer ? (
+        // Drawn at 2.5x the width, scaled to 40%: the renderer lays out as it would in a panel
+        <div className="pointer-events-none absolute left-0 top-0 w-[250%] origin-top-left scale-[0.4]" {...{ inert: '' }}>
+          <Renderer
+            workspaceId={workspaceId}
+            artifact={config ?? { id: '', type: fallbackType, name: fallbackName, currentVersion: shown.version.n }}
+            version={shown.version}
+            content={shown.content}
+            theme={theme}
+            zoom="fit"
+            surface="card"
+            isLatest={false}
+          />
+        </div>
+      ) : (
+        <pre className="m-0 whitespace-pre-wrap break-words p-2.5 font-mono text-[11px] leading-snug">
+          {shown.content.split('\n').slice(0, PREVIEW_LINES).join('\n')}
+        </pre>
+      )}
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[var(--art-paper)] to-transparent" />
+    </button>
+  )
+}
+
+function RenameArtifactDialog({ workspaceId, artifact, onClose }: { workspaceId: string; artifact: ArtifactConfig; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = React.useState(artifact.name)
+  const [saving, setSaving] = React.useState(false)
+  const save = async () => {
+    const next = draft.trim()
+    if (!next || next === artifact.name) return onClose()
+    setSaving(true)
+    try {
+      await window.electronAPI.renameArtifact(workspaceId, artifact.id, next)
+      onClose()
+    } catch (err) {
+      toast.error(t('artifacts.viewer.renameFailed'), { description: err instanceof Error ? err.message : String(err) })
+      setSaving(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogContent className="sm:max-w-md" data-testid="artifact-rename-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('artifacts.viewer.renameNamed', { name: artifact.name })}</DialogTitle>
+        </DialogHeader>
+        <form
+          onSubmit={event => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <Input
+            autoFocus
+            value={draft}
+            maxLength={120}
+            aria-label={t('artifacts.card.nameLabel')}
+            onChange={event => setDraft(event.target.value)}
+          />
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={saving || !draft.trim()}>
+              {t('artifacts.viewer.rename')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The cards under one reply, in the order the calls ran. */
+export function ArtifactCards({ cards }: { cards: readonly TurnArtifactCard[] }) {
+  if (cards.length === 0) return null
+  return (
+    <div className="mt-1 flex flex-col" data-testid="artifact-cards">
+      {cards.map(card => (
+        <ArtifactCard key={card.key} card={card} />
+      ))}
+    </div>
+  )
+}

@@ -498,3 +498,27 @@ describe('the chat card follows the tool result', () => {
     expect(artifactRefFromDelete('delete_artifact', { id: 'a' }, true)).toBeNull()
   })
 })
+
+describe('chat card version references (ART-21)', () => {
+  it('a card registers the version it shows, so pruning keeps it; a deleted artifact is not an error', async () => {
+    const { referenceArtifactCardVersion, artifactCardReferrer } = await import('../tool-callbacks')
+    const { readArtifactConfig, __testing } = await import('@nexgile/shared/artifacts/store')
+    const ctx = ctxFor(chat)
+    const created = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Card brief', description: 'd', icon: 'file', content: 'v1' })).text)
+    const ref = artifactRefFromToolResult('mcp__session__create_artifact', JSON.stringify(created), false)!
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-1', ref)).toBe(true)
+    for (let n = 1; n <= 3; n++) {
+      const r = await call(ctx, 'update_artifact', { id: created.id, base: n, content: `v${n + 1}`, changeNote: 'next' })
+      expect(r.text).toContain('"version"')
+    }
+    // A card on v2 too
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-2', { id: created.id, version: 2, action: 'updated' })).toBe(true)
+    const config = await readArtifactConfig(workspace.rootPath, created.id)
+    expect(config.references).toEqual({ [artifactCardReferrer('chat-1', 'tool-msg-1')]: 1, [artifactCardReferrer('chat-1', 'tool-msg-2')]: 2 })
+    // Prune to the minimum: v1 (always), the current v4 and the referenced v2 stay; v3 goes
+    const removed = await __testing.pruneVersions(workspace.rootPath, config, 1)
+    expect(removed).toEqual([3])
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-3', { id: 'gone', version: 1, action: 'created' })).toBe(false)
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-4', { id: created.id, version: 0, action: 'deleted' })).toBe(false)
+  })
+})

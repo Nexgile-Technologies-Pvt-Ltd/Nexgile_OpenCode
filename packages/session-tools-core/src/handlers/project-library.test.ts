@@ -24,10 +24,16 @@ describe('handleProjectLibrarySave (PRJ-05)', () => {
     expect(result.content[0]!.text).toContain("Context → Files with this session's name");
   });
 
-  it('says when it replaced its earlier copy', async () => {
-    const { ctx } = ctxWith(async () => ({ name: 'report.pdf', path: '/x/report.pdf', replaced: true }));
+  it('says when it added a version, keeping the earlier ones (ART-03)', async () => {
+    const { ctx } = ctxWith(async () => ({ name: 'report.pdf', path: '/x/report.pdf', replaced: true, version: 3 }));
     const result = await handleProjectLibrarySave(ctx, { path: 'report.pdf' });
-    expect(result.content[0]!.text).toContain('Replaced "report.pdf"');
+    expect(result.content[0]!.text).toContain('Saved "report.pdf" to the project Library as version 3; earlier versions are kept');
+  });
+
+  it('says when the content was already there (ART-03)', async () => {
+    const { ctx } = ctxWith(async () => ({ name: 'report.pdf', path: '/x/report.pdf', replaced: true, version: 2, unchanged: true }));
+    const result = await handleProjectLibrarySave(ctx, { path: 'report.pdf' });
+    expect(result.content[0]!.text).toContain('already has this content (version 2); no new version was added');
   });
 
   it('reports a refused file and a missing path', async () => {

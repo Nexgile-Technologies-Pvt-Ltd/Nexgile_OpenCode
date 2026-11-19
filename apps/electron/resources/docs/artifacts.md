@@ -237,3 +237,14 @@ Every artifact opens in one full page view, whatever its type and wherever it wa
 - **Fit / 100% / Full screen:** Esc leaves full screen.
 - **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
 - An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.
+
+## Artifact cards in the chat
+
+Each artifact the agent makes or changes in a turn shows as a card under its reply: the type's icon, the name, "Created" or "Version 3", the description and a small preview of that version.
+
+- **Open** shows the artifact at the card's version. **Open full page** always opens the full page view. **Download** saves that version.
+- The **…** menu has Copy, the export formats, **Show in Artifacts** and **Rename**.
+- A card keeps the version its turn made. When the artifact has changed since, the card says so ("v2 · newer v4 available").
+- Cards stay after a reload and a restart. An artifact deleted since shows "Deleted".
+- The versions cards show are never pruned.
+- Exporting the chat as Markdown or HTML writes each card as a link plus its content: a document's text, code as a code block, and a note for the visual types.

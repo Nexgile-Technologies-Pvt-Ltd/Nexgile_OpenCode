@@ -10,6 +10,8 @@
  * - When the original of an added file or folder changed since it was copied, or is gone,
  *   the row says so and **Replace** copies it again (or a file you pick in its place).
  * - **Open**, **Reveal in folder** and **Remove** on each row.
+ * - ART-03: a file saved again by its session or delivered again by its thread keeps its earlier
+ *   versions: the row shows "v3" and **Versions** opens or restores each one.
  *
  * The limits and messages follow the Nexgile Coding Agent's Library tab. It shows under Context,
  * and (THR-19) as the Overview's **Library** tab (`inline`).
@@ -26,6 +28,7 @@ import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
+import { LibraryVersionBadge, LibraryVersions } from '@/components/projects/LibraryVersions'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
 const LIMITS = { pickFiles: 100, fileMb: 480, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
@@ -181,6 +184,15 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
     }
   }, [onOpenDeliverable])
 
+  const restoreVersion = React.useCallback((entry: ProjectLibraryEntry, n: number) => run(async () => {
+    try {
+      const result = await window.electronAPI.restoreProjectLibraryVersion(workspaceId, projectSlug, entry.id, n)
+      if (result.added) toast.success(t('projectLibrary.versionRestored', { name: entry.name, n, current: result.entry.version }))
+    } catch (err) {
+      toast.error(t('projectLibrary.restoreFailed', { error: cleanError(err) }))
+    }
+  }), [run, workspaceId, projectSlug, t])
+
   const listLabel = t('projectLibrary.title')
   const hint = t('projectLibrary.hint', { fileMb: LIMITS.fileMb, files: LIMITS.pickFiles })
   const actions = (
@@ -217,7 +229,10 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                   ? <Folder className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />
                   : <FileIcon className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />}
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-label text-foreground">{entry.name}</div>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-label text-foreground">{entry.name}</span>
+                    <LibraryVersionBadge entry={entry} />
+                  </div>
                   <div className="truncate text-label-sm text-tertiary tabular-nums">
                     {entry.origin === 'produced' && entry.threadId ? (
                       <>
@@ -264,6 +279,13 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <LibraryVersions
+                    entry={entry}
+                    busy={busy}
+                    formatSize={formatSize}
+                    onOpen={(version) => onOpenDeliverable(version.path)}
+                    onRestore={(version) => restoreVersion(entry, version.n)}
+                  />
                   <IconButton
                     size="sm"
                     aria-label={t('projectLibrary.openEntry', { name: entry.name })}

@@ -309,6 +309,7 @@ export class ThreadsService {
           settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           isFolderTrusted,
+          libraryChanged: (workspaceId) => this.host.onProjectChanged?.(workspaceId),
           stopDevServers: async (sessionId) => {
             const host = this.host.devServers?.()
             if (!host) return 0

@@ -12,6 +12,14 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
+import { loadExportArtifacts } from '../../artifacts/export-cards'
+
+/** The versions a chat's artifact cards show, for its export (ART-21); none when its workspace is unknown. */
+async function exportArtifactsFor(session: { workspaceId?: string; messages: Array<{ artifact?: { id: string; version: number; action: string } }> }) {
+  const rootPath = session.workspaceId ? getWorkspaceByNameOrId(session.workspaceId)?.rootPath : undefined
+  if (!rootPath || !session.messages.some(m => m.artifact)) return undefined
+  return loadExportArtifacts(rootPath, session.messages)
+}
 
 interface ClientSessionWatchState {
   watcher: import('fs').FSWatcher
@@ -447,7 +455,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const session = await sessionManager.getSession(sessionId)
         if (!session) return { success: false, error: `Session ${sessionId} not found` }
         const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
-        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false })
+        const artifacts = await exportArtifactsFor(session)
+        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false, artifacts })
         return { success: true, markdown, fileName }
       }
       case 'exportHtml': {
@@ -455,7 +464,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const session = await sessionManager.getSession(sessionId)
         if (!session) return { success: false, error: `Session ${sessionId} not found` }
         const { sessionToHtml } = await import('@nexgile/shared/export')
-        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false })
+        const artifacts = await exportArtifactsFor(session)
+        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false, artifacts })
         return { success: true, html, baseName }
       }
       case 'refreshTitle':
