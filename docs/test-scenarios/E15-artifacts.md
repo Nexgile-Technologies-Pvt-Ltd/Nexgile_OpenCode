@@ -272,8 +272,8 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 **Acceptance criteria**
 
 - An SVG containing `<script>` and `onload` renders with both removed; no dialog, no console error (unit test on the sanitiser + e2e).
-- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each). *Waits for ART-10 #243.*
-- An `html` artifact with a live data store updates after `write_artifact_data` while open. *Waits for ART-10 #243.*
+- An `html` artifact cannot read `window.parent`, `localStorage` of the app, or `window.electronAPI` (e2e probes each).
+- An `html` artifact with a live data store updates after `write_artifact_data` while open.
 - Invalid Mermaid in `create_artifact` returns the validation error and stores nothing; invalid Mermaid in an old version shows the error and source.
 - Mermaid and SVG follow the theme switch.
 
@@ -291,11 +291,17 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 | 251.8 | The viewer's theme switch | The SVG's frame and ink and the diagram's colours change with it; axe finds nothing; baselines match | e2e artifacts-visual |
 | 251.9 | The diagram renderer's Google Fonts `@import` | Taken out, in chats too: an artifact loads nothing from the network | unit mermaid-font-imports.test.ts, e2e artifacts-visual |
 | 251.10 | Export hooks for ART-36 | `mermaidExportSvg` (colours written in, cleaned) and `svgToPng` | unit mermaid-export.test.ts, svg-frame.test.ts |
-| 251.11 | `html` artifacts (pages as artifacts) | Not built yet: waits for ART-10 #243 | |
+| 251.11 | A page (html artifact with `page.json`) probes `window.parent`, the app's `localStorage` and `electronAPI` from its script | All three blocked: the frame is `sandbox="allow-scripts allow-forms"` with an opaque origin; the app's storage value is unchanged; no dialog | e2e artifacts-visual |
+| 251.12 | A plain html artifact (no page record) and an older version of a page | Drawn from the version's own content in the same sandbox (`data-mode="static"`), with no data bridge; the same probes are blocked | e2e artifacts-visual |
+| 251.13 | `write_artifact_data` on a live page while it is open | The new value shows in the same document (not reloaded), through the bridge's data message | e2e artifacts-visual |
+| 251.14 | The viewer's theme switch on an html artifact | The frame's `data-theme` changes and the page's `prefers-color-scheme` answers dark or light without a reload | e2e artifacts-visual |
+| 251.15 | A page's render lease cannot be had | The invalid state ("This page could not be opened for viewing") with the source | |
+| 251.16 | A page opens from **Artifacts**; **Back to artifacts** by click and by Enter; the header button is no-drag | Back on the list each time; a static page's frame has `sandbox=""` | e2e pages-navigation |
 
 **End-to-end tests (real app)**
 
 - `e2e/artifacts-visual.e2e.ts`
+- `e2e/pages-navigation.e2e.ts` (the walk through Artifacts)
 
 **Unit and integration tests**
 

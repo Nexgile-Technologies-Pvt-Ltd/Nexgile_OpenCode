@@ -264,6 +264,8 @@
   "artifacts.history.tab": "History",
   "artifacts.history.unreadable": "Cannot be read",
   "artifacts.home.empty": "No artifacts yet. Ask the agent for a report, a plan or a diagram and it shows here.",
+  "artifacts.html.frame": "Page: {{name}}",
+  "artifacts.html.leaseFailed": "This page could not be opened for viewing. Its source is shown below.",
   "artifacts.mermaid.diagram": "Diagram",
   "artifacts.mermaid.errorTitle": "This diagram has an error and could not be drawn",
   "artifacts.mermaid.source": "Source",
