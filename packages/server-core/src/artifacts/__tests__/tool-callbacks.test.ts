@@ -52,7 +52,7 @@ const SAMPLE: Record<ArtifactType, string> = {
   slides: '# Title slide\n\n---\n\n# Second slide',
   design: '<!doctype html><html><body><main>Design</main></body></html>',
   sheet: 'name,value\nalpha,1\n',
-  data: '{"rows":[]}',
+  data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'kpi', label: 'Paid conversion', value: '4.2%' }] }),
   whiteboard: '{"elements":[]}',
 }
 
