@@ -28,6 +28,7 @@ import type {
 import { ArtifactStaleError, applyTextEdits, artifactPaths } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
+import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
 import type { ArtifactSessionFacts } from './provenance'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
@@ -254,6 +255,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (!DATA_TYPES.has(config.type)) {
         throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
       }
+      // ART-23: a data store is part of what a page shows and exports, so no credential goes in
+      assertNoSecretInData(patch, id)
       const { applyDataPatchAt } = await import('@nexgile/shared/pages')
       const paths = artifactPaths(deps.workspace.rootPath, id)
       const applied = await applyDataPatchAt(

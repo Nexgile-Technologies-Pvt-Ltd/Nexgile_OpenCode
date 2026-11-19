@@ -349,6 +349,52 @@ describe('write_artifact_data', () => {
   })
 })
 
+// ART-23 (#256): nothing holding a credential is stored; refusals name where, never the value.
+// Key-shaped values are built from parts so this file holds none a scanner would flag.
+describe('the secret check', () => {
+  const AWS = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
+  const JWT = ['eyJ', 'hbGciOiJIUzI1NiJ9', '.eyJ', 'zdWIiOiIxMjM0NTY3ODkwIn0', '.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U'].join('')
+
+  it('a create holding an AWS key is refused, nothing is written, and the result does not hold the key', async () => {
+    const result = await call(ctxFor(chat), 'create_artifact', { type: 'html', name: 'Setup page', description: 'How to set up.', icon: 'file', content: `<!doctype html><html><body><p>Key: ${AWS}</p></body></html>` })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('an AWS access key in the content, line 1')
+    expect(result.text).not.toContain(AWS)
+    expect(await service.list(workspace)).toEqual([])
+    expect(existsSync(join(workspace.rootPath, 'artifacts'))).toBe(false)
+    expect(events).toEqual([])
+  })
+
+  it('an update or edit holding a key is refused and the version stays', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Setup notes', description: 'Setup.', icon: 'file', content: '# Setup\n\nKey: <AWS_KEY>\n' })).text)
+    const edit = await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: '<AWS_KEY>', new: AWS }], changeNote: 'Real key' })
+    expect(edit.isError).toBe(true)
+    expect(edit.text).toContain('edit 1 (its new text)')
+    expect(edit.text).not.toContain(AWS)
+    const whole = await call(ctx, 'update_artifact', { id, base: 1, content: `# Setup\n\nKey: ${AWS}\n`, changeNote: 'Real key' })
+    expect(whole.isError).toBe(true)
+    expect((await service.get(workspace, id))?.currentVersion).toBe(1)
+    // A doc that talks about keys passes
+    expect((await call(ctx, 'update_artifact', { id, base: 1, edits: [{ old: '<AWS_KEY>', new: 'kept in the team vault (ask for API keys there)' }], changeNote: 'Where' })).isError).toBe(false)
+  })
+
+  it('a write_artifact_data holding a JWT is refused and the data store is not written', async () => {
+    const ctx = ctxFor(chat)
+    const { id } = JSON.parse((await call(ctx, 'create_artifact', { type: 'html', name: 'Login board', description: 'A board.', icon: 'chart', content: SAMPLE.html })).text)
+    const result = await call(ctx, 'write_artifact_data', { id, set: { auth: { token: JWT } } })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('a JSON Web Token in data key set.auth.token')
+    expect(result.text).not.toContain(JWT)
+    expect(existsSync(join(workspace.rootPath, 'artifacts', id, 'data', 'snapshot.json'))).toBe(false)
+  })
+
+  it("the person's own writes through the service are checked too", async () => {
+    await expect(service.create(workspace, { type: 'doc', name: 'My notes', description: 'Notes.', icon: 'note', content: `key ${AWS}` }, { kind: 'user' })).rejects.toMatchObject({ problem: 'secret' })
+    expect(await service.list(workspace)).toEqual([])
+  })
+})
+
 describe('the chat card follows the tool result', () => {
   it('reads { id, version, action } from a create or update result', () => {
     const result = JSON.stringify({ id: 'brief', version: 2, type: 'doc', name: 'Brief', action: 'updated' })

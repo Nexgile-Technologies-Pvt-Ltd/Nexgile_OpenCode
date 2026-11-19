@@ -7,6 +7,8 @@
  *   updating one version are ordered and the second gets `stale_base`.
  * - Provenance comes from the calling session (`ArtifactSessionFacts`, filled
  *   by the server), never from tool or RPC input.
+ * - Nothing holding a credential is stored (ART-23, `secret-check.ts`): create and update
+ *   refuse it with `ArtifactSecretError` (problem 'secret'), naming where and never the value.
  * - Every change is pushed once as `artifacts:changed { id, version, change }`
  *   to every window of the workspace, so open views update in place.
  */
@@ -36,6 +38,7 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
+import { assertNoSecretInContent, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
 
 /** The workspace an artifact call works in. */
@@ -152,6 +155,8 @@ export class ArtifactService {
     input: Omit<ArtifactCreateRequest, 'sessionId'>,
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
+    // ART-23: nothing is stored while it holds a credential (any surface: agent or person)
+    assertNoSecretInContent(input.content, 'create');
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
       : userArtifactProvenance();
@@ -181,6 +186,9 @@ export class ArtifactService {
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     assertArtifactId(id);
+    // ART-23: the whole new version, or each edit's new text, before the store is touched
+    if (input.content !== undefined) assertNoSecretInContent(input.content, 'update', id);
+    if (input.edits !== undefined) assertNoSecretInEdits(input.edits, id);
     const written = await updateArtifact(workspace.rootPath, id, {
       base: input.base,
       ...(input.content !== undefined ? { content: input.content } : {}),

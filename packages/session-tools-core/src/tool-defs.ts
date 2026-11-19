@@ -1507,7 +1507,9 @@ action "list" shows each task's id, schedule, state, next run and instructions. 
 
 With only a type, nothing is made and that type's guide comes back: read it before making a type you have not made in this chat. To make one, give type, name (2 to 4 words), description (one sentence), icon (one generic word) and content (or src, a file you wrote). Returns { id, version: 1, type, name }; the app shows the card from this result, so do not paste the content into your reply.
 
-Make an artifact when the person asks for a document, page, deck, sheet or diagram to keep, or the answer is long, standalone content they will reuse. Answer in chat for short answers.`,
+Make an artifact when the person asks for a document, page, deck, sheet or diagram to keep, or the answer is long, standalone content they will reuse. Answer in chat for short answers.
+
+Never put a credential in an artifact (an API key, a token, a password, a private key, a connection string with its password): artifacts are shared and exported, so a write holding one is refused. Write a placeholder such as <API_KEY> and say where the real one is kept.`,
 
   update_artifact: `Write the next version of an artifact. Give base (the version you read) and either edits (exact {old, new} pairs, each old found exactly once in that version: prefer these for small changes) or content (a rewrite), plus a one-line changeNote. Earlier versions stay readable and the person can restore them.
 

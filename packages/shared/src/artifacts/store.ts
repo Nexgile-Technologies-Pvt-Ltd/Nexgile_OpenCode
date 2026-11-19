@@ -113,7 +113,9 @@ export type ArtifactStoreProblem =
   | 'no_such_version'
   | 'stale_base'
   | 'edit_mismatch'
-  | 'too_large';
+  | 'too_large'
+  /** ART-23: the write holds what looks like a credential (`secret-check.ts`). */
+  | 'secret';
 
 /** Why the store could not do what it was asked. `message` is written for the agent. */
 export class ArtifactStoreError extends Error {
