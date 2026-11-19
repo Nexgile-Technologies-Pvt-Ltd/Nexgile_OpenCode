@@ -124,6 +124,8 @@
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/selection": "./src/artifacts/selection.ts",
     "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
+    "./artifacts/rows": "./src/artifacts/rows.ts",
+    "./artifacts/project-files": "./src/artifacts/project-files.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
     "./artifacts/content-checks": "./src/artifacts/content-checks.ts",

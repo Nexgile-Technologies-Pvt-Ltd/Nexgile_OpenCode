@@ -34,7 +34,7 @@ describe('declared capabilities', () => {
   it('reads the meta tag, in any attribute order, case and separator', () => {
     expect(capabilitiesInContent(PAGE)).toEqual(['artifact', 'downloads'])
     expect(capabilitiesInContent(`<meta content='downloads' NAME='Nexgile-Capabilities'>`)).toEqual(['downloads'])
-    expect(capabilitiesInContent('<meta name="nexgile-capabilities" content="artifact camera db">')).toEqual(['artifact'])
+    expect(capabilitiesInContent('<meta name="nexgile-capabilities" content="files camera artifact db">')).toEqual(['artifact', 'db', 'files'])
   })
 
   it('declares nothing without the tag, or for a type that is not a page', () => {
@@ -124,15 +124,20 @@ describe('arguments', () => {
 
 describe('rate limits', () => {
   it('limits calls per artifact per minute, and publish and offer on their own', () => {
-    const limiter = new ArtifactCapabilityRateLimiter({ total: 5, publish: 2, offer: 1 })
+    const limiter = new ArtifactCapabilityRateLimiter({ total: 5, publish: 2, offer: 1, reads: 3 })
     expect(limiter.take('a', 'publish', 0)).toBe(true)
     expect(limiter.take('a', 'publish', 1)).toBe(true)
     expect(limiter.take('a', 'publish', 2)).toBe(false)
     expect(limiter.take('a', 'offer', 3)).toBe(true)
     expect(limiter.take('a', 'offer', 4)).toBe(false)
-    expect(limiter.take('a', 'read', 5)).toBe(true)
-    expect(limiter.take('a', 'read', 6)).toBe(true)
-    expect(limiter.take('a', 'read', 7)).toBe(false)
+    expect(limiter.take('a', 'add', 5)).toBe(true)
+    expect(limiter.take('a', 'set', 6)).toBe(true)
+    expect(limiter.take('a', 'delete', 7)).toBe(false)
+    // Reads have a budget of their own: the writes did not spend it, and they do not spend the writes'
+    expect(limiter.take('a', 'list', 8)).toBe(true)
+    expect(limiter.take('a', 'get', 9)).toBe(true)
+    expect(limiter.take('a', 'read', 10)).toBe(true)
+    expect(limiter.take('a', 'list', 11)).toBe(false)
     // Another artifact has its own budget; a minute later the first has its budget back
     expect(limiter.take('b', 'publish', 8)).toBe(true)
     expect(limiter.take('a', 'publish', 60_002)).toBe(true)

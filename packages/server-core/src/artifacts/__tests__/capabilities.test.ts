@@ -169,11 +169,16 @@ describe('what is refused before anything is asked', () => {
 
   it('calls past the minute\'s budget', async () => {
     const id = await makePage()
-    limiter = new ArtifactCapabilityRateLimiter({ total: 3, publish: 1, offer: 1 })
+    limiter = new ArtifactCapabilityRateLimiter({ total: 3, publish: 1, offer: 1, reads: 3 })
     expect(codeOf(await call(id, 'artifact', 'read'))).toBe('ok')
     expect(codeOf(await call(id, 'artifact', 'read'))).toBe('ok')
     expect(codeOf(await call(id, 'artifact', 'read'))).toBe('ok')
     expect(codeOf(await call(id, 'artifact', 'read'))).toBe('rate_limited')
+    // Reads have their own budget (ART-46: db.watch lists again after every change), so a page
+    // that read a lot can still save
+    await service.setCapabilityGrant(workspace, id, 'artifact', 'allow')
+    expect(codeOf(await call(id, 'artifact', 'publish', [PAGE_TICKED]))).toBe('ok')
+    expect(codeOf(await call(id, 'artifact', 'publish', [PAGE_TICKED], 2))).toBe('rate_limited')
   })
 })
 

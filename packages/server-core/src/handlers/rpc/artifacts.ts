@@ -31,7 +31,7 @@ import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { turnIdForMessage } from '@nexgile/shared/artifacts/save-from-chat'
 import { isArtifactType } from '@nexgile/core/types'
 import type { ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
 import {
   locateSelection,
@@ -258,10 +258,23 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.CAPABILITY_CALL,
     async (_ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
-      return callArtifactCapability(workspaceOf(workspaceId), request, {
+      const workspace = workspaceOf(workspaceId)
+      return callArtifactCapability(workspace, request, {
         service,
         enabled: getArtifactCapabilitiesEnabled,
         limiter: capabilityLimiter,
+        // ART-46 files: the folder of the session that made it (a thread's is its worktree), else its project's
+        projectFolder: async (config) => {
+          const session = await deps.sessionManager.getSession(config.provenance.sessionId).catch(() => null)
+          const folder = session?.workingDirectory
+          if (folder && folder !== 'none' && isAbsolute(folder)) return folder
+          const projectId = config.provenance.projectId
+          if (!projectId) return undefined
+          const { loadProject, loadProjectById } = await import('@nexgile/shared/projects')
+          const project = loadProjectById(workspace.rootPath, projectId) ?? loadProject(workspace.rootPath, projectId)
+          const projectFolder = project?.config.workingDirectory
+          return projectFolder && isAbsolute(projectFolder) ? projectFolder : undefined
+        },
       })
     },
   )

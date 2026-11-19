@@ -11,6 +11,9 @@
  * - `artifact.publish` builds on the version the frame was drawn from; after a save the next call
  *   builds on the saved one, and the view draws the new version.
  * - Opening a page asks nothing: a question is only shown for a call.
+ * - `db` (ART-46): when the rows change (this page, another view, the agent), the server's
+ *   `artifacts:changed` push (change `rows`) is passed to the frame as a `rows` message, and the
+ *   page's `db.watch` lists again. Nothing of the rows travels in it: the page reads them itself.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +24,7 @@ import {
   ArtifactCapabilityRateLimiter,
   capabilityError,
   capabilityResultMessage,
+  capabilityRowsMessage,
   parseCapabilityCall,
   resolveCapabilityCall,
   validateOfferArgs,
@@ -184,6 +188,18 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [enabled, declared, frameBoxRef, handle])
+
+  // ART-46: every open view of the page hears of a row change at once
+  const keepsRows = enabled && declared.includes('db')
+  React.useEffect(() => {
+    if (!keepsRows) return
+    const off = window.electronAPI.onArtifactsChanged((_workspace, event) => {
+      if (event.id !== artifactId || event.change !== 'rows' || !event.rows) return
+      const frame = frameBoxRef.current?.querySelector('iframe')?.contentWindow
+      frame?.postMessage(capabilityRowsMessage(event.rows.collections), '*')
+    })
+    return () => { if (typeof off === 'function') off() }
+  }, [keepsRows, artifactId, frameBoxRef])
 
   return { question, answer }
 }

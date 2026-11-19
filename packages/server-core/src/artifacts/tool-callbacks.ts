@@ -1,7 +1,7 @@
 /**
  * Artifact tool callbacks (ART-13, #246): the server side of create_artifact,
- * update_artifact, read_artifact, list_artifacts, delete_artifact and
- * write_artifact_data. SessionManager binds one set per session; both backends
+ * update_artifact, read_artifact, list_artifacts, delete_artifact,
+ * write_artifact_data, and read_rows / write_rows (ART-46). SessionManager binds one set per session; both backends
  * (Claude Agent SDK and Pi) reach them through the same session-tools-core
  * handlers.
  *
@@ -21,6 +21,7 @@ import {
 } from '@nexgile/core/types'
 import type {
   ArtifactDataToolPatch,
+  ArtifactRowToolOp,
   ArtifactsToolCallbacks,
   ArtifactToolSummary,
   ArtifactToolType,
@@ -31,7 +32,8 @@ import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionRe
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
-import { artifactChangeRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent } from '@nexgile/shared/artifacts/trust'
+import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
+import type { ArtifactRowWrite } from '@nexgile/shared/artifacts/rows'
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
 import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/artifacts/selection'
@@ -467,7 +469,45 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (loadPageConfig(deps.workspace.rootPath, id)) deps.onPageDataWritten?.(id)
       return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
     },
+
+    async readRows(id: string, collection?: string) {
+      const config = await service.get(deps.workspace, id)
+      if (!config) throw new Error(`There is no artifact "${id}".`)
+      const read = await service.readRows(deps.workspace, id, collection)
+      const collections = read.collections.map((c) => ({ name: c.name, count: c.rows.length }))
+      // ART-24: what people typed into a page is data, whoever owns it
+      const rows = wrapUntrustedArtifactRows(JSON.stringify(read.collections, null, 2), config, read.rev)
+      return { id, rev: read.rev, rows, collections }
+    },
+
+    async writeRows(id: string, ops: ArtifactRowToolOp[]) {
+      const config = await service.get(deps.workspace, id)
+      if (!config) throw new Error(`There is no artifact "${id}".`)
+      if (config.type !== 'html') {
+        throw new Error(`write_rows works on html artifacts (pages); "${config.name}" is a ${config.type} artifact.`)
+      }
+      // ART-46: the owner, or any session of the artifact's project (rows shared with the project)
+      const refusal = artifactRowsRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
+      if (refusal) throw new Error(refusal)
+      return service.writeRows(deps.workspace, id, rowWritesOf(ops), 'agent')
+    },
   }
+}
+
+/**
+ * `write_rows` ops (`{ add: {...} }`) as the store's writes (`{ op: 'add', ... }`). Anything else
+ * is passed on as it is, so the store's check names the write that is not one.
+ */
+export function rowWritesOf(ops: unknown): ArtifactRowWrite[] {
+  if (!Array.isArray(ops)) return ops as ArtifactRowWrite[]
+  return ops.map((op) => {
+    if (!op || typeof op !== 'object' || Array.isArray(op)) return op
+    const keys = Object.keys(op as Record<string, unknown>)
+    if (keys.length !== 1 || !['add', 'set', 'update', 'delete'].includes(keys[0]!)) return op
+    const body = (op as Record<string, unknown>)[keys[0]!]
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return { op: keys[0] }
+    return { ...(body as Record<string, unknown>), op: keys[0] }
+  }) as ArtifactRowWrite[]
 }
 
 /** Bare tool name (`mcp__session__create_artifact` → `create_artifact`). */

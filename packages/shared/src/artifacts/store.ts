@@ -196,7 +196,8 @@ export interface StoreWriteOptions {
 
 const tempSuffix = () => `.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
 
-async function writeFileAtomic(file: string, data: string, options: StoreWriteOptions): Promise<void> {
+/** Writes `file` whole or not at all (a temp file, synced, then renamed over it). */
+export async function writeFileAtomic(file: string, data: string, options: StoreWriteOptions = {}): Promise<void> {
   await fs.mkdir(nodePath.dirname(file), { recursive: true });
   const temp = `${file}${tempSuffix()}`;
   const handle = await fs.open(temp, 'w');

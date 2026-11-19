@@ -14,6 +14,7 @@
  */
 
 import type {
+  ArtifactAuthor,
   ArtifactCapability,
   ArtifactChangedEvent,
   ArtifactChangeKind,
@@ -48,7 +49,14 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
-import { assertNoSecretInContent, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
+import { assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
+import {
+  checkRowWrites,
+  readArtifactCollection,
+  readArtifactRows,
+  writeArtifactRows,
+  type ArtifactRowsWritten,
+} from '@nexgile/shared/artifacts/rows';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
 import { indexProjectArtifacts, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
 import { loadProject, loadProjectById } from '@nexgile/shared/projects';
@@ -483,6 +491,47 @@ export class ArtifactService {
   /** Tells open views an html or data artifact's live data changed (write_artifact_data); no new version. */
   notifyData(workspace: ArtifactWorkspace, config: ArtifactConfig): void {
     this.emit(workspace.id, config.id, config.currentVersion, 'data', config);
+  }
+
+  /** The rows a page keeps (ART-46): one collection, or every collection when none is named. */
+  async readRows(workspace: ArtifactWorkspace, id: string, collection?: string) {
+    assertArtifactId(id);
+    await readArtifactConfig(workspace.rootPath, id);
+    if (collection !== undefined) {
+      const read = await readArtifactCollection(workspace.rootPath, id, collection);
+      return { rev: read.rev, collections: [{ name: collection, rows: read.rows }] };
+    }
+    return readArtifactRows(workspace.rootPath, id);
+  }
+
+  /**
+   * Writes a batch of rows (ART-46), all or none, by the person (the page) or the agent. Makes no
+   * version; every open view is told at once (change 'rows'). Nothing holding a credential is
+   * stored (ART-23).
+   */
+  async writeRows(workspace: ArtifactWorkspace, id: string, writes: unknown, by: ArtifactAuthor): Promise<ArtifactRowsWritten> {
+    assertArtifactId(id);
+    const checked = checkRowWrites(writes);
+    assertNoSecretInData(checked.map((write) => ('data' in write ? write.data : null)), id);
+    const written = await writeArtifactRows(workspace.rootPath, id, checked, by);
+    if (written.collections.length > 0) {
+      const config = await readArtifactConfig(workspace.rootPath, id);
+      const event: ArtifactChangedEvent = {
+        id,
+        version: config.currentVersion,
+        change: 'rows',
+        artifact: config,
+        rows: { collections: written.collections, rev: written.rev, by },
+      };
+      for (const sink of [...this.sinks]) {
+        try {
+          sink(workspace.id, event);
+        } catch {
+          // A failing listener never stops a write.
+        }
+      }
+    }
+    return written;
   }
 
   async delete(workspace: ArtifactWorkspace, id: string): Promise<void> {

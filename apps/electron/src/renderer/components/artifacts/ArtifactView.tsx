@@ -132,7 +132,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   React.useEffect(() => {
     if (!activeWorkspaceId) return
     const off = window.electronAPI.onArtifactsChanged((_ws, event) => {
-      if (event.id !== artifactId) return
+      // A row change (ART-46) leaves the record as it is; the page hears of it itself
+      if (event.id !== artifactId || event.change === 'rows') return
       if (event.change === 'deleted') setDeleted(true)
       else setChangeStamp(n => n + 1)
     })

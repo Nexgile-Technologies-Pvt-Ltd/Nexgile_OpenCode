@@ -9,7 +9,7 @@ import { claudeDisallowedToolsForMode, getAllModes, getModeBySlug, isToolOffered
 import { evaluateModeToolUse } from '../policy.ts'
 import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 
-const ALL = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data']
+const ALL = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data', 'read_rows', 'write_rows']
 const offered = (slug: string) => {
   const mode = getModeBySlug(slug)!
   return ALL.filter(name => isToolOfferedInMode(mode, `mcp__session__${name}`))
@@ -26,15 +26,15 @@ describe('artifact tools by mode (ART-13)', () => {
 
   it('the Explore helper only reads and lists', () => {
     const explore = getModeBySlug('explore')!
-    expect(offered('explore')).toEqual(['read_artifact', 'list_artifacts'])
+    expect(offered('explore')).toEqual(['read_artifact', 'list_artifacts', 'read_rows'])
     expect(evaluateModeToolUse(explore, 'mcp__session__create_artifact', {}).type).toBe('block')
     const disallowed = claudeDisallowedToolsForMode(explore, SESSION_TOOL_NAMES)
     expect(disallowed).toContain('mcp__session__create_artifact')
     expect(disallowed).not.toContain('mcp__session__read_artifact')
   })
 
-  it('the coordinator makes, reads, lists and updates, but does not delete or write data', () => {
-    expect(offered('coordinator')).toEqual(['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts'])
+  it('the coordinator makes, reads, lists and updates, and keeps rows (ART-46), but does not delete or write data', () => {
+    expect(offered('coordinator')).toEqual(['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'read_rows', 'write_rows'])
   })
 
   it('every other visible mode, including ones that name their tools, can make and read artifacts', () => {

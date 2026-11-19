@@ -19,7 +19,7 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 
 ## Capabilities: a page that keeps what people enter
 
-A checklist, a sign-up sheet, a form or a document edited in place can save itself, and a page can offer files to download. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
+A checklist, a sign-up sheet, a form or a document edited in place can save itself, a page can offer files to download, keep rows and read the project's files. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
 
 ```html
 <meta name="nexgile-capabilities" content="artifact downloads">
@@ -32,6 +32,29 @@ A checklist, a sign-up sheet, a form or a document edited in place can save itse
 - Call `publish` and `offer` from a click or a change, never on load: opening a page asks nothing. Save after the person's change, not on a timer. `read` may run on load.
 - `window.nexgile` is only there in the viewer: check `if (window.nexgile)` and keep the page working without it (a card, an export, the render check).
 - Publish at most 5 MB. Calls are limited per minute.
+
+### Rows a page keeps (`db`)
+
+A tracker, a log or a sign-up sheet keeps its records as rows beside the page, not in its HTML: declare `db` and change rows instead of saving the page.
+
+```html
+<meta name="nexgile-capabilities" content="db">
+```
+
+- `await nexgile.db.list(collection)` gives `[{ id, data, updatedAt, by }]` (oldest first; `by` is `user` or `agent`); `await nexgile.db.get(collection, id)` gives one row's data or `null`. Never asked.
+- `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and again after every change, from this page, another open view or the agent. Draw from it, not from your own copy.
+- `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. The person is asked once, at the first write. A row change makes no version.
+- Limits: JSON values only, a row at most 64 KB, all rows at most 4 MB, at most 64 collections; names are 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit the call rejects with `too_large`; a missing row to update with `not_found`; nothing that looks like a credential is kept (`refused`).
+- You read and change the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, not in the HTML.
+- An export shows the rows as they were, read-only: writes reject with `read_only`.
+
+### Project files (`files`)
+
+Declare `files` to read the project's folder (the folder of the chat, project chat or thread that made the page; a thread's is its worktree), read-only:
+
+- `await nexgile.files.list({ path, recursive })` gives `{ path, entries: [{ path, name, kind, size }], truncated }` (at most 5,000 entries; `recursive` skips hidden, `node_modules`, `dist` and similar folders).
+- `await nexgile.files.read(path, { offset, length })` gives `{ path, size, offset, truncated, bytes }` (a `Uint8Array`, at most 1 MiB per call; read on with `offset`). Decode text with `new TextDecoder().decode(bytes)`.
+- Asked once, at first use. `.env` files, keys and certificates, credentials and anything under `keys/`, `private/`, `secrets/` or `.ssh/` answer as missing (`not_found`) and are left out of listings, also when a link leads to them; so does anything outside the folder. With no folder on this computer the call rejects with `unavailable`.
 
 ## Examples
 

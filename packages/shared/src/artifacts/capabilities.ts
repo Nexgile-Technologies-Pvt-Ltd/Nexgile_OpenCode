@@ -41,12 +41,18 @@ export const CAPABILITY_SHIM_ATTRIBUTE = 'data-nexgile-capabilities';
 export const CAPABILITY_METHODS: Readonly<Record<ArtifactCapability, readonly string[]>> = {
   artifact: ['read', 'publish'],
   downloads: ['offer'],
+  // `db.watch` lives in the frame: a `list`, then again whenever the rows change
+  db: ['get', 'list', 'add', 'set', 'update', 'delete'],
+  files: ['list', 'read'],
 };
 
 /** Methods that only read what the artifact itself is: they run without the question. */
 export const UNASKED_METHODS: Readonly<Record<ArtifactCapability, readonly string[]>> = {
   artifact: ['read'],
   downloads: [],
+  // The page's own rows: shown when it opens, never asked; the first write is
+  db: ['get', 'list'],
+  files: [],
 };
 
 /** A page saves at most what a version may hold (5 MB). */
@@ -67,6 +73,10 @@ export type CapabilityErrorCode =
   | 'not_granted'
   /** Settings turn page capabilities (or artifacts) off. */
   | 'disabled'
+  /** No such row or file (a file outside the project, or one that may hold secrets, answers the same). */
+  | 'not_found'
+  /** A page drawn outside the viewer (an export) reads its rows but cannot write them. */
+  | 'read_only'
   /** What the page passed is not what the function takes. */
   | 'bad_request'
   | 'too_large'
@@ -209,6 +219,11 @@ export function parseCapabilityCall(data: unknown): CapabilityCallMessage | null
   return { call, name: message.name, method: message.method, args };
 }
 
+/** The viewer telling the frame its rows changed (ART-46): `db.watch` lists them again. */
+export function capabilityRowsMessage(collections: readonly string[]): Record<string, unknown> {
+  return { protocol: CAPABILITY_PROTOCOL, type: 'rows', collections: [...collections] };
+}
+
 /** The viewer's answer to call `call`. */
 export function capabilityResultMessage(call: number, outcome: CapabilityOutcome): Record<string, unknown> {
   return outcome.ok
@@ -310,26 +325,31 @@ export function validateOfferArgs(args: readonly unknown[]): CapabilityOutcome<O
 // Rate limits
 // ============================================================================
 
-/** Calls per minute: every call of a page, and the ones that write or offer a file. */
-export const CAPABILITY_RATE_LIMITS = { total: 60, publish: 10, offer: 10 } as const;
+/**
+ * Calls per minute: every call that writes, asks or offers (`total`), the saves and offers on their
+ * own, and reads (`get`, `list`, `read`: a page that watches its rows lists them on every change)
+ * in a budget of their own.
+ */
+export const CAPABILITY_RATE_LIMITS = { total: 60, publish: 10, offer: 10, reads: 600 } as const;
 const WINDOW_MS = 60_000;
+const READ_METHODS = new Set(['get', 'list', 'read']);
 
 /** A sliding one-minute window per key (an artifact), shared by the viewer and the server. */
 export class ArtifactCapabilityRateLimiter {
   private readonly calls = new Map<string, Array<{ at: number; method: string }>>();
 
-  constructor(private readonly limits: { total: number; publish: number; offer: number } = CAPABILITY_RATE_LIMITS) {}
+  constructor(private readonly limits: { total: number; publish: number; offer: number; reads?: number } = CAPABILITY_RATE_LIMITS) {}
 
   /** Takes one call for `key`; false (nothing taken) when the minute's budget is spent. */
   take(key: string, method: string, now: number = Date.now()): boolean {
     const recent = (this.calls.get(key) ?? []).filter((call) => now - call.at < WINDOW_MS);
-    const limit = method === 'publish' ? this.limits.publish : method === 'offer' ? this.limits.offer : null;
-    if (recent.length >= this.limits.total || (limit !== null && recent.filter((call) => call.method === method).length >= limit)) {
-      this.calls.set(key, recent);
-      return false;
-    }
-    recent.push({ at: now, method });
     this.calls.set(key, recent);
+    const reading = READ_METHODS.has(method);
+    const sameBucket = recent.filter((call) => READ_METHODS.has(call.method) === reading);
+    const bucket = reading ? this.limits.reads ?? CAPABILITY_RATE_LIMITS.reads : this.limits.total;
+    const limit = method === 'publish' ? this.limits.publish : method === 'offer' ? this.limits.offer : null;
+    if (sameBucket.length >= bucket || (limit !== null && recent.filter((call) => call.method === method).length >= limit)) return false;
+    recent.push({ at: now, method });
     return true;
   }
 
@@ -350,14 +370,30 @@ export class ArtifactCapabilityRateLimiter {
  *   `{ version }` (no argument: the page as it is now, `<!doctype html>` and its root element).
  * - `nexgile.downloads.offer({ name, mime, bytes })` → `{ saved: true }`; `bytes` is a string, an
  *   ArrayBuffer, a typed array or a Blob.
+ * - `nexgile.db` (ART-46): `get(collection, id)` → the row's data or null, `list(collection)` →
+ *   `[{ id, data, updatedAt, by }]`, `watch(collection, onRows)` → calls `onRows` with the rows now
+ *   and after every change (from this page, another view or the agent) and resolves with a
+ *   function that stops it; `add(collection, data)` → `{ id }`, `set(collection, id, data)`,
+ *   `update(collection, id, fields)`, `delete(collection, id)`.
+ * - `nexgile.files` (ART-46): `list({ path, recursive })` → `{ path, entries, truncated }`,
+ *   `read(path, { offset, length })` → `{ path, size, offset, bytes: Uint8Array, truncated }`.
+ *
+ * With `kept` (an export of the page, ART-36): no viewer behind it; `db` reads the rows the
+ * export holds, every write is refused with `read_only`, and the rest with `unavailable`.
  *
  * A refusal rejects with an `Error` whose `code` is a `CapabilityErrorCode`.
  * It holds no `</script>` and reads nothing from the page.
  */
-export function capabilityShimScript(declared: readonly ArtifactCapability[]): string {
+export function capabilityShimScript(
+  declared: readonly ArtifactCapability[],
+  kept?: { collections: Array<{ name: string; rows: unknown[] }>; readOnly: string },
+): string {
+  // Inside a <script>: no "</" may close it early, whatever the rows hold
+  const keptJson = kept ? JSON.stringify(kept).replace(/</g, '\\u003c') : 'null';
   const body = `(function () {
   "use strict";
-  if (window.nexgile || !window.parent || window.parent === window) return;
+  var kept = ${keptJson};
+  if (window.nexgile || (!kept && (!window.parent || window.parent === window))) return;
   var P = ${JSON.stringify(CAPABILITY_PROTOCOL)};
   var declared = ${JSON.stringify(declared)};
   var parent = window.parent;
@@ -382,7 +418,38 @@ export function capabilityShimScript(declared: readonly ArtifactCapability[]): s
     }
     return Promise.reject(failure("bad_request", "offer needs bytes: a string, an ArrayBuffer, a typed array or a Blob."));
   }
+  function unpack(value, depth) {
+    if (!value || typeof value !== "object" || depth > 8) return value;
+    if (Array.isArray(value)) return value.map(function (item) { return unpack(item, depth + 1); });
+    var keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === "$bytes" && typeof value.$bytes === "string") {
+      var text = atob(value.$bytes);
+      var bytes = new Uint8Array(text.length);
+      for (var at = 0; at < text.length; at++) bytes[at] = text.charCodeAt(at);
+      return bytes;
+    }
+    var out = {};
+    keys.forEach(function (key) { out[key] = unpack(value[key], depth + 1); });
+    return out;
+  }
+  function keptRows(collection) {
+    var found = kept.collections.filter(function (one) { return one && one.name === String(collection); })[0];
+    return found ? JSON.parse(JSON.stringify(found.rows)) : [];
+  }
+  function fromKept(name, method, args) {
+    return Promise.resolve().then(function () {
+      if (declared.indexOf(name) < 0) throw failure("not_declared", "This page did not declare " + name + ".");
+      if (name !== "db") throw failure("unavailable", "Not available outside the app.");
+      if (method === "list") return keptRows(args[0]);
+      if (method === "get") {
+        var row = keptRows(args[0]).filter(function (one) { return one && one.id === String(args[1]); })[0];
+        return row ? row.data : null;
+      }
+      throw failure("read_only", kept.readOnly);
+    });
+  }
   function call(name, method, args) {
+    if (kept) return fromKept(name, method, args);
     return new Promise(function (resolve, reject) {
       var id = ++next;
       calls[id] = { resolve: resolve, reject: reject };
@@ -394,14 +461,26 @@ export function capabilityShimScript(declared: readonly ArtifactCapability[]): s
       }
     });
   }
+  var watchers = [];
+  function refresh(watcher) {
+    call("db", "list", [watcher.collection]).then(function (rows) {
+      if (watchers.indexOf(watcher) < 0) return;
+      try { watcher.onRows(rows); } catch (error) { setTimeout(function () { throw error; }); }
+    }, function () {});
+  }
   window.addEventListener("message", function (event) {
-    if (event.source !== parent) return;
+    if (kept || event.source !== parent) return;
     var message = event.data;
-    if (!message || message.protocol !== P || message.type !== "result") return;
+    if (!message || message.protocol !== P) return;
+    if (message.type === "rows" && Array.isArray(message.collections)) {
+      watchers.forEach(function (watcher) { if (message.collections.indexOf(watcher.collection) >= 0) refresh(watcher); });
+      return;
+    }
+    if (message.type !== "result") return;
     var pending = calls[message.call];
     if (!pending) return;
     delete calls[message.call];
-    if (message.ok) pending.resolve(message.value);
+    if (message.ok) pending.resolve(unpack(message.value, 0));
     else pending.reject(failure(message.error && message.error.code, message.error && message.error.message));
   });
   function page() {
@@ -421,6 +500,30 @@ export function capabilityShimScript(declared: readonly ArtifactCapability[]): s
           return call("downloads", "offer", [{ name: String(file.name || ""), mime: String(file.mime || ""), bytes: bytes }]);
         });
       }
+    }),
+    db: Object.freeze({
+      get: function (collection, id) { return call("db", "get", [collection, id]); },
+      list: function (collection) { return call("db", "list", [collection]); },
+      watch: function (collection, onRows) {
+        if (typeof onRows !== "function") return Promise.reject(failure("bad_request", "watch takes a collection and a function."));
+        var watcher = { collection: String(collection), onRows: onRows };
+        return call("db", "list", [watcher.collection]).then(function (rows) {
+          watchers.push(watcher);
+          try { onRows(rows); } catch (error) { setTimeout(function () { throw error; }); }
+          return function () {
+            var at = watchers.indexOf(watcher);
+            if (at >= 0) watchers.splice(at, 1);
+          };
+        });
+      },
+      add: function (collection, data) { return call("db", "add", [collection, data]); },
+      set: function (collection, id, data) { return call("db", "set", [collection, id, data]); },
+      update: function (collection, id, fields) { return call("db", "update", [collection, id, fields]); },
+      delete: function (collection, id) { return call("db", "delete", [collection, id]); }
+    }),
+    files: Object.freeze({
+      list: function (options) { return call("files", "list", [options || {}]); },
+      read: function (path, options) { return call("files", "read", [path, options || {}]); }
     })
   };
   Object.defineProperty(window, "nexgile", { value: Object.freeze(api), enumerable: false, configurable: false, writable: false });
@@ -431,9 +534,13 @@ export function capabilityShimScript(declared: readonly ArtifactCapability[]): s
 const SHIM_TAG = new RegExp(`<script\\b[^>]*\\s${CAPABILITY_SHIM_ATTRIBUTE}\\b[^>]*>[\\s\\S]*?</script>`, 'gi');
 
 /** The page with the viewer's script first in its head (before any of the page's own scripts). */
-export function injectCapabilityShim(html: string, declared: readonly ArtifactCapability[]): string {
+export function injectCapabilityShim(
+  html: string,
+  declared: readonly ArtifactCapability[],
+  kept?: { collections: Array<{ name: string; rows: unknown[] }>; readOnly: string },
+): string {
   if (declared.length === 0) return html;
-  const script = capabilityShimScript(declared);
+  const script = capabilityShimScript(declared, kept);
   const head = /<head\b[^>]*>/i.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/i.exec(html);

@@ -26,6 +26,7 @@ import {
   capabilityAccess,
   capabilityError,
   declaredCapabilities,
+  injectCapabilityShim,
   resolveCapabilityCall,
   safeFileName,
   stripCapabilityShim,
@@ -34,16 +35,91 @@ import {
   type ArtifactCapabilityCallResult,
 } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactStoreError } from '@nexgile/shared/artifacts/store'
+import { ArtifactRowsError } from '@nexgile/shared/artifacts/rows'
+import { ArtifactSecretError } from '@nexgile/shared/artifacts/secret-check'
+import { ProjectFilesError, listProjectFiles, readProjectFile } from '@nexgile/shared/artifacts/project-files'
+import type { ArtifactConfig } from '@nexgile/core/types'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { credentialFormRefusal } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactService, ArtifactWorkspace } from './service'
 import { contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 
 export interface ArtifactCapabilityDeps {
-  service: Pick<ArtifactService, 'get' | 'getVersion' | 'update'>
+  service: Pick<ArtifactService, 'get' | 'getVersion' | 'update' | 'readRows' | 'writeRows'>
   /** Settings → Artifacts: page capabilities on (and artifacts on). */
   enabled: () => boolean
   limiter: ArtifactCapabilityRateLimiter
+  /**
+   * ART-46 `files`: the artifact's project folder (the folder of the chat, project chat or thread
+   * that made it), or undefined when it has none on this computer.
+   */
+  projectFolder?: (config: ArtifactConfig) => Promise<string | undefined>
+}
+
+/** A rows or files refusal, as the page reads it. */
+function rowsOrFilesError(error: unknown): ArtifactCapabilityCallResult {
+  if (error instanceof ArtifactRowsError) {
+    const code = error.code === 'too_large' ? 'too_large' : error.code === 'not_found' ? 'not_found' : error.code === 'bad_request' ? 'bad_request' : 'failed'
+    return capabilityError(code, error.message)
+  }
+  if (error instanceof ProjectFilesError) return capabilityError(error.code, error.message)
+  if (error instanceof ArtifactSecretError) return capabilityError('refused', error.message)
+  return capabilityError('failed', error instanceof Error ? error.message : 'The call failed.')
+}
+
+/** `db` (ART-46): the page's own rows, written by the person. */
+async function callDb(workspace: ArtifactWorkspace, id: string, method: string, args: unknown[], deps: ArtifactCapabilityDeps): Promise<ArtifactCapabilityCallResult> {
+  const [collection, second, third] = args
+  try {
+    switch (method) {
+      case 'get': {
+        if (typeof collection !== 'string' || typeof second !== 'string') return capabilityError('bad_request', 'get takes a collection and a row id.')
+        const read = await deps.service.readRows(workspace, id, collection)
+        const row = read.collections[0]?.rows.find((one) => one.id === second)
+        return { ok: true, value: row ? row.data : null }
+      }
+      case 'list': {
+        if (typeof collection !== 'string') return capabilityError('bad_request', 'list takes a collection.')
+        const read = await deps.service.readRows(workspace, id, collection)
+        return { ok: true, value: read.collections[0]?.rows ?? [] }
+      }
+      case 'add': {
+        const written = await deps.service.writeRows(workspace, id, [{ op: 'add', collection, data: second }], 'user')
+        return { ok: true, value: { id: written.added[0] } }
+      }
+      case 'set':
+        await deps.service.writeRows(workspace, id, [{ op: 'set', collection, id: second, data: third }], 'user')
+        return { ok: true, value: null }
+      case 'update':
+        await deps.service.writeRows(workspace, id, [{ op: 'update', collection, id: second, data: third }], 'user')
+        return { ok: true, value: null }
+      case 'delete':
+        await deps.service.writeRows(workspace, id, [{ op: 'delete', collection, id: second }], 'user')
+        return { ok: true, value: null }
+    }
+  } catch (error) {
+    return rowsOrFilesError(error)
+  }
+  return capabilityError('unknown_method', `"db" has no function "${method}".`)
+}
+
+/** `files` (ART-46): the project folder, read-only. Bytes travel as `{ $bytes }` (base64). */
+async function callFiles(config: ArtifactConfig, method: string, args: unknown[], deps: ArtifactCapabilityDeps): Promise<ArtifactCapabilityCallResult> {
+  try {
+    const root = deps.projectFolder ? await deps.projectFolder(config).catch(() => undefined) : undefined
+    if (method === 'list') {
+      const options = (args[0] && typeof args[0] === 'object' ? args[0] : {}) as { path?: unknown; recursive?: unknown }
+      return { ok: true, value: await listProjectFiles(root, options) }
+    }
+    if (method === 'read') {
+      const options = (args[1] && typeof args[1] === 'object' ? args[1] : {}) as { offset?: unknown; length?: unknown }
+      const read = await readProjectFile(root, args[0], options)
+      return { ok: true, value: { path: read.path, size: read.size, offset: read.offset, truncated: read.truncated, bytes: { $bytes: read.bytes.toString('base64') } } }
+    }
+  } catch (error) {
+    return rowsOrFilesError(error)
+  }
+  return capabilityError('unknown_method', `"files" has no function "${method}".`)
 }
 
 function isRequest(value: unknown): value is ArtifactCapabilityCallRequest {
@@ -133,6 +209,9 @@ export async function callArtifactCapability(
     }
   }
 
+  if (capability === 'db') return callDb(workspace, request.id, method, args, deps)
+  if (capability === 'files') return callFiles(config, method, args, deps)
+
   if (capability === 'downloads' && method === 'offer') {
     const file = args[0] as { name?: unknown; sizeBytes?: unknown } | undefined
     if (!file || typeof file.name !== 'string' || typeof file.sizeBytes !== 'number' || !Number.isFinite(file.sizeBytes) || file.sizeBytes < 0) {
@@ -148,3 +227,27 @@ export async function callArtifactCapability(
 }
 
 export type { ArtifactCapabilityCallRequest, ArtifactCapabilityCallResult }
+
+/** What an exported page answers to a row write (ART-46): it is a copy. */
+export const EXPORTED_ROWS_READ_ONLY = 'This is an exported copy of the page: its rows can be read here, but changed only in the app.'
+
+/**
+ * A page's HTML for an export (ART-36), with what it declared working read-only (ART-46): `db`
+ * reads the rows kept now, every write answers `read_only`, and the other capabilities
+ * `unavailable`. A page that declares nothing is returned as it is.
+ */
+export async function pageHtmlForExport(
+  workspace: ArtifactWorkspace,
+  id: string,
+  version: number | undefined,
+  service: Pick<ArtifactService, 'getVersion' | 'readRows'>,
+): Promise<string> {
+  const read = await service.getVersion(workspace, id, version)
+  if ('error' in read) throw new Error(`Version ${read.version} of artifact "${id}" cannot be read.`)
+  if (read.config.type !== 'html') return read.content
+  const html = stripCapabilityShim(read.content)
+  const declared = declaredCapabilities(read.config, html)
+  if (declared.length === 0) return html
+  const rows = declared.includes('db') ? await service.readRows(workspace, id) : { collections: [] }
+  return injectCapabilityShim(html, declared, { collections: rows.collections, readOnly: EXPORTED_ROWS_READ_ONLY })
+}

@@ -228,6 +228,8 @@ export type {
   ArtifactToolSummary,
   ArtifactToolReadResult,
   ArtifactDataToolPatch,
+  ArtifactRowToolOp,
+  ArtifactRowsToolReadResult,
   // Pages types
   PagesToolCallbacks,
   OfficeHost,

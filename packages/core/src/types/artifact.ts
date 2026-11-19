@@ -170,8 +170,11 @@ export interface ArtifactConfig {
  * - `artifact`: `read()` (no question) and `publish(html)` (asked once): the page saves itself as a
  *   new version, written by the person.
  * - `downloads`: `offer({ name, mime, bytes })`: a Save dialog per file.
+ * - `db` (ART-46): the rows the page keeps (`artifacts/{id}/db.json`): reads are not asked, the
+ *   first write is.
+ * - `files` (ART-46): read-only listing and reading of the artifact's project folder, asked once.
  */
-export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads'] as const;
+export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads', 'db', 'files'] as const;
 
 export type ArtifactCapability = (typeof ARTIFACT_CAPABILITIES)[number];
 
@@ -205,13 +208,16 @@ export interface ArtifactVersionContent {
 /** Change kinds the `artifacts:changed` push carries (ART-08). */
 /** 'data' = write_artifact_data changed the data store (no new version). */
 /** 'permissions' = the person allowed, refused or reset one of the page's capabilities (ART-45). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions';
+/** 'rows' = the rows the page keeps changed (ART-46, `db.json`; no new version). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {
   id: string;
   version: number;
   change: ArtifactChangeKind;
+  /** For 'rows': the collections that changed, and who wrote them. */
+  rows?: { collections: string[]; rev: number; by: ArtifactAuthor };
   /** The record after the change; absent for 'deleted'. */
   artifact?: ArtifactConfig;
 }
@@ -311,4 +317,6 @@ export const ARTIFACT_TOOL_NAMES = [
   'list_artifacts',
   'delete_artifact',
   'write_artifact_data',
+  'read_rows',
+  'write_rows',
 ] as const;

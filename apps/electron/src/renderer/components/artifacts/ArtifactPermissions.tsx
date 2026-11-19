@@ -2,12 +2,12 @@
  * The viewer's Permissions tab (ART-45, #278): what a page declared, and the person's answer to each.
  *
  * Every capability shows Allowed, Not allowed, or Asks the first time the page uses it. The person
- * can allow, refuse, or reset it (the page asks again at its next call). Reading the page itself
- * is never asked. Answers are kept per artifact; a duplicate or an import starts with none.
+ * can allow, refuse, or reset it (the page asks again at its next call). Reading the page itself,
+ * or the rows it keeps (ART-46), is never asked. Answers are kept per artifact; a duplicate or an import starts with none.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, FileCheck2, ShieldCheck } from 'lucide-react'
+import { Database, Download, FileCheck2, FolderOpen, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { ArtifactConfig } from '@nexgile/core/types'
@@ -16,6 +16,8 @@ import { capabilityState, type ArtifactCapability, type CapabilityDecision } fro
 const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string }>> = {
   artifact: FileCheck2,
   downloads: Download,
+  db: Database,
+  files: FolderOpen,
 }
 
 export function ArtifactPermissions({ workspaceId, artifact, declared }: { workspaceId: string; artifact: ArtifactConfig; declared: readonly ArtifactCapability[] }) {

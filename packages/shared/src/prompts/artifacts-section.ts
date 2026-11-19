@@ -24,7 +24,7 @@ export interface ArtifactsPromptContext {
   place: ArtifactPlace;
 }
 
-const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `delete_artifact`.';
+const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `read_rows`, `write_rows`, `delete_artifact`.';
 
 /** Claude's rules for making one without being asked (auto-create on); the artifacts guide has the same table. */
 export const WHEN_TABLE = `| Situation | What to do |

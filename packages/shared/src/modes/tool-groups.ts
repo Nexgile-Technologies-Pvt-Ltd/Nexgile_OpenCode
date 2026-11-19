@@ -66,6 +66,8 @@ const KEPT_WITHOUT_LISTING: ReadonlySet<string> = new Set([
   'remove_folder', 'stop_thread',
   // ART-13: every mode delivers documents and pages as artifacts, whatever tools it names
   'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data',
+  // ART-46: the rows a page keeps
+  'read_rows', 'write_rows',
 ]);
 
 /** App tools offered only in planning modes (Plan), as in the Coding Agent. */
@@ -89,15 +91,15 @@ export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads
 const COORDINATOR_APP_TOOLS = new Set([
   ...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read',
   // ART-13: the coordinator makes, reads, lists and updates the artifacts it owns (the project chat's)
-  'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts',
+  'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'read_rows', 'write_rows',
 ]);
 
 /**
  * The artifact tools that write (ART-13). Every mode has them, read-only ones included (an
  * artifact lives in the workspace data folder, never in the person's files), except the Explore
- * helper, which only reads (`read_artifact`, `list_artifacts`).
+ * helper, which only reads (`read_artifact`, `list_artifacts`, `read_rows`).
  */
-export const ARTIFACT_WRITE_APP_TOOLS = new Set(['create_artifact', 'update_artifact', 'delete_artifact', 'write_artifact_data']);
+export const ARTIFACT_WRITE_APP_TOOLS = new Set(['create_artifact', 'update_artifact', 'delete_artifact', 'write_artifact_data', 'write_rows']);
 
 /** Whether a tool is one of the app's own (on the app's MCP servers, `mcp__session__<name>`). */
 function isAppServerTool(toolName: string): boolean {
