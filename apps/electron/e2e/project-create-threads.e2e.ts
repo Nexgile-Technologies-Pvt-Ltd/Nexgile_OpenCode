@@ -140,7 +140,7 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   }))
   // Leave the page and come back: it reads the counts again. (Not through the project's own page:
   // opening it starts its threads, and finds the seeded "running" one cut off, THR-04.)
-  await window.getByRole('button', { name: 'Pages', exact: true }).first().click()
+  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await expect(card.getByTestId('project-threads-line')).toHaveText('· 1 working · 1 needs you')
   await screenshot(window, 'thr02-4-project-row')

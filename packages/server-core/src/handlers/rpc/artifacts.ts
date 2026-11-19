@@ -39,6 +39,7 @@ import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbna
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
   RPC_CHANNELS.artifacts.LIST_FOR_PROJECT,
+  RPC_CHANNELS.artifacts.THREAD_TITLES,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
@@ -121,6 +122,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.LIST_FOR_PROJECT, async (_ctx, workspaceId: string, project: string): Promise<ProjectArtifactEntry[]> => {
     return service.listForProject(workspaceOf(workspaceId), project)
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.THREAD_TITLES, async (_ctx, workspaceId: string, projectIds: string[]): Promise<Record<string, Record<string, string>>> => {
+    return service.threadTitles(workspaceOf(workspaceId), Array.isArray(projectIds) ? projectIds.filter(id => typeof id === 'string') : [])
   })
 
   server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig | null> => {

@@ -17,6 +17,7 @@ import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
 import type { ElectronAPI } from '../src/shared/types'
+import { openPageByName } from './support/artifacts'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const DIST_KIT = join(HERE, '..', 'dist', 'resources', 'artifact-kit')
@@ -116,8 +117,7 @@ async function createKitPage(window: Page, name: string): Promise<void> {
     const [workspace] = await api.getWorkspaces()
     await api.createPage(workspace.id, { name, kind: 'interactive', content })
   }, { name, content: KIT_PAGE })
-  await window.getByRole('button', { name: 'Pages', exact: true }).click()
-  await window.getByRole('button', { name, exact: true }).click()
+  await openPageByName(window, name)
 }
 
 test('artifact kit: charts, maths, diagrams, code and fonts offline; licences listed', async ({ launch }) => {
@@ -201,8 +201,7 @@ test('artifact kit: a tampered file is not served and the frame says why', async
     const [workspace] = await api.getWorkspaces()
     await api.createPage(workspace.id, { name: 'Tampered kit', kind: 'interactive', content })
   }, '<!doctype html><html><head><meta charset="utf-8"><title>Tampered</title><script src="kit:chart.js"></script></head><body><p id="state">waiting</p><script>document.getElementById("state").textContent = typeof Chart === "undefined" ? (window.__tampered ? "tampered code ran" : "no chart library") : "chart library loaded"</script></body></html>')
-  await window.getByRole('button', { name: 'Pages', exact: true }).click()
-  await window.getByRole('button', { name: 'Tampered kit', exact: true }).click()
+  await openPageByName(window, 'Tampered kit')
 
   const frame = window.frameLocator('iframe[title="Tampered kit"]')
   await expect(frame.locator('#state')).toHaveText('no chart library', { timeout: 30_000 })

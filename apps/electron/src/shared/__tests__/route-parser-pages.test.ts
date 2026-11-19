@@ -31,11 +31,12 @@ describe('pages routes', () => {
     expect(isCompoundRoute('pages/page/my-dash')).toBe(true)
   })
 
-  test('parses bare pages route (library grid, no auto-selected detail)', () => {
-    expect(parseCompoundRoute('pages')).toEqual({ navigator: 'pages', details: null })
+  test('a bare pages route lands on the Artifacts gallery (ART-27 #260)', () => {
+    expect(parseCompoundRoute('pages')).toEqual({ navigator: 'artifacts', details: null })
     const state = parseRouteToNavigationState('pages')
-    expect(state).toEqual({ navigator: 'pages', details: null })
-    expect(state && isPagesNavigation(state)).toBe(true)
+    expect(state).toEqual({ navigator: 'artifacts', details: null })
+    expect(state && isPagesNavigation(state)).toBe(false)
+    expect(buildRouteFromNavigationState(state!)).toBe('artifacts')
   })
 
   test('parses page detail route', () => {
@@ -55,7 +56,7 @@ describe('pages routes', () => {
   })
 
   test('round-trips route ⇄ navigation state', () => {
-    for (const route of ['pages', 'pages/page/my-dash'] as const) {
+    for (const route of ['pages/page/my-dash'] as const) {
       const state = parseRouteToNavigationState(route)
       expect(state).not.toBeNull()
       expect(buildRouteFromNavigationState(state!)).toBe(route)

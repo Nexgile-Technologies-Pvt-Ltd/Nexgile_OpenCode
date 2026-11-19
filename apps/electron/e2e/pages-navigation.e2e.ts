@@ -1,8 +1,9 @@
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { navigateTo, openPageByName } from './support/artifacts'
 import type { ElectronAPI } from '../src/shared/types'
 
-test('Page header controls remain clickable and Back returns to the library', async ({ launch }) => {
+test('Page header controls remain clickable and Back returns to the Artifacts gallery (ART-27 #260)', async ({ launch }) => {
   const { window, pageErrors } = await launch()
   await enterWithoutConnection(window)
 
@@ -15,24 +16,27 @@ test('Page header controls remain clickable and Back returns to the library', as
       content: '<h1>Page content</h1>',
     })
   })
-  await window.getByRole('button', { name: 'Pages', exact: true }).click()
-  const tile = window.getByRole('button', { name: 'Navigation test page', exact: true })
-  await tile.click()
+  // The Pages home is the Artifacts gallery: the sidebar has no Pages row, and the old route lands there
+  await expect(window.getByRole('button', { name: 'Pages', exact: true })).toHaveCount(0)
+  await navigateTo(window, 'pages')
+  const gallery = window.getByTestId('artifacts-gallery')
+  await expect(gallery).toBeVisible()
+  await expect(gallery.getByTestId('artifact-gallery-name').getByText('Navigation test page', { exact: true })).toBeVisible()
 
-  const back = window.getByRole('button', { name: 'Back to Pages', exact: true })
+  await openPageByName(window, 'Navigation test page')
+  const back = window.getByRole('button', { name: 'Back to artifacts', exact: true })
   await expect(back).toBeVisible()
   // Playwright clicks bypass native window hit-testing. Check the Electron
   // no-drag region too: a DOM click alone misses this Windows title-bar bug.
   await expect(back).toHaveCSS('-webkit-app-region', 'no-drag')
   await back.click()
-  await expect(tile).toBeVisible()
+  await expect(gallery).toBeVisible()
   await expect(back).toBeHidden()
 
-  await tile.click()
-  await expect(back).toBeVisible()
+  await openPageByName(window, 'Navigation test page')
   await back.focus()
   await window.keyboard.press('Enter')
-  await expect(tile).toBeVisible()
+  await expect(gallery).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 
@@ -51,10 +55,8 @@ test('A page opens from Artifacts in the artifact viewer, and Back returns to th
     })
     return page.slug
   })
-  await window.evaluate(() => {
-    globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'artifacts' }, bubbles: true }))
-  })
-  const row = window.getByTestId('artifacts-home').getByRole('button', { name: /Navigation test page/ })
+  await window.getByRole('button', { name: 'Artifacts', exact: true }).first().click()
+  const row = window.getByTestId('artifacts-gallery').getByRole('button', { name: /^Navigation test page, / })
   await row.click()
 
   const view = window.getByTestId('artifact-view')

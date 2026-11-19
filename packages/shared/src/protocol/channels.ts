@@ -1210,6 +1210,7 @@ export const RPC_CHANNELS = {
     LIST: 'artifacts:list',
     /** A project's artifacts with the threads that made or changed each (ART-25) */
     LIST_FOR_PROJECT: 'artifacts:listForProject',
+    THREAD_TITLES: 'artifacts:threadTitles',
     GET: 'artifacts:get',
     GET_VERSION: 'artifacts:getVersion',
     LIST_VERSIONS: 'artifacts:listVersions',

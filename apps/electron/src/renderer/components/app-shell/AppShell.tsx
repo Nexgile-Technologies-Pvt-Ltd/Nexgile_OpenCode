@@ -33,7 +33,6 @@ import {
   Info,
   MailOpen,
   FolderKanban,
-  PanelsTopLeft,
   Briefcase,
   Store,
 } from "lucide-react"
@@ -1916,9 +1915,9 @@ function AppShellContent({
     navigate(routes.view.projects())
   }, [])
 
-  // Handler for pages view
-  const handlePagesClick = useCallback(() => {
-    navigate(routes.view.pages())
+  // Handler for the Artifacts gallery (ART-27 #260; it replaced the Pages home)
+  const handleArtifactsClick = useCallback(() => {
+    navigate(routes.view.artifacts())
   }, [])
 
   const handleAutomationsScheduledClick = useCallback(() => {
@@ -2238,7 +2237,7 @@ function AppShellContent({
       { id: 'nav:new', type: 'nav', action: () => handleNewChat() },
       { id: 'nav:search', type: 'nav', action: () => setSearchPaletteOpen(true) },
       { id: 'nav:projects', type: 'nav', action: handleProjectsClick },
-      { id: 'nav:pages', type: 'nav', action: handlePagesClick },
+      { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
     ]
@@ -2257,7 +2256,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handlePagesClick, sidebarHistoryLayout, isExpanded, handleSettingsClick])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2463,11 +2462,11 @@ function AppShellContent({
       onClick: handleProjectsClick,
     },
     {
-      id: 'nav:pages',
-      title: t("sidebar.pages"),
-      icon: <PanelsTopLeft />,
-      active: isPagesNavigation(navState) && !navState.details,
-      onClick: handlePagesClick,
+      id: 'nav:artifacts',
+      title: t("sidebar.artifacts"),
+      icon: <Layers />,
+      active: isArtifactsNavigation(navState) && !navState.details,
+      onClick: handleArtifactsClick,
     },
     {
       id: 'nav:customize',

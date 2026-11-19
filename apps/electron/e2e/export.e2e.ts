@@ -19,6 +19,7 @@ import { chromium, type Browser, type ElectronApplication, type Page } from '@pl
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { openPageByName } from './support/artifacts'
 
 let llm: FakeLlmServer
 let tracker: { server: Server; url: string; hits: string[] }
@@ -206,10 +207,12 @@ test('exports a Page with its data to offline HTML and to PDF (CW-21)', async ({
   mkdirSync(dataDir, { recursive: true })
   writeFileSync(join(dataDir, 'snapshot.json'), JSON.stringify({ version: 1, generatedAt: Date.now(), kv: { revenue: 4200 }, series: {} }))
 
-  await window.getByRole('button', { name: 'Pages', exact: true }).first().click()
-  await window.getByRole('button', { name: 'Sales Board', exact: true }).click()
+  await openPageByName(window, 'Sales Board')
 
   await expect(window.getByRole('button', { name: 'Export page' })).toBeVisible()
+  // Count from when the open page has drawn (with its data): what the view itself loads is not the export's
+  await expect(window.frameLocator('iframe[title="Sales Board"]').locator('#revenue')).toHaveText('4200')
+  await window.waitForTimeout(300)
   const hitsBeforeExport = tracker.hits.length
 
   // Page header → Export → HTML

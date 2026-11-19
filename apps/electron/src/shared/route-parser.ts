@@ -260,10 +260,11 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     return null
   }
 
-  // Pages navigator
+  // Pages navigator. The Pages home was replaced by the Artifacts gallery (ART-27 #260): a bare
+  // `pages` (an old link, a saved place) lands on Artifacts; a page's own route still opens it.
   if (first === 'pages') {
     if (segments.length === 1) {
-      return { navigator: 'pages', details: null }
+      return { navigator: 'artifacts', details: null }
     }
     if (segments[1] === 'page' && segments[2]) {
       return {
@@ -947,7 +948,8 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
       return { navigator: 'workflows', details: null }
     }
     case 'pages':
-      return { navigator: 'pages', details: null }
+      // The Pages home is the Artifacts gallery now (ART-27 #260)
+      return { navigator: 'artifacts', details: null }
     case 'page-info':
       if (parsed.id) {
         return {

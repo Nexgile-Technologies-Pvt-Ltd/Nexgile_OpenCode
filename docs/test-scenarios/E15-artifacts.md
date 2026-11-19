@@ -667,17 +667,22 @@ The coordinator's system prompt is pinned per session (both backends; Pi warns w
 
 ## #260 [ART-27] Artifacts gallery and sidebar entry: All / Yours / Shared with you, search, filter, sort, list or grid
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-gallery.e2e.ts`; unit `apps/electron/src/renderer/components/artifacts/__tests__/artifact-gallery-model.test.ts` (tabs, search, filters, sort, stored state; ported from Nexgile-CodingAgent's `artifactGallery.spec.ts`).
+
+The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is gone. A bare `pages` route (an old link or a saved place) lands on Artifacts; a page's own route (`pages/page/<slug>`) still opens the page view, whose Back now returns to Artifacts. Tests that opened a page from the Pages list use `openPageByName` from the harness. The + menu starts a chat with "Make a … artifact about" for six types until ART-29 (#262) adds its sheet; tab, search, filters, sort and view are kept per window and workspace in `sessionStorage`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 260.1 | With 12 seeded artifacts of six types, the grid shows 12 cards; the Slides type filter shows only slides; search "launch" shows only matching names and descriptions. | ⏳ Open |
-| 260.2 | All / Yours / Shared with you show the right sets with one imported fixture. | ⏳ Open |
-| 260.3 | List view shows the same items with columns; toggle persists. | ⏳ Open |
-| 260.4 | Grid fits 3 columns at 1,280 px and 1 at 480 px, no horizontal scroll. | ⏳ Open |
-| 260.5 | The old Pages route lands on Artifacts. | ⏳ Open |
-| 260.6 | Delete from the card menu asks, then removes the card everywhere. | ⏳ Open |
-| 260.7 | 500 seeded artifacts scroll smoothly (no long task over 50 ms). | ⏳ Open |
+| 260.1 | With 12 seeded artifacts of six types, the grid shows 12 cards; the Slides type filter shows only slides; search "launch" shows only matching names and descriptions. | ✅ e2e: 12 cards; Filter → Type → Slides keeps the 2 slides ("Filter, 1 chosen"); "launch" keeps Launch plan, Beta launch deck and Status page (matched by its description); "zebra" shows "No artifacts match." with Clear filters |
+| 260.2 | All / Yours / Shared with you show the right sets with one imported fixture. | ✅ e2e: 12 / 11 / 1 (the imported deck, with its Shared badge); chips show the counts |
+| 260.3 | List view shows the same items with columns; toggle persists. | ✅ e2e: 12 rows with Name, Type, Project ("Offsite plans"), Thread ("Write hiring notes") and Updated; still List after going to Projects and back and after a reload |
+| 260.4 | Grid fits 3 columns at 1,280 px and 1 at 480 px, no horizontal scroll. | ✅ e2e: window resized to 1,280 and 480 px: 3 and 1 grid columns; the list, the gallery and the page have no horizontal overflow (grid and list) |
+| 260.5 | The old Pages route lands on Artifacts. | ✅ e2e: `pages` opens the gallery with the Artifacts row current; no Pages row. Unit: route parser |
+| 260.6 | Delete from the card menu asks, then removes the card everywhere. | ✅ e2e: Cancel keeps it; Delete removes the card, the record (RPC list) and its viewer says it was deleted |
+| 260.7 | 500 seeded artifacts scroll smoothly (no long task over 50 ms). | ✅ e2e: drawn 24 at a time as the end nears; scrolling to the end records no long task (PerformanceObserver), three runs in a row |
+| 260.8 | Sort: last updated (default), created, name; pinned first. | ✅ unit; e2e: Name sorts A to Z, Pin from the card menu moves the card first with its Pinned badge |
+| 260.9 | Card menu: Open, Open in chat, Rename, Pin/Unpin, Duplicate, Export, Delete. | ✅ e2e: the menu of a chat-made artifact lists them all |
+| 260.10 | Light and dark; accessible. | ✅ e2e baselines `art27-gallery-docs-{light,dark}` and `art27-gallery-list-{light,dark}`; axe clean |
 
 ## #261 [ART-28] Gallery cards with paper previews, and thumbnails for every artifact type
 

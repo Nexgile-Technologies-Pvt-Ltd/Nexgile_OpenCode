@@ -46,8 +46,8 @@ import {
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
-import { indexProjectArtifacts, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
-import { loadProject, loadProjectById } from '@nexgile/shared/projects';
+import { indexProjectArtifacts, readProjectThreadsSync, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
+import { getProjectPath, loadProject, loadProjectById } from '@nexgile/shared/projects';
 import { readThreadsIndex } from '@nexgile/shared/threads';
 import {
   ensurePagesMigrated,
@@ -261,6 +261,23 @@ export class ArtifactService {
       }));
     }
     return indexProjectArtifacts(configs, loaded.config.id, threads, versionSessions);
+  }
+
+  /**
+   * The titles of the threads of `projectIds` (ids or slugs), by project id then thread id: what
+   * the gallery's list view names an artifact's owner thread with (ART-27). Read leniently; an
+   * unknown project or an unreadable threads file gives none.
+   */
+  async threadTitles(workspace: ArtifactWorkspace, projectIds: readonly string[]): Promise<Record<string, Record<string, string>>> {
+    const out: Record<string, Record<string, string>> = {};
+    for (const project of new Set(projectIds)) {
+      const loaded = loadProjectById(workspace.rootPath, project) ?? loadProject(workspace.rootPath, project);
+      if (!loaded) continue;
+      const titles: Record<string, string> = {};
+      for (const thread of readProjectThreadsSync(getProjectPath(workspace.rootPath, loaded.config.slug))) titles[thread.id] = thread.title;
+      out[loaded.config.id] = titles;
+    }
+    return out;
   }
 
   async get(workspace: ArtifactWorkspace, id: string): Promise<ArtifactConfig | null> {

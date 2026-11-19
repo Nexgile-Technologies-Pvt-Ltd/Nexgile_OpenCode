@@ -13,8 +13,8 @@
  *   place in the harness that writes the record itself (`seedArtifactOnDisk`).
  * - Scripting: `ArtifactScript` scripts `create_artifact`, `update_artifact`, `read_artifact` and
  *   `list_artifacts` calls on a trigger word for the fake model and keeps the results the agent got.
- * - Opening: `openArtifactPage` (the full viewer), `openArtifactsHome` (the artifacts list; the
- *   gallery of ART-27 replaces it), `openArtifactInPanel` (from its card in the chat, ART-22).
+ * - Opening: `openArtifactPage` (the full viewer), `openArtifactsHome` (the gallery, ART-27),
+ *   `openPageByName` (a page in its own view), `openArtifactInPanel` (from its card in the chat, ART-22).
  * - Checking: `readVersionFromDisk`, `stubNextSave` + `readExport` (magic bytes, then parsed),
  *   `modelSaw` (the system prompt and tool list the model got), `blockNetwork` + `expectOnlyModelRequests`,
  *   `makeFixtureFolder` + `expectCleanGit`, and `expectLightAndDark` (toHaveScreenshot in both themes).
@@ -432,10 +432,26 @@ export async function openArtifactPage(window: Page, id: string, version?: numbe
   return view
 }
 
-/** Opens the artifacts list (the gallery of ART-27 #260 replaces it) and returns its root. */
+/**
+ * Opens a page (an html artifact since ART-10) in its own page view, by name. The Pages home is
+ * the Artifacts gallery since ART-27 (#260), whose cards open the artifact viewer instead.
+ */
+export async function openPageByName(window: Page, name: string): Promise<void> {
+  const slug = await window.evaluate(async (name) => {
+    const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const pages = await api.getPages(workspace!.id)
+    return pages.find(page => page.config.name === name)?.config.slug
+  }, name)
+  if (!slug) throw new Error(`No page named "${name}"`)
+  await navigateTo(window, `pages/page/${slug}`)
+  await expect(window.getByRole('button', { name: 'Back to artifacts', exact: true }).first()).toBeVisible()
+}
+
+/** Opens the Artifacts gallery (ART-27 #260) and returns its root. */
 export async function openArtifactsHome(window: Page): Promise<Locator> {
   await navigateTo(window, 'artifacts')
-  const home = window.locator('[data-testid="artifacts-gallery"], [data-testid="artifacts-home"]').first()
+  const home = window.getByTestId('artifacts-gallery')
   await expect(home).toBeVisible()
   return home
 }

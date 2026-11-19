@@ -47,10 +47,9 @@ import type { SessionStatusId } from '@/config/session-status-config'
 import ChatPage from '@/pages/ChatPage'
 import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
-import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
 import { ArtifactView } from '../artifacts/ArtifactView'
-import { ArtifactsHome } from '../artifacts/ArtifactsHome'
+import { ArtifactsGallery } from '../artifacts/ArtifactsGallery'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
@@ -419,14 +418,15 @@ export function MainContentPanel({
     )
   }
 
-  // Pages navigator - full-width library grid, or one page's embedded render
+  // Pages navigator - one page's embedded render. The Pages home is the Artifacts gallery now
+  // (ART-27 #260): a bare `pages` route already lands on Artifacts, and a restored one shows it too.
   if (isPagesNavigation(navState)) {
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         {navState.details ? (
           <PageView key={navState.details.pageSlug} pageSlug={navState.details.pageSlug} />
         ) : (
-          <PagesHome />
+          <ArtifactsGallery />
         )}
       </Panel>
     )
@@ -443,7 +443,7 @@ export function MainContentPanel({
             version={navState.details.version}
           />
         ) : (
-          <ArtifactsHome />
+          <ArtifactsGallery />
         )}
       </Panel>
     )

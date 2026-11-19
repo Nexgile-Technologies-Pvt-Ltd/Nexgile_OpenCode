@@ -164,8 +164,9 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   expect(stored).toBe('Q3 review notes')
   // The gallery list shows the new name too
   await window.getByRole('button', { name: 'Back to artifacts' }).first().click()
-  await expect(window.getByTestId('artifacts-home').getByText('Q3 review notes')).toBeVisible()
-  await window.getByTestId('artifacts-home').getByText('Q3 review notes').click()
+  const renamedCard = window.getByTestId('artifacts-gallery').getByTestId('artifact-gallery-name').getByText('Q3 review notes', { exact: true })
+  await expect(renamedCard).toBeVisible()
+  await renamedCard.click()
 
   const view = window.getByTestId('artifact-view')
   await view.getByRole('button', { name: 'More' }).click()
@@ -181,7 +182,7 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   const gone = window.getByTestId('artifact-view-gone')
   await expect(gone).toContainText('This artifact was deleted')
   await gone.getByRole('button', { name: 'Back to artifacts' }).click()
-  await expect(window.getByTestId('artifacts-home')).toBeVisible()
+  await expect(window.getByTestId('artifacts-gallery')).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 

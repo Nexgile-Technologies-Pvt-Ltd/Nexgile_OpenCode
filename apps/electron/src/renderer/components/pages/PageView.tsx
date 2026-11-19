@@ -260,7 +260,7 @@ export function PageView({ pageSlug }: PageViewProps) {
     }))
   }, [page, navigate, t])
 
-  const handleBack = React.useCallback(() => navigate(routes.view.pages()), [navigate])
+  const handleBack = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 
   const openClaudeArtifact = React.useCallback((url: string) => {
     void window.electronAPI.openUrl(url)
@@ -318,7 +318,7 @@ export function PageView({ pageSlug }: PageViewProps) {
       } else {
         toast.success(t('toast.pageDeleted', { name: page.config.name }))
       }
-      navigate(routes.view.pages())
+      navigate(routes.view.artifacts())
     } catch (err) {
       toast.error(t('toast.pageDeleteFailed'), {
         description: err instanceof Error ? err.message : String(err),
@@ -336,7 +336,7 @@ export function PageView({ pageSlug }: PageViewProps) {
           <div className="flex flex-col items-center gap-3 text-label text-tertiary">
             <span>{t('pages.notFound')}</span>
             <Button type="button" variant="secondary" onClick={handleBack}>
-              <ArrowLeft /> {t('pages.backToPages')}
+              <ArrowLeft /> {t('artifacts.viewer.backToGallery')}
             </Button>
           </div>
         ) : (
@@ -359,7 +359,7 @@ export function PageView({ pageSlug }: PageViewProps) {
         className="flex h-12 shrink-0 items-center gap-1.5 px-2.5 @max-mobile/shell:px-1.5"
         style={compensateForStoplight ? { paddingLeft: 'var(--titlebar-left-inset, 84px)' } : undefined}
       >
-        <IconButton icon={<ArrowLeft />} aria-label={t('pages.backToPages')} tooltip onClick={handleBack} />
+        <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={handleBack} />
         {nameDraft !== null ? (
           <Input
             autoFocus

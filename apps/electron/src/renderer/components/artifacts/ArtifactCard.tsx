@@ -420,7 +420,7 @@ function CardPreview({
   )
 }
 
-function RenameArtifactDialog({ workspaceId, artifact, onClose }: { workspaceId: string; artifact: ArtifactConfig; onClose: () => void }) {
+export function RenameArtifactDialog({ workspaceId, artifact, onClose }: { workspaceId: string; artifact: ArtifactConfig; onClose: () => void }) {
   const { t } = useTranslation()
   const [draft, setDraft] = React.useState(artifact.name)
   const [saving, setSaving] = React.useState(false)

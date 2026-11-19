@@ -17,6 +17,7 @@ import { REPO_ROOT } from './support/app'
 import { renderArtifactPage, type ArtifactTheme } from './support/artifact-render'
 import { enterWithoutConnection } from './support/setup'
 import type { ElectronAPI } from '../src/shared/types'
+import { openPageByName } from './support/artifacts'
 
 const TEMPLATES = ['report', 'one-pager', 'dashboard', 'comparison', 'tracker'] as const
 const WIDTHS = [390, 1280] as const
@@ -86,13 +87,13 @@ test('ART-15: the starter templates open in the Pages viewer', async ({ launch }
     }, { title, html, kind })
   }
 
-  await window.getByRole('button', { name: 'Pages', exact: true }).click()
   for (const name of TEMPLATES) {
-    await window.getByRole('button', { name: names[name], exact: true }).click()
+    await openPageByName(window, names[name]!)
     const frame = window.frameLocator(`iframe[title="${names[name]}"]`)
     await expect(frame.getByRole('heading', { level: 1 })).toBeVisible()
     await window.screenshot({ path: test.info().outputPath(`viewer-${name}.png`) })
-    await window.getByRole('button', { name: 'Back to Pages', exact: true }).click()
+    await window.getByRole('button', { name: 'Back to artifacts', exact: true }).click()
+    await expect(window.getByTestId('artifacts-gallery')).toBeVisible()
   }
   expect(pageErrors).toEqual([])
 })
