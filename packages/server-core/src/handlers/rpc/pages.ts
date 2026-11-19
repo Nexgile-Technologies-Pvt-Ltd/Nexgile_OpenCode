@@ -211,6 +211,11 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.pages.CREATE, async (_ctx, workspaceId: string, input: import('@nexgile/shared/pages').CreatePageInput) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    // ART-37: a page is an html artifact; none is made while the policy does not allow one
+    const { getArtifactsPolicyState } = await import('@nexgile/shared/config/storage')
+    const { artifactTypeRefusal } = await import('@nexgile/shared/artifacts/policy')
+    const refusal = artifactTypeRefusal(getArtifactsPolicyState(), 'html')
+    if (refusal) throw new Error(refusal)
     const { createPage } = await import('@nexgile/shared/pages')
     const page = createPage(workspace.rootPath, {
       name: input.name?.trim() || 'New Page',
@@ -418,6 +423,13 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
       await import('@nexgile/shared/config')
     const { CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE, ClaudeArtifactError, publishPageAsClaudeArtifact } =
       await import('@nexgile/shared/pages/claude-artifact')
+    // ART-37: the organisation may keep pages from being published to claude.ai
+    const { getArtifactsPolicyState } = await import('@nexgile/shared/config/storage')
+    if (!getArtifactsPolicyState().publishToClaude) {
+      throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', getArtifactsPolicyState().enabled
+        ? 'Your organisation does not allow publishing pages to claude.ai.'
+        : 'Artifacts are turned off, so pages cannot be published to claude.ai.')
+    }
     const connection = findClaudeArtifactConnection(getLlmConnections(), getDefaultLlmConnection())
     if (!connection) {
       throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Connect a Claude account in Settings → AI to publish artifacts.')

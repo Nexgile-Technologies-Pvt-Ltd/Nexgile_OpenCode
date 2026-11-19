@@ -12,6 +12,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { capabilityState, type ArtifactCapability, type CapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
+import { isCapabilityAllowed } from '@nexgile/shared/artifacts/policy'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 
 const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string }>> = {
   artifact: FileCheck2,
@@ -22,6 +24,8 @@ const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string
 
 export function ArtifactPermissions({ workspaceId, artifact, declared }: { workspaceId: string; artifact: ArtifactConfig; declared: readonly ArtifactCapability[] }) {
   const { t } = useTranslation()
+  // ART-37: a capability the organisation (or Settings → Artifacts) turned off is shown so, with no answer to give
+  const policy = useArtifactsPolicy()
   const [busy, setBusy] = React.useState<ArtifactCapability | null>(null)
 
   const decide = async (capability: ArtifactCapability, decision: CapabilityDecision) => {
@@ -48,15 +52,20 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
         {declared.map(capability => {
           const state = capabilityState(artifact, capability)
           const Icon = ICONS[capability]
+          const turnedOff = !isCapabilityAllowed(policy, capability)
           return (
-            <li key={capability} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid="artifact-permission" data-capability={capability} data-state={state}>
+            <li key={capability} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid="artifact-permission" data-capability={capability} data-state={turnedOff ? 'off' : state}>
               <Icon className="size-4 shrink-0 text-secondary" aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-label-sm font-medium text-foreground">{t(`artifacts.capabilities.name.${capability}`)}</span>
                 <span className="text-label-sm text-secondary">{t(`artifacts.capabilities.what.${capability}`)}</span>
-                <span className="text-label-sm text-tertiary" data-testid="artifact-permission-state">{t(`artifacts.capabilities.state.${state}`)}</span>
+                <span className="text-label-sm text-tertiary" data-testid="artifact-permission-state">
+                  {turnedOff
+                    ? t(policy.managed.includes('capabilities') ? 'artifacts.capabilities.state.offByOrganisation' : 'artifacts.capabilities.state.offInSettings')
+                    : t(`artifacts.capabilities.state.${state}`)}
+                </span>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              {!turnedOff && <div className="flex shrink-0 items-center gap-1.5">
                 {state !== 'denied' && (
                   <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void decide(capability, 'deny')} data-testid="artifact-permission-deny">
                     {t('artifacts.capabilities.deny')}
@@ -72,7 +81,7 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
                     {t('artifacts.capabilities.reset')}
                   </Button>
                 )}
-              </div>
+              </div>}
             </li>
           )
         })}

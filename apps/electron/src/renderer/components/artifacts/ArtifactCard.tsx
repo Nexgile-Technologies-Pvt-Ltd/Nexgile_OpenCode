@@ -44,7 +44,9 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
-import { artifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor } from './artifact-exporters'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName } from './artifact-view-model'
 import { ArtifactPanelContext, openArtifact, openArtifactPage } from './artifact-open'
 
@@ -224,7 +226,11 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
     }
   }, [content, name, extension, t])
 
-  const exporters = artifactExportersFor(type)
+  // ART-37: the formats the policy offers; read-only while artifacts are off
+  const policy = useArtifactsPolicy()
+  const exporters = allowedArtifactExportersFor(type, policy)
+  const canDownload = isExportFormatAllowed(policy, extension)
+  const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
   const runExport = React.useCallback(async (exporterId: string) => {
     if (!activeWorkspaceId || !config || shown.status !== 'ready') return
     const exporter = exporters.find(e => e.id === exporterId)
@@ -289,13 +295,15 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
               {t('artifacts.card.open')}
             </Button>
             <IconButton icon={<Maximize2 />} aria-label={t('artifacts.card.openFullPage')} tooltip onClick={openPage} />
-            <IconButton
-              icon={<Download />}
-              aria-label={t('artifacts.viewer.download')}
-              tooltip
-              disabled={content === null}
-              onClick={() => void download()}
-            />
+            {canDownload && (
+              <IconButton
+                icon={<Download />}
+                aria-label={t('artifacts.viewer.download')}
+                tooltip
+                disabled={content === null}
+                onClick={() => void download()}
+              />
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <IconButton icon={<MoreHorizontal />} aria-label={t('artifacts.card.more', { name })} />
@@ -305,12 +313,14 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                   <Copy />
                   {t('artifacts.viewer.copy')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem disabled={content === null} onClick={() => void download()}>
-                  <Upload />
-                  {t('artifacts.viewer.downloadAs', { extension })}
-                </StyledDropdownMenuItem>
+                {canDownload && (
+                  <StyledDropdownMenuItem disabled={content === null} onClick={() => void download()}>
+                    <Upload />
+                    {t('artifacts.viewer.downloadAs', { extension })}
+                  </StyledDropdownMenuItem>
+                )}
                 {exporters.map(exporter => (
-                  <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)}>
+                  <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)} data-export-id={exporter.id}>
                     <Upload />
                     {t(exporter.labelKey)}
                   </StyledDropdownMenuItem>
@@ -320,7 +330,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                   <FolderOpen />
                   {t('artifacts.card.showInArtifacts')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem disabled={!config} onClick={() => setRenaming(true)}>
+                <StyledDropdownMenuItem disabled={!config || !writable} onClick={() => setRenaming(true)}>
                   <Pencil />
                   {t('artifacts.viewer.rename')}
                 </StyledDropdownMenuItem>

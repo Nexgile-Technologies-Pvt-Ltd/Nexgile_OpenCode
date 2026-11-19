@@ -59,8 +59,12 @@ import {
 } from '@nexgile/shared/artifacts/rows';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
 import { indexProjectArtifacts, readProjectThreadsSync, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
-import { getProjectPath, loadProject, loadProjectById } from '@nexgile/shared/projects';
+import { getProjectPath, loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects';
 import { readThreadsIndex } from '@nexgile/shared/threads';
+import { getWorkspaceSessionsPath } from '@nexgile/shared/workspaces';
+import { artifactProjectId, artifactsPastRetention, type ArtifactRetentionLinks } from '@nexgile/shared/artifacts/retention';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
@@ -87,6 +91,30 @@ export type ArtifactChangeSink = (workspaceId: string, event: ArtifactChangedEve
 
 /** Told when a page's files changed through the service (the config watcher's page.json marker). */
 export type ArtifactPageChangeSink = (workspace: ArtifactWorkspace, slug: string) => void;
+
+/** How often retention looks again in one workspace (ART-37): it runs on a list, at most hourly. */
+export const ARTIFACT_RETENTION_SWEEP_MS = 60 * 60 * 1000;
+
+/** What still exists in a workspace, read once for a retention sweep (ART-37). */
+export function workspaceRetentionLinks(rootPath: string): ArtifactRetentionLinks {
+  const projects = new Set<string>();
+  const threads = new Set<string>();
+  for (const project of loadWorkspaceProjects(rootPath)) {
+    projects.add(project.config.id);
+    try {
+      for (const thread of readThreadsIndex(rootPath, project.config.slug).threads) threads.add(thread.id);
+    } catch {
+      // A project whose threads cannot be read: its artifacts are kept by the project link anyway.
+    }
+  }
+  const sessions = getWorkspaceSessionsPath(rootPath);
+  return {
+    // A session id is a folder name: anything path-like counts as still there
+    sessionExists: (id) => !/^[\w.-]+$/.test(id) || id === '.' || id === '..' || existsSync(join(sessions, id)),
+    threadExists: (id) => threads.has(id),
+    projectExists: (id) => projects.has(id),
+  };
+}
 
 /** Rejects a path-like or malformed id with a clear error before it reaches the disk. */
 export function assertArtifactId(id: unknown): asserts id is string {
@@ -133,6 +161,15 @@ export function duplicateName(name: string): string {
 export class ArtifactService {
   private sinks = new Set<ArtifactChangeSink>();
   private pageSinks = new Set<ArtifactPageChangeSink>();
+  /** The organisation's retention limit (ART-37), read at each sweep; none keeps everything. */
+  private retentionDays: () => number | null = () => null;
+  private retentionSweptAt = new Map<string, number>();
+
+  /** Sets where the retention limit comes from (the server reads the managed policy). */
+  setRetentionSource(source: () => number | null): void {
+    this.retentionDays = source;
+    this.retentionSweptAt.clear();
+  }
 
   /** Adds a listener for page files the service changed (ART-10). Returns a function that removes it. */
   onPageChanged(sink: ArtifactPageChangeSink): () => void {
@@ -244,7 +281,41 @@ export class ArtifactService {
 
   async list(workspace: ArtifactWorkspace, filters: ArtifactListFilters = {}): Promise<ArtifactConfig[]> {
     await this.syncPages(workspace);
+    await this.sweepRetention(workspace);
     return filterArtifacts(await listArtifactConfigs(workspace.rootPath), filters);
+  }
+
+  /** Runs retention when a limit is set and the workspace was not swept within the hour. */
+  private async sweepRetention(workspace: ArtifactWorkspace, now = Date.now()): Promise<void> {
+    let days: number | null;
+    try {
+      days = this.retentionDays();
+    } catch {
+      days = null;
+    }
+    if (days === null) return;
+    const last = this.retentionSweptAt.get(workspace.rootPath);
+    if (last !== undefined && now - last < ARTIFACT_RETENTION_SWEEP_MS) return;
+    this.retentionSweptAt.set(workspace.rootPath, now);
+    await this.applyRetention(workspace, days, now).catch(() => []);
+  }
+
+  /**
+   * ART-37: removes the artifacts older than `retentionDays` that nothing links (no live chat
+   * card, thread report, project Library, owner chat or thread, and not pinned). Returns their ids.
+   */
+  async applyRetention(workspace: ArtifactWorkspace, retentionDays: number, now = Date.now()): Promise<string[]> {
+    const configs = await listArtifactConfigs(workspace.rootPath);
+    const removed: string[] = [];
+    for (const config of artifactsPastRetention(configs, retentionDays, now, workspaceRetentionLinks(workspace.rootPath))) {
+      try {
+        await this.delete(workspace, config.id);
+        removed.push(config.id);
+      } catch {
+        // One that cannot be removed now is tried again at the next sweep.
+      }
+    }
+    return removed;
   }
 
   /**
@@ -549,6 +620,31 @@ export class ArtifactService {
       }
     }
     return written;
+  }
+
+  /**
+   * ART-37: a project is being deleted. Its artifacts (made in it, or owned by its project chat or
+   * threads) are deleted with it, or kept and marked "Project deleted" (the default). Returns how
+   * many. Artifacts made elsewhere that its threads only changed are left alone.
+   */
+  async projectDeleted(workspace: ArtifactWorkspace, project: { id: string; name: string }, choice: 'keep' | 'delete'): Promise<number> {
+    const configs = (await listArtifactConfigs(workspace.rootPath)).filter((config) => artifactProjectId(config) === project.id);
+    const at = new Date().toISOString();
+    let count = 0;
+    for (const config of configs) {
+      try {
+        if (choice === 'delete') {
+          await this.delete(workspace, config.id);
+        } else {
+          const next = await changeArtifactConfig(workspace.rootPath, config.id, (c) => ({ ...c, projectDeleted: { name: project.name, at } }));
+          this.emit(workspace.id, config.id, next.currentVersion, 'renamed', next);
+        }
+        count++;
+      } catch {
+        // One that cannot be changed stays as it was.
+      }
+    }
+    return count;
   }
 
   async delete(workspace: ArtifactWorkspace, id: string): Promise<void> {

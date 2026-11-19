@@ -69,7 +69,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { artifactTypeIcon } from './artifact-icons'
-import { artifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor } from './artifact-exporters'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, artifactTime } from './artifact-view-model'
 import { LiveArtifactGalleryCard } from './LiveArtifactGalleryCard'
 import { RenameArtifactDialog } from './ArtifactCard'
@@ -192,6 +194,8 @@ export function ArtifactsGallery() {
   const projects = useAtomValue(projectsAtom)
   const typeLabel = useArtifactTypeLabel()
   const [state, setState] = useGalleryState(activeWorkspaceId)
+  // ART-37: with artifacts off the gallery shows what exists, read-only, under a banner
+  const policy = useArtifactsPolicy()
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
 
   const counts = React.useMemo(() => tabCounts(artifacts), [artifacts])
@@ -291,7 +295,7 @@ export function ArtifactsGallery() {
               data-testid="artifacts-gallery-view-list"
             />
           </div>
-          <NewArtifactMenu onStart={startNew} />
+          {policy.enabled && <NewArtifactMenu onStart={startNew} />}
         </div>
       </div>
     </div>
@@ -307,7 +311,7 @@ export function ArtifactsGallery() {
   } else if (artifacts.length === 0) {
     body = (
       <EntityListEmptyScreen icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
-        <NewArtifactMenu onStart={startNew} label={t('artifacts.gallery.newArtifact')} />
+        {policy.enabled && <NewArtifactMenu onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )
   } else if (items.length === 0) {
@@ -370,7 +374,7 @@ export function ArtifactsGallery() {
                   </td>
                   <td className="truncate py-1.5 pr-3 text-secondary @max-mobile/shell:hidden">{typeLabel(artifact.type)}</td>
                   <td className="truncate py-1.5 pr-3 text-secondary @max-[48rem]/panel:hidden" data-column="project">
-                    {project ? projectNames.get(project) ?? '—' : '—'}
+                    {project ? projectNames.get(project) ?? (artifact.projectDeleted ? t('artifacts.gallery.projectDeleted') : '—') : '—'}
                   </td>
                   <td className="truncate py-1.5 pr-3 text-secondary @max-[60rem]/panel:hidden" data-column="thread">
                     {threadTitle ?? (madeInOf(artifact) === 'thread' ? t('artifacts.gallery.madeIn.thread') : '—')}
@@ -396,6 +400,11 @@ export function ArtifactsGallery() {
         <h1 className="truncate text-label-lg font-semibold">{t('sidebar.artifacts')}</h1>
         <span className="text-label-sm tabular-nums text-tertiary" data-testid="artifacts-gallery-count">{items.length}</span>
       </div>
+      {!policy.enabled && (
+        <div role="status" className="mx-gutter mb-2 rounded-md border border-default bg-sunken px-3 py-2 text-label text-secondary" data-testid="artifacts-gallery-off">
+          {t(policy.managed.includes('enabled') ? 'artifacts.gallery.offByOrganisation' : 'artifacts.gallery.offInSettings')}
+        </div>
+      )}
       {loaded && artifacts.length > 0 && header}
       {/* `contain: strict`: a new page of cards lays out inside the list, not the whole window */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
@@ -431,6 +440,7 @@ const GalleryGridItem = React.memo(function GalleryGridItem({ artifact, workspac
       data-artifact-id={artifact.id}
     >
       <LiveArtifactGalleryCard workspaceId={workspaceId} artifact={artifact} onOpen={onOpen} />
+      {artifact.projectDeleted && <ProjectDeletedBadge />}
       <GalleryItemMenu
         artifact={artifact}
         workspaceId={workspaceId}
@@ -442,6 +452,20 @@ const GalleryGridItem = React.memo(function GalleryGridItem({ artifact, workspac
     </div>
   )
 })
+
+/** ART-37: the project it was made in was deleted, and the person kept it. */
+function ProjectDeletedBadge() {
+  const { t } = useTranslation()
+  return (
+    <span
+      // Beside the item menu (top left), clear of a type's badge (top right)
+      className="pointer-events-none absolute left-11 top-2 rounded-full bg-background/90 px-2 py-0.5 text-label-sm text-secondary shadow-minimal"
+      data-testid="artifacts-gallery-project-deleted"
+    >
+      {t('artifacts.gallery.projectDeleted')}
+    </span>
+  )
+}
 
 function Chip({ pressed, count, children, ...props }: { pressed: boolean; count: number; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'>) {
   return (
@@ -582,6 +606,8 @@ function SortMenu({ sort, onChange }: { sort: GallerySort; onChange: (sort: Gall
 
 function NewArtifactMenu({ onStart, label }: { onStart: (type: ArtifactType) => void; label?: string }) {
   const { t } = useTranslation()
+  // ART-37: only the types the organisation allows
+  const allowedTypes: readonly string[] = useArtifactsPolicy().allowedTypes
   const typeLabel = useArtifactTypeLabel()
   return (
     <DropdownMenu>
@@ -598,7 +624,7 @@ function NewArtifactMenu({ onStart, label }: { onStart: (type: ArtifactType) => 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{t('artifacts.gallery.newArtifact')}</DropdownMenuLabel>
-        {NEW_ARTIFACT_TYPES.map(type => {
+        {NEW_ARTIFACT_TYPES.filter(type => allowedTypes.includes(type)).map(type => {
           const Icon = artifactTypeIcon(type)
           return (
             <DropdownMenuItem key={type} onSelect={() => onStart(type)}>
@@ -619,7 +645,12 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const { navigate } = useNavigation()
   const setChatScrollTarget = useSetAtom(chatScrollTargetAtom)
   const sessionId = artifact.savedFrom?.sessionId || artifact.provenance?.sessionId
-  const exporters = artifactExportersFor(artifact.type)
+  const policy = useArtifactsPolicy()
+  const exporters = allowedArtifactExportersFor(artifact.type, policy)
+  const extension = artifactDownloadExtension(artifact.type, artifact.language)
+  const canDownload = isExportFormatAllowed(policy, extension)
+  // ART-37: read-only while artifacts are off (or its type is not allowed): no rename or duplicate
+  const writable = policy.enabled && (policy.allowedTypes as string[]).includes(artifact.type)
   const fail = (key: string) => (err: unknown) =>
     toast.error(t(key), { description: err instanceof Error ? err.message : String(err) })
 
@@ -642,7 +673,6 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const download = async () => {
     try {
       const { content } = await readCurrent()
-      const extension = artifactDownloadExtension(artifact.type, artifact.language)
       const saved = await window.electronAPI.saveTextFile({
         defaultFileName: artifactFileName(artifact.name, extension),
         content,
@@ -680,30 +710,38 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => onRename(artifact)}>
-          <Pencil /> {t('artifacts.viewer.rename')}
-        </DropdownMenuItem>
+        {writable && (
+          <DropdownMenuItem onSelect={() => onRename(artifact)}>
+            <Pencil /> {t('artifacts.viewer.rename')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => void togglePin()}>
           {artifact.pinned ? <PinOff /> : <Pin />} {artifact.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void duplicate()}>
-          <Copy /> {t('artifacts.viewer.duplicate')}
-        </DropdownMenuItem>
+        {writable && (
+          <DropdownMenuItem onSelect={() => void duplicate()}>
+            <Copy /> {t('artifacts.viewer.duplicate')}
+          </DropdownMenuItem>
+        )}
+        {(canDownload || exporters.length > 0) && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Upload /> {t('artifacts.viewer.export')}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
-            <DropdownMenuItem onSelect={() => void download()}>
-              <Download /> {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(artifact.type, artifact.language) })}
-            </DropdownMenuItem>
+            {canDownload && (
+              <DropdownMenuItem onSelect={() => void download()}>
+                <Download /> {t('artifacts.viewer.downloadAs', { extension })}
+              </DropdownMenuItem>
+            )}
             {exporters.map(exporter => (
-              <DropdownMenuItem key={exporter.id} onSelect={() => void runExport(exporter.id)}>
+              <DropdownMenuItem key={exporter.id} onSelect={() => void runExport(exporter.id)} data-export-id={exporter.id}>
                 <Upload /> {t(exporter.labelKey)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => onDelete(artifact)}>
           <Trash2 /> {t('artifacts.viewer.delete')}

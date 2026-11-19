@@ -1954,6 +1954,12 @@ export interface SessionToolFilterOptions {
    * mid-turn already has them. Their handlers check membership at each call.
    */
   includeTeamTools?: boolean;
+  /**
+   * Include the artifact tools (and the page tools, whose pages are html artifacts). Defaults to
+   * TRUE; false when artifacts are turned off by the person or the organisation (ART-37): then no
+   * session is offered a way to make, change or list one.
+   */
+  includeArtifacts?: boolean;
   /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
@@ -1969,6 +1975,12 @@ export interface SessionToolFilterOptions {
    */
   memory?: Pick<SessionMemoryPolicy, 'mode' | 'accountMemory'>;
 }
+
+/** The tools that make, change or read artifacts and pages (ART-37: none is offered while artifacts are off). */
+export const ARTIFACT_SURFACE_TOOLS: ReadonlySet<string> = new Set([
+  'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data', 'read_rows', 'write_rows',
+  'list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page',
+]);
 
 /** Whether a coding-profile session keeps the tool `name` (see {@link CODING_PROFILE_TOOLS}). */
 function keptInCodingProfile(name: string, options: SessionToolFilterOptions | undefined): boolean {
@@ -2014,6 +2026,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeTeamTools && TEAM_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (options?.includeArtifacts === false && ARTIFACT_SURFACE_TOOLS.has(def.name)) {
       return false;
     }
     if (options?.includeAttemptCompletion === false && def.name === 'attempt_completion') {

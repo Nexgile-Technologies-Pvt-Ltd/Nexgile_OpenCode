@@ -14,6 +14,7 @@ Organizations can set some Nexgile Code settings centrally, with an MDM configur
 | `teamSteering` | Markdown text, a list of texts, or a list of `{ "name", "content" }` | Team steering files the agent follows in every workspace. |
 | `teamSteeringPaths` | List of folders or `.md` files | More team steering, read from disk (a network share works). Every `.md` file in a folder is used. `~`, `%VAR%` and `$VAR` are expanded. |
 | `updateChannel` | `stable` or `beta` | Which releases the app updates to. The update channel setting is locked to it. |
+| `artifacts` | An object of artifact settings (see [Artifacts](#artifacts)) | Whether the agent makes artifacts, which types, which export formats, how long unlinked ones are kept, and more. |
 
 A key that is not set leaves the user's own setting in force. Key names ignore case, so `AllowedModels` (plist and registry style) and `allowedModels` (JSON) are the same key.
 
@@ -33,6 +34,24 @@ command:npx -y @modelcontextprotocol/server-github
 
 Team steering works like the steering files in a project's `.nexgile/steering/` folder: the text can start with front matter (`inclusion: always`, `fileMatch`, `manual` or `auto`). It shows in the steering panel under **Team**, is read-only there, and wins over a workspace or global steering file with the same name (that file is marked **Overridden**).
 
+### Artifacts
+
+`artifacts` holds these keys; each one set wins over the user's own setting and shows locked in **Settings > Artifacts** with **Set by your organisation**. A key left out keeps the user's choice (or the default in the last column).
+
+| Key | Value | Effect | Unset |
+|---|---|---|---|
+| `enabled` | `true` or `false` | `false`: no surface makes or changes an artifact. No artifact or page tool is offered to any chat, project chat, thread or scheduled run, the prompt says artifacts are unavailable (so the agent never promises one), **Save as artifact** is hidden, and the Artifacts gallery shows what exists read-only under a banner (open, export and delete still work). | The user's switch |
+| `autoCreate` | `true` or `false` | Whether the agent makes an artifact unasked when one is clearly better than text. Wins over a project's own choice. | The user's switch |
+| `allowedTypes` | List of types: `doc`, `code`, `html`, `svg`, `mermaid`, `slides`, `design`, `sheet`, `data`, `whiteboard` | Only these types can be made or changed; the agent is told which. | Every type |
+| `export.enabled` | `true` or `false` | `false` hides every export and download of an artifact. | `true` |
+| `export.formats` | List of formats, such as `["pdf"]` | Only these formats appear in the Export menus (the viewer, cards, the gallery and a whiteboard's own toolbar). **Download** counts as its file's format (`md`, `html`, `json`…). | Every format |
+| `publishToClaude` | `true` or `false` | `false` hides **Publish to claude.ai** on pages and refuses it. | `true` |
+| `renderCheck` | `true` or `false` | Whether a new version is drawn and checked before it is shown. | `true` |
+| `capabilities` | List of page capabilities (`artifact`, `downloads`, `db`, `files`), or `true` / `false` | The page capabilities a page may be granted. Others are refused before anyone is asked, and the page's **Permissions** shows them as turned off. A user can still turn all of them off. | Every capability |
+| `retentionDays` | Whole number, 1 to 3650 | Artifacts not changed for this many days are removed, unless something still links them: a chat card in a chat that still exists, a thread report of a thread that still exists, a project that still exists (its Library), the chat or thread that owns it, or a pin. | Kept until deleted |
+
+`export` can be nested (`"export": { "formats": ["pdf"] }`) or written flat (`"export.formats"`). Plist and registry style names (`Enabled`, `RetentionDays`) work too. A value that cannot be used is left out and named under **Problems**; the other keys apply.
+
 ## macOS (MDM)
 
 Deploy a configuration profile with a `com.nexgile.code` payload. macOS writes it to `/Library/Managed Preferences/com.nexgile.code.plist` (device) or `/Library/Managed Preferences/<user>/com.nexgile.code.plist` (user). Device settings win over user settings, key by key.
@@ -50,6 +69,7 @@ Policies are stored under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Nexgile\NexgileC
 | `DefaultPermissionMode`, `UpdateChannel` | `REG_SZ` |
 | `AllowedModels`, `AllowedMcpServers`, `TeamSteeringPaths` | a subkey of that name with values `1`, `2`, ... (`REG_SZ` or `REG_EXPAND_SZ`), or a `REG_MULTI_SZ` value |
 | `TeamSteering` | a subkey whose value names are the steering names and whose values are the Markdown text, or a `REG_SZ` / `REG_MULTI_SZ` value |
+| `Artifacts` | a subkey whose values are the [artifact keys](#artifacts) (`Enabled` and `ExportEnabled` as `REG_DWORD` 0 or 1, `RetentionDays` as `REG_DWORD`, lists as a `REG_SZ` with commas or a JSON array), or values named `artifacts.<key>` beside the others |
 
 ## Linux
 
@@ -62,7 +82,8 @@ Put the settings in `/etc/nexgile/managed-settings.json`, owned by root and not 
   "allowedMcpServers": ["github", "url:https://mcp.example.com/*"],
   "teamSteering": [{ "name": "security", "content": "Never commit secrets." }],
   "teamSteeringPaths": ["/etc/nexgile/steering"],
-  "updateChannel": "stable"
+  "updateChannel": "stable",
+  "artifacts": { "export": { "formats": ["pdf"] }, "retentionDays": 90 }
 }
 ```
 

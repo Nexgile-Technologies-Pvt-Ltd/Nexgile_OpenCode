@@ -47,7 +47,16 @@ import {
 import { setSelectionGuard } from '../../artifacts/selection-guards'
 import { callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
 import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
-import { getArtifactCapabilitiesEnabled } from '@nexgile/shared/config/storage'
+import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
+import { getManagedSettings } from '@nexgile/shared/managed-settings'
+import {
+  artifactsSettingsRefusal,
+  artifactTypeRefusal,
+  isCapabilityAllowed,
+  managedArtifactsEntries,
+  type ArtifactsPolicyView,
+  type ArtifactsUserSettings,
+} from '@nexgile/shared/artifacts/policy'
 
 /** How long the project chat's coordinator is held to a selected part (it gets every message as a wake). */
 const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
@@ -65,6 +74,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
   RPC_CHANNELS.artifacts.CAPABILITY_CALL,
   RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+  RPC_CHANNELS.artifacts.GET_POLICY,
+  RPC_CHANNELS.artifacts.SET_SETTINGS,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
@@ -109,6 +120,15 @@ function workspaceOf(workspaceId: string): ArtifactWorkspace {
   return { id: workspace.id, rootPath: workspace.rootPath }
 }
 
+/** The policy view Settings → Artifacts and the renderer's surfaces read (ART-37). */
+function policyView(): ArtifactsPolicyView {
+  return {
+    policy: getArtifactsPolicyState(),
+    settings: getArtifactsSettings(),
+    managedEntries: managedArtifactsEntries(getManagedSettings().artifacts),
+  }
+}
+
 export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const service = getArtifactService()
 
@@ -135,6 +155,36 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     return facts ? { kind: 'user', facts } : { kind: 'user' }
   }
 
+  /**
+   * ART-37: refuses a write the policy does not allow (artifacts off, or a type the organisation
+   * does not allow). Reading, exporting, pinning and deleting what exists stay open.
+   */
+  function assertWritable(type: string): void {
+    const refusal = artifactTypeRefusal(getArtifactsPolicyState(), type)
+    if (refusal) throw new Error(refusal)
+  }
+  /** The same, for a write to an artifact that exists (its type decides). */
+  async function assertWritableArtifact(workspace: ArtifactWorkspace, id: string): Promise<void> {
+    const config = await service.get(workspace, id)
+    assertWritable(config?.type ?? 'doc')
+  }
+
+  // Retention (ART-37): an organisation's age limit, applied when the workspace's artifacts are listed
+  service.setRetentionSource(() => getArtifactsPolicyState().retentionDays)
+
+  server.handle(RPC_CHANNELS.artifacts.GET_POLICY, async (): Promise<ArtifactsPolicyView> => policyView())
+
+  server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
+    const clean: Partial<ArtifactsUserSettings> = {}
+    for (const key of ['enabled', 'autoCreate', 'capabilities'] as const) {
+      if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
+    }
+    const refusal = artifactsSettingsRefusal(getArtifactsPolicyState(), clean)
+    if (refusal) throw new Error(refusal)
+    setArtifactsSettings(clean)
+    return policyView()
+  })
+
   server.handle(RPC_CHANNELS.artifacts.LIST, async (_ctx, workspaceId: string, filters?: ArtifactListFilters): Promise<ArtifactConfig[]> => {
     return service.list(workspaceOf(workspaceId), filters ?? {})
   })
@@ -160,6 +210,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.artifacts.CREATE, async (_ctx, workspaceId: string, input: ArtifactCreateRequest): Promise<ArtifactConfig> => {
+    assertWritable(input?.type)
     const { sessionId, ...rest } = input
     const written = await service.create(workspaceOf(workspaceId), rest, userWriter(sessionId))
     return written.config
@@ -168,6 +219,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.UPDATE,
     async (_ctx, workspaceId: string, id: string, input: ArtifactUpdateRequest): Promise<{ config: ArtifactConfig; version: ArtifactVersion }> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return service.update(workspaceOf(workspaceId), id, input, { kind: 'user' })
     },
   )
@@ -175,6 +227,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.RESTORE_VERSION,
     async (_ctx, workspaceId: string, id: string, n: number, base?: number): Promise<ArtifactConfig> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return service.restoreVersion(workspaceOf(workspaceId), id, n, { kind: 'user' }, base ?? undefined)
     },
   )
@@ -195,6 +248,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const version = await service.getVersion(workspace, request.id, typeof request.version === 'number' ? request.version : undefined)
       if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
       const { config } = version
+      assertWritable(config.type)
       if (version.version.n !== config.currentVersion) {
         throw new Error(`You are looking at version ${version.version.n}; the latest is ${config.currentVersion}. Ask to change the latest version.`)
       }
@@ -273,6 +327,8 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       return callArtifactCapability(workspace, request, {
         service,
         enabled: getArtifactCapabilitiesEnabled,
+        // ART-37: the capabilities the organisation lets pages be granted
+        allowed: (capability) => isCapabilityAllowed(getArtifactsPolicyState(), capability),
         limiter: capabilityLimiter,
         // ART-46 files: the folder of the session that made it (a thread's is its worktree), else its project's
         projectFolder: async (config) => {
@@ -300,6 +356,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   )
 
   server.handle(RPC_CHANNELS.artifacts.RENAME, async (_ctx, workspaceId: string, id: string, name: string): Promise<ArtifactConfig> => {
+    await assertWritableArtifact(workspaceOf(workspaceId), id)
     return service.rename(workspaceOf(workspaceId), id, name)
   })
 
@@ -308,6 +365,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.artifacts.DUPLICATE, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig> => {
+    await assertWritableArtifact(workspaceOf(workspaceId), id)
     return service.duplicate(workspaceOf(workspaceId), id)
   })
 
@@ -334,6 +392,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       // Only a file the app may open (the folders the file preview reads), never any path the caller names.
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const { dropped, ...input } = await officeFileToArtifactInput(safePath)
+      assertWritable(input.type)
       const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
       return { config: written.config, dropped }
     },
@@ -347,6 +406,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.SAVE_DRAFT,
     async (_ctx, workspaceId: string, id: string, base: number, content: string): Promise<ArtifactDraft> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return saveArtifactDraft(workspaceOf(workspaceId).rootPath, id, { base, content })
     },
   )
@@ -359,6 +419,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.artifacts.MERGE_DRAFT,
     async (_ctx, workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<ArtifactDraftMerge> => {
       const root = workspaceOf(workspaceId).rootPath
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       const draft = await readArtifactDraft(root, id)
       if (!draft) throw new Error(`Artifact "${id}" has no draft.`)
       const merged = await mergeArtifactDraft(root, id, draft, labels)
@@ -387,6 +448,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         content = message.content
       }
       if (!content.trim()) throw new Error('There is nothing to save in that message.')
+      assertWritable(type)
       const turnId = turnIdForMessage(session.messages, input.messageId)
       const facts = deps.sessionManager.getArtifactSessionFacts(input.sessionId) ?? { sessionId: input.sessionId }
       const writer: ArtifactWriter = { kind: 'user', facts: { ...facts, ...(turnId ? { turnId } : {}) } }

@@ -157,6 +157,16 @@ describe('what is refused before anything is asked', () => {
     expect(codeOf(await call(id, 'artifact', 'publish', [PAGE_TICKED]))).toBe('disabled')
   })
 
+  it('a capability the organisation does not allow (ART-37), before any question, whatever the answer was', async () => {
+    const id = await makePage()
+    await service.setCapabilityGrant(workspace, id, 'artifact', 'allow')
+    const onlyDb = (capability: string) => capability === 'db'
+    const result = await callArtifactCapability(workspace, { id, base: 1, capability: 'artifact', method: 'read' }, { service, enabled: () => true, allowed: onlyDb, limiter })
+    expect(result).toEqual({ ok: false, error: { code: 'disabled', message: 'Your organisation does not allow pages to use "artifact".' } })
+    const allowed = await callArtifactCapability(workspace, { id, base: 1, capability: 'artifact', method: 'read' }, { service, enabled: () => true, allowed: () => true, limiter })
+    expect(codeOf(allowed)).toBe('ok')
+  })
+
   it('an artifact that is not a page, one that is gone, a version that does not exist, a malformed call', async () => {
     const doc = await makePage(page(''), 'doc')
     expect(codeOf(await call(doc, 'artifact', 'read'))).toBe('unavailable')

@@ -55,6 +55,8 @@ export interface WhiteboardBoardProps {
   theme?: 'light' | 'dark'
   /** Saves the board as a PDF (the host's print-to-PDF); no PDF button without it */
   onExportPdf?: (board: { svg: string; width: number; height: number; fileName: string }) => void
+  /** The export formats offered (`png`, `svg`, `pdf`); all when left out (ART-37: an organisation may limit them). */
+  exportFormats?: readonly string[]
   className?: string
 }
 
@@ -80,7 +82,8 @@ function newId(prefix: string, content: WhiteboardContent): string {
   return id
 }
 
-export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, fill = false, theme = 'light', onExportPdf, className }: WhiteboardBoardProps) {
+export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, fill = false, theme = 'light', onExportPdf, exportFormats, className }: WhiteboardBoardProps) {
+  const offers = (format: string) => !exportFormats || exportFormats.includes(format)
   const { t } = useTranslation()
   const readOnly = !onChange
   const palette: WhiteboardPalette = WHITEBOARD_PALETTES[theme]
@@ -516,11 +519,13 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
         <span className="w-10 text-center text-[11px] tabular-nums text-tertiary">{Math.round(view.scale * 100)}%</span>
         <TurnIconButton aria-label={t('whiteboard.zoomIn')} tooltip icon={<Plus />} onClick={() => zoomAt(1.25)} />
         <TurnIconButton aria-label={t('whiteboard.zoomToFit')} tooltip icon={<Maximize />} onClick={fit} />
-        <TurnIconButton aria-label={t('whiteboard.exportPng')} tooltip icon={<Download />} onClick={() => void exportBoard('png')} />
-        <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
-          {t('whiteboard.exportSvg')}
-        </button>
-        {onExportPdf && (
+        {offers('png') && <TurnIconButton aria-label={t('whiteboard.exportPng')} tooltip icon={<Download />} onClick={() => void exportBoard('png')} />}
+        {offers('svg') && (
+          <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
+            {t('whiteboard.exportSvg')}
+          </button>
+        )}
+        {onExportPdf && offers('pdf') && (
           <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('pdf')}>
             {t('whiteboard.exportPdf')}
           </button>

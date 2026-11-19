@@ -30,6 +30,7 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 22. [Changing one part](#changing-one-part)
 23. [Pages that save themselves, offer files and keep rows](#pages-that-save-themselves-offer-files-and-keep-rows)
 24. [Visuals inside a reply](#visuals-inside-a-reply)
+25. [When your organisation sets a policy](#when-your-organisation-sets-a-policy)
 
 ## When to make one
 
@@ -405,3 +406,15 @@ Not every chart needs an artifact. For a quick, one-off look at a few numbers, r
 - `timeline`: `title` and `items` (`time`, `title`, `text`, `tone`: `good`, `warn`, `bad`, `info`).
 
 A block that is not valid JSON in its form shows the error over its source. The person keeps a visual with **Save as artifact** on its toolbar; saving it again makes the next version. Finished work someone will keep (a report, a dashboard, a plan) is an artifact from the start.
+
+## When your organisation sets a policy
+
+An organisation can turn artifacts or parts of them off with managed settings (`artifacts` in the policy; Settings → Enterprise lists what is set, and Settings → Artifacts shows the switches it decides locked with **Set by your organisation**):
+
+- **Off** (`artifacts.enabled: false`, or the person's own **Artifacts** switch): you have no artifact or page tools, and your prompt says so. Answer in chat, or write a file when the person asks for one; never offer or promise an artifact. The person's existing artifacts stay in the gallery, read-only.
+- **Some types only** (`artifacts.allowedTypes`): your prompt names the types allowed, and making or changing another type is refused. Pick an allowed type, or answer in chat.
+- **Export formats** (`artifacts.export.formats`): the Export menus offer only those formats. When the person asks for a format that is not offered, say their organisation does not allow it.
+- **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it.
+- **Retention** (`artifacts.retentionDays`): an artifact nobody has changed for that many days is removed, unless a chat card, thread report, project or pin still holds it. A pinned artifact is always kept.
+
+Deleting a project asks what to do with its artifacts: keep them (the default; the gallery marks each **Project deleted**) or delete them with it.

@@ -38,7 +38,7 @@ import { ArtifactStoreError } from '@nexgile/shared/artifacts/store'
 import { ArtifactRowsError } from '@nexgile/shared/artifacts/rows'
 import { ArtifactSecretError } from '@nexgile/shared/artifacts/secret-check'
 import { ProjectFilesError, listProjectFiles, readProjectFile } from '@nexgile/shared/artifacts/project-files'
-import type { ArtifactConfig } from '@nexgile/core/types'
+import type { ArtifactCapability, ArtifactConfig } from '@nexgile/core/types'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { credentialFormRefusal } from '@nexgile/shared/artifacts/trust'
 import type { ArtifactService, ArtifactWorkspace } from './service'
@@ -48,6 +48,8 @@ export interface ArtifactCapabilityDeps {
   service: Pick<ArtifactService, 'get' | 'getVersion' | 'update' | 'readRows' | 'writeRows'>
   /** Settings → Artifacts: page capabilities on (and artifacts on). */
   enabled: () => boolean
+  /** ART-37: whether the organisation lets pages be granted `capability` (all when left out). */
+  allowed?: (capability: ArtifactCapability) => boolean
   limiter: ArtifactCapabilityRateLimiter
   /**
    * ART-46 `files`: the artifact's project folder (the folder of the chat, project chat or thread
@@ -153,6 +155,9 @@ export async function callArtifactCapability(
   const resolved = resolveCapabilityCall(declaredCapabilities(config, drawn.content), request.capability, request.method)
   if (!resolved.ok) return resolved
   const { capability, method } = resolved.value
+  if (deps.allowed && !deps.allowed(capability)) {
+    return capabilityError('disabled', `Your organisation does not allow pages to use "${capability}".`)
+  }
 
   const access = capabilityAccess(config, capability, method)
   if (access === 'denied') {

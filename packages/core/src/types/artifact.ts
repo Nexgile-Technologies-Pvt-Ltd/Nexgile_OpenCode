@@ -163,6 +163,11 @@ export interface ArtifactConfig {
    * reset from its Permissions tab, and never copied: a duplicate or an import starts with none.
    */
   capabilityGrants?: Partial<Record<ArtifactCapability, ArtifactCapabilityGrant>>;
+  /**
+   * ART-37: the project it belongs to was deleted and the person kept its artifacts; the gallery
+   * says "Project deleted". Its name then, and when.
+   */
+  projectDeleted?: { name: string; at: string };
 }
 
 /**

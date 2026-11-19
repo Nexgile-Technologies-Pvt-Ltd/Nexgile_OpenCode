@@ -25,6 +25,7 @@ import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@n
 import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
+import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
 
 import {
   SettingsPage,
@@ -134,6 +135,7 @@ const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   teamSteeringPaths: 'settings.enterprise.managed.key.teamSteeringPaths',
   updateChannel: 'settings.enterprise.managed.key.updateChannel',
   skillsPolicy: 'settings.enterprise.managed.key.skillsPolicy',
+  artifacts: 'settings.enterprise.managed.key.artifacts',
 }
 
 function ManagedSettingsSection() {
@@ -163,6 +165,9 @@ function ManagedSettingsSection() {
         const keys = Object.keys(value.policy).filter(key => key !== '$schema' && key !== 'version')
         return keys.length > 0 ? keys.join(', ') : t('settings.enterprise.managed.skillsPolicyEmpty')
       }
+      case 'artifacts':
+        // ART-37: each key it sets, as written; Settings → Artifacts shows them locked
+        return managedArtifactsEntries(settings.artifacts).map(entry => `${entry.key} = ${entry.value}`).join('; ')
     }
   }
 

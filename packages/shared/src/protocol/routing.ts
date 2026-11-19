@@ -962,6 +962,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // page capabilities (ART-45/46): decided where the store, the rows and the project folder are
   RPC_CHANNELS.artifacts.CAPABILITY_CALL,
   RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+  // ART-37: the policy is enforced where the store is, so it is read and set there
+  RPC_CHANNELS.artifacts.GET_POLICY,
+  RPC_CHANNELS.artifacts.SET_SETTINGS,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,

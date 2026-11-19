@@ -10,6 +10,7 @@
 
 import { parsePermissionMode } from '../agent/mode-types.ts';
 import { parseSkillsPolicy } from '../skills/skills-policy.ts';
+import { isManagedArtifactsPolicySet, parseManagedArtifactsPolicy } from '../artifacts/policy.ts';
 import type {
   ManagedSettingKey,
   ManagedSettings,
@@ -119,9 +120,29 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
   }
   const problem = (key: string, message: string) => problems.push({ location, key, message });
 
+  // ART-37: `artifacts` as one object, and/or flat keys `artifacts.<key>` (registry, plist, MDM forms)
+  let artifactsValue: unknown;
+  let artifactsSeen = false;
+  const artifactsFlat: Array<[string, unknown]> = [];
+  for (const [rawKey, value] of Object.entries(raw)) {
+    const dotted = /^artifacts\.(.+)$/i.exec(rawKey.trim());
+    if (dotted) {
+      artifactsFlat.push([dotted[1]!, value]);
+      artifactsSeen = true;
+    } else if (canonicalManagedKey(rawKey) === 'artifacts') {
+      artifactsValue = value;
+      artifactsSeen = true;
+    }
+  }
+  if (artifactsSeen) {
+    const parsed = parseManagedArtifactsPolicy(artifactsValue, artifactsFlat);
+    for (const one of parsed.problems) problem(one.key, one.message);
+    if (isManagedArtifactsPolicySet(parsed.policy)) settings.artifacts = parsed.policy;
+  }
+
   for (const [rawKey, value] of Object.entries(raw)) {
     const key = canonicalManagedKey(rawKey);
-    if (!key) continue;
+    if (!key || key === 'artifacts') continue;
     switch (key) {
       case 'defaultPermissionMode': {
         const mode = typeof value === 'string' ? parsePermissionMode(value) : null;

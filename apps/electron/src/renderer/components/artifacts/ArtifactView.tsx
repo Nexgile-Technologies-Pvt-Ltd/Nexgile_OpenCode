@@ -63,7 +63,9 @@ import {
   stepVersion,
 } from './artifact-view-model'
 import { artifactTypeIcon } from './artifact-icons'
-import { artifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor } from './artifact-exporters'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { ArtifactChecks } from './ArtifactChecks'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
@@ -603,7 +605,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const goToGallery = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 
-  const exporters = config ? artifactExportersFor(config.type) : []
+  // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
+  const policy = useArtifactsPolicy()
+  const exporters = config ? allowedArtifactExportersFor(config.type, policy) : []
+  const canDownload = config ? isExportFormatAllowed(policy, artifactDownloadExtension(config.type, config.language)) : false
+  const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
   const runExport = React.useCallback(async (id: string) => {
     if (!activeWorkspaceId || !config || !shown || content === null) return
     const exporter = exporters.find(e => e.id === id)
@@ -615,7 +621,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, shown, content, exporters, t])
 
-  const canEdit = Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+  const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
   // ------------------------------------------------------------------
   // Render
@@ -683,7 +689,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               viewing={viewing}
               onOpen={(n) => { goToVersion(n); setTab('preview') }}
               onCompare={openCompare}
-              onRestore={(n) => void restore(n)}
+              onRestore={writable ? (n) => void restore(n) : undefined}
               restoring={restoring}
             />
           )}
@@ -805,7 +811,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             className="titlebar-no-drag min-w-0 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={t('artifacts.viewer.rename')}
             aria-label={t('artifacts.viewer.renameNamed', { name: config.name })}
-            onClick={() => setNameDraft(config.name)}
+            onClick={() => { if (writable) setNameDraft(config.name) }}
+            disabled={!writable}
             data-testid="artifact-name"
           >
             {config.name}
@@ -869,7 +876,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               />
             )}
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-            <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
+            {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
             <IconButton
               icon={<Maximize2 />}
               aria-label={t('artifacts.card.openFullPage')}
@@ -886,24 +893,28 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             </Button>
           )}
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-          <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
+          {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
+          {(canDownload || exporters.length > 0) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip />
+              <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip data-testid="artifact-export-menu" />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
-              <StyledDropdownMenuItem onClick={() => void download()}>
-                <Download />
-                {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(config.type, config.language) })}
-              </StyledDropdownMenuItem>
+              {canDownload && (
+                <StyledDropdownMenuItem onClick={() => void download()}>
+                  <Download />
+                  {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(config.type, config.language) })}
+                </StyledDropdownMenuItem>
+              )}
               {exporters.map(exporter => (
-                <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)}>
+                <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)} data-export-id={exporter.id}>
                   <Upload />
                   {t(exporter.labelKey)}
                 </StyledDropdownMenuItem>
               ))}
             </StyledDropdownMenuContent>
           </DropdownMenu>
+          )}
           {sessionId && (
             <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
           )}
@@ -919,14 +930,18 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
-              <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
-                <Pencil />
-                {t('artifacts.viewer.rename')}
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem onClick={() => void duplicate()}>
-                <CopyPlus />
-                {t('artifacts.viewer.duplicate')}
-              </StyledDropdownMenuItem>
+              {writable && (
+                <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
+                  <Pencil />
+                  {t('artifacts.viewer.rename')}
+                </StyledDropdownMenuItem>
+              )}
+              {writable && (
+                <StyledDropdownMenuItem onClick={() => void duplicate()}>
+                  <CopyPlus />
+                  {t('artifacts.viewer.duplicate')}
+                </StyledDropdownMenuItem>
+              )}
               <StyledDropdownMenuSeparator />
               <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
                 <Trash2 />

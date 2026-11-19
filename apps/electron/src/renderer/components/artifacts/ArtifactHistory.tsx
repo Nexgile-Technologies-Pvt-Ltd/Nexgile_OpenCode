@@ -25,7 +25,8 @@ interface ArtifactHistoryProps {
   viewing: number
   onOpen: (n: number) => void
   onCompare: (n: number) => void
-  onRestore: (n: number) => void
+  /** Left out while the artifact is read-only (ART-37): no Restore. */
+  onRestore?: (n: number) => void
   /** A restore is being written */
   restoring?: number | null
 }
@@ -138,15 +139,17 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
                   <GitCompare className="size-3.5" aria-hidden />
                   <span>{t('artifacts.history.compare')}</span>
                 </RowAction>
-                <RowAction
-                  tabbable={isActive}
-                  label={t('artifacts.history.restoreLabel', { n: version.n })}
-                  disabled={row.isLatest || !!version.unreadable || restoring != null}
-                  onClick={() => onRestore(version.n)}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden />
-                  <span>{t('artifacts.history.restore')}</span>
-                </RowAction>
+                {onRestore && (
+                  <RowAction
+                    tabbable={isActive}
+                    label={t('artifacts.history.restoreLabel', { n: version.n })}
+                    disabled={row.isLatest || !!version.unreadable || restoring != null}
+                    onClick={() => onRestore(version.n)}
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden />
+                    <span>{t('artifacts.history.restore')}</span>
+                  </RowAction>
+                )}
               </div>
             </li>
           )

@@ -13,6 +13,8 @@ import { useAtomValue } from 'jotai'
 import { toast } from 'sonner'
 import { automationsAtom } from '@/atoms/automations'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { artifactsAtom } from '@/atoms/artifacts'
+import { projectIdOf } from '@/components/artifacts/artifact-gallery-model'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -111,6 +113,10 @@ function ProjectDeleteDialog({
   const [deleting, setDeleting] = React.useState(false)
   // THR-23: **Also delete worktrees with unpushed work** (off: they are kept and named).
   const [deleteUnpushed, setDeleteUnpushed] = React.useState(false)
+  // ART-37: its artifacts are kept (marked "Project deleted") unless the person deletes them too
+  const artifacts = useAtomValue(artifactsAtom)
+  const artifactCount = React.useMemo(() => artifacts.filter(artifact => projectIdOf(artifact) === project.config.id).length, [artifacts, project.config.id])
+  const [artifactChoice, setArtifactChoice] = React.useState<'keep' | 'delete'>('keep')
 
   React.useEffect(() => {
     let cancelled = false
@@ -130,7 +136,11 @@ function ProjectDeleteDialog({
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      const result = await window.electronAPI.deleteProject(workspaceId, project.config.slug, deleteUnpushed ? { unpushed: true } : undefined)
+      const options = {
+        ...(deleteUnpushed ? { unpushed: true } : {}),
+        ...(artifactCount > 0 ? { artifacts: artifactChoice } : {}),
+      }
+      const result = await window.electronAPI.deleteProject(workspaceId, project.config.slug, Object.keys(options).length > 0 ? options : undefined)
       toast.success(t('projectsList.deleted', { name: project.config.name }))
       // THR-23: thread worktrees with unpushed work stay, named here.
       const keptWorktrees = result?.keptWorktrees ?? []
@@ -185,6 +195,26 @@ function ProjectDeleteDialog({
             ))}
           </ul>
         </section>
+
+        {artifactCount > 0 && (
+          <fieldset className="flex flex-col gap-1.5" data-testid="project-delete-artifacts">
+            <legend className="mb-1.5 text-label font-medium text-foreground">{t('projectDelete.artifactsHeading', { count: artifactCount })}</legend>
+            {(['keep', 'delete'] as const).map(choice => (
+              <label key={choice} className="flex items-center gap-2 text-label text-secondary">
+                <input
+                  type="radio"
+                  name="project-delete-artifacts"
+                  value={choice}
+                  checked={artifactChoice === choice}
+                  disabled={deleting}
+                  onChange={() => setArtifactChoice(choice)}
+                  data-testid={`project-delete-artifacts-${choice}`}
+                />
+                {t(choice === 'keep' ? 'projectDelete.artifactsKeep' : 'projectDelete.artifactsDelete', { count: artifactCount })}
+              </label>
+            ))}
+          </fieldset>
+        )}
 
         {project.config.workingDirectory && (
           <label className="flex items-center gap-2 text-label text-secondary">

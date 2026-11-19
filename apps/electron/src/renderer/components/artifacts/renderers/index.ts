@@ -34,6 +34,12 @@ registerDesignRenderer()
 // Whiteboards (ART-50): the board's PDF button and the viewer's PNG / SVG / PDF exports
 import { registerWhiteboardRenderer } from '@nexgile/ui/artifacts/renderers/whiteboard'
 import { registerWhiteboardExporters, saveWhiteboardPdf } from './whiteboard-files'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
+import { currentArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 
-registerWhiteboardRenderer({ savePdf: (board) => saveWhiteboardPdf(board) })
+registerWhiteboardRenderer({
+  savePdf: (board) => saveWhiteboardPdf(board),
+  // ART-37: the board's own export buttons follow the organisation's export formats too
+  exportAllowed: (format) => isExportFormatAllowed(currentArtifactsPolicy(), format),
+})
 registerWhiteboardExporters()

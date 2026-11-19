@@ -20,6 +20,8 @@ import { registerArtifactRenderer, type ArtifactRendererProps } from '../rendere
 export interface WhiteboardRendererHost {
   /** Saves the board as a PDF where the person picks. */
   savePdf?: (request: { svg: string; width: number; height: number; fileName: string; title: string }) => Promise<void>
+  /** ART-37: whether the board's toolbar offers an export format (all when left out). */
+  exportAllowed?: (format: 'png' | 'svg' | 'pdf') => boolean
 }
 
 let host: WhiteboardRendererHost = {}
@@ -69,6 +71,7 @@ export function WhiteboardViewerRenderer({ artifact, content, theme, surface, is
         fill={!card}
         height={card ? 220 : undefined}
         onExportPdf={savePdf && !card ? (board) => void savePdf({ ...board, title: name }) : undefined}
+        exportFormats={host.exportAllowed ? (['png', 'svg', 'pdf'] as const).filter(format => host.exportAllowed!(format)) : undefined}
       />
     </div>
   )

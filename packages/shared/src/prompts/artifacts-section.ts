@@ -22,6 +22,8 @@ export type ArtifactsPolicy = 'auto' | 'on_request' | 'off';
 export interface ArtifactsPromptContext {
   policy: ArtifactsPolicy;
   place: ArtifactPlace;
+  /** ART-37: the only types the organisation allows (absent: every type). */
+  allowedTypes?: readonly string[];
 }
 
 const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `read_rows`, `write_rows`, `delete_artifact`.';
@@ -77,9 +79,12 @@ Artifacts are turned off in this app: you cannot make, change or list them, so n
   const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
   const when = policy === 'auto' ? `${intro} When to make one:\n\n${WHEN_TABLE}` : `${intro}\n\n${ON_REQUEST}`;
   const note = placeNote(context.place);
+  const types = context.allowedTypes
+    ? `\n\nYour organisation allows only these artifact types: ${context.allowedTypes.map((type) => `\`${type}\``).join(', ') || 'none'}. For anything else, answer in chat or write a file.`
+    : '';
   return `## Artifacts
 
-${when}
+${when}${types}
 
 ${TOOLS}
 

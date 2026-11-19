@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
@@ -1910,12 +1911,14 @@ export default function App() {
   const revealInFileManager = useCallback((path: string) => {
     window.electronAPI.showInFolder(path).catch(() => {})
   }, [])
-  const saveOfficeAsArtifact = useMemo(() => windowWorkspaceId
+  // ART-37: with artifacts off there is no Save as artifact
+  const artifactsEnabled = useArtifactsPolicy().enabled
+  const saveOfficeAsArtifact = useMemo(() => windowWorkspaceId && artifactsEnabled
     ? async (path: string) => {
         const { config, dropped } = await window.electronAPI.importOfficeFileAsArtifact(windowWorkspaceId, path, focusedSessionId ?? undefined)
         return { name: config.name, dropped }
       }
-    : undefined, [windowWorkspaceId, focusedSessionId])
+    : undefined, [windowWorkspaceId, focusedSessionId, artifactsEnabled])
 
   const openFilePreview = linkInterceptor.handleOpenFile
   const handleOpenFile = useCallback((path: string) => {

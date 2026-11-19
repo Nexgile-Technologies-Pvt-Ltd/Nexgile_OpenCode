@@ -12,7 +12,9 @@ import {
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TEAM_TOOLS,
+  ARTIFACT_SURFACE_TOOLS,
 } from './tool-defs.ts';
+import { ARTIFACT_TOOL_NAMES } from '@nexgile/core/types';
 
 describe('session tool filtering helpers', () => {
   it('excludes developer feedback tool when includeDeveloperFeedback is false', () => {
@@ -214,5 +216,26 @@ describe('session tool filtering helpers', () => {
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_request_takeover')).toBe(false);
     expect(getSessionToolDefs().some(d => d.name === 'browser_handle_dialog')).toBe(true);
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_handle_dialog')).toBe(false);
+  });
+});
+
+// ART-37: with artifacts off (by the person or the organisation) no artifact or page tool is
+// offered, in any profile, whatever else is on.
+describe('artifacts off', () => {
+  it('offers no artifact or page tool in any profile', () => {
+    for (const ARTIFACT of ARTIFACT_TOOL_NAMES) expect(ARTIFACT_SURFACE_TOOLS.has(ARTIFACT)).toBe(true);
+    const shapes = [
+      {},
+      { profile: 'coding' as const, hasEnabledSources: true, hasProject: true },
+      { includeThreadReport: true, includeTeamTools: true, includeOffice: true, includeBrowser: true },
+    ];
+    for (const shape of shapes) {
+      const on = getSessionToolDefs({ ...shape }).map(d => d.name);
+      const off = getSessionToolDefs({ ...shape, includeArtifacts: false }).map(d => d.name);
+      expect(off.filter(name => ARTIFACT_SURFACE_TOOLS.has(name))).toEqual([]);
+      // Only the artifact surface goes
+      expect(on.filter(name => !ARTIFACT_SURFACE_TOOLS.has(name))).toEqual(off);
+    }
+    expect(getSessionToolDefs().some(d => d.name === 'create_artifact')).toBe(true);
   });
 });
