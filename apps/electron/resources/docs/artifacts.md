@@ -278,6 +278,8 @@ Each type has a guide with its content format, its rules and three good examples
 | `data` | `~/.nexgile/docs/artifact-types/data.md` |
 | `whiteboard` | `~/.nexgile/docs/artifact-types/whiteboard.md` |
 
+**UI Designer mode** makes its design of a screen or component as one `html` artifact (several options are several artifacts), never as a file: it writes nothing in your folder or the chat's own folder. It reads the check in each save's result and makes one fix pass, and each change you ask for is a new version of the same artifact. To keep a copy in your folder, open the artifact full page, open its **Export** menu and choose **Save to folder…**, then **HTML page, works offline**. Chats from before this change keep their previews as files, with their **Preview** button.
+
 Until the artifact tools are available in a session, an `html` artifact is made with the Pages tools (`create_page`, `update_page`): read `~/.nexgile/docs/pages.md` for the data bridge, grants and scheduled refresh, and this guide for everything about how the page looks.
 
 ## Opening a delivered file

@@ -655,15 +655,18 @@ The coordinator's system prompt is pinned per session (both backends; Pi warns w
 
 ## #259 [ART-26] UI Designer previews become html artifacts, and the designer looks once at its own design
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-ui-designer.e2e.ts` (and `specialist-modes.e2e.ts`, `ui-preview-session-folder.e2e.ts`); unit `packages/shared/src/modes/__tests__/specialist-modes.test.ts`, `session-folder-mode.test.ts`, `ui-designer-look.test.ts` (snapshot).
+
+UI Designer's groups are `['read', 'mcp']`: it writes no file, and its design is an `html` artifact made with `create_artifact` and changed with `update_artifact`. Its instructions: PAGE ARTIFACT (the page contract, kit files by `kit:`, no CSP meta of its own), THE PAGE AS SAVED (`read_artifact`), RENDER CHECK (the check in the tool's result, one fix pass) and IN THE CHAT (one line naming it; Export → Save to folder… for a copy). The check in the result is ART-19's page contract check today; ART-20's render check (#253) adds to the same result.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 259.1 | A scripted UI Designer turn creates an `html` artifact and a card; no file is written anywhere in the person's folder (git status clean). | ⏳ Open |
-| 259.2 | A follow-up updates the same artifact to v2. | ⏳ Open |
-| 259.3 | The recorded tool result contains render-check findings; the mode prompt no longer says it cannot check the preview. | ⏳ Open |
-| 259.4 | Save to project writes the file at the chosen path only after the click. | ⏳ Open |
-| 259.5 | A chat from before this change still opens its old preview. | ⏳ Open |
+| 259.1 | A scripted UI Designer turn creates an `html` artifact and a card; no file is written anywhere in the person's folder (git status clean). | ✅ e2e: in Ask, nothing is asked; one html artifact "Login Screen"; its card opens it in the panel, drawn with its kit font; `git status --porcelain -uall` empty; no .html in the session's folder; no Preview button. No `write`, `edit` or `bash` tool is offered |
+| 259.2 | A follow-up updates the same artifact to v2. | ✅ e2e: the fix pass makes v2, and "add a remember me checkbox" makes v3 of the same artifact (still one in the list); v3 has the checkbox |
+| 259.3 | The recorded tool result contains render-check findings; the mode prompt no longer says it cannot check the preview. | ✅ e2e: the create result says "Page contract check of version 1: 1 finding" naming `--card`; the scripted fix pass's result says "version 2: no findings". The recorded prompt has RENDER CHECK and no `ui-preview/`, Preview button or `<session_folder>`. Unit: role text |
+| 259.4 | Save to folder writes the file at the chosen path only after the click. | ✅ e2e: Open full page → Export → Save to folder… → HTML page writes "Login Screen.html" (v3, kit inlined) in the picked folder; `git status` shows only that file |
+| 259.5 | A chat from before this change still opens its old preview. | ✅ e2e ui-preview-session-folder: a session-folder preview (written by a mode file with the old edit group) opens with Save to folder; a preview in `agent_generated/ui-preview/` opens without it |
+| 259.6 | Corner: an older UI Designer mode file that still names `folder: 'session'` | ✅ unit session-folder-mode: such a mode still gets `<session_folder>` and the write rule; no built-in mode does |
 
 ## #260 [ART-27] Artifacts gallery and sidebar entry: All / Yours / Shared with you, search, filter, sort, list or grid
 
@@ -826,15 +829,16 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #269 [ART-36] Export every type to its formats, with approval for agent exports and the secret check
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux (PR #286). E2E `apps/electron/e2e/artifacts-export.e2e.ts`; unit `packages/shared/src/artifacts/__tests__/export-formats.test.ts`, `packages/server-core/src/artifacts/__tests__/export.test.ts`, `packages/shared/src/agent/core/__tests__/export-artifact-permissions.test.ts`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 269.1 | Each type exports to each listed format and each file is valid (magic bytes, parsed: DOCX headings as heading styles in `word/document.xml`, XLSX formula intact read with openpyxl, PPTX slide count). | ⏳ Open |
-| 269.2 | Exported HTML opens with the network blocked and looks like the in-app view (screenshot compare). | ⏳ Open |
-| 269.3 | An export containing a key is blocked with its location. | ⏳ Open |
-| 269.4 | A scripted agent `export_artifact` asks for approval; declining writes nothing. | ⏳ Open |
-| 269.5 | Nothing is written into the person's folder except the chosen export (git status). | ⏳ Open |
+| 269.1 | Each type exports to each listed format and each file is valid (magic bytes, parsed: DOCX headings as heading styles in `word/document.xml`, XLSX formula intact read with openpyxl, PPTX slide count). | ✅ e2e: every type to every format by RPC; signatures; DOCX Heading1/Heading2 and a table; XLSX formula in B4 read with openpyxl; PPTX 3 slides; slides PDF 3 pages and PNG 3 files; CSV with a BOM. Unit: a real DOCX through the bundled tool |
+| 269.2 | Exported HTML opens with the network blocked and looks like the in-app view. | ✅ e2e: the offline HTML loads in a hidden window with every request outside the page blocked; nothing is asked for |
+| 269.3 | An export containing a key is blocked with its location. | ✅ e2e: a seeded version with a key is refused, naming "line 3"; Copy is refused the same way. Unit: export.test.ts |
+| 269.4 | A scripted agent `export_artifact` asks for approval; declining writes nothing. | ✅ e2e: in Ask, Deny writes nothing, Allow writes the file. Unit: a folder the person allowed is not asked again; the Library asks once per session; Explore refuses it |
+| 269.5 | Nothing is written into the person's folder except the chosen export. | ✅ e2e: Save to folder… twice gives "Launch plan.pdf" and "Launch plan (2).pdf" beside the person's own file, which is unchanged. Unit: never overwrites |
+| 269.6 | Corner: a managed `export.formats=["pdf"]` | ✅ e2e artifacts-policy-managed: only PDF, Save to folder…, no Library entry |
 
 ## #270 [ART-37] Artifacts policy: turned off everywhere, managed switches, and retention that never removes what a card shows
 

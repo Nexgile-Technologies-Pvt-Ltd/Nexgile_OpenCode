@@ -1,7 +1,9 @@
 /**
- * UI Designer's previews and Save to folder (ART-04), end to end:
+ * Session-folder previews and Save to folder (ART-04), end to end. Since ART-26 (#259) UI Designer
+ * makes html artifacts (artifacts-ui-designer.e2e.ts), so a chat with previews in the session's
+ * folder is an older one; a mode file with the same edit group (`folder: 'session'`) writes one here:
  *
- * - A UI Designer turn writes its preview in the session's own folder: the project's `git status`
+ * - The turn writes its preview in the session's own folder: the project's `git status`
  *   stays empty, and the Preview button opens the preview rendered.
  * - The Preview window's **Save to folder** copies it to agent_generated/ui-preview/<name>.html in
  *   the project, and only then.
@@ -40,7 +42,17 @@ async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<voi
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
-/** UI Designer writes the pricing card in the session's folder; an older chat wrote in the project. */
+/** A session-folder mode, as UI Designer was before ART-26: it may write only ui-preview/<name>.html there. */
+const PREVIEW_MODES = {
+  customModes: [{
+    slug: 'preview-writer',
+    name: 'Preview Writer',
+    roleDefinition: 'You write UI previews in the session folder.',
+    groups: ['read', ['edit', { fileRegex: '^ui-preview/[^/]+\\.html$', folder: 'session', description: "UI preview HTML files in this session's folder, ui-preview/<name>.html" }]],
+  }],
+}
+
+/** The mode writes the pricing card in the session's folder; an older chat wrote in the project. */
 const responder: FakeResponder = (body) => {
   if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
   const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
@@ -56,11 +68,12 @@ const responder: FakeResponder = (body) => {
   return undefined
 }
 
-test('UI Designer previews stay out of the project until Save to folder', async ({ launch, profile }) => {
+test('session-folder previews stay out of the project until Save to folder', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'project')
   mkdirSync(join(project, 'src'), { recursive: true })
   writeFileSync(join(project, 'src', 'main.ts'), 'export {}\n')
+  writeFileSync(join(project, '.nexgilemodes'), JSON.stringify(PREVIEW_MODES, null, 2))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' })
   git('init', '-q')
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'add', '-A')
@@ -82,8 +95,8 @@ test('UI Designer previews stay out of the project until Save to folder', async 
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // UI Designer writes the card in the session's folder: nothing new in the project
-  await pickMode(window, 'ui-designer')
+  // The mode writes the card in the session's folder: nothing new in the project
+  await pickMode(window, 'preview-writer')
   await sendPrompt(window, 'a pricing card DESIGN_CARD')
   const previewButton = window.locator('[data-ui-preview]')
   await expect(previewButton).toHaveCount(1, { timeout: 90_000 })

@@ -2803,7 +2803,7 @@
   "modes.tester.description": "Independently verify a code change against requirements",
   "modes.testgen.description": "Generate comprehensive tests with >80% coverage target.",
   "modes.translate.description": "Translate code to another language, structure first, with every difference marked",
-  "modes.ui-designer.description": "Visual UI designer — writes HTML previews of screens and components.",
+  "modes.ui-designer.description": "Visual UI designer — makes HTML page artifacts of screens and components.",
   "multiSelect.changeStatus": "Change Status",
   "multiSelect.clearSelection": "Press <kbd>Esc</kbd> to clear selection",
   "multiSelect.click": "Click",
