@@ -249,23 +249,42 @@ export function inlineChartSidewaysHeight(chart: InlineChart): number {
  */
 export const INLINE_VISUALS_GUIDANCE = `## Inline visuals
 
-When a few numbers, rows or dated events read faster as a picture, draw a short visual inside your reply: the chat draws it, sized to its content, and the person can keep it with Save as artifact. Write a fenced code block whose language is chart, table or timeline and whose body is one JSON object, exactly in this form:
+For a short, one-off look at a few numbers, rows or dated events, draw a visual in your reply: a fenced block whose language is chart, table or timeline and whose body is one JSON object and nothing else (anything else shows the person an error with your source).
 
 \`\`\`chart
-{"type": "bar", "title": "Test time (seconds)", "horizontal": true, "labels": ["api.spec.ts", "ui.spec.ts"], "datasets": [{"label": "seconds", "data": [12.5, 3.1]}]}
+{"type": "bar", "title": "Test time (s)", "labels": ["api", "ui"], "datasets": [{"label": "seconds", "data": [12.5, 3.1]}]}
 \`\`\`
-type is bar, line, pie or doughnut; up to 40 labels (6 for pie and doughnut) and 6 datasets, each with one number per label (null for none).
-
+type is bar, line, pie or doughnut; "horizontal": true for long labels; up to 40 labels (6 for pie and doughnut) and 6 datasets, one number (or null) per label.
 \`\`\`table
-{"title": "Failing tests", "columns": ["File", "Failures"], "rows": [["api.spec.ts", 2], ["ui.spec.ts", 1]]}
+{"title": "Failing tests", "columns": ["File", "Failures"], "rows": [["api.spec.ts", 2]]}
 \`\`\`
-Up to 12 columns and 100 rows; a cell is text, a number, true, false or null.
-
+Up to 12 columns and 100 rows.
 \`\`\`timeline
-{"title": "Release", "items": [{"time": "Mon 09:00", "title": "Build passed", "tone": "good"}, {"time": "Mon 11:30", "title": "Deploy failed", "text": "Timeout on the database step.", "tone": "bad"}]}
+{"items": [{"time": "Mon 09:00", "title": "Build passed", "tone": "good"}, {"title": "Deploy failed", "text": "DB timeout", "tone": "bad"}]}
 \`\`\`
-Up to 30 items; time, text and tone (good, warn, bad or info) are optional.
+Up to 30 items; time, text and tone (good, warn, bad, info) are optional.
 
-Use a fence for a short, one-off look at a few numbers in this conversation. When the result is finished work someone will keep, share or use (a report, a dashboard, a budget, a plan), make an artifact instead, as the Artifacts section says; the person can also keep a fence with Save as artifact, so do not offer to save it.
+Finished work someone will keep (a report, dashboard, budget, plan) is an artifact, not a fence; rows to sort or filter go in a datatable. The person keeps a fence with Save as artifact, so do not offer to save it. Say in words what it shows.`
 
-Keep it short and say in words what it shows. Only the JSON goes in the block, with no comments: anything else shows the person an error with your source.`
+/**
+ * A `chart` fence in the form of the shared chart renderer's spec (ART-34, `ChartSpec` in
+ * `@nexgile/ui` charts): a doughnut is its `donut`, a dataset its series. Structural, so this
+ * package does not depend on the renderer.
+ */
+export interface InlineChartSpec {
+  kind: 'bar' | 'line' | 'pie' | 'donut'
+  title?: string
+  horizontal?: boolean
+  labels: string[]
+  series: { name: string; values: (number | null)[] }[]
+}
+
+export function inlineChartToChartSpec(chart: InlineChart): InlineChartSpec {
+  return {
+    kind: chart.type === 'doughnut' ? 'donut' : chart.type,
+    ...(chart.title?.trim() ? { title: chart.title.trim() } : {}),
+    ...(chart.horizontal && chart.type === 'bar' ? { horizontal: true } : {}),
+    labels: chart.labels,
+    series: chart.datasets.map((set, i) => ({ name: set.label?.trim() || (chart.datasets.length === 1 ? chart.title?.trim() || 'Values' : `Series ${i + 1}`), values: set.data })),
+  }
+}

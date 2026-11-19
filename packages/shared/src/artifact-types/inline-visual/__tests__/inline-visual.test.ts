@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import {
+  inlineChartToChartSpec,
   INLINE_VISUALS_GUIDANCE,
   INLINE_VISUAL_MAX_SOURCE,
   canonicalInlineVisual,
@@ -92,5 +93,20 @@ describe('labels beside horizontal bars', () => {
     expect(inlineChartLabelLines('short')).toEqual(['short'])
     const c = chart({ horizontal: true, labels: ['a', 'b'], datasets: [{ data: [1, 2] }] })
     expect(inlineChartSidewaysHeight(c)).toBe(48 + 2 * 24)
+  })
+})
+
+describe('inlineChartToChartSpec', () => {
+  it('maps a doughnut to a donut and datasets to named series', () => {
+    const visual = parseInlineVisual('chart', '{"type":"doughnut","title":" Share ","labels":["A","B"],"datasets":[{"data":[1,2]}]}')
+    expect(visual?.kind).toBe('chart')
+    if (visual?.kind !== 'chart') return
+    expect(inlineChartToChartSpec(visual.chart)).toEqual({ kind: 'donut', title: 'Share', labels: ['A', 'B'], series: [{ name: 'Share', values: [1, 2] }] })
+  })
+
+  it('keeps horizontal bars and numbers unnamed series', () => {
+    const visual = parseInlineVisual('chart', '{"horizontal":true,"labels":["A"],"datasets":[{"label":"x","data":[1]},{"data":[null]}]}')
+    if (visual?.kind !== 'chart') throw new Error('not a chart')
+    expect(inlineChartToChartSpec(visual.chart)).toEqual({ kind: 'bar', horizontal: true, labels: ['A'], series: [{ name: 'x', values: [1] }, { name: 'Series 2', values: [null] }] })
   })
 })

@@ -30,6 +30,7 @@ import {
   sanitizePromptLine,
 } from './prompt-sanitize.ts';
 import { findGitRepositoryRoot } from './developer-context.ts';
+import { INLINE_VISUALS_GUIDANCE } from '../artifact-types/inline-visual/inline-visual.ts';
 import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
 
 /** Maximum size of CLAUDE.md file to include (10KB) */
@@ -1159,6 +1160,8 @@ You can render **unified code diffs natively** as beautiful diff views. Use diff
 
 ${STRUCTURED_DATA_SECTION}
 
+${INLINE_VISUALS_GUIDANCE}
+
 ${LLM_TOOL_SECTION}
 ${backendName === 'Claude Code' ? `
 ${SUBAGENTS_SECTION}
@@ -1270,6 +1273,8 @@ ${STEERING_SECTION}
 ${PREVIEW_BLOCKS_SECTION}
 
 ${STRUCTURED_DATA_SECTION}
+
+${INLINE_VISUALS_GUIDANCE}
 
 ${DIAGRAMS_SECTION}
 

@@ -146,7 +146,7 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
               <figure key={f.id} className="m-0 flex shrink-0 flex-col gap-2" data-design-frame={f.id}>
                 <figcaption className="text-secondary" style={{ fontSize: Math.max(14, 13 / scale) }}>
                   {f.name} <span className="text-tertiary">{f.width}×{f.height}</span>
-                  {count > 0 && <span className="ml-2 text-warning">⚠ {count}</span>}
+                  {count > 0 && <span className="ml-2 text-info">⚠ {count}</span>}
                 </figcaption>
                 <button
                   type="button"
@@ -171,7 +171,7 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
       {findings.length > 0 && (
         <details className="border-t border-subtle bg-background px-3 py-2 text-[12px]" data-design-findings="">
           <summary className="cursor-pointer text-secondary">
-            <AlertTriangle className="mr-1 inline size-3.5 text-warning" aria-hidden />
+            <AlertTriangle className="mr-1 inline size-3.5 text-info" aria-hidden />
             {t('designArtifact.findings', { count: findings.length })}
           </summary>
           <ul className="mt-2 space-y-1 text-tertiary">

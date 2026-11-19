@@ -35,6 +35,14 @@ describe('system prompt guidance', () => {
     expect(prompt.length).toBeLessThan(22_000)
   })
 
+  it('includes the inline visuals section in both backends (ART-48)', () => {
+    for (const backend of [undefined, 'Craft Agents Backend']) {
+      const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace', undefined, backend)
+      expect(prompt).toContain('## Inline visuals')
+      expect(prompt).toContain('```chart')
+    }
+  })
+
   it('limits subagents only where the Agent tool exists (Claude)', () => {
     const claude = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
     const pi = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace', undefined, 'Craft Agents Backend')
@@ -381,8 +389,9 @@ describe('coding agent profile', () => {
   })
 
   it('stays within the coding budget (preferences are stubbed out here)', () => {
-    // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author
-    expect(coding().length).toBeLessThan(10_500)
+    // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author;
+    // ~1k more for the inline visuals section (ART-48)
+    expect(coding().length).toBeLessThan(11_800)
   })
 
   it('keeps the coding essentials', () => {
@@ -401,7 +410,7 @@ describe('coding agent profile', () => {
   it('teaches the app features a coding session uses', () => {
     const prompt = coding()
     for (const text of [
-      '## Preview Blocks', 'html-preview', '## Structured Data', 'transform_data', '## Diagrams', 'mermaid_validate',
+      '## Preview Blocks', 'html-preview', '## Structured Data', 'transform_data', '## Inline visuals', '```timeline', '## Diagrams', 'mermaid_validate',
       '## Sessions', 'spawn_session', 'get_session_info', 'list_sessions', '## LLM Tool', 'call_llm',
       '## Pages', 'create_page', DOC_REFS.pages, '## Document Tools', 'markitdown', 'source_test',
       // Excel output with working formulas, formatting and charts (#70, CW-13)
