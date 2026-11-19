@@ -26,6 +26,13 @@ function toError(error: unknown): string {
 
 const json = (value: unknown) => successResponse(JSON.stringify(value, null, 2));
 
+/** A write's result: its JSON, with the render check's pictures (ART-20) as images after it, never in the text. */
+function writeResponse(result: { images?: Array<{ data: string; mimeType: string }> }): ToolResult {
+  const { images, ...rest } = result;
+  const response = json(rest);
+  return images && images.length > 0 ? { ...response, images } : response;
+}
+
 // ============================================================
 // create_artifact
 // ============================================================
@@ -77,7 +84,7 @@ export async function handleCreateArtifact(ctx: SessionToolContext, args: Create
       ...(args.src !== undefined ? { src: args.src } : {}),
       ...(args.language ? { language: args.language } : {}),
     });
-    return json(result);
+    return writeResponse(result);
   } catch (error) {
     return errorResponse(`create_artifact refused: ${toError(error)}`);
   }
@@ -121,7 +128,7 @@ export async function handleUpdateArtifact(ctx: SessionToolContext, args: Update
         `--- version ${result.currentVersion} ---\n${result.content}`,
       );
     }
-    return json(result);
+    return writeResponse(result);
   } catch (error) {
     return errorResponse(`update_artifact refused: ${toError(error)}`);
   }

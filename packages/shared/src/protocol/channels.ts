@@ -1213,6 +1213,8 @@ export const RPC_CHANNELS = {
     THREAD_TITLES: 'artifacts:threadTitles',
     GET: 'artifacts:get',
     GET_VERSION: 'artifacts:getVersion',
+    /** ART-20: one of a version's render check pictures, as a data: URL */
+    CHECK_PICTURE: 'artifacts:checkPicture',
     LIST_VERSIONS: 'artifacts:listVersions',
     CREATE: 'artifacts:create',
     UPDATE: 'artifacts:update',

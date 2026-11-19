@@ -1689,6 +1689,8 @@ export interface ElectronAPI {
   getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
+  /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
+  getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   listArtifactVersions(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactVersion[]>
   /** The person makes an artifact; with `sessionId`, its provenance is that chat's (looked up by the server). */
   createArtifact(workspaceId: string, input: import('@nexgile/core/types').ArtifactCreateRequest): Promise<import('@nexgile/core/types').ArtifactConfig>

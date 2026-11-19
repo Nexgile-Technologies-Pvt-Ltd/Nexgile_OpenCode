@@ -1,0 +1,311 @@
+/**
+ * The render check's renders (ART-20, #253), Electron main: the agent's one look at a visual
+ * artifact before it replies. Ported from the Nexgile Coding Agent's AR-4 `renderCheck/render.ts`,
+ * with Electron's own windows in place of Playwright.
+ *
+ * Each width (390 and 1280 px) is its own hidden, sandboxed window on a session of its own
+ * (`nexgile-render-check`): no node, no preload, no permissions, no new windows or navigation.
+ * NOTHING LOADS FROM OUTSIDE THE PAGE, three ways over:
+ *  - the page arrives as text: an `html` artifact with its `kit:` files inlined (as an export
+ *    has them), any other type as the page the gallery's thumbnail draws it with;
+ *  - the session cancels every request but the page itself (a data: or blob: address, or its own
+ *    temporary file), and each one it cancels is a blocked load;
+ *  - a Content-Security-Policy that allows only inline code and `data:` pictures and fonts is
+ *    put first in the page, with a listener that keeps each load it refuses (`WATCH_REFUSALS`).
+ *
+ * At each width the page is drawn in light, measured (`MEASURE_RENDER`) and pictured, then
+ * switched to dark (`prefers-color-scheme` emulated, as a person switching their system theme), or
+ * drawn again in dark for a type the app draws per theme, then measured and pictured again. The
+ * window is the width (390 × 844 or 1280 × 800); the picture is the page from its top, at most
+ * 1600 px tall, taken with `capturePage` while the window, still hidden, is grown to that height. Each step has 10 s: a page that never
+ * finishes loading, or a script that never ends, is a finding, never a hung check.
+ *
+ * Checks run one at a time. Electron main only.
+ */
+
+import { BrowserWindow, session } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { ArtifactType } from '@nexgile/core/types'
+import { bundledArtifactKitStore, inlineArtifactKit, kitReaderOf } from '@nexgile/shared/artifacts/kit'
+import {
+  lintRenders,
+  RENDER_CHECK_STEP_TIMEOUT_MS,
+  RENDER_CHECK_THEMES,
+  RENDER_CHECK_WIDTHS,
+  type RenderCheckResult,
+  type RenderEvents,
+  type RenderMeasure,
+  type RenderOfOne,
+  type RenderPicture,
+  type RenderTheme,
+} from '@nexgile/shared/artifacts/render-check'
+import { MEASURE_RENDER, pageScript, SETTLE_PAGE, WATCH_REFUSALS } from '@nexgile/ui/artifacts/render-check-measure'
+import { artifactThumbnailPage } from '@nexgile/ui/artifacts/thumbnail-source'
+
+const PARTITION = 'nexgile-render-check'
+/** Where the page keeps the loads its policy refused. */
+const REFUSALS_KEY = '__nexgileRenderCheckRefused'
+/** The window's height at each width: a phone's, else a laptop's. */
+const PHONE_HEIGHT = 844
+const DESKTOP_HEIGHT = 800
+/** The tallest picture: the page from its top, about two phone screens. */
+export const RENDER_CHECK_MAX_PICTURE_HEIGHT = 1600
+const JPEG_QUALITY = 80
+const MAX_ELEMENTS = 4000
+/** Documents above this load from a temporary file: a data URL that long may not load. */
+const DATA_URL_MAX = 1_500_000
+/** Only what the page carries: inline code, `data:` pictures, fonts and media. */
+const CHECK_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:"
+/** The kit's own style sheets, inlined from `kit:`: their colours are the kit's, not the page's. */
+const KIT_STYLES = 'style[data-kit]'
+/** Mermaid's diagrams: their colours come from Mermaid's theme. */
+const MERMAID_DIAGRAMS = 'svg[aria-roledescription][role="graphics-document document"]'
+
+export interface RenderCheckRequest {
+  type: ArtifactType
+  name: string
+  content: string
+  /** For tests: each step's limit. */
+  stepTimeoutMs?: number
+}
+
+let prepared = false
+/** The page file the session may load, and the events of the check that runs (one at a time). */
+let allowedFile: string | null = null
+let events: RenderEvents | null = null
+let queue: Promise<unknown> = Promise.resolve()
+
+function checkSession(): Electron.Session {
+  const sealed = session.fromPartition(PARTITION, { cache: false })
+  if (!prepared) {
+    sealed.webRequest.onBeforeRequest((details, callback) => {
+      const url = details.url
+      const allowed = url.startsWith('data:') || url.startsWith('blob:') || url === 'about:blank' || (!!allowedFile && url === allowedFile)
+      if (!allowed) events?.blocked.push({ url, directive: 'request' })
+      callback({ cancel: !allowed })
+    })
+    sealed.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+    sealed.setPermissionCheckHandler(() => false)
+    prepared = true
+  }
+  return sealed
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  work.catch(() => {})
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms)
+    }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+}
+
+/** The page with the check's policy and refusal listener first in its head. */
+export function sealPage(html: string): string {
+  const first = `<meta http-equiv="Content-Security-Policy" content="${CHECK_CSP}"><script>${pageScript(WATCH_REFUSALS, REFUSALS_KEY)}</script>`
+  const head = /<head\b[^>]*>/i.exec(html)
+  if (head) return html.slice(0, head.index + head[0].length) + first + html.slice(head.index + head[0].length)
+  const root = /<html\b[^>]*>/i.exec(html)
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${first}</head>` + html.slice(root.index + root[0].length)
+  return `<!doctype html><html><head>${first}</head><body>${html}</body></html>`
+}
+
+/** The `kit:` files a page still names after inlining: the kit has none of that name. */
+export function missingKitFiles(html: string): string[] {
+  const found = new Set<string>()
+  for (const match of html.matchAll(/(?:src|href)\s*=\s*["']\s*kit:([^"'\s]+)["']|url\(\s*["']?kit:([^"')\s]+)["']?\s*\)|@import\s+["']kit:([^"']+)["']/gi)) {
+    found.add((match[1] ?? match[2] ?? match[3])!)
+  }
+  return [...found]
+}
+
+/** A type the app draws from its content, per theme (not the agent's own page). */
+const drawnByApp = (type: ArtifactType) => type !== 'html'
+
+/**
+ * The page for each theme: an html artifact is one page in both (the theme is the system's), with
+ * its kit inlined; any other type is the page the gallery draws it with, made to fit the window.
+ */
+async function pagesFor(request: RenderCheckRequest): Promise<Record<RenderTheme, string>> {
+  const kit = kitReaderOf(bundledArtifactKitStore())
+  if (request.type === 'html') {
+    const page = sealPage(await inlineArtifactKit(request.content, kit))
+    return { light: page, dark: page }
+  }
+  const fit = '<style>html, body { width: auto !important; height: auto !important; min-height: 100% !important; overflow: visible !important; }</style>'
+  const out = {} as Record<RenderTheme, string>
+  for (const theme of RENDER_CHECK_THEMES) {
+    const page = artifactThumbnailPage(request.type as Parameters<typeof artifactThumbnailPage>[0], request.content, theme)
+    if (!page) throw new Error(`A ${request.type} artifact has no page to draw.`)
+    const withKit = request.type === 'mermaid' ? await inlineArtifactKit(page, kit) : page
+    out[theme] = sealPage(withKit.replace(/<\/head>/i, `${fit}</head>`))
+  }
+  return out
+}
+
+async function cdp(win: BrowserWindow, method: string, params: object, ms: number): Promise<unknown> {
+  return withTimeout(win.webContents.debugger.sendCommand(method, params), ms, method)
+}
+
+/** Loads `html` in `win`, from a data URL or, when long, a temporary file. */
+async function load(win: BrowserWindow, html: string, ms: number, files: string[]): Promise<void> {
+  if (html.length > DATA_URL_MAX) {
+    const file = join(tmpdir(), `nexgile-render-check-${randomUUID()}.html`)
+    writeFileSync(file, html, 'utf8')
+    files.push(file)
+    allowedFile = pathToFileURL(file).href
+    await withTimeout(win.loadFile(file), ms, 'Loading the artifact')
+  } else {
+    allowedFile = null
+    await withTimeout(win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`), ms, 'Loading the artifact')
+  }
+}
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/** The window's paint, kept hidden; a hidden window's first frame can come back empty, so it is asked again. */
+async function capture(win: BrowserWindow, ms: number): Promise<Buffer> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (win.isDestroyed()) break
+    const image = await withTimeout(win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true }), ms, 'Taking the picture')
+    if (!image.isEmpty()) return image.toJPEG(JPEG_QUALITY)
+    await delay(150)
+  }
+  throw new Error('The picture came back empty')
+}
+
+/**
+ * Measures the page at the window's size, then pictures it from its top: the window grows to the
+ * picture's height (at most 1600 px) for the picture only, and goes back.
+ */
+async function measureAndPicture(win: BrowserWindow, width: number, viewHeight: number, literals: boolean, skipStyles: string | undefined, ms: number): Promise<{ measure: RenderMeasure; picture: Buffer; height: number }> {
+  await withTimeout(win.webContents.executeJavaScript(pageScript(SETTLE_PAGE), true), ms, 'Settling the artifact')
+  const measure = (await withTimeout(
+    win.webContents.executeJavaScript(
+      pageScript(MEASURE_RENDER, { literals, maxElements: MAX_ELEMENTS, skipWithin: MERMAID_DIAGRAMS, ...(skipStyles ? { skipStyles } : {}) }),
+      true,
+    ),
+    ms,
+    'Measuring the artifact',
+  )) as RenderMeasure
+  const height = Math.max(viewHeight, Math.min(Math.ceil(measure.height), RENDER_CHECK_MAX_PICTURE_HEIGHT))
+  if (height > viewHeight) {
+    win.setContentSize(width, height)
+    await withTimeout(win.webContents.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))', true), ms, 'Settling the artifact')
+  }
+  try {
+    return { measure, picture: await capture(win, ms), height }
+  } finally {
+    if (height > viewHeight && !win.isDestroyed()) win.setContentSize(width, viewHeight)
+  }
+}
+
+/** One width: the window, the light render, then the dark one. */
+async function renderWidth(
+  request: RenderCheckRequest,
+  pages: Record<RenderTheme, string>,
+  width: number,
+  ms: number,
+  renders: RenderOfOne[],
+  pictures: RenderPicture[],
+  files: string[],
+): Promise<void> {
+  const viewHeight = width < 768 ? PHONE_HEIGHT : DESKTOP_HEIGHT
+  const win = new BrowserWindow({
+    show: false,
+    width,
+    height: viewHeight,
+    useContentSize: true,
+    webPreferences: {
+      session: checkSession(),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      javascript: true,
+      spellcheck: false,
+      zoomFactor: 1,
+      backgroundThrottling: false,
+    },
+  })
+  const contents = win.webContents
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-navigate', event => event.preventDefault())
+  contents.on('console-message', (details: unknown, level?: unknown, message?: unknown, line?: unknown) => {
+    const event = details as { level?: unknown; message?: unknown; lineNumber?: unknown }
+    const severity = event?.level ?? level
+    const text = String(event?.message ?? message ?? '')
+    if (severity !== 'error' && severity !== 3) return
+    const at = event?.lineNumber ?? line
+    if (/^Uncaught /.test(text)) events?.pageErrors.push(`${text.slice('Uncaught '.length)}${typeof at === 'number' && at > 0 ? ` (line ${at})` : ''}`)
+    else events?.console.push(text)
+  })
+  try {
+    const samePage = pages.light === pages.dark
+    for (const theme of RENDER_CHECK_THEMES) {
+      if (theme === 'light' || !samePage) await load(win, pages[theme], ms, files)
+      // DevTools only once a page is in the window (a command before the first load can bring the
+      // process down), and the scheme again after each load: a navigation may move the page to
+      // another renderer, which loses it.
+      if (!contents.debugger.isAttached()) contents.debugger.attach('1.3')
+      await cdp(win, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, ms)
+      const { measure, picture, height } = await measureAndPicture(win, width, viewHeight, renders.length === 0, request.type === 'html' ? KIT_STYLES : undefined, ms)
+      renders.push({ width, theme, measure })
+      pictures.push({ width, theme, data: picture.toString('base64'), mimeType: 'image/jpeg', height, pageHeight: Math.ceil(measure.height) })
+    }
+    const refused = await withTimeout(contents.executeJavaScript(`window[${JSON.stringify(REFUSALS_KEY)}] || []`, true), ms, 'Reading the artifact').catch(() => [])
+    for (const entry of Array.isArray(refused) ? (refused as Array<{ url?: unknown; directive?: unknown }>) : []) {
+      if (typeof entry?.url === 'string') events?.blocked.push({ url: entry.url, directive: String(entry.directive ?? '') })
+    }
+  } finally {
+    try {
+      if (contents.debugger.isAttached()) contents.debugger.detach()
+    } catch {
+      // Already gone with the window
+    }
+    if (!win.isDestroyed()) win.destroy()
+  }
+}
+
+async function runOne(request: RenderCheckRequest): Promise<RenderCheckResult> {
+  const started = Date.now()
+  const ms = request.stepTimeoutMs ?? RENDER_CHECK_STEP_TIMEOUT_MS
+  const pages = await pagesFor(request)
+  const own: RenderEvents = { console: [], pageErrors: [], blocked: [], missingKit: request.type === 'html' ? missingKitFiles(pages.light) : [], notes: [] }
+  events = own
+  const renders: RenderOfOne[] = []
+  const pictures: RenderPicture[] = []
+  const files: string[] = []
+  try {
+    for (const width of RENDER_CHECK_WIDTHS) {
+      try {
+        await renderWidth(request, pages, width, ms, renders, pictures, files)
+      } catch (error) {
+        own.notes!.push(`The artifact did not finish drawing at ${width} px: ${errorText(error)}. A script that never ends stops it this way.`)
+      }
+    }
+  } finally {
+    events = null
+    allowedFile = null
+    for (const file of files) rmSync(file, { force: true })
+  }
+  // A page that never finished at any width is still a result: its notes are console findings
+  return { pictures, findings: lintRenders(renders, own, { drawnByApp: drawnByApp(request.type) }), ms: Date.now() - started }
+}
+
+/** The check server-core calls (`setArtifactRenderChecker`); one at a time. */
+export function runArtifactRenderCheck(request: RenderCheckRequest): Promise<RenderCheckResult> {
+  const run = queue.then(() => runOne(request), () => runOne(request))
+  queue = run.catch(() => undefined)
+  return run
+}

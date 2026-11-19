@@ -41,7 +41,7 @@ export interface ArtifactThumbnailerOptions {
   /** The queue page posters use, so all captures run one at a time. */
   queue?: ThumbnailQueue
   /** For tests: the capture itself. */
-  capture?: (html: string, options: { dark?: boolean; settleMs?: number }) => Promise<Buffer | null>
+  capture?: (html: string, options: { dark?: boolean; settleMs?: number; offline?: boolean }) => Promise<Buffer | null>
 }
 
 /** Mermaid parses a large library before it draws. */
@@ -106,7 +106,8 @@ export class ArtifactThumbnailer {
         return
       }
       const settleMs = config.type === 'mermaid' ? MERMAID_SETTLE_MS : undefined
-      const image = await this.capture(html, { dark: scheme === 'dark', settleMs })
+      // Offline: an artifact loads nothing from the network, its poster neither
+      const image = await this.capture(html, { dark: scheme === 'dark', settleMs, offline: true })
       if (image) images[scheme] = image
     }
     if (!images.light && !images.dark) {

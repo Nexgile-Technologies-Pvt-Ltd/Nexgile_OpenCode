@@ -942,6 +942,13 @@ export interface ArtifactToolWriteResult {
   action: 'created' | 'updated';
   /** For a data artifact: the dashboard check of the version just saved (advice only; ART-34). */
   check?: string;
+  /**
+   * ART-20: the render check of the version written ("Render check of version N …"): what the
+   * look found and the one fix pass, or why it did not look.
+   */
+  renderCheck?: string;
+  /** ART-20: the check's four pictures, for a model that sees images; sent as image blocks, not in the JSON. */
+  images?: Array<{ data: string; mimeType: string }>;
 }
 
 /** An update built on an old version: nothing written; the current version comes back to merge. */

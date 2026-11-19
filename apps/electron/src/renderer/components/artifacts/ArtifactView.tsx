@@ -716,7 +716,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           {ChecksPanel && shown ? (
             <ChecksPanel workspaceId={activeWorkspaceId ?? ''} artifact={config} version={shown.version} />
           ) : shown ? (
-            <ArtifactChecks version={shown.version} />
+            <ArtifactChecks workspaceId={activeWorkspaceId ?? ''} artifactId={config.id} version={shown.version} />
           ) : (
             <div className="flex flex-col items-center gap-1 text-center">
               <ScanLine className="size-6 text-tertiary" aria-hidden />

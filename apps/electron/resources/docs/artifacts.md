@@ -106,6 +106,13 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 - Three findings refuse the write, so nothing is saved: a file over 5 MB; a script, stylesheet or font from the network (`<script src>`, `<link href>`, `@import`, `@font-face url(...)`); and `alert`, `confirm` or `prompt` (named by line). Fix them and save again.
 - Every other finding is kept on the version and shown on the viewer's **Checks** tab. Fix them all in one update. That update is your one fix pass: if it still has findings, it is saved as it is and you are not asked again in that turn.
 
+**How the app looks at it (the render check).** After each `create_artifact` and `update_artifact` of a visual artifact (`html`, `svg`, `mermaid`, `slides`, `design`, `data`, `sheet`, `whiteboard`), the app draws the saved version at 390 px and 1280 px wide, in light and in dark, with no network, and the result carries what it saw: "Render check of version 2 (drawn at 390 and 1280 px, light and dark): 1 finding. …".
+- If your model sees images, the four pictures follow the result in the order it names (390 px light, 390 px dark, 1280 px light, 1280 px dark; a long page shows its top 1600 px). Otherwise the result says the pictures were not shown to you; judge from the lint list.
+- The lint list for an `html` page: overflow past the right edge (naming the elements), text a box cuts off, colours written in place outside the tokens or the same in both themes, contrast below WCAG AA (per theme), console errors, loads that were blocked, `kit:` files the kit does not have, and a render with nothing on it. For the other types the app draws them itself, so only console errors, blocked loads, kit files and an empty render are listed.
+- The same one fix pass as the contract: fix every finding in one update. That update is checked too, but whatever it still finds is only reported ("This version was your fix pass …"): say what is left in your reply and never update the artifact again only to look at it.
+- The check never stops a save. When it is off (Settings → Artifacts → **Look at each artifact before replying**, or the organisation's `artifacts.renderCheck`), when the app is not drawing (outside the desktop app) or when it cannot draw the version, the result says "not checked" and why, and the version is saved as it is.
+- The viewer's **Checks** tab shows each version's render check: the findings and the four pictures.
+
 <!-- generated:design-look:start -->
 <!-- Written from @nexgile/shared/artifacts/design-guide (designGuideMarkdown), the same text UI Designer reads. Do not edit by hand: run `bun run scripts/sync-artifacts-guide.ts`. -->
 
@@ -303,6 +310,7 @@ Every artifact opens in one full page view, whatever its type and wherever it wa
 - **Fit / 100% / Full screen:** Esc leaves full screen.
 - **Live:** when the agent changes the artifact while you're looking at it, the view updates in place. If you stepped back to an older version, a banner says "Version 4 is newer" with **Show latest**.
 - An artifact of a type this version of the app can't show, or a version larger than 5 MB, says so and offers **Download**.
+- **Checks:** what the app found in the version shown: the page contract (html) and the render check, with its four pictures (390 px and 1280 px, light and dark).
 
 ## Exporting and copying
 
@@ -440,6 +448,7 @@ An organisation can turn artifacts or parts of them off with managed settings (`
 - **Some types only** (`artifacts.allowedTypes`): your prompt names the types allowed, and making or changing another type is refused. Pick an allowed type, or answer in chat.
 - **Export formats** (`artifacts.export.formats`): the Export menus and `export_artifact` offer only those formats (a code file by its extension, such as `py`). When the person asks for a format that is not offered, say their organisation does not allow it.
 - **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it.
+- **Render check** (`artifacts.renderCheck: false`): versions are saved without the look, and each result says "not checked". Read your page back with `read_artifact` if you need to.
 - **Retention** (`artifacts.retentionDays`): an artifact nobody has changed for that many days is removed, unless a chat card, thread report, project or pin still holds it. A pinned artifact is always kept.
 
 Deleting a project asks what to do with its artifacts: keep them (the default; the gallery marks each **Project deleted**) or delete them with it.

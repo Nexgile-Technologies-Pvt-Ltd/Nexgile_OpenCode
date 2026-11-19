@@ -38,6 +38,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:askToChange',
   'artifacts:capabilityCall',
   'artifacts:changed',
+  'artifacts:checkPicture',
   'artifacts:copy',
   'artifacts:create',
   'artifacts:delete',

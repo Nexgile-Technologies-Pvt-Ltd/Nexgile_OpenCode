@@ -4,16 +4,19 @@
  *
  * - `captureHtmlToJpeg`: loads a document in a hidden sandboxed window at the 16:10 poster size,
  *   optionally in the dark colour scheme (`prefers-color-scheme: dark` emulated), and returns the
- *   resized JPEG, or null when the frame stayed empty.
+ *   resized JPEG, or null when the frame stayed empty. With `offline` (artifact posters) it runs on
+ *   a session of its own that cancels every request but the document itself: an artifact loads
+ *   nothing from the network (ART-20 found a poster fetching a page's remote picture).
  *
  * Electron main only.
  */
 
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   THUMB_JPEG_QUALITY,
   THUMB_LOGICAL_HEIGHT,
@@ -33,6 +36,27 @@ const CAPTURE_RETRY_DELAY_MS = 250
 export const CAPTURE_TIMEOUT_MS = 15_000
 /** Documents above this go through a temporary file: a data URL that long may not load. */
 const DATA_URL_MAX = 1_500_000
+
+const OFFLINE_PARTITION = 'nexgile-thumbnail-offline'
+/** The temporary document files the offline session lets load (long documents only). */
+const offlineFiles = new Set<string>()
+let offlinePrepared = false
+
+/** The session artifact posters draw on: data:, blob: and about: addresses, and their own temporary file, nothing else. */
+function offlineSession(): Electron.Session {
+  const sealed = session.fromPartition(OFFLINE_PARTITION, { cache: false })
+  if (!offlinePrepared) {
+    sealed.webRequest.onBeforeRequest((details, callback) => {
+      const url = details.url
+      const allowed = url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:') || offlineFiles.has(url)
+      callback({ cancel: !allowed })
+    })
+    sealed.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+    sealed.setPermissionCheckHandler(() => false)
+    offlinePrepared = true
+  }
+  return sealed
+}
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
@@ -71,12 +95,13 @@ async function emulateDark(win: BrowserWindow): Promise<void> {
   await devtools(win, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
 }
 
-async function renderAndCapture(win: BrowserWindow, html: string, options: { dark?: boolean; settleMs?: number }): Promise<Buffer | null> {
+async function renderAndCapture(win: BrowserWindow, html: string, options: CaptureOptions): Promise<Buffer | null> {
   let file: string | undefined
   try {
     if (html.length > DATA_URL_MAX) {
       file = join(tmpdir(), `nexgile-thumbnail-${randomUUID()}.html`)
       writeFileSync(file, html, 'utf8')
+      if (options.offline) offlineFiles.add(pathToFileURL(file).href)
       await win.loadFile(file)
     } else {
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -101,18 +126,29 @@ async function renderAndCapture(win: BrowserWindow, html: string, options: { dar
     }
     return null
   } finally {
-    if (file) rmSync(file, { force: true })
+    if (file) {
+      offlineFiles.delete(pathToFileURL(file).href)
+      rmSync(file, { force: true })
+    }
   }
 }
 
+export interface CaptureOptions {
+  dark?: boolean
+  settleMs?: number
+  /** Nothing loads from the network or the disk: artifact posters. */
+  offline?: boolean
+}
+
 /** Renders `html` offscreen and returns the poster JPEG, or null when nothing was painted. */
-export async function captureHtmlToJpeg(html: string, options: { dark?: boolean; settleMs?: number } = {}): Promise<Buffer | null> {
+export async function captureHtmlToJpeg(html: string, options: CaptureOptions = {}): Promise<Buffer | null> {
   const win = new BrowserWindow({
     show: false,
     width: THUMB_LOGICAL_WIDTH,
     height: THUMB_LOGICAL_HEIGHT,
     useContentSize: true,
     webPreferences: {
+      ...(options.offline ? { session: offlineSession() } : {}),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

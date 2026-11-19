@@ -89,6 +89,7 @@ export interface StoredConfig {
     enabled?: boolean;     // Artifacts on at all. Off: no artifact tools, and the prompt says there are none. Default: true (unset)
     autoCreate?: boolean;  // Create artifacts automatically: the agent makes one unasked when a page beats text. Default: true (unset)
     capabilities?: boolean;  // ART-45: pages may ask to save themselves and offer files (window.nexgile). Off refuses every call. Default: true (unset)
+    renderCheck?: boolean;  // ART-20: the agent's one look at each visual artifact it makes (390 and 1280 px, light and dark). Off: the result says "not checked". Default: true (unset)
   };
   skillShellEnabled?: boolean;  // Settings → Skills → Run commands in skills and commands (SKL-07): `!`cmd`` lines run before the agent reads them. Default: true (unset)
   skillSuggestionsEnabled?: boolean;  // Settings → Skills → Suggest skills from my work (SKL-08): after a task, a suggested skill to review. Default: true (unset)

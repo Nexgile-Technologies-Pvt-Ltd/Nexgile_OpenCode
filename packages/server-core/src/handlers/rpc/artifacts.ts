@@ -27,6 +27,8 @@ import { copyArtifact, exportArtifact } from '../../artifacts/export'
 import { checkArtifactVersionSecrets, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 /** Installed by the desktop app: draws PDF, PNG, SVG and PPTX exports (ART-36). */
 export { setArtifactVisualExporter } from '../../artifacts/export'
+/** Installed by the desktop app: draws each visual version for the render check (ART-20). */
+export { setArtifactRenderChecker } from '../../artifacts/render-check'
 import { ARTIFACT_EXPORT_DESTINATIONS, type ArtifactCopyResult, type ArtifactExportRequest, type ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
 import { validateFilePath } from '@nexgile/server-core/handlers'
@@ -72,6 +74,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.THREAD_TITLES,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
+  RPC_CHANNELS.artifacts.CHECK_PICTURE,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
@@ -183,7 +186,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
     const clean: Partial<ArtifactsUserSettings> = {}
-    for (const key of ['enabled', 'autoCreate', 'capabilities'] as const) {
+    for (const key of ['enabled', 'autoCreate', 'capabilities', 'renderCheck'] as const) {
       if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
     }
     const refusal = artifactsSettingsRefusal(getArtifactsPolicyState(), clean)
@@ -210,6 +213,13 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.GET_VERSION, async (_ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactVersionResult> => {
     return service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
+  })
+
+  // ART-20: a render check picture of a version, for the Checks tab (only `<width>-<theme>.jpg` in its check/ folder)
+  server.handle(RPC_CHANNELS.artifacts.CHECK_PICTURE, async (_ctx, workspaceId: string, id: string, n: number, file: string): Promise<string | null> => {
+    const { readArtifactRenderCheckPicture } = await import('@nexgile/shared/artifacts/store')
+    const bytes = await readArtifactRenderCheckPicture(workspaceOf(workspaceId).rootPath, id, n, file)
+    return bytes ? `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` : null
   })
 
   server.handle(RPC_CHANNELS.artifacts.LIST_VERSIONS, async (_ctx, workspaceId: string, id: string): Promise<ArtifactVersion[]> => {

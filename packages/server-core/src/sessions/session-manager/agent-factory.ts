@@ -1549,6 +1549,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // ART-36: export_artifact follows the same policy as the Export menu
         exportPolicy: () => getArtifactsPolicyState(),
         sessionName: () => managed.name || undefined,
+        // ART-20: the one look at each visual artifact; the pictures only for a model that sees images
+        renderCheck: {
+          enabled: () => getArtifactsPolicyState().renderCheck,
+          seesImages: () => getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()?.seesImages,
+        },
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

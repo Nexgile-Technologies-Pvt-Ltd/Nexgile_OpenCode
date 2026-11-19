@@ -105,10 +105,42 @@ export interface ArtifactVersion {
 export interface ArtifactVersionCheck {
   ok: boolean;
   checkedAt: string;
-  /** The render check's problems (ART-20). */
+  /** The render check's findings as lines (ART-20): `render.findings`' texts. */
   problems?: string[];
   /** The page contract lint's findings (ART-19): what the page's text breaks of the contract. */
   lint?: ArtifactLintFinding[];
+  /** The render check's look (ART-20): its findings and the four pictures, or why it did not look. */
+  render?: ArtifactRenderCheck;
+}
+
+/**
+ * The render check of a version (ART-20): drawn at 390 and 1280 px in light and dark. `checked`
+ * keeps the findings and the pictures (JPEGs in the version's `check/` folder); `off` (the setting
+ * or the organisation), `unavailable` (no desktop app drawing) and `failed` keep only the reason.
+ */
+export interface ArtifactRenderCheck {
+  status: 'checked' | 'off' | 'unavailable' | 'failed';
+  checkedAt: string;
+  /** How long the renders took. */
+  ms?: number;
+  /** Same shape as the contract lint's: kind ("overflow", "contrast"…) and the line the agent read. */
+  findings: ArtifactLintFinding[];
+  pictures: ArtifactRenderPicture[];
+  /** This version was the agent's one fix pass: its findings were reported, not sent back. */
+  fixPass?: boolean;
+  /** Why it could not draw (`failed`). */
+  detail?: string;
+}
+
+/** One of the render check's pictures: its file in the version's `check/` folder. */
+export interface ArtifactRenderPicture {
+  width: number;
+  theme: 'light' | 'dark';
+  /** File name, e.g. `390-light.jpg`. */
+  file: string;
+  /** CSS pixels the picture shows from the top, and the page's whole height. */
+  height: number;
+  pageHeight: number;
 }
 
 /** One page contract finding (ART-19): its kind ("colour", "darkOnly"…) and the line the agent read. */

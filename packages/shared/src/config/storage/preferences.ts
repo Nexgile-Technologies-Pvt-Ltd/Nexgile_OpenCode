@@ -798,12 +798,19 @@ export interface ArtifactsSettings {
   autoCreate: boolean;
   /** Pages may ask for their capabilities (ART-45: save themselves, offer files). Off refuses every call with `disabled`. */
   capabilities: boolean;
+  /** ART-20: the agent's one look at each visual artifact it makes. */
+  renderCheck: boolean;
 }
 
 /** config.json `artifacts`; unset reads as on, on and on. */
 export function getArtifactsSettings(): ArtifactsSettings {
   const stored = loadStoredConfig()?.artifacts;
-  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false, capabilities: stored?.capabilities !== false };
+  return {
+    enabled: stored?.enabled !== false,
+    autoCreate: stored?.autoCreate !== false,
+    capabilities: stored?.capabilities !== false,
+    renderCheck: stored?.renderCheck !== false,
+  };
 }
 
 /**
@@ -827,6 +834,7 @@ export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): Artifac
     ...(patch.enabled !== undefined ? { enabled: !!patch.enabled } : {}),
     ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
     ...(patch.capabilities !== undefined ? { capabilities: !!patch.capabilities } : {}),
+    ...(patch.renderCheck !== undefined ? { renderCheck: !!patch.renderCheck } : {}),
   };
   saveConfig(config);
   return getArtifactsSettings();

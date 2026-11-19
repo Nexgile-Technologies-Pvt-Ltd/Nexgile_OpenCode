@@ -6,9 +6,9 @@
  * - `svg`: the image on the paper.
  * - `slides` / `design`: the first slide or frame, drawn by the canvas renderer.
  * - `data`: the title, the first KPI row and the first chart, drawn by the chart renderer.
- * - `sheet`: the top-left cells.
+ * - `sheet`: the top-left cells of the first sheet, computed (the ART-43 `sheets` form, or `columns`/`rows`).
  * - `mermaid`: the diagram, drawn by the kit's Mermaid (`kit:mermaid.js`, inlined by the host).
- * - `whiteboard`: the title and its sticky notes.
+ * - `whiteboard`: the title and its sticky notes and text (`nodes` as stored since ART-50, or `items`).
  *
  * Every page has a no-network CSP; the only script is the kit's Mermaid for `mermaid`.
  */
@@ -20,6 +20,7 @@ import { renderChartSvg } from '../../charts/chart-svg'
 import { ARTIFACT_COLOR_TOKENS, ARTIFACT_STATIC_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
 import { CHART_INK, CHART_PAPER, chartPalette } from '../../charts/chart-palette'
 import { compileDataArtifact, dashboardRows } from '../../charts/data-artifact'
+import { columnLetter, computeSheetContent, formatCellValue, parseSheetContent, sheetExtent } from '@nexgile/shared/artifact-types/sheet'
 
 /** The page size a thumbnail is captured at (16:10, as page thumbnails). */
 export const THUMBNAIL_PAGE = { width: 1000, height: 625 } as const
@@ -96,9 +97,34 @@ function dataPage(content: string, scheme: ThumbnailScheme): string {
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** Above this many cells a poster shows values as stored, and formulas without a stored value as written: computing the workbook is not worth a thumbnail. */
+const SHEET_COMPUTE_MAX_CELLS = 10_000
+
+/** The ART-43 form: the first sheet's top-left cells as the grid shows them, under its column letters. */
+function sheetCellsTable(raw: unknown): { columns: Array<{ key: string; label: string }>; rows: string[][] } | undefined {
+  if (!isObject(raw) || !Array.isArray(raw.sheets)) return undefined
+  const parsed = parseSheetContent(raw)
+  if (!parsed.ok) throw new Error(parsed.error)
+  const sheet = parsed.content.sheets[0]!
+  const cellCount = parsed.content.sheets.reduce((n, tab) => n + Object.keys(tab.cells).length, 0)
+  const computed = cellCount <= SHEET_COMPUTE_MAX_CELLS ? computeSheetContent(parsed.content).get(sheet.name) : undefined
+  const extent = sheetExtent(sheet)
+  const cols = Math.min(extent.cols, 7)
+  const columns = Array.from({ length: cols }, (_, c) => ({ key: String(c), label: columnLetter(c) }))
+  const rows = Array.from({ length: Math.min(extent.rows, 14) }, (_, r) =>
+    columns.map((_, c) => {
+      const key = `${columnLetter(c)}${r + 1}`
+      const cell = sheet.cells[key]
+      if (!computed && cell?.f !== undefined && cell.v === undefined) return `=${cell.f}`
+      return formatCellValue(computed ? computed.get(key) : cell?.v, cell?.fmt)
+    }),
+  )
+  return { columns, rows }
+}
+
 function sheetPage(content: string, scheme: ThumbnailScheme): string {
   const raw = JSON.parse(content) as unknown
-  const spec = isObject(raw) ? raw : {}
+  const spec: Json = isObject(raw) ? (sheetCellsTable(raw) as unknown as Json | undefined) ?? raw : {}
   const columns = (Array.isArray(spec.columns) ? spec.columns : []).slice(0, 7).map((c, i) =>
     isObject(c) ? { key: String(c.key ?? i), label: String(c.label ?? c.key ?? '') } : { key: String(i), label: String(c) },
   )
@@ -130,8 +156,9 @@ const sticky = (scheme: ThumbnailScheme, i: number) =>
 function whiteboardPage(content: string, scheme: ThumbnailScheme): string {
   const raw = JSON.parse(content) as unknown
   const spec = isObject(raw) ? raw : {}
-  const items = (Array.isArray(spec.items) ? spec.items : []).filter(isObject)
-  const stickies = items.filter(item => item.type === 'sticky' || item.type === 'text').slice(0, 12)
+  // Stored boards have `nodes` (ART-50: `kind`); the agent's first form has `items` (`type`)
+  const items = (Array.isArray(spec.items) ? spec.items : Array.isArray(spec.nodes) ? spec.nodes : []).filter(isObject)
+  const stickies = items.filter(item => (item.type ?? item.kind) === 'sticky' || (item.type ?? item.kind) === 'text').slice(0, 12)
   const notes = stickies
     .map((item, i) => `<div style="background:${sticky(scheme, i)};border-radius:6px;padding:14px;font-size:17px;line-height:1.3;height:120px;overflow:hidden">${escapeHtml(String(item.text ?? item.label ?? ''))}</div>`)
     .join('')

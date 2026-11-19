@@ -594,20 +594,22 @@ Screenshots: `art19-checks-v2-light.png`, `art19-checks-v1-light.png`, `art19-ch
 
 ## #253 [ART-20] One look before replying: the render check at phone and desktop width, light and dark
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** done on Linux. E2E `apps/electron/e2e/artifacts-render-check.e2e.ts` (fake model, scripted fix pass; `ART20_SHOTS` keeps screenshots); units `packages/shared/src/artifacts/render-check/__tests__/lint.test.ts` (the lint list) and `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts` › "the render check of a visual artifact (ART-20)" (fix pass, text-only model, off, unavailable, a checker that throws, doc and code not drawn).
+
+The renders are Electron main's (`apps/electron/src/main/artifact-render-check.ts`, installed with `setArtifactRenderChecker`): one hidden sandboxed window per width (390 × 844, 1280 × 800) on its own session that cancels every request but the page, a no-network CSP and a refusal listener first in the page, `prefers-color-scheme` emulated per theme, the page measured in place (`@nexgile/ui/artifacts/render-check-measure`) and pictured with `capturePage` from its top (at most 1600 px). The lint and the result's words are `@nexgile/shared/artifacts/render-check` (ported from the Coding Agent's AR-4). The full lint is for `html`; the other drawn types (svg, mermaid, slides, design, data, sheet, whiteboard) are drawn through the gallery's poster pages and listed for console errors, blocked loads, kit files and an empty render. Each version's record is kept in its `version.json` (`check.render`) with the pictures in `versions/nnnn/check/`.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 253.1 | A page 600 px wide gets an overflow finding at 390 px naming the element; the scripted fix produces v2 with no finding; no third pass is requested. | ⏳ Open |
-| 253.2 | Grey-on-grey body text gets a contrast finding in dark only. | ⏳ Open |
-| 253.3 | The check makes no network request (network blocked, request log checked). | ⏳ Open |
-| 253.4 | With a text-only model (fake server configured without image input), the result has the findings list and no images. | ⏳ Open |
-| 253.5 | With the check off, artifacts are made and the result says not checked. | ⏳ Open |
-| 253.6 | The Checks tab shows four pictures for the version. | ⏳ Open |
+| 253.1 | A page 600 px wide gets an overflow finding at 390 px naming the element; the scripted fix produces v2 with no finding; no third pass is requested. | ✅ e2e: v1's result "Overflow at 390 px: the page is 616 px wide in a 390 px window … div.wide (600 px wide, to 616 px)", none at 1280 px, and "That update is the one fix pass"; the scripted fix makes v2 "no findings" and the turn ends. Unit: a third write in the same turn is the fix pass ("reported and not sent back") |
+| 253.2 | Grey-on-grey body text gets a contrast finding in dark only. | ✅ e2e: `--muted` is #555 on white in light (passes) and #2a2a2a on #111 in dark (about 1.3:1): "Contrast below WCAG AA in dark", none in light, the text named |
+| 253.3 | The check makes no network request (network blocked, request log checked). | ✅ e2e: an `<img>` from a local HTTP server is "Blocked load: http://127.0.0.1:…/pixel.gif"; the server's request count stays 0 for the whole test. This also found the gallery poster fetching the picture: artifact posters now draw on an offline session too (`thumbnail-capture.ts` `offline`) |
+| 253.4 | With a text-only model (fake server configured without image input), the result has the findings list and no images. | ✅ e2e: the fake endpoint's default (no image input): "Your model cannot see images: the 4 pictures were not shown to you", and no image part reaches the model; with **Supports images** on, the four pictures follow the result (4 image parts). Unit: `images` only for a model that sees them |
+| 253.5 | With the check off, artifacts are made and the result says not checked. | ✅ e2e: `setArtifactsSettings({ renderCheck: false })`: v1 saved, "Render check of version 1: not checked, because the render check is turned off …"; its Checks tab says so. Unit: no desktop app drawing ("unavailable") and a failed drawing ("could not draw it (…)") also save the version |
+| 253.6 | The Checks tab shows four pictures for the version. | ✅ e2e: v1's Checks tab: `artifact-checks-render` `data-status="checked"`, 4 `artifact-check-picture`s loaded (390/1280 × light/dark), the overflow finding; axe clean in light and dark |
+| 253.7 | Every drawn type is drawn, and draws something. | ✅ e2e: mermaid, slides, design, sheet, data and whiteboard made in one turn: each `checked`, 4 pictures, no empty, console or blocked finding; svg "no findings". This found the poster pages drawing a sheet (ART-43 `sheets`) and a stored whiteboard (ART-50 `nodes`) blank: both forms are drawn now (unit `thumbnail-source.test.ts`) |
+| 253.8 | The organisation can turn it off. | ✅ code: managed `artifacts.renderCheck` (policy `pick`, the Settings row locked), documented in `managed-settings.md` |
 
-**Tests that name this issue**
-
-- `apps/electron/e2e/artifacts-templates.e2e.ts`
+**Screenshots:** `art20-checks-v1-light.png`, `art20-checks-v1-dark.png`, `art20-checks-off.png`.
 
 ## #256 [ART-23] Secret check on every artifact write, asset and export
 

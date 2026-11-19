@@ -45,6 +45,7 @@ import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
+import { RENDER_CHECKED_TYPES, runVersionRenderCheck, type ArtifactRenderChecker } from './render-check'
 
 export interface ArtifactToolDeps {
   workspace: ArtifactWorkspace
@@ -76,6 +77,18 @@ export interface ArtifactToolDeps {
   exportPolicy?: () => ArtifactsPolicyState
   /** ART-36: the session's title, recorded on a Library copy. */
   sessionName?: () => string | undefined
+  /**
+   * ART-20: the render check after each create and update of a visual artifact. Without it no check
+   * runs and the result says nothing of one (tests, hosts with no artifacts viewer).
+   */
+  renderCheck?: {
+    /** The setting and the organisation's switch (`policy.renderCheck`), read at each write. */
+    enabled: () => boolean
+    /** The session's model sees images: it gets the pictures. Absent or undefined: it does. */
+    seesImages?: () => boolean | undefined
+    /** For tests; else the host's (`setArtifactRenderChecker`). */
+    checker?: ArtifactRenderChecker | null
+  }
   service?: ArtifactService
 }
 
@@ -275,6 +288,47 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     return { check: contractCheckText(version, versionCheck.lint as Parameters<typeof contractCheckText>[1], { fixPass }) }
   }
 
+  /** The agent already wrote a version of this artifact in this turn: the next one is the one fix pass. */
+  async function wroteThisTurn(id: string): Promise<boolean> {
+    const turnId = deps.facts().turnId
+    if (!turnId) return false
+    const versions = await service.listVersions(deps.workspace, id)
+    return versions.some((v) => v.author === 'agent' && v.turnId === turnId)
+  }
+
+  /**
+   * ART-20: the render check of the version just written, kept with it; the result's words and,
+   * for a model that sees images, its pictures. Nothing for a type it does not draw.
+   */
+  async function look(
+    config: ArtifactConfig,
+    version: number,
+    content: string | undefined,
+    fixPass: boolean,
+  ): Promise<{ renderCheck?: string; images?: Array<{ data: string; mimeType: string }> }> {
+    const options = deps.renderCheck
+    if (!options || !RENDER_CHECKED_TYPES.has(config.type)) return {}
+    let text = content
+    if (text === undefined) {
+      const saved = await service.getVersion(deps.workspace, config.id, version)
+      if ('error' in saved) return {}
+      text = saved.content
+    }
+    const outcome = await runVersionRenderCheck({
+      workspaceRootPath: deps.workspace.rootPath,
+      id: config.id,
+      version,
+      type: config.type,
+      name: config.name,
+      content: text,
+      enabled: options.enabled(),
+      seesImages: options.seesImages?.(),
+      fixPass,
+      ...(options.checker !== undefined ? { checker: options.checker } : {}),
+    })
+    return { renderCheck: outcome.text, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
+  }
+
   return {
     quickstart: (type: ArtifactToolType) => quickstart(type),
 
@@ -299,7 +353,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       )
       const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
       const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
-      return advice ? { ...result, check: advice } : { ...result, ...lintText(written.version.n, versionCheck) }
+      const seen = await look(written.config, written.version.n, content, false)
+      return advice ? { ...result, check: advice, ...seen } : { ...result, ...lintText(written.version.n, versionCheck), ...seen }
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -331,6 +386,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           }
           await check(current.type, applied.content)
           const guarded = await guardSelection(current, input.base, applied.content)
+          const structuredFixPass = RENDER_CHECKED_TYPES.has(current.type) && !!deps.renderCheck ? await wroteThisTurn(input.id) : false
           const written = await service.update(
             deps.workspace,
             input.id,
@@ -338,7 +394,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             { kind: 'agent', facts: deps.facts() },
           )
           guarded?.(written.version.n)
-          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+          const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
+          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...structuredSeen }
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
@@ -364,11 +421,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             // ART-49: edits held to a selected part (the content path is checked above)
             if (input.content === undefined) guarded = await guardSelection(current, input.base, next)
           }
-          if (versionCheck) {
+          if (versionCheck || (deps.renderCheck && RENDER_CHECKED_TYPES.has(current.type))) {
             // The agent already wrote a version of this artifact in this turn: this update is the one fix pass
-            const turnId = deps.facts().turnId
-            const versions = turnId ? await service.listVersions(deps.workspace, input.id) : []
-            fixPass = !!turnId && versions.some((v) => v.author === 'agent' && v.turnId === turnId)
+            fixPass = await wroteThisTurn(input.id)
           }
         }
         const written = await service.update(
@@ -385,11 +440,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         )
         guarded?.(written.version.n)
         const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
-        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass) }
-        if (written.config.type !== 'data') return result
+        const seen = await look(written.config, written.version.n, undefined, fixPass)
+        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
+        if (written.config.type !== 'data') return { ...result, ...seen }
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
-        return advice ? { ...result, check: advice } : result
+        return advice ? { ...result, check: advice, ...seen } : { ...result, ...seen }
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
           return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }

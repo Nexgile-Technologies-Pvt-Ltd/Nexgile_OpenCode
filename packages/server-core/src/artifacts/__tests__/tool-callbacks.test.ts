@@ -861,3 +861,99 @@ describe('the page contract lint of an html artifact (ART-19)', () => {
     expect(doc.check).toBeUndefined()
   })
 })
+
+describe('the render check of a visual artifact (ART-20)', () => {
+  const PIXEL = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')
+  const pictures = [390, 1280].flatMap((width) => (['light', 'dark'] as const).map((theme) => ({
+    width, theme, data: PIXEL, mimeType: 'image/jpeg' as const, height: 800, pageHeight: 800,
+  })))
+  const overflow = { kind: 'overflow' as const, text: 'At 390 px the page is 600 px wide: div.wide reaches 600 px.' }
+
+  function checking(findingsFor: (content: string) => Array<{ kind: 'overflow'; text: string }>, seesImages?: boolean, enabled = true) {
+    const asked: string[] = []
+    const checker = async (request: { type: string; content: string }) => {
+      asked.push(request.type)
+      return { pictures, findings: findingsFor(request.content), ms: 12 }
+    }
+    return { asked, renderCheck: { enabled: () => enabled, seesImages: () => seesImages, checker } }
+  }
+
+  async function raw(ctx: SessionToolContext, tool: string, args: Record<string, unknown>) {
+    const result = await registry.get(tool)!.handler!(ctx, args as never)
+    const text = result.content.map((c) => ('text' in c ? c.text : '')).join('')
+    if (result.isError) throw new Error(text)
+    return { json: JSON.parse(text), images: (result as { images?: unknown[] }).images ?? [] }
+  }
+
+  const wide = '<!doctype html><html><head><title>Wide</title></head><body><div class="wide" style="width:600px">Wide</div></body></html>'
+  const fitted = '<!doctype html><html><head><title>Wide</title></head><body><div class="wide" style="max-width:100%">Wide</div></body></html>'
+
+  it('finds the overflow on v1, the fix is v2 with no finding, and its own findings are never sent back again', async () => {
+    const { asked, renderCheck } = checking((content) => (content.includes('600px') ? [overflow] : []))
+    const ctx = ctxFor(chat, { renderCheck })
+    const v1 = await raw(ctx, 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
+    expect(v1.json.renderCheck).toStartWith('Render check of version 1 (drawn at 390 and 1280 px, light and dark): 1 finding. Version 1 is saved as it is.')
+    expect(v1.json.renderCheck).toContain('div.wide reaches 600 px')
+    expect(v1.json.renderCheck).toContain('That update is the one fix pass')
+    expect(v1.json.images).toBeUndefined()
+    expect(v1.images).toHaveLength(4)
+
+    const saved1 = await service.getVersion(workspace, v1.json.id, 1)
+    if ('error' in saved1) throw new Error('unreadable')
+    expect(saved1.version.check?.render?.status).toBe('checked')
+    expect(saved1.version.check?.render?.findings).toEqual([overflow])
+    expect(saved1.version.check?.render?.pictures.map((p) => p.file)).toEqual(['390-light.jpg', '390-dark.jpg', '1280-light.jpg', '1280-dark.jpg'])
+    expect(saved1.version.check?.ok).toBe(false)
+    expect(existsSync(join(workspace.rootPath, 'artifacts', v1.json.id, 'versions'))).toBe(true)
+
+    const v2 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 1, content: fitted, changeNote: 'Fit the phone width' })
+    expect(v2.json.renderCheck).toBe(
+      'Render check of version 2 (drawn at 390 and 1280 px, light and dark): no findings.\nThe pictures are attached after this text, in this order: 1. 390 px, light; 2. 390 px, dark; 3. 1280 px, light; 4. 1280 px, dark.\nLint list: no findings (overflow, cut-off text, colors outside the tokens or blind to the theme, contrast below WCAG AA, console errors, blocked loads, kit files, an empty render).',
+    )
+
+    // A third write in the same turn that still finds something is the fix pass: reported, not sent back.
+    const v3 = await raw(ctx, 'update_artifact', { id: v1.json.id, base: 2, content: wide, changeNote: 'Back' })
+    expect(v3.json.renderCheck).toContain('This version was your fix pass, so these are reported and not sent back')
+    expect(v3.json.renderCheck).not.toContain('That update is the one fix pass')
+    expect(asked).toEqual(['html', 'html', 'html'])
+  })
+
+  it('a model that cannot see images gets the lint list and no pictures', async () => {
+    const { renderCheck } = checking(() => [overflow], false)
+    const v1 = await raw(ctxFor(chat, { renderCheck }), 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
+    expect(v1.images).toHaveLength(0)
+    expect(v1.json.renderCheck).toContain('Your model cannot see images: the 4 pictures were not shown to you, so judge the artifact from this lint list.')
+    expect(v1.json.renderCheck).toContain('1. At 390 px the page is 600 px wide')
+  })
+
+  it('with the check off, or no host drawing, the version is saved and the result says not checked', async () => {
+    const off = checking(() => [overflow], true, false)
+    const a = await raw(ctxFor(chat, { renderCheck: off.renderCheck }), 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
+    expect(a.json.renderCheck).toBe('Render check of version 1: not checked, because the render check is turned off (Settings, Artifacts, or your organisation\'s policy). Version 1 is saved as it is.')
+    expect(off.asked).toEqual([])
+    expect(a.images).toHaveLength(0)
+
+    const b = await raw(ctxFor(chat, { renderCheck: { enabled: () => true, checker: null } }), 'create_artifact', { type: 'svg', name: 'Small mark', description: 'A mark.', icon: 'image', content: SAMPLE.svg })
+    expect(b.json.renderCheck).toContain('not checked, because the render check runs in the desktop app, which is not drawing here')
+    const saved = await service.getVersion(workspace, b.json.id, 1)
+    if ('error' in saved) throw new Error('unreadable')
+    expect(saved.version.check?.render?.status).toBe('unavailable')
+  })
+
+  it('a checker that throws is "could not draw it" and still saves the version', async () => {
+    const renderCheck = { enabled: () => true, checker: async () => { throw new Error('window closed\nstack') } }
+    const a = await raw(ctxFor(chat, { renderCheck }), 'create_artifact', { type: 'mermaid', name: 'Release flow', description: 'A flow.', icon: 'chart', content: SAMPLE.mermaid })
+    expect(a.json.renderCheck).toContain('not checked, because the check could not draw it (window closed)')
+    expect((await service.get(workspace, a.json.id))!.currentVersion).toBe(1)
+  })
+
+  it('doc and code are not drawn', async () => {
+    const { asked, renderCheck } = checking(() => [])
+    const ctx = ctxFor(chat, { renderCheck })
+    const doc = await raw(ctx, 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: SAMPLE.doc })
+    const code = await raw(ctx, 'create_artifact', { type: 'code', name: 'Answer module', description: 'The answer.', icon: 'code', content: SAMPLE.code, language: 'ts' })
+    expect(doc.json.renderCheck).toBeUndefined()
+    expect(code.json.renderCheck).toBeUndefined()
+    expect(asked).toEqual([])
+  })
+})
