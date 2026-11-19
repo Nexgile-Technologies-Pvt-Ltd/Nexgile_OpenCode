@@ -129,6 +129,7 @@ export {
   getArtifactsSettings,
   setArtifactsSettings,
   getArtifactsPolicy,
+  getArtifactCapabilitiesEnabled,
   getSkillSuggestionsEnabled,
   setSkillSuggestionsEnabled,
   setRunSlashCommandEnabled,

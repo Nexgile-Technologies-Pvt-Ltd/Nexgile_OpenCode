@@ -950,6 +950,8 @@ export const CHANNEL_MAP = {
   updateArtifact: invoke(RPC_CHANNELS.artifacts.UPDATE),
   restoreArtifactVersion: invoke(RPC_CHANNELS.artifacts.RESTORE_VERSION),
   askToChangeArtifact: invoke(RPC_CHANNELS.artifacts.ASK_TO_CHANGE),
+  callArtifactCapability: invoke(RPC_CHANNELS.artifacts.CAPABILITY_CALL),
+  setArtifactCapabilityGrant: invoke(RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT),
   renameArtifact: invoke(RPC_CHANNELS.artifacts.RENAME),
   pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
   duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),

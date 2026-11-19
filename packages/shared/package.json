@@ -122,6 +122,7 @@
     "./artifact-types/whiteboard": "./src/artifact-types/whiteboard/index.ts",
     "./artifacts/store": "./src/artifacts/store.ts",
     "./artifacts/selection": "./src/artifacts/selection.ts",
+    "./artifacts/capabilities": "./src/artifacts/capabilities.ts",
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
     "./artifacts/content-checks": "./src/artifacts/content-checks.ts",

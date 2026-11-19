@@ -18,6 +18,7 @@ import {
   Pin,
   PinOff,
   ScanLine,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
@@ -64,6 +65,8 @@ import { artifactTypeIcon } from './artifact-icons'
 import { artifactExportersFor } from './artifact-exporters'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
+import { ArtifactPermissions } from './ArtifactPermissions'
+import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
 
 export interface ArtifactViewProps {
@@ -224,7 +227,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
   const [fullscreen, setFullscreen] = React.useState(false)
-  const [tab, setTab] = React.useState<'preview' | 'history' | 'checks'>('preview')
+  const [tab, setTab] = React.useState<'preview' | 'history' | 'checks' | 'permissions'>('preview')
   // History's compare view (ART-38): the two versions compared, or null for the list
   const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
   React.useEffect(() => { setCompare(null) }, [artifactId])
@@ -278,6 +281,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [nameDraft, activeWorkspaceId, config, t])
 
   const content = shown && !shown.unreadable ? shown.content : null
+  // ART-45: the capabilities the shown page declares get a Permissions tab
+  const declared = React.useMemo(
+    () => (config && content !== null ? declaredCapabilities(config, content) : []),
+    [config, content],
+  )
+  React.useEffect(() => {
+    if (tab === 'permissions' && declared.length === 0) setTab('preview')
+  }, [tab, declared.length])
 
   // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
   // the version shown, so an edit made while another version was written is refused, not merged blind.
@@ -482,6 +493,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             />
           )}
         </div>
+      ) : tab === 'permissions' && declared.length > 0 ? (
+        <div className="h-full overflow-auto px-1" data-tab-scope="local">
+          <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
+        </div>
       ) : tab === 'checks' ? (
         <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
           {ChecksPanel && shown ? (
@@ -617,6 +632,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               tooltip
               onClick={() => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }}
             />
+            {declared.length > 0 && (
+              <IconButton
+                icon={<ShieldCheck />}
+                aria-label={t('artifacts.capabilities.tab')}
+                aria-pressed={tab === 'permissions'}
+                tooltip
+                onClick={() => setTab(tab === 'permissions' ? 'preview' : 'permissions')}
+                data-testid="artifact-permissions-toggle"
+              />
+            )}
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
             <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
             <IconButton
@@ -686,7 +711,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       {!inPanel && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
-          {(['preview', 'history', 'checks'] as const).map(id => (
+          {(declared.length > 0 ? (['preview', 'history', 'checks', 'permissions'] as const) : (['preview', 'history', 'checks'] as const)).map(id => (
             <button
               key={id}
               type="button"
@@ -698,7 +723,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 tab === id ? 'bg-foreground/8 font-medium text-foreground' : 'text-secondary hover:text-foreground',
               )}
             >
-              {id === 'preview' ? t('artifacts.viewer.previewTab') : id === 'history' ? t('artifacts.history.tab') : t('artifacts.viewer.checksTab')}
+              {id === 'preview' ? t('artifacts.viewer.previewTab') : id === 'history' ? t('artifacts.history.tab') : id === 'permissions' ? t('artifacts.capabilities.tab') : t('artifacts.viewer.checksTab')}
             </button>
           ))}
         </div>

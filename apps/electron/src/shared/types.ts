@@ -1689,6 +1689,10 @@ export interface ElectronAPI {
   restoreArtifactVersion(workspaceId: string, id: string, n: number, base?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
   /** ART-49: ask the artifact's owner to change only the selected part */
   askToChangeArtifact(workspaceId: string, request: import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeRequest): Promise<import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeResult>
+  /** ART-45: a page's window.nexgile call, forwarded by the viewer; the server makes every check */
+  callArtifactCapability(workspaceId: string, request: import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallRequest): Promise<import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallResult>
+  /** ART-45: Allow, Don't allow or Reset one capability of one artifact */
+  setArtifactCapabilityGrant(workspaceId: string, id: string, capability: import('@nexgile/core/types').ArtifactCapability, decision: import('@nexgile/shared/artifacts/capabilities').CapabilityDecision): Promise<import('@nexgile/core/types').ArtifactConfig>
   renameArtifact(workspaceId: string, id: string, name: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>

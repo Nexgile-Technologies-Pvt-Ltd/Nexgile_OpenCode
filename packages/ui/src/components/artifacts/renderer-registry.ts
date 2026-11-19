@@ -63,6 +63,10 @@ export interface ArtifactRendererArtifact {
   /** A code artifact's language. */
   language?: string
   currentVersion: number
+  /** Capabilities a page declares in its record (ART-45), besides its content's meta tag. */
+  capabilities?: readonly string[]
+  /** The person's answers to a page's capabilities (ART-45). */
+  capabilityGrants?: Partial<Record<string, { allowed: boolean; at: string }>>
 }
 
 /** What a renderer is told about the version it draws: the fields of `ArtifactVersion` it may use. */

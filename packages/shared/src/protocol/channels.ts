@@ -1212,6 +1212,10 @@ export const RPC_CHANNELS = {
     RESTORE_VERSION: 'artifacts:restoreVersion',
     // ART-49: Ask to change a selected part: sent to the owning chat or thread, edits held to the part
     ASK_TO_CHANGE: 'artifacts:askToChange',
+    /** ART-45: a page's call to one of its capabilities (window.nexgile), checked and run here */
+    CAPABILITY_CALL: 'artifacts:capabilityCall',
+    /** ART-45: the person's Allow, Don't allow or Reset for one capability of one artifact */
+    SET_CAPABILITY_GRANT: 'artifacts:setCapabilityGrant',
     RENAME: 'artifacts:rename',
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',

@@ -143,6 +143,38 @@ export interface ArtifactConfig {
    * the same one again writes a new version of this artifact, never a second one.
    */
   savedFrom?: ArtifactSavedFrom;
+  /**
+   * Capabilities the page declares in its record (ART-45), besides the `<meta name="nexgile-capabilities">`
+   * of its content. Only `html` artifacts use them.
+   */
+  capabilities?: ArtifactCapability[];
+  /**
+   * The person's answers to the page's capabilities (ART-45): Allow or Don't allow, per capability.
+   * Absent means the viewer asks at first use. Set only from the viewer (never by a tool or a run),
+   * reset from its Permissions tab, and never copied: a duplicate or an import starts with none.
+   */
+  capabilityGrants?: Partial<Record<ArtifactCapability, ArtifactCapabilityGrant>>;
+}
+
+/**
+ * What a page artifact may ask for (ART-45, #278), through `window.nexgile` in its frame:
+ * - `artifact`: `read()` (no question) and `publish(html)` (asked once): the page saves itself as a
+ *   new version, written by the person.
+ * - `downloads`: `offer({ name, mime, bytes })`: a Save dialog per file.
+ */
+export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads'] as const;
+
+export type ArtifactCapability = (typeof ARTIFACT_CAPABILITIES)[number];
+
+export function isArtifactCapability(value: unknown): value is ArtifactCapability {
+  return typeof value === 'string' && (ARTIFACT_CAPABILITIES as readonly string[]).includes(value);
+}
+
+/** The person's answer to one capability of one artifact (ART-45). */
+export interface ArtifactCapabilityGrant {
+  allowed: boolean;
+  /** ISO time of the answer. */
+  at: string;
 }
 
 /** A chat answer, or one inline block of it, saved as an artifact (ART-31). */
@@ -163,7 +195,8 @@ export interface ArtifactVersionContent {
 
 /** Change kinds the `artifacts:changed` push carries (ART-08). */
 /** 'data' = write_artifact_data changed the data store (no new version). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data';
+/** 'permissions' = the person allowed, refused or reset one of the page's capabilities (ART-45). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {

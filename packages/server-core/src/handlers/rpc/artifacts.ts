@@ -42,6 +42,9 @@ import {
   type ArtifactAskToChangeResult,
 } from '@nexgile/shared/artifacts/selection'
 import { setSelectionGuard } from '../../artifacts/selection-guards'
+import { callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
+import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
+import { getArtifactCapabilitiesEnabled } from '@nexgile/shared/config/storage'
 
 /** How long the project chat's coordinator is held to a selected part (it gets every message as a wake). */
 const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
@@ -55,6 +58,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
   RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+  RPC_CHANNELS.artifacts.CAPABILITY_CALL,
+  RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
@@ -239,6 +244,28 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId })
         .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Ask to change could not reach ${sessionId}:`, error))
       return { sentTo: { kind: 'chat', sessionId }, where }
+    },
+  )
+
+  // ART-45: a page's window.nexgile call, forwarded by the viewer's bridge; every check is made here
+  const capabilityLimiter = new ArtifactCapabilityRateLimiter()
+  server.handle(
+    RPC_CHANNELS.artifacts.CAPABILITY_CALL,
+    async (_ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
+      return callArtifactCapability(workspaceOf(workspaceId), request, {
+        service,
+        enabled: getArtifactCapabilitiesEnabled,
+        limiter: capabilityLimiter,
+      })
+    },
+  )
+
+  server.handle(
+    RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+    async (_ctx, workspaceId: string, id: string, capability: unknown, decision: unknown): Promise<ArtifactConfig> => {
+      if (!isArtifactCapability(capability)) throw new Error(`"${String(capability)}" is not a page capability.`)
+      if (!isCapabilityDecision(decision)) throw new Error('The answer is allow, deny or reset.')
+      return service.setCapabilityGrant(workspaceOf(workspaceId), id, capability, decision)
     },
   )
 

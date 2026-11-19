@@ -14,6 +14,7 @@
  */
 
 import type {
+  ArtifactCapability,
   ArtifactChangedEvent,
   ArtifactChangeKind,
   ArtifactConfig,
@@ -387,6 +388,31 @@ export class ArtifactService {
       updatePage(workspace.rootPath, id, { name: config.name });
       this.pageChanged(workspace, id);
     }
+    return config;
+  }
+
+  /**
+   * The person's answer to one of a page's capabilities (ART-45): Allow, Don't allow, or Reset
+   * (asked again at the next use). Writes no version and leaves `updatedAt` alone.
+   */
+  async setCapabilityGrant(
+    workspace: ArtifactWorkspace,
+    id: string,
+    capability: ArtifactCapability,
+    decision: 'allow' | 'deny' | 'reset',
+    now: () => string = () => new Date().toISOString(),
+  ): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      const grants = { ...(current.capabilityGrants ?? {}) };
+      if (decision === 'reset') delete grants[capability];
+      else grants[capability] = { allowed: decision === 'allow', at: now() };
+      const next = { ...current };
+      if (Object.keys(grants).length > 0) next.capabilityGrants = grants;
+      else delete next.capabilityGrants;
+      return next;
+    });
+    this.emit(workspace.id, id, config.currentVersion, 'permissions', config);
     return config;
   }
 

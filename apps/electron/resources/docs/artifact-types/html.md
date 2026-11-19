@@ -17,6 +17,22 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 - A page without scripts is static. Add JavaScript only when the reader does something with the page (filters, inputs, a chart drawn by a kit library).
 - After the app's one look, fix every finding in one update. No second look.
 
+## Capabilities: a page that keeps what people enter
+
+A checklist, a sign-up sheet, a form or a document edited in place can save itself, and a page can offer files to download. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
+
+```html
+<meta name="nexgile-capabilities" content="artifact downloads">
+```
+
+- `await nexgile.artifact.read()` gives `{ html, version, name }`: the page as saved. Never asked.
+- `await nexgile.artifact.publish(html)` saves the page as the next version, written by the person. With no argument it saves the page as it is now (`<!doctype html>` and the root element), so keep state in the markup: set the `checked`, `value` or text attributes, not only the properties. The person is asked once, the first time; the view then draws the new version.
+- `await nexgile.downloads.offer({ name, mime, bytes })` shows a Save dialog for one file (`bytes` is a string, an ArrayBuffer, a typed array or a Blob, at most 50 MB). Asked once, then a dialog per file.
+- A refusal rejects with an error whose `code` says why: `not_granted` (the person said no: keep the page working read-only and say what saving would need), `not_declared`, `cancelled`, `stale` (a newer version was saved: reload), `busy`, `rate_limited`, `too_large`, `refused` (a credential, or a form that sends a password away), `disabled` (turned off in Settings), `unavailable`.
+- Call `publish` and `offer` from a click or a change, never on load: opening a page asks nothing. Save after the person's change, not on a timer. `read` may run on load.
+- `window.nexgile` is only there in the viewer: check `if (window.nexgile)` and keep the page working without it (a card, an export, the render check).
+- Publish at most 5 MB. Calls are limited per minute.
+
 ## Examples
 
 ### 1. A comparison that recommends

@@ -794,12 +794,20 @@ export function setRunSlashCommandEnabled(enabled: boolean): void {
 export interface ArtifactsSettings {
   enabled: boolean;
   autoCreate: boolean;
+  /** Pages may ask for their capabilities (ART-45: save themselves, offer files). Off refuses every call with `disabled`. */
+  capabilities: boolean;
 }
 
-/** config.json `artifacts`; unset reads as on and on. */
+/** config.json `artifacts`; unset reads as on, on and on. */
 export function getArtifactsSettings(): ArtifactsSettings {
   const stored = loadStoredConfig()?.artifacts;
-  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false };
+  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false, capabilities: stored?.capabilities !== false };
+}
+
+/** ART-45: page capabilities are on when artifacts are, and their own setting is not off. */
+export function getArtifactCapabilitiesEnabled(): boolean {
+  const settings = getArtifactsSettings();
+  return settings.enabled && settings.capabilities;
 }
 
 export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): ArtifactsSettings {
@@ -809,6 +817,7 @@ export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): Artifac
     ...config.artifacts,
     ...(patch.enabled !== undefined ? { enabled: !!patch.enabled } : {}),
     ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
+    ...(patch.capabilities !== undefined ? { capabilities: !!patch.capabilities } : {}),
   };
   saveConfig(config);
   return getArtifactsSettings();
