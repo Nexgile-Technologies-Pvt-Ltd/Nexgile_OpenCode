@@ -119,6 +119,8 @@
     "./artifacts/validation": "./src/artifacts/validation.ts",
     "./artifacts/guides": "./src/artifacts/guides.ts",
     "./artifacts/content-checks": "./src/artifacts/content-checks.ts",
+    "./artifacts/chart-spec": "./src/artifacts/chart-spec.ts",
+    "./artifacts/data": "./src/artifacts/data.ts",
     "./artifacts/svg": "./src/artifacts/svg.ts",
     "./sources": "./src/sources/index.ts",
     "./mcp-config": "./src/mcp-config/index.ts",

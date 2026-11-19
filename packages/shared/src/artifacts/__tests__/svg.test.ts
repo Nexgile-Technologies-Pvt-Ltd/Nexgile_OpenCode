@@ -129,4 +129,18 @@ describe('validateArtifactContent (ART-18)', () => {
     expect(await validateArtifactContent('doc', '<div/>')).toEqual({ ok: true })
     expect(await validateArtifactContent('html', '')).toEqual({ ok: true })
   })
+
+  it('compiles a data artifact, and refuses JSON that does not parse or binds a missing table (ART-34)', async () => {
+    const good = { title: 'Signups', tiles: [{ kind: 'table', title: 'Monthly', table: 'monthly' }], data: { tables: { monthly: { columns: ['month', 'n'], rows: [['Jan', 1]] } } } }
+    expect(await validateArtifactContent('data', JSON.stringify(good))).toEqual({ ok: true })
+    const notJson = await validateArtifactContent('data', '{ title: ')
+    expect(notJson.ok).toBe(false)
+    if (!notJson.ok) expect(notJson.message).toStartWith('The data artifact is not valid JSON')
+    const missing = await validateArtifactContent('data', JSON.stringify({ ...good, tiles: [{ kind: 'table', table: 'weekly' }] }))
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.message).toStartWith('The data artifact does not compile: tiles[0]')
+      expect(missing.message).toContain('weekly')
+    }
+  })
 })
