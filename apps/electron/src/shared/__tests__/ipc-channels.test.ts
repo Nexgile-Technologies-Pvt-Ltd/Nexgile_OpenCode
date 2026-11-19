@@ -481,6 +481,7 @@ const EXPECTED_CHANNELS: string[] = [
   'projects:libraryList',
   'projects:libraryRemove',
   'projects:libraryReplace',
+  'projects:libraryRestoreVersion',
   'projects:listAssets',
   'projects:removeUrl',
   'projects:run',

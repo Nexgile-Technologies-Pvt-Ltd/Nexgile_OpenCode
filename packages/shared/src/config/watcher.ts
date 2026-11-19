@@ -533,6 +533,16 @@ export class ConfigWatcher {
       return;
     }
 
+    // Pages are html artifacts (ART-10): artifacts/{slug}/page.json is the same marker, and an
+    // artifact folder added or removed may be a page's.
+    if (parts[0] === 'artifacts' && parts.length >= 2) {
+      const file = parts[2];
+      if (parts.length === 2 || file === 'page.json') {
+        this.debounce('pages-dir', () => this.handlePagesChange());
+      }
+      return;
+    }
+
     // Session metadata changes: sessions/{id}/session.jsonl
     // Detects external modifications (other instances, scripts, manual edits).
     // Only reads line 1 (header) — lightweight even during active streaming.

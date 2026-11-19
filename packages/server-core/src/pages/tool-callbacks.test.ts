@@ -111,7 +111,7 @@ describe('pages tool callbacks (end-to-end against a temp workspace)', () => {
     const result = await callbacks.deletePage('build-health')
     expect(result).toEqual({ deleted: true, publicCopyMayRemain: false })
     expect(await callbacks.getPage('build-health')).toBeNull()
-    expect(existsSync(join(workspace, 'pages', 'build-health'))).toBe(false)
+    expect(existsSync(join(workspace, 'artifacts', 'build-health'))).toBe(false)
 
     await expect(callbacks.deletePage('build-health')).rejects.toThrow('Page not found')
   })

@@ -61,6 +61,8 @@ export type ThreadRecording = z.infer<typeof threadRecordingSchema>
 export const threadDeliveredCopySchema = z.object({
   file: z.string(),
   libraryId: z.string(),
+  /** ART-03: the Library version this report delivered, so its card opens that version. */
+  version: z.number().int().positive().optional().catch(undefined),
 })
 export type ThreadDeliveredCopy = z.infer<typeof threadDeliveredCopySchema>
 

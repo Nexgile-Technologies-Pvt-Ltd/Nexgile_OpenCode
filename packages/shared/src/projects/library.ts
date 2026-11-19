@@ -10,7 +10,9 @@
  *   and folders, files over 30 MB and `node_modules`; how many were left out is kept on the
  *   row. A project holds up to 10 folders.
  * - A file a session saves as its output (`project_library_save`) is copied in with the
- *   session's id and name; the same session saving the same file again replaces its copy.
+ *   session's id and name; the same session saving the same file again adds a version (ART-03),
+ *   and a thread's repeated delivery of a file does the same. Earlier versions are kept (at most
+ *   20 per item), under `projects/{slug}/library-versions/{id}/v{n}/`.
  * - A file or folder added by the person remembers its original: when the original changed
  *   since it was copied, or is gone, the row says so and **Replace** copies it again (or
  *   another file or folder in its place).
@@ -25,11 +27,14 @@
 
 import { createHash, randomUUID } from 'crypto';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
+  readSync,
   renameSync,
   rmSync,
   type Dirent,
@@ -85,6 +90,38 @@ export interface LibraryItem {
   threadId?: string;
   threadTitle?: string;
   copiedAt: number;
+  /**
+   * ART-03: a produced file's versions, oldest first; the last is the copy in assets/. Absent on
+   * an item written before versions (it is version 1).
+   */
+  versions?: LibraryVersion[];
+}
+
+/** ART-03: one version of a Library file. */
+export interface LibraryVersion {
+  n: number;
+  copiedAt: number;
+  size: number;
+  /** sha256 of the content: saving the same content again adds no version. */
+  digest: string;
+  sessionId?: string;
+  threadId?: string;
+  /** Made by Restore from this version. */
+  restoredFrom?: number;
+}
+
+/** ART-03: the most versions an item keeps; beyond it the oldest goes, never the first or the current. */
+export const LIBRARY_VERSIONS_KEPT = 20;
+
+/** ART-03: a version as the Files list shows it, with the file that opens it. */
+export interface ProjectLibraryVersionEntry {
+  n: number;
+  copiedAt: number;
+  size: number;
+  /** The file of this version: the copy in assets/ for the current one. */
+  path: string;
+  current: boolean;
+  restoredFrom?: number;
 }
 
 interface LibraryFile {
@@ -106,6 +143,10 @@ export interface ProjectLibraryEntry extends LibraryItem {
   changed?: boolean;
   /** The original is no longer there. */
   sourceGone?: boolean;
+  /** ART-03: the current version's number (1 for a file with no other version). */
+  version: number;
+  /** ART-03: every version kept, oldest first (files only). */
+  versionList?: ProjectLibraryVersionEntry[];
 }
 
 /** Error with a reason the Files list shows as it is. */
@@ -124,7 +165,8 @@ export class LibraryError extends Error {
       | 'originalGone'
       | 'producedReplace'
       | 'outsideSession'
-      | 'projectNotFound',
+      | 'projectNotFound'
+      | 'unknownVersion',
     message: string,
   ) {
     super(message);
@@ -237,6 +279,168 @@ function copyOver(source: string, target: string): void {
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
+  }
+}
+
+// ============================================================
+// Versions (ART-03)
+// ============================================================
+
+/** Where an item's earlier versions are kept: beside assets/, so no session lists them. */
+export function getLibraryVersionsPath(workspaceRootPath: string, projectSlug: string, id: string): string {
+  return join(getProjectPath(workspaceRootPath, projectSlug), 'library-versions', id);
+}
+
+function versionFile(workspaceRootPath: string, projectSlug: string, item: LibraryItem, n: number): string {
+  return join(getLibraryVersionsPath(workspaceRootPath, projectSlug, item.id), `v${n}`, item.name);
+}
+
+/** sha256 of a file, read in pieces (a Library file may be 480 MB). */
+export function fileDigest(path: string): string {
+  const hash = createHash('sha256');
+  const fd = openSync(path, 'r');
+  try {
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    for (;;) {
+      const read = readSync(fd, buffer, 0, buffer.length, null);
+      if (read <= 0) break;
+      hash.update(buffer.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+/** An item's versions; one written before versions is version 1, read from its copy. */
+function versionsOf(item: LibraryItem, copy: string): LibraryVersion[] {
+  if (item.versions?.length) return item.versions;
+  if (item.kind !== 'file' || !existsSync(copy)) return [];
+  return [{
+    n: 1,
+    copiedAt: item.copiedAt,
+    size: lstatSync(copy).size,
+    digest: fileDigest(copy),
+    ...(item.sessionId ? { sessionId: item.sessionId } : {}),
+    ...(item.threadId ? { threadId: item.threadId } : {}),
+  }];
+}
+
+/** The current version's number, without reading the file. */
+function currentVersion(item: LibraryItem): number {
+  return item.versions?.length ? item.versions[item.versions.length - 1]!.n : 1;
+}
+
+interface NewVersion {
+  sessionId?: string;
+  threadId?: string;
+  restoredFrom?: number;
+}
+
+/**
+ * ART-03: `source` becomes the item's next version. The current copy moves to its version's
+ * folder and `source` is copied into assets/ in its place, whole or not at all. Content equal
+ * to the current version adds nothing (`added: false`). Beyond LIBRARY_VERSIONS_KEPT the oldest
+ * version goes, never the first or the current. Mutates `item`; the caller writes library.json.
+ */
+function addVersion(
+  workspaceRootPath: string,
+  projectSlug: string,
+  dir: string,
+  item: LibraryItem,
+  source: string,
+  meta: NewVersion,
+): { added: boolean } {
+  const copy = join(dir, item.name);
+  const versions = versionsOf(item, copy);
+  const digest = fileDigest(source);
+  const last = versions[versions.length - 1];
+  if (last && last.digest === digest && existsSync(copy)) {
+    item.versions = versions;
+    return { added: false };
+  }
+  const size = lstatSync(source).size;
+  const temporary = join(dir, `.replacing-${randomUUID()}`);
+  copyFileSync(source, temporary);
+  try {
+    if (last && existsSync(copy)) {
+      const kept = versionFile(workspaceRootPath, projectSlug, item, last.n);
+      mkdirSync(dirname(kept), { recursive: true });
+      renameSync(copy, kept);
+    }
+    renameSync(temporary, copy);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+  const now = Date.now();
+  const next: LibraryVersion = {
+    n: last ? last.n + 1 : 1,
+    copiedAt: now,
+    size,
+    digest,
+    ...(meta.sessionId ? { sessionId: meta.sessionId } : {}),
+    ...(meta.threadId ? { threadId: meta.threadId } : {}),
+    ...(meta.restoredFrom !== undefined ? { restoredFrom: meta.restoredFrom } : {}),
+  };
+  versions.push(next);
+  while (versions.length > LIBRARY_VERSIONS_KEPT) {
+    const [pruned] = versions.splice(1, 1);
+    rmSync(dirname(versionFile(workspaceRootPath, projectSlug, item, pruned!.n)), { recursive: true, force: true });
+  }
+  item.versions = versions;
+  item.copiedAt = now;
+  return { added: true };
+}
+
+/** ART-03: an item's versions with the file of each, oldest first (empty for a folder). */
+function versionEntries(workspaceRootPath: string, projectSlug: string, item: LibraryItem, copy: string): ProjectLibraryVersionEntry[] {
+  if (item.kind !== 'file') return [];
+  const versions = item.versions?.length
+    ? item.versions
+    : [{ n: 1, copiedAt: item.copiedAt, size: existsSync(copy) ? lstatSync(copy).size : 0 }];
+  const current = versions[versions.length - 1]!.n;
+  return versions.map((version) => ({
+    n: version.n,
+    copiedAt: version.copiedAt,
+    size: version.size,
+    path: version.n === current ? copy : versionFile(workspaceRootPath, projectSlug, item, version.n),
+    current: version.n === current,
+    ...('restoredFrom' in version && version.restoredFrom !== undefined ? { restoredFrom: version.restoredFrom } : {}),
+  }));
+}
+
+/**
+ * ART-03: **Restore** an earlier version: a new version equal to it (history is never
+ * rewritten). Restoring a version equal to the current one adds nothing.
+ */
+export function restoreProjectLibraryVersion(
+  workspaceRootPath: string,
+  projectSlug: string,
+  id: string,
+  n: number,
+): { entry: ProjectLibraryEntry; added: boolean } {
+  const { dir, library } = settled(workspaceRootPath, projectSlug);
+  const item = library.items.find((candidate) => candidate.id === id);
+  if (!item || item.kind !== 'file') throw new LibraryError('unknownEntry', 'That item is no longer in the Library.');
+  const copy = join(dir, item.name);
+  const versions = versionsOf(item, copy);
+  const chosen = versions.find((version) => version.n === n);
+  if (!chosen) throw new LibraryError('unknownVersion', `Version ${n} of ${item.name} is no longer kept.`);
+  const current = versions[versions.length - 1]!;
+  if (chosen.n === current.n) return { entry: listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === id)!, added: false };
+  const source = versionFile(workspaceRootPath, projectSlug, item, chosen.n);
+  if (!existsSync(source)) throw new LibraryError('unknownVersion', `Version ${n} of ${item.name} is no longer kept.`);
+  // Restoring reads its source from the versions folder, which addVersion may prune: copy it aside first.
+  const aside = join(dir, `.restoring-${randomUUID()}`);
+  copyFileSync(source, aside);
+  try {
+    item.versions = versions;
+    const { added } = addVersion(workspaceRootPath, projectSlug, dir, item, aside, { restoredFrom: chosen.n });
+    writeLibrary(workspaceRootPath, projectSlug, library);
+    return { entry: listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === id)!, added };
+  } finally {
+    rmSync(aside, { force: true });
   }
 }
 
@@ -412,12 +616,14 @@ export function listProjectLibrary(workspaceRootPath: string, projectSlug: strin
       } catch {
         // Gone meanwhile: listed with no size until the next settle drops it.
       }
+      const versionList = versionEntries(workspaceRootPath, projectSlug, item, absolutePath);
       return {
         ...item,
         sizeBytes,
         fileCount,
         absolutePath,
-        ...(item.kind === 'file' ? { mimeType: getMimeType(absolutePath) } : {}),
+        version: currentVersion(item),
+        ...(item.kind === 'file' ? { mimeType: getMimeType(absolutePath), versionList } : {}),
         ...originalNow(item),
       };
     })
@@ -559,7 +765,9 @@ export function copyProjectLibrary(workspaceRootPath: string, sourceSlug: string
     const name = freeName(dir, item.name);
     if (item.kind === 'folder') copyFolderCopy(from, join(dir, name));
     else copyFileSync(from, join(dir, name));
-    library.items.push({ ...item, id: newId(), name, copiedAt: copiedAt + copied });
+    // ART-03: the current version only; the source project keeps its history.
+    const { versions: _history, ...current } = item;
+    library.items.push({ ...current, id: newId(), name, copiedAt: copiedAt + copied });
     copied++;
   }
   if (copied > 0) writeLibrary(workspaceRootPath, targetSlug, library);
@@ -587,8 +795,8 @@ export function replaceProjectLibraryItem(
   if (!item) throw new LibraryError('unknownEntry', 'That item is no longer in the Library.');
   if (item.origin === 'produced' && !picked) {
     throw new LibraryError('producedReplace', item.threadId
-      ? `${item.name} was delivered by a thread: its next report of the file replaces it.`
-      : `${item.name} came from a session: the session replaces it when it saves it again.`);
+      ? `${item.name} was delivered by a thread: its next report of the file adds a new version, and earlier versions are kept.`
+      : `${item.name} came from a session: the session adds a new version when it saves it again, and earlier versions are kept.`);
   }
   const source = picked ? resolve(picked) : item.source;
   if (!source) throw new LibraryError('noOriginal', `${item.name} has no original to copy again.`);
@@ -643,6 +851,7 @@ export function removeProjectLibraryItem(workspaceRootPath: string, projectSlug:
   const item = library.items.find((candidate) => candidate.id === id);
   if (!item) return false;
   rmSync(join(dir, item.name), { recursive: item.kind === 'folder', force: true });
+  rmSync(getLibraryVersionsPath(workspaceRootPath, projectSlug, item.id), { recursive: true, force: true });
   writeLibrary(workspaceRootPath, projectSlug, { version: 1, items: library.items.filter((candidate) => candidate !== item) });
   return true;
 }
@@ -666,15 +875,16 @@ export interface SaveSessionOutputInput {
 
 /**
  * A file a session saves as its output (`project_library_save`): copied into the Library
- * with the session's id and name. The same session saving the same file again replaces
- * its copy. Only a regular file of at most 480 MB from where the session works (or the
- * session's own folder) is copied.
+ * with the session's id and name. The same session saving the same file again adds a new
+ * version (ART-03); earlier versions are kept, and the same content again adds none. Only a
+ * regular file of at most 480 MB from where the session works (or the session's own folder)
+ * is copied.
  */
 export function saveSessionOutputToLibrary(
   workspaceRootPath: string,
   projectSlug: string,
   input: SaveSessionOutputInput,
-): { entry: ProjectLibraryEntry; replaced: boolean } {
+): { entry: ProjectLibraryEntry; replaced: boolean; version: number; unchanged: boolean } {
   const file = resolve(input.baseDir, input.path);
   const roots = input.allowedRoots.filter(Boolean).map((root) => resolve(root));
   if (!roots.some((root) => inside(root, file))) {
@@ -689,14 +899,12 @@ export function saveSessionOutputToLibrary(
   if (!stat?.isFile()) throw new LibraryError('notAFile', `${file} is not a file.`);
   if (stat.size > LIBRARY_FILE_LIMITS.fileBytes) throw fileTooBig(file);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
-  const earlier = library.items.findIndex(
+  const earlier = library.items.find(
     (item) => item.origin === 'produced' && item.sessionId === input.sessionId && item.source === file,
   );
-  const name = earlier >= 0 ? library.items[earlier]!.name : freeName(dir, copyName(file));
-  copyOver(file, join(dir, name));
-  const item: LibraryItem = {
-    id: earlier >= 0 ? library.items[earlier]!.id : newId(),
-    name,
+  const item: LibraryItem = earlier ?? {
+    id: newId(),
+    name: freeName(dir, copyName(file)),
     kind: 'file',
     origin: 'produced',
     source: file,
@@ -704,11 +912,12 @@ export function saveSessionOutputToLibrary(
     sessionName: input.sessionName,
     copiedAt: Date.now(),
   };
-  if (earlier >= 0) library.items[earlier] = item;
-  else library.items.push(item);
+  item.sessionName = input.sessionName;
+  const { added } = addVersion(workspaceRootPath, projectSlug, dir, item, file, { sessionId: input.sessionId });
+  if (!earlier) library.items.push(item);
   writeLibrary(workspaceRootPath, projectSlug, library);
   const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === item.id)!;
-  return { entry, replaced: earlier >= 0 };
+  return { entry, replaced: !!earlier, version: currentVersion(item), unchanged: !added };
 }
 
 export interface ThreadDeliveriesInput {
@@ -726,8 +935,8 @@ export interface ThreadDeliveriesInput {
 
 /**
  * THR-19: the files a thread delivered in its report (`report_to_project` `delivered`), copied into
- * the Library with the thread's id and title. The thread's next report of the same file replaces
- * that copy. A file outside where it works, a link, or one over 480 MB is skipped, with why.
+ * the Library with the thread's id and title. The thread's next report of the same file adds a
+ * new version of that copy (ART-03), and the same content again adds none. A file outside where it works, a link, or one over 480 MB is skipped, with why.
  */
 export function saveThreadDeliveriesToLibrary(
   workspaceRootPath: string,
@@ -765,14 +974,12 @@ export function saveThreadDeliveriesToLibrary(
       continue;
     }
     try {
-      const earlier = library.items.findIndex(
+      const earlier = library.items.find(
         (item) => item.origin === 'produced' && item.threadId === input.threadId && item.source === file,
       );
-      const name = earlier >= 0 ? library.items[earlier]!.name : freeName(dir, copyName(file));
-      copyOver(file, join(dir, name));
-      const item: LibraryItem = {
-        id: earlier >= 0 ? library.items[earlier]!.id : newId(),
-        name,
+      const item: LibraryItem = earlier ?? {
+        id: newId(),
+        name: freeName(dir, copyName(file)),
         kind: 'file',
         origin: 'produced',
         source: file,
@@ -780,8 +987,9 @@ export function saveThreadDeliveriesToLibrary(
         threadTitle: input.threadTitle,
         copiedAt: Date.now(),
       };
-      if (earlier >= 0) library.items[earlier] = item;
-      else library.items.push(item);
+      item.threadTitle = input.threadTitle;
+      addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId });
+      if (!earlier) library.items.push(item);
       copied.push(item);
     } catch (error) {
       skipped.push({ file, reason: error instanceof Error ? error.message : String(error) });

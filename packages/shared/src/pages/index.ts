@@ -42,6 +42,7 @@ export {
   getPageSnapshotPath,
   getPageStorePath,
   getPageThumbnailPath,
+  pageConfigRelativePath,
   ensurePagesDir,
   ensurePageDataDir,
   // Config operations
@@ -137,3 +138,18 @@ export {
 
 // Deleting (pages are exported locally, not published: issue #4)
 export { deleteLocalPage, type DeletePageOutcome } from './delete.ts';
+
+// Pages are html artifacts (ART-10): the one-time move from pages/ to artifacts/
+export {
+  migratePagesToArtifacts,
+  ensurePagesMigrated,
+  __resetPagesMigrationMemo,
+  importPageArtifactSync,
+  pageArtifactDescription,
+  pageArtifactIcon,
+  pageArtifactProvenance,
+  getLegacyPagesPath,
+  LEGACY_PAGES_DIRECTORY_NAME,
+  PAGES_MIGRATION_MARKER,
+  type PagesMigrationResult,
+} from './migrate-to-artifacts.ts';

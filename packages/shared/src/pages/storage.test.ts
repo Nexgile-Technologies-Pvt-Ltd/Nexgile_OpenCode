@@ -60,8 +60,8 @@ describe('pages/storage', () => {
       for (const bad of BAD_SLUGS) {
         expect(() => getPagePath(workspaceDir, bad)).toThrow(InvalidPageSlugError);
       }
-      // A valid slug resolves under pages/ — the guard is not over-broad.
-      expect(getPagePath(workspaceDir, 'ok')).toBe(join(workspaceDir, 'pages', 'ok'));
+      // A valid slug resolves under artifacts/ (ART-10) — the guard is not over-broad.
+      expect(getPagePath(workspaceDir, 'ok')).toBe(join(workspaceDir, 'artifacts', 'ok'));
     });
 
     it('deletePage refuses a traversal slug and never touches the workspace tree', () => {
@@ -131,12 +131,12 @@ describe('pages/storage', () => {
       expect(config.id).toMatch(/^page_[0-9a-f-]{8}$/);
       expect(config.contentDigest).toBe(computePageContentDigest('<html><body>hi</body></html>'));
       expect(pageExists(workspaceDir, 'revenue-dashboard')).toBe(true);
-      expect(existsSync(join(workspaceDir, 'pages', 'revenue-dashboard', 'data'))).toBe(true);
+      expect(existsSync(join(workspaceDir, 'artifacts', 'revenue-dashboard', 'data'))).toBe(true);
       expect(loadPageContent(workspaceDir, 'revenue-dashboard')).toBe('<html><body>hi</body></html>');
 
       const loaded = loadPage(workspaceDir, 'revenue-dashboard');
       expect(loaded?.config.name).toBe('Revenue Dashboard');
-      expect(loaded?.dataPath).toBe(join(workspaceDir, 'pages', 'revenue-dashboard', 'data'));
+      expect(loaded?.dataPath).toBe(join(workspaceDir, 'artifacts', 'revenue-dashboard', 'data'));
 
       expect(loadPageById(workspaceDir, config.id)?.config.slug).toBe('revenue-dashboard');
     });
@@ -211,7 +211,7 @@ describe('pages/storage', () => {
       const created = createPage(workspaceDir, { name: 'Gone', content: 'x' });
       deletePage(workspaceDir, created.slug);
       expect(pageExists(workspaceDir, created.slug)).toBe(false);
-      expect(existsSync(join(workspaceDir, 'pages', created.slug))).toBe(false);
+      expect(existsSync(join(workspaceDir, 'artifacts', created.slug))).toBe(false);
     });
   });
 
@@ -227,7 +227,7 @@ describe('pages/storage', () => {
       'surfaces a contextual error when the local folder cannot be removed, then succeeds once it can',
       async () => {
         const created = createPage(workspaceDir, { name: 'Sticky', kind: 'static', content: '<p>x</p>' });
-        const pagesDir = join(workspaceDir, 'pages');
+        const pagesDir = join(workspaceDir, 'artifacts');
 
         chmodSync(pagesDir, 0o555); // removing an entry needs write perm on the parent
         try {
@@ -324,7 +324,7 @@ describe('pages/storage', () => {
     it('page.json writes go through the .tmp+rename pattern', () => {
       // Indirect check: after a save there is no lingering .tmp file
       createPage(workspaceDir, { name: 'Dash' });
-      const dir = join(workspaceDir, 'pages', 'dash');
+      const dir = join(workspaceDir, 'artifacts', 'dash');
       expect(existsSync(join(dir, 'page.json'))).toBe(true);
       expect(existsSync(join(dir, 'page.json.tmp'))).toBe(false);
       expect(JSON.parse(readFileSync(join(dir, 'page.json'), 'utf-8')).slug).toBe('dash');

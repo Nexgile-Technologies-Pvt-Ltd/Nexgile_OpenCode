@@ -1444,14 +1444,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)
         const sessionDir = getSessionStoragePath(managed.workspace.rootPath, managed.id)
         const baseDir = managed.workingDirectory || sessionDir
-        const { entry, replaced } = saveSessionOutputToLibrary(managed.workspace.rootPath, project.config.slug, {
+        const { entry, replaced, version, unchanged } = saveSessionOutputToLibrary(managed.workspace.rootPath, project.config.slug, {
           path: input.path,
           baseDir,
           allowedRoots: [managed.workingDirectory ?? '', sessionDir],
           sessionId: managed.id,
           sessionName: managed.name || managed.id,
         })
-        return { name: entry.name, path: entry.absolutePath, replaced }
+        return { name: entry.name, path: entry.absolutePath, replaced, version, unchanged }
       },
       // Memory policy, read live: the app memory mode, this session's memory switch, the
       // project's "Use account memory" switch, and sub-agent read-only (KR-105, CW-44, CW-59, KR-106).
@@ -1502,13 +1502,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspaceRootPath: managed.workspace.rootPath,
         log: (message: string) => sessionLog.info(message),
         onPagesMutated: async (pageSlug: string) => {
-          this.notifyConfigFileChange(managed.workspace.rootPath, `pages/${pageSlug}/page.json`)
+          this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${pageSlug}/page.json`)
           const { loadWorkspacePages } = await import('@nexgile/shared/pages')
           this.broadcastPagesChanged(managed.workspace.id, loadWorkspacePages(managed.workspace.rootPath))
         },
         onContentChanged: (pageSlug: string) => {
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
+        // ART-10: a page the agent makes is an html artifact; its provenance is this session's.
+        artifactFacts: () => artifactSessionFacts(managed),
       }),
       // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
       // through the one ArtifactService. Provenance is read from this session at each call.
@@ -1518,6 +1520,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workingDirectory: () => managed.workingDirectory,
         // Same rule as a question's: a thread, a background sub-task or a run nobody watches cannot confirm.
         isAttended: () => isAttendedSession(managed) && !isThreadSession(managed.id) && !isBackgroundSubtask(managed.id),
+        onPageDataWritten: (slug) => {
+          this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${slug}/page.json`)
+        },
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

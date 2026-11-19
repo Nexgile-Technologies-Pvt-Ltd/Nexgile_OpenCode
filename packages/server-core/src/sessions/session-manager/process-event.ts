@@ -36,7 +36,7 @@ import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice 
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
-import { artifactRefFromDelete, artifactRefFromToolResult } from '../../artifacts/tool-callbacks'
+import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
@@ -378,7 +378,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           ?? undefined
 
       if (existingToolMsg) {
-        if (artifactRef) existingToolMsg.artifact = artifactRef
+        if (artifactRef) {
+          existingToolMsg.artifact = artifactRef
+          // ART-21: the chat card shows this version; pruning must keep it
+          void referenceArtifactCardVersion(managed.workspace.rootPath, sessionId, existingToolMsg.id, artifactRef)
+        }
         // Keep lightweight status text in `content` and store full payload in `toolResult` only.
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'

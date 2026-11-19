@@ -7,6 +7,7 @@
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { pageConfigRelativePath } from '@nexgile/shared/pages'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type {
   ArtifactConfig,
@@ -57,6 +58,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // One push per change, to every window of the workspace (the tools' writes go through here too).
   service.onChanged((workspaceId, event) => {
     pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, event)
+  })
+  // A page's files the service changed (ART-10): poke the watcher so pages:changed goes out too.
+  service.onPageChanged((workspace, slug) => {
+    deps.sessionManager.notifyConfigFileChange(workspace.rootPath, pageConfigRelativePath(slug))
   })
 
   /** The person writing, from a chat when `sessionId` names one (its provenance is looked up, never taken from input). */

@@ -9,6 +9,7 @@
  * tool input. Deleting asks the person and is refused where no one can answer.
  */
 
+import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import {
@@ -25,7 +26,7 @@ import type {
   CreateArtifactToolInput,
   UpdateArtifactToolInput,
 } from '@nexgile/session-tools-core'
-import { ArtifactStaleError, applyTextEdits, artifactPaths } from '@nexgile/shared/artifacts/store'
+import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
@@ -51,6 +52,8 @@ export interface ArtifactToolDeps {
    * Asked before every create and update; until those settings land nothing is refused here.
    */
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
+  /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
+  onPageDataWritten?: (slug: string) => void
   service?: ArtifactService
 }
 
@@ -145,7 +148,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         },
         { kind: 'agent', facts: deps.facts() },
       )
-      return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
+      return advice ? { ...result, check: advice } : result
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -193,7 +198,11 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           },
           { kind: 'agent', facts: deps.facts() },
         )
-        return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        if (written.config.type !== 'data') return result
+        const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
+        const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
+        return advice ? { ...result, check: advice } : result
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
           return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }
@@ -262,13 +271,18 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (!DATA_TYPES.has(config.type)) {
         throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
       }
-      const { applyDataPatchAt } = await import('@nexgile/shared/pages')
+      const { applyDataPatchAt, loadPageConfig, writePageData } = await import('@nexgile/shared/pages')
       const paths = artifactPaths(deps.workspace.rootPath, id)
-      const applied = await applyDataPatchAt(
-        { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
-        patch,
-      )
+      // A page's artifact (ART-10): write_page_data's write, which also stamps page.json so the
+      // page view and its refresh status follow.
+      const applied = loadPageConfig(deps.workspace.rootPath, id)
+        ? (await writePageData(deps.workspace.rootPath, id, patch)).result
+        : await applyDataPatchAt(
+          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          patch,
+        )
       service.notifyData(deps.workspace, config)
+      if (loadPageConfig(deps.workspace.rootPath, id)) deps.onPageDataWritten?.(id)
       return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
     },
   }
@@ -303,8 +317,46 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
   }
 }
 
+/**
+ * The dashboard check of a data artifact's saved version (ART-34): what it holds and what to fix,
+ * as advice for the agent. Null for other types, or when the content does not compile.
+ */
+export function dashboardCheck(type: string, name: string, version: number, content: string): string | null {
+  if (type !== 'data') return null
+  try {
+    const compiled = compileDataArtifact(JSON.parse(content), name)
+    return dashboardCheckText(version, compiled, checkDashboard(compiled))
+  } catch {
+    return null
+  }
+}
+
 /** The delete's ref, from its input (its result is text). */
 export function artifactRefFromDelete(toolName: string, input: Record<string, unknown> | undefined, isError: boolean): ArtifactToolRef | null {
   if (isError || bareToolName(toolName) !== 'delete_artifact' || typeof input?.id !== 'string') return null
   return { id: input.id, version: 0, action: 'deleted' }
+}
+
+/** The referrer a chat card registers its version under (ART-21): one per tool message. */
+export function artifactCardReferrer(sessionId: string, messageId: string): string {
+  return `chat:${sessionId}:${messageId}`
+}
+
+/**
+ * Registers the version a chat card shows (ART-21), so pruning (ART-07) never removes it.
+ * Best effort: a failure (the artifact was deleted meanwhile) leaves the card to say so.
+ */
+export async function referenceArtifactCardVersion(
+  workspaceRootPath: string,
+  sessionId: string,
+  messageId: string,
+  ref: ArtifactToolRef,
+): Promise<boolean> {
+  if (ref.action === 'deleted' || ref.version < 1) return false
+  try {
+    await setArtifactVersionReference(workspaceRootPath, ref.id, artifactCardReferrer(sessionId, messageId), ref.version)
+    return true
+  } catch {
+    return false
+  }
 }

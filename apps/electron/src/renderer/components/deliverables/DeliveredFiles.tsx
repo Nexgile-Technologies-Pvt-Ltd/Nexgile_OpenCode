@@ -63,6 +63,8 @@ export function DeliveredRowView({ row, onOpen }: { row: DeliveredRow; onOpen: (
       data-name={row.name}
       data-kind={kind}
       data-missing={row.missing || undefined}
+      data-version={row.version}
+      data-superseded={row.superseded || undefined}
     >
       <Icon className={cn('size-4 shrink-0', row.missing ? 'text-tertiary' : 'text-secondary')} aria-hidden="true" />
       <span className={cn('min-w-0 flex-1 truncate', row.missing && 'text-tertiary')} title={row.file}>{row.name}</span>
@@ -70,6 +72,16 @@ export function DeliveredRowView({ row, onOpen }: { row: DeliveredRow; onOpen: (
         <span className="shrink-0 text-label-sm text-tertiary" data-testid="delivered-row-missing">{t('deliverables.missing')}</span>
       ) : (
         <>
+          {/* ART-03: the version this report delivered, once the Library has more than one. */}
+          {row.version !== undefined && (row.version > 1 || row.superseded) && (
+            <span
+              className="shrink-0 tabular-nums text-label-sm text-tertiary"
+              title={row.superseded ? t('deliverables.olderVersion') : undefined}
+              data-testid="delivered-row-version"
+            >
+              {t('projectLibrary.versionShort', { n: row.version })}
+            </span>
+          )}
           {row.sizeBytes !== undefined && (
             <span className="shrink-0 tabular-nums text-label-sm text-tertiary" data-testid="delivered-row-size">{formatDeliverableSize(row.sizeBytes)}</span>
           )}

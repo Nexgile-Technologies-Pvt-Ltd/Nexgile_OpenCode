@@ -850,6 +850,7 @@ export const CHANNEL_MAP = {
   addProjectLibraryFolder: invoke(RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER),
   replaceProjectLibraryItem: invoke(RPC_CHANNELS.projects.LIBRARY_REPLACE),
   removeProjectLibraryItem: invoke(RPC_CHANNELS.projects.LIBRARY_REMOVE),
+  restoreProjectLibraryVersion: invoke(RPC_CHANNELS.projects.LIBRARY_RESTORE_VERSION),
   getProjectUsage: invoke(RPC_CHANNELS.projects.GET_USAGE),
   onProjectsChanged: listener(RPC_CHANNELS.projects.CHANGED),
 

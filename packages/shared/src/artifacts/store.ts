@@ -29,6 +29,7 @@
 
 import { createHash, randomBytes } from 'crypto';
 import * as fs from 'fs/promises';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'fs';
 import * as nodePath from 'path';
 import {
   ARTIFACT_LIMITS,
@@ -539,6 +540,80 @@ export async function createArtifact(
     await writeConfig(workspaceRootPath, config, options);
     return { config, version };
   });
+}
+
+/** A record and version 1 written as they are, for content that already exists (pages, ART-10). */
+export interface ImportArtifactInput {
+  id: string;
+  type: ArtifactType;
+  name: string;
+  description: string;
+  icon: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  provenance: ArtifactProvenance;
+  owner: ArtifactOwner;
+  author: ArtifactAuthor;
+  changeNote?: string;
+}
+
+function writeFileAtomicSync(file: string, data: string): void {
+  mkdirSync(nodePath.dirname(file), { recursive: true });
+  const temp = `${file}${tempSuffix()}`;
+  writeFileSync(temp, data, 'utf8');
+  renameSync(temp, file);
+}
+
+/**
+ * Gives a folder that already holds an artifact's files (a migrated page) its
+ * record and version 1, synchronously. The name and description are kept as
+ * they are (a page's name need not be 2 to 4 words); the id must be free of a
+ * record. Version 1 first, the record last, as every write here.
+ */
+export function importArtifactSync(workspaceRootPath: string, input: ImportArtifactInput): ArtifactWriteResult {
+  if (!isArtifactId(input.id)) {
+    throw new ArtifactStoreError('bad_id', `"${input.id}" is not an artifact id: ids are lowercase words and digits joined by "-".`);
+  }
+  const paths = artifactPaths(workspaceRootPath, input.id);
+  if (existsSync(paths.config)) throw new ArtifactStoreError('invalid', `Artifact "${input.id}" already has a record.`);
+  const size = validateArtifactContentSize(input.content);
+  if (size) throw invalid([size]);
+
+  const version = makeVersion(1, input.content, {
+    createdAt: input.createdAt,
+    author: input.author,
+    sessionId: input.provenance.sessionId || undefined,
+    turnId: input.provenance.turnId || undefined,
+    changeNote: input.changeNote,
+  });
+  const target = paths.version(1).dir;
+  const temp = `${target}${tempSuffix()}`;
+  mkdirSync(temp, { recursive: true });
+  try {
+    writeFileAtomicSync(nodePath.join(temp, ARTIFACT_VERSION_CONTENT_FILENAME), input.content);
+    writeFileAtomicSync(nodePath.join(temp, ARTIFACT_VERSION_META_FILENAME), JSON.stringify(version, null, 2));
+    rmSync(target, { recursive: true, force: true });
+    renameSync(temp, target);
+  } catch (error) {
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
+  }
+  const config: ArtifactConfig = {
+    id: input.id,
+    type: input.type,
+    name: input.name.trim(),
+    description: input.description.trim(),
+    icon: input.icon.trim(),
+    createdAt: input.createdAt,
+    updatedAt: input.updatedAt,
+    currentVersion: 1,
+    provenance: input.provenance,
+    owner: input.owner,
+    origin: 'local',
+  };
+  writeFileAtomicSync(paths.config, JSON.stringify(config, null, 2));
+  return { config, version };
 }
 
 /** Removes the oldest versions beyond the limit, never v1, the current one, or a referenced one. */

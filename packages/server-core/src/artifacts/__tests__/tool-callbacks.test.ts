@@ -52,7 +52,7 @@ const SAMPLE: Record<ArtifactType, string> = {
   slides: '# Title slide\n\n---\n\n# Second slide',
   design: '<!doctype html><html><body><main>Design</main></body></html>',
   sheet: '{"sheets":[{"name":"Sheet1","cells":{"A1":{"v":"name"},"B1":{"v":"value"},"A2":{"v":"alpha"},"B2":{"v":1}}}]}',
-  data: '{"title":"Signups","tiles":[{"kind":"table","title":"Monthly","table":"monthly"}],"data":{"tables":{"monthly":{"columns":["month","n"],"rows":[["Jan",1]]}}}}',
+  data: JSON.stringify({ title: 'Signups', tiles: [{ kind: 'kpi', label: 'Paid conversion', value: '4.2%' }] }),
   whiteboard: '{"elements":[]}',
 }
 
@@ -319,6 +319,38 @@ describe('sheet artifacts (ART-43)', () => {
   })
 })
 
+describe('the dashboard check of a data artifact (ART-34)', () => {
+  const kpi = (n: number) => ({ kind: 'kpi', id: `k${n}`, label: `Metric ${n}`, value: n })
+  const board = (kpis: number) => JSON.stringify({ title: 'Sales', tiles: Array.from({ length: kpis }, (_, i) => kpi(i + 1)) })
+
+  it('create and update return the check of the saved version; other types get none', async () => {
+    const ctx = ctxFor(chat)
+    const created = JSON.parse((await call(ctx, 'create_artifact', { type: 'data', name: 'Sales board', description: 'Sales at a glance.', icon: 'chart', content: board(2) })).text)
+    expect(created).toMatchObject({ version: 1, action: 'created' })
+    expect(created.check).toStartWith('Dashboard check of version 1: 2 KPIs, 0 charts, 0 tables, no findings.')
+
+    // Six KPIs in one row: the version is saved, and the check says what to fix.
+    const updated = await call(ctx, 'update_artifact', { id: created.id, base: 1, content: board(6), changeNote: 'More KPIs' })
+    expect(updated.isError).toBe(false)
+    const parsed = JSON.parse(updated.text)
+    expect(parsed).toMatchObject({ version: 2, action: 'updated' })
+    expect(parsed.check).toContain('Dashboard check of version 2 (6 KPIs, 0 charts, 0 tables): 1 finding.')
+    expect(parsed.check).toContain('[kpis k5]')
+
+    // Edits are checked as saved.
+    const edited = JSON.parse((await call(ctx, 'update_artifact', { id: created.id, base: 2, edits: [{ old: '"title":"Sales"', new: '"title":"Sales this week"' }], changeNote: 'Title' })).text)
+    expect(edited.check).toContain('version 3')
+
+    const doc = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: '# Brief' })).text)
+    expect(doc.check).toBeUndefined()
+  })
+
+  it('the chat card still reads the result', () => {
+    const text = JSON.stringify({ id: 'sales-board', version: 2, type: 'data', name: 'Sales board', action: 'updated', check: 'Dashboard check of version 2: …' })
+    expect(artifactRefFromToolResult('mcp__session__update_artifact', text, false)).toEqual({ id: 'sales-board', version: 2, action: 'updated', type: 'data', name: 'Sales board' })
+  })
+})
+
 describe('read_artifact and list_artifacts', () => {
   it('read returns the record, the version and its content', async () => {
     const ctx = ctxFor(chat)
@@ -424,5 +456,29 @@ describe('the chat card follows the tool result', () => {
   it('records a delete from its input', () => {
     expect(artifactRefFromDelete('mcp__session__delete_artifact', { id: 'a' }, false)).toEqual({ id: 'a', version: 0, action: 'deleted' })
     expect(artifactRefFromDelete('delete_artifact', { id: 'a' }, true)).toBeNull()
+  })
+})
+
+describe('chat card version references (ART-21)', () => {
+  it('a card registers the version it shows, so pruning keeps it; a deleted artifact is not an error', async () => {
+    const { referenceArtifactCardVersion, artifactCardReferrer } = await import('../tool-callbacks')
+    const { readArtifactConfig, __testing } = await import('@nexgile/shared/artifacts/store')
+    const ctx = ctxFor(chat)
+    const created = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Card brief', description: 'd', icon: 'file', content: 'v1' })).text)
+    const ref = artifactRefFromToolResult('mcp__session__create_artifact', JSON.stringify(created), false)!
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-1', ref)).toBe(true)
+    for (let n = 1; n <= 3; n++) {
+      const r = await call(ctx, 'update_artifact', { id: created.id, base: n, content: `v${n + 1}`, changeNote: 'next' })
+      expect(r.text).toContain('"version"')
+    }
+    // A card on v2 too
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-2', { id: created.id, version: 2, action: 'updated' })).toBe(true)
+    const config = await readArtifactConfig(workspace.rootPath, created.id)
+    expect(config.references).toEqual({ [artifactCardReferrer('chat-1', 'tool-msg-1')]: 1, [artifactCardReferrer('chat-1', 'tool-msg-2')]: 2 })
+    // Prune to the minimum: v1 (always), the current v4 and the referenced v2 stay; v3 goes
+    const removed = await __testing.pruneVersions(workspace.rootPath, config, 1)
+    expect(removed).toEqual([3])
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-3', { id: 'gone', version: 1, action: 'created' })).toBe(false)
+    expect(await referenceArtifactCardVersion(workspace.rootPath, 'chat-1', 'tool-msg-4', { id: created.id, version: 0, action: 'deleted' })).toBe(false)
   })
 })
