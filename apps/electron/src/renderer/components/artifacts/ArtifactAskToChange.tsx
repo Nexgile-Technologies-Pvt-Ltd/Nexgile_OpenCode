@@ -148,6 +148,23 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     }
   }, [picked, boundsRef, contentRef])
 
+  // At the foot, the bar sits above a strip the renderer keeps there (a design's findings,
+  // `data-artifact-foot`), so the strip stays readable and clickable as it opens and closes
+  const [footHeight, setFootHeight] = React.useState(0)
+  const pickedKind = picked?.selection.kind
+  React.useLayoutEffect(() => {
+    const foot = pickedKind && pickedKind !== 'text' ? contentRef.current?.querySelector<HTMLElement>('[data-artifact-foot]') : null
+    if (!foot) {
+      setFootHeight(0)
+      return
+    }
+    const update = () => setFootHeight(foot.offsetHeight)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(foot)
+    return () => observer.disconnect()
+  }, [pickedKind, contentRef, version])
+
   // Another version or artifact: start over
   React.useEffect(() => {
     setPicked(null)
@@ -240,7 +257,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
         !typing && 'w-max',
       )}
       style={{
-        ...(atFoot ? {} : { top: place!.top, left: place!.left }),
+        ...(atFoot ? (footHeight ? { bottom: footHeight + 16 } : {}) : { top: place!.top, left: place!.left }),
         ...(typing ? { width: `min(${BAR_WIDTH}px, calc(100% - ${atFoot ? 32 : 16}px))` } : { maxWidth: `calc(100% - ${atFoot ? 32 : 16}px)` }),
       }}
       // Keep the text selection while the person clicks the bar

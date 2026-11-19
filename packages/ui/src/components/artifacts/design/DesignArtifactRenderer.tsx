@@ -201,7 +201,7 @@ export function DesignArtifactRenderer({ content, images = NO_IMAGES, height = 5
       </div>
 
       {findings.length > 0 && (
-        <details className="border-t border-subtle bg-background px-3 py-2 text-[12px]" data-design-findings="">
+        <details className="border-t border-subtle bg-background px-3 py-2 text-[12px]" data-design-findings="" data-artifact-foot="">
           <summary className="cursor-pointer text-secondary">
             <AlertTriangle className="mr-1 inline size-3.5 text-info" aria-hidden />
             {t('designArtifact.findings', { count: findings.length })}

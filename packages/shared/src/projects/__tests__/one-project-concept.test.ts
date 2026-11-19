@@ -123,6 +123,10 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'chat.backToProject',
     // ART-37: an artifact kept after its OpenCode Project was deleted
     'artifacts.gallery.projectDeleted',
+    // ART-27: the gallery's Project column and filter, and "Made in: A project chat"
+    'artifacts.gallery.column.project', 'artifacts.gallery.filterProject', 'artifacts.gallery.madeIn.project',
+    // ART-49: a change asked of a project chat's artifact goes to that project chat
+    'artifacts.ask.sentToCoordinator',
   ]);
 
   it('no other screen calls something a project', () => {
