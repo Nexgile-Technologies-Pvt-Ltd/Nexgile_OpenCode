@@ -10,7 +10,6 @@ import type { SpecType } from "@nexgile/shared/specs/types"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
-import { coerceInputText, appendRestoredInput } from "@/lib/input-text"
 import { useDelayedLoading } from "@/hooks/useDelayedLoading"
 import {
   parseReadResult,
@@ -1403,20 +1402,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleStop = (silent = false) => {
     if (!session?.isProcessing) return
 
-    // Explicit Stop (not a redirect/new-message send): put the in-flight prompt
-    // back in the input so the user can tweak and resend. Append to any draft.
-    // Exclude isQueued messages — those are restored separately by the backend
-    // `restore_input` effect (App.tsx) and would otherwise double up here.
-    if (!silent) {
-      const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user' && !m.isQueued)
-      // Only the person's own words go back: not a hidden message (a thread's brief) or one from
-      // someone else (GitHub's news to a thread)
-      const restoredText = lastUserMsg && !lastUserMsg.hidden && !lastUserMsg.sender ? coerceInputText(lastUserMsg.content) : undefined
-      if (restoredText) {
-        onInputChange?.(appendRestoredInput(inputValue, restoredText))
-      }
-    }
-
+    // Stop leaves the box as it is: the sent prompt stays in the chat, not copied back into the
+    // input. (Messages still queued behind it come back to the box: the `restore_input` effect.)
     window.electronAPI.cancelProcessing(session.id, silent).catch(error => {
       console.error('[ChatDisplay] Failed to cancel processing:', error)
     })
