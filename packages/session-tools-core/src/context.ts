@@ -940,6 +940,8 @@ export interface ArtifactToolWriteResult {
   type: string;
   name: string;
   action: 'created' | 'updated';
+  /** For a data artifact: the dashboard check of the version just saved (advice only; ART-34). */
+  check?: string;
 }
 
 /** An update built on an old version: nothing written; the current version comes back to merge. */

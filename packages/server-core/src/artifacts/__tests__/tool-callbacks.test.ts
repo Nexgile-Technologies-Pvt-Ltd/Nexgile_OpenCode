@@ -236,6 +236,38 @@ describe('update_artifact', () => {
   })
 })
 
+describe('the dashboard check of a data artifact (ART-34)', () => {
+  const kpi = (n: number) => ({ kind: 'kpi', id: `k${n}`, label: `Metric ${n}`, value: n })
+  const board = (kpis: number) => JSON.stringify({ title: 'Sales', tiles: Array.from({ length: kpis }, (_, i) => kpi(i + 1)) })
+
+  it('create and update return the check of the saved version; other types get none', async () => {
+    const ctx = ctxFor(chat)
+    const created = JSON.parse((await call(ctx, 'create_artifact', { type: 'data', name: 'Sales board', description: 'Sales at a glance.', icon: 'chart', content: board(2) })).text)
+    expect(created).toMatchObject({ version: 1, action: 'created' })
+    expect(created.check).toStartWith('Dashboard check of version 1: 2 KPIs, 0 charts, 0 tables, no findings.')
+
+    // Six KPIs in one row: the version is saved, and the check says what to fix.
+    const updated = await call(ctx, 'update_artifact', { id: created.id, base: 1, content: board(6), changeNote: 'More KPIs' })
+    expect(updated.isError).toBe(false)
+    const parsed = JSON.parse(updated.text)
+    expect(parsed).toMatchObject({ version: 2, action: 'updated' })
+    expect(parsed.check).toContain('Dashboard check of version 2 (6 KPIs, 0 charts, 0 tables): 1 finding.')
+    expect(parsed.check).toContain('[kpis k5]')
+
+    // Edits are checked as saved.
+    const edited = JSON.parse((await call(ctx, 'update_artifact', { id: created.id, base: 2, edits: [{ old: '"title":"Sales"', new: '"title":"Sales this week"' }], changeNote: 'Title' })).text)
+    expect(edited.check).toContain('version 3')
+
+    const doc = JSON.parse((await call(ctx, 'create_artifact', { type: 'doc', name: 'Short brief', description: 'A short brief.', icon: 'file', content: '# Brief' })).text)
+    expect(doc.check).toBeUndefined()
+  })
+
+  it('the chat card still reads the result', () => {
+    const text = JSON.stringify({ id: 'sales-board', version: 2, type: 'data', name: 'Sales board', action: 'updated', check: 'Dashboard check of version 2: …' })
+    expect(artifactRefFromToolResult('mcp__session__update_artifact', text, false)).toEqual({ id: 'sales-board', version: 2, action: 'updated', type: 'data', name: 'Sales board' })
+  })
+})
+
 describe('read_artifact and list_artifacts', () => {
   it('read returns the record, the version and its content', async () => {
     const ctx = ctxFor(chat)

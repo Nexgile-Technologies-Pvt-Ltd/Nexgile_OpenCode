@@ -9,6 +9,7 @@
  * tool input. Deleting asks the person and is refused where no one can answer.
  */
 
+import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import {
@@ -139,7 +140,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
         },
         { kind: 'agent', facts: deps.facts() },
       )
-      return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
+      const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
+      return advice ? { ...result, check: advice } : result
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -167,7 +170,11 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           },
           { kind: 'agent', facts: deps.facts() },
         )
-        return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        if (written.config.type !== 'data') return result
+        const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
+        const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null
+        return advice ? { ...result, check: advice } : result
       } catch (error) {
         if (error instanceof ArtifactStaleError) {
           return { stale_base: true as const, id: input.id, base: error.base, currentVersion: error.current.n, content: error.content }
@@ -276,6 +283,20 @@ export function artifactRefFromToolResult(toolName: string, result: string, isEr
       ...(typeof parsed.type === 'string' ? { type: parsed.type as ArtifactType } : {}),
       ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
     }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The dashboard check of a data artifact's saved version (ART-34): what it holds and what to fix,
+ * as advice for the agent. Null for other types, or when the content does not compile.
+ */
+export function dashboardCheck(type: string, name: string, version: number, content: string): string | null {
+  if (type !== 'data') return null
+  try {
+    const compiled = compileDataArtifact(JSON.parse(content), name)
+    return dashboardCheckText(version, compiled, checkDashboard(compiled))
   } catch {
     return null
   }
