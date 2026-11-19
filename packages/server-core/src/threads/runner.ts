@@ -44,7 +44,7 @@
 
 import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
@@ -77,6 +77,7 @@ import {
   type ThreadAsk,
   type ThreadRecord,
   type ThreadReport,
+  type ThreadDeliveredCopy,
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
 import { takesPlace, threadState } from '@nexgile/shared/threads/state'
@@ -3373,9 +3374,14 @@ export class ThreadRunner {
     // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
     const recordings = given.outcome === 'stopped' ? undefined : readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)?.recordings
     const { recordings: _fromWords, ...rest } = given
-    const report = given.screenshots?.length || recordings?.length
+    const pictured = given.screenshots?.length || recordings?.length
       ? this.keepPictures(project, threadId, { ...rest, ...(recordings?.length ? { recordings } : {}) })
       : rest
+    // THR-19: the files it delivered go into the project's Library, with the thread; ART-01: the
+    // report keeps which copy each became, so its card opens that copy.
+    const { deliveredCopies: _fromModel, ...pictures } = pictured
+    const copies = pictures.delivered?.length ? this.deliverToLibrary(project, threadId, pictures.delivered) : []
+    const report: ThreadReport = copies.length ? { ...pictures, deliveredCopies: copies } : pictures
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
       if (!th) return
@@ -3405,8 +3411,6 @@ export class ThreadRunner {
       })
     }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
-    // THR-19: the files it delivered go into the project's Library, with the thread.
-    if (report.delivered?.length) this.deliverToLibrary(project, threadId, report.delivered)
     // THR-07: with Offer insights when a thread had trouble on, What went wrong? is offered, once per report.
     const reported = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     const reason = reported && projectThreadSettings(config).offerInsights ? insightsReason(reported) : undefined
@@ -3434,19 +3438,26 @@ export class ThreadRunner {
    * and title. Only files where it works (its worktree, else its folder) of at most 480 MB; any
    * other is left out and logged. Never fails the report.
    */
-  private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): void {
+  private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): ThreadDeliveredCopy[] {
     const { workspaceRootPath: root, config } = project
     try {
       const thread = this.threadOf(project, threadId)
       const where = thread.worktree && !thread.worktreeRemovedAt
         ? (thread.workDir ?? thread.worktree)
         : expandPath((thread.folder || config.workingDirectory || '').trim())
-      if (!where || where === 'none') return
+      if (!where || where === 'none') return []
       const { copied, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, files })
       for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} delivered ${s.file}, not copied into the Library: ${s.reason}`)
       if (copied.length) this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} delivered ${copied.length} file(s) into the Library`)
+      // Each copy by the delivered path it came from, as the report wrote it.
+      const byResolved = new Map(files.map(file => [resolvePath(where, file), file]))
+      return copied.flatMap(item => {
+        const file = byResolved.get(item.source ?? '')
+        return file ? [{ file, libraryId: item.id }] : []
+      })
     } catch (error) {
       this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId}'s delivered files were not copied: ${error instanceof Error ? error.message : String(error)}`)
+      return []
     }
   }
 
