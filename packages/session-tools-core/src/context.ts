@@ -704,8 +704,12 @@ export interface ProjectLibrarySaveResult {
   name: string;
   /** Absolute path of the copy. */
   path: string;
-  /** The session had saved this file before: its copy was replaced. */
+  /** The session had saved this file before: this save added a version to its copy (ART-03). */
   replaced: boolean;
+  /** ART-03: the copy's current version number. */
+  version?: number;
+  /** ART-03: the content was the same as the current version, so no version was added. */
+  unchanged?: boolean;
 }
 
 /** Input for memory_read. */

@@ -1071,6 +1071,8 @@ export const RPC_CHANNELS = {
     LIBRARY_ADD_FOLDER: 'projects:libraryAddFolder',
     LIBRARY_REPLACE: 'projects:libraryReplace',
     LIBRARY_REMOVE: 'projects:libraryRemove',
+    /** ART-03: Restore an earlier version of a Library file, as a new version. */
+    LIBRARY_RESTORE_VERSION: 'projects:libraryRestoreVersion',
     // Usage and cost limit (PRJ-10)
     GET_USAGE: 'projects:getUsage',
     CHANGED: 'projects:changed',

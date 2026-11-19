@@ -21,9 +21,14 @@ export async function handleProjectLibrarySave(
   }
   try {
     const result = await ctx.saveToProjectLibrary({ path: args.path.trim() });
+    if (result.unchanged) {
+      return successResponse(
+        `"${result.name}" in the project Library already has this content (version ${result.version ?? 1}); no new version was added (${result.path}).`,
+      );
+    }
     return successResponse(
       result.replaced
-        ? `Replaced "${result.name}" in the project Library with the new version (${result.path}).`
+        ? `Saved "${result.name}" to the project Library as version ${result.version ?? 2}; earlier versions are kept (${result.path}).`
         : `Saved "${result.name}" to the project Library (${result.path}). It is listed under Context → Files with this session's name.`,
     );
   } catch (error) {

@@ -1419,7 +1419,7 @@ Use it for durable project knowledge: a decision, a gotcha, a convention, a user
 
   project_library_save: `Save a file you made as this session's output in the project's Library (its context files, shown on the project page under Context → Files with this session's name, and listed to every session of the project in <project_assets>).
 
-Use it for a deliverable the user or later sessions will want: an export, a report, a document, a screenshot. The file is copied; saving the same file again from this session replaces its earlier copy. Only a file in your working directory or this session's folder, of at most 480 MB, is copied. Fails when the session has no project.`,
+Use it for a deliverable the user or later sessions will want: an export, a report, a document, a screenshot. The file is copied; saving the same file again from this session adds a new version, and earlier versions are kept (the same content again adds none). Only a file in your working directory or this session's folder, of at most 480 MB, is copied. Fails when the session has no project.`,
 
   memory_read: `Read this session's memories fresh from disk: the account memory (what is known about the user) and the project memory (MEMORY.md), as far as the memory settings allow. Read-only.
 

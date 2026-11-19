@@ -9,6 +9,7 @@ function entry(over: Partial<ProjectLibraryEntry> & { id: string; name: string }
     copiedAt: 1,
     sizeBytes: 10,
     fileCount: 1,
+    version: 1,
     absolutePath: `/ws/projects/p/assets/${over.name}`,
     ...over,
   };
@@ -84,5 +85,35 @@ describe('formatDeliverableSize', () => {
     expect(formatDeliverableSize(512)).toBe('512 B');
     expect(formatDeliverableSize(2048)).toBe('2.0 KB');
     expect(formatDeliverableSize(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+});
+
+describe('deliveredRows with versions (ART-03)', () => {
+  const versioned = entry({
+    id: 'v', name: 'report.md', source: '/wt/report.md', threadId: 't1', sizeBytes: 30, version: 3,
+    versionList: [
+      { n: 1, copiedAt: 1, size: 10, path: '/ws/projects/p/library-versions/v/v1/report.md', current: false },
+      { n: 3, copiedAt: 3, size: 30, path: '/ws/projects/p/assets/report.md', current: true },
+    ],
+  });
+
+  it('opens the version the report delivered while a later one is current', () => {
+    const [row] = deliveredRows(
+      { delivered: ['report.md'], deliveredCopies: [{ file: 'report.md', libraryId: 'v', version: 1 }] }, 't1', [versioned]);
+    expect(row).toMatchObject({ path: '/ws/projects/p/library-versions/v/v1/report.md', sizeBytes: 10, version: 1, superseded: true, missing: false });
+  });
+
+  it('opens the current copy when the report delivered the current version', () => {
+    const [row] = deliveredRows(
+      { delivered: ['report.md'], deliveredCopies: [{ file: 'report.md', libraryId: 'v', version: 3 }] }, 't1', [versioned]);
+    expect(row).toMatchObject({ path: '/ws/projects/p/assets/report.md', version: 3, missing: false });
+    expect(row?.superseded).toBeUndefined();
+  });
+
+  it('is missing when the delivered version was pruned', () => {
+    const [row] = deliveredRows(
+      { delivered: ['report.md'], deliveredCopies: [{ file: 'report.md', libraryId: 'v', version: 2 }] }, 't1', [versioned]);
+    expect(row).toMatchObject({ missing: true, version: 2 });
+    expect(row?.path).toBeUndefined();
   });
 });

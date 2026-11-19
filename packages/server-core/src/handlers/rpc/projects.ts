@@ -29,6 +29,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
   RPC_CHANNELS.projects.LIBRARY_REPLACE,
   RPC_CHANNELS.projects.LIBRARY_REMOVE,
+  RPC_CHANNELS.projects.LIBRARY_RESTORE_VERSION,
   RPC_CHANNELS.projects.GET_USAGE,
 ] as const
 
@@ -454,6 +455,16 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const removed = removeProjectLibraryItem(workspace.rootPath, projectSlug, id)
     await broadcastChanged(workspaceId, workspace.rootPath)
     return removed
+  })
+
+  // ART-03: Restore makes an earlier version the current one, as a new version.
+  server.handle(RPC_CHANNELS.projects.LIBRARY_RESTORE_VERSION, async (_ctx, workspaceId: string, projectSlug: string, id: string, version: number) => {
+    if (typeof id !== 'string' || !Number.isInteger(version) || version < 1) throw new Error('Invalid Library version')
+    const workspace = requireWorkspace(workspaceId)
+    const { restoreProjectLibraryVersion } = await import('@nexgile/shared/projects')
+    const result = restoreProjectLibraryVersion(workspace.rootPath, projectSlug, id, version)
+    if (result.added) await broadcastChanged(workspaceId, workspace.rootPath)
+    return result
   })
 
   // Save a web page URL as project context (issue #60). Sessions bound to the

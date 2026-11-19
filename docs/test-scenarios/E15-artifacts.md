@@ -71,6 +71,46 @@ Test scenarios for the artifacts epic (#233, ART-01 to ART-51, issues #234 to #2
 - `packages/server-core/src/services/office-preview.test.ts`
 - `packages/ui/src/lib/__tests__/deliverable-classification.test.ts`
 
+## #236 [ART-03] The Library keeps versions of a file saved or delivered again
+
+**Acceptance criteria**
+
+- A thread scripted to deliver `report.md` twice with different text shows one Library row with v2 and two entries under Versions; opening v1 shows the first text.
+- Delivering identical content again does not add a version.
+- Restore v1 creates v3 equal to v1.
+- A library written by the current release loads with every item at v1 and nothing lost (migration unit test on a fixture `library.json`).
+- The 21st version prunes v2, keeps v1 and v21.
+
+**Scenarios and corner cases**
+
+| ID | Scenario | Expected result | Test |
+|---|---|---|---|
+| 236.1 | A thread delivers `report.md`, is asked to change it, and delivers it again | One Library row, badge "v2"; Versions lists v2 (Current) and v1 with date and size | e2e project-thread-library (ART-03) |
+| 236.2 | Versions → Open v1 | v1 opens in the app (ART-02 preview) with the first text | e2e project-thread-library (ART-03) |
+| 236.3 | The thread reports the file again unchanged | No version added (same sha256); still v2 | e2e project-thread-library (ART-03); unit library.test.ts › identical content adds no version |
+| 236.4 | Versions → Restore v1 | A new v3 equal to v1, "Restored from v1"; toast "Restored v1 of "report.md" as v3"; v1 and v2 stay | e2e project-thread-library (ART-03); unit › Restore v1 creates v3 |
+| 236.5 | The first report's card after the second report | Its Delivered row shows "v1" and opens v1; the second report's row opens v2 | e2e project-thread-library (ART-03); unit deliverables.test.ts (ART-03) |
+| 236.6 | A session saves the same file again with `project_library_save` | A new version; the tool says "as version N; earlier versions are kept"; the same content says no new version was added | unit library.test.ts, project-library.test.ts |
+| 236.7 | 21 versions | v2 is pruned (its folder deleted), v1 and v21 kept, 20 in all | unit library.test.ts › the 21st version prunes v2 |
+| 236.8 | A library.json from before versions (files, a produced file, a folder) | Every item lists at v1, nothing lost; the next delivery makes v2 and keeps the old copy as v1 | unit library.test.ts › a library written before versions |
+| 236.9 | Earlier versions are not in a session's file list | They live in `projects/<slug>/library-versions/<id>/v<n>/`, outside assets/; the prompt manifest lists only the current copy | unit library.test.ts |
+| 236.10 | Remove the row | Its versions folder is deleted too | unit library.test.ts › Remove deletes the versions |
+| 236.11 | Import from project | Copies the current version only, as v1 | unit library.test.ts › Import from project |
+| 236.12 | Replace on a produced row | Refused with "… adds a new version, and earlier versions are kept." | unit library.test.ts |
+| 236.13 | Corner: a delivered version was pruned | The old report's row says "File no longer available" | unit deliverables.test.ts › is missing when the delivered version was pruned |
+| 236.14 | Restore an unknown version / the current one | Refused "Version N of … is no longer kept." / nothing added | unit library.test.ts |
+| 236.15 | A real model (DeepSeek): a thread writes `summary.md`, the person asks it to change it, it reports again | v2 in the Library; v1 opens the first text; Restore v1 makes v3; light and dark | manual, Linux, 2026-11-19 |
+
+**End-to-end tests (real app)**
+
+- Versions in the Library and on report cards (`e2e/project-thread-library.e2e.ts`, ART-03 test)
+
+**Unit and integration tests**
+
+- `packages/shared/src/projects/__tests__/library.test.ts` (ART-03: versions)
+- `packages/shared/src/projects/__tests__/deliverables.test.ts` (ART-03)
+- `packages/session-tools-core/src/handlers/project-library.test.ts`
+
 ## #249 [ART-16] The artifact viewer: full page view with header, theme switch, zoom, fullscreen and renderer registry
 
 **Acceptance criteria**

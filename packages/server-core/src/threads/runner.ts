@@ -190,6 +190,8 @@ export interface ThreadRunnerHost {
   settings(): ThreadsSettings
   changed(workspaceId: string, projectId: string): void
   isFolderTrusted(folder: string): boolean
+  /** ART-03: a report copied files into the project's Library (its Files list and report cards reload). */
+  libraryChanged?(workspaceId: string): void
   /** A thread reported: the coordinator is told. */
   onReport?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
   /**
@@ -3381,6 +3383,7 @@ export class ThreadRunner {
     // report keeps which copy each became, so its card opens that copy.
     const { deliveredCopies: _fromModel, ...pictures } = pictured
     const copies = pictures.delivered?.length ? this.deliverToLibrary(project, threadId, pictures.delivered) : []
+    if (copies.length) this.host.libraryChanged?.(workspaceId)
     const report: ThreadReport = copies.length ? { ...pictures, deliveredCopies: copies } : pictures
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -3453,7 +3456,8 @@ export class ThreadRunner {
       const byResolved = new Map(files.map(file => [resolvePath(where, file), file]))
       return copied.flatMap(item => {
         const file = byResolved.get(item.source ?? '')
-        return file ? [{ file, libraryId: item.id }] : []
+        const version = item.versions?.at(-1)?.n
+        return file ? [{ file, libraryId: item.id, ...(version ? { version } : {}) }] : []
       })
     } catch (error) {
       this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId}'s delivered files were not copied: ${error instanceof Error ? error.message : String(error)}`)

@@ -125,12 +125,19 @@ export {
   saveThreadScreenshotsToLibrary,
   listProjectLibraryFilesForPrompt,
   copyProjectLibrary,
+  // ART-03: versions
+  LIBRARY_VERSIONS_KEPT,
+  getLibraryVersionsPath,
+  restoreProjectLibraryVersion,
+  fileDigest,
 } from './library.ts';
 export type {
   LibraryItem,
   LibraryItemKind,
   LibraryItemOrigin,
   ProjectLibraryEntry,
+  LibraryVersion,
+  ProjectLibraryVersionEntry,
   AddLibraryFilesResult,
   AddLibraryFolderResult,
   SaveSessionOutputInput,
