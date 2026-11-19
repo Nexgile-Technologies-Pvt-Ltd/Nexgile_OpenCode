@@ -131,6 +131,8 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     customAgents,
     steeringDocs,
     modes,
+    artifacts,
+    designSystem,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -175,6 +177,8 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/custom-agents'),
     import('@nexgile/server-core/handlers/rpc/steering-docs'),
     import('@nexgile/server-core/handlers/rpc/modes'),
+    import('@nexgile/server-core/handlers/rpc/artifacts'),
+    import('@nexgile/server-core/handlers/rpc/design-system'),
   ])
 
   return new Set([
@@ -221,6 +225,8 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...customAgents.HANDLED_CHANNELS,
     ...steeringDocs.HANDLED_CHANNELS,
     ...modes.HANDLED_CHANNELS,
+    ...artifacts.HANDLED_CHANNELS,
+    ...designSystem.HANDLED_CHANNELS,
   ])
 }
 
