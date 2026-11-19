@@ -35,6 +35,7 @@ import { sendPrompt, setUpFakeModel } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { AXE_TAGS, FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
 import type { ElectronAPI } from '../src/shared/types'
+import { openPageByName } from './support/artifacts'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const PLAYGROUND = pathToFileURL(join(HERE, '..', 'dist', 'renderer', 'playground.html')).toString()
@@ -62,8 +63,7 @@ async function createPage(window: Page, name: string, content: string | null, ki
 }
 
 async function openPage(window: Page, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'Pages', exact: true }).click()
-  await window.getByRole('button', { name, exact: true }).click()
+  await openPageByName(window, name)
 }
 
 async function frameOf(window: Page, title: string): Promise<Frame> {

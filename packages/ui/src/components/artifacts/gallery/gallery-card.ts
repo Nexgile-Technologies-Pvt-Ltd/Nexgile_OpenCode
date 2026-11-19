@@ -90,6 +90,24 @@ export function codePreview(content: string, maxLines = CODE_PREVIEW_LINES): str
   return lines.join('\n')
 }
 
+/**
+ * Intl formatters are costly to build (about a millisecond each): a gallery draws many cards at a
+ * time, so each one (per locale and options) is built once.
+ */
+const formatters = new Map<string, Intl.RelativeTimeFormat | Intl.DateTimeFormat>()
+function relativeFormat(locale: string): Intl.RelativeTimeFormat {
+  const key = `rel\u0000${locale}`
+  let format = formatters.get(key) as Intl.RelativeTimeFormat | undefined
+  if (!format) formatters.set(key, (format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })))
+  return format
+}
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `date\u0000${locale}\u0000${JSON.stringify(options)}`
+  let format = formatters.get(key) as Intl.DateTimeFormat | undefined
+  if (!format) formatters.set(key, (format = new Intl.DateTimeFormat(locale, options)))
+  return format
+}
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -103,7 +121,7 @@ export function shortArtifactDate(iso: string, now: Date = new Date(), locale = 
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return ''
   const diff = now.getTime() - then.getTime()
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  const rtf = relativeFormat(locale)
   if (diff < MINUTE) return rtf.format(0, 'second')
   if (diff < HOUR) return rtf.format(-Math.floor(diff / MINUTE), 'minute')
   if (diff < DAY) return rtf.format(-Math.floor(diff / HOUR), 'hour')
@@ -112,13 +130,13 @@ export function shortArtifactDate(iso: string, now: Date = new Date(), locale = 
   const days = Math.round((startOf(now) - startOf(then)) / DAY)
   if (days < 7) return rtf.format(-Math.max(1, days), 'day')
   const sameYear = then.getFullYear() === now.getFullYear()
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(then)
+  return dateFormat(locale, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(then)
 }
 
 /** The doc preview's date line, written out ("November 12, 2026"). */
 export function longArtifactDate(iso: string, locale = 'en-US'): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(date)
+  return Number.isNaN(date.getTime()) ? '' : dateFormat(locale, { dateStyle: 'long' }).format(date)
 }
 
 /**

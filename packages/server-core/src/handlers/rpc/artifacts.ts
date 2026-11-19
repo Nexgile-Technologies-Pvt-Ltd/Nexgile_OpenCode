@@ -20,6 +20,8 @@ import type {
   ArtifactVersion,
   ArtifactVersionResult,
 } from '@nexgile/core/types'
+import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nexgile/core/types'
+import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
 import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
 import { validateFilePath } from '@nexgile/server-core/handlers'
@@ -53,6 +55,7 @@ const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
   RPC_CHANNELS.artifacts.LIST_FOR_PROJECT,
+  RPC_CHANNELS.artifacts.THREAD_TITLES,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
@@ -66,6 +69,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
   RPC_CHANNELS.artifacts.DELETE,
+  RPC_CHANNELS.artifacts.GET_DRAFT,
+  RPC_CHANNELS.artifacts.SAVE_DRAFT,
+  RPC_CHANNELS.artifacts.DISCARD_DRAFT,
+  RPC_CHANNELS.artifacts.MERGE_DRAFT,
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
@@ -134,6 +141,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.artifacts.LIST_FOR_PROJECT, async (_ctx, workspaceId: string, project: string): Promise<ProjectArtifactEntry[]> => {
     return service.listForProject(workspaceOf(workspaceId), project)
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.THREAD_TITLES, async (_ctx, workspaceId: string, projectIds: string[]): Promise<Record<string, Record<string, string>>> => {
+    return service.threadTitles(workspaceOf(workspaceId), Array.isArray(projectIds) ? projectIds.filter(id => typeof id === 'string') : [])
   })
 
   server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig | null> => {
@@ -325,6 +336,35 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const { dropped, ...input } = await officeFileToArtifactInput(safePath)
       const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
       return { config: written.config, dropped }
+    },
+  )
+
+  // Drafts (ART-39): the person's unsaved edits, written by the editor every few seconds.
+  server.handle(RPC_CHANNELS.artifacts.GET_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<ArtifactDraftState | null> => {
+    return artifactDraftState(workspaceOf(workspaceId).rootPath, id)
+  })
+
+  server.handle(
+    RPC_CHANNELS.artifacts.SAVE_DRAFT,
+    async (_ctx, workspaceId: string, id: string, base: number, content: string): Promise<ArtifactDraft> => {
+      return saveArtifactDraft(workspaceOf(workspaceId).rootPath, id, { base, content })
+    },
+  )
+
+  server.handle(RPC_CHANNELS.artifacts.DISCARD_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<void> => {
+    await discardArtifactDraft(workspaceOf(workspaceId).rootPath, id)
+  })
+
+  server.handle(
+    RPC_CHANNELS.artifacts.MERGE_DRAFT,
+    async (_ctx, workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<ArtifactDraftMerge> => {
+      const root = workspaceOf(workspaceId).rootPath
+      const draft = await readArtifactDraft(root, id)
+      if (!draft) throw new Error(`Artifact "${id}" has no draft.`)
+      const merged = await mergeArtifactDraft(root, id, draft, labels)
+      // The merged text is the draft now, on top of the version it was merged with.
+      await saveArtifactDraft(root, id, { base: merged.current, content: merged.text })
+      return merged
     },
   )
 

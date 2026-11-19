@@ -107,7 +107,7 @@ function isConfigLike(value: unknown, id: string): value is ArtifactConfig {
  * The parts of the project's threads the wake needs, read leniently from `threads.json` (only
  * id, title and session): none when it is missing or unreadable.
  */
-function readProjectThreadsSync(projectDir: string): ProjectArtifactThread[] {
+export function readProjectThreadsSync(projectDir: string): ProjectArtifactThread[] {
   const file = join(projectDir, 'threads', 'threads.json');
   if (!existsSync(file)) return [];
   const raw = readJsonSync(file) as { threads?: unknown } | null;

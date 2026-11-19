@@ -248,5 +248,7 @@ describe('listForProject (ART-25)', () => {
     // By id too; an unknown project lists nothing
     expect((await service.listForProject(workspace, project.id)).map(e => e.artifact.id).sort()).toEqual([made.config.id, coordinator.config.id, elsewhere.config.id].sort())
     expect(await service.listForProject(workspace, 'no-such-project')).toEqual([])
+    // The gallery's list view names the owner thread (ART-27)
+    expect(await service.threadTitles(workspace, [project.slug, 'no-such-project'])).toEqual({ [project.id]: { thr_a: 'Thread thr_a', thr_b: 'Thread thr_b' } })
   })
 })

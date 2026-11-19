@@ -80,6 +80,10 @@ interface PageFrameProps {
    */
   theme: ArtifactTheme
   className?: string
+  /** The iframe's `name`, by which the main process finds it to keep typed form state (ART-39) */
+  frameName?: string
+  /** Called once the frame's document has loaded */
+  onFrameLoad?: () => void
 }
 
 function sandboxForKind(kind: PageKind): string {
@@ -107,7 +111,7 @@ function descriptorSignature(d: PageActionDescriptor): string {
   return `api:${d.sourceSlug}:${d.method}:${d.pathPattern}`
 }
 
-export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, className }: PageFrameProps) {
+export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, className, frameName, onFrameLoad }: PageFrameProps) {
   const { t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const snapshotRef = useRef(snapshot)
@@ -340,8 +344,9 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
         title={page.config.name}
         sandbox={sandboxForKind(kind)}
         referrerPolicy="no-referrer"
+        name={frameName}
         srcDoc={content}
-        onLoad={postInit}
+        onLoad={() => { postInit(); onFrameLoad?.() }}
         className={className ?? PAGE_CANVAS_CLASS}
         data-theme={theme}
         data-art-theme={theme}

@@ -15,12 +15,19 @@
  * Either way the frame gets the ART-12 theme signal: `data-theme`, `color-scheme`, the paper, and
  * the main process answers its `prefers-color-scheme` with the viewer's theme
  * (`setArtifactFrameTheme`), so a page written to the contract switches without a reload.
+ *
+ * What the person typed into the page's form survives a new version (ART-39): the frame on screen
+ * stays until the next one is ready, the main process reads its changed fields (by the frame's
+ * name, nothing injected into the page), and puts them back into the new frame once it loads. A
+ * field the new version no longer has, or one with neither id nor name, is named in a warning.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArtifactState, ensureArtifactFonts, ensureArtifactTheme } from '@nexgile/ui/artifacts'
 import type { ArtifactRendererProps } from '@nexgile/ui/artifacts/registry'
 import type { LoadedPage, PageDataSnapshot, PageRenderLease } from '@nexgile/shared/pages/types'
+import { toast } from 'sonner'
+import { isEmptyFormState, type FormState } from '@nexgile/shared/artifacts/form-state'
 import { PageFrame } from '@/components/pages/PageFrame'
 import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
@@ -95,6 +102,68 @@ function usePageSnapshot(workspaceId: string, page: LoadedPage | null): { data: 
   return state && state.key === slug ? { data: state.data, loaded: true } : { data: null, loaded: false }
 }
 
+/** Must match the main process's ARTIFACT_FRAME_NAME_PREFIX: only such frames are reached. */
+const FRAME_NAME_PREFIX = 'nexgile-artifact-'
+
+function newFrameName(): string {
+  return `${FRAME_NAME_PREFIX}${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`
+}
+
+interface ShownFrame<T> {
+  key: string
+  value: T
+  /** The iframe's name */
+  name: string
+}
+
+/**
+ * The frame on screen for `key` (a lease or a content), swapped for the next one only once it is
+ * ready, after reading what the person typed into the old one; `onLoad` puts it back into the new
+ * frame. Off (`keep: false`), frames are swapped at once and nothing is read.
+ */
+function useFrameKeepingFormState<T>(key: string | null, value: T | null, keep: boolean): { shown: ShownFrame<T> | null; onLoad: (name: string) => void } {
+  const { t } = useTranslation()
+  const [shown, setShown] = React.useState<ShownFrame<T> | null>(null)
+  const shownRef = React.useRef(shown)
+  shownRef.current = shown
+  const pending = React.useRef(new Map<string, FormState>())
+
+  React.useEffect(() => {
+    if (key === null || value === null) return
+    const before = shownRef.current
+    if (before?.key === key) {
+      if (before.value !== value) setShown({ ...before, value })
+      return
+    }
+    const next: ShownFrame<T> = { key, value, name: newFrameName() }
+    if (!before || !keep) {
+      setShown(next)
+      return
+    }
+    let stale = false
+    void (async () => {
+      const state = await window.electronAPI.collectArtifactFrameFormState?.(before.name).catch(() => null)
+      if (stale) return
+      if (state && !isEmptyFormState(state)) pending.current.set(next.name, state)
+      setShown(next)
+    })()
+    return () => { stale = true }
+  }, [key, value, keep])
+
+  const onLoad = React.useCallback((name: string) => {
+    const state = pending.current.get(name)
+    if (!state) return
+    pending.current.delete(name)
+    void window.electronAPI.restoreArtifactFrameFormState?.(name, state).then(result => {
+      if (!result) return
+      const lost = result.missing.length + result.unkeyed
+      if (lost > 0) toast.warning(t('artifacts.html.formStateLost', { count: lost }), { description: t('artifacts.html.formStateLostDescription') })
+    }).catch(() => {})
+  }, [t])
+
+  return { shown, onLoad }
+}
+
 export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest }: ArtifactRendererProps) {
   const { t } = useTranslation()
   React.useEffect(() => {
@@ -114,6 +183,11 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
   const live = isLatest && !!page?.config.contentDigest
   const lease = usePageLease(workspaceId, live ? page : null)
   const snapshot = usePageSnapshot(workspaceId, live ? page : null)
+  const keep = surface !== 'card'
+  const liveLease = live && lease && lease !== 'failed' && snapshot.loaded ? lease : null
+  const liveFrame = useFrameKeepingFormState(liveLease ? liveLease.lease.leaseId : null, liveLease, keep && live)
+  // A content's own text is its key: the same text keeps its frame
+  const staticFrame = useFrameKeepingFormState(!live && loaded ? content : null, !live && loaded ? content : null, keep && !live)
 
   // ART-45: capabilities the shown version declares; the bridge is never drawn on a card
   const bridged = surface !== 'card'
@@ -131,9 +205,11 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
     declared,
     enabled: bridged,
   })
-  const leaseContent = lease && lease !== 'failed' ? lease.content : null
-  const liveDoc = React.useMemo(() => (leaseContent === null ? null : injectCapabilityShim(leaseContent, declared)), [leaseContent, declared])
-  const staticDoc = React.useMemo(() => injectCapabilityShim(content, declared), [content, declared])
+  // The page with the viewer's script first in its head, for the frame on screen
+  const liveContent = liveFrame.shown ? liveFrame.shown.value.content : null
+  const liveDoc = React.useMemo(() => (liveContent === null ? null : injectCapabilityShim(liveContent, declared)), [liveContent, declared])
+  const staticContent = staticFrame.shown ? staticFrame.shown.value : null
+  const staticDoc = React.useMemo(() => (staticContent === null ? null : injectCapabilityShim(staticContent, declared)), [staticContent, declared])
 
   const frameBox = (children: React.ReactNode, mode: 'live' | 'static') => (
     <div className="flex h-full min-h-[480px] w-full flex-col" data-artifact-html="" data-art-theme={theme} data-mode={mode} data-theme={theme} data-capabilities={declared.join(' ') || undefined}>
@@ -148,29 +224,37 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
 
   if (live) {
     if (lease === 'failed') return <ArtifactState kind="invalid" theme={theme} error={t('artifacts.html.leaseFailed')} source={content} />
-    if (!lease || !snapshot.loaded) return <ArtifactState kind="loading" theme={theme} />
+    if (!liveFrame.shown) return <ArtifactState kind="loading" theme={theme} />
+    const { name, value } = liveFrame.shown
     return frameBox(
       <PageFrame
-        key={lease.lease.leaseId}
+        key={name}
         workspaceId={workspaceId}
         page={page!}
-        lease={lease.lease}
-        content={liveDoc ?? lease.content}
+        lease={value.lease}
+        content={liveDoc ?? value.content}
         snapshot={snapshot.data}
         theme={theme}
         className={FRAME_CLASS}
+        frameName={name}
+        onFrameLoad={() => liveFrame.onLoad(name)}
       />,
       'live',
     )
   }
 
   // An older version, or an html artifact that is not a page: shown, with no bridge to act through
+  if (!staticFrame.shown) return <ArtifactState kind="loading" theme={theme} />
+  const staticName = staticFrame.shown.name
   return frameBox(
     <iframe
+      key={staticName}
+      name={staticName}
       title={t('artifacts.html.frame', { name: artifact.name })}
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
-      srcDoc={staticDoc}
+      srcDoc={staticDoc ?? staticFrame.shown.value}
+      onLoad={() => staticFrame.onLoad(staticName)}
       className={FRAME_CLASS}
       data-theme={theme}
       data-art-theme={theme}

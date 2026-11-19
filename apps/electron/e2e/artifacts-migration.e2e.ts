@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
+import { openPageByName } from './support/artifacts'
 
 const T = (name: string) => `mcp__session__${name}`
 const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -114,11 +115,7 @@ function seedThreePages(root: string): void {
 }
 
 async function openPage(window: Page, name: string): Promise<void> {
-  const back = window.getByRole('button', { name: 'Back to Pages', exact: true })
-  if (await back.isVisible()) await back.click()
-  else await window.getByRole('button', { name: 'Pages', exact: true }).first().click()
-  await window.getByRole('button', { name, exact: true }).click()
-  await expect(back).toBeVisible()
+  await openPageByName(window, name)
 }
 
 test('pages from the current release open as html artifacts, and the page tools still work (ART-10)', async ({ launch }) => {

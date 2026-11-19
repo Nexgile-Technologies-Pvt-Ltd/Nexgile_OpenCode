@@ -5,19 +5,10 @@
  * `usePages` writes it and every consumer (sidebar count, grid, detail view)
  * reads it. There is deliberately no local-state mirror.
  *
- * `pagesProjectFilterAtom` follows the Kanban board's filter semantics
- * (empty = all), with one addition: the `PAGES_UNASSIGNED_PROJECT` sentinel
- * selects pages that have no project. It survives board remounts within a
- * session but is cleared on workspace switch (PagesHome owns the pruning).
+ * The Pages home grid was replaced by the Artifacts gallery (ART-27 #260).
  */
 
 import { atom } from 'jotai'
 import type { LoadedPage } from '@nexgile/shared/pages/types'
 
 export const pagesAtom = atom<LoadedPage[]>([])
-
-/** Sentinel id representing "pages without a project" in the project filter. */
-export const PAGES_UNASSIGNED_PROJECT = '__unassigned__'
-
-/** Selected project ids to filter the pages grid by. Empty array = all pages. */
-export const pagesProjectFilterAtom = atom<string[]>([])

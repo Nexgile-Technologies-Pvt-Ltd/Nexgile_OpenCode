@@ -292,6 +292,34 @@ export interface ArtifactUpdateRequest {
   changeNote?: string;
 }
 
+/** How often the editor writes the person's unsaved edits as a draft (ART-39). */
+export const ARTIFACT_DRAFT_INTERVAL_MS = 5_000;
+
+/** The person's unsaved edits to an artifact (ART-39): a draft, not a version. */
+export interface ArtifactDraft {
+  /** The version the person started editing */
+  base: number;
+  content: string;
+  /** ISO time of the last write */
+  savedAt: string;
+}
+
+/** Result of `artifacts:getDraft`: the draft, and the version saved since it started (the conflict banner). */
+export interface ArtifactDraftState {
+  draft: ArtifactDraft;
+  /** Set when the artifact's current version moved past the draft's base */
+  conflict: { base: number; current: number } | null;
+}
+
+/** Result of `artifacts:mergeDraft`. */
+export interface ArtifactDraftMerge {
+  text: string;
+  /** Conflicting regions, written with both texts between markers */
+  conflicts: number;
+  /** The version merged with: the new draft's base */
+  current: number;
+}
+
 /** Result of `artifacts:getVersion`: the version, or why it cannot be read. */
 export type ArtifactVersionResult =
   | ArtifactVersionContent
