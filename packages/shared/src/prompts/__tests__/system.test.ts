@@ -388,10 +388,14 @@ describe('coding agent profile', () => {
     expect(explicitDefault).toBe(plain)
   })
 
+  it('says a named Office format means the file, not an artifact (ART-44)', () => {
+    expect(coding()).toContain('A named format ("a Word document", "an Excel file") means that file')
+  })
+
   it('stays within the coding budget (preferences are stubbed out here)', () => {
     // ~9.4k with every optional section on: subagents (Claude), browser, rtk note, developer feedback, co-author;
-    // ~1k more for the inline visuals section (ART-48)
-    expect(coding().length).toBeLessThan(11_800)
+    // ~1k more for the inline visuals section (ART-48), ~180 for the named-format rule (ART-44)
+    expect(coding().length).toBeLessThan(12_000)
   })
 
   it('keeps the coding essentials', () => {
