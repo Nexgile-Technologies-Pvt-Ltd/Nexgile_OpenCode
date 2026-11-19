@@ -1216,6 +1216,10 @@ export const RPC_CHANNELS = {
     IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
+    /** The gallery thumbnail of the current version, light and dark (ART-28); null until captured */
+    GET_THUMBNAIL: 'artifacts:getThumbnail',
+    /** Push to every window of the workspace: { id, version } once a new thumbnail is written (ART-28) */
+    THUMBNAIL_CHANGED: 'artifacts:thumbnailChanged',
   },
   // OpenTelemetry export of agent activity (#80)
   /** Managed settings an organization sets with MDM / Group Policy / a policy file (issue #79) */

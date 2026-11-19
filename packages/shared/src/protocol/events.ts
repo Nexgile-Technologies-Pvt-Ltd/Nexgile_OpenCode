@@ -79,6 +79,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.pages.CHANGED]: [workspaceId: string, pages: LoadedPage[]]
   // An artifact was created, updated, renamed, pinned or deleted (ART-08)
   [RPC_CHANNELS.artifacts.CHANGED]: [workspaceId: string, event: ArtifactChangedEvent]
+  // A new gallery thumbnail was written for an artifact's version (ART-28)
+  [RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED]: [workspaceId: string, event: { id: string; version: number }]
   // PR watcher: to the subscribing client only
   [RPC_CHANNELS.prWatch.CHANGED]: [sessionId: string, state: PrWatchSessionState]
   [RPC_CHANNELS.tasks.GENERATED]: [workspaceId: string, result: TaskGenerateResult]

@@ -22,6 +22,7 @@
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
+    "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
     "./styles": "./src/styles/index.css"
   },
   "dependencies": {
