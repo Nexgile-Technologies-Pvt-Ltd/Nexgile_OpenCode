@@ -959,6 +959,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
   RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+  RPC_CHANNELS.artifacts.ADD_COMMENT,
+  RPC_CHANNELS.artifacts.SEND_COMMENTS,
+  RPC_CHANNELS.artifacts.DELETE_COMMENT,
+  RPC_CHANNELS.artifacts.SET_WATCHED,
   // page capabilities (ART-45/46): decided where the store, the rows and the project folder are
   RPC_CHANNELS.artifacts.CAPABILITY_CALL,
   RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,

@@ -101,6 +101,8 @@ export function artifactChangeRefusal(config: ArtifactConfig, caller: ArtifactCa
   // The person's own artifact: the agent they ask may change it (ART-39 edits stay theirs).
   if (owner.kind === 'user') return null;
   if (isOwnedBy(owner, caller)) return null;
+  // ART-40: the chat made for the comments on a run's artifact (or the person's own) answers them
+  if (config.commentsChat?.sessionId && config.commentsChat.sessionId === caller.sessionId && !caller.thread && !caller.coordinatorOf) return null;
   const who = ownerWords(owner, ownerLabel);
   const inProject = owner.kind === 'thread' || owner.kind === 'coordinator';
   const how = !inProject

@@ -1699,6 +1699,13 @@ export interface ElectronAPI {
   restoreArtifactVersion(workspaceId: string, id: string, n: number, base?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
   /** ART-49: ask the artifact's owner to change only the selected part */
   askToChangeArtifact(workspaceId: string, request: import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeRequest): Promise<import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeResult>
+  /** ART-40: the person's comment on an artifact; one sent now goes to whoever may change it */
+  addArtifactComment(workspaceId: string, request: import('@nexgile/shared/artifacts/comments').ArtifactCommentInput): Promise<import('@nexgile/shared/artifacts/comments').ArtifactCommentAdded>
+  /** ART-40: send the held comments (or those named) together, as one message */
+  sendArtifactComments(workspaceId: string, id: string, ids?: string[], fromSessionId?: string): Promise<import('@nexgile/shared/artifacts/comments').ArtifactCommentsSent>
+  deleteArtifactComment(workspaceId: string, id: string, commentId: string): Promise<import('@nexgile/core/types').ArtifactConfig>
+  /** ART-40: watch an artifact: a version someone else writes shows a notification */
+  setArtifactWatched(workspaceId: string, id: string, watched: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   /** ART-45: a page's window.nexgile call, forwarded by the viewer; the server makes every check */
   callArtifactCapability(workspaceId: string, request: import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallRequest): Promise<import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallResult>
   /** ART-45: Allow, Don't allow or Reset one capability of one artifact */

@@ -42,6 +42,7 @@ import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/arti
 import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 import type { ArtifactSessionFacts } from './provenance'
 import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
+import { commentReference } from '@nexgile/shared/artifacts/comments'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 import { exportArtifact } from './export'
@@ -68,6 +69,11 @@ export interface ArtifactToolDeps {
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
   /** ART-24: the title of the session or thread that owns an artifact, for a refusal that names it. */
   ownerLabel?: (owner: ArtifactConfig['owner']) => string | undefined
+  /**
+   * ART-40: what this session was sent so far (its messages' text): a comment whose reference is
+   * in it was given to it, and the next version it writes answers it.
+   */
+  conversationText?: () => string
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
   /**
@@ -329,6 +335,28 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     return { renderCheck: outcome.text, ...(outcome.images.length > 0 ? { images: outcome.images } : {}) }
   }
 
+  /**
+   * ART-40: the comments this session was given are answered by the version it just wrote (those
+   * it names in `unanswered` stay open). Returns words for the result, or nothing.
+   */
+  async function answerComments(id: string, n: number, unanswered: readonly string[] | undefined): Promise<{ comments?: string }> {
+    const sessionId = deps.facts().sessionId
+    if (!sessionId) return {}
+    try {
+      const { resolved, leftOpen } = await service.answerComments(deps.workspace, id, n, sessionId, deps.conversationText?.() ?? '', unanswered)
+      if (resolved.length === 0 && leftOpen.length === 0) return {}
+      const refs = (ids: string[]) => ids.map(commentReference).join(', ')
+      return {
+        comments: [
+          resolved.length ? `Version ${n} resolves ${refs(resolved)}.` : '',
+          leftOpen.length ? `Left open, as you said: ${refs(leftOpen)}; say why in your reply.` : '',
+        ].filter(Boolean).join(' '),
+      }
+    } catch {
+      return {}
+    }
+  }
+
   return {
     quickstart: (type: ArtifactToolType) => quickstart(type),
 
@@ -394,8 +422,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             { kind: 'agent', facts: deps.facts() },
           )
           guarded?.(written.version.n)
+          const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
           const structuredSeen = await look(written.config, written.version.n, applied.content, structuredFixPass)
-          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...structuredSeen }
+          return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered, ...structuredSeen }
         }
         let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
@@ -439,7 +468,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           { kind: 'agent', facts: deps.facts() },
         )
         guarded?.(written.version.n)
-        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        const answered = await answerComments(written.config.id, written.version.n, input.unanswered)
+        const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const, ...answered }
         const seen = await look(written.config, written.version.n, undefined, fixPass)
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass), ...seen }
         if (written.config.type !== 'data') return { ...result, ...seen }

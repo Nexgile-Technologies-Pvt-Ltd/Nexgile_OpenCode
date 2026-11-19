@@ -931,6 +931,8 @@ export interface UpdateArtifactToolInput {
   content?: string;
   edits?: Array<{ old: string; new: string }>;
   changeNote: string;
+  /** ART-40: references of the person's comments this version does not do ("comment 4d4dc4c9"): they stay open. */
+  unanswered?: string[];
 }
 
 /** What create/update return to the model: the server also records it on the turn (the chat card). */
@@ -949,6 +951,8 @@ export interface ArtifactToolWriteResult {
   renderCheck?: string;
   /** ART-20: the check's four pictures, for a model that sees images; sent as image blocks, not in the JSON. */
   images?: Array<{ data: string; mimeType: string }>;
+  /** ART-40: the person's comments this version resolves, or leaves open. */
+  comments?: string;
 }
 
 /** An update built on an old version: nothing written; the current version comes back to merge. */

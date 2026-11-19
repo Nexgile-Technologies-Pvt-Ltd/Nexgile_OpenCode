@@ -17,6 +17,7 @@ import type {
   ArtifactAuthor,
   ArtifactCapability,
   ArtifactChangedEvent,
+  ArtifactComment,
   ArtifactChangeKind,
   ArtifactConfig,
   ArtifactCreateRequest,
@@ -49,7 +50,16 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
-import { assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
+import { assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits, describeSecretFindings, findSecretsInContent } from '@nexgile/shared/artifacts/secret-check';
+import {
+  COMMENTS_PER_ARTIFACT_MAX,
+  answerArtifactComments,
+  artifactCommentsOf,
+  commentsGiven,
+  commentsNamed,
+  readArtifactComment,
+} from '@nexgile/shared/artifacts/comments';
+import { randomUUID } from 'node:crypto';
 import {
   checkRowWrites,
   readArtifactCollection,
@@ -543,6 +553,134 @@ export class ArtifactService {
       return next;
     });
     this.emit(workspace.id, id, config.currentVersion, 'permissions', config);
+    return config;
+  }
+
+  // ------------------------------------------------------------------
+  // Comments (ART-40): kept in the record; no version is written.
+  // ------------------------------------------------------------------
+
+  /**
+   * Adds the person's comment on version `input.version` (one of its versions). Its words go
+   * through the ART-23 secret check first: a comment holding a key is refused and nothing is kept.
+   */
+  async addComment(
+    workspace: ArtifactWorkspace,
+    id: string,
+    input: Omit<ArtifactComment, 'id' | 'createdAt' | 'sentAt' | 'sentTo' | 'resolvedBy' | 'leftOpenBy'>,
+    options: { newId?: () => string; now?: () => string } = {},
+  ): Promise<{ config: ArtifactConfig; comment: ArtifactComment }> {
+    assertArtifactId(id);
+    const findings = findSecretsInContent(input.text);
+    if (findings.length > 0) {
+      throw new ArtifactStoreError(
+        'secret',
+        `Refused: the comment holds what looks like ${describeSecretFindings(findings).replace(/ in the content(, line \d+)?/g, '')}. Comments go to an agent and stay with the artifact, so they never hold a credential. Nothing was saved. Leave the value out, or write a placeholder such as <API_KEY>.`,
+        'content',
+      );
+    }
+    const comment: ArtifactComment = {
+      id: options.newId?.() ?? randomUUID(),
+      version: input.version,
+      createdAt: options.now?.() ?? new Date().toISOString(),
+      text: input.text,
+      target: input.target,
+      ...(input.at ? { at: input.at } : {}),
+    };
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      if (input.version < 1 || input.version > current.currentVersion) {
+        throw new ArtifactStoreError('no_such_version', `"${current.name}" has no version ${input.version}.`);
+      }
+      const comments = current.comments ?? [];
+      if (artifactCommentsOf(current).length >= COMMENTS_PER_ARTIFACT_MAX) {
+        throw new Error(`"${current.name}" holds ${COMMENTS_PER_ARTIFACT_MAX} comments, the most one artifact keeps. Delete some first.`);
+      }
+      return { ...current, comments: [...comments, comment] };
+    });
+    this.emit(workspace.id, id, config.currentVersion, 'comments', config);
+    return { config, comment };
+  }
+
+  /** Deletes the person's comment. One already sent stays in the conversation it went to. */
+  async deleteComment(workspace: ArtifactWorkspace, id: string, commentId: string): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      const comments = current.comments ?? [];
+      const next = comments.filter((entry) => readArtifactComment(entry)?.id !== commentId);
+      if (next.length === comments.length) throw new Error('That comment is no longer there.');
+      const changed: ArtifactConfig = { ...current, comments: next };
+      if (next.length === 0) delete changed.comments;
+      return changed;
+    });
+    this.emit(workspace.id, id, config.currentVersion, 'comments', config);
+    return config;
+  }
+
+  /** Marks comments `ids` sent to `sentTo` at `at`; one sent already keeps its time. */
+  async markCommentsSent(
+    workspace: ArtifactWorkspace,
+    id: string,
+    ids: readonly string[],
+    sentTo: NonNullable<ArtifactComment['sentTo']>,
+    at: string = new Date().toISOString(),
+  ): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const sending = new Set(ids);
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => ({
+      ...current,
+      comments: (current.comments ?? []).map((entry) => {
+        const comment = readArtifactComment(entry);
+        return comment && sending.has(comment.id) && comment.sentAt === undefined ? { ...(entry as Record<string, unknown>), sentAt: at, sentTo } : entry;
+      }),
+    }));
+    this.emit(workspace.id, id, config.currentVersion, 'comments', config);
+    return config;
+  }
+
+  /** The chat made for the artifact's comments (ART-40): it may change the artifact. */
+  async setCommentsChat(workspace: ArtifactWorkspace, id: string, sessionId: string, now: () => string = () => new Date().toISOString()): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    return changeArtifactConfig(workspace.rootPath, id, (current) => ({ ...current, commentsChat: { sessionId, createdAt: now() } }));
+  }
+
+  /**
+   * After session `sessionId` wrote version `n` (an agent's version): the comments sent to it and
+   * given to it (their reference is in `conversation`, what it was sent) are answered by `n`, or
+   * left open when `unanswered` names them. Returns what changed; nothing is written when nothing does.
+   */
+  async answerComments(
+    workspace: ArtifactWorkspace,
+    id: string,
+    n: number,
+    sessionId: string,
+    conversation: string,
+    unanswered?: readonly string[],
+  ): Promise<{ resolved: string[]; leftOpen: string[] }> {
+    assertArtifactId(id);
+    const current = await readArtifactConfig(workspace.rootPath, id);
+    const waiting = artifactCommentsOf(current).filter((comment) => comment.sentTo?.sessionId === sessionId && comment.sentAt !== undefined);
+    if (waiting.length === 0) return { resolved: [], leftOpen: [] };
+    let outcome = { resolved: [] as string[], leftOpen: [] as string[] };
+    const config = await changeArtifactConfig(workspace.rootPath, id, (latest) => {
+      const comments = artifactCommentsOf(latest);
+      const answered = answerArtifactComments(latest.comments ?? [], n, sessionId, commentsGiven(comments, conversation), commentsNamed(comments, unanswered));
+      outcome = { resolved: answered.resolved, leftOpen: answered.leftOpen };
+      return { ...latest, comments: answered.comments };
+    });
+    if (outcome.resolved.length > 0 || outcome.leftOpen.length > 0) this.emit(workspace.id, id, config.currentVersion, 'comments', config);
+    return outcome;
+  }
+
+  /** The person watches the artifact, or stops (ART-40). */
+  async setWatched(workspace: ArtifactWorkspace, id: string, watched: boolean): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      const next = { ...current };
+      if (watched) next.watched = true;
+      else delete next.watched;
+      return next;
+    });
+    this.emit(workspace.id, id, config.currentVersion, 'comments', config);
     return config;
   }
 

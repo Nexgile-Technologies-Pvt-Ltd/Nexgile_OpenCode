@@ -861,6 +861,7 @@ export const UpdateArtifactSchema = z.object({
   })).optional().describe('Small changes as exact old/new pairs, applied in order. Prefer these over content.'),
   content: z.string().optional().describe('The whole new content, for a rewrite. Give edits or content, not both.'),
   changeNote: z.string().describe('One line on what changed ("Shorter intro").'),
+  unanswered: z.array(z.string()).max(50).optional().describe('When the person\'s comments were sent to you: the references ("comment 4d4dc4c9") of those this version does not do because they cannot or should not be done. They stay open; say why in your reply. The others you were given show resolved by this version.'),
 });
 
 export const ReadArtifactSchema = z.object({
@@ -1554,6 +1555,8 @@ On a sheet, edits address cells: {old: "cells.B3", new: "=SUM(B2:B10)"} (new is 
 On a whiteboard, edits address nodes and edges by id: {old: "nodes.s3.text", new: "Ship"} sets a field; {old: "nodes.s7", new: "<node JSON>"} replaces or adds a node; new "" removes it; "edges.<id>" the same; {old: "layout", new: "LR"} lays the board out.
 On a design, edits address one frame by id: {old: "frames.post-2.elements[name=headline].fontSize", new: "96"} sets a value; {old: "frames.post-2", new: "<frame JSON>"} replaces or adds a frame; new "" removes it. Only those frames change.
 If a newer version was written since your base (the person edited it, or another chat did), nothing is written: the result says stale_base and gives the current content. Apply your change to it and call again with the current version as base. Returns { id, version }.
+
+When the person's comments on the artifact were sent to you (each named "comment" plus 8 characters), the version you write resolves them; name in unanswered those you do not do, and they stay open.
 
 Only an artifact's owner changes it: in a project, the thread or coordinator that made it; elsewhere, the chat that made it. Another's is refused: ask its owner (message_project from a thread) or the person, who can always edit.`,
 

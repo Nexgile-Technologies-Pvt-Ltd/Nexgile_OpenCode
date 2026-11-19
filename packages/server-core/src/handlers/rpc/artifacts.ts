@@ -52,6 +52,16 @@ import {
   type ArtifactAskToChangeResult,
 } from '@nexgile/shared/artifacts/selection'
 import { setSelectionGuard } from '../../artifacts/selection-guards'
+import {
+  artifactCommentsOf,
+  commentDestinationOf,
+  commentMessageText,
+  parseCommentInput,
+  type ArtifactCommentAdded,
+  type ArtifactCommentsSent,
+  type ArtifactCommentsSentTo,
+} from '@nexgile/shared/artifacts/comments'
+import type { ArtifactComment } from '@nexgile/core/types'
 import { callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
 import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
 import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
@@ -80,6 +90,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
   RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+  RPC_CHANNELS.artifacts.ADD_COMMENT,
+  RPC_CHANNELS.artifacts.SEND_COMMENTS,
+  RPC_CHANNELS.artifacts.DELETE_COMMENT,
+  RPC_CHANNELS.artifacts.SET_WATCHED,
   RPC_CHANNELS.artifacts.CAPABILITY_CALL,
   RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
   RPC_CHANNELS.artifacts.GET_POLICY,
@@ -334,6 +348,125 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       return { sentTo: { kind: 'chat', sessionId }, where }
     },
   )
+
+  // ART-40: comments go, as one message per batch, to whoever may change the artifact (ART-24):
+  // its thread (reopened unless the person resolved it), the coordinator, the chat that made it,
+  // or a chat made for them (a run's artifact: the run is never woken; the person's own artifact
+  // not open beside a chat). They are marked sent with the session they reached.
+  async function deliverComments(
+    clientId: string | undefined,
+    workspace: ArtifactWorkspace,
+    id: string,
+    comments: readonly ArtifactComment[],
+    fromSessionId: string | undefined,
+  ): Promise<ArtifactCommentsSent> {
+    if (comments.length === 0) return { sent: 0, sentTo: null }
+    let config = await service.get(workspace, id)
+    if (!config) throw new Error('There is no such artifact.')
+    assertWritable(config.type)
+    const beside = fromSessionId && config.owner.kind === 'user' && (await deps.sessionManager.getSession(fromSessionId)) ? fromSessionId : undefined
+    let destination = commentDestinationOf(config, beside)
+    // The chat made for the comments was deleted since: a new one
+    if (destination.kind === 'chat' && config.commentsChat?.sessionId === destination.sessionId && !(await deps.sessionManager.getSession(destination.sessionId))) {
+      destination = commentDestinationOf({ ...config, commentsChat: undefined }, beside)
+    }
+    let linkedRun: { title?: string } | undefined
+    let created = false
+    if (destination.kind === 'new-chat') {
+      const runTitle = destination.runSessionId ? (await deps.sessionManager.getSession(destination.runSessionId))?.name : undefined
+      const chat = await deps.sessionManager.createSession(workspace.id, {
+        name: `Comments on ${config.name}`,
+        ...(destination.projectId ? { projectId: destination.projectId } : {}),
+      })
+      config = await service.setCommentsChat(workspace, id, chat.id)
+      if (destination.runSessionId) linkedRun = { ...(runTitle ? { title: runTitle } : {}) }
+      destination = { kind: 'chat', sessionId: chat.id }
+      created = true
+    }
+    const text = commentMessageText({ artifact: config, comments, ...(linkedRun ? { linkedRun } : {}) })
+    let sentTo: ArtifactCommentsSentTo
+    if (destination.kind === 'thread') {
+      const { getThreadsService } = await import('../../threads/service')
+      const threads = getThreadsService()
+      threads.refuseElsewhere(workspace.id, destination.projectId, clientId)
+      const thread = threads.getProjectState(workspace.id, destination.projectId).threads.find(th => th.id === destination.threadId)
+      if (!thread) throw new Error(`The thread that made "${config.name}" is no longer there, so it cannot take the comments.`)
+      if (thread.resolvedAt) {
+        if (thread.resolvedBy === 'person') {
+          throw new Error(`You resolved the thread that made "${config.name}". Reopen it to send it comments.`)
+        }
+        await threads.runner.reopenThread(workspace.id, destination.projectId, destination.threadId)
+      }
+      await threads.sendToThread(workspace.id, destination.projectId, destination.threadId, text)
+      sentTo = { kind: 'thread', sessionId: destination.sessionId, projectId: destination.projectId, threadId: destination.threadId }
+    } else if (destination.kind === 'coordinator') {
+      const { getThreadsService } = await import('../../threads/service')
+      const threads = getThreadsService()
+      threads.refuseElsewhere(workspace.id, destination.projectId, clientId)
+      await threads.coordinator.postMessage(workspace.id, destination.projectId, text, [])
+      sentTo = { kind: 'coordinator', sessionId: destination.sessionId, projectId: destination.projectId }
+    } else if (destination.kind === 'chat') {
+      if (!(await deps.sessionManager.getSession(destination.sessionId))) {
+        throw new Error(`The chat that made "${config.name}" no longer exists, so no chat can take the comments. Edit it yourself, or duplicate it and comment on the copy.`)
+      }
+      const sessionId = destination.sessionId
+      void deps.sessionManager
+        .sendMessage(sessionId, text)
+        .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Comments could not reach ${sessionId}:`, error))
+      sentTo = { kind: 'chat', sessionId, ...(created ? { created: true } : {}) }
+    } else {
+      throw new Error('The comments have nowhere to go.')
+    }
+    await service.markCommentsSent(workspace, id, comments.map(comment => comment.id), {
+      sessionId: sentTo.sessionId,
+      place: sentTo.kind,
+    })
+    return { sent: comments.length, sentTo }
+  }
+
+  server.handle(
+    RPC_CHANNELS.artifacts.ADD_COMMENT,
+    async (ctx, workspaceId: string, request: { id?: unknown; fromSessionId?: unknown } & Record<string, unknown>): Promise<ArtifactCommentAdded> => {
+      const workspace = workspaceOf(workspaceId)
+      if (typeof request?.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such artifact.')
+      const parsed = parseCommentInput(request)
+      if (!parsed.ok) throw new Error(parsed.error)
+      const current = await service.get(workspace, request.id)
+      if (!current) throw new Error('There is no such artifact.')
+      assertWritable(current.type)
+      const { send, ...input } = parsed.input
+      const added = await service.addComment(workspace, request.id, input)
+      if (send !== 'now') return added
+      const fromSessionId = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
+      const sent = await deliverComments(ctx.clientId, workspace, request.id, [added.comment], fromSessionId)
+      return { ...added, config: (await service.get(workspace, request.id)) ?? added.config, sent }
+    },
+  )
+
+  server.handle(
+    RPC_CHANNELS.artifacts.SEND_COMMENTS,
+    async (ctx, workspaceId: string, id: string, ids?: string[] | null, fromSessionId?: string | null): Promise<ArtifactCommentsSent> => {
+      const workspace = workspaceOf(workspaceId)
+      if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+      const config = await service.get(workspace, id)
+      if (!config) throw new Error('There is no such artifact.')
+      const wanted = Array.isArray(ids) ? new Set(ids.filter((each): each is string => typeof each === 'string')) : null
+      // Held ones only, oldest first: one sent already is not sent twice
+      const held = artifactCommentsOf(config).filter(comment => comment.sentAt === undefined && (!wanted || wanted.has(comment.id)))
+      return deliverComments(ctx.clientId, workspace, id, held, typeof fromSessionId === 'string' ? fromSessionId : undefined)
+    },
+  )
+
+  server.handle(RPC_CHANNELS.artifacts.DELETE_COMMENT, async (_ctx, workspaceId: string, id: string, commentId: string): Promise<ArtifactConfig> => {
+    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+    if (typeof commentId !== 'string' || !commentId) throw new Error('That comment is no longer there.')
+    return service.deleteComment(workspaceOf(workspaceId), id, commentId)
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.SET_WATCHED, async (_ctx, workspaceId: string, id: string, watched: boolean): Promise<ArtifactConfig> => {
+    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+    return service.setWatched(workspaceOf(workspaceId), id, watched === true)
+  })
 
   // ART-45: a page's window.nexgile call, forwarded by the viewer's bridge; every check is made here
   const capabilityLimiter = new ArtifactCapabilityRateLimiter()

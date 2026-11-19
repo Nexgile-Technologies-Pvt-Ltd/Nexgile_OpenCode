@@ -100,6 +100,7 @@ export interface UpdateArtifactArgs {
   content?: string;
   edits?: Array<{ old: string; new: string }>;
   changeNote: string;
+  unanswered?: string[];
 }
 
 export async function handleUpdateArtifact(ctx: SessionToolContext, args: UpdateArtifactArgs): Promise<ToolResult> {
@@ -120,6 +121,7 @@ export async function handleUpdateArtifact(ctx: SessionToolContext, args: Update
       ...(args.content !== undefined ? { content: args.content } : {}),
       ...(args.edits !== undefined ? { edits: args.edits } : {}),
       changeNote: args.changeNote,
+      ...(Array.isArray(args.unanswered) && args.unanswered.length ? { unanswered: args.unanswered.filter((ref) => typeof ref === 'string').slice(0, 50) } : {}),
     });
     if ('stale_base' in result) {
       return errorResponse(
