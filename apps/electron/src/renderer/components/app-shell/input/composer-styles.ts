@@ -21,11 +21,20 @@ export const COMPOSER_CHIP = [
 ].join(' ')
 
 /**
- * The message box (desktop), the same everywhere (FreeFormInput's chat box, ComposerCard's boxes):
- * one raised card holding "+", the words and Send, with focus as an inset ring. Add a shadow:
- * `shadow-elev-1` for the box of the panel in use, `shadow-elev-0` otherwise.
+ * The message box's material, wherever one is drawn (desktop card, compact box, playground):
+ * a single 1px border that turns teal on focus. No ring and no elevation hairline on top of it,
+ * or the box shows two or three lines when clicked.
  */
-export const COMPOSER_CARD = 'flex min-h-0 items-stretch gap-1 rounded-2xl border border-subtle bg-raised px-1.5 focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55'
+export const COMPOSER_SURFACE = 'border border-default bg-raised focus-within:border-focus/55'
+
+/** The box of the panel in use lifts with a soft shadow (no ring); other panels' boxes sit flat. */
+export const COMPOSER_LIFT = 'shadow-lift-1'
+
+/**
+ * The message box (desktop), the same everywhere (FreeFormInput's chat box, ComposerCard's boxes):
+ * one raised card holding "+", the words and Send. Add COMPOSER_LIFT for the box of the panel in use.
+ */
+export const COMPOSER_CARD = `flex min-h-0 items-stretch gap-1 rounded-2xl ${COMPOSER_SURFACE} px-1.5`
 
 /** "+" and Send in the card: they keep to the words' last line (a 28px button on a 24px line). */
 export const COMPOSER_CARD_EDGE = 'flex shrink-0 items-end pb-[11px]'

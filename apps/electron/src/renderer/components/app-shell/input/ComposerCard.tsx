@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Plus } from 'lucide-react'
 import { IconButton } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
+import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 
 /**
  * ComposerCard — the chat's message box, for the app's other boxes (the project chat's box to the
@@ -35,7 +35,7 @@ export function ComposerCard({ leading, trailing, children, toolbarStart, toolba
 }) {
   return (
     <div className={className}>
-      <div className={cn(COMPOSER_CARD, active ? 'shadow-elev-1' : 'shadow-elev-0')}>
+      <div className={cn(COMPOSER_CARD, active && COMPOSER_LIFT)}>
         {leading && <div className={COMPOSER_CARD_EDGE}>{leading}</div>}
         {/* Without "+", the words start where the chat's would (14px in) */}
         <div className={cn('min-w-0 flex-1', !leading && 'pl-0.5')}>{children}</div>

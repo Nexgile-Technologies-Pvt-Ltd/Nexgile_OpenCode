@@ -116,7 +116,7 @@ import { FollowUpChips } from './FollowUpChips'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
-import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
+import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_SURFACE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 import { VoiceInputButton } from './VoiceInputButton'
 
 
@@ -2091,7 +2091,7 @@ export function FreeFormInput({
           '@container/panel flex flex-col min-h-0 overflow-hidden transition-colors',
           detachedToolbar && 'px-0.5 pt-0.5',
           // Container styling - only when not wrapped by InputContainer
-          !unstyled && 'rounded-2xl border border-subtle bg-raised shadow-elev-2 focus-within:ring-1 focus-within:ring-inset focus-within:ring-focus/55',
+          !unstyled && cn('rounded-2xl', COMPOSER_SURFACE, COMPOSER_LIFT),
           // Drop target: inset focus ring + accent tint (never clipped by the card)
           isDraggingOver && 'ring-2 ring-inset ring-focus bg-accent-tint'
         )}
@@ -2199,7 +2199,7 @@ export function FreeFormInput({
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
-            ? cn(COMPOSER_CARD, isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0')
+            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT)
             : 'contents'}
         >
         {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{attachButton}</div>}

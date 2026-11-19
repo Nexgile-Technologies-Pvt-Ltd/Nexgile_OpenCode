@@ -8,6 +8,7 @@ import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import type { StructuredInputState, StructuredResponse, InputMode } from './structured/types'
 import { getComposerMaxHeight } from './composer-height'
+import { COMPOSER_LIFT, COMPOSER_SURFACE } from './composer-styles'
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { BackgroundFinishedChip } from '../BackgroundFinishedChip'
 import { decisionRingClass } from './structured/DecisionCard'
@@ -262,22 +263,24 @@ export function InputContainer({
       )}
 
       {/* Visible animated container — ONE raised card (spec §7.5): radius 16, a quiet elev-1 lift
-          (hairline only in an unfocused panel; the large elev-2 blur read as a cheap drop shadow),
-          focus shown instantly as a tint ring; decision prompts swap in their status ring. */}
+          (flat in an unfocused panel; the large elev-2 blur read as a cheap drop shadow). The message
+          box has one border that turns teal on focus; decision prompts draw their status ring. */}
       <motion.div
         className={cn(
           "input-container relative overflow-hidden",
           // Desktop freeform: FreeFormInput draws its own card (draft row) above the controls row
           mode === 'freeform' && !compactMode
             ? "rounded-2xl"
-            : cn(
-              mode === 'freeform' ? "rounded-2xl border border-subtle bg-raised" : "rounded-xl bg-raised",
-              isFocusedPanel ? "shadow-elev-1" : "shadow-elev-0",
-              decisionTone
-                ? decisionRingClass(decisionTone)
-                : "focus-within:ring-1 focus-within:ring-focus/55",
-              mode === 'freeform' && "focus-within:ring-inset",
-            ),
+            : mode === 'freeform'
+              // Compact message box: the same single border as the desktop card
+              ? cn("rounded-2xl", COMPOSER_SURFACE, isFocusedPanel && COMPOSER_LIFT)
+              : cn(
+                "rounded-xl bg-raised",
+                isFocusedPanel ? "shadow-elev-1" : "shadow-elev-0",
+                decisionTone
+                  ? decisionRingClass(decisionTone)
+                  : "focus-within:ring-1 focus-within:ring-focus/55",
+              ),
         )}
         style={{
           height: heightMotionValue,
