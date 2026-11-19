@@ -17,7 +17,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff, Upload } from 'lucide-react'
+import { Copy, Download, FolderOpen, Maximize2, MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import type { TurnArtifactCard } from '@nexgile/ui'
 import { artifactDownloadExtension, useArtifactRenderer } from '@nexgile/ui/artifacts/registry'
@@ -229,7 +229,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
     } catch (err) {
       toast.error(t('artifacts.viewer.downloadFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [content, name, extension, t])
+  }, [content, activeWorkspaceId, card.id, card.version, name, extension, t])
 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()

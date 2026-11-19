@@ -95,7 +95,7 @@ describe('export_artifact approval', () => {
     const scope = { workingDirectory: workspaceRootPath, workspaceRootPath };
     // Temp folders are always in scope, so the outside folder is one under home (never created)
     const desktop = join(homedir(), 'export-perm-test-desktop');
-    expect(getFolderScopeViolation(TOOL, { destination: 'folder', path: desktop }, scope)).toMatchObject({ access: 'write', folder: desktop });
+    expect(getFolderScopeViolation(TOOL, { destination: 'folder', path: desktop }, scope)).toMatchObject({ access: 'write', folder: desktop, paths: [desktop] });
     expect(getFolderScopeViolation(TOOL, { destination: 'folder', path: join(workspaceRootPath, 'out') }, scope)).toBeNull();
     expect(getFolderScopeViolation(TOOL, { destination: 'library' }, scope)).toBeNull();
   });

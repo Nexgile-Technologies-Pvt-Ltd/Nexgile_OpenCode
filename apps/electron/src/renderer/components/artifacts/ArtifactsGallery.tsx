@@ -21,7 +21,6 @@ import { toast } from 'sonner'
 import {
   ArrowUpDown,
   Copy,
-  Download,
   ExternalLink,
   LayoutGrid,
   Layers,
