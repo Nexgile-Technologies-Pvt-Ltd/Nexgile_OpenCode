@@ -42,6 +42,8 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
+import { loadArtifactConfig } from '@nexgile/shared/artifacts/store'
+import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
@@ -889,13 +891,37 @@ export class ThreadRunner {
     live.offActivity = this.host.sessions.onSessionActivity(sessionId, (event) => this.activity(sessionId, event))
   }
 
+  /** ART-14: the artifacts a report names, each with its current version and name. */
+  private async reportedArtifacts(live: ThreadSession, ids: unknown): Promise<{ found: Array<{ id: string; version: number; name: string }>; unknown: string[] }> {
+    const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id): id is string => typeof id === 'string' && !!id.trim()).map(id => id.trim()))].slice(0, 50)
+    if (!wanted.length) return { found: [], unknown: [] }
+    let root: string
+    try {
+      root = this.resolve(live.workspaceId, live.projectId).workspaceRootPath
+    } catch {
+      return { found: [], unknown: [] }
+    }
+    const found: Array<{ id: string; version: number; name: string }> = []
+    const unknown: string[] = []
+    for (const id of wanted) {
+      const config = isArtifactId(id) ? await loadArtifactConfig(root, id).catch(() => null) : null
+      if (config) found.push({ id: config.id, version: config.currentVersion, name: config.name })
+      else unknown.push(id)
+    }
+    return { found, unknown }
+  }
+
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     setThreadReportCallbacks(sessionId, {
       place: { projectId: live.projectId, threadId: live.threadId },
       report: async (input) => {
-        live.report = reportFromTool(thread, input)
-        return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
+        const report = reportFromTool(thread, input)
+        // ART-14: the artifacts it names, as they are now; an id no artifact has is left out.
+        const { found, unknown } = await this.reportedArtifacts(live, input.artifacts)
+        live.report = found.length ? { ...report, artifacts: found } : report
+        const missing = unknown.length ? ` No artifact has the id ${unknown.map(id => `"${id}"`).join(', ')}, so the report leaves it out.` : ''
+        return { message: `Report recorded (${live.report.outcome}).${missing} It shows under your thread's card when your turn ends. End your turn now.` }
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),

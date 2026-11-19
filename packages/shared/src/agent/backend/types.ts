@@ -230,6 +230,12 @@ export interface CoreBackendConfig {
    */
   modeSlug?: string;
 
+  /**
+   * The `## Artifacts` prompt section's policy and place (ART-14): asked once, when the system
+   * prompt is first built, and pinned for the session. Undefined: the app's policy, as a chat.
+   */
+  artifactsPrompt?: () => import('../../prompts/artifacts-section.ts').ArtifactsPromptContext;
+
   /** Workspace-level automation system for user-defined automations (automations.json) */
   automationSystem?: AutomationSystem;
 

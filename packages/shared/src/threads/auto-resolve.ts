@@ -52,7 +52,7 @@ export function finishedWithNothingLeft(thread: ThreadRecord, threads: readonly 
   if (!report || report.outcome !== 'finished') return false
   if (report.waitsOn?.trim()) return false
   if (report.doneWhen.some(line => !line.met)) return false
-  if (report.delivered?.length || report.screenshots?.length || report.recordings?.length) return false
+  if (report.delivered?.length || report.screenshots?.length || report.recordings?.length || report.artifacts?.length) return false
   // A check that found it short of its lines: the person decides.
   if (thread.verification && thread.verification.state !== 'passed') return false
   if (thread.secondOpinion?.findings?.length) return false

@@ -170,6 +170,7 @@ export async function* chatImpl(
       this._modeSlug,
       this.modeBrowserContext(),
       !!this.config.session?.parentSessionId,
+      this.artifactsPromptContext(),
     );
 
     // Build context from sources

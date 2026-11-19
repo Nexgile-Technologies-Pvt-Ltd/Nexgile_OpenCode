@@ -13,6 +13,7 @@
  * Provider-specific behavior (chat, abort, capabilities) is implemented in subclasses.
  */
 
+import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
@@ -644,6 +645,23 @@ export abstract class BaseAgent implements AgentBackend {
     const id = this._model;
     const seesImages = this.modelSeesImages();
     return { seesImages, model: id.startsWith('pi/') ? id.slice(3) : id, ...(seesImages && this.screenCheckInForce() ? { checksScreens: true } : {}) };
+  }
+
+  private pinnedArtifactsPrompt: ArtifactsPromptContext | undefined;
+
+  /**
+   * The `## Artifacts` section's policy and place (ART-14), asked of the host once and pinned for
+   * the session like the rest of the system prompt. Undefined: the app's policy, as a chat.
+   */
+  artifactsPromptContext(): ArtifactsPromptContext | undefined {
+    if (!this.pinnedArtifactsPrompt) {
+      try {
+        this.pinnedArtifactsPrompt = this.config.artifactsPrompt?.();
+      } catch {
+        return undefined;
+      }
+    }
+    return this.pinnedArtifactsPrompt;
   }
 
   /** The session's browser, for the mode's "Check UI changes in the browser" section (BRW-15). */
