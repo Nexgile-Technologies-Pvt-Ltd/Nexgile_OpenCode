@@ -152,6 +152,46 @@ export interface ArtifactConfig {
    * the same one again writes a new version of this artifact, never a second one.
    */
   savedFrom?: ArtifactSavedFrom;
+  /**
+   * Capabilities the page declares in its record (ART-45), besides the `<meta name="nexgile-capabilities">`
+   * of its content. Only `html` artifacts use them.
+   */
+  capabilities?: ArtifactCapability[];
+  /**
+   * The person's answers to the page's capabilities (ART-45): Allow or Don't allow, per capability.
+   * Absent means the viewer asks at first use. Set only from the viewer (never by a tool or a run),
+   * reset from its Permissions tab, and never copied: a duplicate or an import starts with none.
+   */
+  capabilityGrants?: Partial<Record<ArtifactCapability, ArtifactCapabilityGrant>>;
+  /**
+   * ART-37: the project it belongs to was deleted and the person kept its artifacts; the gallery
+   * says "Project deleted". Its name then, and when.
+   */
+  projectDeleted?: { name: string; at: string };
+}
+
+/**
+ * What a page artifact may ask for (ART-45, #278), through `window.nexgile` in its frame:
+ * - `artifact`: `read()` (no question) and `publish(html)` (asked once): the page saves itself as a
+ *   new version, written by the person.
+ * - `downloads`: `offer({ name, mime, bytes })`: a Save dialog per file.
+ * - `db` (ART-46): the rows the page keeps (`artifacts/{id}/db.json`): reads are not asked, the
+ *   first write is.
+ * - `files` (ART-46): read-only listing and reading of the artifact's project folder, asked once.
+ */
+export const ARTIFACT_CAPABILITIES = ['artifact', 'downloads', 'db', 'files'] as const;
+
+export type ArtifactCapability = (typeof ARTIFACT_CAPABILITIES)[number];
+
+export function isArtifactCapability(value: unknown): value is ArtifactCapability {
+  return typeof value === 'string' && (ARTIFACT_CAPABILITIES as readonly string[]).includes(value);
+}
+
+/** The person's answer to one capability of one artifact (ART-45). */
+export interface ArtifactCapabilityGrant {
+  allowed: boolean;
+  /** ISO time of the answer. */
+  at: string;
 }
 
 /** A chat answer, or one inline block of it, saved as an artifact (ART-31). */
@@ -172,13 +212,17 @@ export interface ArtifactVersionContent {
 
 /** Change kinds the `artifacts:changed` push carries (ART-08). */
 /** 'data' = write_artifact_data changed the data store (no new version). */
-export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data';
+/** 'permissions' = the person allowed, refused or reset one of the page's capabilities (ART-45). */
+/** 'rows' = the rows the page keeps changed (ART-46, `db.json`; no new version). */
+export type ArtifactChangeKind = 'created' | 'updated' | 'deleted' | 'renamed' | 'pinned' | 'data' | 'permissions' | 'rows';
 
 /** Payload of the `artifacts:changed` push (ART-08). */
 export interface ArtifactChangedEvent {
   id: string;
   version: number;
   change: ArtifactChangeKind;
+  /** For 'rows': the collections that changed, and who wrote them. */
+  rows?: { collections: string[]; rev: number; by: ArtifactAuthor };
   /** The record after the change; absent for 'deleted'. */
   artifact?: ArtifactConfig;
 }
@@ -306,4 +350,6 @@ export const ARTIFACT_TOOL_NAMES = [
   'list_artifacts',
   'delete_artifact',
   'write_artifact_data',
+  'read_rows',
+  'write_rows',
 ] as const;

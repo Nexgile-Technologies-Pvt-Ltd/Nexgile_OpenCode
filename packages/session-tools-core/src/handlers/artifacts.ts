@@ -12,6 +12,7 @@ import type {
   SessionToolContext,
   ArtifactToolType,
   ArtifactDataToolPatch,
+  ArtifactRowToolOp,
 } from '../context.ts';
 import { ARTIFACT_TOOL_TYPES } from '../context.ts';
 import type { ToolResult } from '../types.ts';
@@ -141,7 +142,7 @@ export async function handleReadArtifact(ctx: SessionToolContext, args: ReadArti
   try {
     const read = await ctx.artifacts.read(args.id, args.version);
     return successResponse(
-      `${JSON.stringify({ artifact: read.artifact, version: read.version }, null, 2)}\n\n` +
+      `${JSON.stringify({ artifact: read.artifact, version: read.version, ...(read.untrusted ? { untrusted: read.untrusted } : {}) }, null, 2)}\n\n` +
       `To change it, call update_artifact with base ${read.version.n}${read.version.n !== read.artifact.currentVersion ? ` (note: the current version is ${read.artifact.currentVersion})` : ''}.\n\n` +
       `--- content of version ${read.version.n} ---\n${read.content}` +
       (read.cells !== undefined
@@ -226,5 +227,42 @@ export async function handleWriteArtifactData(ctx: SessionToolContext, args: Wri
     return json({ id, ...result });
   } catch (error) {
     return errorResponse(`write_artifact_data failed: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// read_rows / write_rows (ART-46)
+// ============================================================
+
+export interface ReadRowsArgs {
+  id: string;
+  collection?: string;
+}
+
+export async function handleReadRows(ctx: SessionToolContext, args: ReadRowsArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  try {
+    return json(await ctx.artifacts.readRows(args.id, args.collection?.trim() || undefined));
+  } catch (error) {
+    return errorResponse(`read_rows failed: ${toError(error)}`);
+  }
+}
+
+export interface WriteRowsArgs {
+  id: string;
+  ops: ArtifactRowToolOp[];
+}
+
+export async function handleWriteRows(ctx: SessionToolContext, args: WriteRowsArgs): Promise<ToolResult> {
+  if (!ctx.artifacts) return errorResponse(ARTIFACTS_UNAVAILABLE);
+  if (!args.id?.trim()) return errorResponse('id is required.');
+  if (!Array.isArray(args.ops) || args.ops.length === 0) return errorResponse('Give at least one op in ops.');
+  try {
+    const written = await ctx.artifacts.writeRows(args.id, args.ops);
+    return json({ id: args.id, ...written });
+  } catch (error) {
+    const text = toError(error);
+    return errorResponse(`write_rows failed: ${text}${text.includes('Nothing was written') ? '' : ' Nothing was written.'}`);
   }
 }

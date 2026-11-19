@@ -8,6 +8,10 @@
  * - An older version, or an html artifact with no page record, draws the version's own content in
  *   the same kind of sandbox (scripts, no same origin), with no bridge: it can show, never act.
  *
+ * A page that declares capabilities (ART-45) gets the bridge's one script first in its head
+ * (`injectCapabilityShim`), outside a card, and `useArtifactCapabilityHost` answers its
+ * `window.nexgile` calls; a question at first use shows above the page.
+ *
  * Either way the frame gets the ART-12 theme signal: `data-theme`, `color-scheme`, the paper, and
  * the main process answers its `prefers-color-scheme` with the viewer's theme
  * (`setArtifactFrameTheme`), so a page written to the contract switches without a reload.
@@ -25,6 +29,8 @@ import type { LoadedPage, PageDataSnapshot, PageRenderLease } from '@nexgile/sha
 import { toast } from 'sonner'
 import { isEmptyFormState, type FormState } from '@nexgile/shared/artifacts/form-state'
 import { PageFrame } from '@/components/pages/PageFrame'
+import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/artifacts/capabilities'
+import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
 
 const FRAME_CLASS = 'block h-full w-full border-0'
 
@@ -158,7 +164,7 @@ function useFrameKeepingFormState<T>(key: string | null, value: T | null, keep: 
   return { shown, onLoad }
 }
 
-export function HtmlArtifactRenderer({ workspaceId, artifact, content, theme, surface, isLatest }: ArtifactRendererProps) {
+export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest }: ArtifactRendererProps) {
   const { t } = useTranslation()
   React.useEffect(() => {
     ensureArtifactTheme()
@@ -183,9 +189,34 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, content, theme, su
   // A content's own text is its key: the same text keeps its frame
   const staticFrame = useFrameKeepingFormState(!live && loaded ? content : null, !live && loaded ? content : null, keep && !live)
 
+  // ART-45: capabilities the shown version declares; the bridge is never drawn on a card
+  const bridged = surface !== 'card'
+  const declared = React.useMemo(
+    () => (bridged ? declaredCapabilities({ type: artifact.type, capabilities: artifact.capabilities }, content) : []),
+    [bridged, artifact.type, artifact.capabilities, content],
+  )
+  const frameBoxRef = React.useRef<HTMLDivElement>(null)
+  const host = useArtifactCapabilityHost({
+    frameBoxRef,
+    workspaceId,
+    artifactId: artifact.id,
+    version: version.n,
+    isLatest,
+    declared,
+    enabled: bridged,
+  })
+  // The page with the viewer's script first in its head, for the frame on screen
+  const liveContent = liveFrame.shown ? liveFrame.shown.value.content : null
+  const liveDoc = React.useMemo(() => (liveContent === null ? null : injectCapabilityShim(liveContent, declared)), [liveContent, declared])
+  const staticContent = staticFrame.shown ? staticFrame.shown.value : null
+  const staticDoc = React.useMemo(() => (staticContent === null ? null : injectCapabilityShim(staticContent, declared)), [staticContent, declared])
+
   const frameBox = (children: React.ReactNode, mode: 'live' | 'static') => (
-    <div className="h-full min-h-[480px] w-full" data-artifact-html="" data-art-theme={theme} data-mode={mode} data-theme={theme}>
-      {children}
+    <div className="flex h-full min-h-[480px] w-full flex-col" data-artifact-html="" data-art-theme={theme} data-mode={mode} data-theme={theme} data-capabilities={declared.join(' ') || undefined}>
+      {host.question && <ArtifactCapabilityQuestion name={artifact.name} capability={host.question} onAnswer={host.answer} />}
+      <div ref={frameBoxRef} className="min-h-0 flex-1">
+        {children}
+      </div>
     </div>
   )
 
@@ -201,7 +232,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, content, theme, su
         workspaceId={workspaceId}
         page={page!}
         lease={value.lease}
-        content={value.content}
+        content={liveDoc ?? value.content}
         snapshot={snapshot.data}
         theme={theme}
         className={FRAME_CLASS}
@@ -222,7 +253,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, content, theme, su
       title={t('artifacts.html.frame', { name: artifact.name })}
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
-      srcDoc={staticFrame.shown.value}
+      srcDoc={staticDoc ?? staticFrame.shown.value}
       onLoad={() => staticFrame.onLoad(staticName)}
       className={FRAME_CLASS}
       data-theme={theme}

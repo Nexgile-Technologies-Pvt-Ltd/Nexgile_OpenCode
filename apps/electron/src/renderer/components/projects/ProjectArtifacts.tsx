@@ -22,6 +22,7 @@ import { ArtifactCard } from '@/components/artifacts/ArtifactCard'
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { MakeSomethingNewRow, makeNewTypesShown, useMakeNew } from '@/components/artifacts/MakeSomethingNew'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { artifactTypeIcon, artifactTypeTint } from '@/components/artifacts/artifact-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -121,11 +122,13 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
   const open = React.useCallback((artifact: ArtifactConfig) => openArtifact({ id: artifact.id }, panel), [panel])
   // "Make something new" (ART-29): Start opens the chat in this project
   const makeNew = useMakeNew({ workspaceId, projectId: project, onOpenArtifact: open })
+  // ART-37: no tiles while artifacts are off, and only the types the organisation allows
+  const artifactsPolicy = useArtifactsPolicy()
 
   if (!entries) return null
   return (
     <div className={cn('space-y-3', className)} data-testid="project-artifacts">
-      <MakeSomethingNewRow types={makeNewTypesShown()} onPick={makeNew.open} />
+      {artifactsPolicy.enabled && <MakeSomethingNewRow types={makeNewTypesShown(new Set(artifactsPolicy.allowedTypes))} onPick={makeNew.open} />}
       {makeNew.dialog}
       {entries.length > 0 && (threadOptions.length > 0 || filter !== 'all') && (
         <Select value={filter} onValueChange={setFilter}>

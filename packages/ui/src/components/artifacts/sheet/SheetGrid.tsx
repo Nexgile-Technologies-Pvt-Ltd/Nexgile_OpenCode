@@ -521,6 +521,8 @@ export function SheetGrid({
       className={cn('flex flex-col overflow-hidden rounded-md border border-subtle bg-background', fill && 'h-full', className)}
       onBlur={onBlurWithin}
       data-sheet-grid=""
+      data-sheet-tab={sheet.name}
+      data-sheet-range={rangeKey(selection)}
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle px-2">
         <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">

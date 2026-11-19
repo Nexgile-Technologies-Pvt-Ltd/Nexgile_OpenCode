@@ -136,6 +136,7 @@ export function SlidesArtifactRenderer({
       onKeyDown={onKeyDown}
       data-testid="slides-viewer"
       data-slide-count={count}
+      data-current-slide-id={frame.id}
       className={cn('flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg', className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

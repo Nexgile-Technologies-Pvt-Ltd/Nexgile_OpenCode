@@ -12,7 +12,9 @@ import {
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TEAM_TOOLS,
+  ARTIFACT_SURFACE_TOOLS,
 } from './tool-defs.ts';
+import { ARTIFACT_TOOL_NAMES } from '@nexgile/core/types';
 
 describe('session tool filtering helpers', () => {
   it('excludes developer feedback tool when includeDeveloperFeedback is false', () => {
@@ -139,7 +141,7 @@ describe('session tool filtering helpers', () => {
 
     it('keeps only the always-on coding tools in a bare coding session', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
-      const artifacts = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data'];
+      const artifacts = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data', 'read_rows', 'write_rows'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
         'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'message_task', 'attempt_completion', 'run_slash_command', 'batch_start_workers', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
@@ -182,11 +184,12 @@ describe('session tool filtering helpers', () => {
     });
 
     it('offers the same artifact tools to the Claude Agent SDK and Pi in each profile (ART-13)', () => {
-      const artifactTools = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data'];
+      const artifactTools = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data', 'read_rows', 'write_rows'];
       for (const profile of ['default', 'coding'] as const) {
         for (const extra of [{}, { includeThreadReport: true }, { hasProject: true }, { includeBrowser: false }]) {
-          const claude = names({ profile, ...extra }).filter(name => name.includes('artifact'));
-          const pi = getToolDefsAsJsonSchema({ prefix: 'mcp__session__', profile, ...extra }).map(d => d.name).filter(name => name.includes('artifact'));
+          const isArtifactTool = (name: string) => name.includes('artifact') || name.endsWith('_rows');
+          const claude = names({ profile, ...extra }).filter(isArtifactTool);
+          const pi = getToolDefsAsJsonSchema({ prefix: 'mcp__session__', profile, ...extra }).map(d => d.name).filter(isArtifactTool);
           expect(claude).toEqual(artifactTools);
           expect(pi).toEqual(artifactTools.map(name => `mcp__session__${name}`));
         }
@@ -195,9 +198,9 @@ describe('session tool filtering helpers', () => {
       // artifact is workspace data, not a project file); deleting is not. Reads are read-only.
       const allowed = getSessionSafeAllowedToolNames();
       const blocked = getSessionSafeBlockedToolNames();
-      for (const name of ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'write_artifact_data']) expect(allowed.has(name)).toBe(true);
+      for (const name of ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'write_artifact_data', 'read_rows', 'write_rows']) expect(allowed.has(name)).toBe(true);
       expect(blocked.has('delete_artifact')).toBe(true);
-      expect(SESSION_TOOL_DEFS.filter(d => d.readOnly && d.name.includes('artifact')).map(d => d.name)).toEqual(['read_artifact', 'list_artifacts']);
+      expect(SESSION_TOOL_DEFS.filter(d => d.readOnly && (d.name.includes('artifact') || d.name.endsWith('_rows'))).map(d => d.name)).toEqual(['read_artifact', 'list_artifacts', 'read_rows']);
     });
 
     it('applies the same filter to the JSON Schema view (Pi)', () => {
@@ -213,5 +216,26 @@ describe('session tool filtering helpers', () => {
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_request_takeover')).toBe(false);
     expect(getSessionToolDefs().some(d => d.name === 'browser_handle_dialog')).toBe(true);
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_handle_dialog')).toBe(false);
+  });
+});
+
+// ART-37: with artifacts off (by the person or the organisation) no artifact or page tool is
+// offered, in any profile, whatever else is on.
+describe('artifacts off', () => {
+  it('offers no artifact or page tool in any profile', () => {
+    for (const ARTIFACT of ARTIFACT_TOOL_NAMES) expect(ARTIFACT_SURFACE_TOOLS.has(ARTIFACT)).toBe(true);
+    const shapes = [
+      {},
+      { profile: 'coding' as const, hasEnabledSources: true, hasProject: true },
+      { includeThreadReport: true, includeTeamTools: true, includeOffice: true, includeBrowser: true },
+    ];
+    for (const shape of shapes) {
+      const on = getSessionToolDefs({ ...shape }).map(d => d.name);
+      const off = getSessionToolDefs({ ...shape, includeArtifacts: false }).map(d => d.name);
+      expect(off.filter(name => ARTIFACT_SURFACE_TOOLS.has(name))).toEqual([]);
+      // Only the artifact surface goes
+      expect(on.filter(name => !ARTIFACT_SURFACE_TOOLS.has(name))).toEqual(off);
+    }
+    expect(getSessionToolDefs().some(d => d.name === 'create_artifact')).toBe(true);
   });
 });

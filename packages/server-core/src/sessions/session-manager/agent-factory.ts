@@ -48,7 +48,8 @@ import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
 import { buildArtifactToolCallbacks } from '../../artifacts/tool-callbacks'
 import { artifactSessionFacts } from '../../artifacts/session-facts'
 import { resolveArtifactProvenance } from '../../artifacts/provenance'
-import { getArtifactsPolicy } from '@nexgile/shared/config/storage'
+import { getArtifactsPolicy, getArtifactsPolicyState } from '@nexgile/shared/config/storage'
+import { artifactTypeRefusal } from '@nexgile/shared/artifacts/policy'
 import { isThreadSession } from '@nexgile/shared/agent'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
@@ -400,10 +401,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       modeSlug: managed.modeSlug,
       // ## Artifacts (ART-14): the app's policy and where the session runs (chat, project chat,
       // thread, scheduled or automation run), read when the system prompt is first built.
-      artifactsPrompt: () => ({
-        policy: getArtifactsPolicy(),
-        place: resolveArtifactProvenance(artifactSessionFacts(managed)).provenance.place,
-      }),
+      artifactsPrompt: () => {
+        const state = getArtifactsPolicyState()
+        return {
+          policy: getArtifactsPolicy(),
+          place: resolveArtifactProvenance(artifactSessionFacts(managed)).provenance.place,
+          // ART-37: the organisation's types, when it limits them
+          ...(state.managed.includes('allowedTypes') ? { allowedTypes: state.allowedTypes } : {}),
+        }
+      },
       // Project tools (PRJ-08): skills switched off for the session's project, read live
       isSkillAllowed: skillCheckForSession(managed),
       // Mode availability (SKL-09): a skill limited to other modes says so when refused
@@ -1526,13 +1532,20 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
+        // ART-24: a refusal names the owning chat or thread by its title
+        ownerLabel: (owner) => {
+          if (owner.kind === 'user') return undefined
+          const session = this.sessions.get(owner.sessionId)
+          return session?.name || undefined
+        },
         // Same rule as a question's: a thread, a background sub-task or a run nobody watches cannot confirm.
         isAttended: () => isAttendedSession(managed) && !isThreadSession(managed.id) && !isBackgroundSubtask(managed.id),
         onPageDataWritten: (slug) => {
           this.notifyConfigFileChange(managed.workspace.rootPath, `artifacts/${slug}/page.json`)
         },
-        // ART-14: with artifacts turned off the tools write nothing, as the prompt says.
-        policy: () => (getArtifactsPolicy() === 'off' ? 'Artifacts are turned off in Settings → Artifacts.' : null),
+        // ART-14/37: with artifacts turned off, or a type the organisation does not allow, the tools
+        // write nothing, as the prompt says.
+        policy: (type) => artifactTypeRefusal(getArtifactsPolicyState(), type),
         confirm: async (question, yes, no) => {
           const answer = await this.askUserQuestion(managed, {
             kind: 'followup',

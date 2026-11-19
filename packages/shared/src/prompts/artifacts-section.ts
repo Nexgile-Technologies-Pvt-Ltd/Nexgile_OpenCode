@@ -22,12 +22,14 @@ export type ArtifactsPolicy = 'auto' | 'on_request' | 'off';
 export interface ArtifactsPromptContext {
   policy: ArtifactsPolicy;
   place: ArtifactPlace;
+  /** ART-37: the only types the organisation allows (absent: every type). */
+  allowedTypes?: readonly string[];
 }
 
-const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `delete_artifact`.';
+const TOOLS = 'Tools: `create_artifact`, `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data`, `read_rows`, `write_rows`, `delete_artifact`.';
 
-/** Claude's rules for making one without being asked (auto-create on). */
-const WHEN_TABLE = `| Situation | What to do |
+/** Claude's rules for making one without being asked (auto-create on); the artifacts guide has the same table. */
+export const WHEN_TABLE = `| Situation | What to do |
 | --- | --- |
 | A page would be clearer than text, or people would use it (input, tracking, live data) | Make an artifact without asking |
 | Finished work meant for other people (a report, a plan, the case for a decision), even asked as a question ("can you write up the plan?") | Make it and point to it |
@@ -77,9 +79,12 @@ Artifacts are turned off in this app: you cannot make, change or list them, so n
   const intro = 'Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app keeps, with versions.';
   const when = policy === 'auto' ? `${intro} When to make one:\n\n${WHEN_TABLE}` : `${intro}\n\n${ON_REQUEST}`;
   const note = placeNote(context.place);
+  const types = context.allowedTypes
+    ? `\n\nYour organisation allows only these artifact types: ${context.allowedTypes.map((type) => `\`${type}\``).join(', ') || 'none'}. For anything else, answer in chat or write a file.`
+    : '';
   return `## Artifacts
 
-${when}
+${when}${types}
 
 ${TOOLS}
 

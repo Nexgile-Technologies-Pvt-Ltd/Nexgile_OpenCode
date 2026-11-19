@@ -14,6 +14,8 @@ import {
   type DecisionLayerStoredSettings,
 } from '../../decisions/settings.ts';
 import { loadConfigDefaults, loadStoredConfig, saveConfig, type OfficeAddinsSettings } from './config-file.ts';
+import { getManagedSettings } from '../../managed-settings/loader.ts';
+import { artifactsPromptPolicy, resolveArtifactsPolicy, type ArtifactsPolicyState } from '../../artifacts/policy.ts';
 import {
   NOTIFICATION_KINDS,
   resolveNotificationTypeSettings,
@@ -794,12 +796,27 @@ export function setRunSlashCommandEnabled(enabled: boolean): void {
 export interface ArtifactsSettings {
   enabled: boolean;
   autoCreate: boolean;
+  /** Pages may ask for their capabilities (ART-45: save themselves, offer files). Off refuses every call with `disabled`. */
+  capabilities: boolean;
 }
 
-/** config.json `artifacts`; unset reads as on and on. */
+/** config.json `artifacts`; unset reads as on, on and on. */
 export function getArtifactsSettings(): ArtifactsSettings {
   const stored = loadStoredConfig()?.artifacts;
-  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false };
+  return { enabled: stored?.enabled !== false, autoCreate: stored?.autoCreate !== false, capabilities: stored?.capabilities !== false };
+}
+
+/**
+ * The artifacts policy in force (ART-37): the person's switches with the organisation's managed
+ * values over them. Read on every call, so a change (Settings, a policy refresh) applies at once.
+ */
+export function getArtifactsPolicyState(): ArtifactsPolicyState {
+  return resolveArtifactsPolicy(getArtifactsSettings(), getManagedSettings().artifacts);
+}
+
+/** ART-45: page capabilities are on when artifacts are, and some capability may be granted. */
+export function getArtifactCapabilitiesEnabled(): boolean {
+  return getArtifactsPolicyState().capabilities.length > 0;
 }
 
 export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): ArtifactsSettings {
@@ -809,20 +826,19 @@ export function setArtifactsSettings(patch: Partial<ArtifactsSettings>): Artifac
     ...config.artifacts,
     ...(patch.enabled !== undefined ? { enabled: !!patch.enabled } : {}),
     ...(patch.autoCreate !== undefined ? { autoCreate: !!patch.autoCreate } : {}),
+    ...(patch.capabilities !== undefined ? { capabilities: !!patch.capabilities } : {}),
   };
   saveConfig(config);
   return getArtifactsSettings();
 }
 
 /**
- * The prompt's artifact policy (ART-14): `off` when artifacts are turned off, else `auto` or
- * `on_request` from Create artifacts automatically. `projectAutoCreate` is a project's own choice
+ * The prompt's artifact policy (ART-14): `off` when artifacts are turned off (by the person or
+ * the organisation, ART-37), else `auto` or `on_request` from Create artifacts automatically. `projectAutoCreate` is a project's own choice
  * (ART-35's per-project override); undefined inherits the app's.
  */
 export function getArtifactsPolicy(projectAutoCreate?: boolean): import('../../prompts/artifacts-section.ts').ArtifactsPolicy {
-  const settings = getArtifactsSettings();
-  if (!settings.enabled) return 'off';
-  return (projectAutoCreate ?? settings.autoCreate) ? 'auto' : 'on_request';
+  return artifactsPromptPolicy(getArtifactsPolicyState(), projectAutoCreate);
 }
 
 /**

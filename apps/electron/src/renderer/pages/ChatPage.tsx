@@ -866,6 +866,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           onClose={artifactPanel.close}
           onShown={onArtifactShown}
           onEscape={focusComposer}
+          sessionId={sessionId}
         />
       )}
       {/* `/btw` side questions (MSH-09), beside the transcript */}

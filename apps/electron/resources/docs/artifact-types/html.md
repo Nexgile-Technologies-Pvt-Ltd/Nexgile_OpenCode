@@ -17,6 +17,45 @@ A page that needs data that changes (a live dashboard, a tracker fed by a schedu
 - A page without scripts is static. Add JavaScript only when the reader does something with the page (filters, inputs, a chart drawn by a kit library).
 - After the app's one look, fix every finding in one update. No second look.
 
+## Capabilities: a page that keeps what people enter
+
+A checklist, a sign-up sheet, a form or a document edited in place can save itself, a page can offer files to download, keep rows and read the project's files. Declare what it uses in its head, and the viewer gives it `window.nexgile`:
+
+```html
+<meta name="nexgile-capabilities" content="artifact downloads">
+```
+
+- `await nexgile.artifact.read()` gives `{ html, version, name }`: the page as saved. Never asked.
+- `await nexgile.artifact.publish(html)` saves the page as the next version, written by the person. With no argument it saves the page as it is now (`<!doctype html>` and the root element), so keep state in the markup: set the `checked`, `value` or text attributes, not only the properties. The person is asked once, the first time; the view then draws the new version.
+- `await nexgile.downloads.offer({ name, mime, bytes })` shows a Save dialog for one file (`bytes` is a string, an ArrayBuffer, a typed array or a Blob, at most 50 MB). Asked once, then a dialog per file.
+- A refusal rejects with an error whose `code` says why: `not_granted` (the person said no: keep the page working read-only and say what saving would need), `not_declared`, `cancelled`, `stale` (a newer version was saved: reload), `busy`, `rate_limited`, `too_large`, `refused` (a credential, a form that sends a password away, or what the page contract does not allow: a dialog, a script from outside the kit), `disabled` (turned off in Settings), `unavailable`.
+- Call `publish` and `offer` from a click or a change, never on load: opening a page asks nothing. Save after the person's change, not on a timer. `read` may run on load.
+- `window.nexgile` is only there in the viewer: check `if (window.nexgile)` and keep the page working without it (a card, an export, the render check).
+- Publish at most 5 MB. Calls are limited per minute.
+
+### Rows a page keeps (`db`)
+
+A tracker, a log or a sign-up sheet keeps its records as rows beside the page, not in its HTML: declare `db` and change rows instead of saving the page.
+
+```html
+<meta name="nexgile-capabilities" content="db">
+```
+
+- `await nexgile.db.list(collection)` gives `[{ id, data, updatedAt, by }]` (oldest first; `by` is `user` or `agent`); `await nexgile.db.get(collection, id)` gives one row's data or `null`. Never asked.
+- `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and again after every change, from this page, another open view or the agent. Draw from it, not from your own copy.
+- `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. The person is asked once, at the first write. A row change makes no version.
+- Limits: JSON values only, a row at most 64 KB, all rows at most 4 MB, at most 64 collections; names are 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit the call rejects with `too_large`; a missing row to update with `not_found`; nothing that looks like a credential is kept (`refused`).
+- You read and change the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, not in the HTML.
+- An export shows the rows as they were, read-only: writes reject with `read_only`.
+
+### Project files (`files`)
+
+Declare `files` to read the project's folder (the folder of the chat, project chat or thread that made the page; a thread's is its worktree), read-only:
+
+- `await nexgile.files.list({ path, recursive })` gives `{ path, entries: [{ path, name, kind, size }], truncated }` (at most 5,000 entries; `recursive` skips hidden, `node_modules`, `dist` and similar folders).
+- `await nexgile.files.read(path, { offset, length })` gives `{ path, size, offset, truncated, bytes }` (a `Uint8Array`, at most 1 MiB per call; read on with `offset`). Decode text with `new TextDecoder().decode(bytes)`.
+- Asked once, at first use. `.env` files, keys and certificates, credentials and anything under `keys/`, `private/`, `secrets/` or `.ssh/` answer as missing (`not_found`) and are left out of listings, also when a link leads to them; so does anything outside the folder. With no folder on this computer the call rejects with `unavailable`.
+
 ## Examples
 
 ### 1. A comparison that recommends

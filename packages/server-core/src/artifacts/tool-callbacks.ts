@@ -1,7 +1,7 @@
 /**
  * Artifact tool callbacks (ART-13, #246): the server side of create_artifact,
- * update_artifact, read_artifact, list_artifacts, delete_artifact and
- * write_artifact_data. SessionManager binds one set per session; both backends
+ * update_artifact, read_artifact, list_artifacts, delete_artifact,
+ * write_artifact_data, and read_rows / write_rows (ART-46). SessionManager binds one set per session; both backends
  * (Claude Agent SDK and Pi) reach them through the same session-tools-core
  * handlers.
  *
@@ -10,8 +10,8 @@
  */
 
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
-import { readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,
   type ArtifactConfig,
@@ -21,6 +21,7 @@ import {
 } from '@nexgile/core/types'
 import type {
   ArtifactDataToolPatch,
+  ArtifactRowToolOp,
   ArtifactsToolCallbacks,
   ArtifactToolSummary,
   ArtifactToolType,
@@ -30,10 +31,15 @@ import type {
 import { ArtifactStaleError, applyTextEdits, artifactPaths, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { validateArtifactContent } from '@nexgile/shared/artifacts/content-checks'
 import { artifactQuickstart } from '@nexgile/shared/artifacts/guides'
+import { assertNoSecretInData } from '@nexgile/shared/artifacts/secret-check'
+import { artifactChangeRefusal, artifactRowsRefusal, credentialFormRefusal, untrustedReadReason, wrapUntrustedArtifactContent, wrapUntrustedArtifactRows } from '@nexgile/shared/artifacts/trust'
+import type { ArtifactRowWrite } from '@nexgile/shared/artifacts/rows'
 import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
+import { checkSelectionGuard, selectionGuardRefusal } from '@nexgile/shared/artifacts/selection'
 import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 import type { ArtifactSessionFacts } from './provenance'
+import { moveSelectionGuard, selectionGuardFor } from './selection-guards'
 import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
@@ -56,10 +62,15 @@ export interface ArtifactToolDeps {
    * Asked before every create and update; until those settings land nothing is refused here.
    */
   policy?: (type: ArtifactType) => string | null | Promise<string | null>
+  /** ART-24: the title of the session or thread that owns an artifact, for a refusal that names it. */
+  ownerLabel?: (owner: ArtifactConfig['owner']) => string | undefined
   /** After write_artifact_data wrote a page's data (ART-10): poke the watcher so pages:changed goes out. */
   onPageDataWritten?: (slug: string) => void
   service?: ArtifactService
 }
+
+/** Types whose content is a page with forms (ART-24's credential form check). */
+const PAGE_TYPES: ReadonlySet<ArtifactType> = new Set(['html', 'design'])
 
 function summary(config: ArtifactConfig): ArtifactToolSummary {
   return {
@@ -100,15 +111,36 @@ export async function defaultArtifactContentCheck(type: ArtifactType, content: s
   return validateArtifactContent(type, content)
 }
 
-/** Reads `src` (a file the agent wrote) as version content, refusing a file over the limit before reading it. */
-async function readSource(src: string, workingDirectory: string | undefined): Promise<string> {
-  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? process.cwd(), src)
-  const info = await stat(path).catch(() => null)
+/** `path` with its links followed, or as it is when it cannot be resolved. */
+async function realPathOf(path: string): Promise<string> {
+  return realpath(path).catch(() => resolve(path))
+}
+
+function isInside(path: string, folder: string): boolean {
+  const rel = relative(folder, path)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/**
+ * Reads `src` (a file the agent wrote) as version content, refusing a file over the limit before
+ * reading it. Only a file inside the session's working folder or its workspace (where its session
+ * folder is) is read, its links followed first, so `src` never copies a file from elsewhere on
+ * the computer (~/.ssh, another project) into an artifact that a write tool can then share.
+ */
+async function readSource(src: string, workingDirectory: string | undefined, workspaceRoot: string): Promise<string> {
+  const path = isAbsolute(src) ? src : resolve(workingDirectory ?? workspaceRoot, src)
+  const real = await realPathOf(path)
+  const roots = [workingDirectory, workspaceRoot].filter((folder): folder is string => !!folder)
+  const realRoots = await Promise.all(roots.map(realPathOf))
+  if (!realRoots.some(folder => isInside(real, folder))) {
+    throw new Error(`src "${src}" is outside this session's folders (${roots.join(', ')}). Give a file inside them, or the content itself.`)
+  }
+  const info = await stat(real).catch(() => null)
   if (!info?.isFile()) throw new Error(`src "${src}" is not a file.`)
   if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
     throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
   }
-  return readFile(path, 'utf8')
+  return readFile(real, 'utf8')
 }
 
 type StructuredEditResult = { ok: true; content: string } | { ok: false; error: string; unreadable?: boolean }
@@ -178,8 +210,40 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
   }
 
   async function check(type: ArtifactType, content: string): Promise<void> {
+    // ART-24: a page never collects a password for an outside address
+    const form = PAGE_TYPES.has(type) ? credentialFormRefusal(content) : null
+    if (form) throw new Error(form)
     const result = await checkContent(type, content)
     if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
+  }
+
+  /** ART-24: only the owner (or anyone, for the person's own artifact) changes an artifact. */
+  function assertMayChange(config: ArtifactConfig): void {
+    const refusal = artifactChangeRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
+    if (refusal) throw new Error(refusal)
+  }
+
+  /**
+   * ART-49: when the person asked this session to change only part of the artifact, the version
+   * `next` (built on `base`) may change only that part. Returns what to do once it is written (the
+   * guard moves on to the new version), or null when no part is held.
+   */
+  async function guardSelection(config: ArtifactConfig, base: number, next: string): Promise<((version: number) => void) | null> {
+    const sessionId = deps.facts().sessionId
+    const held = selectionGuardFor(sessionId, deps.workspace.rootPath, config.id)
+    if (!held) return null
+    // An older base is refused by the store as stale; its current content then comes back to build on
+    if (base < held.version) return null
+    if (base > held.version) {
+      throw new Error(
+        `The person asked to change only part of "${config.name}" (${held.where}) in version ${held.version}, and it has changed since (version ${base}). Nothing was written. Tell them, and ask them to select the part again.`,
+      )
+    }
+    const before = await service.getVersion(deps.workspace, config.id, held.version)
+    if ('error' in before) return null
+    const check = checkSelectionGuard(held.guard, before.content, next)
+    if (!check.ok) throw new Error(selectionGuardRefusal(config.name, held.where, check.detail))
+    return (version: number) => moveSelectionGuard(sessionId, held.id, version, check.guard)
   }
 
   /**
@@ -206,7 +270,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
 
     async create(input: CreateArtifactToolInput) {
       await allowed(input.type)
-      const written0 = input.src !== undefined ? await readSource(input.src, deps.workingDirectory()) : input.content ?? ''
+      const written0 = input.src !== undefined ? await readSource(input.src, deps.workingDirectory(), deps.workspace.rootPath) : input.content ?? ''
       await check(input.type, written0)
       const content = storedContent(input.type, written0)
       const versionCheck = lint(input.type, content)
@@ -243,6 +307,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
                 ? { what: 'board', format: 'whiteboard', apply: whiteboardEdits }
                 : null
         if (current && structured && input.edits) {
+          assertMayChange(current)
           await allowed(current.type)
           const base = await service.getVersion(deps.workspace, input.id, input.base)
           if ('error' in base) throw new Error(`Version ${input.base} of "${current.name}" cannot be read; its current version is ${current.currentVersion}.`)
@@ -255,24 +320,28 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             )
           }
           await check(current.type, applied.content)
+          const guarded = await guardSelection(current, input.base, applied.content)
           const written = await service.update(
             deps.workspace,
             input.id,
             { base: input.base, content: applied.content, changeNote: input.changeNote },
             { kind: 'agent', facts: deps.facts() },
           )
+          guarded?.(written.version.n)
           return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
         }
+        let guarded: ((version: number) => void) | null = null
         let versionCheck: ArtifactVersionCheck | undefined
         let fixPass = false
         if (current) {
+          assertMayChange(current)
           await allowed(current.type)
           let next: string | undefined
           if (input.content !== undefined) {
             next = input.content
             input = { ...input, content: storedContent(current.type, input.content) }
-          }
-          else if (input.edits !== undefined && input.base === current.currentVersion) {
+            guarded = await guardSelection(current, input.base, input.content!)
+          } else if (input.edits !== undefined && input.base === current.currentVersion) {
             // The version the edits would write is checked too; edits that do not apply are left
             // for the store to refuse with its own message.
             const base = await service.getVersion(deps.workspace, input.id, input.base)
@@ -282,6 +351,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           if (next !== undefined) {
             await check(current.type, next)
             versionCheck = lint(current.type, next)
+            // ART-49: edits held to a selected part (the content path is checked above)
+            if (input.content === undefined) guarded = await guardSelection(current, input.base, next)
           }
           if (versionCheck) {
             // The agent already wrote a version of this artifact in this turn: this update is the one fix pass
@@ -302,6 +373,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           },
           { kind: 'agent', facts: deps.facts() },
         )
+        guarded?.(written.version.n)
         const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
         if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass) }
         if (written.config.type !== 'data') return result
@@ -321,6 +393,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if ('error' in result) {
         throw new Error(`Version ${result.version} of artifact "${id}" cannot be read; its current version is ${result.config.currentVersion}.`)
       }
+      // ART-24: another session's, an imported or a person-written version is handed over as data
+      const reason = untrustedReadReason(result.config, result.version, deps.facts())
       return {
         artifact: {
           ...summary(result.config),
@@ -335,7 +409,8 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           ...(result.version.changeNote ? { changeNote: result.version.changeNote } : {}),
           sizeBytes: result.version.sizeBytes,
         },
-        content: result.content,
+        content: reason ? wrapUntrustedArtifactContent(result.content, result.config, result.version.n, reason) : result.content,
+        ...(reason ? { untrusted: reason } : {}),
         ...sheetCells(result.config.type, result.content),
         ...boardText(result.config.type, result.content),
       }
@@ -377,6 +452,9 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (!DATA_TYPES.has(config.type)) {
         throw new Error(`write_artifact_data works on html and data artifacts; "${config.name}" is a ${config.type} artifact.`)
       }
+      assertMayChange(config)
+      // ART-23: a data store is part of what a page shows and exports, so no credential goes in
+      assertNoSecretInData(patch, id)
       const { applyDataPatchAt, loadPageConfig, writePageData } = await import('@nexgile/shared/pages')
       const paths = artifactPaths(deps.workspace.rootPath, id)
       // A page's artifact (ART-10): write_page_data's write, which also stamps page.json so the
@@ -391,7 +469,45 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       if (loadPageConfig(deps.workspace.rootPath, id)) deps.onPageDataWritten?.(id)
       return { kvCount: applied.kvCount, seriesCount: applied.seriesCount, generatedAt: applied.generatedAt }
     },
+
+    async readRows(id: string, collection?: string) {
+      const config = await service.get(deps.workspace, id)
+      if (!config) throw new Error(`There is no artifact "${id}".`)
+      const read = await service.readRows(deps.workspace, id, collection)
+      const collections = read.collections.map((c) => ({ name: c.name, count: c.rows.length }))
+      // ART-24: what people typed into a page is data, whoever owns it
+      const rows = wrapUntrustedArtifactRows(JSON.stringify(read.collections, null, 2), config, read.rev)
+      return { id, rev: read.rev, rows, collections }
+    },
+
+    async writeRows(id: string, ops: ArtifactRowToolOp[]) {
+      const config = await service.get(deps.workspace, id)
+      if (!config) throw new Error(`There is no artifact "${id}".`)
+      if (config.type !== 'html') {
+        throw new Error(`write_rows works on html artifacts (pages); "${config.name}" is a ${config.type} artifact.`)
+      }
+      // ART-46: the owner, or any session of the artifact's project (rows shared with the project)
+      const refusal = artifactRowsRefusal(config, deps.facts(), deps.ownerLabel?.(config.owner))
+      if (refusal) throw new Error(refusal)
+      return service.writeRows(deps.workspace, id, rowWritesOf(ops), 'agent')
+    },
   }
+}
+
+/**
+ * `write_rows` ops (`{ add: {...} }`) as the store's writes (`{ op: 'add', ... }`). Anything else
+ * is passed on as it is, so the store's check names the write that is not one.
+ */
+export function rowWritesOf(ops: unknown): ArtifactRowWrite[] {
+  if (!Array.isArray(ops)) return ops as ArtifactRowWrite[]
+  return ops.map((op) => {
+    if (!op || typeof op !== 'object' || Array.isArray(op)) return op
+    const keys = Object.keys(op as Record<string, unknown>)
+    if (keys.length !== 1 || !['add', 'set', 'update', 'delete'].includes(keys[0]!)) return op
+    const body = (op as Record<string, unknown>)[keys[0]!]
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return { op: keys[0] }
+    return { ...(body as Record<string, unknown>), op: keys[0] }
+  }) as ArtifactRowWrite[]
 }
 
 /** Bare tool name (`mcp__session__create_artifact` → `create_artifact`). */

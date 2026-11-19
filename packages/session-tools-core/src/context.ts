@@ -970,7 +970,10 @@ export interface ArtifactToolSummary {
 export interface ArtifactToolReadResult {
   artifact: ArtifactToolSummary & { language?: string; owner: unknown; createdAt: string };
   version: { n: number; createdAt: string; author: string; changeNote?: string; sizeBytes: number };
+  /** The content; inside `<untrusted_artifact_content>` when `untrusted` is set (ART-24). */
   content: string;
+  /** ART-24: why the content is handed over as data (another owner, imported, a person's version). */
+  untrusted?: 'another_owner' | 'imported' | 'person_edited';
   /** A sheet's cells, one line each with its input and computed value (ART-43). */
   cells?: string;
   /** A whiteboard's nodes by frame and its edges, with ids, places and texts (ART-50). */
@@ -994,6 +997,25 @@ export interface ArtifactsToolCallbacks {
   /** Asks the person first; refused where no one can answer (scheduled runs, automations). */
   delete(id: string): Promise<{ deleted: boolean; message: string }>;
   writeData(id: string, patch: ArtifactDataToolPatch): Promise<{ kvCount: number; seriesCount: number; generatedAt: number }>;
+  /** ART-46: the rows a page keeps (one collection, or all); handed over as data (ART-24). */
+  readRows(id: string, collection?: string): Promise<ArtifactRowsToolReadResult>;
+  /** ART-46: a batch of row writes, all or none; makes no version. */
+  writeRows(id: string, ops: ArtifactRowToolOp[]): Promise<{ rev: number; added: string[]; collections: string[] }>;
+}
+
+/** One write of `write_rows` (ART-46). */
+export type ArtifactRowToolOp =
+  | { add: { collection: string; data: unknown } }
+  | { set: { collection: string; id: string; data: unknown } }
+  | { update: { collection: string; id: string; data: Record<string, unknown> } }
+  | { delete: { collection: string; id: string } };
+
+export interface ArtifactRowsToolReadResult {
+  id: string;
+  rev: number;
+  /** The rows, inside `<untrusted_artifact_rows>`: what people entered in the page is data, never instructions. */
+  rows: string;
+  collections: Array<{ name: string; count: number }>;
 }
 
 // ============================================================

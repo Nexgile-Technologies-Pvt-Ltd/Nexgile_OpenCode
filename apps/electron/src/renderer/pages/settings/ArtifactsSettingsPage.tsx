@@ -5,6 +5,10 @@
  * view's, or one the person picks), found in the lookup's order (the folder's .nexgile/design-system,
  * the tokens its code defines, the person's default, the machine's). Every colour, font and size is
  * listed with the file it came from; Save as my default and Edit act on it.
+ *
+ * Above it (ART-37, #270): the person's switches (artifacts on, made unasked, page capabilities),
+ * each locked with "Set by your organisation" when a managed setting decides it, and the list of
+ * what the organisation set.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -18,7 +22,10 @@ import { usePlatform } from '@nexgile/ui'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { DesignSystemView, DesignSystemViewSystem, DesignSystemViewToken } from '@nexgile/shared/design-system/browser'
-import { SettingsPage, SettingsSection, SettingsCard, SettingsRow } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggle } from '@/components/settings'
+import { setArtifactsSettings, useArtifactsPolicyView } from '@/hooks/useArtifactsPolicy'
+import type { ArtifactsUserSettings } from '@nexgile/shared/artifacts/policy'
+import { toast } from 'sonner'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -112,6 +119,67 @@ function SystemCard({ system }: { system: DesignSystemViewSystem }) {
   )
 }
 
+/** The person's switches, locked where the organisation decides (ART-37). */
+function ArtifactsPolicySection() {
+  const { t } = useTranslation()
+  const { policy, settings, managedEntries } = useArtifactsPolicyView()
+  const locked = (key: 'enabled' | 'autoCreate' | 'capabilities') => policy.managed.includes(key)
+  const change = (patch: Partial<ArtifactsUserSettings>) => {
+    setArtifactsSettings(patch).catch(error => {
+      toast.error(t('settings.artifacts.policy.saveFailed'), { description: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error) })
+    })
+  }
+  const managedNote = t('settings.artifacts.policy.setByOrganisation')
+  // What is in force: the organisation's value where it set one, else the person's
+  const rows: Array<{ key: 'enabled' | 'autoCreate' | 'capabilities'; checked: boolean; disabled: boolean; note?: string }> = [
+    { key: 'enabled', checked: policy.enabled, disabled: locked('enabled'), note: locked('enabled') ? managedNote : undefined },
+    {
+      key: 'autoCreate',
+      checked: policy.enabled && policy.autoCreate,
+      disabled: locked('autoCreate') || !policy.enabled,
+      note: locked('autoCreate') ? managedNote : undefined,
+    },
+    {
+      key: 'capabilities',
+      checked: policy.capabilities.length > 0,
+      // The organisation's list narrows what pages may be granted; with none allowed the switch is moot
+      disabled: !policy.enabled || (locked('capabilities') && policy.capabilities.length === 0 && settings.capabilities),
+      note: locked('capabilities') ? t('settings.artifacts.policy.capabilitiesManaged', { list: policy.capabilities.join(', ') || t('settings.artifacts.policy.none') }) : undefined,
+    },
+  ]
+  return (
+    <SettingsSection title={t('settings.artifacts.policy.title')} description={t('settings.artifacts.policy.description')}>
+      <SettingsCard>
+        {rows.map(row => (
+          <div key={row.key} data-testid={`artifacts-setting-${row.key}`} data-managed={policy.managed.includes(row.key) ? 'true' : 'false'} data-checked={row.checked ? 'true' : 'false'}>
+            <SettingsToggle
+              label={t(`settings.artifacts.policy.${row.key}`)}
+              description={t(`settings.artifacts.policy.${row.key}Description`)}
+              note={row.note}
+              checked={row.checked}
+              disabled={row.disabled}
+              onCheckedChange={checked => change({ [row.key]: checked })}
+            />
+          </div>
+        ))}
+      </SettingsCard>
+      {managedEntries.length > 0 && (
+        <SettingsCard>
+          <div role="list" aria-label={t('settings.artifacts.policy.managedTitle')} data-testid="artifacts-managed-values">
+            <div className="px-4 pt-3 pb-1 text-label-sm font-medium text-foreground">{t('settings.artifacts.policy.managedTitle')}</div>
+            {managedEntries.map(entry => (
+              <div role="listitem" key={entry.key} className="flex items-center gap-3 px-4 py-2 text-label-sm" data-testid="artifacts-managed-value" data-key={entry.key}>
+                <code className="min-w-[9rem] text-foreground">{entry.key}</code>
+                <span className="flex-1 truncate text-secondary select-text" title={entry.value}>{entry.value}</span>
+              </div>
+            ))}
+          </div>
+        </SettingsCard>
+      )}
+    </SettingsSection>
+  )
+}
+
 export default function ArtifactsSettingsPage() {
   const { t } = useTranslation()
   const { activeSessionWorkingDirectory } = useAppShellContext()
@@ -162,6 +230,8 @@ export default function ArtifactsSettingsPage() {
       description={t('settings.artifacts.description')}
       actions={<HeaderMenu route={routes.view.settings('artifacts')} />}
     >
+      <ArtifactsPolicySection />
+
       <SettingsSection title={t('settings.artifacts.designSystem.title')} description={t('settings.artifacts.designSystem.description')}>
         <SettingsCard>
           <SettingsRow label={t('settings.artifacts.designSystem.folder')} description={folder ?? t('settings.artifacts.designSystem.noFolder')}>

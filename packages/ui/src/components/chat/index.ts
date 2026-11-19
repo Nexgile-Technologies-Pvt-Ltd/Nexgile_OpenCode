@@ -22,7 +22,17 @@ export { FileTypeIcon, getFileTypeLabel, type FileTypeIconProps } from './attach
 // Accept plan dropdown (for plan cards)
 export { AcceptPlanDropdown } from './AcceptPlanDropdown'
 export { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
-export { uiPreviewFiles, uiPreviewName, UI_PREVIEW_FILE_PATTERN, htmlPreviewFiles, HTML_FILE_PATTERN, HTML_PREVIEW_BUTTONS } from './ui-preview-files'
+export {
+  uiPreviewFiles,
+  uiPreviewName,
+  isUiPreviewFile,
+  isSessionUiPreview,
+  SESSION_UI_PREVIEW_FILE_PATTERN,
+  PROJECT_UI_PREVIEW_FILE_PATTERN,
+  htmlPreviewFiles,
+  HTML_FILE_PATTERN,
+  HTML_PREVIEW_BUTTONS,
+} from './ui-preview-files'
 export type { HtmlPreviewFile } from './ui-preview-files'
 export { turnOfficeFiles, officeFileKind, formatFileSize, OFFICE_FILE_PATTERN } from './office-files'
 export { OfficeFileCards } from './OfficeFileCards'

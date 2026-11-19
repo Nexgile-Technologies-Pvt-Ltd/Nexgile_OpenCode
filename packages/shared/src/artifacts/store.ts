@@ -116,7 +116,9 @@ export type ArtifactStoreProblem =
   | 'no_such_version'
   | 'stale_base'
   | 'edit_mismatch'
-  | 'too_large';
+  | 'too_large'
+  /** ART-23: the write holds what looks like a credential (`secret-check.ts`). */
+  | 'secret';
 
 /** Why the store could not do what it was asked. `message` is written for the agent. */
 export class ArtifactStoreError extends Error {
@@ -194,7 +196,8 @@ export interface StoreWriteOptions {
 
 const tempSuffix = () => `.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
 
-async function writeFileAtomic(file: string, data: string, options: StoreWriteOptions): Promise<void> {
+/** Writes `file` whole or not at all (a temp file, synced, then renamed over it). */
+export async function writeFileAtomic(file: string, data: string, options: StoreWriteOptions = {}): Promise<void> {
   await fs.mkdir(nodePath.dirname(file), { recursive: true });
   const temp = `${file}${tempSuffix()}`;
   const handle = await fs.open(temp, 'w');

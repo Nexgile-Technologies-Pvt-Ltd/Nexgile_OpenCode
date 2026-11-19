@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -184,9 +185,11 @@ export function PageView({ pageSlug }: PageViewProps) {
   const { projects } = useProjects(activeWorkspaceId)
   // Claude artifacts need a claude.ai account; the server picks the connection by the same rule.
   // Desktop only: in the Web UI the server's Claude account would publish, not the viewer's.
+  // ART-37: and the organisation (artifacts.publishToClaude) lets pages be published
+  const { publishToClaude } = useArtifactsPolicy()
   const canPublishClaudeArtifact = React.useMemo(
-    () => llmConnections.some(isClaudeAccountConnection),
-    [llmConnections],
+    () => publishToClaude && llmConnections.some(isClaudeAccountConnection),
+    [llmConnections, publishToClaude],
   )
   const [publishingArtifact, setPublishingArtifact] = React.useState(false)
 

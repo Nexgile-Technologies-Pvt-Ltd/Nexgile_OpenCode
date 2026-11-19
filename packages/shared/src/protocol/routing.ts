@@ -951,12 +951,20 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // artifacts — the store lives in the workspace data folder on the workspace server (ART-08)
   RPC_CHANNELS.artifacts.LIST,
   RPC_CHANNELS.artifacts.LIST_FOR_PROJECT,
+  RPC_CHANNELS.artifacts.THREAD_TITLES,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
+  RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+  // page capabilities (ART-45/46): decided where the store, the rows and the project folder are
+  RPC_CHANNELS.artifacts.CAPABILITY_CALL,
+  RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+  // ART-37: the policy is enforced where the store is, so it is read and set there
+  RPC_CHANNELS.artifacts.GET_POLICY,
+  RPC_CHANNELS.artifacts.SET_SETTINGS,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,

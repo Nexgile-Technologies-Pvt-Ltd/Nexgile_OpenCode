@@ -37,7 +37,7 @@ import { createLLMTool, type LLMQueryRequest, type LLMQueryResult } from './llm-
 import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-tool.ts';
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
@@ -320,6 +320,8 @@ export function getSessionScopedTools(
       // Computer use is off unless the user turned it on (Settings > App > Computer use), and is not
       // offered while the desktop app knows it cannot work here (no X11/xdotool, macOS permissions).
       includeComputerUse: isComputerUseOffered(),
+      // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
+      includeArtifacts: getArtifactsPolicyState().enabled,
       ...profileOptions,
     });
     const visible = new Set(defs.map(def => def.name));

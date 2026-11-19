@@ -7,11 +7,15 @@
  *   updating one version are ordered and the second gets `stale_base`.
  * - Provenance comes from the calling session (`ArtifactSessionFacts`, filled
  *   by the server), never from tool or RPC input.
+ * - Nothing holding a credential is stored (ART-23, `secret-check.ts`): create and update
+ *   refuse it with `ArtifactSecretError` (problem 'secret'), naming where and never the value.
  * - Every change is pushed once as `artifacts:changed { id, version, change }`
  *   to every window of the workspace, so open views update in place.
  */
 
 import type {
+  ArtifactAuthor,
+  ArtifactCapability,
   ArtifactChangedEvent,
   ArtifactChangeKind,
   ArtifactConfig,
@@ -45,10 +49,22 @@ import {
   type CreateArtifactInput,
 } from '@nexgile/shared/artifacts/store';
 import { isArtifactId } from '@nexgile/shared/artifacts/validation';
+import { assertNoSecretInContent, assertNoSecretInData, assertNoSecretInEdits } from '@nexgile/shared/artifacts/secret-check';
+import {
+  checkRowWrites,
+  readArtifactCollection,
+  readArtifactRows,
+  writeArtifactRows,
+  type ArtifactRowsWritten,
+} from '@nexgile/shared/artifacts/rows';
 import { findSavedArtifact, savedArtifactDescription, savedArtifactIcon } from '@nexgile/shared/artifacts/save-from-chat';
 import { indexProjectArtifacts, readProjectThreadsSync, type ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts';
-import { getProjectPath, loadProject, loadProjectById } from '@nexgile/shared/projects';
+import { getProjectPath, loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects';
 import { readThreadsIndex } from '@nexgile/shared/threads';
+import { getWorkspaceSessionsPath } from '@nexgile/shared/workspaces';
+import { artifactProjectId, artifactsPastRetention, type ArtifactRetentionLinks } from '@nexgile/shared/artifacts/retention';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
@@ -75,6 +91,30 @@ export type ArtifactChangeSink = (workspaceId: string, event: ArtifactChangedEve
 
 /** Told when a page's files changed through the service (the config watcher's page.json marker). */
 export type ArtifactPageChangeSink = (workspace: ArtifactWorkspace, slug: string) => void;
+
+/** How often retention looks again in one workspace (ART-37): it runs on a list, at most hourly. */
+export const ARTIFACT_RETENTION_SWEEP_MS = 60 * 60 * 1000;
+
+/** What still exists in a workspace, read once for a retention sweep (ART-37). */
+export function workspaceRetentionLinks(rootPath: string): ArtifactRetentionLinks {
+  const projects = new Set<string>();
+  const threads = new Set<string>();
+  for (const project of loadWorkspaceProjects(rootPath)) {
+    projects.add(project.config.id);
+    try {
+      for (const thread of readThreadsIndex(rootPath, project.config.slug).threads) threads.add(thread.id);
+    } catch {
+      // A project whose threads cannot be read: its artifacts are kept by the project link anyway.
+    }
+  }
+  const sessions = getWorkspaceSessionsPath(rootPath);
+  return {
+    // A session id is a folder name: anything path-like counts as still there
+    sessionExists: (id) => !/^[\w.-]+$/.test(id) || id === '.' || id === '..' || existsSync(join(sessions, id)),
+    threadExists: (id) => threads.has(id),
+    projectExists: (id) => projects.has(id),
+  };
+}
 
 /** Rejects a path-like or malformed id with a clear error before it reaches the disk. */
 export function assertArtifactId(id: unknown): asserts id is string {
@@ -121,6 +161,15 @@ export function duplicateName(name: string): string {
 export class ArtifactService {
   private sinks = new Set<ArtifactChangeSink>();
   private pageSinks = new Set<ArtifactPageChangeSink>();
+  /** The organisation's retention limit (ART-37), read at each sweep; none keeps everything. */
+  private retentionDays: () => number | null = () => null;
+  private retentionSweptAt = new Map<string, number>();
+
+  /** Sets where the retention limit comes from (the server reads the managed policy). */
+  setRetentionSource(source: () => number | null): void {
+    this.retentionDays = source;
+    this.retentionSweptAt.clear();
+  }
 
   /** Adds a listener for page files the service changed (ART-10). Returns a function that removes it. */
   onPageChanged(sink: ArtifactPageChangeSink): () => void {
@@ -232,7 +281,41 @@ export class ArtifactService {
 
   async list(workspace: ArtifactWorkspace, filters: ArtifactListFilters = {}): Promise<ArtifactConfig[]> {
     await this.syncPages(workspace);
+    await this.sweepRetention(workspace);
     return filterArtifacts(await listArtifactConfigs(workspace.rootPath), filters);
+  }
+
+  /** Runs retention when a limit is set and the workspace was not swept within the hour. */
+  private async sweepRetention(workspace: ArtifactWorkspace, now = Date.now()): Promise<void> {
+    let days: number | null;
+    try {
+      days = this.retentionDays();
+    } catch {
+      days = null;
+    }
+    if (days === null) return;
+    const last = this.retentionSweptAt.get(workspace.rootPath);
+    if (last !== undefined && now - last < ARTIFACT_RETENTION_SWEEP_MS) return;
+    this.retentionSweptAt.set(workspace.rootPath, now);
+    await this.applyRetention(workspace, days, now).catch(() => []);
+  }
+
+  /**
+   * ART-37: removes the artifacts older than `retentionDays` that nothing links (no live chat
+   * card, thread report, project Library, owner chat or thread, and not pinned). Returns their ids.
+   */
+  async applyRetention(workspace: ArtifactWorkspace, retentionDays: number, now = Date.now()): Promise<string[]> {
+    const configs = await listArtifactConfigs(workspace.rootPath);
+    const removed: string[] = [];
+    for (const config of artifactsPastRetention(configs, retentionDays, now, workspaceRetentionLinks(workspace.rootPath))) {
+      try {
+        await this.delete(workspace, config.id);
+        removed.push(config.id);
+      } catch {
+        // One that cannot be removed now is tried again at the next sweep.
+      }
+    }
+    return removed;
   }
 
   /**
@@ -316,6 +399,8 @@ export class ArtifactService {
     input: Omit<ArtifactCreateRequest, 'sessionId'> & { savedFrom?: ArtifactSavedFrom; changeNote?: string; check?: ArtifactVersionCheck },
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
+    // ART-23: nothing is stored while it holds a credential (any surface: agent or person)
+    assertNoSecretInContent(input.content, 'create');
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
       : userArtifactProvenance();
@@ -385,6 +470,9 @@ export class ArtifactService {
     writer: ArtifactWriter,
   ): Promise<ArtifactWriteResult> {
     assertArtifactId(id);
+    // ART-23: the whole new version, or each edit's new text, before the store is touched
+    if (input.content !== undefined) assertNoSecretInContent(input.content, 'update', id);
+    if (input.edits !== undefined) assertNoSecretInEdits(input.edits, id);
     const written = await updateArtifact(workspace.rootPath, id, {
       base: input.base,
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -433,6 +521,31 @@ export class ArtifactService {
     return config;
   }
 
+  /**
+   * The person's answer to one of a page's capabilities (ART-45): Allow, Don't allow, or Reset
+   * (asked again at the next use). Writes no version and leaves `updatedAt` alone.
+   */
+  async setCapabilityGrant(
+    workspace: ArtifactWorkspace,
+    id: string,
+    capability: ArtifactCapability,
+    decision: 'allow' | 'deny' | 'reset',
+    now: () => string = () => new Date().toISOString(),
+  ): Promise<ArtifactConfig> {
+    assertArtifactId(id);
+    const config = await changeArtifactConfig(workspace.rootPath, id, (current) => {
+      const grants = { ...(current.capabilityGrants ?? {}) };
+      if (decision === 'reset') delete grants[capability];
+      else grants[capability] = { allowed: decision === 'allow', at: now() };
+      const next = { ...current };
+      if (Object.keys(grants).length > 0) next.capabilityGrants = grants;
+      else delete next.capabilityGrants;
+      return next;
+    });
+    this.emit(workspace.id, id, config.currentVersion, 'permissions', config);
+    return config;
+  }
+
   async pin(workspace: ArtifactWorkspace, id: string, pinned: boolean): Promise<ArtifactConfig> {
     assertArtifactId(id);
     const config = await patchArtifactConfig(workspace.rootPath, id, { pinned });
@@ -466,6 +579,72 @@ export class ArtifactService {
   /** Tells open views an html or data artifact's live data changed (write_artifact_data); no new version. */
   notifyData(workspace: ArtifactWorkspace, config: ArtifactConfig): void {
     this.emit(workspace.id, config.id, config.currentVersion, 'data', config);
+  }
+
+  /** The rows a page keeps (ART-46): one collection, or every collection when none is named. */
+  async readRows(workspace: ArtifactWorkspace, id: string, collection?: string) {
+    assertArtifactId(id);
+    await readArtifactConfig(workspace.rootPath, id);
+    if (collection !== undefined) {
+      const read = await readArtifactCollection(workspace.rootPath, id, collection);
+      return { rev: read.rev, collections: [{ name: collection, rows: read.rows }] };
+    }
+    return readArtifactRows(workspace.rootPath, id);
+  }
+
+  /**
+   * Writes a batch of rows (ART-46), all or none, by the person (the page) or the agent. Makes no
+   * version; every open view is told at once (change 'rows'). Nothing holding a credential is
+   * stored (ART-23).
+   */
+  async writeRows(workspace: ArtifactWorkspace, id: string, writes: unknown, by: ArtifactAuthor): Promise<ArtifactRowsWritten> {
+    assertArtifactId(id);
+    const checked = checkRowWrites(writes);
+    assertNoSecretInData(checked.map((write) => ('data' in write ? write.data : null)), id);
+    const written = await writeArtifactRows(workspace.rootPath, id, checked, by);
+    if (written.collections.length > 0) {
+      const config = await readArtifactConfig(workspace.rootPath, id);
+      const event: ArtifactChangedEvent = {
+        id,
+        version: config.currentVersion,
+        change: 'rows',
+        artifact: config,
+        rows: { collections: written.collections, rev: written.rev, by },
+      };
+      for (const sink of [...this.sinks]) {
+        try {
+          sink(workspace.id, event);
+        } catch {
+          // A failing listener never stops a write.
+        }
+      }
+    }
+    return written;
+  }
+
+  /**
+   * ART-37: a project is being deleted. Its artifacts (made in it, or owned by its project chat or
+   * threads) are deleted with it, or kept and marked "Project deleted" (the default). Returns how
+   * many. Artifacts made elsewhere that its threads only changed are left alone.
+   */
+  async projectDeleted(workspace: ArtifactWorkspace, project: { id: string; name: string }, choice: 'keep' | 'delete'): Promise<number> {
+    const configs = (await listArtifactConfigs(workspace.rootPath)).filter((config) => artifactProjectId(config) === project.id);
+    const at = new Date().toISOString();
+    let count = 0;
+    for (const config of configs) {
+      try {
+        if (choice === 'delete') {
+          await this.delete(workspace, config.id);
+        } else {
+          const next = await changeArtifactConfig(workspace.rootPath, config.id, (c) => ({ ...c, projectDeleted: { name: project.name, at } }));
+          this.emit(workspace.id, config.id, next.currentVersion, 'renamed', next);
+        }
+        count++;
+      } catch {
+        // One that cannot be changed stays as it was.
+      }
+    }
+    return count;
   }
 
   async delete(workspace: ArtifactWorkspace, id: string): Promise<void> {

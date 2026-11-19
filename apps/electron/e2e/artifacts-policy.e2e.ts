@@ -69,7 +69,10 @@ function chatResponder(body: any): FakeTurn | undefined {
     return { toolCalls: [{ name: T('update_artifact'), arguments: { id: open[1], base: Number(open[2]), edits: [{ old: 'Week one we tell the team, and the intro runs on far too long before the dates.', new: 'We tell the team in week one.' }], changeNote: 'Shorter intro' } }] }
   }
   if (text.includes('ARTIFACTS_OFF')) {
-    return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'doc', name: 'Should not exist', description: 'Refused.', icon: 'file', content: '# No' } }] }
+    // ART-37: with artifacts off no artifact tool is offered at all
+    const create = offeredToolName(body, /create_artifact$/)
+    if (!create) return { content: 'Artifacts are off.' }
+    return { toolCalls: [{ name: create, arguments: { type: 'doc', name: 'Should not exist', description: 'Refused.', icon: 'file', content: '# No' } }] }
   }
   return undefined
 }
@@ -215,6 +218,8 @@ test('the prompt follows the settings: only on request with auto-create off, non
   expect(off).toContain('Artifacts are turned off in this app')
   expect(off).not.toContain(TABLE)
   expect(off).not.toContain('Make an artifact only when')
+  // ART-37: and no artifact or page tool is offered
+  expect(offeredToolName(turnRequests('ARTIFACTS_OFF')[0]!.body, /_artifacts?$|_artifact_data$|_pages?$|_rows$/)).toBeUndefined()
   expect(await listArtifacts(running.window, workspace.id)).toEqual([])
 })
 

@@ -10,6 +10,7 @@
 
 import type { PermissionMode } from '../agent/mode-types.ts';
 import type { ManagedSkillsPolicy } from '../skills/skills-policy.ts';
+import type { ManagedArtifactsPolicy } from '../artifacts/policy.ts';
 
 /** Update channels the app can follow. */
 export type UpdateChannel = 'stable' | 'beta';
@@ -46,6 +47,12 @@ export interface ManagedSettings {
    * `skills-policy.json` object. A value that cannot be used fails closed.
    */
   skillsPolicy?: ManagedSkillsPolicy;
+  /**
+   * The organisation's artifacts policy (ART-37): `enabled`, `autoCreate`, `allowedTypes`,
+   * `export.enabled`, `export.formats`, `publishToClaude`, `renderCheck`, `capabilities`,
+   * `retentionDays`. Also read from flat keys (`artifacts.enabled`); each key locks its switch.
+   */
+  artifacts?: ManagedArtifactsPolicy;
 }
 
 export type ManagedSettingKey = keyof ManagedSettings;
@@ -58,6 +65,7 @@ export const MANAGED_SETTING_KEYS: readonly ManagedSettingKey[] = [
   'teamSteeringPaths',
   'updateChannel',
   'skillsPolicy',
+  'artifacts',
 ] as const;
 
 /** Where a policy was read from. */

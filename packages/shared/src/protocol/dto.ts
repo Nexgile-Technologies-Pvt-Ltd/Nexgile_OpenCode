@@ -737,6 +737,12 @@ export interface SendMessageOptions {
    */
   openArtifact?: { id: string; version: number; name: string }
   /**
+   * ART-49: this message is an Ask to change of part of an artifact, whose edits are held to that
+   * part under this id (server-core `artifacts/selection-guards.ts`). Any other message from the
+   * person ends the hold.
+   */
+  artifactSelectionId?: string
+  /**
    * The artifact type a "Make something new" tile's Start chose (ART-29): the turn's context asks
    * the agent to read that type's guide and make one (`artifactQuickstartTurnNote`).
    */
@@ -795,6 +801,12 @@ export type SessionCommand =
   | { type: 'setKanbanColumn'; column: string | null }
   | { type: 'showInFinder' }
   | { type: 'copyPath' }
+  /**
+   * Save to folder (ART-04): copy one of UI Designer's previews from the session's own folder
+   * (`<session>/ui-preview/<name>.html`) to `agent_generated/ui-preview/<name>.html` in the session's
+   * working directory. Returns `{ success: true, savedPath }` or `{ success: false, error }`.
+   */
+  | { type: 'saveUiPreviewToProject'; path: string }
   /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
   | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'exportHtml'; includeToolCalls?: boolean }

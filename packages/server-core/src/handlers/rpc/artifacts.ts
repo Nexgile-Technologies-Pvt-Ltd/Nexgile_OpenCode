@@ -33,8 +33,33 @@ import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { turnIdForMessage } from '@nexgile/shared/artifacts/save-from-chat'
 import { isArtifactType } from '@nexgile/core/types'
 import type { ProjectArtifactEntry } from '@nexgile/shared/artifacts/project-artifacts'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
+import {
+  locateSelection,
+  parseArtifactSelection,
+  parseSelectionInstruction,
+  selectionMessageText,
+  selectionTurnNote,
+  type ArtifactAskToChangeRequest,
+  type ArtifactAskToChangeResult,
+} from '@nexgile/shared/artifacts/selection'
+import { setSelectionGuard } from '../../artifacts/selection-guards'
+import { callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
+import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
+import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
+import { getManagedSettings } from '@nexgile/shared/managed-settings'
+import {
+  artifactsSettingsRefusal,
+  artifactTypeRefusal,
+  isCapabilityAllowed,
+  managedArtifactsEntries,
+  type ArtifactsPolicyView,
+  type ArtifactsUserSettings,
+} from '@nexgile/shared/artifacts/policy'
+
+/** How long the project chat's coordinator is held to a selected part (it gets every message as a wake). */
+const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
@@ -46,6 +71,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.CREATE,
   RPC_CHANNELS.artifacts.UPDATE,
   RPC_CHANNELS.artifacts.RESTORE_VERSION,
+  RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+  RPC_CHANNELS.artifacts.CAPABILITY_CALL,
+  RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+  RPC_CHANNELS.artifacts.GET_POLICY,
+  RPC_CHANNELS.artifacts.SET_SETTINGS,
   RPC_CHANNELS.artifacts.RENAME,
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
@@ -90,6 +120,15 @@ function workspaceOf(workspaceId: string): ArtifactWorkspace {
   return { id: workspace.id, rootPath: workspace.rootPath }
 }
 
+/** The policy view Settings → Artifacts and the renderer's surfaces read (ART-37). */
+function policyView(): ArtifactsPolicyView {
+  return {
+    policy: getArtifactsPolicyState(),
+    settings: getArtifactsSettings(),
+    managedEntries: managedArtifactsEntries(getManagedSettings().artifacts),
+  }
+}
+
 export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const service = getArtifactService()
 
@@ -116,6 +155,36 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     return facts ? { kind: 'user', facts } : { kind: 'user' }
   }
 
+  /**
+   * ART-37: refuses a write the policy does not allow (artifacts off, or a type the organisation
+   * does not allow). Reading, exporting, pinning and deleting what exists stay open.
+   */
+  function assertWritable(type: string): void {
+    const refusal = artifactTypeRefusal(getArtifactsPolicyState(), type)
+    if (refusal) throw new Error(refusal)
+  }
+  /** The same, for a write to an artifact that exists (its type decides). */
+  async function assertWritableArtifact(workspace: ArtifactWorkspace, id: string): Promise<void> {
+    const config = await service.get(workspace, id)
+    assertWritable(config?.type ?? 'doc')
+  }
+
+  // Retention (ART-37): an organisation's age limit, applied when the workspace's artifacts are listed
+  service.setRetentionSource(() => getArtifactsPolicyState().retentionDays)
+
+  server.handle(RPC_CHANNELS.artifacts.GET_POLICY, async (): Promise<ArtifactsPolicyView> => policyView())
+
+  server.handle(RPC_CHANNELS.artifacts.SET_SETTINGS, async (_ctx, patch: Partial<ArtifactsUserSettings>): Promise<ArtifactsPolicyView> => {
+    const clean: Partial<ArtifactsUserSettings> = {}
+    for (const key of ['enabled', 'autoCreate', 'capabilities'] as const) {
+      if (typeof patch?.[key] === 'boolean') clean[key] = patch[key]
+    }
+    const refusal = artifactsSettingsRefusal(getArtifactsPolicyState(), clean)
+    if (refusal) throw new Error(refusal)
+    setArtifactsSettings(clean)
+    return policyView()
+  })
+
   server.handle(RPC_CHANNELS.artifacts.LIST, async (_ctx, workspaceId: string, filters?: ArtifactListFilters): Promise<ArtifactConfig[]> => {
     return service.list(workspaceOf(workspaceId), filters ?? {})
   })
@@ -141,6 +210,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.artifacts.CREATE, async (_ctx, workspaceId: string, input: ArtifactCreateRequest): Promise<ArtifactConfig> => {
+    assertWritable(input?.type)
     const { sessionId, ...rest } = input
     const written = await service.create(workspaceOf(workspaceId), rest, userWriter(sessionId))
     return written.config
@@ -149,6 +219,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.UPDATE,
     async (_ctx, workspaceId: string, id: string, input: ArtifactUpdateRequest): Promise<{ config: ArtifactConfig; version: ArtifactVersion }> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return service.update(workspaceOf(workspaceId), id, input, { kind: 'user' })
     },
   )
@@ -156,11 +227,136 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.RESTORE_VERSION,
     async (_ctx, workspaceId: string, id: string, n: number, base?: number): Promise<ArtifactConfig> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return service.restoreVersion(workspaceOf(workspaceId), id, n, { kind: 'user' }, base ?? undefined)
     },
   )
 
+  // ART-49: Ask to change a selected part. The request goes to whoever may change the artifact
+  // (ART-24): the chat or thread that owns it, the project chat's coordinator, or, for the person's
+  // own artifact, the chat it is open beside (else a new chat). The selection is located in the
+  // version the person saw, here, and that session's update_artifact is held to its part.
+  server.handle(
+    RPC_CHANNELS.artifacts.ASK_TO_CHANGE,
+    async (ctx, workspaceId: string, request: ArtifactAskToChangeRequest): Promise<ArtifactAskToChangeResult> => {
+      const workspace = workspaceOf(workspaceId)
+      const selection = parseArtifactSelection(request?.selection)
+      if (!selection) throw new Error('Select part of the artifact first.')
+      const instruction = parseSelectionInstruction(request?.instruction)
+      if (!instruction) throw new Error('Say what to change, in at most 2,000 characters.')
+      if (typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such artifact.')
+      const version = await service.getVersion(workspace, request.id, typeof request.version === 'number' ? request.version : undefined)
+      if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
+      const { config } = version
+      assertWritable(config.type)
+      if (version.version.n !== config.currentVersion) {
+        throw new Error(`You are looking at version ${version.version.n}; the latest is ${config.currentVersion}. Ask to change the latest version.`)
+      }
+      const located = locateSelection(config.type, version.content, selection)
+      if (!located.ok) throw new Error(located.error)
+      const n = version.version.n
+      const note = selectionTurnNote({ artifact: { id: config.id, name: config.name, type: config.type }, version: n, located: located.located })
+      const text = selectionMessageText(instruction, located.located, config.name)
+      const guardFor = (sessionId: string, extra: { holdsThroughMessages?: boolean; ttlMs?: number } = {}) =>
+        setSelectionGuard({
+          sessionId,
+          workspaceRootPath: workspace.rootPath,
+          artifactId: config.id,
+          version: n,
+          guard: located.located.guard,
+          where: located.located.where,
+          ...extra,
+        })
+      const where = located.located.where
+      const owner = config.owner
+
+      if (owner.kind === 'thread') {
+        const { getThreadsService } = await import('../../threads/service')
+        const threads = getThreadsService()
+        threads.refuseElsewhere(workspace.id, owner.projectId, ctx.clientId)
+        const artifactSelectionId = guardFor(owner.sessionId)
+        await threads.sendToThread(workspace.id, owner.projectId, owner.threadId, text, { turnNote: note, artifactSelectionId })
+        return { sentTo: { kind: 'thread', projectId: owner.projectId, threadId: owner.threadId, sessionId: owner.sessionId }, where }
+      }
+
+      if (owner.kind === 'coordinator') {
+        const { getThreadsService } = await import('../../threads/service')
+        const threads = getThreadsService()
+        threads.refuseElsewhere(workspace.id, owner.projectId, ctx.clientId)
+        guardFor(owner.sessionId, { holdsThroughMessages: true, ttlMs: COORDINATOR_GUARD_TTL_MS })
+        // The coordinator reads the person's messages inside its wake, quoted as their words; the
+        // selected part goes with them, the rule after it.
+        const words = [
+          text,
+          '',
+          `The selected part (${where}) of the artifact "${config.name}" (id ${config.id}), version ${n}, as it reads:`,
+          '```',
+          located.located.part.replace(/```/g, '`\u200b``'),
+          '```',
+          `Change only that part with update_artifact (base ${n}); a version that changes anything else is refused.`,
+        ].join('\n')
+        await threads.coordinator.postMessage(workspace.id, owner.projectId, words, [])
+        return { sentTo: { kind: 'coordinator', projectId: owner.projectId }, where }
+      }
+
+      // A chat: the owner, or for the person's own artifact the chat it is open beside (or a new one)
+      let sessionId: string | undefined
+      if (owner.kind === 'session') {
+        sessionId = owner.sessionId
+        if (!(await deps.sessionManager.getSession(sessionId))) {
+          throw new Error(`The chat that made "${config.name}" no longer exists, so no chat can change it. Edit it yourself, or duplicate it and ask about the copy.`)
+        }
+      } else {
+        const beside = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
+        sessionId = beside && (await deps.sessionManager.getSession(beside)) ? beside : (await deps.sessionManager.createSession(workspace.id, {})).id
+      }
+      const artifactSelectionId = guardFor(sessionId)
+      void deps.sessionManager
+        .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId })
+        .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Ask to change could not reach ${sessionId}:`, error))
+      return { sentTo: { kind: 'chat', sessionId }, where }
+    },
+  )
+
+  // ART-45: a page's window.nexgile call, forwarded by the viewer's bridge; every check is made here
+  const capabilityLimiter = new ArtifactCapabilityRateLimiter()
+  server.handle(
+    RPC_CHANNELS.artifacts.CAPABILITY_CALL,
+    async (_ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
+      const workspace = workspaceOf(workspaceId)
+      return callArtifactCapability(workspace, request, {
+        service,
+        enabled: getArtifactCapabilitiesEnabled,
+        // ART-37: the capabilities the organisation lets pages be granted
+        allowed: (capability) => isCapabilityAllowed(getArtifactsPolicyState(), capability),
+        limiter: capabilityLimiter,
+        // ART-46 files: the folder of the session that made it (a thread's is its worktree), else its project's
+        projectFolder: async (config) => {
+          const session = await deps.sessionManager.getSession(config.provenance.sessionId).catch(() => null)
+          const folder = session?.workingDirectory
+          if (folder && folder !== 'none' && isAbsolute(folder)) return folder
+          const projectId = config.provenance.projectId
+          if (!projectId) return undefined
+          const { loadProject, loadProjectById } = await import('@nexgile/shared/projects')
+          const project = loadProjectById(workspace.rootPath, projectId) ?? loadProject(workspace.rootPath, projectId)
+          const projectFolder = project?.config.workingDirectory
+          return projectFolder && isAbsolute(projectFolder) ? projectFolder : undefined
+        },
+      })
+    },
+  )
+
+  server.handle(
+    RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT,
+    async (_ctx, workspaceId: string, id: string, capability: unknown, decision: unknown): Promise<ArtifactConfig> => {
+      if (!isArtifactCapability(capability)) throw new Error(`"${String(capability)}" is not a page capability.`)
+      if (!isCapabilityDecision(decision)) throw new Error('The answer is allow, deny or reset.')
+      return service.setCapabilityGrant(workspaceOf(workspaceId), id, capability, decision)
+    },
+  )
+
   server.handle(RPC_CHANNELS.artifacts.RENAME, async (_ctx, workspaceId: string, id: string, name: string): Promise<ArtifactConfig> => {
+    await assertWritableArtifact(workspaceOf(workspaceId), id)
     return service.rename(workspaceOf(workspaceId), id, name)
   })
 
@@ -169,6 +365,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.artifacts.DUPLICATE, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig> => {
+    await assertWritableArtifact(workspaceOf(workspaceId), id)
     return service.duplicate(workspaceOf(workspaceId), id)
   })
 
@@ -195,6 +392,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       // Only a file the app may open (the folders the file preview reads), never any path the caller names.
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const { dropped, ...input } = await officeFileToArtifactInput(safePath)
+      assertWritable(input.type)
       const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
       return { config: written.config, dropped }
     },
@@ -208,6 +406,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.artifacts.SAVE_DRAFT,
     async (_ctx, workspaceId: string, id: string, base: number, content: string): Promise<ArtifactDraft> => {
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       return saveArtifactDraft(workspaceOf(workspaceId).rootPath, id, { base, content })
     },
   )
@@ -220,6 +419,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.artifacts.MERGE_DRAFT,
     async (_ctx, workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<ArtifactDraftMerge> => {
       const root = workspaceOf(workspaceId).rootPath
+      await assertWritableArtifact(workspaceOf(workspaceId), id)
       const draft = await readArtifactDraft(root, id)
       if (!draft) throw new Error(`Artifact "${id}" has no draft.`)
       const merged = await mergeArtifactDraft(root, id, draft, labels)
@@ -248,6 +448,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         content = message.content
       }
       if (!content.trim()) throw new Error('There is nothing to save in that message.')
+      assertWritable(type)
       const turnId = turnIdForMessage(session.messages, input.messageId)
       const facts = deps.sessionManager.getArtifactSessionFacts(input.sessionId) ?? { sessionId: input.sessionId }
       const writer: ArtifactWriter = { kind: 'user', facts: { ...facts, ...(turnId ? { turnId } : {}) } }

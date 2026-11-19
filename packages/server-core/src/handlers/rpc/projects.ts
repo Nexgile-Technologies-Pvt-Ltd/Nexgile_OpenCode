@@ -241,7 +241,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
   // referenced it (the sessions themselves are kept).
   // THR-23: its thread worktrees go too, but those with unpushed work (returned, so the app names them).
   // THR-23: `options.unpushed`: **Also delete worktrees with unpushed work** was ticked.
-  server.handle(RPC_CHANNELS.projects.DELETE, async (ctx, workspaceId: string, projectSlug: string, options?: { unpushed?: boolean }) => {
+  // ART-37: `options.artifacts`: its artifacts are kept (the default, marked "Project deleted") or deleted.
+  server.handle(RPC_CHANNELS.projects.DELETE, async (ctx, workspaceId: string, projectSlug: string, options?: { unpushed?: boolean; artifacts?: 'keep' | 'delete' }) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
 
@@ -294,9 +295,21 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       const { stopProjectRun } = await import('../../services/project-run')
       await stopProjectRun(deps.sessionManager.devServerHost, project.config).catch(() => 0)
     }
+    // ART-37: its artifacts, as the person chose (kept unless they asked to delete them)
+    let artifacts = 0
+    try {
+      const { getArtifactService } = await import('../../artifacts/service')
+      artifacts = await getArtifactService().projectDeleted(
+        { id: workspace.id, rootPath: workspace.rootPath },
+        { id: project.config.id, name: project.config.name },
+        options?.artifacts === 'delete' ? 'delete' : 'keep',
+      )
+    } catch (error) {
+      log.warn(`Could not settle the artifacts of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
+    }
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
-    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; kept ${keptWorktrees.length} thread worktrees)`)
+    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; ${options?.artifacts === 'delete' ? 'deleted' : 'kept'} ${artifacts} artifacts; kept ${keptWorktrees.length} thread worktrees)`)
     return { keptWorktrees }
   })
 

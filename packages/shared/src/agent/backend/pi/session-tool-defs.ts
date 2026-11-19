@@ -12,7 +12,7 @@ import {
 } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
-import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
+import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
 import { isComputerUseOffered } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
 
@@ -32,6 +32,8 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
     includeOffice: getOfficeAddinsEnabled(),
     includeComputerUse: isComputerUseOffered(),
+    // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
+    includeArtifacts: getArtifactsPolicyState().enabled,
     ...profileOptions,
   });
 }

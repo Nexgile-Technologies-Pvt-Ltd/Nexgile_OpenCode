@@ -228,6 +228,8 @@ export type {
   ArtifactToolSummary,
   ArtifactToolReadResult,
   ArtifactDataToolPatch,
+  ArtifactRowToolOp,
+  ArtifactRowsToolReadResult,
   // Pages types
   PagesToolCallbacks,
   OfficeHost,
@@ -447,6 +449,7 @@ export {
   SESSION_TOOL_REGISTRY,
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
+  ARTIFACT_SURFACE_TOOLS,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TEAM_TOOLS,

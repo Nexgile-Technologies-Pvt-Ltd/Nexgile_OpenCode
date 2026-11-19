@@ -1625,7 +1625,7 @@ export interface ElectronAPI {
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   /** THR-23: the thread worktrees kept because they hold unpushed work. */
-  deleteProject(workspaceId: string, projectSlug: string, options?: { unpushed?: boolean }): Promise<{ keptWorktrees: string[] } | undefined>
+  deleteProject(workspaceId: string, projectSlug: string, options?: { unpushed?: boolean; artifacts?: 'keep' | 'delete' }): Promise<{ keptWorktrees: string[] } | undefined>
   archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   unarchiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
@@ -1695,6 +1695,16 @@ export interface ElectronAPI {
   /** The person's own edit: refused with stale_base when `base` is not the current version. */
   updateArtifact(workspaceId: string, id: string, input: import('@nexgile/core/types').ArtifactUpdateRequest): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; version: import('@nexgile/core/types').ArtifactVersion }>
   restoreArtifactVersion(workspaceId: string, id: string, n: number, base?: number): Promise<import('@nexgile/core/types').ArtifactConfig>
+  /** ART-49: ask the artifact's owner to change only the selected part */
+  askToChangeArtifact(workspaceId: string, request: import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeRequest): Promise<import('@nexgile/shared/artifacts/selection').ArtifactAskToChangeResult>
+  /** ART-45: a page's window.nexgile call, forwarded by the viewer; the server makes every check */
+  callArtifactCapability(workspaceId: string, request: import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallRequest): Promise<import('@nexgile/shared/artifacts/capabilities').ArtifactCapabilityCallResult>
+  /** ART-45: Allow, Don't allow or Reset one capability of one artifact */
+  /** ART-37: the artifacts policy in force, the person's switches and what the organisation set */
+  getArtifactsPolicy(): Promise<import('@nexgile/shared/artifacts/policy').ArtifactsPolicyView>
+  /** ART-37: Settings → Artifacts switches; refused for a key the organisation set */
+  setArtifactsSettings(patch: Partial<import('@nexgile/shared/artifacts/policy').ArtifactsUserSettings>): Promise<import('@nexgile/shared/artifacts/policy').ArtifactsPolicyView>
+  setArtifactCapabilityGrant(workspaceId: string, id: string, capability: import('@nexgile/core/types').ArtifactCapability, decision: import('@nexgile/shared/artifacts/capabilities').CapabilityDecision): Promise<import('@nexgile/core/types').ArtifactConfig>
   renameArtifact(workspaceId: string, id: string, name: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>

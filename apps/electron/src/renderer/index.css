@@ -698,3 +698,8 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   min-height: 31px;
   padding: 6px 8px;
 }
+
+/* ART-49: the part an Ask to change changed, highlighted in the artifact's text */
+::highlight(artifact-changed-part) {
+  background-color: color-mix(in oklab, var(--accent, #3b82f6) 28%, transparent);
+}

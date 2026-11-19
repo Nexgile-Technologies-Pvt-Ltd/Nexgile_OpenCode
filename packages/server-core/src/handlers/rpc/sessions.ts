@@ -434,6 +434,22 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const sessionPath = sessionManager.getSessionPath(sessionId)
         return sessionPath ? { success: true, path: sessionPath } : { success: false }
       }
+      case 'saveUiPreviewToProject': {
+        // ART-04: the preview stays in the session's folder until the person clicks Save to folder
+        if (typeof command.path !== 'string' || !command.path) {
+          throw new Error('saveUiPreviewToProject needs the preview file path')
+        }
+        const session = await sessionManager.getSession(sessionId)
+        if (!session) return { success: false, error: 'not_a_preview' }
+        const { saveUiPreviewToProject } = await import('../../sessions/ui-preview-save')
+        const result = await saveUiPreviewToProject({
+          sessionFolderPath: sessionManager.getSessionPath(sessionId),
+          workingDirectory: session.workingDirectory,
+          path: command.path,
+        })
+        if (!result.success) log.warn(`saveUiPreviewToProject refused for ${sessionId}: ${result.error}${result.message ? ` (${result.message})` : ''}`)
+        return result
+      }
       case 'exportMarkdown': {
         // The chat as a Markdown document; the client decides where to save it
         const session = await sessionManager.getSession(sessionId)

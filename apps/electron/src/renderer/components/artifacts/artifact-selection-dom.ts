@@ -1,0 +1,170 @@
+/**
+ * Ask to change a part (ART-49, #282): what the person selected in an artifact, read from the
+ * page the renderer drew. Text in a doc or code comes from the window's selection (with the
+ * headings above it and which occurrence of the same words it is, so the server finds the same
+ * place in the Markdown); a deck, sheet or design names its current slide, range or frame on its
+ * root element (`data-current-slide-id`, `data-sheet-range`/`data-sheet-tab`, `data-design-selected`).
+ */
+
+import type { ArtifactSelection, SlideField } from '@nexgile/shared/artifacts/selection'
+
+export interface PickedText {
+  selection: Extract<ArtifactSelection, { kind: 'text' }>
+  /** The selected range, kept to place the bar beside it while the person types. */
+  range: Range
+}
+
+const collapse = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+function occurrencesBefore(haystack: string, needle: string, before: number): number {
+  if (!needle) return 0
+  let count = 0
+  for (let at = haystack.indexOf(needle); at !== -1 && at < before; at = haystack.indexOf(needle, at + 1)) count++
+  return count
+}
+
+/** The headings above `node`, outermost first (an h2 under an h1, …), the heading it is in included. */
+export function headingPath(container: HTMLElement, node: Node): string[] {
+  const stack: Array<{ level: number; text: string }> = []
+  for (const heading of Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'))) {
+    const inside = heading.contains(node)
+    // Headings in document order up to the node
+    if (!inside && !(heading.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) break
+    const level = Number(heading.tagName.slice(1))
+    while (stack.length && stack[stack.length - 1]!.level >= level) stack.pop()
+    stack.push({ level, text: collapse(heading.textContent ?? '') })
+    if (inside) break
+  }
+  return stack.map(h => h.text).filter(Boolean)
+}
+
+/** Where a doc's or code's own text is drawn (a doc's title, byline and contents are not its text). */
+export function textRoot(container: HTMLElement | null): HTMLElement | null {
+  if (!container) return null
+  return container.querySelector<HTMLElement>('.artifact-doc-body') ?? container.querySelector<HTMLElement>('.artifact-code-lines') ?? container
+}
+
+/** The text the person selected inside `container`, or null when none (or it is elsewhere). */
+export function readTextSelection(container: HTMLElement | null): PickedText | null {
+  if (!container) return null
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
+  const range = selection.getRangeAt(0)
+  if (!container.contains(range.commonAncestorContainer)) return null
+  const text = selection.toString().replace(/ /g, ' ').trim()
+  if (!text) return null
+  // Which occurrence of the same words this is, counted in the drawn text before the selection
+  const before = document.createRange()
+  before.selectNodeContents(container)
+  before.setEnd(range.startContainer, range.startOffset)
+  const shownBefore = collapse(before.toString())
+  const all = collapse(`${before.toString()}${range.toString()}`)
+  const occurrence = occurrencesBefore(all, collapse(range.toString()), shownBefore.length + 1)
+  const headings = headingPath(container, range.startContainer)
+  return {
+    selection: { kind: 'text', text: text.slice(0, 4000), ...(headings.length ? { headings } : {}), occurrence: Math.max(0, occurrence - 1) },
+    range: range.cloneRange(),
+  }
+}
+
+/** The current slide, range or frame the renderer shows, or null. */
+export function readPartSelection(type: string, container: HTMLElement | null, field?: SlideField): ArtifactSelection | null {
+  if (!container) return null
+  if (type === 'slides') {
+    const slideId = container.querySelector<HTMLElement>('[data-current-slide-id]')?.dataset.currentSlideId
+    return slideId ? { kind: 'slide', slideId, ...(field ? { field } : {}) } : null
+  }
+  if (type === 'sheet') {
+    const grid = container.querySelector<HTMLElement>('[data-sheet-range]')
+    const range = grid?.dataset.sheetRange
+    return range ? { kind: 'cells', range, ...(grid?.dataset.sheetTab ? { sheet: grid.dataset.sheetTab } : {}) } : null
+  }
+  if (type === 'design') {
+    const frameId = container.querySelector<HTMLElement>('[data-design-selected]')?.dataset.designSelected
+    return frameId ? { kind: 'frame', frameId } : null
+  }
+  return null
+}
+
+/** The attributes `readPartSelection` reads (to watch for the person moving to another part). */
+export const PART_SELECTION_ATTRIBUTES = ['data-current-slide-id', 'data-sheet-range', 'data-sheet-tab', 'data-design-selected']
+
+/** A short label for the bar ("“Introduction”", "slide s2", "B2:C4"). */
+export function selectionLabel(selection: ArtifactSelection): string {
+  switch (selection.kind) {
+    case 'text': {
+      const one = collapse(selection.text)
+      return `“${one.length > 48 ? `${one.slice(0, 47)}…` : one}”`
+    }
+    case 'slide': return selection.slideId
+    case 'cells': return selection.range
+    case 'frame': return selection.frameId
+  }
+}
+
+/** The quote "Ask agent" puts in the composer. */
+export function selectionQuote(selection: ArtifactSelection, artifactName: string, where: string): string {
+  if (selection.kind === 'text') {
+    const lines = selection.text.trim().split('\n').slice(0, 12)
+    return `${lines.map(line => `> ${line}`).join('\n')}\n\n(from “${artifactName}”) `
+  }
+  return `About ${where} of “${artifactName}”: `
+}
+
+/**
+ * The text a version added in place of the earlier one (between their common start and end), for
+ * the highlight after a change. Empty when nothing was added.
+ */
+export function changedText(before: string, after: string): string {
+  let start = 0
+  while (start < before.length && start < after.length && before[start] === after[start]) start++
+  let end = 0
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
+  return after.slice(start, after.length - end)
+}
+
+/**
+ * A range over the drawn text matching `wanted` (Markdown marks dropped, whitespace loose), for
+ * the CSS highlight of the changed part. Null when it is not on the page.
+ */
+export function findDrawnText(container: HTMLElement, wanted: string): Range | null {
+  const target = collapse(wanted.replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, '').replace(/\]\([^)]*\)/g, '').replace(/[*_`~[\]]/g, ''))
+  if (target.length < 1) return null
+  const probe = target.slice(0, 120)
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  const nodes: Array<{ node: Text; start: number }> = []
+  let text = ''
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    nodes.push({ node, start: text.length })
+    text += node.data
+  }
+  // Positions in the collapsed text map back through this list
+  const map: number[] = []
+  let collapsed = ''
+  let space = false
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i]!)) {
+      if (!space && collapsed.length) { collapsed += ' '; map.push(i) }
+      space = true
+    } else {
+      collapsed += text[i]
+      map.push(i)
+      space = false
+    }
+  }
+  const at = collapsed.indexOf(probe)
+  if (at < 0) return null
+  const from = map[at]!
+  const to = map[at + probe.length - 1]! + 1
+  const locate = (offset: number) => {
+    let found = nodes[0]!
+    for (const entry of nodes) if (entry.start <= offset) found = entry
+    return { node: found.node, offset: Math.min(offset - found.start, found.node.data.length) }
+  }
+  const a = locate(from)
+  const b = locate(to - 1)
+  const range = document.createRange()
+  range.setStart(a.node, a.offset)
+  range.setEnd(b.node, b.offset + 1)
+  return range
+}

@@ -121,6 +121,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'shortcuts.action.threadsNewProject', 'shortcuts.action.threadsContinueChatAsProject',
     // A project's chat header: back to its OpenCode Project
     'chat.backToProject',
+    // ART-37: an artifact kept after its OpenCode Project was deleted
+    'artifacts.gallery.projectDeleted',
   ]);
 
   it('no other screen calls something a project', () => {

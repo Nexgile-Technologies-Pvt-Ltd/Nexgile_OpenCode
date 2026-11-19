@@ -41,7 +41,9 @@ import { PageGrantRequestDialog } from './PageGrantRequestDialog'
  *   NEVER `allow-same-origin` — scripts + same-origin would let page JS reach
  *   this document and the electronAPI adapter. The frame's origin is opaque.
  * - The srcDoc content is rendered EXACTLY as returned by `pages:createLease`
- *   (the lease is bound to that content's digest); nothing is injected.
+ *   (the lease is bound to that content's digest); nothing is injected here.
+ *   (An html artifact's viewer passes a page that declares capabilities with the
+ *   ART-45 bridge script first in its head: same sandbox, no more reach.)
  *   The lease nonce travels via postMessage `init` after load, and the page
  *   echoes it on every privileged request.
  * - Every incoming message must come from this frame's contentWindow with an

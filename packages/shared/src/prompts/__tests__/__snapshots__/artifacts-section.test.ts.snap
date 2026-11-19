@@ -15,7 +15,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -35,7 +35,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -65,7 +65,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -95,7 +95,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -125,7 +125,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 | A file in a named format ("a Word document", "an Excel file", ".docx", "CSV") | That file via the document tools, not an artifact |
 | A follow-up on an artifact ("make it shorter") | Update the same artifact, never a second one |
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -147,7 +147,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -167,7 +167,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -189,7 +189,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -211,7 +211,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.
@@ -233,7 +233,7 @@ Artifacts are documents, pages, diagrams, decks, sheets and dashboards the app k
 
 Make an artifact only when the person asks for one (an artifact, a page, a dashboard, a document to keep); otherwise answer in chat. A file in a named format ("a Word document", ".docx", "CSV") is that file via the document tools, not an artifact. A follow-up on an artifact updates the same one, never a second one.
 
-Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`delete_artifact\`.
+Tools: \`create_artifact\`, \`update_artifact\`, \`read_artifact\`, \`list_artifacts\`, \`write_artifact_data\`, \`read_rows\`, \`write_rows\`, \`delete_artifact\`.
 
 Rules:
 - One artifact per deliverable. After making or changing one, reply in one line naming it (its card opens it); never paste its content.

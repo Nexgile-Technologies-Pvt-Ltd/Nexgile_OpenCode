@@ -48,6 +48,8 @@ export interface HTMLPreviewOverlayProps {
    * script fills the screen and drives its tabs and toggles). Off by default.
    */
   allowScripts?: boolean
+  /** More header buttons, before Copy HTML (UI Designer's Save to folder). */
+  extraActions?: React.ReactNode
 }
 
 export function HTMLPreviewOverlay({
@@ -61,6 +63,7 @@ export function HTMLPreviewOverlay({
   title,
   theme,
   allowScripts = false,
+  extraActions,
 }: HTMLPreviewOverlayProps) {
   // Normalize: single html prop → single item, or use items array
   const { t } = useTranslation()
@@ -171,6 +174,7 @@ export function HTMLPreviewOverlay({
   const headerActions = (
     <div className="flex items-center gap-2">
       <ItemNavigator items={resolvedItems} activeIndex={activeIdx} onSelect={setActiveIdx} size="md" />
+      {extraActions}
       <CopyButton content={activeContent || ''} label="Copy HTML" className="bg-background shadow-minimal" />
     </div>
   )

@@ -19,6 +19,7 @@ import {
   Pin,
   PinOff,
   ScanLine,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
@@ -62,10 +63,15 @@ import {
   stepVersion,
 } from './artifact-view-model'
 import { artifactTypeIcon } from './artifact-icons'
-import { artifactExportersFor } from './artifact-exporters'
+import { allowedArtifactExportersFor } from './artifact-exporters'
+import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { ArtifactChecks } from './ArtifactChecks'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
+import { ArtifactPermissions } from './ArtifactPermissions'
+import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
+import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 
@@ -82,6 +88,8 @@ export interface ArtifactViewProps {
   onClose?: () => void
   /** What the view shows now (name and version), for the composer's "Looking at" chip */
   onShown?: (shown: { name: string; version: number } | null) => void
+  /** The panel's chat (ART-49): Ask to change about the person's own artifact goes there, Ask agent quotes into it */
+  besideSessionId?: string
 }
 
 interface LoadedVersion {
@@ -101,7 +109,7 @@ interface LoadedVersion {
  * latest version the new one replaces the content in place (the scroll container stays mounted,
  * so its position is kept); when they chose an older one, a banner offers the newer version.
  */
-export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown }: ArtifactViewProps) {
+export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown, besideSessionId }: ArtifactViewProps) {
   const inPanel = surface === 'panel'
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
@@ -129,7 +137,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   React.useEffect(() => {
     if (!activeWorkspaceId) return
     const off = window.electronAPI.onArtifactsChanged((_ws, event) => {
-      if (event.id !== artifactId) return
+      // A row change (ART-46) leaves the record as it is; the page hears of it itself
+      if (event.id !== artifactId || event.change === 'rows') return
       if (event.change === 'deleted') setDeleted(true)
       else setChangeStamp(n => n + 1)
     })
@@ -225,11 +234,19 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   useArtifactTheme()
   const [zoom, setZoom] = React.useState<ArtifactZoom>('fit')
   const [fullscreen, setFullscreen] = React.useState(false)
-  const [tab, setTab] = React.useState<'preview' | 'history' | 'checks'>('preview')
+  const [tab, setTab] = React.useState<'preview' | 'history' | 'checks' | 'permissions'>('preview')
   // History's compare view (ART-38): the two versions compared, or null for the list
   const [compare, setCompare] = React.useState<{ from: number; to: number } | null>(null)
   React.useEffect(() => { setCompare(null) }, [artifactId])
   const ChecksPanel = useArtifactChecksPanel()
+  // Ask to change a part (ART-49): the bar is placed in the body, beside what the renderer drew
+  const bodyRef = React.useRef<HTMLDivElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const showChange = React.useCallback((from: number, to: number) => {
+    setChosen(null)
+    setCompare({ from, to })
+    setTab('history')
+  }, [])
 
   React.useEffect(() => {
     if (!fullscreen) return
@@ -273,6 +290,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [nameDraft, activeWorkspaceId, config, t])
 
   const content = shown && !shown.unreadable ? shown.content : null
+  // ART-45: the capabilities the shown page declares get a Permissions tab
+  const declared = React.useMemo(
+    () => (config && content !== null ? declaredCapabilities(config, content) : []),
+    [config, content],
+  )
+  React.useEffect(() => {
+    if (tab === 'permissions' && declared.length === 0) setTab('preview')
+  }, [tab, declared.length])
 
   // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
   // the version shown, so an edit made while another version was written is refused, not merged blind.
@@ -578,7 +603,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const goToGallery = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 
-  const exporters = config ? artifactExportersFor(config.type) : []
+  // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
+  const policy = useArtifactsPolicy()
+  const exporters = config ? allowedArtifactExportersFor(config.type, policy) : []
+  const canDownload = config ? isExportFormatAllowed(policy, artifactDownloadExtension(config.type, config.language)) : false
+  const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
   const runExport = React.useCallback(async (id: string) => {
     if (!activeWorkspaceId || !config || !shown || content === null) return
     const exporter = exporters.find(e => e.id === id)
@@ -590,7 +619,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, shown, content, exporters, t])
 
-  const canEdit = Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+  const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
 
   // Blank Doc (ART-29) opens straight into editing, once
   const [editOnOpen, setEditOnOpen] = useAtom(artifactEditOnOpenAtom)
@@ -643,6 +672,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const Renderer = renderer?.component
   const body = (
     <div
+      ref={bodyRef}
       className={cn('relative min-h-0 flex-1', fullscreen ? 'p-0' : inPanel ? 'p-2 pt-0' : 'p-3')}
       data-artifact-theme={artifactTheme}
     >
@@ -665,10 +695,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               viewing={viewing}
               onOpen={(n) => { goToVersion(n); setTab('preview') }}
               onCompare={openCompare}
-              onRestore={(n) => void restore(n)}
+              onRestore={writable ? (n) => void restore(n) : undefined}
               restoring={restoring}
             />
           )}
+        </div>
+      ) : tab === 'permissions' && declared.length > 0 ? (
+        <div className="h-full overflow-auto px-1" data-tab-scope="local">
+          <ArtifactPermissions workspaceId={activeWorkspaceId ?? ''} artifact={config} declared={declared} />
         </div>
       ) : tab === 'checks' ? (
         <div className="mx-auto max-w-2xl pt-8" data-testid="artifact-checks">
@@ -714,7 +748,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           />
         </div>
       ) : state.kind === 'ready' && Renderer && shown && content !== null ? (
+        <>
         <div
+          ref={contentRef}
           className={cn(
             'artifact-paper h-full w-full overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
             fullscreen ? '' : 'rounded-lg shadow-elev-1',
@@ -736,6 +772,16 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             onEdit={shown.version.n === current ? editArtifact : undefined}
           />
         </div>
+        <ArtifactAskToChange
+          workspaceId={activeWorkspaceId ?? ''}
+          artifact={config}
+          version={shown.version.n}
+          isLatest={shown.version.n === current}
+          contentRef={contentRef}
+          boundsRef={bodyRef}
+          besideSessionId={besideSessionId}
+        />
+        </>
       ) : (
         <ArtifactStateMessage state={state} typeLabel={config.type} onDownload={() => void download()} />
       )}
@@ -771,7 +817,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             className="titlebar-no-drag min-w-0 truncate rounded px-1 text-left text-label-lg font-semibold hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={t('artifacts.viewer.rename')}
             aria-label={t('artifacts.viewer.renameNamed', { name: config.name })}
-            onClick={() => setNameDraft(config.name)}
+            onClick={() => { if (writable) setNameDraft(config.name) }}
+            disabled={!writable}
             data-testid="artifact-name"
           >
             {config.name}
@@ -824,8 +871,18 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               disabled={editing}
               onClick={() => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }}
             />
+            {declared.length > 0 && (
+              <IconButton
+                icon={<ShieldCheck />}
+                aria-label={t('artifacts.capabilities.tab')}
+                aria-pressed={tab === 'permissions'}
+                tooltip
+                onClick={() => setTab(tab === 'permissions' ? 'preview' : 'permissions')}
+                data-testid="artifact-permissions-toggle"
+              />
+            )}
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-            <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
+            {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
             <IconButton
               icon={<Maximize2 />}
               aria-label={t('artifacts.card.openFullPage')}
@@ -842,24 +899,28 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             </Button>
           )}
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-          <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
+          {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
+          {(canDownload || exporters.length > 0) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip />
+              <IconButton icon={<Upload />} aria-label={t('artifacts.viewer.export')} tooltip data-testid="artifact-export-menu" />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
-              <StyledDropdownMenuItem onClick={() => void download()}>
-                <Download />
-                {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(config.type, config.language) })}
-              </StyledDropdownMenuItem>
+              {canDownload && (
+                <StyledDropdownMenuItem onClick={() => void download()}>
+                  <Download />
+                  {t('artifacts.viewer.downloadAs', { extension: artifactDownloadExtension(config.type, config.language) })}
+                </StyledDropdownMenuItem>
+              )}
               {exporters.map(exporter => (
-                <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)}>
+                <StyledDropdownMenuItem key={exporter.id} disabled={content === null} onClick={() => void runExport(exporter.id)} data-export-id={exporter.id}>
                   <Upload />
                   {t(exporter.labelKey)}
                 </StyledDropdownMenuItem>
               ))}
             </StyledDropdownMenuContent>
           </DropdownMenu>
+          )}
           {sessionId && (
             <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
           )}
@@ -875,14 +936,18 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end">
-              <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
-                <Pencil />
-                {t('artifacts.viewer.rename')}
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem onClick={() => void duplicate()}>
-                <CopyPlus />
-                {t('artifacts.viewer.duplicate')}
-              </StyledDropdownMenuItem>
+              {writable && (
+                <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
+                  <Pencil />
+                  {t('artifacts.viewer.rename')}
+                </StyledDropdownMenuItem>
+              )}
+              {writable && (
+                <StyledDropdownMenuItem onClick={() => void duplicate()}>
+                  <CopyPlus />
+                  {t('artifacts.viewer.duplicate')}
+                </StyledDropdownMenuItem>
+              )}
               <StyledDropdownMenuSeparator />
               <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
                 <Trash2 />
@@ -898,7 +963,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       {!inPanel && (
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
         <div role="tablist" aria-label={t('artifacts.viewer.viewTabs')} className="flex items-center gap-0.5">
-          {(['preview', 'history', 'checks'] as const).map(id => (
+          {(declared.length > 0 ? (['preview', 'history', 'checks', 'permissions'] as const) : (['preview', 'history', 'checks'] as const)).map(id => (
             <button
               key={id}
               type="button"
@@ -911,7 +976,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 tab === id ? 'bg-foreground/8 font-medium text-foreground' : 'text-secondary hover:text-foreground',
               )}
             >
-              {id === 'preview' ? t('artifacts.viewer.previewTab') : id === 'history' ? t('artifacts.history.tab') : t('artifacts.viewer.checksTab')}
+              {id === 'preview' ? t('artifacts.viewer.previewTab') : id === 'history' ? t('artifacts.history.tab') : id === 'permissions' ? t('artifacts.capabilities.tab') : t('artifacts.viewer.checksTab')}
             </button>
           ))}
         </div>
@@ -1026,6 +1091,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           </Button>
         </div>
       )}
+
+      <ArtifactChangeBar
+        workspaceId={activeWorkspaceId ?? ''}
+        artifact={config}
+        shown={shown && content !== null ? { n: shown.version.n, content } : null}
+        versions={versionList}
+        contentRef={contentRef}
+        onShowChange={showChange}
+      />
 
       {fullscreen ? (
         <div

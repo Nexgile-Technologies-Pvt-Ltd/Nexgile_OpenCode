@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useRef, useState, useMemo, useCallback } from "react"
-import { Bot, Info } from "lucide-react"
+import { Bot, FolderDown, Info } from "lucide-react"
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { toast } from "sonner"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
@@ -34,6 +34,7 @@ import {
   currentActivity,
   describeActivityNow,
   turnFileChanges,
+  isSessionUiPreview,
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
@@ -1028,6 +1029,34 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
   }, [session?.workingDirectory, t])
+
+  // Save to folder (ART-04, Claude's "Save to project"; NAM-05: the chat's folder is a folder): a preview in the session's own folder is copied into the person's
+  // folder, agent_generated/ui-preview/<name>.html, only when they click it
+  const [savingUiPreview, setSavingUiPreview] = useState(false)
+  const handleSaveUiPreview = useCallback(async (path: string) => {
+    if (!session) return
+    setSavingUiPreview(true)
+    try {
+      const result = await window.electronAPI.sessionCommand(session.id, { type: 'saveUiPreviewToProject', path }) as
+        | { success: true; savedPath: string }
+        | { success: false; error: string; message?: string }
+        | undefined
+      if (result?.success) {
+        toast.success(t('chat.uiPreview.saved'), { description: result.savedPath })
+      } else {
+        const code = result?.error ?? 'failed'
+        toast.error(t('chat.uiPreview.saveFailed'), {
+          description: t(`chat.uiPreview.saveFailed.${code}`, { defaultValue: t('chat.uiPreview.saveFailed.failed') }),
+        })
+      }
+    } catch (error) {
+      toast.error(t('chat.uiPreview.saveFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setSavingUiPreview(false)
+    }
+  }, [session, t])
 
   // Any other page a turn wrote or edited (ART-05 #238): rendered in the sandboxed frame with its
   // folder's files, as the turn left it; the overlay says when the file changed since.
@@ -2297,6 +2326,19 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           title={uiPreview.path.split(/[\\/]/).pop()}
           theme={isDark ? 'dark' : 'light'}
           allowScripts
+          extraActions={isSessionUiPreview(uiPreview.path) ? (
+            <button
+              type="button"
+              data-ui-preview-save
+              disabled={savingUiPreview}
+              onClick={() => void handleSaveUiPreview(uiPreview.path)}
+              title={t('chat.uiPreview.saveToFolderHint')}
+              className="flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-xs font-medium bg-background shadow-minimal text-foreground hover:bg-foreground/5 disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <FolderDown className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('chat.uiPreview.saveToFolder')}
+            </button>
+          ) : undefined}
         />
       )}
 
