@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  applyWhiteboardEdits,
+  autoLayout,
+  createVersionDebouncer,
+  describeWhiteboardForAgent,
+  edgeRoute,
+  overlappingNodes,
+  parseWhiteboardContent,
+  routeMidpoint,
+  whiteboardBounds,
+  type WhiteboardContent,
+} from '../whiteboard.ts'
+
+const release = (): WhiteboardContent => {
+  const r = parseWhiteboardContent({
+    nodes: [
+      { id: 'plan', kind: 'shape', text: 'Plan the release' },
+      { id: 'branch', kind: 'shape', text: 'Cut the branch' },
+      { id: 'test', kind: 'shape', text: 'Run the tests' },
+      { id: 'notes', kind: 'sticky', text: 'Write release notes', color: 'yellow' },
+      { id: 'ship', kind: 'shape', text: 'Ship' },
+      { id: 'announce', kind: 'text', text: 'Announce' },
+    ],
+    edges: [
+      { id: 'e1', from: 'plan', to: 'branch' },
+      { id: 'e2', from: 'branch', to: 'test' },
+      { id: 'e3', from: 'branch', to: 'notes' },
+      { id: 'e4', from: 'test', to: 'ship' },
+      { id: 'e5', from: 'notes', to: 'ship' },
+      { id: 'e6', from: 'ship', to: 'announce', label: 'after' },
+    ],
+  })
+  if (!r.ok) throw new Error(r.error)
+  return r.content
+}
+
+describe('content', () => {
+  it('fills default sizes and checks references', () => {
+    const board = release()
+    expect(board.nodes[0]).toMatchObject({ w: 180, h: 80, x: 0, y: 0 })
+    expect(parseWhiteboardContent({ nodes: [{ id: 'a', kind: 'sticky' }, { id: 'a', kind: 'sticky' }] }).ok).toBe(false)
+    expect(parseWhiteboardContent({ nodes: [{ id: 'a', kind: 'sticky' }], edges: [{ id: 'e', from: 'a', to: 'b' }] }).ok).toBe(false)
+    expect(parseWhiteboardContent({ nodes: [{ id: 'a', kind: 'sticky', frame: 'nope' }] }).ok).toBe(false)
+    expect(parseWhiteboardContent({ nodes: [{ id: 'a b', kind: 'sticky' }] }).ok).toBe(false)
+    expect(parseWhiteboardContent('{').ok).toBe(false)
+  })
+})
+
+describe('auto-layout', () => {
+  it('"map our release flow" as a 6-node board has no overlaps, left to right', () => {
+    const board = release()
+    expect(overlappingNodes(board).length).toBeGreaterThan(0)
+    const laid = autoLayout(board, 'LR')
+    expect(overlappingNodes(laid)).toEqual([])
+    const x = (id: string) => laid.nodes.find((n) => n.id === id)!.x
+    expect(x('plan')).toBeLessThan(x('branch'))
+    expect(x('branch')).toBeLessThan(x('test'))
+    expect(x('test')).toBeLessThan(x('ship'))
+    expect(x('ship')).toBeLessThan(x('announce'))
+    // test and notes share a layer.
+    expect(x('test')).toBe(x('notes') + (laid.nodes.find((n) => n.id === 'notes')!.w - laid.nodes.find((n) => n.id === 'test')!.w) / 2)
+  })
+
+  it('lays out top down too, and survives a cycle', () => {
+    const board = release()
+    board.edges.push({ id: 'back', from: 'announce', to: 'plan' })
+    const laid = autoLayout(board, 'TB')
+    expect(overlappingNodes(laid)).toEqual([])
+    const y = (id: string) => laid.nodes.find((n) => n.id === id)!.y
+    expect(y('plan')).toBeLessThan(y('ship'))
+  })
+
+  it('fits frames around their stickies, side by side, with nothing overlapping', () => {
+    const r = parseWhiteboardContent({
+      nodes: [
+        { id: 'well', kind: 'frame', text: 'Went well' },
+        { id: 'improve', kind: 'frame', text: 'To improve' },
+        { id: 'actions', kind: 'frame', text: 'Actions' },
+        ...Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, kind: 'sticky', text: `Good ${i}`, frame: 'well' })),
+        ...Array.from({ length: 3 }, (_, i) => ({ id: `i${i}`, kind: 'sticky', text: `Fix ${i}`, frame: 'improve' })),
+        { id: 'a0', kind: 'sticky', text: 'Do it', frame: 'actions' },
+      ],
+    })
+    if (!r.ok) throw new Error(r.error)
+    const laid = autoLayout(r.content)
+    expect(overlappingNodes(laid)).toEqual([])
+    const frame = laid.nodes.find((n) => n.id === 'well')!
+    for (const n of laid.nodes.filter((n) => n.frame === 'well')) {
+      expect(n.x).toBeGreaterThanOrEqual(frame.x)
+      expect(n.y).toBeGreaterThanOrEqual(frame.y)
+      expect(n.x + n.w).toBeLessThanOrEqual(frame.x + frame.w)
+      expect(n.y + n.h).toBeLessThanOrEqual(frame.y + frame.h)
+    }
+    const improve = laid.nodes.find((n) => n.id === 'improve')!
+    expect(improve.x).toBeGreaterThan(frame.x + frame.w)
+  })
+
+  it('reads membership from geometry when nodes carry no frame', () => {
+    const r = parseWhiteboardContent({
+      nodes: [
+        { id: 'f', kind: 'frame', x: 0, y: 0, w: 400, h: 400, text: 'F' },
+        { id: 's', kind: 'sticky', x: 50, y: 50, text: 'inside' },
+        { id: 'o', kind: 'sticky', x: 1000, y: 1000, text: 'outside' },
+      ],
+    })
+    if (!r.ok) throw new Error(r.error)
+    const laid = autoLayout(r.content)
+    expect(laid.nodes.find((n) => n.id === 's')!.frame).toBe('f')
+    expect(laid.nodes.find((n) => n.id === 'o')!.frame).toBeUndefined()
+    expect(overlappingNodes(laid)).toEqual([])
+  })
+})
+
+describe('edges', () => {
+  it('routes from side to side and follows a moved node', () => {
+    const a = { x: 0, y: 0, w: 100, h: 50 }
+    const b = { x: 300, y: 0, w: 100, h: 50 }
+    expect(edgeRoute(a, b)).toEqual([{ x: 100, y: 25 }, { x: 300, y: 25 }])
+    const moved = { ...b, y: 200 }
+    const route = edgeRoute(a, moved)
+    expect(route).toEqual([{ x: 100, y: 25 }, { x: 200, y: 25 }, { x: 200, y: 225 }, { x: 300, y: 225 }])
+    // Straight below: vertical, from bottom side to top side.
+    expect(edgeRoute(a, { x: 0, y: 200, w: 100, h: 50 })).toEqual([{ x: 50, y: 50 }, { x: 50, y: 200 }])
+    expect(routeMidpoint([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual({ x: 5, y: 0 })
+  })
+})
+
+describe('agent edits', () => {
+  it('targets nodes and edges by id', () => {
+    const board = release()
+    const r = applyWhiteboardEdits(board, [
+      { op: 'add_node', node: { id: 'retro', kind: 'sticky', text: 'Retro', color: 'pink' } },
+      { op: 'add_edge', edge: { id: 'e7', from: 'announce', to: 'retro' } },
+      { op: 'update_node', id: 'ship', set: { text: 'Ship it' } },
+      { op: 'remove_node', id: 'notes' },
+      { op: 'layout', direction: 'LR' },
+    ])
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.content.nodes.find((n) => n.id === 'ship')!.text).toBe('Ship it')
+    expect(r.content.edges.map((e) => e.id)).toEqual(['e1', 'e2', 'e4', 'e6', 'e7'])
+    expect(r.changed).toEqual(expect.arrayContaining(['retro', 'e7', 'ship', 'notes', 'e3', 'e5', 'layout']))
+    expect(overlappingNodes(r.content)).toEqual([])
+    expect(applyWhiteboardEdits(board, [{ op: 'update_node', id: 'ghost', set: { text: 'x' } }]).ok).toBe(false)
+    expect(applyWhiteboardEdits(board, [{ op: 'add_edge', edge: { id: 'e9', from: 'plan', to: 'ghost' } }]).ok).toBe(false)
+  })
+
+  it('describes the board for read_artifact', () => {
+    const text = describeWhiteboardForAgent(release())
+    expect(text).toContain('Whiteboard: 6 nodes, 6 edges.')
+    expect(text).toContain('- notes sticky yellow at (0, 0) 160×120: "Write release notes"')
+    expect(text).toContain('- edge e6: ship → announce "after"')
+  })
+
+  it('bounds cover every node', () => {
+    const laid = autoLayout(release())
+    const b = whiteboardBounds(laid, 10)
+    for (const n of laid.nodes) {
+      expect(n.x).toBeGreaterThanOrEqual(b.x)
+      expect(n.x + n.w).toBeLessThanOrEqual(b.x + b.w)
+    }
+  })
+})
+
+describe('version debounce', () => {
+  it('saves at most once per window, the latest content, and flushes on demand', () => {
+    const timers: Array<() => void> = []
+    const saves: number[] = []
+    const d = createVersionDebouncer<number>({
+      wait: 10_000,
+      save: (v) => saves.push(v),
+      setTimer: (fn) => timers.push(fn) - 1,
+      clearTimer: () => {},
+    })
+    d.edit(1)
+    d.edit(2)
+    d.edit(3)
+    expect(timers).toHaveLength(1)
+    expect(saves).toEqual([])
+    timers[0]!()
+    expect(saves).toEqual([3])
+    d.edit(4)
+    expect(timers).toHaveLength(2)
+    d.flush()
+    expect(saves).toEqual([3, 4])
+    expect(d.pending).toBe(false)
+    d.edit(5)
+    d.cancel()
+    d.flush()
+    expect(saves).toEqual([3, 4])
+  })
+})

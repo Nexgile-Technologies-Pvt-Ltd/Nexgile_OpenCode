@@ -1,0 +1,585 @@
+/**
+ * WhiteboardBoard: the editable board of a whiteboard artifact (Beta) (ART-50, #283).
+ *
+ * Pan (drag the background, or scroll) and zoom (Ctrl/⌘ + scroll, the zoom buttons, fit);
+ * select (click, Shift+click, Shift+drag a box), drag, resize (the corner handle), add a sticky
+ * or a shape, connect (drag from a node's ○ handle onto another node), edit text (double-click
+ * or Enter), colour, delete, a minimap, and PNG/SVG export of the whole board. Edges are drawn
+ * from the nodes' boxes on every frame, so they stay attached while nodes move.
+ *
+ * Keyboard: Tab moves between nodes (each node is a named button), Enter edits its text,
+ * Delete removes the selection, arrows nudge it, Escape clears it.
+ *
+ * The board owns no storage: `onChange` gets each new content, and `onSaveVersion` gets the
+ * board at most once per 10 s of editing (and when focus leaves it), saved by the host as the
+ * person's version (ART-39 rules for conflicts).
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { Download, Maximize, Minus, Plus, Shapes, StickyNote, Trash2, Workflow } from 'lucide-react'
+import {
+  autoLayout,
+  createVersionDebouncer,
+  edgeRoute,
+  routeMidpoint,
+  whiteboardBounds,
+  WHITEBOARD_COLORS,
+  WHITEBOARD_DEFAULT_SIZE,
+  type WhiteboardColor,
+  type WhiteboardContent,
+  type WhiteboardNode,
+} from '@nexgile/shared/artifact-types/whiteboard'
+import { cn } from '../../../lib/utils'
+import { TurnIconButton } from '../../chat/turn/TurnIconButton'
+import { downloadBytes, svgToPng } from '../../canvas/canvas-export'
+import { nodeFill, renderWhiteboardSvg, WHITEBOARD_PALETTES, type WhiteboardPalette } from './whiteboard-svg'
+
+export const WHITEBOARD_SAVE_EVERY_MS = 10_000
+const MIN_SCALE = 0.1
+const MAX_SCALE = 4
+const MINIMAP_W = 160
+const MINIMAP_H = 100
+
+export interface WhiteboardBoardProps {
+  content: WhiteboardContent
+  onChange?: (content: WhiteboardContent) => void
+  /** The board after edits, at most once per 10 s of editing and when focus leaves the board */
+  onSaveVersion?: (content: WhiteboardContent) => void
+  label: string
+  /** File name stem for exports */
+  title?: string
+  height?: number
+  theme?: 'light' | 'dark'
+  className?: string
+}
+
+interface View {
+  scale: number
+  x: number
+  y: number
+}
+
+type Drag =
+  | { kind: 'pan'; startX: number; startY: number; view: View }
+  | { kind: 'move'; startX: number; startY: number; origin: Map<string, { x: number; y: number }>; moved: boolean }
+  | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
+  | { kind: 'connect'; from: string; x: number; y: number }
+  | { kind: 'marquee'; x0: number; y0: number; x: number; y: number }
+
+let idCounter = 0
+function newId(prefix: string, content: WhiteboardContent): string {
+  const taken = new Set([...content.nodes.map((n) => n.id), ...content.edges.map((e) => e.id)])
+  let id: string
+  do id = `${prefix}-${Date.now().toString(36)}${(idCounter++).toString(36)}`
+  while (taken.has(id))
+  return id
+}
+
+export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title = 'whiteboard', height = 560, theme = 'light', className }: WhiteboardBoardProps) {
+  const { t } = useTranslation()
+  const readOnly = !onChange
+  const palette: WhiteboardPalette = WHITEBOARD_PALETTES[theme]
+  const areaRef = React.useRef<HTMLDivElement>(null)
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const [view, setView] = React.useState<View>({ scale: 1, x: 40, y: 40 })
+  const [selected, setSelected] = React.useState<Set<string>>(new Set())
+  const [editing, setEditing] = React.useState<string | null>(null)
+  const [drag, setDrag] = React.useState<Drag | null>(null)
+  const [size, setSize] = React.useState({ w: 800, h: height })
+  const latest = React.useRef(content)
+  latest.current = content
+
+  const saver = React.useMemo(
+    () => createVersionDebouncer<WhiteboardContent>({ wait: WHITEBOARD_SAVE_EVERY_MS, save: (c) => onSaveVersion?.(c) }),
+    [onSaveVersion],
+  )
+  React.useEffect(() => () => saver.flush(), [saver])
+
+  const change = React.useCallback(
+    (next: WhiteboardContent) => {
+      if (!onChange) return
+      onChange(next)
+      saver.edit(next)
+    },
+    [onChange, saver],
+  )
+
+  React.useEffect(() => {
+    const el = areaRef.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ w: entry.contentRect.width, h: entry.contentRect.height })
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const toBoard = (clientX: number, clientY: number) => {
+    const rect = areaRef.current!.getBoundingClientRect()
+    return { x: (clientX - rect.left - view.x) / view.scale, y: (clientY - rect.top - view.y) / view.scale }
+  }
+
+  const fit = React.useCallback(() => {
+    const b = whiteboardBounds(latest.current, 40)
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(size.w / b.w, size.h / b.h)))
+    setView({ scale, x: (size.w - b.w * scale) / 2 - b.x * scale, y: (size.h - b.h * scale) / 2 - b.y * scale })
+  }, [size])
+
+  // Fit once the area has its size.
+  const fitted = React.useRef(false)
+  React.useEffect(() => {
+    if (fitted.current || size.w <= 0) return
+    fitted.current = true
+    fit()
+  }, [size, fit])
+
+  const zoomAt = (factor: number, cx = size.w / 2, cy = size.h / 2) => {
+    setView((v) => {
+      const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor))
+      const r = scale / v.scale
+      return { scale, x: cx - r * (cx - v.x), y: cy - r * (cy - v.y) }
+    })
+  }
+
+  // ── Edits ─────────────────────────────────────────────────────────────────
+
+  const nodeById = React.useMemo(() => new Map(content.nodes.map((n) => [n.id, n])), [content.nodes])
+
+  const addNode = (kind: 'sticky' | 'shape') => {
+    const { w, h } = WHITEBOARD_DEFAULT_SIZE[kind]
+    const center = toBoard(areaRef.current!.getBoundingClientRect().left + size.w / 2, areaRef.current!.getBoundingClientRect().top + size.h / 2)
+    // Step new nodes so several adds never stack exactly.
+    const offset = (content.nodes.length % 5) * 24
+    const node: WhiteboardNode = {
+      id: newId(kind, content),
+      kind,
+      x: Math.round(center.x - w / 2 + offset),
+      y: Math.round(center.y - h / 2 + offset),
+      w,
+      h,
+      text: '',
+      ...(kind === 'sticky' ? { color: 'yellow' as const } : {}),
+    }
+    change({ ...content, nodes: [...content.nodes, node] })
+    setSelected(new Set([node.id]))
+    setEditing(node.id)
+  }
+
+  const removeSelected = () => {
+    if (selected.size === 0) return
+    change({
+      nodes: content.nodes.filter((n) => !selected.has(n.id)).map((n) => (n.frame && selected.has(n.frame) ? { ...n, frame: undefined } : n)),
+      edges: content.edges.filter((e) => !selected.has(e.id) && !selected.has(e.from) && !selected.has(e.to)),
+    })
+    setSelected(new Set())
+  }
+
+  const setColor = (color: WhiteboardColor) => {
+    change({ ...content, nodes: content.nodes.map((n) => (selected.has(n.id) && n.kind !== 'text' ? { ...n, color } : n)) })
+  }
+
+  const setText = (id: string, text: string) => {
+    change({ ...content, nodes: content.nodes.map((n) => (n.id === id ? { ...n, text } : n)) })
+  }
+
+  const nudge = (dx: number, dy: number) => {
+    const moving = withFrameMembers(selected)
+    change({ ...content, nodes: content.nodes.map((n) => (moving.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) })
+  }
+
+  /** The selection plus the nodes of selected frames, which move with them. */
+  const withFrameMembers = (ids: Set<string>) => {
+    const out = new Set(ids)
+    for (const n of content.nodes) if (n.frame && ids.has(n.frame)) out.add(n.id)
+    return out
+  }
+
+  // ── Pointer ───────────────────────────────────────────────────────────────
+
+  const onBackgroundPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    if (editing) setEditing(null)
+    if (e.shiftKey && !readOnly) {
+      const p = toBoard(e.clientX, e.clientY)
+      setDrag({ kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y })
+    } else {
+      setSelected(new Set())
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, view })
+    }
+  }
+
+  const onNodePointerDown = (e: React.PointerEvent, node: WhiteboardNode) => {
+    if (e.button !== 0 || editing === node.id) return
+    e.stopPropagation()
+    areaRef.current?.setPointerCapture(e.pointerId)
+    let next = selected
+    if (e.shiftKey) {
+      next = new Set(selected)
+      if (next.has(node.id)) next.delete(node.id)
+      else next.add(node.id)
+    } else if (!selected.has(node.id)) next = new Set([node.id])
+    setSelected(next)
+    if (readOnly) return
+    const moving = withFrameMembers(next)
+    setDrag({
+      kind: 'move',
+      startX: e.clientX,
+      startY: e.clientY,
+      origin: new Map(content.nodes.filter((n) => moving.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }])),
+      moved: false,
+    })
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag) return
+    if (drag.kind === 'pan') {
+      setView({ ...drag.view, x: drag.view.x + e.clientX - drag.startX, y: drag.view.y + e.clientY - drag.startY })
+    } else if (drag.kind === 'move') {
+      const dx = (e.clientX - drag.startX) / view.scale
+      const dy = (e.clientY - drag.startY) / view.scale
+      if (!drag.moved && Math.hypot(dx, dy) < 2) return
+      if (!drag.moved) setDrag({ ...drag, moved: true })
+      change({
+        ...latest.current,
+        nodes: latest.current.nodes.map((n) => {
+          const o = drag.origin.get(n.id)
+          return o ? { ...n, x: Math.round(o.x + dx), y: Math.round(o.y + dy) } : n
+        }),
+      })
+    } else if (drag.kind === 'resize') {
+      const dx = (e.clientX - drag.startX) / view.scale
+      const dy = (e.clientY - drag.startY) / view.scale
+      change({
+        ...latest.current,
+        nodes: latest.current.nodes.map((n) => (n.id === drag.id ? { ...n, w: Math.max(40, Math.round(drag.w + dx)), h: Math.max(32, Math.round(drag.h + dy)) } : n)),
+      })
+    } else {
+      const p = toBoard(e.clientX, e.clientY)
+      setDrag({ ...drag, x: p.x, y: p.y })
+    }
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (!drag) return
+    if (drag.kind === 'connect') {
+      const p = toBoard(e.clientX, e.clientY)
+      const target = [...content.nodes].reverse().find((n) => n.id !== drag.from && n.kind !== 'frame' && p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h)
+      if (target && !content.edges.some((ed) => ed.from === drag.from && ed.to === target.id)) {
+        change({ ...content, edges: [...content.edges, { id: newId('edge', content), from: drag.from, to: target.id }] })
+      }
+    } else if (drag.kind === 'marquee') {
+      const x0 = Math.min(drag.x0, drag.x)
+      const y0 = Math.min(drag.y0, drag.y)
+      const x1 = Math.max(drag.x0, drag.x)
+      const y1 = Math.max(drag.y0, drag.y)
+      setSelected(new Set(content.nodes.filter((n) => n.x >= x0 && n.y >= y0 && n.x + n.w <= x1 && n.y + n.h <= y1).map((n) => n.id)))
+    }
+    setDrag(null)
+  }
+
+  const onWheel = (e: React.WheelEvent) => {
+    const rect = areaRef.current!.getBoundingClientRect()
+    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.002), e.clientX - rect.left, e.clientY - rect.top)
+    else setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+  }
+
+  // ── Keyboard ──────────────────────────────────────────────────────────────
+
+  const onNodeKeyDown = (e: React.KeyboardEvent, node: WhiteboardNode) => {
+    if (editing) return
+    if (e.key === 'Enter' && !readOnly) {
+      e.preventDefault()
+      setSelected(new Set([node.id]))
+      setEditing(node.id)
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && !readOnly) {
+      e.preventDefault()
+      removeSelected()
+    } else if (e.key === 'Escape') {
+      setSelected(new Set())
+    } else if (e.key.startsWith('Arrow') && !readOnly && selected.size > 0) {
+      e.preventDefault()
+      const step = e.shiftKey ? 32 : 8
+      nudge(e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0)
+    }
+  }
+
+  const onNodeFocus = (node: WhiteboardNode) => {
+    if (!selected.has(node.id) || selected.size > 1) setSelected(new Set([node.id]))
+    // Keep the focused node in view.
+    const left = node.x * view.scale + view.x
+    const top = node.y * view.scale + view.y
+    if (left < 0 || top < 0 || left + node.w * view.scale > size.w || top + node.h * view.scale > size.h) {
+      setView((v) => ({ ...v, x: size.w / 2 - (node.x + node.w / 2) * v.scale, y: size.h / 2 - (node.y + node.h / 2) * v.scale }))
+    }
+  }
+
+  const onBlurWithin = (e: React.FocusEvent) => {
+    if (rootRef.current && e.relatedTarget instanceof Node && rootRef.current.contains(e.relatedTarget)) return
+    saver.flush()
+  }
+
+  // ── Export ────────────────────────────────────────────────────────────────
+
+  const exportBoard = async (format: 'png' | 'svg') => {
+    const { svg, width, height: h } = renderWhiteboardSvg(content, palette)
+    const stem = title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'whiteboard'
+    if (format === 'svg') downloadBytes(svg, `${stem}.svg`, 'image/svg+xml')
+    else downloadBytes(await svgToPng(svg, width, h, 2), `${stem}.png`, 'image/png')
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  const frames = content.nodes.filter((n) => n.kind === 'frame')
+  const others = content.nodes.filter((n) => n.kind !== 'frame')
+  const single = selected.size === 1 ? nodeById.get([...selected][0]!) : undefined
+  const bounds = whiteboardBounds(content, 40)
+  const miniScale = Math.min(MINIMAP_W / bounds.w, MINIMAP_H / bounds.h)
+  const viewport = { x: -view.x / view.scale, y: -view.y / view.scale, w: size.w / view.scale, h: size.h / view.scale }
+
+  const renderNode = (node: WhiteboardNode) => {
+    const isSelected = selected.has(node.id)
+    const frame = node.kind === 'frame'
+    const kindLabel = t(`whiteboard.kind.${node.kind}`)
+    return (
+      <div
+        key={node.id}
+        role="button"
+        tabIndex={0}
+        aria-label={node.text ? `${kindLabel}: ${node.text}` : kindLabel}
+        aria-pressed={isSelected}
+        data-wb-node={node.id}
+        data-wb-kind={node.kind}
+        className={cn(
+          'absolute outline-none',
+          frame ? 'rounded-xl border' : node.kind === 'sticky' ? 'rounded shadow-minimal' : node.kind === 'shape' ? 'border-[1.5px]' : '',
+          node.kind === 'shape' && (node.shape === 'ellipse' ? 'rounded-[50%]' : node.shape === 'rect' ? '' : 'rounded-xl'),
+          isSelected && 'ring-2 ring-accent ring-offset-1',
+          'focus-visible:ring-2 focus-visible:ring-accent',
+        )}
+        style={{
+          left: node.x,
+          top: node.y,
+          width: node.w,
+          height: node.h,
+          background: node.kind === 'text' ? 'transparent' : nodeFill(node, palette),
+          borderColor: frame ? palette.frameStroke : palette.shapeStroke,
+          color: palette.text,
+          clipPath: node.kind === 'shape' && node.shape === 'diamond' ? 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' : undefined,
+        }}
+        onPointerDown={(e) => onNodePointerDown(e, node)}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          if (!readOnly) setEditing(node.id)
+        }}
+        onKeyDown={(e) => onNodeKeyDown(e, node)}
+        onFocus={() => onNodeFocus(node)}
+      >
+        {editing === node.id ? (
+          <textarea
+            autoFocus
+            aria-label={t('whiteboard.editText')}
+            data-wb-editor=""
+            className="h-full w-full resize-none bg-transparent p-2.5 text-[15px] leading-snug outline-none"
+            style={{ color: palette.text }}
+            defaultValue={node.text}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+                e.preventDefault()
+                setText(node.id, e.currentTarget.value)
+                setEditing(null)
+                ;(e.currentTarget.parentElement as HTMLElement | null)?.focus()
+              }
+            }}
+            onBlur={(e) => {
+              if (e.currentTarget.value !== node.text) setText(node.id, e.currentTarget.value)
+              setEditing(null)
+            }}
+          />
+        ) : (
+          <div
+            className={cn(
+              'pointer-events-none h-full w-full overflow-hidden whitespace-pre-wrap break-words leading-snug',
+              frame ? 'px-3 py-2 text-[16px] font-semibold' : node.kind === 'shape' ? 'flex items-center justify-center p-2.5 text-center text-[15px]' : node.kind === 'text' ? 'p-2.5 text-[18px]' : 'p-2.5 text-[15px]',
+            )}
+          >
+            {node.text}
+          </div>
+        )}
+        {isSelected && !readOnly && selected.size === 1 && editing !== node.id && (
+          <>
+            {node.kind !== 'frame' && (
+              <span
+                role="presentation"
+                title={t('whiteboard.connect')}
+                data-wb-connect={node.id}
+                className="absolute -right-3 top-1/2 size-4 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-accent bg-background"
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  areaRef.current?.setPointerCapture(e.pointerId)
+                  const p = toBoard(e.clientX, e.clientY)
+                  setDrag({ kind: 'connect', from: node.id, x: p.x, y: p.y })
+                }}
+              />
+            )}
+            <span
+              role="presentation"
+              title={t('whiteboard.resize')}
+              data-wb-resize={node.id}
+              className="absolute -bottom-1.5 -right-1.5 size-3 cursor-nwse-resize rounded-sm border-2 border-accent bg-background"
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                areaRef.current?.setPointerCapture(e.pointerId)
+                setDrag({ kind: 'resize', id: node.id, startX: e.clientX, startY: e.clientY, w: node.w, h: node.h })
+              }}
+            />
+          </>
+        )}
+      </div>
+    )
+  }
+
+  const connectFrom = drag?.kind === 'connect' ? nodeById.get(drag.from) : undefined
+
+  return (
+    <div
+      ref={rootRef}
+      className={cn('flex flex-col overflow-hidden rounded-md border border-subtle', className)}
+      style={{ background: palette.background }}
+      onBlur={onBlurWithin}
+      data-whiteboard=""
+    >
+      <div className="flex h-10 flex-wrap items-center gap-1 border-b border-subtle bg-background px-2">
+        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent" data-wb-beta="">
+          {t('whiteboard.beta')}
+        </span>
+        <span className="hidden truncate text-[12px] text-tertiary sm:inline">{t('whiteboard.betaNotice')}</span>
+        <span className="flex-1" />
+        {!readOnly && (
+          <>
+            <TurnIconButton aria-label={t('whiteboard.addSticky')} tooltip icon={<StickyNote />} onClick={() => addNode('sticky')} />
+            <TurnIconButton aria-label={t('whiteboard.addShape')} tooltip icon={<Shapes />} onClick={() => addNode('shape')} />
+            <TurnIconButton aria-label={t('whiteboard.tidy')} tooltip icon={<Workflow />} onClick={() => change(autoLayout(content, 'LR'))} />
+            {selected.size > 0 && (
+              <>
+                <div role="group" aria-label={t('whiteboard.color')} className="flex items-center gap-0.5 px-1">
+                  {WHITEBOARD_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={t(`whiteboard.colors.${c}`)}
+                      className={cn('size-4 rounded-full border border-subtle', single?.color === c && 'ring-2 ring-accent')}
+                      style={{ background: palette.sticky[c] }}
+                      onClick={() => setColor(c)}
+                    />
+                  ))}
+                </div>
+                <TurnIconButton aria-label={t('whiteboard.delete')} tooltip icon={<Trash2 />} onClick={removeSelected} />
+              </>
+            )}
+          </>
+        )}
+        <TurnIconButton aria-label={t('whiteboard.zoomOut')} tooltip icon={<Minus />} onClick={() => zoomAt(1 / 1.25)} />
+        <span className="w-10 text-center text-[11px] tabular-nums text-tertiary">{Math.round(view.scale * 100)}%</span>
+        <TurnIconButton aria-label={t('whiteboard.zoomIn')} tooltip icon={<Plus />} onClick={() => zoomAt(1.25)} />
+        <TurnIconButton aria-label={t('whiteboard.zoomToFit')} tooltip icon={<Maximize />} onClick={fit} />
+        <TurnIconButton aria-label={t('whiteboard.exportPng')} tooltip icon={<Download />} onClick={() => void exportBoard('png')} />
+        <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
+          {t('whiteboard.exportSvg')}
+        </button>
+      </div>
+
+      <div
+        ref={areaRef}
+        role="application"
+        aria-label={label}
+        aria-roledescription={t('whiteboard.roleDescription')}
+        className="relative overflow-hidden"
+        style={{ height, cursor: drag?.kind === 'pan' ? 'grabbing' : 'default', touchAction: 'none' }}
+        onPointerDown={onBackgroundPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onWheel={onWheel}
+        data-testid="whiteboard-area"
+      >
+        <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
+          {frames.map(renderNode)}
+          <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden>
+            <defs>
+              <marker id="wb-live-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0 0L10 5L0 10z" fill={palette.line} />
+              </marker>
+            </defs>
+            {content.edges.map((edge) => {
+              const from = nodeById.get(edge.from)
+              const to = nodeById.get(edge.to)
+              if (!from || !to) return null
+              const pts = edgeRoute(from, to)
+              const mid = routeMidpoint(pts)
+              return (
+                <g key={edge.id} data-wb-edge={edge.id} data-wb-from={edge.from} data-wb-to={edge.to}>
+                  <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={palette.line} strokeWidth={2} markerEnd="url(#wb-live-arrow)" />
+                  {edge.label && (
+                    <text x={mid.x} y={mid.y - 6} textAnchor="middle" fontSize={13} fill={palette.muted} paintOrder="stroke" stroke={palette.background} strokeWidth={4}>
+                      {edge.label}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+            {connectFrom && drag?.kind === 'connect' && (
+              <line x1={connectFrom.x + connectFrom.w} y1={connectFrom.y + connectFrom.h / 2} x2={drag.x} y2={drag.y} stroke={palette.line} strokeWidth={2} strokeDasharray="6 4" />
+            )}
+            {drag?.kind === 'marquee' && (
+              <rect x={Math.min(drag.x0, drag.x)} y={Math.min(drag.y0, drag.y)} width={Math.abs(drag.x - drag.x0)} height={Math.abs(drag.y - drag.y0)} fill="none" stroke={palette.line} strokeDasharray="4 4" />
+            )}
+          </svg>
+          {others.map(renderNode)}
+        </div>
+
+        {content.nodes.length > 0 && (
+          <svg
+            className="absolute bottom-2 right-2 rounded-sm border border-subtle bg-background/90"
+            width={MINIMAP_W}
+            height={MINIMAP_H}
+            role="img"
+            aria-label={t('whiteboard.minimap')}
+            data-wb-minimap=""
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              const rect = e.currentTarget.getBoundingClientRect()
+              const bx = bounds.x + (e.clientX - rect.left) / miniScale
+              const by = bounds.y + (e.clientY - rect.top) / miniScale
+              setView((v) => ({ ...v, x: size.w / 2 - bx * v.scale, y: size.h / 2 - by * v.scale }))
+            }}
+          >
+            {content.nodes.map((n) => (
+              <rect
+                key={n.id}
+                x={(n.x - bounds.x) * miniScale}
+                y={(n.y - bounds.y) * miniScale}
+                width={Math.max(1, n.w * miniScale)}
+                height={Math.max(1, n.h * miniScale)}
+                fill={n.kind === 'frame' ? 'none' : nodeFill(n, palette) === 'none' ? palette.muted : nodeFill(n, palette)}
+                stroke={n.kind === 'frame' ? palette.frameStroke : 'none'}
+              />
+            ))}
+            <rect
+              x={(viewport.x - bounds.x) * miniScale}
+              y={(viewport.y - bounds.y) * miniScale}
+              width={viewport.w * miniScale}
+              height={viewport.h * miniScale}
+              fill="none"
+              stroke="currentColor"
+              className="text-accent"
+              strokeWidth={1.5}
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  )
+}
