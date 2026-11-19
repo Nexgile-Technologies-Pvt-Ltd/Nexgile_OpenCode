@@ -1,0 +1,143 @@
+/**
+ * Artifact validation (ART-07, #240): ids, names, descriptions, icons, types,
+ * and the size limit. Every refusal names the field, so the agent can fix
+ * exactly that and try again.
+ */
+
+import { randomBytes } from 'crypto';
+import { ARTIFACT_LIMITS, ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
+
+/** An artifact id is its folder's name: lowercase words and digits joined by '-'. Never path-like. */
+export const ARTIFACT_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_ID_LENGTH = 64;
+const ID_NAME_PART_LENGTH = 40;
+
+export function isArtifactId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= MAX_ID_LENGTH && ARTIFACT_ID_PATTERN.test(id);
+}
+
+/** A new id: the name in kebab case, then six random hex digits, so two artifacts of one name never share a folder. */
+export function newArtifactId(name: string, random: () => string = () => randomBytes(3).toString('hex')): string {
+  const kebab = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, ID_NAME_PART_LENGTH)
+    .replace(/-+$/, '');
+  return `${kebab || 'artifact'}-${random()}`;
+}
+
+/** A field that failed validation and why, written for the agent. */
+export interface ArtifactFieldProblem {
+  field: 'type' | 'name' | 'description' | 'icon' | 'language' | 'content';
+  message: string;
+}
+
+const MAX_DESCRIPTION_LENGTH = 300;
+const MAX_ICON_LENGTH = 32;
+const MAX_NAME_LENGTH = 80;
+
+function words(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Sentences in `text`: runs ending in `.`, `!` or `?` followed by a space or
+ * the end. A trailing run without a stop counts as one more sentence.
+ */
+export function countSentences(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/(?<=[.!?])\s+(?=\S)/).filter((part) => part.trim().length > 0).length;
+}
+
+export function validateArtifactName(name: unknown): ArtifactFieldProblem | null {
+  if (typeof name !== 'string' || !name.trim()) {
+    return { field: 'name', message: 'name is required: 2 to 4 words, such as "Launch plan".' };
+  }
+  const count = words(name).length;
+  if (count < ARTIFACT_LIMITS.minNameWords || count > ARTIFACT_LIMITS.maxNameWords) {
+    return {
+      field: 'name',
+      message: `name must be ${ARTIFACT_LIMITS.minNameWords} to ${ARTIFACT_LIMITS.maxNameWords} words; "${name.trim()}" is ${count} word${count === 1 ? '' : 's'}.`,
+    };
+  }
+  if (name.trim().length > MAX_NAME_LENGTH) {
+    return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters.` };
+  }
+  return null;
+}
+
+export function validateArtifactDescription(description: unknown): ArtifactFieldProblem | null {
+  if (typeof description !== 'string' || !description.trim()) {
+    return { field: 'description', message: 'description is required: one sentence on what the artifact is.' };
+  }
+  if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
+    return { field: 'description', message: `description must be one sentence of at most ${MAX_DESCRIPTION_LENGTH} characters.` };
+  }
+  const sentences = countSentences(description);
+  if (sentences > 1) {
+    return { field: 'description', message: `description must be one sentence; it has ${sentences}.` };
+  }
+  return null;
+}
+
+export function validateArtifactIcon(icon: unknown): ArtifactFieldProblem | null {
+  if (typeof icon !== 'string' || !icon.trim()) {
+    return { field: 'icon', message: 'icon is required: one generic word, such as "chart" or "calendar".' };
+  }
+  if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(icon.trim()) || icon.trim().length > MAX_ICON_LENGTH) {
+    return { field: 'icon', message: `icon must be one word (letters, digits or '-'); "${icon}" is not.` };
+  }
+  return null;
+}
+
+export function validateArtifactTypeField(type: unknown): ArtifactFieldProblem | null {
+  if (!isArtifactType(type)) {
+    return { field: 'type', message: `type must be one of ${ARTIFACT_TYPES.join(', ')}; "${String(type)}" is not.` };
+  }
+  return null;
+}
+
+/** Problems with the descriptive fields of a new artifact (or a rename), in field order. */
+export function validateArtifactMeta(input: {
+  type?: unknown;
+  name?: unknown;
+  description?: unknown;
+  icon?: unknown;
+  language?: unknown;
+}): ArtifactFieldProblem[] {
+  const problems: ArtifactFieldProblem[] = [];
+  for (const problem of [
+    validateArtifactTypeField(input.type),
+    validateArtifactName(input.name),
+    validateArtifactDescription(input.description),
+    validateArtifactIcon(input.icon),
+  ]) {
+    if (problem) problems.push(problem);
+  }
+  if (input.language !== undefined && (typeof input.language !== 'string' || !/^[A-Za-z0-9+#._-]{1,32}$/.test(input.language))) {
+    problems.push({ field: 'language', message: 'language must be a short language name, such as "typescript".' });
+  }
+  return problems;
+}
+
+/** Bytes of `content` as stored (UTF-8). `data:` URIs are part of the content, so they count. */
+export function artifactContentBytes(content: string): number {
+  return Buffer.byteLength(content, 'utf8');
+}
+
+export function validateArtifactContentSize(content: string): ArtifactFieldProblem | null {
+  const bytes = artifactContentBytes(content);
+  if (bytes > ARTIFACT_LIMITS.maxVersionBytes) {
+    return {
+      field: 'content',
+      message: `content is ${bytes} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version, data: URIs included.`,
+    };
+  }
+  return null;
+}
+
+export type { ArtifactType };
