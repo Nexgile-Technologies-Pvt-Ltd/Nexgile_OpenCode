@@ -33,7 +33,8 @@ function exportSession(): Electron.Session {
   return printSession
 }
 
-export async function printHtmlToPdf(html: string): Promise<Buffer> {
+/** `cssPageSize`: print on the document's own `@page` size with no margins (a deck: one slide a page). */
+export async function printHtmlToPdf(html: string, options: { cssPageSize?: boolean } = {}): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'nexgile-export-'))
   const file = join(dir, `${randomUUID()}.html`)
   await writeFile(file, html, 'utf-8')
@@ -55,11 +56,9 @@ export async function printHtmlToPdf(html: string): Promise<Buffer> {
   try {
     await win.loadFile(file)
     await new Promise(resolve => setTimeout(resolve, RENDER_SETTLE_MS))
-    return await win.webContents.printToPDF({
-      printBackground: true,
-      pageSize: 'A4',
-      margins: { marginType: 'default' },
-    })
+    return await win.webContents.printToPDF(options.cssPageSize
+      ? { printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } }
+      : { printBackground: true, pageSize: 'A4', margins: { marginType: 'default' } })
   } finally {
     if (!win.isDestroyed()) win.destroy()
     await rm(dir, { recursive: true, force: true }).catch(() => {})

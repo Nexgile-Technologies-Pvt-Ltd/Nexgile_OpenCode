@@ -116,7 +116,7 @@ function textBody(el: TextElement, ctx: ShapeCtx, autofit = true): string {
     } else {
       pPr = `<a:pPr algn="${ALGN[el.align]}">${spacing}<a:buNone/></a:pPr>`
     }
-    const rPr = runProps({ size, color: el.color, bold: el.bold, italic: el.italic, font: ctx.font, opacity: el.opacity })
+    const rPr = runProps({ size, color: el.color, bold: el.bold, italic: el.italic, font: el.fontFamily ? primaryFontName(el.fontFamily) : ctx.font, opacity: el.opacity })
     const run = p.text ? `<a:r>${rPr}<a:t>${esc(p.text)}</a:t></a:r>` : ''
     return `<a:p>${pPr}${run}<a:endParaRPr lang="en-US" sz="${fontSz(size)}" dirty="0"/></a:p>`
   })
@@ -156,7 +156,7 @@ function spXml(el: CanvasElement, ctx: ShapeCtx): string {
         ? `<a:ln w="${emu(el.strokeWidth * fit.scale)}">${solidFill(el.stroke, el.opacity)}</a:ln>`
         : '<a:ln><a:noFill/></a:ln>'
       const label: TextElement | undefined = el.text
-        ? { id: el.id, type: 'text', x: el.x, y: el.y, w: el.w, h: el.h, rotate: 0, opacity: el.opacity, paragraphs: el.text.split('\n').map(text => ({ text, level: 0 })), bullets: false, fontSize: el.fontSize, color: el.textColor, bold: el.bold, italic: false, align: 'center', valign: 'middle', lineHeight: 1.2, radius: 0, padding: Math.min(16, el.w / 8) }
+        ? { id: el.id, type: 'text', x: el.x, y: el.y, w: el.w, h: el.h, rotate: 0, opacity: el.opacity, paragraphs: el.text.split('\n').map(text => ({ text, level: 0 })), bullets: false, fontSize: el.fontSize, color: el.textColor, bold: el.bold, italic: false, align: 'center', valign: 'middle', lineHeight: 1.2, radius: 0, padding: Math.min(16, el.w / 8), ...(el.fontFamily && { fontFamily: el.fontFamily }) }
         : undefined
       const body = label ? textBody(label, ctx, false) : '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></p:txBody>'
       return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(el, fit)}${geom}${solidFill(el.fill, el.opacity)}${line}</p:spPr>${body}</p:sp>`

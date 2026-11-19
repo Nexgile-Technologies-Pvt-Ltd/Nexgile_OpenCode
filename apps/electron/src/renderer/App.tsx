@@ -2230,6 +2230,8 @@ export default function App() {
     onReadFileDataUrl: (path: string) => window.electronAPI.readFileDataUrl(path),
     // Read file as binary Uint8Array (used by PDF preview blocks)
     onReadFileBinary: (path: string) => window.electronAPI.readFileBinary(path),
+    // Print an HTML document to a PDF where the person picks (slide decks)
+    onSavePdf: (options: { html: string; defaultFileName: string; title?: string; cssPageSize?: boolean }) => window.electronAPI.savePdfFile(options),
     // Reveal a file in the system file manager (Finder on macOS, Explorer on Windows, etc.)
     onRevealInFinder: (path: string) => {
       window.electronAPI.showInFolder(path).catch(() => {})

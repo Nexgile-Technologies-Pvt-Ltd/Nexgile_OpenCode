@@ -67,6 +67,8 @@ export interface TextElement extends ElementBase {
   fill?: string
   radius: number
   padding: number
+  /** A font stack of its own (else the theme's) */
+  fontFamily?: string
 }
 
 export type ShapeKind = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow'
@@ -82,6 +84,8 @@ export interface ShapeElement extends ElementBase {
   textColor: string
   fontSize: number
   bold: boolean
+  /** A font stack of its own for the label (else the theme's) */
+  fontFamily?: string
 }
 
 export interface ImageElement extends ElementBase {
@@ -128,6 +132,8 @@ export interface TableElement extends ElementBase {
 export type CanvasElement = TextElement | ShapeElement | ImageElement | ChartElement | TableElement
 
 export interface CanvasFrame {
+  /** The slide's or frame's id: its own `"id"` in the spec, else `slide-<n>` / `frame-<n>` (1-based) */
+  id: string
   /** Slide title or design frame name (navigation labels, file names) */
   name: string
   width: number
@@ -175,7 +181,7 @@ export const CANVAS_THEMES: Record<string, CanvasTheme> = {
     name: 'light',
     background: '#FFFFFF',
     foreground: '#1F2937',
-    muted: '#6B7280',
+    muted: '#5B6371',
     accent: '#4F46E5',
     surface: '#F3F4F6',
     onAccent: '#FFFFFF',
@@ -198,39 +204,39 @@ export const CANVAS_THEMES: Record<string, CanvasTheme> = {
     background: '#F0F9FF',
     foreground: '#0C4A6E',
     muted: '#0369A1',
-    accent: '#0284C7',
+    accent: '#0369A1',
     surface: '#E0F2FE',
     onAccent: '#FFFFFF',
     fontFamily: BASE_FONT,
-    palette: ['#0284C7', '#0D9488', '#6366F1', '#F59E0B', '#E11D48', '#7C3AED', '#059669', '#64748B'],
+    palette: ['#0369A1', '#0D9488', '#6366F1', '#F59E0B', '#E11D48', '#7C3AED', '#059669', '#64748B'],
   },
   sunset: {
     name: 'sunset',
     background: '#FFF7ED',
     foreground: '#431407',
     muted: '#9A3412',
-    accent: '#EA580C',
+    accent: '#C2410C',
     surface: '#FFEDD5',
     onAccent: '#FFFFFF',
     fontFamily: BASE_FONT,
-    palette: ['#EA580C', '#DB2777', '#CA8A04', '#7C3AED', '#0891B2', '#65A30D', '#DC2626', '#57534E'],
+    palette: ['#C2410C', '#DB2777', '#CA8A04', '#7C3AED', '#0891B2', '#65A30D', '#DC2626', '#57534E'],
   },
   forest: {
     name: 'forest',
     background: '#F0FDF4',
     foreground: '#14532D',
     muted: '#15803D',
-    accent: '#16A34A',
+    accent: '#15803D',
     surface: '#DCFCE7',
     onAccent: '#FFFFFF',
     fontFamily: BASE_FONT,
-    palette: ['#16A34A', '#0891B2', '#CA8A04', '#9333EA', '#DC2626', '#4D7C0F', '#0F766E', '#78716C'],
+    palette: ['#15803D', '#0891B2', '#CA8A04', '#9333EA', '#DC2626', '#4D7C0F', '#0F766E', '#78716C'],
   },
   mono: {
     name: 'mono',
     background: '#FAFAFA',
     foreground: '#111111',
-    muted: '#737373',
+    muted: '#636363',
     accent: '#111111',
     surface: '#EDEDED',
     onAccent: '#FFFFFF',
@@ -290,16 +296,22 @@ function color(value: unknown, fallback: string | undefined): string | undefined
   return normalizeColor(value) ?? fallback
 }
 
+/** A font stack from the spec, or undefined: names reach CSS and XML, so only letters, digits, spaces, commas, quotes and dashes pass. */
+function fontStack(value: unknown): string | undefined {
+  const font = str(value, 200)?.trim()
+  return font && /^[\w\s,'"-]+$/.test(font) ? font : undefined
+}
+
 // ── Theme resolution ─────────────────────────────────────────────────────────
 
-export function resolveTheme(value: unknown): CanvasTheme {
-  if (typeof value === 'string') return CANVAS_THEMES[value] ?? CANVAS_THEMES.light!
-  if (!isObject(value)) return CANVAS_THEMES.light!
-  const base = (typeof value.base === 'string' && CANVAS_THEMES[value.base]) || CANVAS_THEMES.light!
+export function resolveTheme(value: unknown, fallback: CanvasTheme = CANVAS_THEMES.light!): CanvasTheme {
+  if (typeof value === 'string') return CANVAS_THEMES[value] ?? fallback
+  if (!isObject(value)) return fallback
+  const base = (typeof value.base === 'string' && CANVAS_THEMES[value.base]) || fallback
   const palette = Array.isArray(value.palette)
     ? value.palette.map(c => normalizeColor(c)).filter((c): c is string => !!c)
     : []
-  const font = str(value.fontFamily ?? value.font, 200)
+  const font = fontStack(value.fontFamily ?? value.font)
   return {
     name: 'custom',
     background: color(value.background, base.background),
@@ -309,7 +321,7 @@ export function resolveTheme(value: unknown): CanvasTheme {
     surface: color(value.surface, base.surface),
     onAccent: color(value.onAccent, base.onAccent),
     // Font names reach CSS and XML: keep letters, digits, spaces, commas, quotes and dashes only.
-    fontFamily: font && /^[\w\s,'"-]+$/.test(font) ? font : base.fontFamily,
+    fontFamily: font ?? base.fontFamily,
     palette: palette.length > 0 ? palette : base.palette,
   }
 }
@@ -413,6 +425,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         fill: color(raw.fill, undefined),
         radius: num(raw.radius, 0, 0, 1000),
         padding: num(raw.padding, raw.fill ? 16 : 0, 0, 400),
+        ...withFont(raw),
       }
     }
     case 'shape': {
@@ -433,6 +446,7 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         textColor: color(raw.textColor ?? raw.color, theme.foreground),
         fontSize: num(raw.fontSize, 20, 6, 400),
         bold: bool(raw.bold, false),
+        ...withFont(raw),
       }
     }
     case 'image': {
@@ -492,6 +506,11 @@ export function parseElement(raw: unknown, ctx: ElementContext): CanvasElement {
         ctx.path,
       )
   }
+}
+
+function withFont(raw: Json): { fontFamily?: string } {
+  const font = fontStack(raw.fontFamily ?? raw.font)
+  return font ? { fontFamily: font } : {}
 }
 
 function padRow(row: string[], width: number): string[] {
@@ -645,7 +664,7 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
     case 'section': {
       els.push({ id: ctx.next(), type: 'shape', shape: 'rect', x: 0, y: 0, w: W, h: H, rotate: 0, opacity: 1, fill: theme.accent, strokeWidth: 0, radius: 0, textColor: theme.onAccent, fontSize: 20, bold: false })
       els.push(textEl(ctx, { x: margin, y: H * 0.3, w: bodyW, h: H * 0.25, text: title ?? '', fontSize: 56, bold: true, color: theme.onAccent, valign: 'bottom' }))
-      if (subtitle) els.push(textEl(ctx, { x: margin, y: H * 0.58, w: bodyW, h: H * 0.2, text: subtitle, fontSize: 26, color: theme.onAccent, opacity: 0.85 }))
+      if (subtitle) els.push(textEl(ctx, { x: margin, y: H * 0.58, w: bodyW, h: H * 0.2, text: subtitle, fontSize: 26, color: theme.onAccent }))
       break
     }
     case 'bullets': {
@@ -718,6 +737,12 @@ function compileSlide(raw: Json, layout: SlideLayout, ctx: LayoutContext): Canva
 
 // ── Top-level compile ───────────────────────────────────────────────────────
 
+/** A slide's id: its own `"id"` (trimmed, at most 100 characters), else `slide-<n>` (1-based). */
+export function slideIdOf(raw: unknown, index: number): string {
+  const id = isObject(raw) ? raw.id : undefined
+  return typeof id === 'string' && id.trim() ? id.trim().slice(0, 100) : `slide-${index + 1}`
+}
+
 function compileSlides(spec: Json, theme: CanvasTheme): CanvasFrame[] {
   const slides = spec.slides
   if (!Array.isArray(slides) || slides.length === 0) {
@@ -739,11 +764,12 @@ function compileSlides(spec: Json, theme: CanvasTheme): CanvasFrame[] {
     const decorated = layout !== 'title' && layout !== 'section'
     if (decorated && (slideNumbers || footer)) {
       const margin = Math.round(W / 16)
-      if (footer) elements.push(textEl(ctx, { x: margin, y: H - 44, w: W / 2, h: 28, text: footer, fontSize: 14, color: theme.muted }))
-      if (slideNumbers) elements.push(textEl(ctx, { x: W - margin - 120, y: H - 44, w: 120, h: 28, text: String(index + 1), fontSize: 14, color: theme.muted, align: 'right' }))
+      if (footer) elements.push(textEl(ctx, { x: margin, y: H - 60, w: W / 2, h: 28, text: footer, fontSize: 14, color: theme.muted }))
+      if (slideNumbers) elements.push(textEl(ctx, { x: W - margin - 120, y: H - 60, w: 120, h: 28, text: String(index + 1), fontSize: 14, color: theme.muted, align: 'right' }))
     }
     const title = str(raw.title, 200)
     return {
+      id: slideIdOf(raw, index),
       name: title || `Slide ${index + 1}`,
       width: W,
       height: H,
@@ -770,6 +796,7 @@ function compileDesign(spec: Json, theme: CanvasTheme): CanvasFrame[] {
     const width = num(raw.width ?? preset?.width, 1440, CANVAS_LIMITS.minFrameSize, CANVAS_LIMITS.maxFrameSize)
     const height = num(raw.height ?? preset?.height, 900, CANVAS_LIMITS.minFrameSize, CANVAS_LIMITS.maxFrameSize)
     return {
+      id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 100) : `frame-${index + 1}`,
       name: str(raw.name, 200) || `Frame ${index + 1}`,
       width,
       height,
@@ -821,11 +848,19 @@ export function isCanvasSourceRef(value: CompiledCanvas | CanvasSourceRef): valu
   return 'src' in value && !('frames' in value)
 }
 
-export function compileCanvasSpec(raw: unknown, kind: CanvasKind, titleOverride?: string): CompiledCanvas {
+export interface CompileCanvasOptions {
+  /**
+   * The theme a spec without its own `"theme"` uses (the design system in force, ART-32), and the
+   * base a theme object without `"base"` builds on. A spec that names a theme keeps it.
+   */
+  defaultTheme?: CanvasTheme
+}
+
+export function compileCanvasSpec(raw: unknown, kind: CanvasKind, titleOverride?: string, options: CompileCanvasOptions = {}): CompiledCanvas {
   // A bare array is shorthand for the slide list / frame list.
   const spec: Json = Array.isArray(raw) ? (kind === 'slides' ? { slides: raw } : { frames: raw }) : isObject(raw) ? raw : {}
   if (!isObject(raw) && !Array.isArray(raw)) throw new CanvasSpecError('the spec must be a JSON object')
-  const theme = resolveTheme(spec.theme)
+  const theme = resolveTheme(spec.theme, options.defaultTheme)
   const frames = kind === 'slides' ? compileSlides(spec, theme) : compileDesign(spec, theme)
   const fallbackTitle = kind === 'slides' ? frames[0]?.name ?? 'Presentation' : 'Design'
   return {

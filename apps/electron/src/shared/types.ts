@@ -79,6 +79,8 @@ export interface SavePdfFileOptions {
   html: string
   /** Dialog title */
   title?: string
+  /** Use the document's `@page` size with no margins (a slide deck, one slide a page) instead of A4 */
+  cssPageSize?: boolean
 }
 export type { AuthState, SetupNeeds, AuthType };
 

@@ -6,7 +6,7 @@ This guide covers the `slides` and `design` blocks: slide decks and design canva
 
 | Block | Best for | What the user can do |
 |-------|----------|----------------------|
-| **`slides`** | Presentations, briefings, pitch decks, lesson decks | Page through slides, view fullscreen with speaker notes, **Present** full-window, download as PowerPoint (.pptx), PNG or SVG |
+| **`slides`** | Presentations, briefings, pitch decks, lesson decks | Page through slides, view fullscreen with speaker notes, **Present** full-window, download as PowerPoint (.pptx), PDF (one page a slide), or a slide as PNG or SVG |
 | **`design`** | Posters, social images, landing-page mockups, banners, one-pagers, wireframes | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a .pptx |
 
 Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a mockup, a banner or a "design". The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
@@ -39,7 +39,7 @@ For a .pptx file on disk (no preview), `pptx-tool create` still works. For a dec
 | Field | Meaning |
 |-------|---------|
 | `title` | Deck title (header, file names) |
-| `theme` | `light` (default), `dark`, `ocean`, `sunset`, `forest`, `mono`, or a custom theme object (below) |
+| `theme` | `light`, `dark`, `ocean`, `sunset`, `forest`, `mono`, or a custom theme object (below). Leave it out in a `slides` artifact to use the design system in force (the project's, its code's, or the person's default), else `light` |
 | `aspectRatio` | `16:9` (1280×720, default) or `4:3` (1024×768) |
 | `footer` | Small text at the bottom left of content slides |
 | `slideNumbers` | `false` to hide slide numbers (default `true`) |
@@ -61,9 +61,21 @@ Set `layout`, or leave it out and the app picks one from the fields you give.
 | `stats` | `title`, `stats`: up to 4 `{ "value", "label", "color"? }` cards |
 | `blank` | Only `elements` (and an optional `title`) |
 
-Every slide can also have `notes` (speaker notes, shown in the fullscreen view and exported to PowerPoint), `background` (hex color) and `elements` (positioned elements drawn on top of the layout, see below).
+Every slide can also have an `id` (a short name such as `"roadmap"`; a slide without one is `slide-<n>`, counting from 1), which a change to one slide names (`update_artifact` edits with `"slide": "<id>"` match only inside that slide), `notes` (speaker notes, shown in the fullscreen view and exported to PowerPoint), `background` (hex color) and `elements` (positioned elements drawn on top of the layout, see below).
 
 Keep slides light: one idea per slide, at most 6 bullets of about 10 words each. Put the detail in `notes`.
+
+### Deck check
+
+Every version of a `slides` artifact is checked, and the findings come back with the version (it is saved whatever they say; fix them in one update):
+
+- at most 4 font faces in the deck (the theme's and every element's `fontFamily`)
+- slide 1 is a `title` (or `section`) slide
+- one idea a slide: one heading, at most 6 top-level points
+- at most about 40 words of body text a slide (its title, the footer and the slide number apart); move the rest to `notes`
+- text contrast of at least 4.5:1 on what is behind it (the slide, a filled shape, its own `fill`)
+- no text closer to an edge than 3% of the slide's shorter side (22 px on a 16:9 slide)
+- at most 200 elements and 4,000 characters of notes a slide
 
 ## Designs
 
@@ -102,8 +114,8 @@ All elements take `x`, `y`, `w`, `h` (pixels), and optionally `rotate` (degrees)
 
 | Type | Fields |
 |------|--------|
-| `text` | `text` (use `\n` for line breaks) or `bullets`; `fontSize` (px), `color`, `bold`, `italic`, `align` (`left`/`center`/`right`), `valign` (`top`/`middle`/`bottom`), `lineHeight`, `fill`, `radius`, `padding` |
-| `shape` | `shape`: `rect`, `roundRect`, `ellipse`, `line`, `arrow`; `fill`, `stroke`, `strokeWidth`, `radius`, and `text`, `textColor`, `fontSize`, `bold` for a label. Lines and arrows run from (`x`, `y`) to (`x + w`, `y + h`). |
+| `text` | `text` (use `\n` for line breaks) or `bullets`; `fontSize` (px), `color`, `bold`, `italic`, `align` (`left`/`center`/`right`), `valign` (`top`/`middle`/`bottom`), `lineHeight`, `fill`, `radius`, `padding`, `fontFamily` (a font stack of its own; the theme's otherwise) |
+| `shape` | `shape`: `rect`, `roundRect`, `ellipse`, `line`, `arrow`; `fill`, `stroke`, `strokeWidth`, `radius`, and `text`, `textColor`, `fontSize`, `bold`, `fontFamily` for a label. Lines and arrows run from (`x`, `y`) to (`x + w`, `y + h`). |
 | `image` | `src` (absolute local path or `data:image/...;base64,` URL), `fit` (`cover`/`contain`), `radius`, `alt`. Remote URLs are not loaded: download the image first. |
 | `chart` | See Charts |
 | `table` | `columns` (header strings), `rows` (arrays of cells), `fontSize`, `headerFill`, `headerColor`, `color`, `borderColor` |

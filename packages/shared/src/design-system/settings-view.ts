@@ -1,4 +1,4 @@
-import { kitFontFor } from "./artifact-theme"
+import { artifactThemeFor, kitFontFor, type ArtifactTheme } from "./artifact-theme"
 import { DESIGN_SYSTEM_TOKENS_FILE, type DesignSystemLevel, type DesignSystemLookup } from "./types"
 
 /**
@@ -50,6 +50,13 @@ export interface DesignSystemView {
 	hasUserDefault: boolean
 	/** Where the machine default lives (an administrator writes it). */
 	machineDir: string
+	/**
+	 * The theme an artifact that does not show the app is drawn with (`artifactThemeFor`): a deck's
+	 * default theme (ART-33), a page's CSS variables. Absent when no design system is found.
+	 */
+	artifactTheme?: ArtifactTheme
+	/** The theme an artifact that shows the app (a mock-up of its screens) is drawn with. */
+	appArtifactTheme?: ArtifactTheme
 }
 
 function joinPath(dir: string, file: string): string {
@@ -108,5 +115,11 @@ export function designSystemView(
 		userDir: places.userDir,
 		hasUserDefault: places.hasUserDefault,
 		machineDir: places.machineDir,
+		...withTheme("artifactTheme", artifactThemeFor(lookup)),
+		...withTheme("appArtifactTheme", artifactThemeFor(lookup, { showsApp: true })),
 	}
+}
+
+function withTheme<K extends string>(key: K, theme: ArtifactTheme | undefined): Partial<Record<K, ArtifactTheme>> {
+	return theme ? ({ [key]: theme } as Record<K, ArtifactTheme>) : {}
 }
