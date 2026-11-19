@@ -2,17 +2,16 @@ import { describe, it, expect } from 'bun:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Markdown } from '../Markdown'
-import { InlineVisualHostContext, inlineVisualKey } from '../MarkdownInlineVisualBlock'
-import { parseInlineVisual } from '@nexgile/shared/artifact-types/inline-visual'
+import { MarkdownBlockSaveContext } from '../save-as-artifact'
 
 const fence = (kind: string, body: unknown) => `Here it is:\n\n\`\`\`${kind}\n${typeof body === 'string' ? body : JSON.stringify(body)}\n\`\`\`\n`
 
 const render = (markdown: string, mode: 'minimal' | 'full' = 'minimal', host = false) =>
   renderToStaticMarkup(
     host ? (
-      <InlineVisualHostContext.Provider value={{ save: async () => ({ artifactId: 'a', version: 1 }) }}>
+      <MarkdownBlockSaveContext.Provider value={() => {}}>
         <Markdown mode={mode}>{markdown}</Markdown>
-      </InlineVisualHostContext.Provider>
+      </MarkdownBlockSaveContext.Provider>
     ) : (
       <Markdown mode={mode}>{markdown}</Markdown>
     ),
@@ -52,17 +51,15 @@ describe('inline visual fences (ART-48)', () => {
     expect(invalid).toContain('data-testid="inline-visual-error"')
   })
 
-  it('offers Save as artifact only where the surface can keep it', () => {
-    const md = fence('table', { columns: ['A'], rows: [[1]] })
-    expect(render(md)).not.toContain('inline-visual-save')
-    expect(render(md, 'minimal', true)).toContain('data-testid="inline-visual-save"')
-  })
-
-  it('keys a visual by its data, not its spacing', () => {
-    const a = parseInlineVisual('table', '{"columns":["A"],"rows":[[1]]}')!
-    const b = parseInlineVisual('table', '{ "columns": ["A"],\n "rows": [[1]] }')!
-    const c = parseInlineVisual('table', '{"columns":["A"],"rows":[[2]]}')!
-    expect(inlineVisualKey(a)).toBe(inlineVisualKey(b))
-    expect(inlineVisualKey(a)).not.toBe(inlineVisualKey(c))
+  it('offers Save as artifact only in a chat answer, as a block of its kind', () => {
+    for (const [kind, body] of [['table', { columns: ['A'], rows: [[1]] }], ['chart', { labels: ['a'], datasets: [{ data: [1] }] }], ['timeline', { items: [{ title: 'x' }] }]] as const) {
+      const md = fence(kind, body)
+      expect(render(md)).not.toContain('block-save-artifact')
+      const html = render(md, 'minimal', true)
+      expect(html).toContain('data-testid="block-save-artifact"')
+      expect(html).toContain(`data-block-kind="${kind}"`)
+    }
+    // An invalid block has nothing to save
+    expect(render(fence('chart', '{"labels":'), 'minimal', true)).not.toContain('block-save-artifact')
   })
 })

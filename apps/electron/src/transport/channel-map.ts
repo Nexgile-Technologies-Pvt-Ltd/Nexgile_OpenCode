@@ -99,6 +99,8 @@ export const CHANNEL_MAP = {
   // Theme
   getSystemTheme: invoke(RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE),
   setArtifactFrameTheme: invoke(RPC_CHANNELS.theme.SET_FRAME_THEME),
+  collectArtifactFrameFormState: invoke(RPC_CHANNELS.theme.COLLECT_FRAME_FORM_STATE),
+  restoreArtifactFrameFormState: invoke(RPC_CHANNELS.theme.RESTORE_FRAME_FORM_STATE),
   onSystemThemeChange: listener(RPC_CHANNELS.theme.SYSTEM_CHANGED),
 
   // System
@@ -946,6 +948,7 @@ export const CHANNEL_MAP = {
   getArtifact: invoke(RPC_CHANNELS.artifacts.GET),
   getArtifactVersion: invoke(RPC_CHANNELS.artifacts.GET_VERSION),
   listArtifactVersions: invoke(RPC_CHANNELS.artifacts.LIST_VERSIONS),
+  listProjectArtifacts: invoke(RPC_CHANNELS.artifacts.LIST_FOR_PROJECT),
   createArtifact: invoke(RPC_CHANNELS.artifacts.CREATE),
   updateArtifact: invoke(RPC_CHANNELS.artifacts.UPDATE),
   restoreArtifactVersion: invoke(RPC_CHANNELS.artifacts.RESTORE_VERSION),

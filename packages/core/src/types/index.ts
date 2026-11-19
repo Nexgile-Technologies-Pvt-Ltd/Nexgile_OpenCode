@@ -105,6 +105,7 @@ export type {
   ArtifactOwner,
   ArtifactVersion,
   ArtifactVersionCheck,
+  ArtifactLintFinding,
   ArtifactConfig,
   ArtifactVersionContent,
   ArtifactChangeKind,
@@ -121,4 +122,4 @@ export type {
   ArtifactSaveFromChatRequest,
   ArtifactSaveFromChatResult,
 } from './artifact.ts';
-export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';
+export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_DRAFT_INTERVAL_MS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';

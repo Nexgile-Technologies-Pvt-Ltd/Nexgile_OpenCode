@@ -88,11 +88,23 @@ function matchBlocks(a: string[], b: string[]): Array<[number, number]> {
   return pairs
 }
 
+/** Empty paragraphs at the very end, as the editor writes them. */
+const TRAILING_EMPTY = /(?:\n[ \t]*(?:&nbsp;|\u00a0|<br\s*\/?>)[ \t]*)+\n*$/
+
+function withoutTrailingEmpty(markdown: string): string {
+  return TRAILING_EMPTY.test(markdown) ? markdown.replace(TRAILING_EMPTY, '').replace(/\n*$/, '\n') : markdown
+}
+
 /**
  * The Markdown to save: `edited` (the editor's text now), with every block the person did not
  * touch taken from `original` as it was written. When nothing changed it is `original` itself.
  */
 export function preserveUntouchedBlocks(original: string, normalizedOriginal: string, edited: string): string {
+  // The editor keeps an empty paragraph at the end of a document (written `&nbsp;`): not the person's text
+  if (!TRAILING_EMPTY.test(original)) {
+    edited = withoutTrailingEmpty(edited)
+    normalizedOriginal = withoutTrailingEmpty(normalizedOriginal)
+  }
   if (edited === normalizedOriginal) return original
   const orig = splitMarkdownBlocks(original)
   const norm = splitMarkdownBlocks(normalizedOriginal)

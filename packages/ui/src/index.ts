@@ -102,6 +102,7 @@ export {
   TiptapMarkdownEditor,
   type TiptapMarkdownEditorProps,
   type MarkdownEngine,
+  preserveUntouchedBlocks,
   type MarkdownDatatableBlockProps,
   type MarkdownSpreadsheetBlockProps,
   type MarkdownImageBlockProps,

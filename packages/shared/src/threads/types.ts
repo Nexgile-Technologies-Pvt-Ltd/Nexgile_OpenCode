@@ -115,7 +115,7 @@ export const threadReportSchema = z.object({
    * ART-14: the artifacts it made or changed, by the ids it named, as the app found them when the
    * report was recorded (an id no artifact has is left out).
    */
-  artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty })).max(50).optional().catch(undefined),
+  artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, /** ART-25: its type, for the card's icon. */ type: z.string().optional() })).max(50).optional().catch(undefined),
 })
 export type ThreadReport = z.infer<typeof threadReportSchema>
 

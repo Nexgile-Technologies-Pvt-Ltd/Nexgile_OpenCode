@@ -33,6 +33,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
   RPC_CHANNELS.dialog.SAVE_PDF_FILE,
   RPC_CHANNELS.theme.SET_FRAME_THEME,
+  RPC_CHANNELS.theme.COLLECT_FRAME_FORM_STATE,
+  RPC_CHANNELS.theme.RESTORE_FRAME_FORM_STATE,
   RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER,
   RPC_CHANNELS.feedback.SUBMIT,
   RPC_CHANNELS.feedback.GET_STATUS,
@@ -287,6 +289,24 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     if (!contents) return false
     const { setArtifactFrameTheme } = await import('../artifact-frame-theme')
     return setArtifactFrameTheme(contents, theme)
+  })
+
+  // ART-39: what the person typed into an artifact frame, kept across the agent's update. The frame
+  // runs out of process with no same origin, so the scripts run through its WebFrameMain.
+  server.handle(RPC_CHANNELS.theme.COLLECT_FRAME_FORM_STATE, async (ctx, frameName: unknown) => {
+    if (typeof frameName !== 'string' || !frameName) throw new Error('collectArtifactFrameFormState takes a frame name')
+    const { runInArtifactFrame } = await import('../artifact-frame-form-state')
+    const { formStateCollectScript, readFormState } = await import('@nexgile/shared/artifacts/form-state')
+    return readFormState(await runInArtifactFrame(ctx.webContentsId, frameName, formStateCollectScript()))
+  })
+
+  server.handle(RPC_CHANNELS.theme.RESTORE_FRAME_FORM_STATE, async (ctx, frameName: unknown, state: unknown) => {
+    if (typeof frameName !== 'string' || !frameName) throw new Error('restoreArtifactFrameFormState takes a frame name')
+    const { runInArtifactFrame } = await import('../artifact-frame-form-state')
+    const { formStateRestoreScript, readFormState, readFormStateRestored } = await import('@nexgile/shared/artifacts/form-state')
+    const checked = readFormState(state)
+    if (!checked) throw new Error('restoreArtifactFrameFormState takes a form state')
+    return readFormStateRestored(await runInArtifactFrame(ctx.webContentsId, frameName, formStateRestoreScript(checked)))
   })
 
   // ART-05: a grant for a previewed page's folder; its frame loads its relative files from it, read-only

@@ -4,17 +4,17 @@
  * from the Coding Agent's AR-14). Drawn in the message, sized to it, in the app's tokens so light
  * and dark both read. A chart is drawn by the shared chart renderer (ART-34) with hover values.
  *
- * **Save as artifact** sits on the block's header where the surface can keep a visual
- * (`InlineVisualHostContext`): chart → data artifact, table → sheet, timeline → doc. The host
- * keys a save by chat and visual, so saving the same visual again makes a new version of the
- * same artifact. A block that is not a visual in its form shows the error over its source.
+ * **Save as artifact** sits on the block's header in a chat answer (ART-31's block toolbar action,
+ * `SaveBlockAsArtifactAction`): chart → data artifact, table → sheet, timeline → doc. A save is
+ * keyed by the chat, the message and the block's place in it, so saving the same visual again
+ * makes a new version of the same artifact. A block that is not a visual in its form shows the
+ * error over its source.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, BookmarkPlus, Check, ListOrdered, Table2 } from 'lucide-react'
+import { BarChart3, ListOrdered, Table2 } from 'lucide-react'
 import {
-  canonicalInlineVisual,
   inlineChartToChartSpec,
   inlineVisualTitle,
   parseInlineVisualResult,
@@ -25,40 +25,15 @@ import {
 } from '@nexgile/shared/artifact-types/inline-visual'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
-import { PreviewBlockAction, PreviewBlockError, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
+import { PreviewBlockError, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
+import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { ArtifactChart, useDocumentScheme } from '../charts'
-
-/** What a save answers: the artifact and the version this save made. */
-export interface InlineVisualSaved {
-  artifactId: string
-  version: number
-}
-
-/** Where a reply's visuals can be kept. Without it the block has no Save button. */
-export interface InlineVisualHost {
-  /** Saves the block's source as an artifact (the host parses it again); the same `key` updates the same artifact. */
-  save: (request: { kind: InlineVisualKind; source: string; key: string; title?: string }) => Promise<InlineVisualSaved>
-  /** Opens a saved artifact. */
-  open?: (artifactId: string) => void
-}
-
-export const InlineVisualHostContext = React.createContext<InlineVisualHost | null>(null)
+import { useArtifactTheme } from '../artifacts/artifact-theme'
 
 const ICONS: Record<InlineVisualKind, React.ReactNode> = {
   chart: <BarChart3 />,
   table: <Table2 />,
   timeline: <ListOrdered />,
-}
-
-/** A short, stable key for one visual: the same data with other spacing is the same visual. */
-export function inlineVisualKey(visual: InlineVisual): string {
-  const text = canonicalInlineVisual(visual)
-  let hash = 2166136261
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `${visual.kind}-${(hash >>> 0).toString(36)}`
 }
 
 function TableView({ table }: { table: InlineTable }) {
@@ -127,50 +102,13 @@ function TimelineView({ timeline }: { timeline: InlineTimeline }) {
   )
 }
 
-type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 'saved'; saved: InlineVisualSaved } | { status: 'failed' }
-
-function SaveAction({ host, visual, source }: { host: InlineVisualHost; visual: InlineVisual; source: string }) {
-  const { t } = useTranslation()
-  const [state, setState] = React.useState<SaveState>({ status: 'idle' })
-  const key = inlineVisualKey(visual)
-  const save = () => {
-    setState({ status: 'saving' })
-    host.save({ kind: visual.kind, source, key, title: inlineVisualTitle(visual) }).then(
-      (saved) => setState({ status: 'saved', saved }),
-      () => setState({ status: 'failed' }),
-    )
-  }
-  return (
-    <>
-      {state.status === 'saved' && (
-        <button
-          type="button"
-          className="mr-1 inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-[12px] text-success hover:bg-fill-hover"
-          data-testid="inline-visual-saved"
-          onClick={() => host.open?.(state.saved.artifactId)}
-        >
-          <Check className="size-3.5" aria-hidden />
-          {t('inlineVisual.saved', { version: state.saved.version })}
-        </button>
-      )}
-      {state.status === 'failed' && <span className="mr-1 text-[12px] text-destructive">{t('inlineVisual.saveFailed')}</span>}
-      <PreviewBlockAction
-        aria-label={t('inlineVisual.save')}
-        data-testid="inline-visual-save"
-        disabled={state.status === 'saving'}
-        icon={<BookmarkPlus />}
-        onClick={save}
-      />
-    </>
-  )
-}
-
 /** A chart fence drawn by the shared chart renderer: hover values, legend toggles, View data, in the app's light or dark. */
 function InlineChart({ chart }: { chart: Extract<InlineVisual, { kind: 'chart' }>['chart'] }) {
+  useArtifactTheme()
   const scheme = useDocumentScheme()
   const spec = React.useMemo(() => inlineChartToChartSpec(chart), [chart])
   return (
-    <div data-testid="inline-chart" data-chart-kind={spec.kind}>
+    <div data-testid="inline-chart" data-chart-kind={spec.kind} data-art-theme={scheme}>
       <ArtifactChart spec={spec} scheme={scheme} height={240} />
     </div>
   )
@@ -184,7 +122,6 @@ export interface MarkdownInlineVisualBlockProps {
 
 export function MarkdownInlineVisualBlock({ kind, code, className }: MarkdownInlineVisualBlockProps) {
   const { t } = useTranslation()
-  const host = React.useContext(InlineVisualHostContext)
   const parsed = React.useMemo(() => parseInlineVisualResult(kind, code), [kind, code])
 
   if (!parsed.ok) {
@@ -205,7 +142,7 @@ export function MarkdownInlineVisualBlock({ kind, code, className }: MarkdownInl
     <figure className={cn('m-0', className)} data-testid="inline-visual" data-kind={kind} aria-label={title}>
       <PreviewBlockFrame>
         <PreviewBlockHeader icon={ICONS[kind]} title={title}>
-          {host && <SaveAction host={host} visual={visual} source={code} />}
+          <SaveBlockAsArtifactAction kind={kind} code={code} />
         </PreviewBlockHeader>
         <div className="bg-background p-3">
           {visual.kind === 'chart' ? (

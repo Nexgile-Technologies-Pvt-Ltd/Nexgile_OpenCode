@@ -17,6 +17,7 @@ import {
   type ArtifactConfig,
   type ArtifactToolRef,
   type ArtifactType,
+  type ArtifactVersionCheck,
 } from '@nexgile/core/types'
 import type {
   ArtifactDataToolPatch,
@@ -33,6 +34,7 @@ import { applySheetToolEdits, describeSheetForAgent, isSheetCellPath, parseSheet
 import { applyDesignToolEdits, isDesignFramePath, parseDesignContent } from '@nexgile/shared/artifact-types/design'
 import { applyWhiteboardToolEdits, describeWhiteboardForAgent, isWhiteboardPath, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 import type { ArtifactSessionFacts } from './provenance'
+import { contractCheckText, contractRefusalText, isBlockingFinding, lintPageContract } from './contract-lint'
 import { getArtifactService, type ArtifactService, type ArtifactWorkspace } from './service'
 
 export interface ArtifactToolDeps {
@@ -180,6 +182,25 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
     if (!result.ok) throw new Error(`${result.message} Nothing was written.`)
   }
 
+  /**
+   * The page contract lint (ART-19) of an html version about to be written: blocking findings
+   * (size, scripts from outside the kit, dialogs) refuse the write; the rest are kept on the
+   * version and go back in the result.
+   */
+  function lint(type: ArtifactType, content: string): ArtifactVersionCheck | undefined {
+    if (type !== 'html') return undefined
+    const findings = lintPageContract(content)
+    const blocking = findings.filter(isBlockingFinding)
+    if (blocking.length > 0) throw new Error(contractRefusalText(blocking))
+    return { ok: findings.length === 0, checkedAt: new Date().toISOString(), lint: findings }
+  }
+
+  /** The lint's words for the result: what it found and the one fix pass (none on the fix pass's own version). */
+  function lintText(version: number, versionCheck: ArtifactVersionCheck | undefined, fixPass = false): { check?: string } {
+    if (!versionCheck?.lint) return {}
+    return { check: contractCheckText(version, versionCheck.lint as Parameters<typeof contractCheckText>[1], { fixPass }) }
+  }
+
   return {
     quickstart: (type: ArtifactToolType) => quickstart(type),
 
@@ -188,6 +209,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const written0 = input.src !== undefined ? await readSource(input.src, deps.workingDirectory()) : input.content ?? ''
       await check(input.type, written0)
       const content = storedContent(input.type, written0)
+      const versionCheck = lint(input.type, content)
       const written = await service.create(
         deps.workspace,
         {
@@ -197,12 +219,13 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           icon: input.icon,
           ...(input.language ? { language: input.language } : {}),
           content,
+          ...(versionCheck ? { check: versionCheck } : {}),
         },
         { kind: 'agent', facts: deps.facts() },
       )
       const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'created' as const }
       const advice = dashboardCheck(written.config.type, written.config.name, written.version.n, content)
-      return advice ? { ...result, check: advice } : result
+      return advice ? { ...result, check: advice } : { ...result, ...lintText(written.version.n, versionCheck) }
     },
 
     async update(input: UpdateArtifactToolInput) {
@@ -240,10 +263,13 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
           )
           return { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
         }
+        let versionCheck: ArtifactVersionCheck | undefined
+        let fixPass = false
         if (current) {
           await allowed(current.type)
+          let next: string | undefined
           if (input.content !== undefined) {
-            await check(current.type, input.content)
+            next = input.content
             input = { ...input, content: storedContent(current.type, input.content) }
           }
           else if (input.edits !== undefined && input.base === current.currentVersion) {
@@ -251,7 +277,17 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             // for the store to refuse with its own message.
             const base = await service.getVersion(deps.workspace, input.id, input.base)
             const applied = 'content' in base ? applyTextEdits(base.content, input.edits) : null
-            if (applied?.ok) await check(current.type, applied.content)
+            if (applied?.ok) next = applied.content
+          }
+          if (next !== undefined) {
+            await check(current.type, next)
+            versionCheck = lint(current.type, next)
+          }
+          if (versionCheck) {
+            // The agent already wrote a version of this artifact in this turn: this update is the one fix pass
+            const turnId = deps.facts().turnId
+            const versions = turnId ? await service.listVersions(deps.workspace, input.id) : []
+            fixPass = !!turnId && versions.some((v) => v.author === 'agent' && v.turnId === turnId)
           }
         }
         const written = await service.update(
@@ -262,10 +298,12 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
             ...(input.content !== undefined ? { content: input.content } : {}),
             ...(input.edits !== undefined ? { edits: input.edits } : {}),
             changeNote: input.changeNote,
+            ...(versionCheck ? { check: versionCheck } : {}),
           },
           { kind: 'agent', facts: deps.facts() },
         )
         const result = { id: written.config.id, version: written.version.n, type: written.config.type, name: written.config.name, action: 'updated' as const }
+        if (written.config.type === 'html') return { ...result, ...lintText(written.version.n, versionCheck, fixPass) }
         if (written.config.type !== 'data') return result
         const saved = await service.getVersion(deps.workspace, written.config.id, written.version.n)
         const advice = 'content' in saved ? dashboardCheck('data', written.config.name, written.version.n, saved.content) : null

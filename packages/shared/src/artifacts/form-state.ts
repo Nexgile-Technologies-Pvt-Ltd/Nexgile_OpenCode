@@ -1,24 +1,20 @@
 /**
  * What the person typed into an html artifact's page survives the agent's update (ART-39, #272).
  *
- * The viewer draws an html artifact in a sandboxed frame it cannot reach into (scripts, no same
- * origin), so the page carries a small script (`withFormStateScript`) that talks to the viewer
- * by `postMessage`:
+ * The viewer draws an html artifact in a sandboxed frame (scripts, no same origin) whose document
+ * is exactly the stored content: nothing is injected into it (PageFrame's lease contract). The
+ * main process reaches the frame instead (`WebFrameMain.executeJavaScript`, the frame found by its
+ * `name`) and runs these scripts in it:
  *
- * - asked `{ type: FORM_STATE_GET, nonce }`, it answers `{ type: FORM_STATE_REPLY, nonce, state }`
- *   with every field the person changed from the page's own value, keyed by element id (else by
- *   `name`, a radio button by name and value);
- * - drawn with a state (`withFormStateScript(html, state)`), it puts each value back once the page
- *   has loaded, fires `input` and `change` so the page's own script sees it, and posts
- *   `{ type: FORM_STATE_RESTORED, restored, missing, unkeyed }`: the viewer warns about fields
- *   the new version no longer has, and about changed fields with neither id nor name.
+ * - `formStateCollectScript()` returns every field the person changed from the page's own value,
+ *   keyed by element id (else by `name`, a radio button by name and value), as a `FormState`;
+ * - `formStateRestoreScript(state)`, run in the next version's frame once it has loaded, puts each
+ *   value back, fires `input` and `change` so the page's own script sees it, and returns a
+ *   `FormStateRestored`: the viewer warns about fields the new version no longer has, and about
+ *   changed fields with neither id nor name.
  *
  * Passwords and files are never read. Pure and browser-safe.
  */
-
-export const FORM_STATE_GET = 'nexgile:form-state:get'
-export const FORM_STATE_REPLY = 'nexgile:form-state'
-export const FORM_STATE_RESTORED = 'nexgile:form-state:restored'
 
 export type FormFieldValue = string | boolean | string[]
 
@@ -44,7 +40,7 @@ export function isEmptyFormState(state: FormState | null | undefined): boolean {
  * The page side, plain ES5 in a string: a bundler never rewrites it (a function's own text would
  * carry whatever helpers the build adds, which the page does not have).
  */
-const PAGE_SCRIPT = `function (GET, REPLY, RESTORED, initial) {
+const FORM_STATE_LIB = `function () {
   function fields() { return Array.prototype.slice.call(document.querySelectorAll('input, textarea, select')); }
   function skipped(el) { return el.tagName === 'INPUT' && /^(password|file|hidden|submit|button|reset|image)$/i.test(el.type); }
   function isCheck(el) { return el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type); }
@@ -91,36 +87,46 @@ const PAGE_SCRIPT = `function (GET, REPLY, RESTORED, initial) {
       el.dispatchEvent(new Event('change', { bubbles: true }));
       restored += 1;
     });
-    parent.postMessage({ type: RESTORED, restored: restored, missing: missing, unkeyed: state.unkeyed }, '*');
+    return { restored: restored, missing: missing, unkeyed: state.unkeyed };
   }
-  window.addEventListener('message', function (event) {
-    var data = event.data;
-    if (event.source !== parent || !data || data.type !== GET) return;
-    parent.postMessage({ type: REPLY, nonce: data.nonce, state: collect() }, '*');
-  });
-  if (initial) {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { restore(initial); });
-    else restore(initial);
-  }
+  return { collect: collect, restore: restore };
 }`
 
-/** JSON safe inside a `<script>` element. */
+/** JSON safe to put into a script's text. */
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 }
 
-/** The script element the page carries; `state` is put back once it has loaded. */
-export function formStateScriptTag(state: FormState | null = null): string {
-  const args = [FORM_STATE_GET, FORM_STATE_REPLY, FORM_STATE_RESTORED].map((v) => JSON.stringify(v)).join(', ')
-  return `<script data-nexgile-form-state>(${PAGE_SCRIPT})(${args}, ${scriptJson(isEmptyFormState(state) ? null : state)});</script>`
+/** An expression whose value is the frame's `FormState`. */
+export function formStateCollectScript(): string {
+  return `(${FORM_STATE_LIB})().collect()`
 }
 
-/**
- * The page with the form-state script: at the end of `<body>` when it has one (so the fields
- * exist when it runs), else at the end.
- */
-export function withFormStateScript(html: string, state: FormState | null = null): string {
-  const tag = formStateScriptTag(state)
-  const close = html.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i)
-  return close >= 0 ? `${html.slice(0, close)}${tag}${html.slice(close)}` : `${html}${tag}`
+/** An expression that puts `state` back into the frame; its value is a `FormStateRestored`. */
+export function formStateRestoreScript(state: FormState): string {
+  return `(${FORM_STATE_LIB})().restore(${scriptJson(state)})`
+}
+
+function isFieldValue(value: unknown): value is FormFieldValue {
+  return typeof value === 'string' || typeof value === 'boolean' || (Array.isArray(value) && value.every(v => typeof v === 'string'))
+}
+
+/** The frame's answer, checked: it comes from a page the agent wrote. */
+export function readFormState(value: unknown): FormState | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as { fields?: unknown; unkeyed?: unknown }
+  if (!v.fields || typeof v.fields !== 'object' || Array.isArray(v.fields)) return null
+  const fields: Record<string, FormFieldValue> = {}
+  for (const [key, field] of Object.entries(v.fields as Record<string, unknown>)) {
+    if (isFieldValue(field)) fields[key] = field
+  }
+  return { fields, unkeyed: typeof v.unkeyed === 'number' && v.unkeyed >= 0 ? Math.floor(v.unkeyed) : 0 }
+}
+
+/** The restore answer, checked. */
+export function readFormStateRestored(value: unknown): FormStateRestored | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as { restored?: unknown; missing?: unknown; unkeyed?: unknown }
+  if (typeof v.restored !== 'number' || !Array.isArray(v.missing)) return null
+  return { restored: v.restored, missing: v.missing.filter((k): k is string => typeof k === 'string'), unkeyed: typeof v.unkeyed === 'number' ? v.unkeyed : 0 }
 }

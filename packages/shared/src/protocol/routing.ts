@@ -130,6 +130,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.theme.BROADCAST_WORKSPACE_THEME,
   RPC_CHANNELS.theme.WORKSPACE_THEME_CHANGED,
   RPC_CHANNELS.theme.SET_FRAME_THEME,
+  RPC_CHANNELS.theme.COLLECT_FRAME_FORM_STATE,
+  RPC_CHANNELS.theme.RESTORE_FRAME_FORM_STATE,
   RPC_CHANNELS.file.GRANT_HTML_PREVIEW_FOLDER,
 
   // update — local auto-update
@@ -948,6 +950,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
 
   // artifacts — the store lives in the workspace data folder on the workspace server (ART-08)
   RPC_CHANNELS.artifacts.LIST,
+  RPC_CHANNELS.artifacts.LIST_FOR_PROJECT,
   RPC_CHANNELS.artifacts.GET,
   RPC_CHANNELS.artifacts.GET_VERSION,
   RPC_CHANNELS.artifacts.LIST_VERSIONS,

@@ -62,6 +62,14 @@ describe('Markdown round trip (ART-39)', () => {
     editor.destroy()
   })
 
+  it('drops the empty paragraph the editor keeps at the end', () => {
+    const original = '# Plan\n\n* one\n* two\n'
+    expect(preserveUntouchedBlocks(original, '# Plan\n\n- one\n- two', '# Plan\n\n- one\n- two\n\n&nbsp;\n')).toBe(original)
+    expect(preserveUntouchedBlocks(original, '# Plan\n\n- one\n- two\n\n&nbsp;', '# Plan\n\nNew.\n\n- one\n- two\n\n&nbsp;\n')).toBe('# Plan\n\nNew.\n\n* one\n* two\n')
+    // One the document had stays
+    expect(preserveUntouchedBlocks('a\n\n&nbsp;\n', 'a\n\n&nbsp;', 'b\n\n&nbsp;')).toContain('&nbsp;')
+  })
+
   it('takes an edited table from the editor', () => {
     const { editor, md } = load(DOC)
     const normalized = md()

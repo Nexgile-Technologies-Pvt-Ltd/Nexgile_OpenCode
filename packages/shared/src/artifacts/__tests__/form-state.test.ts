@@ -1,10 +1,10 @@
 /**
- * The form-state script, run in a real browser as the viewer runs it: a page in a sandboxed frame
- * (scripts, no same origin), asked for its state, then the next version drawn with it. Skipped
- * where no Chromium is installed.
+ * The form-state scripts, run in a real browser as the main process runs them: in a page's
+ * sandboxed frame (scripts, no same origin), collected, then put back into the next version's
+ * frame. Skipped where no Chromium is installed.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { FORM_STATE_GET, FORM_STATE_REPLY, FORM_STATE_RESTORED, isEmptyFormState, withFormStateScript, type FormState } from '../form-state'
+import { formStateCollectScript, formStateRestoreScript, isEmptyFormState, readFormState, readFormStateRestored, type FormState } from '../form-state'
 
 type Browser = import('playwright').Browser
 // The callbacks below run in the page; this package has no DOM types.
@@ -55,7 +55,7 @@ async function inFrame(html: string, act?: (frame: import('playwright').Frame) =
 describe('html form state (ART-39)', () => {
   it('collects what the person changed and puts it back in the next version', async () => {
     if (!browser) return
-    const { page } = await inFrame(withFormStateScript(V1), async (frame) => {
+    const { page, frame } = await inFrame(V1, async (frame) => {
       await frame.fill('#name', 'Ada')
       await frame.fill('[name=email]', 'ada@example.com')
       await frame.fill('#secret', 'hunter2')
@@ -66,14 +66,7 @@ describe('html form state (ART-39)', () => {
       await frame.check('input[value=pro]')
       await frame.fill('#dropped', 'gone soon')
     })
-    const state = (await page.evaluate(
-      ([GET, REPLY]) =>
-        new Promise((resolve) => {
-          window.addEventListener('message', (e: { data: { type?: string; nonce?: string; state: FormState } }) => e.data?.type === REPLY && e.data.nonce === 'n1' && resolve(e.data.state))
-          document.querySelector('iframe').contentWindow.postMessage({ type: GET, nonce: 'n1' }, '*')
-        }),
-      [FORM_STATE_GET, FORM_STATE_REPLY],
-    )) as FormState
+    const state = readFormState(await frame.evaluate(formStateCollectScript()))!
     expect(state.fields).toEqual({
       '#name': 'Ada',
       'name:email': 'ada@example.com',
@@ -88,10 +81,9 @@ describe('html form state (ART-39)', () => {
     await page.close()
 
     const v2 = V1.replace('<input id="dropped" value="">', '').replace('<p id="echo">', '<h1>Version 2</h1><p id="echo">')
-    const next = await inFrame(withFormStateScript(v2, state))
-    await next.page.waitForFunction((type) => window.posted.some((m: { type: string }) => m.type === type), FORM_STATE_RESTORED)
-    const restored = await next.page.evaluate((type) => window.posted.find((m: { type: string }) => m.type === type) as unknown, FORM_STATE_RESTORED)
-    expect(restored).toEqual({ type: FORM_STATE_RESTORED, restored: 7, missing: ['#dropped'], unkeyed: 1 })
+    const next = await inFrame(v2)
+    const restored = readFormStateRestored(await next.frame.evaluate(formStateRestoreScript(state)))
+    expect(restored).toEqual({ restored: 7, missing: ['#dropped'], unkeyed: 1 })
     expect(await next.frame.inputValue('#name')).toBe('Ada')
     expect(await next.frame.textContent('#echo')).toBe('Ada') // the page's own input handler ran
     expect(await next.frame.inputValue('#size')).toBe('m')
@@ -101,10 +93,11 @@ describe('html form state (ART-39)', () => {
     await next.page.close()
   }, 30_000)
 
-  it('puts the script at the end of the body, and treats no change as empty', () => {
-    expect(withFormStateScript('<html><body><p>x</p></body></html>')).toMatch(/<p>x<\/p><script data-nexgile-form-state>[\s\S]*<\/script><\/body><\/html>$/)
-    expect(withFormStateScript('<p>x</p>')).toMatch(/^<p>x<\/p><script data-nexgile-form-state>/)
-    expect(withFormStateScript('<body></body>', { fields: { '#a': '</script><b>' }, unkeyed: 0 })).not.toContain('</script><b>')
+  it('reads only well-formed answers, and treats no change as empty', () => {
+    expect(readFormState({ fields: { '#a': 'x', '#b': 3, '#c': ['1'] }, unkeyed: 2 })).toEqual({ fields: { '#a': 'x', '#c': ['1'] }, unkeyed: 2 })
+    expect(readFormState('nope')).toBeNull()
+    expect(readFormStateRestored({ restored: 1, missing: ['#x', 4] })).toEqual({ restored: 1, missing: ['#x'], unkeyed: 0 })
+    expect(formStateRestoreScript({ fields: { '#a': '</script>' }, unkeyed: 0 })).not.toContain('</script>')
     expect(isEmptyFormState({ fields: {}, unkeyed: 0 })).toBe(true)
     expect(isEmptyFormState(null)).toBe(true)
   })

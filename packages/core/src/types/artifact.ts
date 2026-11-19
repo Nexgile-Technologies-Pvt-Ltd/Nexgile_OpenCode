@@ -101,11 +101,20 @@ export interface ArtifactVersion {
   unreadable?: true;
 }
 
-/** What the render check (ART-20) found for a version. */
+/** What the checks found for a version: the page contract lint (ART-19) and the render check (ART-20). */
 export interface ArtifactVersionCheck {
   ok: boolean;
   checkedAt: string;
+  /** The render check's problems (ART-20). */
   problems?: string[];
+  /** The page contract lint's findings (ART-19): what the page's text breaks of the contract. */
+  lint?: ArtifactLintFinding[];
+}
+
+/** One page contract finding (ART-19): its kind ("colour", "darkOnly"…) and the line the agent read. */
+export interface ArtifactLintFinding {
+  kind: string;
+  text: string;
 }
 
 /** The record of an artifact. Stored as `artifact.json`. */
@@ -243,6 +252,9 @@ export interface ArtifactUpdateRequest {
   edits?: { old: string; new: string }[];
   changeNote?: string;
 }
+
+/** How often the editor writes the person's unsaved edits as a draft (ART-39). */
+export const ARTIFACT_DRAFT_INTERVAL_MS = 5_000;
 
 /** The person's unsaved edits to an artifact (ART-39): a draft, not a version. */
 export interface ArtifactDraft {

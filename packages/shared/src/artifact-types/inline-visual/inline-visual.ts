@@ -250,28 +250,23 @@ export function inlineChartSidewaysHeight(chart: InlineChart): number {
  */
 export const INLINE_VISUALS_GUIDANCE = `## Inline visuals
 
-For a short, one-off look at a few numbers, rows or dated events, draw a visual in your reply: a fenced block whose language is chart, table or timeline and whose body is one JSON object and nothing else (anything else shows the person an error with your source).
+For a quick look at a few numbers, rows or dated events, put a fenced block in the reply: language chart, table or timeline, body one JSON object only (else the person sees an error with your source).
 
 \`\`\`chart
 {"type": "bar", "title": "Test time (s)", "labels": ["api", "ui"], "datasets": [{"label": "seconds", "data": [12.5, 3.1]}]}
 \`\`\`
-type is bar, line, pie or doughnut; up to 40 labels (6 for pie and doughnut) and 6 datasets, one number per label.
+type is bar, line, pie or doughnut; up to 40 labels (6 for pie, doughnut) and 6 datasets, one number per label.
 \`\`\`table
 {"title": "Failing tests", "columns": ["File", "Failures"], "rows": [["api.spec.ts", 2]]}
 \`\`\`
-Up to 12 columns and 100 rows.
+Up to 12 columns, 100 rows.
 \`\`\`timeline
-{"items": [{"time": "Mon 09:00", "title": "Build passed", "tone": "good"}, {"title": "Deploy failed", "text": "DB timeout", "tone": "bad"}]}
+{"items": [{"time": "Mon 09:00", "title": "Build passed", "tone": "good"}]}
 \`\`\`
-Up to 30 items; time, text and tone (good, warn, bad, info) are optional.
+Up to 30 items; time, text and tone (good, warn, bad, info) optional.
 
-Finished work someone will keep (a report, dashboard, budget, plan) is an artifact, not a fence; rows to sort or filter go in a datatable. The person keeps a fence with Save as artifact, so do not offer to save it. Say in words what it shows.`
+Work someone keeps (a report, dashboard, plan) is an artifact, not a fence. The person keeps a fence with Save as artifact, so don't offer to. Say in words what it shows.`
 
-/**
- * A `chart` fence in the form of the shared chart renderer's spec (ART-34, `ChartSpec` in
- * `@nexgile/ui` charts): a doughnut is its `donut`, a dataset its series. Structural, so this
- * package does not depend on the renderer.
- */
 /**
  * A chart fence as the shared chart renderer's spec (ART-34): doughnut is `donut`; each dataset is
  * a series named by its label, else the title (one dataset), else "Series N". The renderer draws

@@ -551,6 +551,10 @@ export interface ElectronAPI {
   getSystemTheme(): Promise<boolean>
   /** Light or dark for this window's artifact frames (sandboxed pages), or null to follow the system (ART-12). */
   setArtifactFrameTheme(theme: 'light' | 'dark' | null): Promise<boolean>
+  /** What the person typed into the artifact frame named `frameName` (ART-39); null when it cannot be read. */
+  collectArtifactFrameFormState(frameName: string): Promise<import('@nexgile/shared/artifacts/form-state').FormState | null>
+  /** Puts `state` back into the frame named `frameName`; null when it cannot be reached. */
+  restoreArtifactFrameFormState(frameName: string, state: import('@nexgile/shared/artifacts/form-state').FormState): Promise<import('@nexgile/shared/artifacts/form-state').FormStateRestored | null>
   onSystemThemeChange(callback: (isDark: boolean) => void): () => void
 
   // System
@@ -1678,6 +1682,8 @@ export interface ElectronAPI {
 
   // Artifacts (ART-08): typed, versioned artifacts of the workspace
   listArtifacts(workspaceId: string, filters?: import('@nexgile/core/types').ArtifactListFilters): Promise<import('@nexgile/core/types').ArtifactConfig[]>
+  /** A project's artifacts (by id or slug), each with the threads that made or changed it, newest first (ART-25). */
+  listProjectArtifacts(workspaceId: string, project: string): Promise<import('@nexgile/shared/artifacts/project-artifacts').ProjectArtifactEntry[]>
   getArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig | null>
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
