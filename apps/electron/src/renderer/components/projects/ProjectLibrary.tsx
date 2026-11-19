@@ -55,7 +55,7 @@ interface ProjectLibrarySectionProps {
 
 export function ProjectLibrarySection({ workspaceId, projectSlug, inline, threadsEnabled, reloadKey }: ProjectLibrarySectionProps) {
   const { t } = useTranslation()
-  const { onOpenFile } = useAppShellContext()
+  const { onOpenDeliverable } = useAppShellContext()
   const openThread = useOpenThreadPane(workspaceId, projectSlug)
   const [entries, setEntries] = React.useState<ProjectLibraryEntry[]>([])
   const [loaded, setLoaded] = React.useState(false)
@@ -176,9 +176,10 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
       // eslint-disable-next-line craft-links/no-direct-file-open -- a folder: opens in the file manager, nothing to preview in-app
       void window.electronAPI.openFile(entry.absolutePath)
     } else {
-      onOpenFile(entry.absolutePath)
+      // A page opens rendered and an Office file previewed, inside the app (ART-02 #235)
+      onOpenDeliverable(entry.absolutePath)
     }
-  }, [onOpenFile])
+  }, [onOpenDeliverable])
 
   const listLabel = t('projectLibrary.title')
   const hint = t('projectLibrary.hint', { fileMb: LIMITS.fileMb, files: LIMITS.pickFiles })

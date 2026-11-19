@@ -93,6 +93,7 @@ import {
   type ImageContextAction,
   type ImageContextSource,
 } from '@nexgile/ui'
+import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
@@ -1921,6 +1922,11 @@ export default function App() {
 
   const handleOpenUrl = linkInterceptor.handleOpenUrl
 
+  // Library items and delivered files open rendered or previewed in the app (ART-02 #235)
+  const handleOpenDeliverable = useCallback((path: string) => {
+    void openFilePreview(path, { intent: 'deliverable' })
+  }, [openFilePreview])
+
   const handleOpenSettings = useCallback(() => {
     navigate(routes.view.settings())
   }, [])
@@ -2070,6 +2076,7 @@ export default function App() {
     onRespondToCredential: handleRespondToCredential,
     // File/URL handlers
     onOpenFile: handleOpenFile,
+    onOpenDeliverable: handleOpenDeliverable,
     onOpenUrl: handleOpenUrl,
     // Workspace
     onSelectWorkspace: handleSelectWorkspace,
@@ -2114,6 +2121,7 @@ export default function App() {
     handleRespondToPermission,
     handleRespondToCredential,
     handleOpenFile,
+    handleOpenDeliverable,
     handleOpenUrl,
     handleSelectWorkspace,
     handleRefreshWorkspaces,
@@ -2375,6 +2383,7 @@ export default function App() {
               isDark={isDark}
               onSendReviewMessage={sendReviewMessage}
               reviewSendTarget={reviewSendTarget}
+              onOpenExternal={linkInterceptor.openFileExternal}
             />
             </AppShellProvider>
           )}
@@ -2436,6 +2445,7 @@ function FilePreviewRenderer({
   isDark,
   onSendReviewMessage,
   reviewSendTarget,
+  onOpenExternal,
 }: {
   state: FilePreviewState
   onClose: () => void
@@ -2444,10 +2454,38 @@ function FilePreviewRenderer({
   isDark: boolean
   onSendReviewMessage: (message: string) => Promise<void>
   reviewSendTarget: 'current' | 'new'
+  onOpenExternal: (path: string) => void
 }) {
   const theme = isDark ? 'dark' : 'light' as const
 
   switch (state.type) {
+    // Delivered pages and Office files (ART-02 #235)
+    case 'html':
+      return (
+        <DeliverablePreviewOverlay
+          kind="html"
+          isOpen
+          onClose={onClose}
+          filePath={state.filePath}
+          content={state.content}
+          error={state.error}
+          onOpenExternal={onOpenExternal}
+          theme={theme}
+        />
+      )
+
+    case 'office':
+      return (
+        <DeliverablePreviewOverlay
+          kind="office"
+          isOpen
+          onClose={onClose}
+          filePath={state.filePath}
+          onOpenExternal={onOpenExternal}
+          theme={theme}
+        />
+      )
+
     case 'image':
       return (
         <ImagePreviewOverlay
