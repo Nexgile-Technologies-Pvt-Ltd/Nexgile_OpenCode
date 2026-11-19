@@ -1,0 +1,185 @@
+/**
+ * ART-08 (#241): the artifact service: the per-artifact queue, provenance
+ * resolution for each place, list filters, id validation and the push.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ArtifactChangedEvent } from '@nexgile/core/types'
+import { ArtifactStaleError } from '@nexgile/shared/artifacts/store'
+import { setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { ArtifactService, duplicateName, filterArtifacts, type ArtifactWorkspace } from '../service'
+import { resolveArtifactProvenance, type ArtifactSessionFacts } from '../provenance'
+import { artifactSessionFacts, currentTurnId } from '../session-facts'
+
+let workspace: ArtifactWorkspace
+let service: ArtifactService
+let events: Array<{ workspaceId: string; event: ArtifactChangedEvent }>
+
+const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
+const doc = { type: 'doc' as const, name: 'Launch plan', description: 'A plan for the launch.', icon: 'rocket', content: '# Plan' }
+
+beforeEach(() => {
+  workspace = { id: 'ws-1', rootPath: mkdtempSync(join(tmpdir(), 'artifact-service-')) }
+  service = new ArtifactService()
+  events = []
+  service.onChanged((workspaceId, event) => events.push({ workspaceId, event }))
+})
+
+afterEach(() => {
+  rmSync(workspace.rootPath, { recursive: true, force: true })
+})
+
+describe('provenance', () => {
+  it('a plain chat records place chat, the session and the turn', () => {
+    expect(resolveArtifactProvenance({ sessionId: 's', turnId: 't', modeSlug: 'ask' })).toEqual({
+      provenance: { sessionId: 's', turnId: 't', mode: 'ask', createdBy: 'agent', place: 'chat' },
+      owner: { kind: 'session', sessionId: 's' },
+    })
+  })
+
+  it('a chat bound to a project records the project', () => {
+    expect(resolveArtifactProvenance({ sessionId: 's', projectId: 'p1' }).provenance).toMatchObject({ place: 'chat', projectId: 'p1' })
+  })
+
+  it('a project chat (coordinator) records the project and the coordinator owns it', () => {
+    const { provenance, owner } = resolveArtifactProvenance({ sessionId: 'c', projectId: 'p1', coordinatorOf: 'p1' })
+    expect(provenance).toMatchObject({ place: 'project-chat', projectId: 'p1' })
+    expect(owner).toEqual({ kind: 'coordinator', projectId: 'p1', sessionId: 'c' })
+  })
+
+  it('a thread records its project and thread, and owns it', () => {
+    const { provenance, owner } = resolveArtifactProvenance({ sessionId: 'th', projectId: 'other', thread: { projectId: 'p1', threadId: 't9' } })
+    expect(provenance).toMatchObject({ place: 'thread', projectId: 'p1', threadId: 't9' })
+    expect(owner).toEqual({ kind: 'thread', projectId: 'p1', threadId: 't9', sessionId: 'th' })
+  })
+
+  it('a scheduled run and an automation record their place and run', () => {
+    expect(resolveArtifactProvenance({ sessionId: 'r', triggeredBy: { automationId: 'daily', event: 'SchedulerTick' } }).provenance)
+      .toMatchObject({ place: 'scheduled', runId: 'daily', sessionId: 'r' })
+    expect(resolveArtifactProvenance({ sessionId: 'r', triggeredBy: { automationId: 'on-label', event: 'LabelAdd' } }).provenance)
+      .toMatchObject({ place: 'automation', runId: 'on-label' })
+  })
+
+  it('reads the facts from the session: thread placement, coordinator mode, the turn', () => {
+    setThreadReportCallbacks('thread-session', { report: async () => ({ message: '' }), place: { projectId: 'p1', threadId: 't1' } })
+    try {
+      const facts = artifactSessionFacts({
+        id: 'thread-session',
+        projectId: 'p1',
+        modeSlug: 'code',
+        messages: [{ id: 'u1', role: 'user' }, { id: 'a1', role: 'assistant' }, { id: 'u2', role: 'user' }, { id: 'a2', role: 'assistant' }],
+      })
+      expect(facts).toMatchObject({ sessionId: 'thread-session', turnId: 'u2', thread: { projectId: 'p1', threadId: 't1' } })
+    } finally {
+      setThreadReportCallbacks('thread-session', undefined)
+    }
+    expect(artifactSessionFacts({ id: 'coord', projectId: 'p2', modeSlug: 'coordinator' }).coordinatorOf).toBe('p2')
+    expect(currentTurnId({ messages: [] })).toBeUndefined()
+  })
+})
+
+describe('ArtifactService', () => {
+  it('creates with provenance from the session; tool input cannot set it', async () => {
+    const facts: ArtifactSessionFacts = { sessionId: 'th', turnId: 'm', projectId: 'p-from-session', thread: { projectId: 'p1', threadId: 't1' } }
+    // A stray projectId in the input is not a field the service reads.
+    const written = await service.create(workspace, { ...doc, projectId: 'p-from-input' } as typeof doc, { kind: 'agent', facts })
+    expect(written.config.provenance).toMatchObject({ place: 'thread', projectId: 'p1', threadId: 't1', sessionId: 'th', turnId: 'm', createdBy: 'agent' })
+    expect(events).toEqual([{ workspaceId: 'ws-1', event: { id: written.config.id, version: 1, change: 'created', artifact: written.config } }])
+  })
+
+  it('the person creates with no chat: owner user', async () => {
+    const written = await service.create(workspace, doc, { kind: 'user' })
+    expect(written.config.owner).toEqual({ kind: 'user' })
+    expect(written.config.provenance.createdBy).toBe('user')
+    expect(written.version.author).toBe('user')
+  })
+
+  it('two concurrent updates with the same base: one succeeds, the other gets stale_base', async () => {
+    const { config } = await service.create(workspace, doc, { kind: 'agent', facts: chat })
+    const other = new ArtifactService()
+    const results = await Promise.allSettled([
+      service.update(workspace, config.id, { base: 1, content: 'from session A' }, { kind: 'agent', facts: { sessionId: 'a' } }),
+      other.update(workspace, config.id, { base: 1, content: 'from session B' }, { kind: 'agent', facts: { sessionId: 'b' } }),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult
+    expect(rejected.reason).toBeInstanceOf(ArtifactStaleError)
+    expect(rejected.reason.problem).toBe('stale_base')
+  })
+
+  it('pushes updated, renamed, pinned and deleted', async () => {
+    const { config } = await service.create(workspace, doc, { kind: 'agent', facts: chat })
+    await service.update(workspace, config.id, { base: 1, edits: [{ old: '# Plan', new: '# Short plan' }] }, { kind: 'agent', facts: chat })
+    await service.rename(workspace, config.id, 'Short launch plan')
+    await service.pin(workspace, config.id, true)
+    await service.restoreVersion(workspace, config.id, 1)
+    await service.delete(workspace, config.id)
+    expect(events.map((e) => [e.event.change, e.event.version])).toEqual([
+      ['created', 1],
+      ['updated', 2],
+      ['renamed', 2],
+      ['pinned', 2],
+      ['updated', 3],
+      ['deleted', 3],
+    ])
+  })
+
+  it('list filters by project, thread, session, type, origin, pinned and query (name and description)', async () => {
+    const a = await service.create(workspace, doc, { kind: 'agent', facts: { sessionId: 's1', projectId: 'p1' } })
+    const b = await service.create(workspace, { ...doc, type: 'slides', name: 'Quarterly review deck', description: 'Slides for the board.' }, { kind: 'agent', facts: { sessionId: 's2', thread: { projectId: 'p2', threadId: 't2' } } })
+    await service.create(workspace, { ...doc, name: 'Budget sheet', type: 'sheet', description: 'Numbers for the budget.' }, { kind: 'user' })
+    await service.pin(workspace, b.config.id, true)
+
+    const ids = async (filters: Parameters<ArtifactService['list']>[1]) => (await service.list(workspace, filters)).map((c) => c.id)
+    expect(await ids({ projectId: 'p1' })).toEqual([a.config.id])
+    expect(await ids({ projectId: 'p2' })).toEqual([b.config.id])
+    expect(await ids({ threadId: 't2' })).toEqual([b.config.id])
+    expect(await ids({ sessionId: 's1' })).toEqual([a.config.id])
+    expect(await ids({ type: 'slides' })).toEqual([b.config.id])
+    expect(await ids({ pinned: true })).toEqual([b.config.id])
+    expect(await ids({ query: 'launch' })).toEqual([a.config.id])
+    expect(await ids({ query: 'BOARD' })).toEqual([b.config.id])
+    expect((await ids({ origin: 'local' })).length).toBe(3)
+    expect((await service.list(workspace, { sort: 'name' })).map((c) => c.name)).toEqual(['Budget sheet', 'Launch plan', 'Quarterly review deck'])
+  })
+
+  it('rejects a path-like id and an unknown id with a clear error', async () => {
+    await expect(service.get(workspace, '../x')).rejects.toThrow('is not an artifact id')
+    await expect(service.getVersion(workspace, '../x')).rejects.toMatchObject({ problem: 'bad_id' })
+    await expect(service.update(workspace, 'a/b', { base: 1, content: 'x' }, { kind: 'user' })).rejects.toMatchObject({ problem: 'bad_id' })
+    expect(await service.get(workspace, 'nothing-here')).toBeNull()
+    await expect(service.getVersion(workspace, 'nothing-here')).rejects.toThrow('There is no artifact "nothing-here"')
+    await expect(service.delete(workspace, 'nothing-here')).rejects.toMatchObject({ problem: 'not_found' })
+  })
+
+  it('getVersion returns unreadable for a version whose files are gone', async () => {
+    const { config } = await service.create(workspace, doc, { kind: 'agent', facts: chat })
+    await service.update(workspace, config.id, { base: 1, content: 'v2' }, { kind: 'agent', facts: chat })
+    rmSync(join(workspace.rootPath, 'artifacts', config.id, 'versions', '0001'), { recursive: true })
+    const result = await service.getVersion(workspace, config.id, 1)
+    expect(result).toMatchObject({ error: 'unreadable', version: 1 })
+    expect(await service.getVersion(workspace, config.id)).toMatchObject({ content: 'v2' })
+  })
+
+  it('duplicate copies the current version into a new artifact the person owns', async () => {
+    const { config } = await service.create(workspace, doc, { kind: 'agent', facts: chat })
+    const copy = await service.duplicate(workspace, config.id)
+    expect(copy.id).not.toBe(config.id)
+    expect(copy.name).toBe('Launch plan copy')
+    expect(copy.owner).toEqual({ kind: 'user' })
+    expect(await service.getVersion(workspace, copy.id)).toMatchObject({ content: '# Plan' })
+    expect(duplicateName('One two three four')).toBe('One two three four')
+  })
+
+  it('filterArtifacts sorts by created', () => {
+    const base = { type: 'doc', name: 'A b', description: 'd', icon: 'i', currentVersion: 1, provenance: { sessionId: '', turnId: '', place: 'chat', createdBy: 'user' }, owner: { kind: 'user' }, origin: 'local' } as const
+    const list = filterArtifacts([
+      { ...base, id: 'a-1', createdAt: '2026-01-01', updatedAt: '2026-03-01' },
+      { ...base, id: 'b-1', createdAt: '2026-02-01', updatedAt: '2026-02-01' },
+    ], { sort: 'created' })
+    expect(list.map((c) => c.id)).toEqual(['b-1', 'a-1'])
+  })
+})

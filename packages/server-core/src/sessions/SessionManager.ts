@@ -1,4 +1,5 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
+import { artifactSessionFacts } from '../artifacts/session-facts'
 import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
@@ -640,6 +641,15 @@ export class SessionManager implements ISessionManager {
 
   broadcastPluginsChanged(workspaceId: string, plugins: import('@nexgile/shared/plugins').LoadedPlugin[]): void {
     return configWatcher.broadcastPluginsChanged.call(this, workspaceId, plugins)
+  }
+
+  /**
+   * ART-08: what the server knows about a session for artifact provenance (project, thread,
+   * coordinator, scheduled or automation run, the turn). Null for an unknown session.
+   */
+  getArtifactSessionFacts(sessionId: string): import('../artifacts/provenance').ArtifactSessionFacts | null {
+    const managed = this.sessions.get(sessionId)
+    return managed ? artifactSessionFacts(managed) : null
   }
 
   broadcastPagesChanged(workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {

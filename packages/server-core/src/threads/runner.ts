@@ -889,6 +889,7 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     setThreadReportCallbacks(sessionId, {
+      place: { projectId: live.projectId, threadId: live.threadId },
       report: async (input) => {
         live.report = reportFromTool(thread, input)
         return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }

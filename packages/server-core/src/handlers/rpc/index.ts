@@ -25,6 +25,7 @@ import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
 import { registerPagesHandlers } from './pages'
+import { registerArtifactsHandlers } from './artifacts'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
 import { registerCatalogHandlers } from './catalog'
@@ -73,6 +74,7 @@ export function registerCoreRpcHandlers(
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerPagesHandlers(server, deps)
+  registerArtifactsHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
   registerCodingReposHandlers(server, deps)
   registerSourceControlHandlers(server, deps)

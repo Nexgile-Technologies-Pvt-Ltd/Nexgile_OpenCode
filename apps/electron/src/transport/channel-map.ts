@@ -937,6 +937,20 @@ export const CHANNEL_MAP = {
   regeneratePageThumbnail: invoke(RPC_CHANNELS.pages.REGENERATE_THUMBNAIL),
   onPagesChanged: listener(RPC_CHANNELS.pages.CHANGED),
 
+  // Artifacts (ART-08)
+  listArtifacts: invoke(RPC_CHANNELS.artifacts.LIST),
+  getArtifact: invoke(RPC_CHANNELS.artifacts.GET),
+  getArtifactVersion: invoke(RPC_CHANNELS.artifacts.GET_VERSION),
+  listArtifactVersions: invoke(RPC_CHANNELS.artifacts.LIST_VERSIONS),
+  createArtifact: invoke(RPC_CHANNELS.artifacts.CREATE),
+  updateArtifact: invoke(RPC_CHANNELS.artifacts.UPDATE),
+  restoreArtifactVersion: invoke(RPC_CHANNELS.artifacts.RESTORE_VERSION),
+  renameArtifact: invoke(RPC_CHANNELS.artifacts.RENAME),
+  pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
+  duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),
+  deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
+  onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
+
   // Automations
   getAutomations: invoke(RPC_CHANNELS.automations.GET),
   testAutomation: invoke(RPC_CHANNELS.automations.TEST),

@@ -17,6 +17,7 @@ import type { LoadedPlugin } from '../plugins/types'
 import type { ClaudeCodeSyncStatus } from '../claude-code-sync/types'
 import type { LoadedProject } from '../projects/types'
 import type { LoadedPage } from '../pages/types'
+import type { ArtifactChangedEvent } from '@nexgile/core/types'
 import type { PrWatchSessionState } from './pr-watch'
 import type { OutputLogEntry } from '../output-logs/types'
 import type { ManagedSettingsState } from '../managed-settings/types'
@@ -76,6 +77,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
   [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]
   [RPC_CHANNELS.pages.CHANGED]: [workspaceId: string, pages: LoadedPage[]]
+  // An artifact was created, updated, renamed, pinned or deleted (ART-08)
+  [RPC_CHANNELS.artifacts.CHANGED]: [workspaceId: string, event: ArtifactChangedEvent]
   // PR watcher: to the subscribing client only
   [RPC_CHANNELS.prWatch.CHANGED]: [sessionId: string, state: PrWatchSessionState]
   [RPC_CHANNELS.tasks.GENERATED]: [workspaceId: string, result: TaskGenerateResult]
