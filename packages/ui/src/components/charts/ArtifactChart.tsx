@@ -146,7 +146,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
                 else next.add(item.name)
                 return next
               })}
-              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-label-sm text-secondary hover:bg-fill-hover aria-[pressed=false]:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-label-sm text-[var(--art-ink-muted)] hover:bg-fill-hover aria-[pressed=false]:opacity-50"
             >
               <span aria-hidden className="inline-block size-2.5 rounded-[2px]" style={{ background: item.color }} />
               {item.name}
@@ -158,14 +158,14 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
             type="button"
             aria-expanded={showData}
             onClick={() => setShowData(v => !v)}
-            className="inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-tertiary hover:bg-fill-hover hover:text-foreground"
+            className="inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-[var(--art-ink-muted)] hover:bg-fill-hover hover:text-[var(--art-ink)]"
           >
             <Table2 aria-hidden className="size-3.5" />
             {showData ? t('charts.hideData') : t('charts.viewData')}
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={t('canvas.export')} title={error ?? t('canvas.export')} className={cn('inline-flex size-6 items-center justify-center rounded-sm text-tertiary hover:bg-fill-hover hover:text-foreground [&_svg]:size-3.5', error && 'text-destructive')}>
+              <button type="button" aria-label={t('canvas.export')} title={error ?? t('canvas.export')} className={cn('inline-flex size-6 items-center justify-center rounded-sm text-[var(--art-ink-muted)] hover:bg-fill-hover hover:text-[var(--art-ink)] [&_svg]:size-3.5', error && 'text-[var(--art-danger)]')}>
                 <Download aria-hidden />
               </button>
             </DropdownMenuTrigger>
@@ -201,7 +201,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
         onMouseLeave={() => setActive(null)}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
-        className="relative w-full outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+        className="relative w-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--art-focus)] rounded-sm"
         style={{ height }}
         data-testid="artifact-chart-plot"
       >
@@ -212,7 +212,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
             <div
               role="tooltip"
               data-testid="artifact-chart-tooltip"
-              className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-label-sm text-background shadow-minimal"
+              className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-[var(--art-ink)] px-2 py-1 text-label-sm text-[var(--art-paper)] shadow-minimal"
               style={{ left: Math.min(Math.max(current.cx, 60), Math.max(60, width - 60)), top: Math.max(0, current.cy - 40) }}
             >
               {label(current)}
@@ -223,15 +223,15 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, height =
       </div>
 
       {showData && (
-        <div className="max-h-64 overflow-auto rounded-md border border-subtle" data-testid="artifact-chart-data">
+        <div className="max-h-64 overflow-auto rounded-md border border-[var(--art-rule)]" data-testid="artifact-chart-data">
           <table className="w-full border-collapse text-label-sm">
             <caption className="sr-only">{spec.title ?? t('charts.viewData')}</caption>
-            <thead className="sticky top-0 bg-background">
-              <tr>{table.columns.map((c, i) => <th key={i} scope="col" className={cn('border-b border-subtle px-2 py-1 font-medium text-secondary', numeric[i] ? 'text-right' : 'text-left')}>{c}</th>)}</tr>
+            <thead className="sticky top-0 bg-[var(--art-paper)]">
+              <tr>{table.columns.map((c, i) => <th key={i} scope="col" className={cn('border-b border-[var(--art-rule)] px-2 py-1 font-medium text-[var(--art-ink-muted)]', numeric[i] ? 'text-right' : 'text-left')}>{c}</th>)}</tr>
             </thead>
             <tbody>
               {table.rows.map((row, r) => (
-                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-subtle px-2 py-1 text-foreground', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</td>)}</tr>
+                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</td>)}</tr>
               ))}
             </tbody>
           </table>

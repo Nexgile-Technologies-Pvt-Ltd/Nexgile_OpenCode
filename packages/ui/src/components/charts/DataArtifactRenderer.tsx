@@ -14,6 +14,7 @@ import { fileStem } from '../canvas/canvas-spec'
 import { numericColumns, toCsv } from './chart-spec'
 import { compileDataArtifact, dashboardRows, type CompiledDataArtifact, type DashboardFinding, type DataTable, type TileSource } from './data-artifact'
 import { ArtifactChart } from './ArtifactChart'
+import { useArtifactTheme } from '../artifacts/artifact-theme'
 import { CHART_PAPER, chartPalette, type ChartScheme } from './chart-palette'
 
 export interface DataArtifactRendererProps {
@@ -69,7 +70,7 @@ function SourceLine({ tiles }: { tiles: readonly TileSource[] }) {
   })
   if (lines.length === 0) return null
   return (
-    <p className="m-0 text-caption text-tertiary" data-testid="data-source">
+    <p className="m-0 text-caption text-[var(--art-ink-muted)]" data-testid="data-source">
       {lines.map((tile, i) => (
         <React.Fragment key={i}>
           {i > 0 && ' · '}
@@ -93,13 +94,13 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
   const { t } = useTranslation()
   const numeric = React.useMemo(() => numericColumns(table), [table])
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-subtle bg-background p-4" aria-label={title ?? t('charts.table')} data-testid="data-table-tile">
+    <section className="flex flex-col gap-2 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4" aria-label={title ?? t('charts.table')} data-testid="data-table-tile">
       <div className="flex items-center justify-between gap-2">
-        {title && <h3 className="m-0 text-label font-medium text-foreground">{title}</h3>}
+        {title && <h3 className="m-0 text-label font-medium text-[var(--art-ink)]">{title}</h3>}
         <button
           type="button"
           onClick={() => downloadBytes(toCsv(table), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
-          className="ml-auto inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-tertiary hover:bg-fill-hover hover:text-foreground"
+          className="ml-auto inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-[var(--art-ink-muted)] hover:bg-fill-hover hover:text-[var(--art-ink)]"
         >
           <Download aria-hidden className="size-3.5" />
           {t('charts.downloadCsv')}
@@ -107,10 +108,10 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
       </div>
       <div className="max-h-80 overflow-auto">
         <table className="w-full border-collapse text-label-sm">
-          <thead className="sticky top-0 bg-background">
+          <thead className="sticky top-0 bg-[var(--art-paper)]">
             <tr>
               {table.columns.map((c, i) => (
-                <th key={i} scope="col" className={cn('border-b border-subtle px-2 py-1 font-medium text-secondary', numeric[i] ? 'text-right' : 'text-left')}>
+                <th key={i} scope="col" className={cn('border-b border-[var(--art-rule)] px-2 py-1 font-medium text-[var(--art-ink-muted)]', numeric[i] ? 'text-right' : 'text-left')}>
                   {c}
                 </th>
               ))}
@@ -120,7 +121,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
             {table.rows.map((row, r) => (
               <tr key={r}>
                 {row.map((v, c) => (
-                  <td key={c} className={cn('border-b border-subtle px-2 py-1 text-foreground', typeof v === 'number' && 'text-right tabular-nums')}>
+                  <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>
                     {typeof v === 'number' ? v.toLocaleString('en-US') : v}
                   </td>
                 ))}
@@ -139,19 +140,20 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
   const documentScheme = useDocumentScheme()
   const scheme = fixedScheme ?? documentScheme
   const { data, error } = useCompiled(content, title)
+  useArtifactTheme()
   const palette = React.useMemo(() => chartPalette(scheme, brandColors ?? []), [scheme, brandColors])
 
   if (!data) {
     return (
-      <div role="alert" className={cn('rounded-md border border-destructive/40 bg-destructive/5 p-3 text-body text-destructive', className)}>
+      <div role="alert" data-art-theme={scheme} className={cn('rounded-md border border-[var(--art-danger)] bg-[var(--art-danger-soft)] p-3 text-body text-[var(--art-danger)]', className)}>
         {t('charts.invalid', { message: error })}
       </div>
     )
   }
 
   return (
-    <div className={cn('flex flex-col gap-4', className)} data-testid="data-artifact" aria-label={data.title} role="region">
-      {data.description && <p className="text-body text-secondary">{data.description}</p>}
+    <div className={cn('flex flex-col gap-4 bg-[var(--art-well)] text-[var(--art-ink)]', className)} data-art-theme={scheme} data-testid="data-artifact" aria-label={data.title} role="region">
+      {data.description && <p className="text-body text-[var(--art-ink-muted)]">{data.description}</p>}
       {dashboardRows(data.tiles).map((row, r) => {
         const first = row[0]!
         if (first.kind === 'kpi') {
@@ -170,17 +172,17 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
                       <div
                         key={tile.id}
                         role="listitem"
-                        className="flex flex-col gap-1 rounded-lg border border-subtle bg-background p-4"
+                        className="flex flex-col gap-1 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4"
                         data-testid="data-kpi"
                         data-tile-id={tile.id}
                       >
-                        <span className="text-label-sm text-secondary">{tile.label}</span>
-                        <span className="text-[28px] font-semibold leading-tight tabular-nums text-foreground">
+                        <span className="text-label-sm text-[var(--art-ink-muted)]">{tile.label}</span>
+                        <span className="text-[28px] font-semibold leading-tight tabular-nums text-[var(--art-ink)]">
                           {tile.value}
-                          {tile.unit && <span className="ml-1 text-label text-secondary">{tile.unit}</span>}
+                          {tile.unit && <span className="ml-1 text-label text-[var(--art-ink-muted)]">{tile.unit}</span>}
                         </span>
                         {(tile.delta || tile.note) && (
-                          <span className={cn('text-label-sm', tile.tone === 'up' ? 'text-success' : tile.tone === 'down' ? 'text-destructive' : 'text-tertiary')}>
+                          <span className={cn('text-label-sm', tile.tone === 'up' ? 'text-[var(--art-chart-6)]' : tile.tone === 'down' ? 'text-[var(--art-danger)]' : 'text-[var(--art-ink-muted)]')}>
                             {[tile.delta, tile.note].filter(Boolean).join(' · ')}
                           </span>
                         )}
@@ -194,10 +196,10 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
         }
         if (first.kind === 'chart') {
           return (
-            <figure key={r} className="m-0 flex flex-col gap-2 rounded-lg border border-subtle bg-background p-4" data-testid="data-chart-tile" data-tile-id={first.id}>
+            <figure key={r} className="m-0 flex flex-col gap-2 rounded-lg border border-[var(--art-rule)] bg-[var(--art-paper)] p-4" data-testid="data-chart-tile" data-tile-id={first.id}>
               <figcaption className="flex flex-col gap-0.5">
-                {first.spec.title && <span className="text-label font-medium text-foreground">{first.spec.title}</span>}
-                {first.spec.takeaway && <span className="text-label-sm text-secondary">{first.spec.takeaway}</span>}
+                {first.spec.title && <span className="text-label font-medium text-[var(--art-ink)]">{first.spec.title}</span>}
+                {first.spec.takeaway && <span className="text-label-sm text-[var(--art-ink-muted)]">{first.spec.takeaway}</span>}
               </figcaption>
               <ArtifactChart spec={first.spec} scheme={scheme} palette={palette} paper={CHART_PAPER[scheme]} />
               <SourceLine tiles={[first]} />
@@ -209,9 +211,9 @@ export function DataArtifactRenderer({ content, title, scheme: fixedScheme, bran
         )
       })}
       {findings && findings.length > 0 && (
-        <section aria-label={t('charts.dashboardCheck')} className="rounded-md border border-subtle bg-background p-3" data-testid="dashboard-findings">
-          <h3 className="mb-1 text-label-sm text-tertiary">{t('charts.dashboardCheck')}</h3>
-          <ul className="flex flex-col gap-1 text-body text-secondary">
+        <section aria-label={t('charts.dashboardCheck')} className="rounded-md border border-[var(--art-rule)] bg-[var(--art-paper)] p-3" data-testid="dashboard-findings">
+          <h3 className="mb-1 text-label-sm text-[var(--art-ink-muted)]">{t('charts.dashboardCheck')}</h3>
+          <ul className="flex flex-col gap-1 text-body text-[var(--art-ink-muted)]">
             {findings.map((f, i) => (
               <li key={i} data-rule={f.rule}>
                 {f.message}

@@ -10,6 +10,7 @@
  * Pure and browser-safe.
  */
 
+import { ARTIFACT_COLOR_TOKENS, artifactChartColors } from '@nexgile/shared/artifacts/design-tokens'
 import { chartShowsLegend, formatChartValue, isRadial, type ChartSpec } from './chart-spec'
 
 export interface ChartBox {
@@ -61,7 +62,10 @@ export interface ChartRender {
   colors: string[]
 }
 
-const DEFAULT_PALETTE = ['#4F46E5', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6']
+const DEFAULT_PALETTE = artifactChartColors('light')
+/** Slice edges and labels on a slice when the style names no ground: the light artifact paper and the ink on an accent. */
+const DEFAULT_GROUND = ARTIFACT_COLOR_TOKENS.light.paper
+const ON_COLOUR = ARTIFACT_COLOR_TOKENS.light['accent-ink']
 
 export function escapeXml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
@@ -259,7 +263,7 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
         const y = Math.min(yOf(from), yOf(to))
         const bh = Math.abs(yOf(to) - yOf(from))
         const mark = { x, y, w: barW, h: Math.max(bh, 0.5) }
-        parts.push(`<rect x="${n(mark.x)}" y="${n(mark.y)}" width="${n(mark.w)}" height="${n(mark.h)}" fill="${color}" stroke="${style.ground ?? '#FFFFFF'}" stroke-width="1"/>`)
+        parts.push(`<rect x="${n(mark.x)}" y="${n(mark.y)}" width="${n(mark.w)}" height="${n(mark.h)}" fill="${color}" stroke="${style.ground ?? DEFAULT_GROUND}" stroke-width="1"/>`)
         point(si, color, i, v, x + barW / 2, y + bh / 2, mark)
       }
       if (spec.showValues) parts.push(textEl(style, x + barW / 2, yOf(up) - 6, formatChartValue(up), ' text-anchor="middle"'))
@@ -315,13 +319,13 @@ function renderRadial(spec: ChartSpec, style: ChartStyle, colors: string[], hidd
   values.forEach((v, i) => {
     if (v <= 0) return
     const sweep = (v / total) * Math.PI * 2
-    parts.push(`<path d="${arcPath(cx, cy, r, inner, a, a + sweep)}" fill="${colors[i % colors.length]}" fill-rule="evenodd" stroke="${style.ground ?? '#FFFFFF'}" stroke-opacity="0.6" stroke-width="1.5"/>`)
+    parts.push(`<path d="${arcPath(cx, cy, r, inner, a, a + sweep)}" fill="${colors[i % colors.length]}" fill-rule="evenodd" stroke="${style.ground ?? DEFAULT_GROUND}" stroke-opacity="0.6" stroke-width="1.5"/>`)
     const mid = a + sweep / 2
     const lr = inner > 0 ? (r + inner) / 2 : r * 0.62
     const lx = cx + lr * Math.sin(mid)
     const ly = cy - lr * Math.cos(mid)
     if (spec.showValues && sweep > 0.25) {
-      parts.push(textEl(style, lx, ly, `${Math.round((v / total) * 100)}%`, ' text-anchor="middle" dominant-baseline="middle" font-weight="700"', style.fontSize, '#FFFFFF'))
+      parts.push(textEl(style, lx, ly, `${Math.round((v / total) * 100)}%`, ' text-anchor="middle" dominant-baseline="middle" font-weight="700"', style.fontSize, ON_COLOUR))
     }
     const hit = Math.max(12, Math.min(r - inner, r * sweep) * 0.6)
     targets.push({
