@@ -2,6 +2,8 @@
 
 A doc is writing people will read, keep editing and pass on as text: a plan, a spec, a project brief, a design doc, meeting notes, a report written as prose. It opens as a clean paper page with its title, date and author, a contents list from its headings, and Copy and Download.
 
+A Word document asked for by name ("a Word document", "a .docx") is that file, made with `docx-tool` at an absolute path, not a doc: the app shows it under your answer and previews it. Offer Save as artifact afterwards in one line at most.
+
 ## Content format
 
 GitHub-flavoured Markdown, nothing else: no HTML, no front matter.

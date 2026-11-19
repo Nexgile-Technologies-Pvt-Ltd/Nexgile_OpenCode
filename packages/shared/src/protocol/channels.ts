@@ -1210,6 +1210,8 @@ export const RPC_CHANNELS = {
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',
     DELETE: 'artifacts:delete',
+    /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */
+    IMPORT_OFFICE_FILE: 'artifacts:importOfficeFile',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
   },

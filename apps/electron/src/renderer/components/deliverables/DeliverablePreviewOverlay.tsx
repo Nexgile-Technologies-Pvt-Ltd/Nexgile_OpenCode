@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ExternalLink, FileSpreadsheet, FileText, Globe, Presentation } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   ContentFrame,
   PreviewOverlay,
@@ -20,7 +21,9 @@ import { cn } from '@/lib/utils'
  *   policy first in its `<head>` (so `fetch()` fails). **View source** shows the code instead.
  * - A **.docx / .xlsx / .pptx** is converted to one read-only page in the main process (cached by
  *   digest) and drawn in a frame with no scripts at all. A file that cannot be converted shows a
- *   designed error state with **Open in system app**.
+ *   designed error state with **Open in system app**. The header also has **Reveal** and
+ *   **Save as artifact** (ART-44 #277): a doc, slides or sheet made from the file, best effort,
+ *   with a one-line note on what did not come across.
  */
 
 export type DeliverablePreviewProps =
@@ -40,6 +43,10 @@ export type DeliverablePreviewProps =
       isOpen: boolean
       onClose: () => void
       onOpenExternal: (path: string) => void
+      /** Show the file in the system file manager. */
+      onReveal?: (path: string) => void
+      /** Make an artifact from the file; resolves with what did not come across. */
+      onSaveAsArtifact?: (path: string) => Promise<{ name: string; dropped: string[] }>
       theme: 'light' | 'dark'
     }
 
@@ -137,8 +144,24 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
 
 function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'office' }>) {
   const { t } = useTranslation()
-  const { filePath, isOpen, onClose, onOpenExternal, theme } = props
+  const { filePath, isOpen, onClose, onOpenExternal, onReveal, onSaveAsArtifact, theme } = props
   const [state, setState] = React.useState<OfficeState>({ status: 'loading' })
+  const [saving, setSaving] = React.useState(false)
+
+  const saveAsArtifact = React.useCallback(async () => {
+    if (!onSaveAsArtifact) return
+    setSaving(true)
+    try {
+      const { name, dropped } = await onSaveAsArtifact(filePath)
+      toast.success(t('deliverables.savedAsArtifact'), {
+        description: dropped.length > 0 ? `${name}. ${t('deliverables.savedDropped', { items: dropped.join(', ') })}` : name,
+      })
+    } catch (err) {
+      toast.error(t('deliverables.saveFailed'), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setSaving(false)
+    }
+  }, [filePath, onSaveAsArtifact, t])
 
   React.useEffect(() => {
     let stale = false
@@ -176,7 +199,23 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
       typeBadge={badge}
       filePath={filePath}
       subtitle={subtitle}
-      headerActions={<OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />}
+      headerActions={(
+        <div className="flex items-center gap-2">
+          {onSaveAsArtifact && state.status === 'ready' && (
+            <Button type="button" variant="secondary" size="md" disabled={saving} onClick={() => void saveAsArtifact()} data-testid="deliverable-save-artifact">
+              <BookmarkPlus className="size-3.5" />
+              {t('deliverables.saveAsArtifact')}
+            </Button>
+          )}
+          {onReveal && (
+            <Button type="button" variant="secondary" size="md" onClick={() => onReveal(filePath)} data-testid="deliverable-reveal">
+              <FolderOpen className="size-3.5" />
+              {t('deliverables.reveal')}
+            </Button>
+          )}
+          <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+        </div>
+      )}
       className="bg-foreground-3"
     >
       {state.status === 'loading' ? (

@@ -41,6 +41,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:duplicate',
   'artifacts:get',
   'artifacts:getVersion',
+  'artifacts:importOfficeFile',
   'artifacts:list',
   'artifacts:listVersions',
   'artifacts:pin',

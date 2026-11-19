@@ -30,6 +30,15 @@ export interface PlatformActions {
    */
   onOpenFile?: (path: string) => void
 
+  /**
+   * A .docx, .xlsx or .pptx drawn as one read-only HTML page with its size (ART-44 #277), for the
+   * thumbnail on an Office file card. Electron converts it in the main process, cached by digest.
+   */
+  onPreviewOfficeFile?: (path: string) => Promise<
+    | { ok: true; html: string; format: 'docx' | 'xlsx' | 'pptx'; parts: number; size: number }
+    | { ok: false; code: string; message: string }
+  >
+
   /** Open the images attached to one message, starting at the clicked image. */
   onOpenImages?: (items: { src: string; label?: string }[], initialIndex: number) => void
 

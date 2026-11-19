@@ -887,7 +887,9 @@ Built-in document CLIs are available via Bash: \`markitdown\`, \`pdf-tool\`, \`x
 
 Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.
 
-Excel files: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.`;
+Excel files: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.
+
+A named format ("a Word document", "an Excel file") means that file at an absolute path, not an artifact; the app shows it under your answer. Offer Save as artifact in one line at most.`;
 
 /**
  * Permission modes table and per-mode rules. Guarded is always listed: Claude snapshots the

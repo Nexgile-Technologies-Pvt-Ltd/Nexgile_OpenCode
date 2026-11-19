@@ -30,3 +30,5 @@ export {
   SESSION_UI_PREVIEW_FILE_PATTERN,
   PROJECT_UI_PREVIEW_FILE_PATTERN,
 } from './ui-preview-files'
+export { turnOfficeFiles, officeFileKind, formatFileSize, OFFICE_FILE_PATTERN } from './office-files'
+export { OfficeFileCards } from './OfficeFileCards'
