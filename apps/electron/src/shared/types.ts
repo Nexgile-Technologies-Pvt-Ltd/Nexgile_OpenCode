@@ -71,6 +71,8 @@ export interface SaveTextFileOptions {
   title?: string
   /** File type filters, e.g. [{ name: 'Markdown', extensions: ['md'] }] */
   filters?: Array<{ name: string; extensions: string[] }>
+  /** `base64`: `content` is a binary file's bytes in base64 (an .xlsx export). Default utf8 text. */
+  encoding?: 'utf8' | 'base64'
 }
 export interface SavePdfFileOptions {
   /** Suggested file name, e.g. "my-chat.pdf" */
@@ -1689,6 +1691,8 @@ export interface ElectronAPI {
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   deleteArtifact(workspaceId: string, id: string): Promise<void>
+  /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
+  exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */
   importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void

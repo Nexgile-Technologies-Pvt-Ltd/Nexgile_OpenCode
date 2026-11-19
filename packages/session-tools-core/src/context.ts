@@ -971,6 +971,8 @@ export interface ArtifactToolReadResult {
   artifact: ArtifactToolSummary & { language?: string; owner: unknown; createdAt: string };
   version: { n: number; createdAt: string; author: string; changeNote?: string; sizeBytes: number };
   content: string;
+  /** A sheet's cells, one line each with its input and computed value (ART-43). */
+  cells?: string;
 }
 
 export interface ArtifactDataToolPatch {

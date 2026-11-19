@@ -953,6 +953,7 @@ export const CHANNEL_MAP = {
   pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
   duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),
   deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
+  exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
   getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),

@@ -260,6 +260,27 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const content = shown && !shown.unreadable ? shown.content : null
 
+  // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
+  // the version shown, so an edit made while another version was written is refused, not merged blind.
+  const shownVersionN = shown?.version.n
+  const editArtifact = React.useCallback(async (next: string) => {
+    if (!activeWorkspaceId || !config || shownVersionN === undefined || next === content) return
+    try {
+      await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base: shownVersionN, content: next })
+      setChosen(null)
+      setChangeStamp(n => n + 1)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (message.includes('stale_base')) {
+        toast.error(t('artifacts.viewer.editStale'))
+        setChosen(null)
+        setChangeStamp(n => n + 1)
+      } else {
+        toast.error(t('artifacts.viewer.editFailed'), { description: message })
+      }
+    }
+  }, [activeWorkspaceId, config, shownVersionN, content, t])
+
   const copyContent = React.useCallback(async () => {
     if (content === null) return
     try {
@@ -427,6 +448,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             zoom={zoom}
             surface={inPanel ? 'panel' : 'viewer'}
             isLatest={shown.version.n === current}
+            onEdit={shown.version.n === current ? editArtifact : undefined}
           />
         </div>
       ) : (

@@ -39,6 +39,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:create',
   'artifacts:delete',
   'artifacts:duplicate',
+  'artifacts:exportXlsx',
   'artifacts:get',
   'artifacts:getData',
   'artifacts:getThumbnail',

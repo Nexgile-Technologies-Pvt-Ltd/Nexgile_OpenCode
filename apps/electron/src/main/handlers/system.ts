@@ -273,7 +273,8 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     }
     const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
     if (result.canceled || !result.filePath) return null
-    await writeFile(result.filePath, options.content, 'utf-8')
+    if (options.encoding === 'base64') await writeFile(result.filePath, Buffer.from(options.content, 'base64'))
+    else await writeFile(result.filePath, options.content, 'utf-8')
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
   })

@@ -17,6 +17,7 @@ import type {
   ArtifactVersion,
   ArtifactVersionResult,
 } from '@nexgile/core/types'
+import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
 import { officeFileToArtifactInput } from '../../artifacts/office-import'
 import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
@@ -39,6 +40,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.PIN,
   RPC_CHANNELS.artifacts.DUPLICATE,
   RPC_CHANNELS.artifacts.DELETE,
+  RPC_CHANNELS.artifacts.EXPORT_XLSX,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
   RPC_CHANNELS.artifacts.GET_DATA,
@@ -150,6 +152,19 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.artifacts.DELETE, async (_ctx, workspaceId: string, id: string): Promise<void> => {
     await service.delete(workspaceOf(workspaceId), id)
   })
+
+  server.handle(
+    RPC_CHANNELS.artifacts.EXPORT_XLSX,
+    async (_ctx, workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }> => {
+      const version = await service.getVersion(workspaceOf(workspaceId), id, n ?? undefined)
+      if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
+      if (version.config.type !== 'sheet') throw new Error(`"${version.config.name}" is not a sheet.`)
+      // The grid's own content when it has edits not saved yet, else the version's
+      const bytes = await exportSheetXlsx(typeof content === 'string' ? content : version.content)
+      const fileName = `${version.config.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'}.xlsx`
+      return { base64: Buffer.from(bytes).toString('base64'), fileName }
+    },
+  )
 
   server.handle(
     RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,

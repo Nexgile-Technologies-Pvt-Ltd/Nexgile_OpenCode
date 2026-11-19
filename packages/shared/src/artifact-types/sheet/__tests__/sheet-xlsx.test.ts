@@ -1,0 +1,75 @@
+/**
+ * XLSX export of a sheet artifact through the bundled `xlsx_tool.py build`, reopened with
+ * openpyxl: formulas stay formulas (ART-43 acceptance). Skipped where uv or Python is missing.
+ */
+import { describe, expect, it } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { sheetToXlsxSpec, type SheetContent } from '../sheet.ts'
+
+const SCRIPT = resolve(import.meta.dir, '../../../../../../apps/electron/resources/scripts/xlsx_tool.py')
+const uv = process.env.NEXGILE_UV || 'uv'
+const hasTools = spawnSync(uv, ['--version']).status === 0 && spawnSync('python3', ['-c', 'import openpyxl']).status === 0
+
+const content: SheetContent = {
+  sheets: [
+    {
+      name: 'Budget',
+      frozen: { rows: 1, cols: 0 },
+      colWidths: { A: 140 },
+      cells: {
+        A1: { v: 'Category' },
+        B1: { v: 'Amount' },
+        A2: { v: 'Rent' },
+        B2: { v: 1200, fmt: 'currency' },
+        A3: { v: 'Food' },
+        B3: { v: 300, fmt: 'currency' },
+        A4: { v: 'Total' },
+        B4: { f: 'SUM(B2:B3)', fmt: 'currency' },
+        C2: { v: 46345, fmt: 'date' },
+        D2: { v: '007', fmt: 'text' },
+      },
+    },
+    { name: 'Notes', cells: { A1: { f: 'Budget!B4*2' } } },
+  ],
+}
+
+describe('sheetToXlsxSpec', () => {
+  it('maps cells, formats, widths and frozen rows', () => {
+    const spec = sheetToXlsxSpec(content)
+    const budget = spec.sheets[0]!
+    expect(budget.freeze).toBe('A2')
+    expect((budget.columns as Record<string, number>).A).toBe(20)
+    expect((budget.cells as Record<string, unknown>).B4).toEqual({ value: '=SUM(B2:B3)', type: 'formula', number_format: 'currency' })
+    expect((budget.cells as Record<string, unknown>).C2).toEqual({ value: '2026-11-19', type: 'date' })
+  })
+
+  it.skipIf(!hasTools)('xlsx_tool.py writes a workbook that reopens with formulas intact', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sheet-xlsx-'))
+    const specPath = join(dir, 'spec.json')
+    const out = join(dir, 'budget.xlsx')
+    writeFileSync(specPath, JSON.stringify(sheetToXlsxSpec(content)))
+    const build = spawnSync(uv, ['run', '--python', '3.12', SCRIPT, 'build', out, '--spec', specPath, '--recalc', 'never'], { encoding: 'utf8', timeout: 120_000 })
+    expect(build.status).toBe(0)
+    const read = spawnSync(
+      'python3',
+      ['-c', `import json,sys
+from openpyxl import load_workbook
+wb = load_workbook(sys.argv[1])
+b = wb['Budget']; n = wb['Notes']
+print(json.dumps({"sheets": wb.sheetnames, "b4": b['B4'].value, "fmt": b['B4'].number_format, "freeze": b.freeze_panes, "notes": n['A1'].value, "d2": b['D2'].value, "c2": str(b['C2'].value)}))`, out],
+      { encoding: 'utf8' },
+    )
+    expect(read.status).toBe(0)
+    const wb = JSON.parse(read.stdout)
+    expect(wb.sheets).toEqual(['Budget', 'Notes'])
+    expect(wb.b4).toBe('=SUM(B2:B3)')
+    expect(wb.fmt).toContain('$')
+    expect(wb.freeze).toBe('A2')
+    expect(wb.notes).toBe('=Budget!B4*2')
+    expect(wb.d2).toBe('007')
+    expect(wb.c2).toStartWith('2026-11-19')
+  }, 150_000)
+})
