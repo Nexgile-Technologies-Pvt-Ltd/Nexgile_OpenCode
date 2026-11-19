@@ -11,14 +11,14 @@
  * - the table's CSV download;
  * - a chart with 10 series gets the dashboard-rule finding;
  * - light and dark screenshots.
- * Appending points (`write_artifact_data`) is covered by the unit tests of `appendSeriesPoints`;
- * the tool itself is ART-13's.
+ * And live data: a `data` artifact open in the viewer whose chart is bound to a data-store series
+ * gets the point `write_artifact_data` appends (no new version) within a second.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
@@ -62,12 +62,22 @@ const DASHBOARD_PROMPT = 'Dashboard of monthly signups DATA_E2E'
 const CROWDED_PROMPT = 'Chart every region DATA_E2E'
 
 let llm: FakeLlmServer
+/** The data artifact the scripted write_artifact_data call writes to. */
+let liveId = ''
+const LIVE_PROMPT = 'Add today to the signups LIVE_E2E'
+const TODAY = Date.parse('2026-11-19T00:00:00Z')
 
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'Done.',
     respond: body => {
       const text = lastUserText(body)
+      const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+      const withTools = Array.isArray(body?.tools) && body.tools.length > 0
+      if (withTools && text.includes(LIVE_PROMPT)) {
+        if (messages.at(-1)?.role === 'tool') return { content: 'Written.' }
+        return { toolCalls: [{ name: 'mcp__session__write_artifact_data', arguments: { id: liveId, appendSeries: { daily: [{ t: TODAY, v: 31 }] } } }] }
+      }
       if (text.includes(DASHBOARD_PROMPT)) return { content: `Here is the dashboard.\n\n\`\`\`dashboard\n${JSON.stringify(DASHBOARD, null, 2)}\n\`\`\`\n` }
       if (text.includes(CROWDED_PROMPT)) return { content: `Here it is.\n\n\`\`\`dashboard\n${JSON.stringify(CROWDED, null, 2)}\n\`\`\`\n` }
       return undefined
@@ -199,4 +209,50 @@ test('dashboard: 3 KPIs, line and bar charts, hover, View data, CSV and the seri
   await expect(findings.locator('li[data-rule="series"]')).toContainText('10 series')
 
   expect(running.pageErrors).toEqual([])
+})
+
+test('live data: write_artifact_data appends a point and the open line chart shows it within 1 s (ART-34)', async ({ launch }, testInfo) => {
+  test.setTimeout(240_000)
+  const { window } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  type Api = Record<string, (...args: any[]) => any>
+
+  // A dashboard whose line chart is bound to the data-store series "daily"
+  const content = JSON.stringify({
+    title: 'Daily signups',
+    tiles: [{ kind: 'chart', chart: 'line', title: 'Signups per day', takeaway: 'Rising all week.', series: 'daily', seriesName: 'Signups', xLabel: 'Day', yLabel: 'Signups' }],
+    data: { series: { daily: [{ t: '2026-11-16', v: 12 }, { t: '2026-11-17', v: 18 }, { t: '2026-11-18', v: 24 }] } },
+  })
+  const { ws, id } = await window.evaluate(async content => {
+    const api = (window as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const created = await api.createArtifact(workspace.id, { type: 'data', name: 'Daily signups board', description: 'Signups per day.', icon: 'chart', content })
+    return { ws: workspace.id as string, id: created.id as string }
+  }, content)
+  liveId = id
+
+  // Open it in the viewer, with the chart's data shown
+  await window.evaluate(id => globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: `artifacts/${id}` }, bubbles: true })), id)
+  const chart = window.getByTestId('artifact-content').getByTestId('data-chart-tile')
+  await expect(chart).toContainText('Signups per day', { timeout: 30_000 })
+  await chart.getByRole('button', { name: 'View data' }).click()
+  const rows = chart.getByTestId('artifact-chart-data').locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+
+  // The agent appends today's point from a chat while the viewer stays open
+  await window.evaluate(async prompt => {
+    const api = (window as unknown as { electronAPI: Api }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const session = await api.createSession(workspace.id)
+    void api.sendMessage(session.id, prompt)
+  }, LIVE_PROMPT)
+  await expect.poll(() => llm.requests.some(r => toolResultTexts(r.body).some(t => t.includes('seriesCount'))), { timeout: 90_000 }).toBe(true)
+  // The push went out before the tool returned: the open chart has the point within a second
+  await expect(rows).toHaveCount(4, { timeout: 1_000 })
+  await expect(rows.last()).toContainText('2026-11-19')
+  await expect(rows.last()).toContainText('31')
+  // No new version: the store changed, not the content
+  const versions = await window.evaluate(async ({ ws, id }) => (window as unknown as { electronAPI: Api }).electronAPI.listArtifactVersions(ws, id), { ws, id })
+  expect(versions).toHaveLength(1)
+  await chart.screenshot({ path: testInfo.outputPath('dashboard-live-point.png') })
 })

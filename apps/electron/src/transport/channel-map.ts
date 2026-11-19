@@ -956,6 +956,7 @@ export const CHANNEL_MAP = {
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
   getArtifactThumbnail: invoke(RPC_CHANNELS.artifacts.GET_THUMBNAIL),
+  getArtifactData: invoke(RPC_CHANNELS.artifacts.GET_DATA),
   onArtifactThumbnailChanged: listener(RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED),
 
   // Automations

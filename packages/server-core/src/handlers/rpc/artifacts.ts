@@ -22,7 +22,9 @@ import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
-import { readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { artifactPaths, readArtifactVersion } from '@nexgile/shared/artifacts/store'
+import { isArtifactId } from '@nexgile/shared/artifacts/validation'
+import { join } from 'node:path'
 import { artifactHasThumbnail, readArtifactThumbnailImages, type ArtifactThumbnailImages } from '@nexgile/shared/artifacts/thumbnails'
 
 export const HANDLED_CHANNELS = [
@@ -39,6 +41,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.DELETE,
   RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.GET_THUMBNAIL,
+  RPC_CHANNELS.artifacts.GET_DATA,
 ] as const
 
 /** A capture to make: the artifact's current version, in the schemes its type needs (ART-28). */
@@ -191,5 +194,18 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if (config && artifactHasThumbnail(config.type)) enqueueThumbnail({ workspaceId: workspace.id, workspaceRootPath: workspace.rootPath, id })
     }
     return images
+  })
+
+  // A data artifact's data store, as write_artifact_data left it (ART-34): the open dashboard lays its series over the content's
+  server.handle(RPC_CHANNELS.artifacts.GET_DATA, async (_ctx, workspaceId: string, id: string): Promise<Record<string, unknown> | null> => {
+    const workspace = workspaceOf(workspaceId)
+    if (!isArtifactId(id)) return null
+    const { readFile } = await import('node:fs/promises')
+    try {
+      const snapshot = JSON.parse(await readFile(join(artifactPaths(workspace.rootPath, id).data, 'snapshot.json'), 'utf8')) as unknown
+      return snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? (snapshot as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
   })
 }

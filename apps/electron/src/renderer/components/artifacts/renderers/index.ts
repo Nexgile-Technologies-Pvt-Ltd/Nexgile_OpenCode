@@ -14,3 +14,7 @@ import { registerSvgAndMermaidRenderers } from '@nexgile/ui/artifacts/renderers/
 registerDocAndCodeRenderers()
 registerSvgAndMermaidRenderers()
 registerSlidesAndDataRenderers()
+// Data dashboards follow write_artifact_data (ART-34): registered after the package's, so it wins
+import { registerLiveDataRenderer } from './data-live'
+
+registerLiveDataRenderer()

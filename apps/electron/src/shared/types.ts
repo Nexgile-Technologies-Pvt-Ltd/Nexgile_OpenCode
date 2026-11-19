@@ -1694,6 +1694,8 @@ export interface ElectronAPI {
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
   /** The gallery thumbnail of the current version (ART-28): data URLs per scheme, or null until one is captured. */
   getArtifactThumbnail(workspaceId: string, id: string): Promise<{ version: number; digest: string; light?: string; dark?: string } | null>
+  /** A data artifact's data store (its snapshot: `series` of `{ t, v }` points, `kv`); null when nothing was written (ART-34) */
+  getArtifactData(workspaceId: string, id: string): Promise<{ generatedAt?: number; kv?: Record<string, unknown>; series?: Record<string, Array<{ t: number; v: number }>> } | null>
   onArtifactThumbnailChanged(callback: (workspaceId: string, event: { id: string; version: number }) => void): () => void
 
   // Automations

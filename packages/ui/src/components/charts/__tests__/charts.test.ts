@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { CHART_KINDS, ChartSpecError, chartTable, formatChartValue, parseChartSpec, toCsv } from '../chart-spec'
 import { chartSvgDocument, renderChartSvg } from '../chart-svg'
 import { CHART_MIN_CONTRAST, CHART_PALETTES, CHART_PAPER, chartPalette, contrastOn, paletteProblems } from '../chart-palette'
-import { appendSeriesPoints, checkDashboard, compileDataArtifact, dashboardCheckText, dashboardRows, DataArtifactError } from '../data-artifact'
+import { appendSeriesPoints, checkDashboard, compileDataArtifact, dashboardCheckText, dashboardRows, DataArtifactError, storePointLabel } from '../data-artifact'
 import { compileCanvasSpec, type ChartElement } from '../../canvas/canvas-spec'
 import { chartSpecOfElement, renderFrameSvg } from '../../canvas/canvas-svg'
 
@@ -194,5 +194,43 @@ describe('dashboard rules', () => {
     const findings = checkDashboard(compileDataArtifact({ tiles: [{ kind: 'chart', chart: 'bar', values: [1] }, { kind: 'chart', chart: 'pie', title: 'Share', takeaway: 'Even.', labels: ['a'], values: [1] }] }))
     expect(findings.map(f => f.rule)).toEqual(['chart-title', 'takeaway', 'axes'])
     expect(findings[2]!.message).toBe('Chart tile-1 has no x and y axis title: label each axis with what it measures and its unit (xLabel, yLabel).')
+  })
+})
+
+describe('live data (write_artifact_data)', () => {
+  const LIVE = {
+    title: 'Daily signups',
+    tiles: [{ kind: 'chart', chart: 'line', title: 'Signups per day', takeaway: 'Rising.', series: 'daily', seriesName: 'Signups', xLabel: 'Day', yLabel: 'Signups' }],
+    data: { series: { daily: [{ t: '2026-11-17', v: 12 }, { t: '2026-11-18', v: 15 }] } },
+  }
+  const DAY = (d: string) => Date.parse(`${d}T00:00:00Z`)
+
+  it('labels a store point by its UTC day, with the time when not midnight', () => {
+    expect(storePointLabel(DAY('2026-11-19'))).toBe('2026-11-19')
+    expect(storePointLabel(Date.parse('2026-11-19T14:30:00Z'))).toBe('2026-11-19 14:30')
+  })
+
+  it("lays the store's points over the content's series: same label replaces, new ones follow", () => {
+    const chart = (store?: Parameters<typeof compileDataArtifact>[2]) => {
+      const tile = compileDataArtifact(LIVE, undefined, store).tiles[0]!
+      if (tile.kind !== 'chart') throw new Error('not a chart')
+      return { labels: tile.spec.labels, values: tile.spec.series[0]!.values }
+    }
+    expect(chart()).toEqual({ labels: ['2026-11-17', '2026-11-18'], values: [12, 15] })
+    expect(chart({ series: { daily: [{ t: DAY('2026-11-18'), v: 16 }, { t: DAY('2026-11-19'), v: 21 }] } })).toEqual({
+      labels: ['2026-11-17', '2026-11-18', '2026-11-19'],
+      values: [12, 16, 21],
+    })
+    // Another series in the store does not touch this one
+    expect(chart({ series: { weekly: [{ t: DAY('2026-11-19'), v: 99 }] } }).values).toEqual([12, 15])
+  })
+
+  it('a chart bound to a series only the store will hold draws empty until a point arrives', () => {
+    const empty = { ...LIVE, data: {} }
+    const tile = compileDataArtifact(empty).tiles[0]!
+    expect(tile.kind === 'chart' && tile.spec.series[0]!.values).toEqual([])
+    if (tile.kind === 'chart') expect(() => renderChartSvg(tile.spec, { x: 0, y: 0, w: 400, h: 240 }, { fontFamily: 'sans-serif', fontSize: 12, textColor: '#333333', gridColor: '#dddddd', palette: chartPalette('light') })).not.toThrow()
+    const filled = compileDataArtifact(empty, undefined, { series: { daily: [{ t: DAY('2026-11-19'), v: 3 }] } }).tiles[0]!
+    expect(filled.kind === 'chart' && filled.spec.labels).toEqual(['2026-11-19'])
   })
 })

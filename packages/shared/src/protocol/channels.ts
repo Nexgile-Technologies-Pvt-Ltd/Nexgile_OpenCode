@@ -1220,6 +1220,8 @@ export const RPC_CHANNELS = {
     CHANGED: 'artifacts:changed',
     /** The gallery thumbnail of the current version, light and dark (ART-28); null until captured */
     GET_THUMBNAIL: 'artifacts:getThumbnail',
+    /** A data artifact's data store as `write_artifact_data` left it (its snapshot); null when nothing was written (ART-34) */
+    GET_DATA: 'artifacts:getData',
     /** Push to every window of the workspace: { id, version } once a new thumbnail is written (ART-28) */
     THUMBNAIL_CHANGED: 'artifacts:thumbnailChanged',
   },
