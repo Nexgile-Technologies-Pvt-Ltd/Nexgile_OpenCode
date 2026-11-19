@@ -13,6 +13,7 @@
  */
 
 import { z } from 'zod'
+import type { ChartSpec } from '../../artifacts/chart-spec.ts'
 
 export const INLINE_VISUAL_KINDS = ['chart', 'table', 'timeline'] as const
 export type InlineVisualKind = (typeof INLINE_VISUAL_KINDS)[number]
@@ -254,7 +255,7 @@ For a short, one-off look at a few numbers, rows or dated events, draw a visual 
 \`\`\`chart
 {"type": "bar", "title": "Test time (s)", "labels": ["api", "ui"], "datasets": [{"label": "seconds", "data": [12.5, 3.1]}]}
 \`\`\`
-type is bar, line, pie or doughnut; "horizontal": true for long labels; up to 40 labels (6 for pie and doughnut) and 6 datasets, one number (or null) per label.
+type is bar, line, pie or doughnut; up to 40 labels (6 for pie and doughnut) and 6 datasets, one number per label.
 \`\`\`table
 {"title": "Failing tests", "columns": ["File", "Failures"], "rows": [["api.spec.ts", 2]]}
 \`\`\`
@@ -271,20 +272,20 @@ Finished work someone will keep (a report, dashboard, budget, plan) is an artifa
  * `@nexgile/ui` charts): a doughnut is its `donut`, a dataset its series. Structural, so this
  * package does not depend on the renderer.
  */
-export interface InlineChartSpec {
-  kind: 'bar' | 'line' | 'pie' | 'donut'
-  title?: string
-  horizontal?: boolean
-  labels: string[]
-  series: { name: string; values: (number | null)[] }[]
-}
-
-export function inlineChartToChartSpec(chart: InlineChart): InlineChartSpec {
+/**
+ * A chart fence as the shared chart renderer's spec (ART-34): doughnut is `donut`; each dataset is
+ * a series named by its label, else the title (one dataset), else "Series N". The renderer draws
+ * bars upright and has no gaps, so `horizontal` is read but not drawn and a `null` counts as 0
+ * (as `parseChartSpec` reads a missing value).
+ */
+export function inlineChartToChartSpec(chart: InlineChart): ChartSpec {
   return {
     kind: chart.type === 'doughnut' ? 'donut' : chart.type,
     ...(chart.title?.trim() ? { title: chart.title.trim() } : {}),
-    ...(chart.horizontal && chart.type === 'bar' ? { horizontal: true } : {}),
     labels: chart.labels,
-    series: chart.datasets.map((set, i) => ({ name: set.label?.trim() || (chart.datasets.length === 1 ? chart.title?.trim() || 'Values' : `Series ${i + 1}`), values: set.data })),
+    series: chart.datasets.map((set, i) => ({
+      name: set.label?.trim() || (chart.datasets.length === 1 ? chart.title?.trim() || 'Values' : `Series ${i + 1}`),
+      values: set.data.map(v => v ?? 0),
+    })),
   }
 }

@@ -26,7 +26,7 @@ import {
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { PreviewBlockAction, PreviewBlockError, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
-import { InlineChartView } from './InlineChartView'
+import { ArtifactChart, useDocumentScheme } from '../charts'
 
 /** What a save answers: the artifact and the version this save made. */
 export interface InlineVisualSaved {
@@ -165,6 +165,17 @@ function SaveAction({ host, visual, source }: { host: InlineVisualHost; visual: 
   )
 }
 
+/** A chart fence drawn by the shared chart renderer: hover values, legend toggles, View data, in the app's light or dark. */
+function InlineChart({ chart }: { chart: Extract<InlineVisual, { kind: 'chart' }>['chart'] }) {
+  const scheme = useDocumentScheme()
+  const spec = React.useMemo(() => inlineChartToChartSpec(chart), [chart])
+  return (
+    <div data-testid="inline-chart" data-chart-kind={spec.kind}>
+      <ArtifactChart spec={spec} scheme={scheme} height={240} />
+    </div>
+  )
+}
+
 export interface MarkdownInlineVisualBlockProps {
   kind: InlineVisualKind
   code: string
@@ -198,7 +209,7 @@ export function MarkdownInlineVisualBlock({ kind, code, className }: MarkdownInl
         </PreviewBlockHeader>
         <div className="bg-background p-3">
           {visual.kind === 'chart' ? (
-            <InlineChartView spec={inlineChartToChartSpec(visual.chart)} label={title} />
+            <InlineChart chart={visual.chart} />
           ) : visual.kind === 'table' ? (
             <TableView table={visual.table} />
           ) : (

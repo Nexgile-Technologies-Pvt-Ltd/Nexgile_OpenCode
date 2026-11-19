@@ -104,9 +104,9 @@ describe('inlineChartToChartSpec', () => {
     expect(inlineChartToChartSpec(visual.chart)).toEqual({ kind: 'donut', title: 'Share', labels: ['A', 'B'], series: [{ name: 'Share', values: [1, 2] }] })
   })
 
-  it('keeps horizontal bars and numbers unnamed series', () => {
+  it('numbers unnamed series and counts a missing value as 0', () => {
     const visual = parseInlineVisual('chart', '{"horizontal":true,"labels":["A"],"datasets":[{"label":"x","data":[1]},{"data":[null]}]}')
     if (visual?.kind !== 'chart') throw new Error('not a chart')
-    expect(inlineChartToChartSpec(visual.chart)).toEqual({ kind: 'bar', horizontal: true, labels: ['A'], series: [{ name: 'x', values: [1] }, { name: 'Series 2', values: [null] }] })
+    expect(inlineChartToChartSpec(visual.chart)).toEqual({ kind: 'bar', labels: ['A'], series: [{ name: 'x', values: [1] }, { name: 'Series 2', values: [0] }] })
   })
 })
