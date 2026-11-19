@@ -135,6 +135,10 @@ export const RPC_CHANNELS = {
     WORKSPACE_THEME_CHANGED: 'theme:workspaceThemeChanged',
     /** Light or dark for this window's artifact frames, or null to follow the system (local only, ART-12). */
     SET_FRAME_THEME: 'theme:setFrameTheme',
+    /** What the person typed into an artifact frame, read by the frame's name (local only, ART-39). */
+    COLLECT_FRAME_FORM_STATE: 'theme:collectFrameFormState',
+    /** Puts it back into the next version's frame (local only, ART-39). */
+    RESTORE_FRAME_FORM_STATE: 'theme:restoreFrameFormState',
   },
   system: {
     VERSIONS: 'system:versions',
@@ -1216,6 +1220,12 @@ export const RPC_CHANNELS = {
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',
     DELETE: 'artifacts:delete',
+    /** The person's unsaved edits (ART-39): a draft, not a version */
+    GET_DRAFT: 'artifacts:getDraft',
+    SAVE_DRAFT: 'artifacts:saveDraft',
+    DISCARD_DRAFT: 'artifacts:discardDraft',
+    /** Three-way merge of the draft with the version the agent saved meanwhile */
+    MERGE_DRAFT: 'artifacts:mergeDraft',
     /** A sheet artifact's version as an Excel workbook, built by the bundled xlsx tool (ART-43) */
     EXPORT_XLSX: 'artifacts:exportXlsx',
     /** Save as artifact on a .docx, .pptx or .xlsx file (ART-44): doc, slides or sheet, best effort */

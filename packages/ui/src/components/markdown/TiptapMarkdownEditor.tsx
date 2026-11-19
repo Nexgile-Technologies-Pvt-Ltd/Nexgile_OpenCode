@@ -6,6 +6,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from './extensions/AnimatedTaskItem'
 import { Mathematics } from '@tiptap/extension-mathematics'
 import Image from '@tiptap/extension-image'
+import { TableKit } from '@tiptap/extension-table'
 import FileHandler from '@tiptap/extension-file-handler'
 import { Markdown as OfficialMarkdown } from '@tiptap/markdown'
 import { Markdown as LegacyMarkdown } from 'tiptap-markdown'
@@ -209,6 +210,10 @@ export interface TiptapMarkdownEditorProps {
    * - `official`: @tiptap/markdown + mathematics extension
    */
   markdownEngine?: MarkdownEngine
+  /** GFM tables as editable tables (official engine only); off, a table is read as text */
+  tables?: boolean
+  /** Called once with the editor's Markdown for `content` before any edit (ART-39 round trip) */
+  onReady?: (markdown: string) => void
 }
 
 export function TiptapMarkdownEditor({
@@ -218,9 +223,13 @@ export function TiptapMarkdownEditor({
   className,
   editable = true,
   markdownEngine = 'legacy',
+  tables = false,
+  onReady,
 }: TiptapMarkdownEditorProps) {
   const onUpdateRef = React.useRef(onUpdate)
   onUpdateRef.current = onUpdate
+  const onReadyRef = React.useRef(onReady)
+  onReadyRef.current = onReady
 
   // Ref for the editor instance — used by the Mathematics onClick callback
   // which is created at extension-configure time (before useEditor returns).
@@ -265,6 +274,7 @@ export function TiptapMarkdownEditor({
     if (useOfficialMarkdown) {
       return [
         ...base,
+        ...(tables ? [TableKit] : []),
         Mathematics.configure({
           inlineOptions: {
             onClick: (_node, pos) => {
@@ -296,7 +306,7 @@ export function TiptapMarkdownEditor({
         transformCopiedText: true,
       }),
     ]
-  }, [placeholder, useOfficialMarkdown])
+  }, [placeholder, useOfficialMarkdown, tables])
 
   const initialContent = useOfficialMarkdown
     ? preprocessMarkdownForOfficial(content)
@@ -340,6 +350,11 @@ export function TiptapMarkdownEditor({
       },
     },
     onCreate: ({ editor }) => {
+      onReadyRef.current?.(
+        useOfficialMarkdown
+          ? postprocessMarkdownFromOfficial(getOfficialMarkdown(editor as { getMarkdown?: () => string }))
+          : getLegacyMarkdown(editor as { storage: { markdown?: { getMarkdown?: () => string } } }),
+      )
       queueMicrotask(() => {
         scheduleShikiRefresh(editor)
       })

@@ -551,6 +551,10 @@ export interface ElectronAPI {
   getSystemTheme(): Promise<boolean>
   /** Light or dark for this window's artifact frames (sandboxed pages), or null to follow the system (ART-12). */
   setArtifactFrameTheme(theme: 'light' | 'dark' | null): Promise<boolean>
+  /** What the person typed into the artifact frame named `frameName` (ART-39); null when it cannot be read. */
+  collectArtifactFrameFormState(frameName: string): Promise<import('@nexgile/shared/artifacts/form-state').FormState | null>
+  /** Puts `state` back into the frame named `frameName`; null when it cannot be reached. */
+  restoreArtifactFrameFormState(frameName: string, state: import('@nexgile/shared/artifacts/form-state').FormState): Promise<import('@nexgile/shared/artifacts/form-state').FormStateRestored | null>
   onSystemThemeChange(callback: (isDark: boolean) => void): () => void
 
   // System
@@ -1693,8 +1697,14 @@ export interface ElectronAPI {
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   deleteArtifact(workspaceId: string, id: string): Promise<void>
+  /** The person's unsaved edits (ART-39), and the version the agent saved since they started, if any. */
+  getArtifactDraft(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactDraftState | null>
+  saveArtifactDraft(workspaceId: string, id: string, base: number, content: string): Promise<import('@nexgile/core/types').ArtifactDraft>
+  discardArtifactDraft(workspaceId: string, id: string): Promise<void>
   /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
   exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
+  /** The draft merged with the current version from its base; conflicting regions keep both texts between markers. */
+  mergeArtifactDraft(workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<import('@nexgile/core/types').ArtifactDraftMerge>
   /** Save as artifact on an Office file (ART-44): a doc, slides or sheet made from it, and what did not come across. */
   /** Save as artifact on a chat answer or inline block (ART-31): makes the artifact, or its next version on a save again */
   saveArtifactFromChat(workspaceId: string, input: import('@nexgile/core/types').ArtifactSaveFromChatRequest): Promise<import('@nexgile/core/types').ArtifactSaveFromChatResult>

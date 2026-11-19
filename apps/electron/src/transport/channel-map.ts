@@ -99,6 +99,8 @@ export const CHANNEL_MAP = {
   // Theme
   getSystemTheme: invoke(RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE),
   setArtifactFrameTheme: invoke(RPC_CHANNELS.theme.SET_FRAME_THEME),
+  collectArtifactFrameFormState: invoke(RPC_CHANNELS.theme.COLLECT_FRAME_FORM_STATE),
+  restoreArtifactFrameFormState: invoke(RPC_CHANNELS.theme.RESTORE_FRAME_FORM_STATE),
   onSystemThemeChange: listener(RPC_CHANNELS.theme.SYSTEM_CHANGED),
 
   // System
@@ -954,6 +956,10 @@ export const CHANNEL_MAP = {
   pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
   duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),
   deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
+  getArtifactDraft: invoke(RPC_CHANNELS.artifacts.GET_DRAFT),
+  saveArtifactDraft: invoke(RPC_CHANNELS.artifacts.SAVE_DRAFT),
+  discardArtifactDraft: invoke(RPC_CHANNELS.artifacts.DISCARD_DRAFT),
+  mergeArtifactDraft: invoke(RPC_CHANNELS.artifacts.MERGE_DRAFT),
   exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
   importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
   saveArtifactFromChat: invoke(RPC_CHANNELS.artifacts.SAVE_FROM_CHAT),

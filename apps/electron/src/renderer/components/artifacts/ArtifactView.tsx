@@ -15,6 +15,7 @@ import {
   Moon,
   MoreHorizontal,
   Pencil,
+  PenLine,
   Pin,
   PinOff,
   ScanLine,
@@ -27,7 +28,7 @@ import { toast } from 'sonner'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { chatScrollTargetAtom } from '@/atoms/artifact-panel'
 import { useTranslation } from 'react-i18next'
-import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
+import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
 import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
 import { LoadingIndicator } from '@nexgile/ui'
 import { useArtifactTheme } from '@nexgile/ui/artifacts'
@@ -65,6 +66,8 @@ import { artifactExportersFor } from './artifact-exporters'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { ArtifactChecks } from './ArtifactChecks'
 import { DeleteArtifactDialog } from './DeleteArtifactDialog'
+import { ArtifactEditor } from './ArtifactEditor'
+import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
 
 export interface ArtifactViewProps {
   artifactId: string
@@ -245,6 +248,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // Actions
   // ------------------------------------------------------------------
   const goToVersion = React.useCallback((n: number) => {
+    // While editing, the editor holds the latest version: the arrows wait
+    if (editRef.current) return
     const next = stepVersion(n, 0, current)
     setChosen(followedVersion(next, current))
   }, [current])
@@ -289,6 +294,192 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       }
     }
   }, [activeWorkspaceId, config, shownVersionN, content, t])
+
+  // ------------------------------------------------------------------
+  // Editing in place (ART-39): the editor's text, written as a draft every few seconds (it
+  // survives a restart), saved as a version by the person. An agent's version saved meanwhile
+  // keeps the draft and shows the conflict banner.
+  // ------------------------------------------------------------------
+  const editorKind = config ? artifactEditorKind(config.type) : null
+  const [edit, setEdit] = React.useState<ArtifactEdit | null>(null)
+  const editRef = React.useRef(edit)
+  editRef.current = edit
+  /** The text last written as the draft (null: no draft) */
+  const lastDraft = React.useRef<string | null>(null)
+  const [draftSavedAt, setDraftSavedAt] = React.useState<number | null>(null)
+  const [confirmingCancel, setConfirmingCancel] = React.useState(false)
+  const [editBusy, setEditBusy] = React.useState(false)
+  const currentRef = React.useRef(current)
+  currentRef.current = current
+
+  React.useEffect(() => {
+    setEdit(null)
+    lastDraft.current = null
+    setDraftSavedAt(null)
+    setConfirmingCancel(false)
+  }, [artifactId])
+
+  const readVersionText = React.useCallback(async (n: number): Promise<string> => {
+    const result = await window.electronAPI.getArtifactVersion(activeWorkspaceId ?? '', artifactId, n)
+    if ('error' in result) throw new Error(t('artifacts.viewer.unreadableTitle', { n }))
+    return result.content
+  }, [activeWorkspaceId, artifactId, t])
+
+  // A draft left from before (a restart, another window): the editor opens on it
+  const hasConfig = Boolean(config)
+  React.useEffect(() => {
+    if (!activeWorkspaceId || !hasConfig || !editorKind) return
+    let stale = false
+    void (async () => {
+      try {
+        const state = await window.electronAPI.getArtifactDraft(activeWorkspaceId, artifactId)
+        if (stale || !state || editRef.current) return
+        const baseText = await readVersionText(state.draft.base)
+        if (stale || editRef.current) return
+        lastDraft.current = state.draft.content
+        setDraftSavedAt(Date.parse(state.draft.savedAt) || Date.now())
+        setChosen(null)
+        setTab('preview')
+        setEdit({ base: state.draft.base, baseText, start: state.draft.content, text: state.draft.content, stamp: Date.now() })
+        toast.info(t('artifacts.edit.resumed'))
+      } catch {
+        // No draft to resume
+      }
+    })()
+    return () => { stale = true }
+  }, [activeWorkspaceId, artifactId, hasConfig, editorKind, readVersionText, t])
+
+  const writeDraft = React.useCallback(async (): Promise<boolean> => {
+    const now = editRef.current
+    if (!activeWorkspaceId || !now) return true
+    const action = draftAction(now, lastDraft.current, currentRef.current)
+    if (action === 'none') return true
+    try {
+      if (action === 'discard') {
+        await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId)
+        lastDraft.current = null
+        setDraftSavedAt(null)
+      } else {
+        await window.electronAPI.saveArtifactDraft(activeWorkspaceId, artifactId, now.base, now.text)
+        lastDraft.current = now.text
+        setDraftSavedAt(Date.now())
+      }
+      return true
+    } catch (err) {
+      toast.error(t('artifacts.edit.draftFailed'), { description: err instanceof Error ? err.message : String(err) })
+      return false
+    }
+  }, [activeWorkspaceId, artifactId, t])
+
+  const editing = edit !== null
+  React.useEffect(() => {
+    if (!editing) return
+    const timer = setInterval(() => { void writeDraft() }, ARTIFACT_DRAFT_INTERVAL_MS)
+    return () => {
+      clearInterval(timer)
+      // Leaving the view keeps what was typed since the last write
+      void writeDraft()
+    }
+  }, [editing, writeDraft])
+
+  // A version written while editing: untouched, the editor moves to it; changed, the banner shows
+  const afterNewVersion = editAfterNewVersion(edit, current)
+  React.useEffect(() => {
+    if (afterNewVersion !== 'follow') return
+    let stale = false
+    void readVersionText(current).then(text => {
+      if (stale) return
+      setEdit(e => (e && !editIsDirty(e) ? { base: current, baseText: text, start: text, text, stamp: e.stamp + 1 } : e))
+    }).catch(() => {})
+    return () => { stale = true }
+  }, [afterNewVersion, current, readVersionText])
+
+  const startEditing = React.useCallback(() => {
+    if (content === null || shownVersionN !== current) return
+    setTab('preview')
+    setChosen(null)
+    setConfirmingCancel(false)
+    setEdit({ base: current, baseText: content, start: content, text: content, stamp: Date.now() })
+  }, [content, shownVersionN, current])
+
+  const onEditorChange = React.useCallback((text: string) => {
+    setEdit(e => (e ? { ...e, text } : e))
+  }, [])
+
+  const leaveEditing = React.useCallback(async () => {
+    setEdit(null)
+    editRef.current = null
+    setConfirmingCancel(false)
+    setDraftSavedAt(null)
+    setChosen(null)
+    if (activeWorkspaceId && lastDraft.current !== null) {
+      lastDraft.current = null
+      await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId).catch(() => {})
+    }
+  }, [activeWorkspaceId, artifactId])
+
+  /** Writes the editor's text as the person's version on top of `base`. */
+  const saveVersion = React.useCallback(async (base: number) => {
+    const now = editRef.current
+    if (!activeWorkspaceId || !config || !now) return
+    setEditBusy(true)
+    try {
+      const written = await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, { base, content: now.text })
+      lastDraft.current = lastDraft.current ?? ''
+      await leaveEditing()
+      setChangeStamp(n => n + 1)
+      toast.success(t('artifacts.edit.saved', { n: written.version.n }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (message.includes('stale_base')) {
+        // The agent saved meanwhile: keep the edits as the draft, and the banner takes over
+        await writeDraft()
+        setChangeStamp(n => n + 1)
+      } else {
+        toast.error(t('artifacts.edit.saveFailed'), { description: message })
+      }
+    } finally {
+      setEditBusy(false)
+    }
+  }, [activeWorkspaceId, config, leaveEditing, writeDraft, t])
+
+  const saveEdit = React.useCallback(async () => {
+    const now = editRef.current
+    if (!now) return
+    if (!editIsDirty(now)) { await leaveEditing(); return }
+    await saveVersion(now.base)
+  }, [leaveEditing, saveVersion])
+
+  const cancelEdit = React.useCallback(() => {
+    const now = editRef.current
+    if (now && editIsDirty(now)) setConfirmingCancel(true)
+    else void leaveEditing()
+  }, [leaveEditing])
+
+  // The conflict banner's three answers; none of them loses text
+  const mergeEdit = React.useCallback(async () => {
+    if (!activeWorkspaceId || !editRef.current) return
+    setEditBusy(true)
+    try {
+      if (!(await writeDraft())) return
+      const merged = await window.electronAPI.mergeArtifactDraft(activeWorkspaceId, artifactId, {
+        mine: t('artifacts.edit.mergeMine'),
+        theirs: t('artifacts.edit.mergeTheirs', { n: currentRef.current }),
+      })
+      const baseText = await readVersionText(merged.current)
+      lastDraft.current = merged.text
+      setDraftSavedAt(Date.now())
+      setEdit(e => ({ base: merged.current, baseText, start: merged.text, text: merged.text, stamp: (e?.stamp ?? 0) + 1 }))
+      if (merged.conflicts > 0) toast.warning(t('artifacts.edit.mergedConflicts', { count: merged.conflicts }))
+      else toast.success(t('artifacts.edit.merged', { n: merged.current }))
+    } catch (err) {
+      toast.error(t('artifacts.edit.mergeFailed'), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setEditBusy(false)
+    }
+  }, [activeWorkspaceId, artifactId, writeDraft, readVersionText, t])
+
+  const keepMine = React.useCallback(() => saveVersion(currentRef.current), [saveVersion])
 
   const copyContent = React.useCallback(async () => {
     if (content === null) return
@@ -401,6 +592,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     }
   }, [activeWorkspaceId, config, shown, content, exporters, t])
 
+  const canEdit = Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+
   // ------------------------------------------------------------------
   // Render
   // ------------------------------------------------------------------
@@ -488,6 +681,31 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       ) : state.kind === 'loading' ? (
         <div className="flex h-full items-center justify-center">
           <LoadingIndicator label={t('common.loading')} />
+        </div>
+      ) : edit && shown ? (
+        <div
+          key={edit.stamp}
+          className={cn(
+            'h-full w-full',
+            editorKind === 'doc' && 'artifact-paper overflow-auto bg-[var(--art-paper)] text-[var(--art-ink)]',
+            editorKind === 'doc' && !fullscreen && 'rounded-lg shadow-elev-1',
+          )}
+          data-art-theme={artifactTheme}
+          data-testid="artifact-editor"
+          data-artifact-type={config.type}
+          data-edit-base={edit.base}
+        >
+          <ArtifactEditor
+            workspaceId={activeWorkspaceId ?? ''}
+            artifact={config}
+            version={shown.version}
+            start={edit.text}
+            theme={artifactTheme}
+            isDark={isDark}
+            surface={inPanel ? 'panel' : 'viewer'}
+            Renderer={Renderer}
+            onChange={onEditorChange}
+          />
         </div>
       ) : state.kind === 'ready' && Renderer && shown && content !== null ? (
         <div
@@ -589,11 +807,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
         {inPanel ? (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            {canEdit && (
+              <IconButton icon={<PenLine />} aria-label={t('artifacts.edit.edit')} tooltip onClick={startEditing} data-testid="artifact-edit" />
+            )}
             <IconButton
               icon={<History />}
               aria-label={t('artifacts.history.tab')}
               aria-pressed={tab === 'history'}
               tooltip
+              disabled={editing}
               onClick={() => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }}
             />
             <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
@@ -608,6 +830,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           </div>
         ) : (
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {canEdit && (
+            <Button type="button" variant="secondary" className="h-7 px-2.5 text-label-sm" onClick={startEditing} data-testid="artifact-edit">
+              <PenLine /> {t('artifacts.edit.edit')}
+            </Button>
+          )}
           <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
           <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />
           <DropdownMenu>
@@ -671,7 +898,8 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               type="button"
               role="tab"
               aria-selected={tab === id}
-              onClick={() => setTab(id)}
+              aria-disabled={editing && id !== 'preview'}
+              onClick={() => { if (!editing) setTab(id) }}
               className={cn(
                 'h-7 rounded-md px-2.5 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 tab === id ? 'bg-foreground/8 font-medium text-foreground' : 'text-secondary hover:text-foreground',
@@ -711,7 +939,76 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       </div>
       )}
 
-      {banner !== null && (
+      {edit && (
+        <div
+          role="toolbar"
+          aria-label={t('artifacts.edit.barLabel')}
+          className="mx-3 my-1 flex flex-wrap items-center gap-2 rounded-md bg-foreground/5 px-3 py-1.5 text-label-sm text-foreground"
+          data-testid="artifact-edit-bar"
+          data-dirty={editIsDirty(edit) ? 'true' : 'false'}
+        >
+          <PenLine className="size-3.5 text-secondary" aria-hidden />
+          <span className="min-w-0 flex-1 truncate" aria-live="polite" data-testid="artifact-edit-status">
+            {confirmingCancel
+              ? t('artifacts.edit.discardConfirm')
+              : !editIsDirty(edit)
+                ? t('artifacts.edit.editing', { n: edit.base })
+                : draftSavedAt !== null && lastDraft.current === edit.text
+                  ? t('artifacts.edit.draftSaved')
+                  : t('artifacts.edit.unsaved')}
+          </span>
+          {confirmingCancel ? (
+            <>
+              <Button type="button" variant="ghost" className="h-7" onClick={() => setConfirmingCancel(false)}>
+                {t('artifacts.edit.keepEditing')}
+              </Button>
+              <Button type="button" variant="destructive" className="h-7" onClick={() => void leaveEditing()} data-testid="artifact-edit-discard">
+                {t('artifacts.edit.discard')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" variant="ghost" className="h-7" disabled={editBusy} onClick={cancelEdit} data-testid="artifact-edit-cancel">
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                className="h-7"
+                disabled={editBusy || afterNewVersion === 'conflict'}
+                onClick={() => void saveEdit()}
+                data-testid="artifact-edit-save"
+              >
+                {t('artifacts.edit.save')}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      {edit && afterNewVersion === 'conflict' && (
+        <div
+          role="alert"
+          className="mx-3 my-1 flex flex-wrap items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"
+          data-testid="artifact-edit-conflict"
+        >
+          <AlertTriangle className="size-3.5 text-info" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium">{t('artifacts.edit.conflict', { n: current })}</span>{' '}
+            <span className="text-secondary">{t('artifacts.edit.conflictDescription')}</span>
+          </span>
+          <Button type="button" variant="secondary" className="h-7" disabled={editBusy} onClick={() => void mergeEdit()} data-testid="artifact-edit-merge">
+            {t('artifacts.edit.merge')}
+          </Button>
+          <Button type="button" variant="secondary" className="h-7" disabled={editBusy} onClick={() => void keepMine()} data-testid="artifact-edit-keep-mine">
+            {t('artifacts.edit.keepMine')}
+          </Button>
+          <Button type="button" variant="ghost" className="h-7" disabled={editBusy} onClick={() => void leaveEditing()} data-testid="artifact-edit-discard-mine">
+            {t('artifacts.edit.discardMine')}
+          </Button>
+        </div>
+      )}
+
+      {banner !== null && !edit && (
         <div
           role="status"
           className="mx-3 my-1 flex items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"

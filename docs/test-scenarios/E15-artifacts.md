@@ -877,14 +877,27 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 
 ## #272 [ART-39] The person edits an artifact directly, and an agent update never loses their edits
 
-**Status:** open. Rows are the issue's acceptance criteria; the lane that lands it fills the Test column and adds corner cases.
+**Status:** closed. Rows are the issue's acceptance criteria; the lane that landed it maps each row to its test and adds corner cases.
 
 | ID | Acceptance criterion | Test |
 |---|---|---|
-| 272.1 | Editing a doc and saving survives restart and shows in the next scripted `read_artifact` result. | ⏳ Open |
-| 272.2 | A scripted agent update during an unsaved edit shows the banner; Merge keeps both changes when they touch different paragraphs; no text is lost in any option. | ⏳ Open |
-| 272.3 | Markdown round trip keeps a table, a Mermaid fence and a code block byte-identical when untouched. | ⏳ Open |
-| 272.4 | Drafts survive app restart. | ⏳ Open |
+| 272.1 | Editing a doc and saving survives restart and shows in the next scripted `read_artifact` result. | ✅ `artifacts-editing.e2e.ts` › editing a doc (ART-39) (v3 by the person read back as "content of version 3"; the draft opened after a restart, saved as v7 by the person, still v7 with the text after a second restart) |
+| 272.2 | A scripted agent update during an unsaved edit shows the banner; Merge keeps both changes when they touch different paragraphs; no text is lost in any option. | ✅ `artifacts-editing.e2e.ts` › editing a doc (ART-39) ("The agent saved v2 while you were editing.", Save disabled; Merge keeps the person's intro and the agent's timing and Risks section, no markers; Keep mine writes v5 by the person, v4 keeps the agent's text; Discard mine shows v6 and removes the draft); `merge3.test.ts` (conflicts keep both texts between markers); `drafts.test.ts` |
+| 272.3 | Markdown round trip keeps a table, a Mermaid fence and a code block byte-identical when untouched. | ✅ `artifacts-editing.e2e.ts` › editing a doc (ART-39) (v3 is v2 with only the intro changed: an aligned table with uneven spacing, the Mermaid fence and the code block byte for byte); `markdown-roundtrip.test.ts` (through the real Tiptap engine, and the trailing empty paragraph the editor adds) |
+| 272.4 | Drafts survive app restart. | ✅ `artifacts-editing.e2e.ts` › editing a doc (ART-39) (autosaved within 5 s, "Draft saved"; after a restart the viewer opens the editor on it); `drafts.test.ts` |
+| 272.5 | Corner: html form state across the agent's update. | ✅ `artifacts-editing.e2e.ts` › editing html (ART-39) (the name typed is still there in v2; the removed city field and a field with no id or name give "2 fields you filled in could not be kept"); `form-state.test.ts` (collect and restore in a real sandboxed frame; passwords never read) |
+| 272.6 | Corner: source editor with live preview for html, svg, mermaid; code without a preview. | ✅ `artifacts-editing.e2e.ts` › editing html (ART-39) (Monaco, the preview draws the typed paragraph, Save writes v3 by the person); `artifact-edit-model.test.ts` |
+| 272.7 | Corner: an untouched edit when the agent saves follows the new version (no banner); a draft whose text is back to the base is removed. | ✅ `artifact-edit-model.test.ts` |
+| 272.8 | Corner: the Artifacts prompt says the person may edit and the agent builds on the latest `base`. | ✅ `artifacts-section.test.ts` snapshots |
+
+**Tests that name this issue**
+
+- `apps/electron/e2e/artifacts-editing.e2e.ts`
+- `apps/electron/src/renderer/components/artifacts/__tests__/artifact-edit-model.test.ts`
+- `packages/shared/src/artifacts/__tests__/drafts.test.ts`
+- `packages/shared/src/artifacts/__tests__/merge3.test.ts`
+- `packages/shared/src/artifacts/__tests__/form-state.test.ts`
+- `packages/ui/src/components/markdown/__tests__/markdown-roundtrip.test.ts`
 
 ## #273 [ART-40] Comments with pins that reach the agent that made the artifact, and watching
 

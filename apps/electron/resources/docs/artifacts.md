@@ -23,8 +23,9 @@ An artifact is kept in the app, outside the person's project folder, and opens i
 15. [Artifact cards in the chat](#artifact-cards-in-the-chat)
 16. [The artifact beside the chat](#the-artifact-beside-the-chat)
 17. [Version history](#version-history)
-18. [Save as artifact](#save-as-artifact)
-19. [Visuals inside a reply](#visuals-inside-a-reply)
+18. [Editing an artifact](#editing-an-artifact)
+19. [Save as artifact](#save-as-artifact)
+20. [Visuals inside a reply](#visuals-inside-a-reply)
 
 ## Which type
 
@@ -298,6 +299,19 @@ Every change to an artifact is a new version; nothing is ever overwritten. Open 
 - **Compare** shows that version against the latest; pick any two in **From** and **To**. Documents, code, HTML, SVG and diagrams show the changed lines **Side by side** or **Inline**. Slides are listed slide by slide (same, changed, added, removed). A sheet lists its changed cells, a dashboard its changed tiles and data rows, a whiteboard the notes added, moved, edited or removed.
 - **Restore** writes a new version equal to the one you chose, by you ("Restored from v1"). The versions in between stay as they were.
 - A version whose file is gone is listed as **Cannot be read** and cannot be restored.
+
+## Editing an artifact
+
+The person finishes what the agent drafted, in place: **Edit** in the full page view and in the side panel, on the latest version.
+
+- A **document** opens in the rich editor (headings, lists, tables, code, links, images; a Mermaid fence stays a diagram of its source). Blocks the person does not touch are saved byte for byte as they were.
+- **Code, HTML, SVG and Mermaid** open in a source editor with syntax highlighting; HTML, SVG and Mermaid are drawn beside it as they are typed (below it in the panel).
+- Sheets and whiteboards are edited in their own views, as before.
+- While editing, the text is saved as a **draft** every 5 seconds (not a version); a draft survives a restart, and the viewer opens on it. **Save** writes a version by the person; **Cancel** asks before dropping changes.
+- If the agent saves a version while the person has unsaved edits, the draft is kept and a banner says "The agent saved v4 while you were editing", with **Merge** (a three-way merge from the version the edit started from: changes to different paragraphs both stay; a place both changed keeps both texts between `<<<<<<<` markers), **Keep mine** (the person's text saved on top; the agent's version stays in history) and **Discard mine**.
+- In an HTML page, what the person typed into its form survives the agent's update: fields are put back by id (else by name). A field the new version no longer has, or one with neither id nor name, is named in a warning. Give fields ids.
+
+For the agent: the person may have edited an artifact since you last read it. Always `read_artifact` for the latest version and `update_artifact` with it as `base`; a `stale_base` refusal means someone (often the person) saved after the version you read.
 
 ## Save as artifact
 

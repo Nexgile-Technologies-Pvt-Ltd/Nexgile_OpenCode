@@ -114,9 +114,12 @@ export type {
   ArtifactCreateRequest,
   ArtifactUpdateRequest,
   ArtifactVersionResult,
+  ArtifactDraft,
+  ArtifactDraftState,
+  ArtifactDraftMerge,
   ArtifactToolRef,
   ArtifactSavedFrom,
   ArtifactSaveFromChatRequest,
   ArtifactSaveFromChatResult,
 } from './artifact.ts';
-export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';
+export { ARTIFACT_TYPES, ARTIFACT_LIMITS, ARTIFACT_DRAFT_INTERVAL_MS, ARTIFACT_TOOL_NAMES, isArtifactType } from './artifact.ts';
