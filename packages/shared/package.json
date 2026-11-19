@@ -106,6 +106,8 @@
     "./threads/setup": "./src/threads/setup.ts",
     "./memory": "./src/memory/index.ts",
     "./artifacts/design-guide": "./src/artifacts/design-guide.ts",
+    "./artifacts/kit": "./src/artifacts/kit.ts",
+    "./artifacts/kit-catalog": "./src/artifacts/kit-catalog.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",
     "./pages/data-store": "./src/pages/data-store.ts",

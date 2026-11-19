@@ -1,0 +1,601 @@
+{
+	"name": "Nexgile Code artifact kit",
+	"description": "The libraries, stylesheets and fonts an artifact page can use offline (ART-09, #242). A page names a file as kit:<file>; the app's kit: protocol serves only the files listed here, each checked against its sha256, and an export puts them into the page. Files with copiedFrom are copied from the installed dependency (node_modules/<copiedFrom>) at build time (apps/electron/scripts/copy-assets.ts); the build fails when one does not match its sha256.",
+	"files": [
+		{
+			"file": "chart.js",
+			"name": "Chart.js (UMD build)",
+			"version": "4.5.1",
+			"license": "MIT",
+			"licenseFile": "licenses/chart.js.txt",
+			"source": "npm:chart.js@4.5.1/dist/chart.umd.min.js",
+			"sha256": "48444a82d4edcb5bec0f1965faacdde18d9c17db3063d042abada2f705c9f54a"
+		},
+		{
+			"file": "fonts/KaTeX_AMS-Regular.woff2",
+			"name": "KaTeX font KaTeX_AMS-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_AMS-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_AMS-Regular.woff2",
+			"sha256": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308"
+		},
+		{
+			"file": "fonts/KaTeX_Caligraphic-Bold.woff2",
+			"name": "KaTeX font KaTeX_Caligraphic-Bold",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Caligraphic-Bold.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Caligraphic-Bold.woff2",
+			"sha256": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c"
+		},
+		{
+			"file": "fonts/KaTeX_Caligraphic-Regular.woff2",
+			"name": "KaTeX font KaTeX_Caligraphic-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Caligraphic-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Caligraphic-Regular.woff2",
+			"sha256": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b"
+		},
+		{
+			"file": "fonts/KaTeX_Fraktur-Bold.woff2",
+			"name": "KaTeX font KaTeX_Fraktur-Bold",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Fraktur-Bold.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Fraktur-Bold.woff2",
+			"sha256": "74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f"
+		},
+		{
+			"file": "fonts/KaTeX_Fraktur-Regular.woff2",
+			"name": "KaTeX font KaTeX_Fraktur-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Fraktur-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Fraktur-Regular.woff2",
+			"sha256": "51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc"
+		},
+		{
+			"file": "fonts/KaTeX_Main-Bold.woff2",
+			"name": "KaTeX font KaTeX_Main-Bold",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Main-Bold.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Main-Bold.woff2",
+			"sha256": "0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021"
+		},
+		{
+			"file": "fonts/KaTeX_Main-BoldItalic.woff2",
+			"name": "KaTeX font KaTeX_Main-BoldItalic",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Main-BoldItalic.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Main-BoldItalic.woff2",
+			"sha256": "99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b"
+		},
+		{
+			"file": "fonts/KaTeX_Main-Italic.woff2",
+			"name": "KaTeX font KaTeX_Main-Italic",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Main-Italic.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Main-Italic.woff2",
+			"sha256": "97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267"
+		},
+		{
+			"file": "fonts/KaTeX_Main-Regular.woff2",
+			"name": "KaTeX font KaTeX_Main-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Main-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Main-Regular.woff2",
+			"sha256": "c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866"
+		},
+		{
+			"file": "fonts/KaTeX_Math-BoldItalic.woff2",
+			"name": "KaTeX font KaTeX_Math-BoldItalic",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Math-BoldItalic.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Math-BoldItalic.woff2",
+			"sha256": "dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1"
+		},
+		{
+			"file": "fonts/KaTeX_Math-Italic.woff2",
+			"name": "KaTeX font KaTeX_Math-Italic",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Math-Italic.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Math-Italic.woff2",
+			"sha256": "7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264"
+		},
+		{
+			"file": "fonts/KaTeX_SansSerif-Bold.woff2",
+			"name": "KaTeX font KaTeX_SansSerif-Bold",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_SansSerif-Bold.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_SansSerif-Bold.woff2",
+			"sha256": "e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62"
+		},
+		{
+			"file": "fonts/KaTeX_SansSerif-Italic.woff2",
+			"name": "KaTeX font KaTeX_SansSerif-Italic",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_SansSerif-Italic.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_SansSerif-Italic.woff2",
+			"sha256": "00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a"
+		},
+		{
+			"file": "fonts/KaTeX_SansSerif-Regular.woff2",
+			"name": "KaTeX font KaTeX_SansSerif-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_SansSerif-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_SansSerif-Regular.woff2",
+			"sha256": "68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342"
+		},
+		{
+			"file": "fonts/KaTeX_Script-Regular.woff2",
+			"name": "KaTeX font KaTeX_Script-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Script-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Script-Regular.woff2",
+			"sha256": "036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b"
+		},
+		{
+			"file": "fonts/KaTeX_Size1-Regular.woff2",
+			"name": "KaTeX font KaTeX_Size1-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Size1-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Size1-Regular.woff2",
+			"sha256": "6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe"
+		},
+		{
+			"file": "fonts/KaTeX_Size2-Regular.woff2",
+			"name": "KaTeX font KaTeX_Size2-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Size2-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Size2-Regular.woff2",
+			"sha256": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd"
+		},
+		{
+			"file": "fonts/KaTeX_Size3-Regular.woff2",
+			"name": "KaTeX font KaTeX_Size3-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Size3-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Size3-Regular.woff2",
+			"sha256": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995"
+		},
+		{
+			"file": "fonts/KaTeX_Size4-Regular.woff2",
+			"name": "KaTeX font KaTeX_Size4-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Size4-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Size4-Regular.woff2",
+			"sha256": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0"
+		},
+		{
+			"file": "fonts/KaTeX_Typewriter-Regular.woff2",
+			"name": "KaTeX font KaTeX_Typewriter-Regular",
+			"version": "0.16.33",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/katex-fonts.txt",
+			"source": "npm:katex@0.16.33/dist/fonts/KaTeX_Typewriter-Regular.woff2",
+			"copiedFrom": "katex/dist/fonts/KaTeX_Typewriter-Regular.woff2",
+			"sha256": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b"
+		},
+		{
+			"file": "fonts/atkinson-hyperlegible-next-latin-wght-italic.woff2",
+			"name": "Atkinson Hyperlegible Next variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/atkinson-hyperlegible-next.txt",
+			"source": "npm:@fontsource-variable/atkinson-hyperlegible-next@5.3.0/files/atkinson-hyperlegible-next-latin-wght-italic.woff2",
+			"sha256": "4a5037bfaf6680f40147407407ec09fa42925774bde809a579283d27f9f08106"
+		},
+		{
+			"file": "fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2",
+			"name": "Atkinson Hyperlegible Next variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/atkinson-hyperlegible-next.txt",
+			"source": "npm:@fontsource-variable/atkinson-hyperlegible-next@5.3.0/files/atkinson-hyperlegible-next-latin-wght-normal.woff2",
+			"sha256": "18b2a1a39a2fa298b0ba5390aca68462669826c90925656f1c1f6796e0e1bbaf"
+		},
+		{
+			"file": "fonts/atkinson-hyperlegible-next.css",
+			"name": "Atkinson Hyperlegible Next (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "5e129fec8915ace0082f57be26ecb55ff7c60dafb13a58bb5e794de58dfa94e4"
+		},
+		{
+			"file": "fonts/bricolage-grotesque-latin-wght-normal.woff2",
+			"name": "Bricolage Grotesque variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/bricolage-grotesque.txt",
+			"source": "npm:@fontsource-variable/bricolage-grotesque@5.3.0/files/bricolage-grotesque-latin-wght-normal.woff2",
+			"sha256": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c"
+		},
+		{
+			"file": "fonts/bricolage-grotesque.css",
+			"name": "Bricolage Grotesque (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "d6762ae004bf906ae4d064e824002583ae81f80f752470ea515f9ec53dfec0e1"
+		},
+		{
+			"file": "fonts/fraunces-latin-wght-italic.woff2",
+			"name": "Fraunces variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/fraunces.txt",
+			"source": "npm:@fontsource-variable/fraunces@5.3.0/files/fraunces-latin-wght-italic.woff2",
+			"sha256": "bceec2ef4d549efbc8df0194a8d5280b6a64c3e399244dffccd9ea1bd9ad6db7"
+		},
+		{
+			"file": "fonts/fraunces-latin-wght-normal.woff2",
+			"name": "Fraunces variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/fraunces.txt",
+			"source": "npm:@fontsource-variable/fraunces@5.3.0/files/fraunces-latin-wght-normal.woff2",
+			"sha256": "7f9d191d999336d3b9790afa72e1358e50a13b06d4f289341e92a311967a80f9"
+		},
+		{
+			"file": "fonts/fraunces.css",
+			"name": "Fraunces (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "b84f97d625f1285f4fa9d3de59153f766ecdbd69d817052f685dcbb6c2ce935a"
+		},
+		{
+			"file": "fonts/ibm-plex-mono-latin-400-italic.woff2",
+			"name": "IBM Plex Mono 400 italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-mono.txt",
+			"source": "npm:@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-400-italic.woff2",
+			"sha256": "0840095faae86403735a8c04014b72cb29e7923646b222b360b7e8252932e4e3"
+		},
+		{
+			"file": "fonts/ibm-plex-mono-latin-400-normal.woff2",
+			"name": "IBM Plex Mono 400 normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-mono.txt",
+			"source": "npm:@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-400-normal.woff2",
+			"sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+		},
+		{
+			"file": "fonts/ibm-plex-mono-latin-500-normal.woff2",
+			"name": "IBM Plex Mono 500 normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-mono.txt",
+			"source": "npm:@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-500-normal.woff2",
+			"sha256": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22"
+		},
+		{
+			"file": "fonts/ibm-plex-mono-latin-700-normal.woff2",
+			"name": "IBM Plex Mono 700 normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-mono.txt",
+			"source": "npm:@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-700-normal.woff2",
+			"sha256": "4f84d86cfd060f4ded334358ff8a4c81d4db2ed5addd568359d693f44a87765a"
+		},
+		{
+			"file": "fonts/ibm-plex-mono.css",
+			"name": "IBM Plex Mono (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "9d5f8758c98c5aa6c9c1c261d792e0c5fd94615997f74e8961c5cc0703781b5b"
+		},
+		{
+			"file": "fonts/ibm-plex-sans-latin-wght-italic.woff2",
+			"name": "IBM Plex Sans variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-sans.txt",
+			"source": "npm:@fontsource-variable/ibm-plex-sans@5.3.0/files/ibm-plex-sans-latin-wght-italic.woff2",
+			"sha256": "4363757d2695c7633f98472855849f7c30528eba869d7968ee35b58c87cf14c1"
+		},
+		{
+			"file": "fonts/ibm-plex-sans-latin-wght-normal.woff2",
+			"name": "IBM Plex Sans variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/ibm-plex-sans.txt",
+			"source": "npm:@fontsource-variable/ibm-plex-sans@5.3.0/files/ibm-plex-sans-latin-wght-normal.woff2",
+			"sha256": "e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470"
+		},
+		{
+			"file": "fonts/ibm-plex-sans.css",
+			"name": "IBM Plex Sans (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "22cfdcb26dad2276da5549ffc804556cd23b23634be4654bf6817a7353c0ce00"
+		},
+		{
+			"file": "fonts/instrument-serif-latin-400-italic.woff2",
+			"name": "Instrument Serif 400 italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/instrument-serif.txt",
+			"source": "npm:@fontsource/instrument-serif@5.3.0/files/instrument-serif-latin-400-italic.woff2",
+			"sha256": "5a51946dfffa82972bc98745359c46761515641fda557c25116459a9f83da4a7"
+		},
+		{
+			"file": "fonts/instrument-serif-latin-400-normal.woff2",
+			"name": "Instrument Serif 400 normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/instrument-serif.txt",
+			"source": "npm:@fontsource/instrument-serif@5.3.0/files/instrument-serif-latin-400-normal.woff2",
+			"sha256": "5eb09b5ac0e28b67c2f041c8ba6d244604ca0c0980d65912ab2d47fed84ddc31"
+		},
+		{
+			"file": "fonts/instrument-serif.css",
+			"name": "Instrument Serif (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "a00d916f1cdbec9017ca7742542d92329ddd8735334a1a8f44b1218b3d7bc5a1"
+		},
+		{
+			"file": "fonts/jetbrains-mono-latin-wght-italic.woff2",
+			"name": "JetBrains Mono variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/jetbrains-mono.txt",
+			"source": "npm:@fontsource-variable/jetbrains-mono@5.3.0/files/jetbrains-mono-latin-wght-italic.woff2",
+			"sha256": "a8afa085e9ca5e53434e2ee918ba6b65c7dd4dda56509976b36591478c99d62e"
+		},
+		{
+			"file": "fonts/jetbrains-mono-latin-wght-normal.woff2",
+			"name": "JetBrains Mono variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/jetbrains-mono.txt",
+			"source": "npm:@fontsource-variable/jetbrains-mono@5.3.0/files/jetbrains-mono-latin-wght-normal.woff2",
+			"sha256": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e"
+		},
+		{
+			"file": "fonts/jetbrains-mono.css",
+			"name": "JetBrains Mono (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "3307e8316da07a0361523c11c19dbe0311a09dec4f33c17b27e27425ebd6d50d"
+		},
+		{
+			"file": "fonts/literata-latin-wght-italic.woff2",
+			"name": "Literata variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/literata.txt",
+			"source": "npm:@fontsource-variable/literata@5.3.0/files/literata-latin-wght-italic.woff2",
+			"sha256": "ab198d6616c7cc966f26a4a5b28a3977dc47439640f09d9b3361226bd465c404"
+		},
+		{
+			"file": "fonts/literata-latin-wght-normal.woff2",
+			"name": "Literata variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/literata.txt",
+			"source": "npm:@fontsource-variable/literata@5.3.0/files/literata-latin-wght-normal.woff2",
+			"sha256": "9adbeac5b167fe5ad6c49d9e29aa0c76e2f1bb3b46bf4ebf12a9eca7d3525384"
+		},
+		{
+			"file": "fonts/literata.css",
+			"name": "Literata (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "64dd66e7d2ce2d5369d0c0ed383c68ee419e1043f3b64e6f6bd3f4bea86c6b2d"
+		},
+		{
+			"file": "fonts/public-sans-latin-wght-italic.woff2",
+			"name": "Public Sans variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/public-sans.txt",
+			"source": "npm:@fontsource-variable/public-sans@5.3.0/files/public-sans-latin-wght-italic.woff2",
+			"sha256": "16dc93252adb78785ae56a6465494f73b604b39817760ea92bd4046521bb5a35"
+		},
+		{
+			"file": "fonts/public-sans-latin-wght-normal.woff2",
+			"name": "Public Sans variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/public-sans.txt",
+			"source": "npm:@fontsource-variable/public-sans@5.3.0/files/public-sans-latin-wght-normal.woff2",
+			"sha256": "5ed4d31c988e73b258894244f209069ebe77dc7e564861954b21198b6de90d68"
+		},
+		{
+			"file": "fonts/public-sans.css",
+			"name": "Public Sans (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "7f4b4a6b4733e01fd1872d2394d8e3a7fdad2b081b57980b786efa941542471f"
+		},
+		{
+			"file": "fonts/source-sans-3-latin-wght-italic.woff2",
+			"name": "Source Sans 3 variable italic",
+			"version": "5.3.1",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/source-sans-3.txt",
+			"source": "npm:@fontsource-variable/source-sans-3@5.3.1/files/source-sans-3-latin-wght-italic.woff2",
+			"sha256": "5fbc14d56cea35e60596c72ca969b349443c6a536f74e11748eed8b3a396e61d"
+		},
+		{
+			"file": "fonts/source-sans-3-latin-wght-normal.woff2",
+			"name": "Source Sans 3 variable normal",
+			"version": "5.3.1",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/source-sans-3.txt",
+			"source": "npm:@fontsource-variable/source-sans-3@5.3.1/files/source-sans-3-latin-wght-normal.woff2",
+			"sha256": "19143dca075972bc84e3fd9eab7416dd40cc565dccb2435a044bdfabe060c7d5"
+		},
+		{
+			"file": "fonts/source-sans-3.css",
+			"name": "Source Sans 3 (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "34222e0bc25ea236fac3a94e77879d019669a0581bf3bfbd176aa8fa7ef48b5d"
+		},
+		{
+			"file": "fonts/source-serif-4-latin-wght-italic.woff2",
+			"name": "Source Serif 4 variable italic",
+			"version": "5.3.1",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/source-serif-4.txt",
+			"source": "npm:@fontsource-variable/source-serif-4@5.3.1/files/source-serif-4-latin-wght-italic.woff2",
+			"sha256": "b4f56ddc9873487f1c9a3ad5bbce31982fe89b951f57e4604f62b4c8a540fb19"
+		},
+		{
+			"file": "fonts/source-serif-4-latin-wght-normal.woff2",
+			"name": "Source Serif 4 variable normal",
+			"version": "5.3.1",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/source-serif-4.txt",
+			"source": "npm:@fontsource-variable/source-serif-4@5.3.1/files/source-serif-4-latin-wght-normal.woff2",
+			"sha256": "382475f38242c52d42a3e5ff8dc69b5d73f10d0d21e4550b5fe232984688779a"
+		},
+		{
+			"file": "fonts/source-serif-4.css",
+			"name": "Source Serif 4 (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "3b8863b152cb25aa9e672637f63eb493763c65852bdeea7dd8f70c6ffa11b650"
+		},
+		{
+			"file": "fonts/work-sans-latin-wght-italic.woff2",
+			"name": "Work Sans variable italic",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/work-sans.txt",
+			"source": "npm:@fontsource-variable/work-sans@5.3.0/files/work-sans-latin-wght-italic.woff2",
+			"sha256": "73468c2b5cc7c31456ee0c297ac87b2bfb7eb626bc79688dc3a320151fddcd2f"
+		},
+		{
+			"file": "fonts/work-sans-latin-wght-normal.woff2",
+			"name": "Work Sans variable normal",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"licenseFile": "licenses/work-sans.txt",
+			"source": "npm:@fontsource-variable/work-sans@5.3.0/files/work-sans-latin-wght-normal.woff2",
+			"sha256": "1dd49afc07fb2231b2ff686cbf007725fb2742271bb1f28ebd98f22a0d817343"
+		},
+		{
+			"file": "fonts/work-sans.css",
+			"name": "Work Sans (@font-face rules)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "aebab841c5a6e23f0b0a5125af7874d5a1e501b87a617dc47ce9b88bf6c6ffda"
+		},
+		{
+			"file": "highlight.css",
+			"name": "Nexgile kit colours for highlight.js",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "a82126f3317f68ec4cf5e52ce3b4ffdba8b56577a2bb72366ea3a6b1beab5657"
+		},
+		{
+			"file": "highlight.js",
+			"name": "highlight.js (common languages)",
+			"version": "11.12.0",
+			"license": "BSD-3-Clause",
+			"licenseFile": "licenses/highlight.js.txt",
+			"source": "npm:@highlightjs/cdn-assets@11.12.0/highlight.min.js",
+			"sha256": "8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53"
+		},
+		{
+			"file": "katex-auto-render.js",
+			"name": "KaTeX auto-render",
+			"version": "0.16.33",
+			"license": "MIT",
+			"licenseFile": "licenses/katex.txt",
+			"source": "npm:katex@0.16.33/dist/contrib/auto-render.min.js",
+			"copiedFrom": "katex/dist/contrib/auto-render.min.js",
+			"sha256": "f0bc0cb4bf7d7b335d28bccfe01517881be006c7a35c79b0921c2c2e8c676750"
+		},
+		{
+			"file": "katex.css",
+			"name": "KaTeX stylesheet",
+			"version": "0.16.33",
+			"license": "MIT",
+			"licenseFile": "licenses/katex.txt",
+			"source": "npm:katex@0.16.33/dist/katex.min.css",
+			"copiedFrom": "katex/dist/katex.min.css",
+			"sha256": "f0d32ef2437ef1b96991f84805c1da150873c774eb90eebb67d61ed9c7462e93"
+		},
+		{
+			"file": "katex.js",
+			"name": "KaTeX",
+			"version": "0.16.33",
+			"license": "MIT",
+			"licenseFile": "licenses/katex.txt",
+			"source": "npm:katex@0.16.33/dist/katex.min.js",
+			"copiedFrom": "katex/dist/katex.min.js",
+			"sha256": "175360183ce787f929770fe87503468858120f3afa6679b0f0c29e78eb22de60"
+		},
+		{
+			"file": "kit.css",
+			"name": "Nexgile kit stylesheet (tokens and components)",
+			"version": "1.0.0",
+			"license": "Apache-2.0",
+			"source": "nexgile-code (written for this kit)",
+			"sha256": "0858617aa7838ea8c989b4c532e970b147e5ef9ef50804658cda6c224ffd498c"
+		},
+		{
+			"file": "mermaid.js",
+			"name": "Mermaid",
+			"version": "11.10.0",
+			"license": "MIT",
+			"licenseFile": "licenses/mermaid.txt",
+			"source": "npm:mermaid@11.10.0/dist/mermaid.min.js",
+			"copiedFrom": "mermaid/dist/mermaid.min.js",
+			"sha256": "0755e39315802b1f9644afbc95ef1eccd4015a47399deae280bf1c1fd33835c2"
+		}
+	]
+}
