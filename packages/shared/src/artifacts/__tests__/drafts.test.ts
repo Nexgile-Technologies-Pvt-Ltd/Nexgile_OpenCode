@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { createArtifact, updateArtifact } from '../store'
-import { discardArtifactDraft, draftConflict, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '../drafts'
+import { artifactDraftState, discardArtifactDraft, draftConflict, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '../drafts'
 
 let root: string
 beforeEach(() => {
@@ -52,5 +52,16 @@ describe('artifact drafts', () => {
     expect(merged.current).toBe(2)
     expect(merged.text).toContain('Goals, as the person wrote them.')
     expect(merged.text).toContain('Added by the agent.')
+  })
+
+  it('gives the viewer the draft with its conflict, and drops a draft Save already wrote', async () => {
+    const id = await makeDoc()
+    await saveArtifactDraft(root, id, { base: 1, content: 'mine' })
+    expect((await artifactDraftState(root, id))?.conflict).toBeNull()
+    await updateArtifact(root, id, { base: 1, content: 'theirs', author: 'agent' })
+    expect((await artifactDraftState(root, id))?.conflict).toEqual({ base: 1, current: 2 })
+    await updateArtifact(root, id, { base: 2, content: 'mine', author: 'user' })
+    expect(await artifactDraftState(root, id)).toBeNull()
+    expect(await readArtifactDraft(root, id)).toBeNull()
   })
 })

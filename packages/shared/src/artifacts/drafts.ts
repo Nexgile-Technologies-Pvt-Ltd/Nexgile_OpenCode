@@ -16,7 +16,9 @@
 import { randomBytes } from 'crypto';
 import * as fs from 'fs/promises';
 import * as nodePath from 'path';
-import { ARTIFACT_LIMITS } from '@nexgile/core/types';
+import { ARTIFACT_LIMITS, type ArtifactDraft, type ArtifactDraftState } from '@nexgile/core/types';
+
+export type { ArtifactDraft };
 import { artifactPaths, readArtifactConfig, readArtifactVersion, serializeArtifactWrite, ArtifactStoreError } from './store.ts';
 import { merge3, type Merge3Result } from './merge3.ts';
 
@@ -24,14 +26,6 @@ export const ARTIFACT_DRAFT_FILENAME = 'draft.json';
 
 /** How often the editor saves a draft while the person types. */
 export const ARTIFACT_DRAFT_INTERVAL_MS = 5_000;
-
-export interface ArtifactDraft {
-  /** The version the person started editing */
-  base: number;
-  content: string;
-  /** ISO time of the last write */
-  savedAt: string;
-}
 
 export function artifactDraftPath(workspaceRootPath: string, id: string): string {
   return nodePath.join(artifactPaths(workspaceRootPath, id).folder, ARTIFACT_DRAFT_FILENAME);
@@ -120,4 +114,20 @@ export async function mergeArtifactDraft(
     readArtifactVersion(workspaceRootPath, id, config.currentVersion),
   ]);
   return { ...merge3(base.content, draft.content, current.content, labels), current: config.currentVersion };
+}
+
+/**
+ * The draft for the viewer, with its conflict. A draft whose text is already the current
+ * version's (Save wrote the version, then the app stopped before the draft was removed) is
+ * removed and not returned.
+ */
+export async function artifactDraftState(workspaceRootPath: string, id: string): Promise<ArtifactDraftState | null> {
+  const draft = await readArtifactDraft(workspaceRootPath, id);
+  if (!draft) return null;
+  const current = await readArtifactVersion(workspaceRootPath, id);
+  if (current.content === draft.content) {
+    await discardArtifactDraft(workspaceRootPath, id);
+    return null;
+  }
+  return { draft, conflict: current.config.currentVersion > draft.base ? { base: draft.base, current: current.config.currentVersion } : null };
 }

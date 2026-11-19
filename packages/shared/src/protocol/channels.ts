@@ -1206,6 +1206,12 @@ export const RPC_CHANNELS = {
     PIN: 'artifacts:pin',
     DUPLICATE: 'artifacts:duplicate',
     DELETE: 'artifacts:delete',
+    /** The person's unsaved edits (ART-39): a draft, not a version */
+    GET_DRAFT: 'artifacts:getDraft',
+    SAVE_DRAFT: 'artifacts:saveDraft',
+    DISCARD_DRAFT: 'artifacts:discardDraft',
+    /** Three-way merge of the draft with the version the agent saved meanwhile */
+    MERGE_DRAFT: 'artifacts:mergeDraft',
     /** Push to every window of the workspace: { id, version, change } after each write */
     CHANGED: 'artifacts:changed',
   },

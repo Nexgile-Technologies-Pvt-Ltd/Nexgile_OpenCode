@@ -1679,6 +1679,12 @@ export interface ElectronAPI {
   pinArtifact(workspaceId: string, id: string, pinned: boolean): Promise<import('@nexgile/core/types').ArtifactConfig>
   duplicateArtifact(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactConfig>
   deleteArtifact(workspaceId: string, id: string): Promise<void>
+  /** The person's unsaved edits (ART-39), and the version the agent saved since they started, if any. */
+  getArtifactDraft(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactDraftState | null>
+  saveArtifactDraft(workspaceId: string, id: string, base: number, content: string): Promise<import('@nexgile/core/types').ArtifactDraft>
+  discardArtifactDraft(workspaceId: string, id: string): Promise<void>
+  /** The draft merged with the current version from its base; conflicting regions keep both texts between markers. */
+  mergeArtifactDraft(workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<import('@nexgile/core/types').ArtifactDraftMerge>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
 
   // Automations

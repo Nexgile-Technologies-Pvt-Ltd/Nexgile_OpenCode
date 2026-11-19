@@ -949,6 +949,10 @@ export const CHANNEL_MAP = {
   pinArtifact: invoke(RPC_CHANNELS.artifacts.PIN),
   duplicateArtifact: invoke(RPC_CHANNELS.artifacts.DUPLICATE),
   deleteArtifact: invoke(RPC_CHANNELS.artifacts.DELETE),
+  getArtifactDraft: invoke(RPC_CHANNELS.artifacts.GET_DRAFT),
+  saveArtifactDraft: invoke(RPC_CHANNELS.artifacts.SAVE_DRAFT),
+  discardArtifactDraft: invoke(RPC_CHANNELS.artifacts.DISCARD_DRAFT),
+  mergeArtifactDraft: invoke(RPC_CHANNELS.artifacts.MERGE_DRAFT),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
 
   // Automations
