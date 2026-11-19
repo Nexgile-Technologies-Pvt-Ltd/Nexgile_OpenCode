@@ -954,6 +954,7 @@ export const CHANNEL_MAP = {
   discardArtifactDraft: invoke(RPC_CHANNELS.artifacts.DISCARD_DRAFT),
   mergeArtifactDraft: invoke(RPC_CHANNELS.artifacts.MERGE_DRAFT),
   exportArtifactXlsx: invoke(RPC_CHANNELS.artifacts.EXPORT_XLSX),
+  importOfficeFileAsArtifact: invoke(RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE),
   onArtifactsChanged: listener(RPC_CHANNELS.artifacts.CHANGED),
 
   // Automations

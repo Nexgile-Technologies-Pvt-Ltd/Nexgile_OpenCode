@@ -44,6 +44,7 @@ const EXPECTED_CHANNELS: string[] = [
   'artifacts:get',
   'artifacts:getDraft',
   'artifacts:getVersion',
+  'artifacts:importOfficeFile',
   'artifacts:list',
   'artifacts:listVersions',
   'artifacts:mergeDraft',

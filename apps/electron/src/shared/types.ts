@@ -1686,6 +1686,8 @@ export interface ElectronAPI {
   /** The draft merged with the current version from its base; conflicting regions keep both texts between markers. */
   /** A sheet artifact's version (current when `n` is left out) as an .xlsx workbook, base64. */
   exportArtifactXlsx(workspaceId: string, id: string, n?: number): Promise<{ base64: string; fileName: string }>
+  /** Save as artifact on an Office file: the artifact, and what did not come across (for the note). */
+  importOfficeFileAsArtifact(workspaceId: string, path: string, sessionId?: string): Promise<{ config: import('@nexgile/core/types').ArtifactConfig; dropped: string[] }>
   mergeArtifactDraft(workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<import('@nexgile/core/types').ArtifactDraftMerge>
   onArtifactsChanged(callback: (workspaceId: string, event: import('@nexgile/core/types').ArtifactChangedEvent) => void): () => void
 

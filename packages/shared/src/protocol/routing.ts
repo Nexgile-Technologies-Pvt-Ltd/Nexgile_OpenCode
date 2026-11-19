@@ -959,6 +959,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.DISCARD_DRAFT,
   RPC_CHANNELS.artifacts.MERGE_DRAFT,
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
+  RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
   RPC_CHANNELS.artifacts.CHANGED,
 
   // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory

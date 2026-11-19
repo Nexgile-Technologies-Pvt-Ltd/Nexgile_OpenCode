@@ -106,6 +106,7 @@
     "./threads/setup": "./src/threads/setup.ts",
     "./memory": "./src/memory/index.ts",
     "./artifact-types/inline-visual": "./src/artifact-types/inline-visual/index.ts",
+    "./artifact-types/office": "./src/artifact-types/office/index.ts",
     "./artifact-types/sheet": "./src/artifact-types/sheet/index.ts",
     "./artifact-types/whiteboard": "./src/artifact-types/whiteboard/index.ts",
     "./artifacts/design-guide": "./src/artifacts/design-guide.ts",

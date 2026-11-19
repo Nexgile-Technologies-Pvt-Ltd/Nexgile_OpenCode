@@ -19,6 +19,7 @@ import type {
 import type { ArtifactDraft, ArtifactDraftMerge, ArtifactDraftState } from '@nexgile/core/types'
 import { artifactDraftState, discardArtifactDraft, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '@nexgile/shared/artifacts/drafts'
 import { exportSheetXlsx } from '../../artifacts/sheet-xlsx'
+import { officeFileToArtifactInput } from '../../artifacts/office-import'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 
@@ -39,6 +40,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.DISCARD_DRAFT,
   RPC_CHANNELS.artifacts.MERGE_DRAFT,
   RPC_CHANNELS.artifacts.EXPORT_XLSX,
+  RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
 ] as const
 
 function workspaceOf(workspaceId: string): ArtifactWorkspace {
@@ -122,6 +124,15 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const bytes = await exportSheetXlsx(version.content)
       const fileName = `${version.config.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'sheet'}.xlsx`
       return { base64: Buffer.from(bytes).toString('base64'), fileName }
+    },
+  )
+
+  server.handle(
+    RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
+    async (_ctx, workspaceId: string, path: string, sessionId?: string): Promise<{ config: ArtifactConfig; dropped: string[] }> => {
+      const { dropped, ...input } = await officeFileToArtifactInput(path)
+      const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
+      return { config: written.config, dropped }
     },
   )
 
